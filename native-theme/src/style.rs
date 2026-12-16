@@ -152,8 +152,34 @@ impl RippleSpec {
 /// the fade is on and towards 0 while it is off, turning round from where it
 /// stands (Breeze's per-flag animations).
 ///
-/// A part states its fades at its base, in [`PartStyle::fades`]; for each
-/// property, the first fade of the list that runs and names it is drawn.
+/// A part states its fades at its base, in [`PartStyle::fades`], read with
+/// no state flag; [`PartStyle::stated_fades`] tells whether the part is drawn
+/// by its fades.
+///
+/// # How a part's fades are drawn
+///
+/// A part whose [`PartStyle::stated_fades`] is `Some` is drawn this way, in
+/// place of a single transition to the target look (spec §2.5, R13):
+///
+/// - Each fade keeps a progress `o`: 1 where it [`is_on`](Self::is_on) when
+///   the widget is first drawn, else 0; then towards 1 while on and towards
+///   0 while off, over its [`transition`](Self::transition) (its delay
+///   first), turning round from where it stands. Under less motion than
+///   full it never runs.
+/// - The part is drawn in its look at the state now. For each property, the
+///   first fade of the list that names it in
+///   [`properties`](Self::properties) and [`runs`](Self::runs) replaces the
+///   value by `mix(A, B, curve(o))`, A and B the part queried at the two
+///   states [`ends`](Self::ends) gives for the state now.
+/// - Every change no running fade covers is at once.
+/// - A transition whose timing the connector cannot map follows the rule of
+///   a part's transition for an unmappable curve, fade by fade: no curve is
+///   made up, the connector reports it, and one that reports by notes draws
+///   that fade's changes at once.
+///
+/// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs) and
+/// [`ends`](Self::ends) and derives no state of its own: they read
+/// `FOCUS_VISIBLE` as `FOCUSED` too, as rule evaluation does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -192,6 +218,71 @@ impl FlagFade {
             drawn,
             transition,
         }
+    }
+
+    /// Whether the fade is on at `state`: the state holds any of
+    /// [`flags`](Self::flags) and none of [`unless`](Self::unless), a
+    /// `FOCUS_VISIBLE` in `state` counting as `FOCUSED` too.
+    #[must_use]
+    pub fn is_on(&self, state: WidgetState) -> bool {
+        let state = focus_implied(state);
+        state.intersects(self.flags) && !state.intersects(self.unless)
+    }
+
+    /// Whether the fade is drawn now, its progress at `progress` (0 off, 1
+    /// on) and it [on](Self::is_on) or not: while the progress has not
+    /// reached the end it runs towards, and only the way
+    /// [`drawn`](Self::drawn) names (a [`Leaving`](FadeDrawn::Leaving) fade
+    /// while it goes off, an [`Entering`](FadeDrawn::Entering) one while it
+    /// comes on, [`Both`](FadeDrawn::Both) either way); the other way is at
+    /// once. A fade of 0 ms, or whose progress is not a number, is never
+    /// drawn.
+    #[must_use]
+    pub fn runs(&self, on: bool, progress: f32) -> bool {
+        if self.transition.duration_ms == 0 {
+            return false;
+        }
+        match (self.drawn, on) {
+            (FadeDrawn::Leaving, true) | (FadeDrawn::Entering, false) => false,
+            (_, true) => progress < 1.0,
+            (_, false) => progress > 0.0,
+        }
+    }
+
+    /// The states `(A, B)` whose looks the fade mixes at `state`, from A at
+    /// progress 0 to B at 1: [`Both`](FadeDrawn::Both), the state without
+    /// and with [`flags`](Self::flags); [`Leaving`](FadeDrawn::Leaving), the
+    /// state itself and the state with them;
+    /// [`Entering`](FadeDrawn::Entering), the state without them and the
+    /// state itself. `state` is first taken with `FOCUSED` where it holds
+    /// `FOCUS_VISIBLE`; taking `FOCUSED` away takes `FOCUS_VISIBLE` with it,
+    /// and adding `FOCUS_VISIBLE` adds `FOCUSED`. The part's exclusive state
+    /// groups apply where it is queried at A and B.
+    #[must_use]
+    pub fn ends(&self, state: WidgetState) -> (WidgetState, WidgetState) {
+        let now = focus_implied(state);
+        let without = now.difference(self.flags);
+        let without = if without.contains(WidgetState::FOCUSED) {
+            without
+        } else {
+            without.difference(WidgetState::FOCUS_VISIBLE)
+        };
+        let with = focus_implied(now | self.flags);
+        match self.drawn {
+            FadeDrawn::Both => (without, with),
+            FadeDrawn::Leaving => (now, with),
+            FadeDrawn::Entering => (without, now),
+        }
+    }
+}
+
+/// `state` with `FOCUSED` where it holds `FOCUS_VISIBLE` (rule evaluation's
+/// step 0).
+fn focus_implied(state: WidgetState) -> WidgetState {
+    if state.contains(WidgetState::FOCUS_VISIBLE) {
+        state | WidgetState::FOCUSED
+    } else {
+        state
     }
 }
 
@@ -290,11 +381,12 @@ pub struct PartStyle {
     pub ripple: Option<Arc<RippleSpec>>, // 8 B
     /// The transition between states.
     pub transition: Option<Transition>, // 28 B
-    /// The fades that follow state flags, in order: for each property, the
-    /// first of them that runs is drawn, and a change no running fade covers
-    /// is at once; `transition` stays for a reader that draws no fades.
-    /// Stated at the part's base, so read with no state flag. `None` with the
-    /// bit set states that there are none.
+    /// The fades that follow state flags, in order, drawn as [`FlagFade`]
+    /// says; `transition` stays for a reader that draws no fades. Stated at
+    /// the part's base and read with no state flag: a rule that requires a
+    /// state does not state them. `None` with the bit set states that there
+    /// are none: the part is still drawn by its fades, every change at once.
+    /// [`stated_fades`](Self::stated_fades) reads both.
     pub fades: Option<Arc<[FlagFade]>>, // 16 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B
@@ -327,6 +419,20 @@ impl Default for PartStyle {
             stated: PartStated::default(),
             from_state: PartStated::default(),
         }
+    }
+}
+
+impl PartStyle {
+    /// The fades the part is drawn by ([`FlagFade`]): `Some` where the theme
+    /// states [`fades`](Self::fades), the stated bit deciding, an empty list
+    /// where it states none (every change at once, `transition` not read);
+    /// `None` where it states nothing, and the part is drawn by its
+    /// `transition`.
+    #[must_use]
+    pub fn stated_fades(&self) -> Option<&[FlagFade]> {
+        self.stated
+            .contains(PartStated::FADES)
+            .then(|| self.fades.as_deref().unwrap_or_default())
     }
 }
 
@@ -837,5 +943,130 @@ mod tests {
         assert_eq!(FontWidth::new(7).value(), 7);
         assert_eq!(FontWidth::new(9).value(), 9);
         assert_eq!(FontWidth::new(400).value(), 9);
+    }
+
+    /// A fade of `flags` unless `unless`, drawn `drawn`, over 100 ms.
+    fn fade_of(flags: WidgetState, unless: WidgetState, drawn: FadeDrawn) -> FlagFade {
+        FlagFade::new(
+            flags,
+            unless,
+            PartStated::STROKE,
+            drawn,
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: crate::motion::Timing::Linear,
+            },
+        )
+    }
+
+    /// A fade is on while the state holds a flag and no `unless` flag; `FOCUS_VISIBLE` alone turns
+    /// a `FOCUSED` fade on and a `FOCUSED` `unless` off.
+    #[test]
+    fn a_fade_is_on_by_its_flags_focus_visible_counting_as_focused() {
+        let focus = fade_of(WidgetState::FOCUSED, WidgetState::NONE, FadeDrawn::Both);
+        assert!(focus.is_on(WidgetState::FOCUS_VISIBLE));
+        assert!(focus.is_on(WidgetState::FOCUSED | WidgetState::HOVER));
+        assert!(!focus.is_on(WidgetState::HOVER));
+        let hover = fade_of(WidgetState::HOVER, WidgetState::FOCUSED, FadeDrawn::Both);
+        assert!(hover.is_on(WidgetState::HOVER));
+        assert!(!hover.is_on(WidgetState::HOVER | WidgetState::FOCUS_VISIBLE));
+        let visible = fade_of(
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::NONE,
+            FadeDrawn::Both,
+        );
+        assert!(!visible.is_on(WidgetState::FOCUSED));
+        assert!(visible.is_on(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE));
+    }
+
+    /// Taking `FOCUSED` away takes `FOCUS_VISIBLE` with it, so a keyboard focus fades from the
+    /// unfocused look; adding `FOCUS_VISIBLE` adds `FOCUSED`; each way of drawing keeps the state
+    /// itself at its end.
+    #[test]
+    fn a_fade_s_ends_are_normalised_states() {
+        let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+        let focus = fade_of(WidgetState::FOCUSED, WidgetState::NONE, FadeDrawn::Both);
+        assert_eq!(focus.ends(tabbed), (WidgetState::NONE, tabbed));
+        assert_eq!(
+            focus.ends(WidgetState::FOCUS_VISIBLE),
+            (WidgetState::NONE, tabbed)
+        );
+        assert_eq!(
+            focus.ends(WidgetState::HOVER),
+            (
+                WidgetState::HOVER,
+                WidgetState::HOVER | WidgetState::FOCUSED
+            )
+        );
+        let line = WidgetState::HOVER | WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE;
+        let leaving = fade_of(line, WidgetState::NONE, FadeDrawn::Leaving);
+        assert_eq!(
+            leaving.ends(WidgetState::NONE),
+            (WidgetState::NONE, line | WidgetState::FOCUSED)
+        );
+        assert_eq!(
+            leaving.ends(tabbed),
+            (tabbed, tabbed | WidgetState::HOVER | WidgetState::PRESSED)
+        );
+        let entering = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Entering);
+        assert_eq!(
+            entering.ends(WidgetState::HOVER | WidgetState::CHECKED),
+            (
+                WidgetState::CHECKED,
+                WidgetState::HOVER | WidgetState::CHECKED
+            )
+        );
+        let visible = fade_of(
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::NONE,
+            FadeDrawn::Both,
+        );
+        assert_eq!(visible.ends(tabbed), (WidgetState::FOCUSED, tabbed));
+    }
+
+    /// A fade runs while its progress has not reached its end, and only the way it is drawn; at
+    /// 0 ms, or at a progress that is not a number, never.
+    #[test]
+    fn a_fade_runs_only_the_way_it_is_drawn() {
+        let both = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Both);
+        let leaving = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Leaving);
+        let entering = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Entering);
+        for (on, progress, expected) in [
+            (true, 0.5, [true, false, true]),
+            (false, 0.5, [true, true, false]),
+            (true, 1.0, [false; 3]),
+            (false, 0.0, [false; 3]),
+            (true, 0.0, [true, false, true]),
+            (false, 1.0, [true, true, false]),
+            (true, f32::NAN, [false; 3]),
+            (false, f32::NAN, [false; 3]),
+        ] {
+            assert_eq!(
+                [both, leaving, entering].map(|fade| fade.runs(on, progress)),
+                expected,
+                "{on} {progress}"
+            );
+        }
+        let mut instant = both;
+        instant.transition.duration_ms = 0;
+        assert!(!instant.runs(true, 0.5));
+        assert!(!instant.runs(false, 0.5));
+    }
+
+    /// The stated bit decides whether a part is drawn by its fades: stated none is an empty list.
+    #[test]
+    fn stated_fades_follow_the_stated_bit() {
+        let mut part = PartStyle::default();
+        assert_eq!(part.stated_fades(), None);
+        part.stated |= PartStated::FADES;
+        assert_eq!(part.stated_fades(), Some(&[][..]));
+        let fade = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Both);
+        part.fades = Some(Arc::from([fade]));
+        assert_eq!(part.stated_fades(), Some(&[fade][..]));
+        part.fades = Some(Arc::from([]));
+        assert_eq!(part.stated_fades(), Some(&[][..]));
+        part.stated = PartStated::default();
+        assert_eq!(part.stated_fades(), None);
     }
 }

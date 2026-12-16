@@ -33,7 +33,8 @@ use super::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use super::rules::{
-    ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet, TextProp,
+    BaseOnly, ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet,
+    TextProp,
 };
 use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStyle, PartStyle,
@@ -304,7 +305,9 @@ macro_rules! widget_patch {
             /// Sets the metrics this patch states, applies each fixed part's
             /// properties onto the part and appends its rules to each ruled
             /// part, in order; a rule that states nothing of a part appends
-            /// nothing to it. A value that is not finite is left out.
+            /// nothing to it. A value that is not finite is left out, and so
+            /// is a property read only at the part's base (`fades`) in a rule
+            /// that requires a state, as a theme file is refused for it.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
                 $(
@@ -319,7 +322,13 @@ macro_rules! widget_patch {
                 )*)?
                 $(
                     widget.$part.append(self.rules.iter().filter_map(|rule| {
-                        let props: Vec<_> = rule.$part.to_props().filter(Finite::all_finite).collect();
+                        let at_base = rule.selector.required_states.is_empty();
+                        let props: Vec<_> = rule
+                            .$part
+                            .to_props()
+                            .filter(Finite::all_finite)
+                            .filter(|prop| at_base || !BaseOnly::base_only(prop))
+                            .collect();
                         (!props.is_empty()).then_some((rule.selector, props))
                     }));
                 )*
@@ -2875,6 +2884,7 @@ pub(crate) mod check {
         GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer,
         Stroke, TextDecoration, Timing, Transform, Transition,
     };
+    use crate::style::PartStated;
     use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
@@ -3228,8 +3238,18 @@ pub(crate) mod check {
         }
     }
 
+    /// The properties no reader can mix between two looks: a fade that
+    /// names one is refused.
+    const UNMIXED: PartStated = PartStated::CURSOR
+        .union(PartStated::FADES)
+        .union(PartStated::TRANSITION)
+        .union(PartStated::FOCUS)
+        .union(PartStated::RIPPLE)
+        .union(PartStated::MIN_SIZE)
+        .union(PartStated::MAX_SIZE);
+
     /// A fade that can come on (a flag outside `unless`), draws a property,
-    /// and has a valid transition.
+    /// names none that no reader can mix, and has a valid transition.
     pub(super) fn fade(path: &str, fade: &FlagFade) -> Result<(), Error> {
         if fade.flags.difference(fade.unless).is_empty() {
             return Err(invalid(
@@ -3239,6 +3259,13 @@ pub(crate) mod check {
         }
         if fade.properties.is_empty() {
             return Err(invalid(&format!("{path}.properties"), "no property"));
+        }
+        if fade.properties.intersects(UNMIXED) {
+            return Err(invalid(
+                &format!("{path}.properties"),
+                "cursor, fades, transition, focus, ripple, min_size and max_size are not mixed \
+                 between two looks",
+            ));
         }
         transition(&format!("{path}.transition"), &fade.transition)
     }

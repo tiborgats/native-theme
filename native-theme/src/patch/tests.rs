@@ -566,6 +566,51 @@ fn a_text_patch_restates_the_baseline_offset_after_its_weight() {
     assert_eq!(hovered(&restated).stated, hovered(&weight).stated);
 }
 
+/// `fades` are read at the part's base: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, as a theme file is, and applied anyway it changes no
+/// fades, while the rule's other properties apply; a rule that requires none states them.
+#[test]
+fn a_state_rule_s_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fades: Arc<[FlagFade]> = Arc::from([fade]);
+    let hover = hover_rule(
+        PartPatch::new()
+            .fill(Paint::Solid(RED))
+            .fades(Some(fades.clone())),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.button.rules[0].body.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let at = |theme: &ResolvedTheme, state: WidgetState| theme.button.body(ButtonQuery::new(state));
+    assert_eq!(
+        at(&theme, WidgetState::HOVER).fades,
+        at(&theme, WidgetState::NONE).fades
+    );
+    assert_eq!(
+        at(&theme, WidgetState::NONE).fades,
+        at(&breeze(), WidgetState::NONE).fades
+    );
+    assert_eq!(at(&theme, WidgetState::HOVER).fill, Paint::Solid(RED));
+    let base = patched([body(PartPatch::new().fades(Some(fades.clone())))]);
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(at(&base, state).fades, Some(fades.clone()), "{state:?}");
+    }
+    Ok(())
+}
+
 #[test]
 fn monospace_family_replaces_only_the_monospace_family() {
     let base = breeze();

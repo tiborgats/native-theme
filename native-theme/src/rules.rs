@@ -288,12 +288,8 @@ impl<T, P, M> RuleSet<T, P, M> {
                 } else {
                     s.required_states
                 };
-                let base_only = !required.is_empty()
-                    && usize::try_from(entry.start)
-                        .ok()
-                        .zip(usize::try_from(entry.len).ok())
-                        .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
-                        .is_some_and(|props| props.iter().any(BaseOnly::base_only));
+                let base_only =
+                    !required.is_empty() && self.own_props(entry).iter().any(BaseOnly::base_only);
                 required.intersects(s.forbidden_states) || two_of_a_group(required) || base_only
             })
             .map(|(index, _)| index)
@@ -346,29 +342,30 @@ impl<T, P, M> RuleSet<T, P, M> {
 
     /// The rule set with each property of its rules that `keep` refuses
     /// taken out, `keep` told the base, all the properties of the rule and
-    /// the one asked about; where it refuses none, nothing is rebuilt.
+    /// the one asked about; where it refuses none, nothing is rebuilt or
+    /// copied.
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&T, &[P], &P) -> bool)
     where
         P: Clone,
         M: Clone,
     {
+        let refused = self.rules.iter().any(|entry| {
+            let own = self.own_props(entry);
+            own.iter().any(|prop| !keep(&self.base, own, prop))
+        });
+        if !refused {
+            return;
+        }
         let mut entries = Vec::with_capacity(self.rules.len());
         let mut props = Vec::with_capacity(self.props.len());
-        let mut refused = false;
         for entry in self.rules.iter() {
-            let own = usize::try_from(entry.start)
-                .ok()
-                .zip(usize::try_from(entry.len).ok())
-                .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
-                .unwrap_or_default();
+            let own = self.own_props(entry);
             let start = props.len();
-            for prop in own {
-                if keep(&self.base, own, prop) {
-                    props.push(prop.clone());
-                } else {
-                    refused = true;
-                }
-            }
+            props.extend(
+                own.iter()
+                    .filter(|prop| keep(&self.base, own, prop))
+                    .cloned(),
+            );
             let (start, len) = stored_range(start, props.len().saturating_sub(start));
             entries.push(RuleEntry {
                 selector: entry.selector.clone(),
@@ -376,10 +373,18 @@ impl<T, P, M> RuleSet<T, P, M> {
                 len,
             });
         }
-        if refused {
-            self.rules = Arc::from(entries);
-            self.props = Arc::from(props);
-        }
+        self.rules = Arc::from(entries);
+        self.props = Arc::from(props);
+    }
+
+    /// The properties `entry` applies; none where its range is not the
+    /// set's.
+    fn own_props(&self, entry: &RuleEntry<M>) -> &[P] {
+        usize::try_from(entry.start)
+            .ok()
+            .zip(usize::try_from(entry.len).ok())
+            .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
+            .unwrap_or_default()
     }
 
     /// The base style.

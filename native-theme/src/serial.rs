@@ -11,8 +11,9 @@
 //! evaluation order, each rule's selector keys spelled as in a
 //! `[[widgets.<widget>.rules]]` entry. The snapshot is write-only: nothing
 //! reads it back, and a rule that states only some sides of a padding or a
-//! margin, or a text's `defined_size` or `centre_baseline`, is not an entry a
-//! patch reads.
+//! margin, or a text's `defined_size`, is not an entry a patch reads. A
+//! text's `centre_baseline`, the base's or one a rule restates
+//! (`TextProp::CentreBaseline`), is written under the key a text patch reads.
 
 use std::fmt;
 use std::marker::PhantomData;

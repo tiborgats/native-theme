@@ -410,6 +410,109 @@ fn none_spellings() -> TestResult {
     Ok(())
 }
 
+/// `fades = "none"` and `fades = []` read as stated with no fade, apply over kde-breeze, where the
+/// part is then drawn by its fades with nothing covered, and round-trip.
+#[test]
+fn stated_no_fades_read_apply_and_round_trip() -> TestResult {
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    assert!(
+        base.button
+            .body(rest)
+            .stated_fades()
+            .is_some_and(|f| !f.is_empty())
+    );
+    for (value, read) in [("\"none\"", None), ("[]", Some(Arc::from([])))] {
+        let line = format!("body.fades = {value}");
+        assert_eq!(body(&line)?.fades, Some(read.clone()), "{value}");
+        let file =
+            format!("name = \"x\"\nbase = \"kde-breeze\"\n[[widgets.button.rules]]\n{line}\n");
+        let resolved = Theme::from_toml(&file)?.resolve_current();
+        let part = resolved.button.body(rest);
+        assert_eq!(part.fades, read, "{value}");
+        assert_eq!(part.stated_fades(), Some(&[][..]), "{value}");
+        let patch = ThemePatch::from_toml(&format!("[[widgets.button.rules]]\n{line}\n"))?;
+        let text = toml::to_string(&patch)?;
+        assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+        let json = serde_json::to_string(&patch)?;
+        assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
+    }
+    Ok(())
+}
+
+/// A fade that names a property no reader can mix between two looks is refused at its
+/// `properties`; one of fill, stroke, corners, shadows, opacity, transform, padding and margin is
+/// read.
+#[test]
+fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
+    let fade = |property: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{{ flags = [\"hover\"], unless = [], \
+             properties = [\"{property}\"], drawn = \"both\", transition = {{ duration_ms = 100, \
+             delay_ms = 0, timing = \"linear\" }} }}]"
+        )
+    };
+    for property in [
+        "cursor",
+        "fades",
+        "transition",
+        "focus",
+        "ripple",
+        "min_size",
+        "max_size",
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade(property)))?,
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
+            "{property}"
+        );
+    }
+    for property in [
+        "fill",
+        "stroke",
+        "corners",
+        "shadows",
+        "opacity",
+        "transform",
+        "padding_top",
+        "margin_left",
+    ] {
+        ThemePatch::from_toml(&fade(property))?;
+    }
+    Ok(())
+}
+
+/// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
+/// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
+/// hovered line with that pressed line, but it does not run, so the hovered line shows at once.
+#[test]
+fn a_leaving_fade_mixes_nothing_on_the_way_in() -> TestResult {
+    let resolved = Theme::from_toml(
+        "name = \"x\"\nbase = \"kde-breeze\"\n[[widgets.button.rules]]\nstates = [\"pressed\"]\n\
+         body.stroke = { width = 1, color = \"#ff0000\" }\n",
+    )?
+    .resolve_current();
+    let body = |state| resolved.button.body(crate::query::ButtonQuery::new(state));
+    let fades = body(WidgetState::NONE)
+        .stated_fades()
+        .map(<[FlagFade]>::to_vec)
+        .ok_or("no fades")?;
+    let line = fades
+        .iter()
+        .find(|fade| fade.properties.contains(PartStated::STROKE))
+        .ok_or("no line fade")?;
+    assert_eq!(line.drawn, FadeDrawn::Leaving);
+    let (a, b) = line.ends(WidgetState::HOVER);
+    assert!(line.is_on(WidgetState::HOVER));
+    assert_eq!(body(a).stroke, body(WidgetState::HOVER).stroke);
+    assert_ne!(body(a).stroke, body(b).stroke);
+    for progress in [0.0, 0.3, 0.9] {
+        assert!(!line.runs(true, progress), "{progress}");
+        assert!(line.runs(false, progress.max(0.1)), "{progress}");
+    }
+    Ok(())
+}
+
 #[test]
 fn widget_tables() -> TestResult {
     let patch = ThemePatch::from_toml(
@@ -1289,6 +1392,14 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[[widgets.checkbox.rules]]\nstates = [\"hover\"]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
             "widgets.checkbox.rules[0].indicator.fades",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = { cubic_bezier = [0.25, nan, 0.25, 1.0] } } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].transition.timing",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\", \"cursor\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
         ),
         (
             "[[widgets.breadcrumb.rules]]\nitem_label.centre_baseline = nan",

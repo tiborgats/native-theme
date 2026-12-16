@@ -1291,31 +1291,86 @@ fn dead_rules_lists_the_rules_that_cannot_match() {
 /// that requires none applies them (spec §2.5, C7).
 #[test]
 fn a_state_rule_stating_fades_is_dead() {
-    let fade = FlagFade::new(
-        WidgetState::HOVER,
-        WidgetState::NONE,
-        PartStated::STROKE,
-        FadeDrawn::Both,
-        Transition {
-            duration_ms: 100,
-            delay_ms: 0,
-            timing: Timing::Linear,
-        },
-    );
-    let fades = || PartProp::Fades(Some(Arc::from([fade])));
+    let fade = |ms: u32| {
+        FlagFade::new(
+            WidgetState::HOVER,
+            WidgetState::NONE,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            Transition {
+                duration_ms: ms,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            },
+        )
+    };
+    let (at_base, stateless) = (fade(100), fade(200));
+    let fades = |fade: FlagFade| PartProp::Fades(Some(Arc::from([fade])));
     let rules: RuleSet<PartStyle, PartProp> = RuleBuilder::new(base())
-        .base([fades()])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(RED), fades()])
+        .base([fades(at_base)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(RED), fades(fade(300))],
+        )
         .rule(RuleSelector::on(WidgetState::HOVER), [fill(RED)])
         .rule(
             RuleSelector::default().except(WidgetState::DISABLED),
-            [fades()],
+            [fades(stateless)],
         )
         .build();
     assert_eq!(rules.dead_rules(), vec![0]);
+    assert_eq!(rules.base.fades.as_deref(), Some(&[at_base][..]));
     let rest = rules.eval(&StyleQuery::<()>::default());
     assert!(rest.stated.contains(PartStated::FADES));
-    assert_eq!(rest.fades.as_deref(), Some(&[fade][..]));
+    assert_eq!(rest.fades.as_deref(), Some(&[stateless][..]));
+    let disabled = rules.eval(&StyleQuery::<()>::new(WidgetState::DISABLED));
+    assert_eq!(disabled.fades.as_deref(), Some(&[at_base][..]));
+}
+
+/// `retain` takes the refused properties out of each rule and keeps every later rule's own
+/// properties, a range shared by two selectors included; where it refuses none, the rule set
+/// keeps its storage.
+#[test]
+fn retain_keeps_each_rule_s_own_properties() {
+    let opacity = |value: f32| PartProp::Opacity(value);
+    let mut rules: RuleSet<PartStyle, PartProp> = RuleBuilder::new(base())
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(RED), opacity(0.5)],
+        )
+        .rule(RuleSelector::on(WidgetState::PRESSED), [fill(GREEN)])
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED),
+            [opacity(0.3), opacity(0.4), fill(BLUE)],
+        )
+        .rules(
+            [
+                RuleSelector::on(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::CHECKED),
+            ],
+            [opacity(0.2), fill(RED)],
+        )
+        .rule(RuleSelector::on(WidgetState::OPEN), [fill(GREEN)])
+        .build();
+    let before = rules.clone();
+    rules.retain(|_, _, _| true);
+    assert!(Arc::ptr_eq(&before.props, &rules.props));
+    assert!(Arc::ptr_eq(&before.rules, &rules.rules));
+    rules.retain(|_, _, prop| !matches!(prop, PartProp::Opacity(_)));
+    let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
+    for (state, color) in [
+        (WidgetState::HOVER, RED),
+        (WidgetState::PRESSED, GREEN),
+        (WidgetState::FOCUSED, BLUE),
+        (WidgetState::SELECTED, RED),
+        (WidgetState::CHECKED, RED),
+        (WidgetState::OPEN, GREEN),
+    ] {
+        let part = at(state);
+        assert_eq!(part.fill, Paint::Solid(color), "{state:?}");
+        assert!(!part.stated.contains(PartStated::OPACITY), "{state:?}");
+    }
+    assert_eq!(rules.props.len(), 6);
 }
 
 /// `TextProp::CentreBaseline` sets the offset and no stated bit; a weight prop alone clears it, one
