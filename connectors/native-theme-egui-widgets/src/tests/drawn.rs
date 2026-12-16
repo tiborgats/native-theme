@@ -925,6 +925,36 @@ fn a_progress_bar_without_corners_or_outline_takes_the_themes_fill() -> TestResu
     Ok(())
 }
 
+/// A fill shorter than its two rounded ends keeps its shape and shows only as far as the
+/// progress goes; a longer one is not cut, and at 0 nothing is filled.
+#[test]
+fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
+    let patch = "[[widgets.progress_bar.rules]]\nstates = []\nfill.fill = \"#ff00ff\"\n";
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+    // the two ends of 3 px each take 6 px of the 200
+    for (progress, drawn, shown) in [(0.0, 6.0, 0.0), (0.01, 6.0, 2.0), (0.5, 100.0, 100.0)] {
+        let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(progress).desired_width(200.0));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, r) = response(&ctx, at(1.0), add);
+        let (clip, rect) = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(rect) if rect.fill == magenta => Some((s.clip_rect, rect.rect)),
+                _ => None,
+            })
+            .ok_or("no fill")?;
+        assert_eq!(rect.width(), drawn, "{progress}");
+        let seen = clip.intersect(rect).width();
+        assert!((seen - shown).abs() < 0.01, "{progress}: {seen}");
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        let part = parts.get("fill").ok_or("no fill part")?.width();
+        assert!((part - shown).abs() < 0.01, "{progress}: {part}");
+    }
+    Ok(())
+}
+
 /// A progress bar's track stroked on one side alone, 1 and 2 px wide, is that line along that
 /// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8).
 #[test]

@@ -336,6 +336,11 @@ impl std::fmt::Debug for ThemeAtlas {
 }
 
 impl ThemeAtlas {
+    /// Whether the two are one atlas.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Display name.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -774,7 +779,7 @@ impl ThemeAtlas {
         // The atlas already published: step 2 alone, so a style the application reset is the
         // atlas's again; the fonts, the plugin and the published atlas are already this atlas's,
         // and the icons it coloured are still its colours (M7-01).
-        if ThemeAtlas::from_ctx(ctx).is_some_and(|installed| Arc::ptr_eq(&installed.0, &self.0)) {
+        if ThemeAtlas::from_ctx(ctx).is_some_and(|installed| installed.is(self)) {
             self.install_base_styles(ctx);
             return;
         }

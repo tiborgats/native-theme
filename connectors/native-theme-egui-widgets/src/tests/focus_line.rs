@@ -211,21 +211,26 @@ fn a_labels_focus_line_is_cut_to_the_control() -> TestResult {
     Ok(())
 }
 
-/// A press that brings the focus shows the line too (`FocusTrigger::Always`), where egui gives a
-/// pressed check box the focus.
+/// A press leaves the line as the focus is, which egui gives no widget for a press: none without
+/// it, and one, whatever brought the focus (`FocusTrigger::Always`), with it.
 #[test]
 fn a_press_leaves_the_line_as_the_focus_is() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let colour = colour_of(&light(&theme).checkbox.container(S::FOCUSED))?;
-    let mut scene = Scene::new(&theme, labelled(false));
-    scene.ctx.set_pixels_per_point(2.0);
-    let (_, widget) = scene.at(0.0, vec![]);
-    let centre = widget.rect.center();
-    let _ = scene.at(10.0, enter(centre));
-    let _ = scene.at(20.0, press(centre, true));
-    let _ = scene.at(30.0, press(centre, false));
-    let (out, widget) = scene.at(500.0, vec![]);
-    let shown = usize::from(widget.has_focus());
-    assert_eq!(lines(&out, colour).len(), shown);
+    for focused in [false, true] {
+        let mut scene = Scene::new(&theme, labelled(false));
+        scene.ctx.set_pixels_per_point(2.0);
+        let (_, widget) = scene.at(0.0, vec![]);
+        if focused {
+            widget.request_focus();
+        }
+        let centre = widget.rect.center();
+        let _ = scene.at(10.0, enter(centre));
+        let _ = scene.at(20.0, press(centre, true));
+        let _ = scene.at(30.0, press(centre, false));
+        let (out, widget) = scene.at(500.0, vec![]);
+        assert_eq!(widget.has_focus(), focused);
+        assert_eq!(lines(&out, colour).len(), usize::from(focused), "{focused}");
+    }
     Ok(())
 }

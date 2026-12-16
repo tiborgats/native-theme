@@ -29,7 +29,9 @@ const PERIOD_HOME: &str = "progress_bar.indeterminate_period_ms";
 /// (egui's built-in `ProgressBar` paints no outline on its own), or, where the
 /// stroke is stated per side and no one outline holds it, each side's line as
 /// `native_theme_egui::paint_edges` draws it. Layout, fill,
-/// and accessibility (`Role::ProgressIndicator`) remain egui's.
+/// and accessibility (`Role::ProgressIndicator`) remain egui's. A fill shorter than its two
+/// rounded ends, which egui draws as wide as they are, shows only as far as the progress goes,
+/// as Breeze clips it.
 ///
 /// As wide as the `Ui`'s available width, at least `progress_bar.track(NONE)`'s
 /// minimum width (egui's own floor where unstated), or [`Self::desired_width`].
@@ -407,6 +409,9 @@ fn determinate(
         .filter(sided);
     scope::open(ui, Role::ProgressBar, true, |ui| {
         let bar = sized(bar, ui, desired_width, min_width);
+        let first = ui
+            .ctx()
+            .graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
         let response = match stated {
             Some(radius) => ui.add(bar.corner_radius(radius)),
             None => ui.add(bar),
@@ -416,14 +421,27 @@ fn determinate(
         // (`egui-0.37.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`).
         let radius = stated.unwrap_or_else(|| (0.5 * outer.height()).into());
         // egui's fill: from the bar's start, `progress` of its width, at least as wide as
-        // its rounded ends (`egui/src/widgets/progress_bar.rs`).
+        // its rounded ends (`egui/src/widgets/progress_bar.rs`); of those no more shows than
+        // `progress` of the bar.
         let rounded = f32::from(radius.sw.max(radius.nw)).min(0.5 * outer.height());
-        let filled = (outer.width() * progress).max(rounded + rounded);
+        let reached = outer.width() * progress.clamp(0.0, 1.0);
+        let from_start =
+            |width: f32| egui::Rect::from_min_size(outer.min, egui::vec2(width, outer.height()));
+        let filled = from_start(reached);
+        if reached < rounded + rounded {
+            let drawn = from_start(rounded + rounded);
+            ui.ctx().graphics_mut(|graphics| {
+                let list = graphics.entry(ui.layer_id());
+                let after_track = egui::layers::ShapeIdx(first.0.saturating_add(1));
+                list.mutate_shape(after_track, |fill| {
+                    if matches!(&fill.shape, egui::Shape::Rect(rect) if rect.rect == drawn) {
+                        fill.clip_rect = fill.clip_rect.intersect(filled);
+                    }
+                });
+            });
+        }
         let mut parts = Parts::default();
-        parts.push(
-            "fill",
-            egui::Rect::from_min_size(outer.min, egui::vec2(filled, outer.height())),
-        );
+        parts.push("fill", filled);
         parts.store(ui.ctx(), response.id);
         if !ui.is_rect_visible(response.rect) {
             return response;

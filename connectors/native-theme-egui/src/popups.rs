@@ -68,7 +68,7 @@ pub fn draw_layer_at(ctx: &Context, layer: LayerId, from: ShapeIdx, opacity: f32
         entry.looks.push(LayerLook {
             layer,
             from,
-            opacity,
+            opacity: opacity.clamp(0.0, 1.0),
             offset,
         });
     });
@@ -183,6 +183,34 @@ pub(crate) struct Popups {
     shown: Vec<Picture>,
     /// Those that have closed, and when.
     leaving: Vec<(Picture, f64)>,
+    /// What they were painted with.
+    ground: Option<Ground>,
+}
+
+/// What a picture's glyphs and icons are places in.
+#[derive(Clone, Debug)]
+struct Ground {
+    atlas: ThemeAtlas,
+    /// A text laid out in every pass, which epaint keeps as long as the galleys of the pass
+    /// before it stay whole: it is laid out anew where the fonts, the text options or the scale
+    /// changed, or the font atlas was cleared (`epaint-0.38.0/src/text/fonts.rs`,
+    /// `Fonts::begin_pass`).
+    text: Arc<egui::Galley>,
+}
+
+impl Ground {
+    fn of(ctx: &Context, atlas: &ThemeAtlas) -> Self {
+        let font = egui::FontId::default();
+        Self {
+            atlas: atlas.clone(),
+            text: ctx
+                .fonts_mut(|f| f.layout_no_wrap(String::from("a"), font, Color32::PLACEHOLDER)),
+        }
+    }
+
+    fn is(&self, other: &Self) -> bool {
+        self.atlas.is(&other.atlas) && Arc::ptr_eq(&self.text, &other.text)
+    }
 }
 
 impl Popups {
@@ -193,7 +221,9 @@ impl Popups {
     /// of them changes.
     ///
     /// A popup open again is drawn afresh, its picture dropped; and a tooltip that closes while
-    /// another opens does not fade: it goes from one widget to the next (kde-more.md K97).
+    /// another opens does not fade: it goes from one widget to the next (kde-more.md K97). The
+    /// pictures are dropped where the installed atlas, the fonts or the scale have changed since
+    /// they were taken: their glyphs and icons are no longer where they point.
     pub(crate) fn end_pass(
         &mut self,
         ctx: &Context,
@@ -213,10 +243,18 @@ impl Popups {
             });
         }
         let atlas = ThemeAtlas::from_ctx(ctx);
-        let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx)) else {
+        let Some((atlas, r)) = atlas
+            .as_ref()
+            .and_then(|atlas| Some((atlas, atlas.resolved(ctx)?)))
+        else {
             *self = Self::default();
             return;
         };
+        let ground = Ground::of(ctx, atlas);
+        if !self.ground.as_ref().is_some_and(|last| last.is(&ground)) {
+            *self = Self::default();
+        }
+        self.ground = Some(ground);
         let tooltips: Vec<LayerId> = ctx.memory(|memory| {
             let layers = memory.areas().visible_layer_ids();
             let tooltip = |layer: &LayerId| layer.order == Order::Tooltip;
@@ -274,7 +312,8 @@ impl Popups {
         self.leaving
             .retain(|(picture, since)| !picture.exit.is_over(ms_between(*since, now)));
         for (picture, since) in &self.leaving {
-            let opacity = 1.0 - picture.exit.gone(ms_between(*since, now));
+            let gone = picture.exit.gone(ms_between(*since, now));
+            let opacity = (1.0 - gone).clamp(0.0, 1.0);
             ctx.graphics_mut(|graphics| {
                 let list = graphics.entry(picture.layer);
                 for shape in &picture.shapes {
@@ -350,7 +389,7 @@ fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f
     } else {
         1.0
     };
-    let wanted = entrance.gone(age);
+    let wanted = entrance.gone(age).clamp(0.0, 1.0);
     if egui_s > 0.0 && wanted < egui_s {
         dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
     }

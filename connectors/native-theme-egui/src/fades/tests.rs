@@ -406,6 +406,48 @@ fn a_part_s_fades_start_at_their_end_where_it_was_not_drawn() {
     assert_eq!(hovered(&ctx, (31.0, id, None), &others, NONE), 0.0);
 }
 
+/// An indicator's check goes both ways by its transition, names the state it leaves while it goes
+/// off, the one it was on in last also right after a change between the two, which is at once,
+/// and has no way to go under less motion.
+#[test]
+fn a_check_names_the_state_it_leaves() {
+    let full = kde(MotionPreference::Full);
+    let linear = Some(transition(100, 0, Timing::Linear));
+    let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);
+    let check = |ctx: &Context, r: &ResolvedTheme, ms, state| {
+        let id = Id::unique("check");
+        at(ctx, ms, |ctx| FlagFades::check(ctx, id, r, linear, state)).0
+    };
+    let ctx = context();
+    assert_eq!(check(&ctx, &full, 0.0, NONE), None);
+    assert_eq!(check(&ctx, &full, 10.0, partial), Some((partial, 0.0)));
+    let close = |got: Option<(WidgetState, f32)>, state, come: f32| {
+        let (of, shown) = got.expect("on its way");
+        assert_eq!(of, state);
+        assert!((shown - come).abs() < 0.01, "{shown} {come}");
+    };
+    close(check(&ctx, &full, 40.0, partial), partial, 0.3);
+    assert_eq!(check(&ctx, &full, 200.0, partial), None);
+    // half checked, checked and unchecked within the 100 ms
+    assert_eq!(check(&ctx, &full, 210.0, checked), None, "at once");
+    close(check(&ctx, &full, 220.0, NONE), checked, 1.0);
+    close(check(&ctx, &full, 260.0, NONE), checked, 0.6);
+    // and back the other way, from where it stands
+    close(check(&ctx, &full, 270.0, partial), partial, 0.5);
+    close(check(&ctx, &full, 280.0, NONE), partial, 0.6);
+    // checked to partial on the way: the running fade goes on with the new mark
+    close(check(&ctx, &full, 500.0, checked), checked, 0.0);
+    close(check(&ctx, &full, 530.0, checked), checked, 0.3);
+    close(check(&ctx, &full, 540.0, partial), partial, 0.4);
+    close(check(&ctx, &full, 570.0, partial), partial, 0.7);
+    assert_eq!(check(&ctx, &full, 600.0, partial), None);
+    assert_eq!(check(&ctx, &full, 700.0, NONE).map(|c| c.0), Some(partial));
+
+    let still = kde(MotionPreference::Reduced);
+    assert_eq!(check(&ctx, &still, 290.0, NONE), None);
+    assert_eq!(check(&ctx, &still, 300.0, checked), None);
+}
+
 /// A restarting fade starts again from its end, and of the parts of one widget only the one
 /// that went off last is drawn going off by it; its other fades go on.
 #[test]

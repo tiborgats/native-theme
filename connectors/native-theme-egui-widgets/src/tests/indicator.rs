@@ -240,6 +240,71 @@ fn the_fill_ends_where_the_lines_align_says() {
     }
 }
 
+/// At a fractional scale, 1.25, the fill is scale 1's in every frame of the check, and the
+/// line's outermost pixel, which the line covers whole and the fill reaches under by what half
+/// the line leaves of it, is the one the passes give there.
+#[test]
+fn at_a_fractional_scale_the_check_fades_by_the_same_passes() -> TestResult {
+    const SCALE: f32 = 1.25;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let (off, on) = (
+        r.checkbox.indicator(S::NONE),
+        r.checkbox.indicator(S::CHECKED),
+    );
+    let alpha = r.checkbox.checked_fill_alpha.ok_or("no alpha")?;
+    let width = crate::reads::stroke_width_of(&off).ok_or("no line")?;
+    let filled = 1.0 - crate::indicator::under_line(&off) * width * SCALE;
+    assert!((0.1..0.9).contains(&filled), "{filled}");
+    let shown = Cell::new(Check::Off);
+    for is_box in [true, false] {
+        let mut fills = Vec::new();
+        for scale in [1.0, SCALE] {
+            let (mut box_of, mut circle_of) = (check_box(&shown), radio(&shown));
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| match is_box {
+                true => box_of(ui),
+                false => circle_of(ui),
+            });
+            scene.ctx.set_pixels_per_point(scale);
+            shown.set(Check::Off);
+            let _ = scene.at(-100.0, vec![]);
+            for (ms, check, come) in [
+                (0.0, Check::Off, 0.0),
+                (10.0, Check::On, 0.0),
+                (60.0, Check::On, 0.5),
+                (100.0, Check::On, 0.9),
+            ] {
+                shown.set(check);
+                let drawn = shot(&mut scene, &r, ms, vec![]);
+                fills.push(drawn.fill());
+                if !is_box || scale == 1.0 {
+                    continue;
+                }
+                let outer = drawn.picture.centres(drawn.place.expand(1.0)).into_iter();
+                let row = outer.filter(|at| (at.y - drawn.place.center().y).abs() < 1.0 / scale);
+                let of_box = row
+                    .filter(|at| drawn.picture.at(egui::Color32::BLACK, *at).r() > 0)
+                    .min_by(|a, b| a.x.total_cmp(&b.x));
+                let at = of_box.ok_or("no pixel")?;
+                let got = drawn.picture.at(drawn.ground, at);
+                let rest = line(&off);
+                let want = rest
+                    .part_way(&line(&on), filled * alpha * come)
+                    .part_way(&rest, come);
+                assert!(apart(got, want) <= 2, "{ms}: {got:?} {want:?}");
+            }
+        }
+        let (whole, fractional) = fills.split_at(4);
+        let alike = whole.iter().zip(fractional);
+        assert!(
+            alike.clone().all(|(a, b)| apart(*a, *b) <= 1),
+            "box {is_box}: {whole:?} {fractional:?}"
+        );
+        assert!(apart(whole[0], whole[3]) > 10, "{whole:?}");
+    }
+    Ok(())
+}
+
 /// K178: while the box is being checked its fill goes from the unchecked to the checked, its
 /// line stays the unchecked one's on its outer half, and the mark is drawn along by `c` pens of
 /// its length at opacity `c`: whole from `c` = 0.5.

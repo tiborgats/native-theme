@@ -242,6 +242,53 @@ fn a_closed_popup_fades_out_as_a_picture() -> TestResult {
     Ok(())
 }
 
+/// Curves that go below their start or past their end keep a popup's opacity within 0 to 1 and
+/// its colours within their alpha, coming and leaving.
+#[test]
+fn an_overshooting_curve_keeps_a_popup_s_opacity() -> Result<(), Box<dyn std::error::Error>> {
+    for (y1, y2) in [(2.0, 1.0), (-1.0, 1.0)] {
+        let ctx = kde(MotionPreference::Full)?;
+        let way = format!(
+            "{{ duration_ms = 100, delay_ms = 0, timing = {{ cubic_bezier = [0.5, {y1:.1}, 0.5, {y2:.1}] }} }}"
+        );
+        let patch = native_theme::ThemePatch::from_toml(&format!(
+            "[[widgets.menu.rules]]\nstates = []\npanel.transition = {way}\n"
+        ))?;
+        let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+        let mut light = theme.resolve(&ThemeContext::light());
+        light.menu.exit_transition = light.menu.panel(native_theme::WidgetState::NONE).transition;
+        assert!(light.menu.exit_transition.is_some());
+        crate::to_theme(&light, &light, &light, &light)?.install(&ctx);
+        for n in 0..4 {
+            pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+        }
+        for n in 0..40 {
+            let shown = pass(&ctx, 1000.0 + f64::from(n) * STEP_MS, |ui| {
+                if n < 20 {
+                    popup(ui, "p", Some(Role::Menu), MARK);
+                }
+            });
+            for clipped in &shown.shapes {
+                let egui::Shape::Rect(rect) = &clipped.shape else {
+                    continue;
+                };
+                for [r, g, b, a] in [rect.fill, rect.stroke.color].map(|c| c.to_array()) {
+                    assert!(r.max(g).max(b) <= a, "{y1} {n}: {rect:?}");
+                }
+            }
+            if n == 19 {
+                assert_eq!(shown.opacity(MARK), 1.0, "{y1}");
+            }
+            // where the curve of the exit is below its start the menu stands whole
+            if y1 < 0.0 && n == 22 {
+                assert_eq!(shown.opacity(MARK), 1.0, "{y1}");
+            }
+        }
+        assert_eq!(pass(&ctx, 1500.0, |_| {}).rects(MARK), []);
+    }
+    Ok(())
+}
+
 /// A popup opened again while its picture fades is drawn once, by itself.
 #[test]
 fn a_popup_opened_again_drops_its_picture() -> TestResult {
@@ -255,6 +302,168 @@ fn a_popup_opened_again_drops_its_picture() -> TestResult {
     assert!((0.5..0.9).contains(&measured), "its picture: {measured}");
     let again = pass(&ctx, 1360.0, menu);
     assert!(again.opacity(MARK) < 0.15, "it comes in afresh");
+    Ok(())
+}
+
+/// A picture whose glyphs and icons are gone is not drawn: another atlas installed in the pass
+/// that closes the popup or while it fades, other fonts, another scale, a font atlas cleared.
+/// The installed atlas put in again leaves it.
+#[test]
+fn a_picture_goes_with_what_it_was_painted_with() -> TestResult {
+    type Change = fn(&Context);
+    let kde_again: Change = |ctx| {
+        if let Some(atlas) = crate::ThemeAtlas::from_ctx(ctx) {
+            atlas.install(ctx);
+        }
+    };
+    let other: Change = |ctx| {
+        let light = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        crate::to_theme(&light, &light, &light, &light)
+            .unwrap()
+            .install(ctx);
+    };
+    let fonts: Change = |ctx| ctx.set_fonts(egui::FontDefinitions::default());
+    let scale: Change = |ctx| ctx.set_pixels_per_point(1.5);
+    // more large glyphs than the font atlas has room for
+    let full: Change = |ctx| {
+        for size in (0..12).map(|n| 200.0 + n as f32) {
+            let text = ('A'..='Z').collect();
+            let font = egui::FontId::proportional(size);
+            ctx.fonts_mut(|f| f.layout_no_wrap(text, font, OTHER));
+        }
+        assert!(ctx.fonts(|f| f.font_atlas_fill_ratio()) > 0.8);
+    };
+    for (name, change, stays) in [
+        ("the same atlas", kde_again, true),
+        ("another atlas", other, false),
+        ("fonts", fonts, false),
+        ("scale", scale, false),
+        ("a full font atlas", full, false),
+    ] {
+        for closing in [true, false] {
+            let ctx = settled(MotionPreference::Full)?;
+            for ms in [1000.0, 1300.0] {
+                pass(&ctx, ms, |ui| popup(ui, "p", Some(Role::Menu), MARK));
+            }
+            if !closing {
+                assert_eq!(pass(&ctx, 1310.0, |_| {}).rects(MARK).len(), 1);
+            }
+            // a change made in a pass may reach the fonts with the next one
+            pass(&ctx, 1320.0, |ui| change(ui.ctx()));
+            let after = pass(&ctx, 1330.0, |_| {}).rects(MARK).len();
+            assert_eq!(after == 1, stays, "{name}, in the closing pass {closing}");
+        }
+    }
+    Ok(())
+}
+
+/// A popup that fades out takes no input: a click where it stood reaches what is under it.
+#[test]
+fn a_closing_popup_takes_no_input() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let (inside, under) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    let window = |ui: &mut egui::Ui, open: bool| {
+        let place = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let all = ui.interact(place, Id::unique("under"), egui::Sense::click());
+        under.set(under.get() + u32::from(all.clicked()));
+        if open {
+            let at = pos2(50.0, 50.0);
+            Popup::new(Id::unique("p"), ui.ctx().clone(), at, ui.layer_id())
+                .kind(PopupKind::Menu)
+                .show(|ui| {
+                    ui.native_set_style(Role::Menu, RoleVariant::Normal);
+                    mark(ui, MARK);
+                    let button = ui.button("Inside");
+                    inside.set(inside.get() + u32::from(button.clicked()));
+                });
+        }
+    };
+    let mut place = Rect::NOTHING;
+    for ms in [1000.0, 1300.0, 1310.0] {
+        let drawn = pass(&ctx, ms, |ui| window(ui, true));
+        place = drawn.rects(MARK).first().map_or(place, |(_, rect)| *rect);
+    }
+    // the button's, below the square
+    let at = place.center_bottom() + vec2(0.0, 12.0);
+    let click = |from: f64, open: bool| {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for (n, event) in [egui::Event::PointerMoved(at), button(true), button(false)]
+            .into_iter()
+            .enumerate()
+        {
+            let input = egui::RawInput {
+                time: Some((from + n as f64) / 1000.0),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                events: vec![event],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| window(ui, open));
+            out.textures_delta.clear();
+        }
+    };
+    click(1320.0, true);
+    assert_eq!((inside.get(), under.get()), (1, 0), "the open popup's");
+    let fading = pass(&ctx, 1330.0, |ui| window(ui, false));
+    assert_eq!(fading.rects(MARK).len(), 1, "still there");
+    click(1340.0, false);
+    assert_eq!((inside.get(), under.get()), (1, 1), "the window's");
+    assert_eq!(
+        pass(&ctx, 1350.0, |ui| window(ui, false)).rects(MARK).len(),
+        1
+    );
+    Ok(())
+}
+
+/// Less motion asked for while a popup fades out, or while a part's fades run, ends them.
+#[test]
+fn less_motion_ends_what_runs() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    for ms in [1000.0, 1300.0] {
+        pass(&ctx, ms, |ui| popup(ui, "p", Some(Role::Menu), MARK));
+    }
+    assert_eq!(pass(&ctx, 1310.0, |_| {}).rects(MARK).len(), 1);
+    let theme = Theme::preset(Preset::KdeBreeze);
+    let still = theme.resolve(&ThemeContext::light().with_motion(MotionPreference::Reduced));
+    crate::to_theme(&still, &still, &still, &still)?.install(&ctx);
+    assert_eq!(pass(&ctx, 1320.0, |_| {}).rects(MARK), []);
+
+    let full = theme.resolve(&ThemeContext::light());
+    let body = |r: &native_theme::ResolvedTheme| r.button.body(native_theme::WidgetState::NONE);
+    let fades = body(&full).stated_fades().unwrap_or_default().to_vec();
+    assert!(!fades.is_empty());
+    let hover = native_theme::WidgetState::HOVER;
+    let mut runs = Vec::new();
+    for (ms, r, state) in [
+        (2000.0, &full, hover),
+        (2010.0, &full, native_theme::WidgetState::NONE),
+        (2040.0, &full, native_theme::WidgetState::NONE),
+        (2050.0, &still, native_theme::WidgetState::NONE),
+        (2060.0, &full, native_theme::WidgetState::NONE),
+    ] {
+        pass(&ctx, ms, |ui| {
+            let id = Id::unique("part");
+            let part = crate::FlagFades::of(ui.ctx(), (id, None), r, &fades, state);
+            let motion = crate::Motion::of(r, Some(fades[0].transition), "")
+                .ok()
+                .flatten();
+            let look = if state == hover { 1.0 } else { 0.0 };
+            let one = crate::fade(ui.ctx(), id, look, motion);
+            runs.push((part.is_drawn(), one > 0.0));
+        });
+    }
+    let expected = [
+        (false, true),
+        (true, true),
+        (true, true),
+        (false, false),
+        (false, false),
+    ];
+    assert_eq!(runs, expected);
     Ok(())
 }
 

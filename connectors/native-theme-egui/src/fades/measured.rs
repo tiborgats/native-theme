@@ -18,17 +18,17 @@
     reason = "a test fails by panicking"
 )]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::{BitAnd, RangeInclusive};
 
 use egui::Id;
 use native_theme::{
-    FadeDrawn, FlagFade, IconStated, IndicatorFill, PartStated, Preset, ResolvedTheme, Stroke,
-    StrokeAlign, Theme, ThemeContext, Transition, WidgetState, scrollbar_thumb_line_states,
+    FlagFade, IconStated, IndicatorFill, IndicatorPass, PartStated, Preset, ResolvedTheme, Theme,
+    ThemeContext, Transition, WidgetState, scrollbar_thumb_line_states,
 };
 use serde_json::Value;
 
-use super::{FlagFades, LastOff, Motion, Record};
+use super::{FlagFades, LastOff, Motion, ON, Record, check_fade, check_mark};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type States = Vec<(WidgetState, f32)>;
@@ -112,7 +112,7 @@ enum Engine {
     Part(Runs<PartStated>),
     /// The scroll bar handle's, and the weight of its idle line.
     Handle(Runs<PartStated>, Option<f32>),
-    /// An indicator's, and its check's, kept as the widgets crate's `Indicator` keeps it.
+    /// An indicator's, and its check's ([`FlagFades::check`]).
     Indicator(Runs<PartStated>, Runs<PartStated>, Beside),
     /// An icon's fades.
     Icon(Runs<IconStated>),
@@ -127,8 +127,93 @@ struct Beside {
     alpha: Option<f32>,
     /// Its widget's `hover_line_over`.
     over: Option<bool>,
-    /// The share of a pixel of its line that the fill of a pass covers, by where the line lies.
+    pixel: Pixel,
+}
+
+/// The pixel read of an indicator's line.
+#[derive(Clone, Copy)]
+struct Pixel {
+    /// The shares of it that the fill and the line of a pass cover, as Breeze drew them alone
+    /// (kde-more.md K211's run: the pixel 2 logical px right of the indicator's corner, on its
+    /// middle row).
     filled: f32,
+    lined: f32,
+    /// What the indicator lies on.
+    window: Option<Rgb>,
+}
+
+impl Pixel {
+    fn of(line: &Line, r: &ResolvedTheme) -> Self {
+        let twice = line.script.contains("_x2");
+        let (filled, lined) = match (line.is_radio(), twice) {
+            (false, false) => (0.502, 1.0),
+            (false, true) => (0.0, 1.0),
+            (true, false) => (0.451, 0.9529),
+            (true, true) => (0.0, 0.9529),
+        };
+        // the runs `light` and `dark` are in the preset's own two schemes
+        let own = ["light", "dark"].contains(&line.scheme());
+        let window = r.colors.window.background.filter(|_| own);
+        Self {
+            filled,
+            lined,
+            window: window.map(|c| [c.r, c.g, c.b].map(|channel| 255.0 * channel)),
+        }
+    }
+
+    /// The colour of the line itself, of `settled`, what the pixel shows at rest with it laid
+    /// `times` times over `fill`.
+    fn line(self, settled: Rgb, fill: Rgb, times: i32) -> Option<Rgb> {
+        if self.lined == 1.0 {
+            return Some(settled);
+        }
+        let ground = mixed(self.window?, fill, self.filled);
+        let left = (1.0 - self.lined).powi(times);
+        Some(std::array::from_fn(|i| {
+            (settled[i] - left * ground[i]) / (1.0 - left)
+        }))
+    }
+
+    /// What the pixel shows under `passes`, laid one over the other, with `fill` the fill and
+    /// `line` the line at a state.
+    fn under(
+        self,
+        passes: &[IndicatorPass],
+        fill: impl Fn(WidgetState) -> Option<Rgb>,
+        line: impl Fn(WidgetState) -> Option<Rgb>,
+    ) -> Option<Rgb> {
+        let mut shown: Option<Rgb> = self.window;
+        for pass in passes {
+            let (under, opacity) = match &pass.fill {
+                Some(IndicatorFill::Looks(states)) => (Some(summed(states, &fill)?), 1.0),
+                Some(IndicatorFill::LineColor { states, alpha }) => {
+                    (Some(summed(states, &line)?), *alpha)
+                }
+                _ => (None, 0.0),
+            };
+            let over = summed(&pass.line, &line)?;
+            // a line that covers the pixel whole leaves nothing of what it lies on
+            let before = shown.or(under).unwrap_or(over);
+            let filled = under.map_or(before, |under| {
+                mixed(before, under, opacity * pass.opacity * self.filled)
+            });
+            shown = Some(mixed(filled, over, pass.opacity * self.lined));
+        }
+        shown
+    }
+}
+
+/// `a` with `share` of it `b`'s.
+fn mixed(a: Rgb, b: Rgb, share: f32) -> Rgb {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share)
+}
+
+/// The colours `look` gives at `states`, summed by weight.
+fn summed(states: &[(WidgetState, f32)], look: impl Fn(WidgetState) -> Option<Rgb>) -> Option<Rgb> {
+    states.iter().try_fold([0.0; 3], |sum, &(state, weight)| {
+        let look = look(state)?;
+        Some(std::array::from_fn(|i| sum[i] + weight * look[i]))
+    })
 }
 
 /// What an engine keeps of its parts between frames.
@@ -136,6 +221,8 @@ struct Beside {
 struct Kept {
     part: Vec<Option<Record<PartStated>>>,
     check: Vec<Option<Record<PartStated>>>,
+    /// The state each indicator is on in, or was last.
+    mark: Vec<Option<WidgetState>>,
     icon: Vec<Option<Record<IconStated>>>,
     last: LastOff<PartStated>,
     last_icon: LastOff<IconStated>,
@@ -147,6 +234,7 @@ impl Kept {
         Self {
             part: none().collect(),
             check: none().collect(),
+            mark: vec![None; parts],
             icon: std::iter::repeat_with(|| None).take(parts).collect(),
             ..Self::default()
         }
@@ -165,9 +253,6 @@ enum Shown {
 /// The family of the check boxes' and the radio buttons' lines.
 const INDICATORS: &str = "checkbox / radio";
 
-/// The states in which an indicator is on.
-const ON: WidgetState = WidgetState::CHECKED.union(WidgetState::INDETERMINATE);
-
 impl Engine {
     /// The engine of the part `part` of `line`.
     fn of(r: &ResolvedTheme, line: &Line, part: &str) -> Result<Self, crate::Unmapped> {
@@ -184,33 +269,9 @@ impl Engine {
         };
         let indicator = |style: native_theme::PartStyle, transition: Option<Transition>, stated| {
             let (alpha, over) = stated;
-            let Stroke::Uniform { width, align, .. } = style.stroke else {
-                return Err(crate::Unmapped("an indicator without one line"));
-            };
-            let end = match align {
-                StrokeAlign::Inside => 0.0,
-                StrokeAlign::Center => 0.5,
-                _ => 1.0,
-            };
-            // the pixel read is the line's outermost
-            let scale = if line.script.contains("_x2") {
-                2.0
-            } else {
-                1.0
-            };
-            let filled = (1.0 - end * width * scale).max(0.0);
-            let fades = transition.map(|transition| {
-                [ON, WidgetState::INDETERMINATE].map(|flags| {
-                    let property = PartStated::default();
-                    FlagFade::new(flags, none, property, FadeDrawn::Both, transition)
-                })
-            });
-            let check = Runs::of(r, fades.as_ref().map_or(&[], |fades| fades.as_slice()))?;
-            let beside = Beside {
-                alpha,
-                over,
-                filled,
-            };
+            let check = Runs::of(r, transition.map(check_fade).as_slice())?;
+            let pixel = Pixel::of(line, r);
+            let beside = Beside { alpha, over, pixel };
             Ok(Self::Indicator(runs(style)?, check, beside))
         };
         let radio = line.is_radio();
@@ -276,21 +337,15 @@ impl Engine {
                 let fades = runs.frame(&mut kept.part, &mut kept.last, states, now);
                 let mut none = LastOff::default();
                 let checks = check.frame(&mut kept.check, &mut none, states, now);
-                let shown = |(fades, checks): (FlagFades, FlagFades)| {
-                    let mixed = if checks.state.intersects(ON) {
-                        checks.state.contains(WidgetState::INDETERMINATE)
-                    } else {
-                        checks.progress(1).is_some()
-                    };
-                    let flag = if mixed {
-                        WidgetState::INDETERMINATE
-                    } else {
-                        WidgetState::CHECKED
-                    };
-                    let check = checks.progress(0).map(|c| (flag, c));
-                    Shown::Indicator(fades, check, *beside)
-                };
-                fades.into_iter().zip(checks).map(shown).collect()
+                let parts = fades.into_iter().zip(checks).zip(&mut kept.mark);
+                parts
+                    .map(|((fades, checks), last)| {
+                        let mark = check_mark(*last, checks.state);
+                        *last = Some(mark);
+                        let check = checks.progress(0).map(|come| (mark, come));
+                        Shown::Indicator(fades, check, *beside)
+                    })
+                    .collect()
             }
             Self::Icon(runs) => {
                 let fades = runs.frame(&mut kept.icon, &mut kept.last_icon, states, now);
@@ -319,32 +374,20 @@ impl Shown {
                 scrollbar_thumb_line_states(&fades.fades, fades.state, &fades.drawn, *idle)
             }
             Self::Handle(fades, _) => fades.states(part),
-            Self::Indicator(fades, check, beside)
-                if part == PartStated::STROKE || part == PartStated::FILL =>
-            {
+            Self::Indicator(fades, check, beside) if part == PartStated::FILL => {
                 let mut drawn = States::new();
-                let mut lay = |states: &[(WidgetState, f32)], opacity: f32| {
-                    for (_, weight) in &mut drawn {
-                        *weight *= 1.0 - opacity;
-                    }
-                    drawn.extend(states.iter().map(|&(x, w)| (x, w * opacity)));
-                };
                 for pass in fades.indicator_passes(*check, beside.alpha, beside.over) {
-                    let line = part == PartStated::STROKE;
-                    match &pass.fill {
-                        // the fill under the line shows through it as the line is laid again
-                        Some(IndicatorFill::LineColor { states, alpha }) if line => {
-                            lay(states, beside.filled * alpha * pass.opacity);
-                        }
-                        // a translucent fill's look is measured on the first pass's
-                        Some(
-                            IndicatorFill::LineColor { states, .. } | IndicatorFill::Looks(states),
-                        ) if !line => lay(states, pass.opacity),
-                        _ => {}
+                    // a translucent fill's look is measured on the first pass's
+                    let Some(
+                        IndicatorFill::LineColor { states, .. } | IndicatorFill::Looks(states),
+                    ) = pass.fill
+                    else {
+                        continue;
+                    };
+                    for (_, weight) in &mut drawn {
+                        *weight *= 1.0 - pass.opacity;
                     }
-                    if line {
-                        lay(&pass.line, pass.opacity);
-                    }
+                    drawn.extend(states.iter().map(|&(x, w)| (x, w * pass.opacity)));
                 }
                 drawn
             }
@@ -583,6 +626,13 @@ impl Line {
         drawn
     }
 
+    /// The looks of `property` of the part `part`, read on any of its pixels.
+    fn looks(&self, property: &str, part: usize) -> Option<&HashMap<WidgetState, Rgb>> {
+        let of_part = self.probes.values().filter(|probe| probe.part == part);
+        let mut layers = of_part.flat_map(|probe| &probe.layers);
+        layers.find_map(|(of, looks)| (of == property).then_some(looks))
+    }
+
     /// What `probe` shows in a frame; `None` where the file has no look of a state it needs.
     fn color(
         &self,
@@ -597,6 +647,19 @@ impl Line {
         })?;
         let mut sum = [0.0; 3];
         for (property, looks) in &probe.layers {
+            if let (Shown::Indicator(fades, check, beside), "STROKE") = (shown, property.as_str()) {
+                let passes = fades.indicator_passes(*check, beside.alpha, beside.over);
+                let fills = self.looks("FILL", probe.part)?;
+                let fill = |state| indicator_look("FILL", fills, state).copied();
+                let line = |state: WidgetState| {
+                    let settled = *indicator_look(property, looks, state)?;
+                    let times = if state.intersects(ON) { 2 } else { 1 };
+                    beside.pixel.line(settled, fill(state)?, times)
+                };
+                let line = beside.pixel.under(&passes, fill, line)?;
+                sum = std::array::from_fn(|i| sum[i] + line[i]);
+                continue;
+            }
             for (state, weight) in shown.states(property) {
                 if weight > 0.0 {
                     let look = match shown {
@@ -673,7 +736,9 @@ impl Line {
 /// Replays every line of the families `of` that `replayed` lets through, `lines` of them, and
 /// fails with those that explain fewer readings than the analysis did.
 fn assert_explained(of: &[&str], lines: usize, replayed: impl Fn(&Line) -> bool) -> TestResult {
-    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = Theme::preset(Preset::KdeBreeze);
+    let (light, dark) = (ThemeContext::light(), ThemeContext::dark());
+    let (light, dark) = (theme.resolve(&light), theme.resolve(&dark));
     let all: Value = serde_json::from_str(&std::fs::read_to_string(SERIES)?)?;
     let mut read = 0;
     let mut misses = Vec::new();
@@ -692,7 +757,12 @@ fn assert_explained(of: &[&str], lines: usize, replayed: impl Fn(&Line) -> bool)
         if line.family == INDICATORS {
             line.take_rest(&indicators);
         }
-        let explained = line.replayed(&line.engines(&r).map_err(|e| format!("{e:?}"))?);
+        let r = if line.scheme() == "dark" {
+            &dark
+        } else {
+            &light
+        };
+        let explained = line.replayed(&line.engines(r).map_err(|e| format!("{e:?}"))?);
         if explained < line.explained {
             misses.push(format!(
                 "{} {}: {explained} of {} explained, {} by the analysis",
@@ -713,6 +783,36 @@ fn checks(line: &Line) -> bool {
     let checked = |states: &[WidgetState]| states.iter().any(|s| s.contains(WidgetState::CHECKED));
     let mut changes = line.changes.iter();
     changes.any(|(_, states)| checked(states) != checked(&line.start))
+}
+
+/// The file holds the families the tests below replay, each with the lines they replay, and one
+/// they leave out by its name.
+#[test]
+fn every_line_of_the_file_is_replayed_or_left_out_by_name() -> TestResult {
+    let all: Value = serde_json::from_str(&std::fs::read_to_string(SERIES)?)?;
+    let mut found: BTreeMap<String, usize> = BTreeMap::new();
+    for value in all.as_array().ok_or("no lines")? {
+        *found.entry(Line::read(value)?.family).or_default() += 1;
+    }
+    let found: Vec<(&str, usize)> = found.iter().map(|(of, n)| (of.as_str(), *n)).collect();
+    let replayed_or_left_out = [
+        ("at once (combo)", 4),
+        ("at once (disable)", 8),
+        ("at once (expander)", 18),
+        // left out: the connector has no breadcrumb
+        ("at once (nav)", 8),
+        ("button.body", 114),
+        // 65 while the check stays, 40 while it changes
+        (INDICATORS, 65 + 40),
+        ("input.field / list.container", 101),
+        ("input.step_arrow / combo_box.edit_chevron", 90),
+        ("list.header", 36),
+        ("scrollbar.thumb", 83),
+        ("slider.thumb", 53),
+        ("tab.tab", 58),
+    ];
+    assert_eq!(found, replayed_or_left_out);
+    Ok(())
 }
 
 /// K193: a push button's and a tool button's line and pressed fill.
@@ -740,12 +840,10 @@ fn a_check_box_fades_as_measured() -> TestResult {
     assert_explained(&[INDICATORS], 65, |line| !checks(line))
 }
 
-/// K178, K179, K211: the same while the check changes. One line of the 40 falls short of the
-/// analysis, whose own rules explain it whole: a dark radio button's, 98 of its 100 readings.
+/// K178, K179, K211: the same while the check changes.
 #[test]
 fn a_check_box_fades_as_measured_while_its_check_changes() -> TestResult {
-    let short = |line: &Line| line.script == "q12 [dark_x1]" && line.name == "rb_space";
-    assert_explained(&[INDICATORS], 39, |line| checks(line) && !short(line))
+    assert_explained(&[INDICATORS], 40, checks)
 }
 
 /// K199, K206, K207: the scroll bar's handle and its groove.
