@@ -262,16 +262,7 @@ impl<T: Blend> Fade<T> {
 
     /// The share of the duration passed at `now`, under `motion`.
     fn position_at(&self, motion: Motion, now: Instant) -> f32 {
-        let since = now.saturating_duration_since(self.mark);
-        let Some(running) = since.checked_sub(motion.delay) else {
-            return self.position;
-        };
-        let moved = running.as_secs_f32() / motion.duration.as_secs_f32();
-        if self.forward {
-            (self.position + moved).min(1.0)
-        } else {
-            (self.position - moved).max(0.0)
-        }
+        progress_at(self.position, self.forward, self.mark, motion, now)
     }
 
     /// The look at `now`.
@@ -311,15 +302,16 @@ impl<T: Blend> Fade<T> {
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on
     /// its way there already; back from where it stands where `look` is the
     /// one it left; else from the look it shows now. At once where `motion`
-    /// is `None`.
+    /// is `None`, also one on its way there: a user who asks for less
+    /// motion during it.
     pub(crate) fn go(&mut self, look: T, motion: Option<Motion>, now: Instant) {
-        if *self.target() == look {
-            return;
-        }
         let Some(motion) = motion else {
             *self = Self::new(look, now);
             return;
         };
+        if *self.target() == look {
+            return;
+        }
         let other = if self.forward {
             &self.left
         } else {
@@ -346,6 +338,81 @@ impl<T: Blend> Fade<T> {
         if self.is_running(now) {
             shell.request_redraw();
         }
+    }
+}
+
+/// Where a progress that stood at `at` at `mark` stands at `now`, moving
+/// towards 1 where `on`, else towards 0: held for the motion's delay, then
+/// moving by its duration.
+fn progress_at(at: f32, on: bool, mark: Instant, motion: Motion, now: Instant) -> f32 {
+    let since = now.saturating_duration_since(mark);
+    let Some(running) = since.checked_sub(motion.delay) else {
+        return at;
+    };
+    let moved = running.as_secs_f32() / motion.duration.as_secs_f32();
+    if on {
+        (at + moved).min(1.0)
+    } else {
+        (at - moved).max(0.0)
+    }
+}
+
+/// A check's change between off and on: its curve read at the progress
+/// towards on both ways, as [`native_theme::indicator_passes`] takes it and
+/// as Breeze shows a value falling in its steps. A [`Fade`] from on to off
+/// reads the curve at the progress towards off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Crossing {
+    at: f32,
+    on: bool,
+    mark: Instant,
+    /// `None` where it stands at its end.
+    motion: Option<Motion>,
+}
+
+impl Crossing {
+    /// Standing at off or on.
+    pub(crate) fn settled(on: bool, now: Instant) -> Self {
+        Self {
+            at: if on { 1.0 } else { 0.0 },
+            on,
+            mark: now,
+            motion: None,
+        }
+    }
+
+    /// Sets off towards `on` at `now` by `motion` from where it stands:
+    /// nothing where it is on its way there already; at once where `motion`
+    /// is `None`, as [`Fade::go`].
+    pub(crate) fn go(&mut self, on: bool, motion: Option<Motion>, now: Instant) {
+        let Some(motion) = motion else {
+            *self = Self::settled(on, now);
+            return;
+        };
+        if self.on != on {
+            *self = Self {
+                at: self.position(now),
+                on,
+                mark: now,
+                motion: Some(motion),
+            };
+        }
+    }
+
+    fn position(&self, now: Instant) -> f32 {
+        match self.motion {
+            Some(motion) => progress_at(self.at, self.on, self.mark, motion, now),
+            None => self.at,
+        }
+    }
+
+    /// How far on it is at `now` while it has not reached its end, else
+    /// `None`.
+    pub(crate) fn running(&self, now: Instant) -> Option<f32> {
+        let motion = self.motion?;
+        let position = self.position(now);
+        let end = if self.on { 1.0 } else { 0.0 };
+        (position != end).then(|| motion.curve.at(position, motion.duration))
     }
 }
 
@@ -431,16 +498,7 @@ impl Progress {
         let Some(motion) = motion else {
             return if self.on { 1.0 } else { 0.0 };
         };
-        let since = now.saturating_duration_since(self.mark);
-        let Some(running) = since.checked_sub(motion.delay) else {
-            return self.at;
-        };
-        let moved = running.as_secs_f32() / motion.duration.as_secs_f32();
-        if self.on {
-            (self.at + moved).min(1.0)
-        } else {
-            (self.at - moved).max(0.0)
-        }
+        progress_at(self.at, self.on, self.mark, motion, now)
     }
 }
 
@@ -978,6 +1036,52 @@ mod tests {
         assert_eq!(fade.look(start + ms(100)), 0.0);
         assert!(!fade.is_running(start + ms(100)));
         assert_eq!(fade.look(start + ms(400)), 0.0);
+    }
+
+    /// Less motion asked for during a fade ends it, on its way there as on
+    /// its way back.
+    #[test]
+    fn less_motion_ends_a_running_fade() {
+        let start = Instant::now();
+        let linear = Some(motion(100, Timing::Linear));
+        for to in [1.0, 0.0] {
+            let mut fade = Fade::new(0.0_f32, start);
+            fade.go(1.0, linear, start);
+            fade.go(to, linear, start + ms(50));
+            assert!(fade.is_running(start + ms(60)));
+            fade.go(to, None, start + ms(60));
+            assert!(!fade.is_running(start + ms(60)));
+            assert_eq!(fade.look(start + ms(60)), to);
+        }
+    }
+
+    /// A check falling shows its steps as it showed them rising (K49: 10
+    /// steps, backwards the same): 25 ms after it left on, 0.7, where a fade
+    /// from on to off shows 0.8; turned back it returns from where it
+    /// stands; none runs at its end, after its delay, or under less motion.
+    #[test]
+    fn a_check_reads_its_curve_towards_on_both_ways() {
+        let start = Instant::now();
+        let steps = Some(motion(100, Timing::Steps(10)));
+        let near = |got: Option<f32>, want: f32| got.is_some_and(|got| (got - want).abs() < 1e-4);
+        let mut check = Crossing::settled(true, start);
+        assert_eq!(check.running(start), None);
+        check.go(false, steps, start);
+        assert!(near(check.running(start), 1.0));
+        assert!(near(check.running(start + ms(25)), 0.7));
+        let mut fade = Fade::new(1.0_f32, start);
+        fade.go(0.0, steps, start);
+        assert!(near(Some(fade.look(start + ms(25))), 0.8));
+        check.go(true, steps, start + ms(25));
+        assert!(near(check.running(start + ms(45)), 0.9));
+        assert_eq!(check.running(start + ms(50)), None);
+        check.go(false, steps, start + ms(60));
+        assert!(near(check.running(start + ms(155)), 0.0));
+        assert_eq!(check.running(start + ms(160)), None);
+        check.go(true, steps, start + ms(200));
+        assert!(near(check.running(start + ms(250)), 0.5));
+        check.go(true, None, start + ms(250));
+        assert_eq!(check.running(start + ms(250)), None);
     }
 
     /// A curve that turns back keeps its time: a quad fade turned back at

@@ -46,8 +46,8 @@ pub(crate) use button::button_look;
 pub use button::{Button, ButtonKind, Icon, text_icon};
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
-#[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use checkbox::{Control, toggle_look};
+#[cfg(test)]
+pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
 pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]

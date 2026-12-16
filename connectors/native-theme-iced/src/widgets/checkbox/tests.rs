@@ -1182,3 +1182,346 @@ fn a_checked_indicators_line_is_laid_twice() -> TestResult {
     }
     Ok(())
 }
+
+/// A check box of kde-breeze with a label of its own, in `checked`.
+fn checked_box(r: &ResolvedTheme, checked: Checked) -> Mapped<El<'static>> {
+    Ok(framed(
+        Checkbox::new(r, iced_widget::text("Label").size(14.0), checked)?
+            .on_toggle_maybe(Some(|_| ())),
+    ))
+}
+
+/// How far `got` stands from `a` to `b`, by the channel they differ most in.
+fn part_of(got: [u8; 3], a: [u8; 3], b: [u8; 3]) -> f32 {
+    let mut most = (0.0_f32, 0.0_f32);
+    for ((got, a), b) in got.into_iter().zip(a).zip(b) {
+        let (got, a, b) = (f32::from(got), f32::from(a), f32::from(b));
+        if (b - a).abs() > most.0.abs() {
+            most = (b - a, (got - a) / (b - a));
+        }
+    }
+    most.1
+}
+
+/// K178: the fill fades in from the old one, shown whole in the first
+/// frame, and out again over 100 ms, on a check box and a radio button; a
+/// check turned back half-way returns from where it stands.
+#[test]
+fn the_checked_fill_fades_in_and_out() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (whole, b, _) = placed(&t.window).ok_or("no control")?;
+        // Clear of the mark, the dot and the line.
+        let fill = (b.x as u32 + 8, b.y as u32 + 3);
+        let off = t.at(0, none).px(fill);
+        t.window.rebuild(control(&r, which, true, 1.0)?);
+        assert_eq!(t.at(100, none).px(fill), off, "{which:?}: the first frame");
+        assert!(t.redraw, "{which:?}");
+        let half = t.at(150, none).px(fill);
+        assert_eq!(placed(&t.window).map(|(at, ..)| at), Some(whole));
+        let on = t.at(200, none).px(fill);
+        assert!(!t.redraw, "{which:?}: settled");
+        assert_ne!(on, off, "{which:?}");
+        assert_between(half, off, on, 0.5, "checking");
+        t.window.rebuild(control(&r, which, false, 1.0)?);
+        // Two passes, which wgpu rounds one step off the settled one's.
+        assert_between(t.at(300, none).px(fill), off, on, 1.0, "the first frame");
+        // 10 steps, the progress cut down to its step both ways (K49).
+        assert_between(t.at(325, none).px(fill), off, on, 0.7, "unchecking");
+        t.window.rebuild(control(&r, which, true, 1.0)?);
+        assert_between(t.at(325, none).px(fill), off, on, 0.7, "turned back");
+        assert_between(t.at(335, none).px(fill), off, on, 0.8, "on its way back");
+        assert_eq!(t.at(350, none).px(fill), on, "{which:?}: back");
+        assert!(!t.redraw, "{which:?}: settled");
+    }
+    Ok(())
+}
+
+/// K178: towards partially checked the squares come only at the end; away
+/// from it they are gone in the first frame.
+#[test]
+fn off_to_mixed_squares_only_at_the_end() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(checked_box(&r, Checked::Off)?, SIZE)?;
+    let b = indicator(&t.window).ok_or("no indicator")?;
+    // In the middle square, and between two of them.
+    let square = (b.x as u32 + 8, b.y as u32 + 8);
+    let between = (b.x as u32 + 8, b.y as u32 + 4);
+    let _ = t.at(0, none);
+    t.window.rebuild(checked_box(&r, Checked::Mixed)?);
+    for ms in [100, 150, 199] {
+        let t = t.at(ms, none);
+        assert_eq!(t.px(square), t.px(between), "{ms}: a square");
+        assert!(t.redraw, "{ms}");
+    }
+    let mark = to_color(r.checkbox.checkmark(WidgetState::INDETERMINATE).color);
+    assert!(near(Some(t.at(200, none).px(square)), mark), "no square");
+    assert!(!t.redraw);
+    t.window.rebuild(checked_box(&r, Checked::Off)?);
+    let t = t.at(300, none);
+    assert_eq!(t.px(square), t.px(between), "a square while unchecking");
+    Ok(())
+}
+
+/// K179: the dot grows and fades in together, its side and its opacity the
+/// check's progress, and goes the same way back.
+#[test]
+fn the_dot_grows_and_fades_together() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
+    let (_, b, _) = placed(&t.window).ok_or("no control")?;
+    assert_eq!((b.width, toggle_look(&r, Control::Radio)?.dot), (16.0, 6.0));
+    let at = |x: u32, y: u32| (b.x as u32 + x, b.y as u32 + y);
+    // The dot's centre, its rim (inside it at 6 wide, outside at 3), and
+    // the fill alone.
+    let (centre, rim, fill) = (at(8, 8), at(5, 8), at(8, 3));
+    let dot = t.at(0, none).px(centre);
+    assert_ne!(t.px(rim), t.px(fill));
+    for (on, start) in [(false, 100), (true, 300)] {
+        t.window.rebuild(control(&r, Control::Radio, on, 1.0)?);
+        let first = t.at(start, none);
+        let want = if on { first.px(fill) } else { dot };
+        assert_eq!(first.px(centre), want, "{on}: the first frame");
+        let half = t.at(start + 50, none);
+        assert_between(half.px(centre), half.px(fill), dot, 0.5, "half-way");
+        assert_eq!(half.px(rim), half.px(fill), "{on}: 3 wide");
+        let end = t.at(start + 100, none);
+        let want = if on { dot } else { end.px(fill) };
+        assert_eq!(end.px(centre), want, "{on}: settled");
+    }
+    Ok(())
+}
+
+/// K186: a click under the resting pointer draws the hover line by the
+/// check's progress: the unchecked line first, whole at the end; unchecking
+/// the same with it falling, then the hover line whole.
+#[test]
+fn a_click_draws_the_hover_line_at_the_check_progress() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (_, b, _) = placed(&t.window).ok_or("no control")?;
+        let line = (b.x as u32, b.center_y() as u32);
+        let over = mouse::Cursor::Available(b.center());
+        let rest = t.at(0, none).px(line);
+        let _ = t.at(100, over);
+        let hovered = t.at(300, over).px(line);
+        // The fill reaches under half the line (K208): at most 0.03 of the
+        // way. The circle's line covers its pixel by less than the whole, so
+        // that it shows more of itself where it is laid again (K211).
+        let slack = match which {
+            Control::Checkbox => 0.04,
+            Control::Radio => 0.12,
+        };
+        let is = |got: [u8; 3], want: f32, what: &str| {
+            let part = part_of(got, rest, hovered);
+            assert!((part - want).abs() < slack, "{which:?} {what}: {part}");
+        };
+        t.window.rebuild(control(&r, which, true, 1.0)?);
+        is(t.at(400, over).px(line), 0.0, "checking, the first frame");
+        is(t.at(435, over).px(line), 0.3, "checking");
+        is(t.at(500, over).px(line), 1.0, "checked");
+        t.window.rebuild(control(&r, which, false, 1.0)?);
+        is(t.at(600, over).px(line), 1.0, "unchecking, the first frame");
+        is(t.at(665, over).px(line), 0.3, "unchecking");
+        is(t.at(700, over).px(line), 1.0, "unchecked");
+        assert!(!t.redraw, "{which:?}: settled");
+    }
+    Ok(())
+}
+
+/// K109: resolved for less motion a check changes in one frame, and one
+/// that is running when the theme changes ends in the next.
+#[test]
+fn less_motion_changes_a_check_at_once() -> TestResult {
+    let full = kde();
+    let none = mouse::Cursor::Unavailable;
+    for motion in [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ] {
+        let less = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        for which in [Control::Checkbox, Control::Radio] {
+            let settled = indicator_pixels(&full, which, true)?;
+            for running in [false, true] {
+                let first = if running { &full } else { &less };
+                let mut t = Timed::new(control(first, which, false, 1.0)?, SIZE)?;
+                let (_, b, _) = placed(&t.window).ok_or("no control")?;
+                let _ = t.at(0, none);
+                if running {
+                    t.window.rebuild(control(&full, which, true, 1.0)?);
+                    let _ = t.at(100, none);
+                    assert!(t.at(150, none).redraw, "{which:?}: running");
+                }
+                t.window.rebuild(control(&less, which, true, 1.0)?);
+                let t = t.at(160, none);
+                assert!(!t.redraw, "{motion:?} {which:?} {running}");
+                let (x, y) = (b.x as u32, b.y as u32);
+                let drawn: Vec<[u8; 3]> = (y..y + 16)
+                    .flat_map(|y| (x..x + 16).map(move |x| (x, y)))
+                    .map(|at| t.px(at))
+                    .collect();
+                assert!(drawn == settled, "{motion:?} {which:?} {running}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze from `direction`, its switch's thumb clear, so that what the
+/// track draws under it shows.
+fn clear_thumb(direction: native_theme::Direction) -> ResolvedTheme {
+    use native_theme::{Color as Native, Paint, PartPatch, Stroke, SwitchRule, ThemePatch};
+    let clear = Native::new(0.0, 0.0, 0.0, 0.0);
+    let thumb = PartPatch::new()
+        .fill(Paint::solid(clear))
+        .stroke(Stroke::None);
+    let mut context = ThemeContext::light();
+    context.direction = direction;
+    let mut patch = ThemePatch::new();
+    for state in [WidgetState::NONE, WidgetState::CHECKED] {
+        patch = patch.switch(SwitchRule::new().states(state).thumb(thumb.clone()));
+    }
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&context)
+}
+
+fn switch(r: &ResolvedTheme, on: bool) -> Mapped<El<'static>> {
+    Ok(framed(crate::switch::<(), iced::Renderer>(
+        r,
+        on,
+        Some(()),
+    )?))
+}
+
+/// K190: the thumb slides in 90 ms, half-way at 45; the checked fill ends
+/// at its far edge all the way, the first frame showing the old end; right
+/// to left mirrored.
+#[test]
+fn the_on_fill_ends_at_the_thumbs_far_edge() -> TestResult {
+    use native_theme::Direction;
+    let none = mouse::Cursor::Unavailable;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = clear_thumb(direction);
+        let look = crate::mapping::switch_look(&r);
+        let (wide, thumb) = (look.track_width as u32, look.thumb_diameter as u32);
+        let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+        let b = bounds(&t.window).ok_or("no switch")?;
+        let y = b.center_y() as u32;
+        // The pixel `at` in from the off end, on the track's middle row.
+        let px = |t: &Timed<'_>, at: u32| {
+            let left = b.x as u32;
+            t.px(match direction {
+                Direction::Rtl => (left + wide - 1 - at, y),
+                _ => (left + at, y),
+            })
+        };
+        let middle = wide / 2;
+        let off = px(t.at(0, none), middle);
+        t.window.rebuild(switch(&r, true)?);
+        let fresh = {
+            let mut t = Timed::new(switch(&r, true)?, SIZE)?;
+            px(t.at(0, none), middle)
+        };
+        assert_ne!(off, fresh);
+        // Where the fill ends is the thumb's far edge: its width in from the
+        // off end, and half its travel further half-way.
+        let travel = wide - thumb;
+        for (toggled, start, ends) in [
+            (true, 100, [thumb, thumb + travel / 2, wide]),
+            (false, 400, [wide, thumb + travel / 2, thumb]),
+        ] {
+            if !toggled {
+                t.window.rebuild(switch(&r, false)?);
+            }
+            for (ms, end) in [0, 45].into_iter().zip(ends) {
+                let t = t.at(start + ms, none);
+                assert!(t.redraw, "{direction:?} {toggled} {ms}");
+                let what = format!("{direction:?} {toggled} {ms}");
+                assert_between(px(t, 4), off, fresh, 1.0, &what);
+                // Clear of the track's line where the fill ends with it.
+                assert_between(px(t, end - 3), off, fresh, 1.0, &what);
+                if end < wide {
+                    assert_between(px(t, end + 1), off, fresh, 0.0, &what);
+                }
+            }
+            let t = t.at(start + 90, none);
+            assert!(!t.redraw, "{direction:?} {toggled}: settled");
+            assert_eq!(px(t, middle), if toggled { fresh } else { off });
+        }
+    }
+    Ok(())
+}
+
+/// K190: the thumb stands half-way at 45 of its 90 ms, the switch no larger
+/// for it, and the track's line is the target's in the first frame.
+#[test]
+fn the_thumb_slides_and_the_tracks_line_is_the_targets() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let look = crate::mapping::switch_look(&r);
+    let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+    let b = bounds(&t.window).ok_or("no switch")?;
+    let (off_track, off_thumb) =
+        crate::switch_parts(b, look.track_height, look.unchecked_thumb_diameter, false);
+    let (_, on_thumb) = crate::switch_parts(b, look.track_height, look.thumb_diameter, true);
+    // Above the track only the thumb is drawn.
+    let over = |x: f32| (x as u32, b.y as u32 + 2);
+    let (left, right) = (off_thumb.center_x(), on_thumb.center_x());
+    let line = |x: f32| (x as u32, off_track.y as u32);
+    let window = t.at(0, none).px((b.x as u32 - 2, b.y as u32));
+    let thumb = t.px(over(left));
+    assert_ne!(thumb, window);
+    assert_eq!(t.px(over(right)), window);
+    let rest = t.px(line(right));
+    t.window.rebuild(switch(&r, true)?);
+    let first = t.at(100, none);
+    assert_eq!(first.px(over(left)), thumb, "the first frame");
+    let on_line = first.px(line(right));
+    let half = t.at(145, none);
+    assert_eq!(half.px(over((left + right) / 2.0)), thumb, "half-way");
+    assert_eq!(half.px(over(left)), window);
+    assert_eq!(half.px(over(right)), window);
+    assert_eq!(bounds(&t.window), Some(b));
+    let _ = t.at(190, none);
+    assert!(!t.redraw);
+    assert_eq!(t.px(over(right)), thumb);
+    let mut on = Timed::new(switch(&r, true)?, SIZE)?;
+    let settled = on.at(0, none).px(line(left));
+    assert_eq!(on_line, settled, "the line of the first frame");
+    assert_ne!(rest, settled);
+    Ok(())
+}
+
+/// K109: resolved for less motion a switch changes in one frame, also one
+/// whose thumb is sliding.
+#[test]
+fn less_motion_moves_the_thumb_at_once() -> TestResult {
+    let full = kde();
+    let less = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_motion(native_theme::MotionPreference::Reduced));
+    let none = mouse::Cursor::Unavailable;
+    let mut settled = Window::new(switch(&less, true)?, SIZE)?;
+    let settled = settled.shot(1.0);
+    for running in [false, true] {
+        let first = if running { &full } else { &less };
+        let mut t = Timed::new(switch(first, false)?, SIZE)?;
+        let _ = t.at(0, none);
+        if running {
+            t.window.rebuild(switch(&full, true)?);
+            let _ = t.at(100, none);
+            assert!(t.at(145, none).redraw);
+        }
+        t.window.rebuild(switch(&less, true)?);
+        assert!(!t.at(150, none).redraw, "{running}");
+        assert!(t.window.shot(1.0) == settled, "{running}");
+    }
+    Ok(())
+}

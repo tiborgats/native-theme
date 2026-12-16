@@ -186,6 +186,48 @@ impl Look {
         }
     }
 
+    /// This look `share` of its size, for bounds as much smaller, the alpha
+    /// of everything it draws times `share`: a radio button's dot while its
+    /// check fades (K179).
+    pub(crate) fn grown_to(self, share: f32) -> Self {
+        let line = self.line.map(|line| match line {
+            Lines::Uniform {
+                width,
+                color,
+                align,
+            } => Lines::Uniform {
+                width: width * share,
+                color: color.scale_alpha(share),
+                align,
+            },
+            Lines::Sides {
+                widths,
+                colors,
+                align,
+            } => Lines::Sides {
+                widths: widths.map(|width| width * share),
+                colors: colors.map(|color| color.map(|color| color.scale_alpha(share))),
+                align,
+            },
+        });
+        let shadows = self
+            .shadows
+            .iter()
+            .map(|layer| {
+                let mut layer = *layer;
+                layer.color.a *= share;
+                layer
+            })
+            .collect();
+        Self {
+            fill: self.fill.map(|fill| fill.scale_alpha(share)),
+            radii: self.radii.map(|radius| radius * share),
+            line,
+            shadows,
+            ..self
+        }
+    }
+
     /// This look, the part's at the state it is in, with its fill the sum
     /// of `fill`'s looks' fills and its line the sum of `line`'s looks'
     /// lines, each by its weight (the shared specification's §2.5, R13; the

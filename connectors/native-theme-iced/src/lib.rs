@@ -214,12 +214,23 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// [`switch_over()`] at `look`'s sizes, coloured by `track`, its track by
-/// `pressed` while a key holds it pressed, with the focus rings `rings` at
-/// `FOCUSED` and at `FOCUS_VISIBLE`.
+/// How a switch's thumb slides to its other end.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SwitchSlide {
+    /// The motion to a state, off or on: at rest, hovered and disabled.
+    pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
+    /// Right to left: off is the right end.
+    pub(crate) rtl: bool,
+}
+
+/// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
+/// coloured by `track`, its track by `pressed` while a key holds it
+/// pressed, with the focus rings `rings` at `FOCUSED` and at
+/// `FOCUS_VISIBLE`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
-    look: SwitchLook,
+    (look, slide): (SwitchLook, SwitchSlide),
     track: impl Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
     pressed: impl Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a,
     is_toggled: bool,
@@ -231,11 +242,6 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     let round = iced_core::border::Radius::new(look.track_height / 2.0);
-    let diameter = if is_toggled {
-        look.thumb_diameter
-    } else {
-        look.unchecked_thumb_diameter
-    };
 
     // A thumb taller than the track overhangs it above and below, and sits
     // flush with its ends (docs/platform-facts.md §2.21), so the switch is
@@ -249,7 +255,8 @@ where
         width: look.track_width,
         track_height: look.track_height,
         round,
-        diameter,
+        diameters: [look.unchecked_thumb_diameter, look.thumb_diameter],
+        slide,
         rings,
     })
 }
@@ -280,7 +287,9 @@ struct SwitchBox<'a, Message> {
     track_height: f32,
     /// The track's corner radius where the style states none.
     round: iced_core::border::Radius,
-    diameter: f32,
+    /// The thumb's diameter off and on.
+    diameters: [f32; 2],
+    slide: SwitchSlide,
     /// The focus ring round the track at `FOCUSED` and at `FOCUS_VISIBLE`.
     rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
 }
@@ -294,12 +303,85 @@ struct SwitchState {
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
     last_status: Option<iced_widget::toggler::Status>,
+    thumb: Option<SwitchThumb>,
+}
+
+/// Where a switch's thumb is, made at the first frame.
+#[cfg(feature = "widgets")]
+struct SwitchThumb {
+    /// Its way from the off end (0) to the on end (1).
+    position: fade::Fade<f32>,
+    /// Whether the last frame showed the switch on, and that frame's time.
+    shown: (bool, iced_core::time::Instant),
 }
 
 #[cfg(feature = "widgets")]
 impl<Message> SwitchBox<'_, Message> {
     fn height(&self) -> f32 {
-        self.track_height.max(self.diameter)
+        let [off, on] = self.diameters;
+        self.track_height
+            .max(if self.is_toggled { on } else { off })
+    }
+
+    /// The end the thumb goes to: 0 off, 1 on.
+    fn end(&self) -> f32 {
+        if self.is_toggled { 1.0 } else { 0.0 }
+    }
+
+    /// The frame at `now` of a switch in `status`: the thumb set off towards
+    /// its end from where it stands. Whether it moves after it.
+    fn slide(
+        &self,
+        state: &mut SwitchState,
+        status: iced_widget::toggler::Status,
+        now: iced_core::time::Instant,
+    ) -> bool {
+        use iced_widget::toggler::Status;
+        let [rest, hovered, disabled] = self.slide.motions;
+        let [off, on] = match status {
+            Status::Active { .. } => rest,
+            Status::Hovered { .. } => hovered,
+            Status::Disabled { .. } => disabled,
+        };
+        let motion = if self.is_toggled { on } else { off };
+        let thumb = state.thumb.get_or_insert_with(|| SwitchThumb {
+            position: fade::Fade::new(self.end(), now),
+            shown: (self.is_toggled, now),
+        });
+        thumb.position.go(self.end(), motion, now);
+        thumb.shown = (self.is_toggled, now);
+        thumb.position.is_running(now)
+    }
+
+    /// Where the thumb stands while it slides, as the last frame showed it;
+    /// `None` at its end, and where the switch has been toggled since that
+    /// frame, which shows the change at once until a frame takes it.
+    fn sliding(&self, state: &SwitchState) -> Option<f32> {
+        let thumb = state.thumb.as_ref()?;
+        let (shown, now) = thumb.shown;
+        (shown == self.is_toggled && thumb.position.is_running(now))
+            .then(|| thumb.position.look(now))
+    }
+
+    /// The track of a switch at `bounds` and its thumb, `position` of the
+    /// way from the off end to the on end.
+    fn parts(
+        &self,
+        bounds: iced_core::Rectangle,
+        position: f32,
+    ) -> (iced_core::Rectangle, iced_core::Rectangle) {
+        use fade::Blend as _;
+        let [off, on] = self.diameters;
+        let rtl = self.slide.rtl;
+        let (track, from) = switch_parts(bounds, self.track_height, off, rtl);
+        let (_, to) = switch_parts(bounds, self.track_height, on, !rtl);
+        let thumb = iced_core::Rectangle {
+            x: from.x.blend(&to.x, position),
+            y: from.y.blend(&to.y, position),
+            width: from.width.blend(&to.width, position),
+            height: from.height.blend(&to.height, position),
+        };
+        (track, thumb)
     }
 
     /// The status under `cursor` in a switch at `bounds`.
@@ -323,14 +405,14 @@ impl<Message> SwitchBox<'_, Message> {
 /// The track and the thumb of a switch at `bounds`: the track
 /// `track_width` by `track_height`, the thumb `diameter` across, both centred
 /// on its axis; the thumb inset by half the difference of the two heights from
-/// the track's ends, at the right end while toggled, flush with them where it
-/// overhangs the track.
+/// the track's ends, at the right end where `at_right` (on, or off from right
+/// to left), flush with them where it overhangs the track.
 #[cfg(feature = "widgets")]
 fn switch_parts(
     bounds: iced_core::Rectangle,
     track_height: f32,
     diameter: f32,
-    is_toggled: bool,
+    at_right: bool,
 ) -> (iced_core::Rectangle, iced_core::Rectangle) {
     let track = iced_core::Rectangle {
         x: bounds.x,
@@ -340,7 +422,7 @@ fn switch_parts(
     };
     let end = ((track_height - diameter) / 2.0).max(0.0);
     let thumb = iced_core::Rectangle {
-        x: if is_toggled {
+        x: if at_right {
             bounds.x + bounds.width - end - diameter
         } else {
             bounds.x + end
@@ -373,6 +455,7 @@ where
             },
             key_held: false,
             last_status: None,
+            thumb: None,
         })
     }
 
@@ -502,8 +585,11 @@ where
             state.key_held = false;
         }
         let status = self.status(bounds, cursor);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(status);
+            if self.slide(state, status, *now) {
+                shell.request_redraw();
+            }
         } else if state.last_status.is_some_and(|last| last != status)
             || state.focus != before
             || state.key_held != held_before
@@ -546,13 +632,24 @@ where
             ..state.focus
         });
         let is_toggled = self.is_toggled;
-        let (track, thumb) = switch_parts(bounds, self.track_height, self.diameter, is_toggled);
-        let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
-        let t = if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
-            (self.pressed)(theme, is_toggled)
-        } else {
-            (self.style)(theme, self.status(bounds, cursor))
+        let sliding = widgets::state_of::<SwitchState>(tree).and_then(|state| self.sliding(state));
+        let (track, thumb) = match sliding {
+            Some(position) => self.parts(bounds, position),
+            None => self.parts(bounds, self.end()),
         };
+        let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
+        let look = |is_toggled: bool| {
+            if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
+                return (self.pressed)(theme, is_toggled);
+            }
+            let status = match self.status(bounds, cursor) {
+                Status::Active { .. } => Status::Active { is_toggled },
+                Status::Hovered { .. } => Status::Hovered { is_toggled },
+                Status::Disabled { .. } => Status::Disabled { is_toggled },
+            };
+            (self.style)(theme, status)
+        };
+        let t = look(is_toggled);
         // The thumb takes the Active or the Disabled foreground, as iced's
         // toggler draws one thumb in every enabled status.
         let thumb_style = (self.style)(
@@ -564,26 +661,48 @@ where
             },
         );
         let radius = t.border_radius.unwrap_or(self.round);
-        renderer.fill_quad(
-            iced_core::renderer::Quad {
-                bounds: track,
-                border: iced_core::Border {
-                    color: t.background_border_color,
-                    width: t.background_border_width,
-                    radius,
-                },
+        let line = iced_core::Border {
+            color: t.background_border_color,
+            width: t.background_border_width,
+            radius,
+        };
+        let quad =
+            |bounds: iced_core::Rectangle, border: iced_core::Border| iced_core::renderer::Quad {
+                bounds,
+                border,
                 shadow: iced_widget::button::Style::default().shadow,
                 snap: iced_widget::button::Style::default().snap,
-            },
-            t.background,
-        );
+            };
+        if sliding.is_some() {
+            // The unchecked fill, over it the checked one from the track's
+            // off end to the thumb's far edge, then the line of the state
+            // it goes to (kde fact K190).
+            let bare = iced_core::border::rounded(radius);
+            let checked = if self.slide.rtl {
+                iced_core::Rectangle {
+                    x: thumb.x,
+                    width: track.x + track.width - thumb.x,
+                    ..track
+                }
+            } else {
+                iced_core::Rectangle {
+                    width: thumb.x + thumb.width - track.x,
+                    ..track
+                }
+            };
+            renderer.fill_quad(quad(track, bare), look(false).background);
+            renderer.fill_quad(quad(checked, bare), look(true).background);
+            renderer.fill_quad(quad(track, line), iced_core::Color::TRANSPARENT);
+        } else {
+            renderer.fill_quad(quad(track, line), t.background);
+        }
         renderer.fill_quad(
             iced_core::renderer::Quad {
                 bounds: thumb,
                 border: iced_core::Border {
                     color: thumb_style.foreground_border_color,
                     width: thumb_style.foreground_border_width,
-                    radius: iced_core::border::Radius::new(self.diameter / 2.0),
+                    radius: iced_core::border::Radius::new(thumb.width / 2.0),
                 },
                 shadow: iced_widget::container::Style::default().shadow,
                 snap: iced_widget::container::Style::default().snap,

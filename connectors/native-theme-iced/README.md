@@ -211,7 +211,10 @@ let controls: Column<'_, Message> = column![
   `switch.track(PRESSED)` states it while the key holds it with the pointer
   away, Escape or the focus leaving letting it go untoggled; Enter is left
   to the application, a dialog's default button) and draws the focus ring
-  round its track.
+  round its track. Toggled, its thumb slides as `switch.thumb`'s transition
+  states, from where it stands when toggled back on the way; the checked
+  fill reaches the thumb's far edge over the unchecked one, and nothing
+  else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
@@ -230,7 +233,10 @@ let controls: Column<'_, Message> = column![
   inside it. The
   indicator's lines are laid one over the other where the theme says so
   (`checked_fill_alpha`, `hover_line_over`), the hover line and the
-  label's line fading as the theme's fades state.
+  label's line fading as the theme's fades state. Toggled, the checked fill
+  and line fade by the indicator's transition, a radio button's dot growing
+  and fading with them and the mixed mark standing at their end; on and
+  mixed change at once into each other.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own (a click, Space and Select choose
   it, at the key's release; Enter, Return and the arrow keys are left to
@@ -893,7 +899,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the `radio` helper keep iced's own look for those). iced has no mark for a
   mixed box: where the theme states no `marks.mixed` (all but
   `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
-  mixed state's fill and line. iced's button tells its content no status,
+  mixed state's fill and line. The check mark of a `widgets::Checkbox`
+  stands whole from the first frame of the change, where Breeze draws it
+  along while it fades in. iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the

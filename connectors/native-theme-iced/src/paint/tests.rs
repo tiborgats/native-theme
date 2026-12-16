@@ -752,16 +752,19 @@ fn two_looks_mix_their_lines_side_by_side() -> Result<(), Unmapped> {
 }
 
 /// `breeze_indicator.tsv` (K211): the pixels Breeze's indicator covers
-/// partly, at rest, hovered, disabled and while the check fades. Laid by the
-/// shares Breeze covers them with (`s` the shape to the line's centre line,
-/// `k` the line), the quads of [`paint_indicator`] give each within 2 steps:
+/// partly, at rest, hovered, disabled and while the check fades, at the
+/// frame a check box's or a radio button's own fades show at that progress.
+/// Laid by the shares Breeze covers them with (`s` the shape to the line's
+/// centre line, `k` the line), the quads of [`paint_indicator`] give each
+/// within 2 steps:
 /// every fill ends half a line in from the indicator's edge, every line lies
 /// inside that edge. How much of such a pixel iced's own rasteriser covers
 /// is its own and not compared.
 #[test]
 fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::indicator_passes;
-    use native_theme::{Preset, Theme as Model, ThemeContext, WidgetState};
+    use crate::widgets::{Control, IndicatorFades, toggle_look};
+    use iced_core::time::{Duration, Instant};
+    use native_theme::{Preset, Theme as Model, ThemeContext, Timing, WidgetState};
     const VECTORS: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../native-theme/tests/vectors/breeze_indicator.tsv"
@@ -802,32 +805,49 @@ fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::
             _ => &light,
         };
         let radio = cell("control")? == "radio";
-        let part = |state: WidgetState| {
+        let toggle = toggle_look(
+            r,
             if radio {
-                r.radio.indicator(state)
+                Control::Radio
             } else {
-                r.checkbox.indicator(state)
-            }
-        };
-        let (alpha, over) = if radio {
-            (r.radio.checked_fill_alpha, r.radio.hover_line_over)
+                Control::Checkbox
+            },
+        )?;
+        let part = if radio {
+            r.radio.indicator(WidgetState::NONE)
         } else {
-            (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over)
+            r.checkbox.indicator(WidgetState::NONE)
         };
+        let whole = part.transition.ok_or("no transition")?.duration_ms;
         let state = state_of(cell("state")?)?;
-        let fading = match cell("c")? {
-            "none" => None,
-            c => Some((state_of(cell("check")?)?, c.parse()?)),
-        };
-        let rest = part(WidgetState::NONE);
-        let fades = rest.stated_fades().ok_or("no fades")?;
-        let passes = indicator_passes(fades, state, fading, &[], alpha, over);
-        let now = Look::of(&part(state), "indicator", None)?;
+        let start = Instant::now();
+        let mut fades = IndicatorFades::default();
+        if cell("c")? == "none" {
+            let _ = fades.frame(&toggle, state, start);
+        } else {
+            // Set off from the check's other end, now in the middle of the
+            // step at `c` of the 10 the transition is shown in (K49).
+            assert_eq!(part.transition.map(|t| t.timing), Some(Timing::Steps(10)));
+            let flag = state_of(cell("check")?)?;
+            let c: f32 = cell("c")?.parse()?;
+            let (from, gone) = if state.contains(flag) {
+                (state.difference(flag), c + 0.05)
+            } else {
+                (state | flag, 1.0 - c - 0.05)
+            };
+            let _ = fades.frame(&toggle, from, start);
+            let _ = fades.frame(&toggle, state, start);
+            let now = start + Duration::from_millis(whole.into()).mul_f32(gone);
+            assert!(fades.frame(&toggle, state, now), "not fading: {row}");
+        }
+        let passes = toggle.passes(&fades, state);
+        let look = |state| toggle.at(state).map(|look| look.indicator.clone());
+        let now = look(state).ok_or("no look")?;
         let side = 16.0;
         let edge = Rectangle::new(Point::new(4.0, 4.0), Size::new(side, side));
         let mut recorder = Recorder::default();
         paint_indicator(&mut recorder, edge, &now, &passes, |state| {
-            Look::of(&part(state), "indicator", None).unwrap_or_else(|_| now.clone())
+            look(state).unwrap_or_else(|| now.clone())
         });
         let (shape, line): (f32, f32) = (cell("s")?.parse()?, cell("k")?.parse()?);
         let mut shown = color("window")?;

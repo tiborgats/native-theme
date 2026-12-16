@@ -1323,6 +1323,14 @@ fn switch_look_of(
 /// a focus that followed a click only where the ring is not keyboard-only.
 /// A disabled switch is no Tab stop and holds no focus.
 ///
+/// Toggled, its thumb slides to the other end as `switch.thumb`'s
+/// `transition` states, back from where it stands when toggled again on the
+/// way. While it slides the track holds the unchecked fill, over it the
+/// checked one from the off end to the thumb's far edge, and the line of the
+/// state it goes to; nothing else fades. The change is at once where the
+/// transition is unstated or the theme is resolved for less motion. From
+/// right to left off is the right end.
+///
 /// The switch has no label.
 ///
 /// Requires the `widgets` feature (on by default).
@@ -1366,13 +1374,37 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Ok(crate::switch_from(
-        switch_look(r),
+        (switch_look(r), switch_slide(r)?),
         styles::toggler_over(r, backdrop)?,
         styles::toggler_pressed_over(r, backdrop)?,
         is_toggled,
         on_toggle,
         switch_rings(r)?,
     ))
+}
+
+/// How a switch's thumb slides: by `switch.thumb`'s `transition` in the
+/// state it goes to, off at the leading end of the context's direction.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the transition states a curve whose parameters draw
+/// none.
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_slide(r: &ResolvedTheme) -> Mapped<crate::SwitchSlide> {
+    let motion = |state: WidgetState| {
+        let thumb = r.switch.thumb(state);
+        crate::fade::Motion::of(r, thumb.transition, "switch.thumb.transition")
+    };
+    let each = |state: WidgetState| Ok([motion(state)?, motion(state | WidgetState::CHECKED)?]);
+    Ok(crate::SwitchSlide {
+        motions: [
+            each(WidgetState::NONE)?,
+            each(WidgetState::HOVER)?,
+            each(WidgetState::DISABLED)?,
+        ],
+        rtl: r.context.direction == native_theme::Direction::Rtl,
+    })
 }
 
 /// The focus ring round a switch's track at `FOCUSED` and at

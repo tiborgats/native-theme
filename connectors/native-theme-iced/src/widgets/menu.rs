@@ -27,11 +27,10 @@ use native_theme::{
 };
 
 use super::button::{Button, Icon};
-use super::checkbox::{Control, ToggleLook, draw_indicator, toggle_look};
+use super::checkbox::{Control, IndicatorFades, ToggleLook, draw_indicator, toggle_look};
 use super::drop_down::{line_text, text_size};
 use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
-use crate::fade::Fades;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
@@ -1069,7 +1068,7 @@ impl<Message> EntryWidget<Message> {
                     renderer,
                     at,
                     (toggle, control),
-                    (state, &Fades::default()),
+                    (state, &IndicatorFades::default()),
                     |state| toggle.at(state).cloned(),
                     color,
                     viewport,
