@@ -115,7 +115,7 @@ pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
-pub use fades::{Blend, FlagFades, Motion, fade};
+pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
 pub use popups::{draw_layer_at, register_popup};

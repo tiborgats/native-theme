@@ -1326,8 +1326,9 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
 }
 
 /// The Spinner group: the companion crate's spinner (docs/archive/todo_egui-widgets-spec.md §4.3),
-/// the icon set's loading indicator at `spinner.diameter`, or an arc at
-/// `spinner.stroke_width`, which egui's `Spinner` hardcodes.
+/// the icon set's busy icon, turned in `spinner.room`, where `spinner.kind` is an icon, its loading
+/// indicator at `spinner.diameter`, or an arc at `spinner.stroke_width`, which egui's `Spinner`
+/// hardcodes.
 fn spinner(reg: &mut Registry, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.spinner.heading", "Spinner");
     let spinner = demo::widget(

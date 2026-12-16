@@ -5296,10 +5296,40 @@ leaf    = "spinner.diameter"
 verdict = "derived"
 sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinner.diameter is at least spinner.min_diameter, §6.7" }]
 
+["spinner.fade"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no fade; how long and by what curve the spinner comes and goes (K68: 100 ms); a timing that draws no curve is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner and Spinner::running (the 0.8.3 spec's E18); egui's is there and gone at once"
+
+["spinner.icon_sizes"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; the sizes the busy icon is drawn at in its room (SpinnerWidget::icon_size, K69)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws no icon"
+
+["spinner.kind"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; whether the spinner is the icon theme's busy icon, turned"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws its own arc alone"
+
 ["spinner.min_diameter"]
 leaf    = "spinner.min_diameter"
 verdict = "derived"
 sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinner.min_diameter exceeds spinner.diameter, §6.7" }]
+
+["spinner.period_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no turn; the time the busy icon turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's turns once a second"
+
+["spinner.room"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no room; the side of the square the spinner takes, the drawing in its middle (K69, K134: 36)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's takes the square it draws in"
 
 ["spinner.stroke_width"]
 leaf    = "spinner.stroke_width"

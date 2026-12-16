@@ -476,15 +476,24 @@ pub fn fade<T: Blend + Send + Sync + 'static>(
     look: T,
     motion: Option<Motion>,
 ) -> T {
+    let first = look.clone();
+    fade_from(ctx, id, first, look, motion)
+}
+
+/// [`fade`] for a widget that appears by its motion, as KDE's busy indicator does: where `id` is
+/// first asked, or was not asked in the last pass, it stands at `first` and sets off to `look`
+/// from there.
+pub fn fade_from<T: Blend + Send + Sync + 'static>(
+    ctx: &Context,
+    id: Id,
+    first: T,
+    look: T,
+    motion: Option<Motion>,
+) -> T {
     let now = ctx.input(|i| i.time);
     let (shown, running) = with_kept(ctx, id, |kept: Option<Fade<T>>| {
-        let fade = match kept {
-            Some(mut fade) => {
-                fade.go(look, motion, now);
-                fade
-            }
-            None => Fade::new(look, now),
-        };
+        let mut fade = kept.unwrap_or_else(|| Fade::new(first, now));
+        fade.go(look, motion, now);
         let running = fade.motion.filter(|_| fade.is_running(now));
         let shown = (fade.look(now), running.zip(Some(fade.mark)));
         (fade, shown)

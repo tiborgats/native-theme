@@ -1,0 +1,332 @@
+//! E18 (the 0.8.3 spec): the spinner that is an icon, turned in its room, its stand-in where the
+//! theme has no such icon, and its fade.
+
+use super::*;
+
+use native_theme_egui::Note;
+use native_theme_egui::native_theme::icons::IconSet;
+
+/// Reads every SVG as one white texel: this crate has no SVG loader, and an image egui cannot
+/// load is drawn as its error text.
+struct Blank;
+
+impl egui::load::ImageLoader for Blank {
+    fn id(&self) -> &str {
+        concat!(module_path!(), "::Blank")
+    }
+
+    fn load(&self, _: &egui::Context, uri: &str, _: egui::SizeHint) -> egui::load::ImageLoadResult {
+        if !egui::load::has_extension(uri, "svg") {
+            return Err(egui::load::LoadError::NotSupported);
+        }
+        let image = egui::ColorImage::new([1, 1], vec![egui::Color32::WHITE]);
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(image),
+        })
+    }
+
+    fn forget(&self, _: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+/// `preset` with its icons from `set`, the system's theme where it is a freedesktop one.
+fn with_set(preset: Preset, set: IconSet) -> NtTheme {
+    NtTheme::preset(preset).with_transform(move |r| {
+        r.icons.set = set;
+        r.icons.theme = None;
+    })
+}
+
+/// The meshes of a pass.
+fn meshes(out: &egui::FullOutput) -> Vec<std::sync::Arc<egui::Mesh>> {
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Mesh(mesh) => Some(mesh),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The arcs of a pass: each one's stroke width and colour.
+fn arcs(out: &egui::FullOutput) -> Vec<(f32, egui::Color32)> {
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Path(path) => match path.stroke.color {
+                egui::epaint::ColorMode::Solid(color) => Some((path.stroke.width, color)),
+                egui::epaint::ColorMode::UV(_) => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `mesh` is an image in `rect` turned by `angle` about its middle.
+fn is_turned(mesh: &egui::Mesh, rect: egui::Rect, angle: f32) -> bool {
+    let mut want = egui::Mesh::with_texture(mesh.texture_id);
+    let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    want.add_rect_with_uv(rect, whole, egui::Color32::WHITE);
+    want.rotate(egui::emath::Rot2::from_angle(angle), rect.center());
+    mesh.vertices.len() == want.vertices.len()
+        && mesh
+            .vertices
+            .iter()
+            .zip(&want.vertices)
+            .all(|(a, b)| a.uv == b.uv && (a.pos - b.pos).length() < 1.0e-3)
+}
+
+/// K68, K69, K134: kde-breeze's spinner is the icon theme's cog (`process-working-symbolic`), in
+/// the theme's text colour, 32 large in the middle of the 36 it takes, turned clockwise once in
+/// 2 s. The theme is a fixture in a child process (`native_theme_test_fixtures`).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn kdes_spinner_is_the_turned_cog_in_its_room() -> TestResult {
+    use native_theme_test_fixtures::{
+        Child, follow_color_scheme, in_child, run, write_scalable_theme,
+    };
+    const NAME: &str = "tests::spinner::kdes_spinner_is_the_turned_cog_in_its_room";
+    const COG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M3 3h16v16H3z"/></svg>"#;
+    if !in_child() {
+        run(NAME, Child::kde("cogs"), |icons| {
+            write_scalable_theme(icons, "cogs", &[("process-working-symbolic", COG)])?;
+            follow_color_scheme(icons, "cogs")
+        })?;
+        return Ok(());
+    }
+    let theme = with_set(Preset::KdeBreeze, IconSet::Freedesktop);
+    let ctx = installed(&theme);
+    ctx.add_image_loader(std::sync::Arc::new(Blank));
+    let _ = pass(&ctx, at(0.0), |ui| {
+        ui.add(Spinner::new());
+    });
+    for (time, angle) in [
+        (0.5, 0.25 * std::f32::consts::TAU),
+        (2.0, 0.0),
+        (3.0, 0.5 * std::f32::consts::TAU),
+    ] {
+        let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
+        assert_eq!(r.rect.size(), egui::Vec2::splat(36.0));
+        let icon = egui::Rect::from_center_size(r.rect.center(), egui::Vec2::splat(32.0));
+        let drawn = meshes(&out);
+        let [mesh] = drawn.as_slice() else {
+            return Err(format!("{time}: {} meshes, not one image", drawn.len()).into());
+        };
+        assert!(is_turned(mesh, icon, angle), "{time}: {mesh:?}");
+        assert!(
+            mesh.vertices
+                .iter()
+                .all(|v| v.color == egui::Color32::WHITE)
+        );
+    }
+    let text = light(&theme).colors.window.foreground.ok_or("the text")?;
+    let [r, g, b, _] = text.to_srgb8();
+    let kept = crate::spinner::kept_frames(&ctx);
+    let [cog] = kept.as_slice() else {
+        return Err(format!("{} sources, not one", kept.len()).into());
+    };
+    let cog = String::from_utf8(cog.to_vec())?;
+    let rule = format!(".ColorScheme-Text {{ color:#{r:02x}{g:02x}{b:02x}; }}");
+    assert!(cog.contains(&rule), "{rule}: {cog}");
+    Ok(())
+}
+
+/// Under reduced motion an icon spinner stands still, upright, from its first pass, and asks for
+/// no frame.
+#[cfg(feature = "material-icons")]
+#[test]
+fn an_icon_spinner_stands_still_under_reduced_motion() -> TestResult {
+    let ctx = installed_still(&with_set(Preset::KdeBreeze, IconSet::Material));
+    ctx.add_image_loader(std::sync::Arc::new(Blank));
+    let mut passes = Vec::new();
+    for time in [0.0, 0.1, 0.2, 0.3, 0.7] {
+        let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
+        assert_eq!(r.rect.size(), egui::Vec2::splat(36.0));
+        let shown = flat(&out.shapes);
+        let icon = egui::Rect::from_center_size(r.rect.center(), egui::Vec2::splat(32.0));
+        assert!(
+            matches!(shown.as_slice(), [egui::Shape::Rect(image)]
+                if image.rect == icon && image.fill == egui::Color32::WHITE),
+            "{time}: {shown:?}"
+        );
+        passes.push((shown, repaint_delay(&out)?));
+    }
+    let [.., before, last] = passes.as_slice() else {
+        return Err("five passes".into());
+    };
+    assert_eq!(before.0, last.0);
+    assert_eq!(last.1, std::time::Duration::MAX);
+    Ok(())
+}
+
+/// How long after a pass the root viewport's next one is asked for.
+fn repaint_delay(out: &egui::FullOutput) -> Result<std::time::Duration, &'static str> {
+    let root = out.viewport_output.get(&egui::ViewportId::ROOT);
+    Ok(root.ok_or("no root viewport")?.repaint_delay)
+}
+
+/// An icon spinner whose theme states no period turns once a second, as egui's own; a period of
+/// 0, in which nothing can turn, holds it still and is noted.
+#[cfg(feature = "material-icons")]
+#[test]
+fn an_icon_spinner_without_a_period_turns_as_eguis() -> TestResult {
+    let turned = |period: Option<u32>| {
+        let theme = with_set(Preset::KdeBreeze, IconSet::Material).with_transform(move |r| {
+            r.spinner.period_ms = period;
+        });
+        let ctx = installed(&theme);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let _ = pass(&ctx, at(0.0), |ui| {
+            ui.add(Spinner::new());
+        });
+        let (out, r) = response(&ctx, at(0.25), |ui| ui.add(Spinner::new()));
+        let mut notes = Vec::new();
+        crate::spinner::noted(&light(&theme), &mut notes);
+        let icon = egui::Rect::from_center_size(r.rect.center(), egui::Vec2::splat(32.0));
+        (meshes(&out), icon, notes)
+    };
+    let (drawn, icon, notes) = turned(None);
+    let [mesh] = drawn.as_slice() else {
+        return Err(format!("{} meshes, not one image", drawn.len()).into());
+    };
+    assert!(is_turned(mesh, icon, 0.25 * std::f32::consts::TAU));
+    assert_eq!(notes, vec![]);
+    let (drawn, _, notes) = turned(Some(0));
+    assert!(drawn.is_empty(), "upright, an image that is not turned");
+    assert_eq!(notes, vec![Note::unmapped("spinner.period_ms")]);
+    Ok(())
+}
+
+/// Where the icon set has no busy icon the arc stands in, as large as the icon and in its room:
+/// at the stroke the theme states, or, as kde-breeze states none, egui's own.
+#[test]
+fn the_arc_stands_in_for_a_missing_busy_icon() -> TestResult {
+    for (patch, width) in [("", 3.0), ("[widgets.spinner]\nstroke_width = 5.0\n", 5.0)] {
+        let theme = patched_theme(Preset::KdeBreeze, patch).with_transform(|r| {
+            r.icons.set = IconSet::SfSymbols;
+        });
+        let ctx = installed(&theme);
+        for time in [0.0, 0.5] {
+            let _ = pass(&ctx, at(time), |ui| {
+                ui.add(Spinner::new());
+            });
+        }
+        let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
+        assert_eq!(r.rect.size(), egui::Vec2::splat(36.0));
+        let color = crate::spinner::Look::of(&light(&theme)).fill_color;
+        assert_eq!(arcs(&out), vec![(width, color)]);
+        let radius = 0.5 * (32.0 - width);
+        for shape in flat(&out.shapes) {
+            let egui::Shape::Path(path) = shape else {
+                continue;
+            };
+            for p in &path.points {
+                let d = (*p - r.rect.center()).length();
+                assert!((d - radius).abs() < 1.0e-3, "{d} != {radius}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K68: the spinner comes from nothing in 100 ms by an ease-out cubic, goes back to nothing when
+/// it is stopped, keeping its room, and is drawn and asks for frames no more; it comes again the
+/// same way. A theme that states no fade, and a user who asked for less motion, have it whole at
+/// once, and gone at once.
+#[test]
+fn the_spinner_fades_in_and_out() -> TestResult {
+    let whole = |theme: &NtTheme| crate::spinner::Look::of(&light(theme)).fill_color;
+    let shown = |ctx: &egui::Context, ms: f64, running: bool| {
+        let (out, r) = response(ctx, at(2.0 + ms / 1000.0), |ui| {
+            ui.add(Spinner::new().running(running))
+        });
+        (arcs(&out), r.rect.size(), repaint_delay(&out))
+    };
+    let kde = arc_theme(Preset::KdeBreeze);
+    let ctx = installed(&kde);
+    let color = whole(&kde);
+    for (ms, running, opacity) in [
+        (0.0, true, 0.0),
+        (50.0, true, 0.875),
+        (100.0, true, 1.0),
+        (500.0, true, 1.0),
+        (510.0, false, 1.0),
+        (560.0, false, 0.125),
+        (610.0, false, 0.0),
+        (700.0, false, 0.0),
+        (710.0, false, 0.0),
+        (720.0, true, 0.0),
+        (770.0, true, 0.875),
+    ] {
+        let (arcs, size, delay) = shown(&ctx, ms, running);
+        assert_eq!(size, egui::Vec2::splat(36.0), "{ms}");
+        if opacity == 0.0 {
+            assert_eq!(arcs, vec![], "{ms}");
+        } else {
+            let [(_, drawn)] = arcs.as_slice() else {
+                return Err(format!("{ms}: {arcs:?}").into());
+            };
+            let want = color.gamma_multiply(opacity);
+            for (a, b) in drawn.to_array().into_iter().zip(want.to_array()) {
+                assert!(a.abs_diff(b) <= 1, "{ms}: {drawn:?}, not {want:?}");
+            }
+        }
+        if ms == 710.0 {
+            assert_eq!(delay?, std::time::Duration::MAX, "stopped, it rests");
+        }
+    }
+    let adwaita = arc_theme(Preset::Adwaita);
+    assert_eq!(light(&adwaita).spinner.fade, None, "the premise");
+    for (ctx, color) in [
+        (installed(&adwaita), whole(&adwaita)),
+        (installed_still(&kde), color),
+    ] {
+        for (ms, running) in [(0.0, true), (10.0, false), (20.0, true)] {
+            let (arcs, ..) = shown(&ctx, ms, running);
+            let want = if running { vec![color] } else { vec![] };
+            assert_eq!(arcs.iter().map(|arc| arc.1).collect::<Vec<_>>(), want);
+        }
+    }
+    Ok(())
+}
+
+/// A stopped spinner with no atlas keeps the room of egui's and draws nothing, and a stopped one
+/// is no busy indicator to a screen reader.
+#[test]
+fn a_stopped_spinner_keeps_its_room_and_says_nothing() {
+    use egui::accesskit;
+    let (_, running) = response(&bare(), at(1.0), |ui| ui.add(Spinner::new()));
+    let (out, stopped) = response(&bare(), at(1.0), |ui| ui.add(Spinner::new().running(false)));
+    assert_eq!(running.rect, stopped.rect);
+    assert!(flat(&out.shapes).is_empty());
+    for (running, busy) in [(true, true), (false, false)] {
+        let ctx = installed(&arc_theme(Preset::KdeBreeze));
+        let (out, _) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new().running(running)));
+        let nodes = out.platform_output.accesskit_update.map(|u| u.nodes);
+        let says = nodes
+            .unwrap_or_default()
+            .iter()
+            .any(|(_, node)| node.role() == accesskit::Role::ProgressIndicator);
+        assert_eq!(says, busy, "{running}");
+    }
+}
+
+/// `spinner.fade` whose timing draws no curve is noted and drawn at once.
+#[test]
+fn an_undrawable_spinner_fade_is_noted_and_at_once() {
+    use native_theme_egui::native_theme::{Timing, Transition};
+    let theme = arc_theme(Preset::KdeBreeze).with_transform(|r| {
+        r.spinner.fade = r.spinner.fade.map(|fade| Transition {
+            timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+            ..fade
+        });
+    });
+    assert!(crate::fills_unmapped(&light(&theme)).contains(&Note::unmapped("spinner.fade")));
+    let (out, _) = response(&installed(&theme), at(1.0), |ui| ui.add(Spinner::new()));
+    assert_eq!(arcs(&out).len(), 1);
+}

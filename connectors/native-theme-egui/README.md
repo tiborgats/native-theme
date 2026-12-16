@@ -603,8 +603,10 @@ icon theme that does not follow the scheme keeps its own colours.
 
 ### Animated spinners
 
-`native_theme_egui_widgets::spinner::Spinner` plays animated indicators
-automatically. To drive one manually with `animated_frame_index` and
+`native_theme_egui_widgets::spinner::Spinner` draws the theme's spinner: KDE's
+turning cog, an icon set's animated indicator or an arc, faded in and, with
+`Spinner::running(false)`, out again as the theme states. To drive an indicator
+manually with `animated_frame_index` and
 `spin_angle` (both respect reduced motion and schedule repaints):
 
 ```rust,no_run

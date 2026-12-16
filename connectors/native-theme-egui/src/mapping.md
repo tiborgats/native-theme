@@ -12,11 +12,11 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 253 | 17 | 136 | 46 | 54 |
 | Inputs (input, text area, combo box, list) | 158 | 3 | 78 | 45 | 32 |
-| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 96 | 5 | 20 | 27 | 44 |
+| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 101 | 5 | 20 | 27 | 49 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **924** | **53** | **394** | **254** | **223** |
+| **TOTAL** | **929** | **53** | **394** | **254** | **228** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 124.
+UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 129.
 
 ## Rows
 
@@ -825,7 +825,12 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `slider.track(NONE; orientation=Vertical).min_size[0]` | `slider.track_height` | UNMAPPABLE |  | `egui-limited`: egui: one length per size (spacing); the 0.8.0 build reads slider.track(NONE; orientation=Horizontal).min_size\[1\] alone (mapping::build) |
 | `spinner.color` | `spinner.fill_color` | SCOPED | «spinner» `visuals.widgets.active.fg_stroke.color` |  |
 | `spinner.diameter` | `spinner.diameter` | DERIVED | «spinner» `spacing.interact_size.y` (when: spinner.diameter is at least spinner.min_diameter, §6.7) |  |
+| `spinner.fade` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner and Spinner::running (the 0.8.3 spec's E18); egui's is there and gone at once; a home of the 0.8.0 model alone: 0.7.2's \[spinner\] has no fade; how long and by what curve the spinner comes and goes (K68: 100 ms); a timing that draws no curve is noted (fills_unmapped) |
+| `spinner.icon_sizes` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws no icon; a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; the sizes the busy icon is drawn at in its room (SpinnerWidget::icon_size, K69) |
+| `spinner.kind` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws its own arc alone; a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; whether the spinner is the icon theme's busy icon, turned |
 | `spinner.min_diameter` | `spinner.min_diameter` | DERIVED | «spinner» `spacing.interact_size.y` (when: spinner.min_diameter exceeds spinner.diameter, §6.7) |  |
+| `spinner.period_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's turns once a second; a home of the 0.8.0 model alone: 0.7.2's \[spinner\] has no turn; the time the busy icon turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped) |
+| `spinner.room` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's takes the square it draws in; a home of the 0.8.0 model alone: 0.7.2's \[spinner\] has no room; the side of the square the spinner takes, the drawing in its middle (K69, K134: 36) |
 | `spinner.stroke_width` | `spinner.stroke_width` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Spinner (docs/archive/todo_egui-widgets-spec.md §4.3) |
 | `splitter.divider_width` | `splitter.divider_width` | SCOPED | «splitter» `visuals.widgets.noninteractive.bg_stroke.width`; «splitter» `visuals.widgets.hovered.fg_stroke.width`; «splitter» `visuals.widgets.active.fg_stroke.width` |  |
 | `splitter.handle(HOVER).fill` | `splitter.hover_color` | SCOPED | «splitter» `visuals.widgets.hovered.fg_stroke.color` |  |

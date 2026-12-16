@@ -80,6 +80,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     for (transition, home) in [
         (r.dialog.entrance_transition, "dialog.entrance_transition"),
         (r.dialog.exit_transition, "dialog.exit_transition"),
+        (r.spinner.fade, "spinner.fade"),
     ] {
         if Motion::of(r, transition, home).is_err() {
             note(home);

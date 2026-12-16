@@ -54,6 +54,7 @@ mod menu;
 mod motion;
 mod pixels;
 mod spin_box;
+mod spinner;
 #[cfg(feature = "tables")]
 mod table;
 mod ticks;
@@ -1730,10 +1731,11 @@ fn reduced_motion_holds_still() -> TestResult {
     Ok(())
 }
 
-/// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`.
+/// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`, where the
+/// theme states it.
 #[test]
 fn the_painted_arc_is_the_themes() -> TestResult {
-    let theme = arc_theme(Preset::KdeBreeze);
+    let theme = arc_theme(Preset::Adwaita);
     let s = light(&theme).spinner;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
@@ -1760,7 +1762,7 @@ fn the_painted_arc_is_the_themes() -> TestResult {
 /// `240° · sin(time)` is nothing at time 0, which a still frame catches as a dot.
 #[test]
 fn the_painted_arc_keeps_its_sweep() -> TestResult {
-    let ctx = installed(&arc_theme(Preset::KdeBreeze));
+    let ctx = installed(&arc_theme(Preset::Adwaita));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)
@@ -4337,8 +4339,8 @@ fn nested_immediate_viewports_keep_their_parts_in_the_first_pass() -> TestResult
 
 // ---- M7-25: the spinner's frame sources ------------------------------------------------------------
 
-/// `preset` drawing `set`'s indicator in a spinner, with no icon theme named, so the spinner
-/// asks for the system's.
+/// `preset` drawing `set`'s indicator in a spinner, whatever kind the preset states, with no icon
+/// theme named, so the spinner asks for the system's.
 #[cfg(any(
     feature = "material-icons",
     all(target_os = "linux", feature = "system-icons")
@@ -4350,6 +4352,7 @@ fn indicator_theme(
     NtTheme::preset(preset).with_transform(move |r| {
         r.icons.set = set;
         r.icons.theme = None;
+        r.spinner.kind = None;
     })
 }
 
@@ -4422,7 +4425,7 @@ fn a_kept_spinner_frame_is_drawn_again() -> TestResult {
         });
     };
     draw();
-    let first = crate::spinner::kept_frames(&ctx, IconSet::Material);
+    let first = crate::spinner::kept_frames(&ctx);
     let [first] = first.as_slice() else {
         return Err(format!(
             "{} frames, not the first one alone, under reduced motion",
@@ -4432,7 +4435,7 @@ fn a_kept_spinner_frame_is_drawn_again() -> TestResult {
     };
     draw();
     draw();
-    let later = crate::spinner::kept_frames(&ctx, IconSet::Material);
+    let later = crate::spinner::kept_frames(&ctx);
     let [later] = later.as_slice() else {
         return Err(format!("{} frames, not one", later.len()).into());
     };
@@ -4463,7 +4466,7 @@ fn a_symbolic_freedesktop_indicator_is_drawn_in_the_text_colour() -> TestResult 
         let _ = pass(&ctx, idle(), |ui| {
             ui.add(Spinner::new());
         });
-        let frames = crate::spinner::kept_frames(&ctx, IconSet::Freedesktop);
+        let frames = crate::spinner::kept_frames(&ctx);
         let [frame] = frames.as_slice() else {
             return Err(format!(
                 "{} frames, not the indicator's one, drawn still",
@@ -4649,6 +4652,12 @@ fn spliced(
         "colors.window.background" => r.colors.window.background = Some(colour),
         "colors.window.foreground" => r.colors.window.foreground = Some(colour),
         "colors.disabled_text" => r.colors.disabled_text = colour,
+        "colors.selection.background" => r.colors.selection.background = colour,
+        "colors.selection.foreground" => r.colors.selection.foreground = colour,
+        "colors.accent.fill" => r.colors.accent.fill = colour,
+        "colors.success.standalone" => r.colors.success.standalone = Some(colour),
+        "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
+        "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
@@ -4717,7 +4726,20 @@ fn spliced(
 /// `of` reads (a home of two states is read in the state the widget draws). `ComboBox`
 /// reads no colour of the theme's: its colours are its cell's.
 const WIDGET_READS: &[(&str, &[&str])] = &[
-    ("Spinner", &["spinner.color", "colors.window.foreground"]),
+    (
+        "Spinner",
+        &[
+            "spinner.color",
+            "colors.window.foreground",
+            "colors.window.background",
+            "colors.selection.background",
+            "colors.selection.foreground",
+            "colors.accent.fill",
+            "colors.success.standalone",
+            "colors.warning.standalone",
+            "colors.error.standalone",
+        ],
+    ),
     (
         "Switch",
         &[
