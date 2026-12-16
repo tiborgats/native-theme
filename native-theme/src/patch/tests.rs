@@ -526,6 +526,128 @@ fn font_family_clears_the_baseline_offset_of_a_text_in_the_body_family() -> Resu
     Ok(())
 }
 
+/// A rule's `TextProp::CentreBaseline` belongs to the face it restates: a new UI family drops the
+/// breadcrumb's bold label's, which is in the body's family; the same family or a new monospace
+/// family keeps it (S §2.6, `TextStyle::centre_baseline`).
+#[test]
+fn font_family_drops_a_rule_s_restated_baseline_offset() {
+    let last = |theme: &ResolvedTheme| theme.breadcrumb.item_label(WidgetState::SELECTED);
+    let base = breeze();
+    assert!(last(&base).centre_baseline.is_some());
+    let theme = patched([ThemePatch::new().font_family("Inter")]);
+    assert_eq!(&*last(&theme).family, "Inter");
+    assert_eq!(last(&theme).weight, last(&base).weight);
+    assert_eq!(last(&theme).centre_baseline, None);
+    let ui = base.typography.body.family.clone();
+    assert_eq!(
+        last(&patched([ThemePatch::new().font_family(ui)])),
+        last(&base)
+    );
+    assert_eq!(
+        last(&patched([ThemePatch::new().monospace_family("Patch Mono")])),
+        last(&base)
+    );
+}
+
+/// A text patch's `centre_baseline` is applied after its weight, so a rule may restate the offset a
+/// weight clears; a weight alone still clears it.
+#[test]
+fn a_text_patch_restates_the_baseline_offset_after_its_weight() {
+    let rule = |text: TextPatch| {
+        ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).label(text))
+    };
+    let hovered = |theme: &ResolvedTheme| theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+    assert!(hovered(&breeze()).centre_baseline.is_some());
+    let weight = patched([rule(TextPatch::new().weight(700))]);
+    assert_eq!(hovered(&weight).centre_baseline, None);
+    let restated = patched([rule(TextPatch::new().weight(700).centre_baseline(4.25))]);
+    assert_eq!(hovered(&restated).weight, 700);
+    assert_eq!(hovered(&restated).centre_baseline, Some(4.25));
+    assert_eq!(hovered(&restated).stated, hovered(&weight).stated);
+}
+
+/// `fades` are read at the part's base: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, as a theme file is, and applied anyway it changes no
+/// fades, while the rule's other properties apply; a rule that requires none states them.
+#[test]
+fn a_state_rule_s_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fades: Arc<[FlagFade]> = Arc::from([fade]);
+    let hover = hover_rule(
+        PartPatch::new()
+            .fill(Paint::Solid(RED))
+            .fades(Some(fades.clone())),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.button.rules[0].body.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let at = |theme: &ResolvedTheme, state: WidgetState| theme.button.body(ButtonQuery::new(state));
+    assert_eq!(
+        at(&theme, WidgetState::HOVER).fades,
+        at(&theme, WidgetState::NONE).fades
+    );
+    assert_eq!(
+        at(&theme, WidgetState::NONE).fades,
+        at(&breeze(), WidgetState::NONE).fades
+    );
+    assert_eq!(at(&theme, WidgetState::HOVER).fill, Paint::Solid(RED));
+    let base = patched([body(PartPatch::new().fades(Some(fades.clone())))]);
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(at(&base, state).fades, Some(fades.clone()), "{state:?}");
+    }
+    Ok(())
+}
+
+/// An icon part's `fades` as a part's: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, and applied anyway it leaves the arrow's fades as
+/// kde-breeze states them at its base, while the rule's colour applies.
+#[test]
+fn a_state_rule_s_icon_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fades: Arc<[FlagFade<IconStated>]> = Arc::from([FlagFade::new(
+        WidgetState::FOCUSED,
+        WidgetState::NONE,
+        IconStated::OPACITY,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    )]);
+    let hover = ThemePatch::new().input(
+        InputRule::new()
+            .states(WidgetState::HOVER)
+            .step_arrow(IconPatch::new().color(RED).fades(Some(fades))),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.input.rules[0].step_arrow.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let arrow = |theme: &ResolvedTheme, state| theme.input.step_arrow(state);
+    let stated = arrow(&breeze(), WidgetState::NONE).fades;
+    assert!(stated.is_some());
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(arrow(&theme, state).fades, stated, "{state:?}");
+    }
+    assert_eq!(arrow(&theme, WidgetState::HOVER).color, RED);
+    Ok(())
+}
+
 #[test]
 fn monospace_family_replaces_only_the_monospace_family() {
     let base = breeze();
@@ -1206,6 +1328,17 @@ fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fad
         ))),
         "widgets.spinner.fade.timing",
         "not a finite number",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().fade(
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::Steps(0),
+            },
+        ))),
+        "widgets.spinner.fade.timing",
+        "0 steps draw no curve",
     )
 }
 

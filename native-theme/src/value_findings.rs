@@ -579,6 +579,7 @@ impl Within {
                 "focus",
                 "ripple",
                 "transition",
+                "fades",
                 "cursor",
             ],
             Self::Text => &[

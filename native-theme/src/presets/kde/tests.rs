@@ -7,7 +7,7 @@ use crate::query::{
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
-use crate::style::{IconStated, PartStated};
+use crate::style::{IconStated, PartStated, fade_states};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -884,7 +884,128 @@ fn a_bold_label_keeps_the_regular_face_s_baseline_offset() -> TestResult {
         assert_eq!(badge.weight, 700);
         assert!(badge.centre_baseline.is_some());
         assert_eq!(badge.centre_baseline, caption.centre_baseline);
+        let last = theme.breadcrumb.item_label(WidgetState::SELECTED);
+        let body = theme.typography.body.centre_baseline;
+        assert_eq!(last.weight, BREADCRUMB_LAST_WEIGHT);
+        assert!(body.is_some());
+        assert_eq!(last.centre_baseline, body);
+        assert_eq!(theme.breadcrumb.item_label(rest).centre_baseline, body);
     }
+    Ok(())
+}
+
+/// Core C8, extras item 1: the breadcrumb's bold last part takes its baseline offset from the bold
+/// face the reader read for the UI font, where it differs from the regular face's; a bold face
+/// that cannot lay a line is not taken.
+#[test]
+fn a_bold_breadcrumb_part_is_centred_by_the_bold_face() {
+    let regular = FaceLineMetrics::new(1000, 1069, 293);
+    let bold = FaceLineMetrics::new(1000, 1150, 250);
+    let theme = |bold: FaceLineMetrics| {
+        let mut font = OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Px(13.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(regular);
+        font.bold_line_metrics = Some(bold);
+        light_with(SystemOverrides {
+            ui_font: Some(font),
+            ..SystemOverrides::default()
+        })
+    };
+    let resolved = theme(bold);
+    let last = resolved.breadcrumb.item_label(WidgetState::SELECTED);
+    let rest = resolved.breadcrumb.item_label(WidgetState::NONE);
+    assert_eq!(last.centre_baseline, Some(centre_baseline_px(bold, 13.0)));
+    assert_eq!(
+        rest.centre_baseline,
+        Some(centre_baseline_px(regular, 13.0))
+    );
+    assert_ne!(last.centre_baseline, rest.centre_baseline);
+    let unusable = theme(FaceLineMetrics::new(0, 1150, 250));
+    assert_eq!(
+        unusable
+            .breadcrumb
+            .item_label(WidgetState::SELECTED)
+            .centre_baseline,
+        Some(centre_baseline_px(regular, 13.0))
+    );
+}
+
+/// Core C8, extras item 3: the badge's bold label, in the caption's size of the UI font, and the
+/// menu's bold section label take their baseline offset and their line from the UI font's bold
+/// face where it differs from the regular face's; a menu font that names a family, from that
+/// font's own bold face.
+#[test]
+fn the_badge_and_the_menu_section_are_centred_by_the_bold_face() -> TestResult {
+    let regular = FaceLineMetrics::new(1000, 1069, 293);
+    let bold = FaceLineMetrics::new(1000, 1150, 350);
+    let menu_bold = FaceLineMetrics::new(1000, 1200, 200);
+    let ui_font = || {
+        let mut font = OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Px(13.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(regular);
+        font.bold_line_metrics = Some(bold);
+        font
+    };
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(ui_font()),
+        ..SystemOverrides::default()
+    });
+    let caption = theme.typography.caption.as_ref().ok_or("no caption")?;
+    let badge = theme.badge.label(StatusQuery::default());
+    assert_eq!(
+        badge.centre_baseline,
+        Some(centre_baseline_px(bold, caption.size_px))
+    );
+    assert_ne!(badge.centre_baseline, caption.centre_baseline);
+    // Core C8c minor 4: the badge's line is the bold face's text line too, the menu section's
+    // the bold face's font height.
+    assert_eq!(badge.line_height, text_line_px(bold, caption.size_px));
+    assert_ne!(badge.line_height, caption.line_height);
+    let section = &theme.menu.section_label;
+    assert_eq!(
+        section.centre_baseline,
+        Some(centre_baseline_px(bold, section.size_px))
+    );
+    assert_eq!(section.line_height, font_height_px(bold, section.size_px));
+    assert_ne!(
+        section.line_height,
+        font_height_px(regular, section.size_px)
+    );
+    assert_ne!(
+        section.centre_baseline,
+        theme.menu.item_label(WidgetState::NONE).centre_baseline
+    );
+    let mut menu_font = OsFont::new(
+        Some(Arc::from(FONT_FAMILY)),
+        Some(FontSize::Px(15.0)),
+        None,
+        None,
+        None,
+    )
+    .with_line_metrics(regular);
+    menu_font.bold_line_metrics = Some(menu_bold);
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(ui_font()),
+        menu_font: Some(menu_font),
+        ..SystemOverrides::default()
+    });
+    let section = &theme.menu.section_label;
+    assert_eq!(section.size_px, 15.0);
+    assert_eq!(
+        section.centre_baseline,
+        Some(centre_baseline_px(menu_bold, 15.0))
+    );
+    assert_eq!(section.line_height, font_height_px(menu_bold, 15.0));
     Ok(())
 }
 
@@ -1218,9 +1339,10 @@ fn pressed_darkens_only_an_indicator_s_fill_and_changes_nothing_on_a_row() {
             );
         }
         // Unchecked, the check box and the radio button alike, only the fill, Button
-        // `darker(110)`, and pressed without the pointer over it the hovered frame,
-        // DecorationFocus #3daee9 (kde-more.md K165, K166, measured; breezehelper.cpp
-        // `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze v6.8.4).
+        // `darker(110)`, and pressed without the pointer over it (a key press) the resting
+        // frame: the hover pen comes with `mouseOver` alone (kde-more.md K165, K166, measured,
+        // c7-open Q10; breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground`,
+        // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4).
         let darker = match scheme {
             Scheme::Light => Color::from_srgb8(0xe5, 0xe5, 0xe5, 0xff),
             Scheme::Dark => Color::from_srgb8(0x25, 0x28, 0x2c, 0xff),
@@ -1248,7 +1370,12 @@ fn pressed_darkens_only_an_indicator_s_fill_and_changes_nothing_on_a_row() {
                 Paint::Solid(darker),
                 "{scheme:?} {name}"
             );
-            assert_eq!(
+            let resting = match name {
+                "radio" => theme.radio.indicator(WidgetState::NONE),
+                _ => theme.checkbox.indicator(WidgetState::NONE),
+            };
+            assert_eq!(pressed_alone.stroke, resting.stroke, "{scheme:?} {name}");
+            assert_ne!(
                 outline_color(&pressed_alone.stroke),
                 Some(hex(0x3daee9)),
                 "{scheme:?} {name}"
@@ -1277,17 +1404,30 @@ fn pressed_darkens_only_an_indicator_s_fill_and_changes_nothing_on_a_row() {
     }
 }
 
+/// A checked toolbar button keeps its fill under the pointer and takes the hover outline; pressed,
+/// it takes the pressed fill and outline, as Breeze's flat button tests `down` before `checked`
+/// (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4).
 #[test]
 fn a_checked_toolbar_button_keeps_its_fill_and_takes_the_hover_outline() {
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         let checked = theme.toolbar.button(WidgetState::CHECKED);
         let hover = theme.toolbar.button(WidgetState::HOVER);
+        let pressed = theme.toolbar.button(WidgetState::PRESSED);
         assert_ne!(checked.stroke, hover.stroke, "{scheme:?}");
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            let both = theme.toolbar.button(state.union(WidgetState::CHECKED));
-            assert_eq!(both.fill, checked.fill, "{scheme:?} {state:?}");
-            assert_eq!(both.stroke, hover.stroke, "{scheme:?} {state:?}");
+        assert_ne!(checked.fill, pressed.fill, "{scheme:?}");
+        let hovered_checked = theme
+            .toolbar
+            .button(WidgetState::HOVER | WidgetState::CHECKED);
+        assert_eq!(hovered_checked.fill, checked.fill, "{scheme:?}");
+        assert_eq!(hovered_checked.stroke, hover.stroke, "{scheme:?}");
+        for state in [
+            WidgetState::PRESSED | WidgetState::CHECKED,
+            WidgetState::PRESSED | WidgetState::CHECKED | WidgetState::HOVER,
+        ] {
+            let both = theme.toolbar.button(state);
+            assert_eq!(both.fill, pressed.fill, "{scheme:?} {state:?}");
+            assert_eq!(both.stroke, pressed.stroke, "{scheme:?} {state:?}");
         }
         let pressed_hover = WidgetState::PRESSED.union(WidgetState::HOVER);
         assert_eq!(
@@ -2081,7 +2221,8 @@ const BAR_HOVER_UNFOCUSED: WidgetState =
 /// the view that has the focus the focus colour's, #96cfed / #2f6888
 /// (measured, `docs/evidence/breeze-offscreen/2026-12-01/`), with the focus
 /// colour's outline of the handle at rest. The hovered and the pressed handle
-/// are over both.
+/// are over both; without `HOVER_WITHIN`, the bar's fade's other end, only
+/// their fill differs (kde-more.md K199).
 #[test]
 fn the_handle_with_the_pointer_on_the_bar_but_off_the_handle() {
     let [light, dark] = both_schemes();
@@ -2107,13 +2248,15 @@ fn the_handle_with_the_pointer_on_the_bar_but_off_the_handle() {
             "{scheme:?}"
         );
         for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            for bar in [WidgetState::HOVER_WITHIN, BAR_HOVER_UNFOCUSED] {
-                assert_eq!(
-                    thumb(state.union(bar)),
-                    thumb(state),
-                    "{scheme:?} {state:?} {bar:?}"
-                );
-            }
+            let on_bar = thumb(state.union(WidgetState::HOVER_WITHIN));
+            assert_eq!(
+                thumb(state.union(BAR_HOVER_UNFOCUSED)),
+                on_bar,
+                "{scheme:?} {state:?}"
+            );
+            let off_bar = thumb(state);
+            assert_eq!(off_bar.stroke, on_bar.stroke, "{scheme:?} {state:?}");
+            assert_ne!(off_bar.fill, on_bar.fill, "{scheme:?} {state:?}");
         }
     }
 }
@@ -2245,11 +2388,6 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
         (WidgetState::UNFOCUSED_VIEW, 0xcbcdcd, pen(text)),
         (BAR_HOVER_UNFOCUSED, 0xbcbebf, pen(text)),
         (
-            WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW),
-            0x77f878,
-            pen(hover),
-        ),
-        (
             WidgetState::HOVER
                 .union(WidgetState::HOVER_WITHIN)
                 .union(WidgetState::UNFOCUSED_VIEW),
@@ -2286,8 +2424,9 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
 /// the handle the hover colour at 0.5 with the hover pen; in a view without
 /// the focus with the pointer on the bar the window text at 0.25 with its
 /// pen. Each fill is the measured pixel of that scheme
-/// (`docs/evidence/breeze-offscreen/2026-12-01/scrollbar_custom.txt`). No rule
-/// is dead.
+/// (`docs/evidence/breeze-offscreen/2026-12-01/scrollbar_custom.txt`). The
+/// hovered handle without `HOVER_WITHIN`, the bar's fade's other end, the
+/// hover colour at 0.35 (kde-more.md K199). No rule is dead.
 #[test]
 fn the_handle_s_states_under_a_system_with_distinct_decorations() {
     let theme = light_with(custom_system());
@@ -2314,12 +2453,6 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
             pen(focus),
         ),
         (
-            WidgetState::HOVER,
-            overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
-            0x88c888,
-            pen(hover),
-        ),
-        (
             WidgetState::HOVER.union(WidgetState::HOVER_WITHIN),
             overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
             0x88c888,
@@ -2337,6 +2470,12 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         assert_eq!(fill, hex(measured), "{state:?}");
         assert_eq!(thumb.stroke, stroke, "{state:?}");
     }
+    let off_bar = theme.scrollbar.thumb(WidgetState::HOVER);
+    assert_eq!(
+        solid(&off_bar.fill),
+        Some(overlay(window, hover, SCROLLBAR_FOCUSED_HANDLE_ALPHA))
+    );
+    assert_eq!(off_bar.stroke, pen(hover));
     let dead: Vec<_> = theme
         .dead_rules()
         .into_iter()
@@ -2624,8 +2763,8 @@ fn a_tiled_window_keeps_its_shadow_and_squares_every_corner() {
 }
 
 /// The values the comparison of the two readings settled: a segmented control's track without
-/// padding (kde-more.md K18) and no divider (K19); the radio's dot grows in 100 ms, linear
-/// (K53); the menu separator's line 1 high (K87).
+/// padding (kde-more.md K18) and no divider (K19); the radio's dot grows in 100 ms, linear in 10
+/// steps (K53, K49); the menu separator's line 1 high (K87).
 #[test]
 fn the_settled_values_are_kde_s() {
     for theme in both_schemes() {
@@ -2643,7 +2782,7 @@ fn the_settled_values_are_kde_s() {
             Some(Transition {
                 duration_ms: 100,
                 delay_ms: 0,
-                timing: Timing::Linear,
+                timing: Timing::Steps(10),
             })
         );
         assert_eq!(
@@ -3128,16 +3267,16 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
 /// `DialogEntranceStyle::None` (spec §6, resolution step 2); Kirigami's
 /// `FadeRise` stays under full motion, under a scale above 0 and under
 /// `MotionPreference::Reduced`, for which KDE states no policy. The two
-/// motion tokens the preset states, `fast`, Breeze's 100 ms, and `standard`,
-/// Kirigami's 200 ms, take 0 ms without motion and are scaled by the
-/// animation scale.
+/// motion tokens the preset states, `fast`, Breeze's 100 ms in 10 steps, and
+/// `standard`, Kirigami's 200 ms, take 0 ms without motion and are scaled by
+/// the animation scale.
 #[test]
 fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
     let fast = |duration_ms: u32| MotionTokens {
         fast: Some(Transition {
             duration_ms,
             delay_ms: 0,
-            timing: Timing::Linear,
+            timing: Timing::Steps(10),
         }),
         standard: Some(Transition {
             duration_ms: duration_ms * 2,
@@ -3934,6 +4073,9 @@ fn derivations_on_breeze_s_own_settings() {
         ("list_header_pressed", |c| c.list_header_pressed),
         ("list_header_separator", |c| c.list_header_separator),
         ("scrollbar_thumb_hover", |c| c.scrollbar_thumb_hover),
+        ("scrollbar_thumb_hover_bar_out", |c| {
+            c.scrollbar_thumb_hover_bar_out
+        }),
         ("scrollbar_thumb", |c| c.scrollbar_thumb),
         ("progress_fill", |c| c.progress_fill),
         ("tab_hover", |c| c.tab_hover),
@@ -6234,17 +6376,20 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     for role in [highlight, focus, hover] {
         assert_ne!(separator, role);
     }
+    // A key press (`PRESSED` without `HOVER`) keeps the resting line (kde-more.md K166, c7-open
+    // Q10).
     let rest = [
         WidgetState::NONE,
         WidgetState::FOCUSED,
         WidgetState::FOCUS_VISIBLE,
+        WidgetState::PRESSED,
+        WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
     ];
     let under_pointer = [
         WidgetState::HOVER,
         WidgetState::HOVER | WidgetState::FOCUS_VISIBLE,
-        WidgetState::PRESSED,
         WidgetState::PRESSED | WidgetState::HOVER,
-        WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
+        WidgetState::PRESSED | WidgetState::HOVER | WidgetState::FOCUS_VISIBLE,
     ];
     for (name, on) in [
         (
@@ -6766,6 +6911,710 @@ fn a_focused_field_draws_no_ring_only_its_line() {
             assert!(spin_box.stated.contains(PartStated::FOCUS), "{state:?}");
             assert_eq!(spin_box.focus, None, "{state:?}");
         }
+    }
+}
+
+/// kde-more.md K193 to K200, K203 to K205 (spec §2.5, C7, C8): every part with Breeze's per-flag
+/// fades states them at its base, in their order, each over 100 ms in 10 steps but the tab's two,
+/// which are linear, in both schemes; the arrows state theirs on the icon; the combo box and the
+/// breadcrumb's bar state none and 0 ms; no rule of the theme is dead.
+#[test]
+fn the_parts_breeze_fades_state_their_per_flag_fades() {
+    use FadeDrawn::{Both, Entering, Leaving};
+    const NONE: WidgetState = WidgetState::NONE;
+    const FILL: PartStated = PartStated::FILL;
+    const STROKE: PartStated = PartStated::STROKE;
+    let fade = |flags, unless, properties: PartStated, drawn| {
+        FlagFade::new(flags, unless, properties, drawn, CONTROL_TRANSITION)
+    };
+    let of = |part: PartStyle| {
+        assert!(part.stated.contains(PartStated::FADES));
+        part.fades.as_deref().map(<[FlagFade]>::to_vec)
+    };
+    let icon_of = |icon: IconStyle| {
+        assert!(icon.stated.contains(IconStated::FADES));
+        icon.fades.as_deref().map(<[FlagFade<IconStated>]>::to_vec)
+    };
+    let button = Some(vec![
+        fade(WidgetState::PRESSED, NONE, FILL, Leaving),
+        fade(
+            WidgetState::HOVER | WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
+            NONE,
+            STROKE,
+            Leaving,
+        ),
+    ]);
+    let field = Some(vec![
+        fade(WidgetState::FOCUSED, NONE, STROKE, Both),
+        fade(WidgetState::HOVER, WidgetState::FOCUSED, STROKE, Both),
+    ]);
+    let hover_line = Some(vec![fade(WidgetState::HOVER, NONE, STROKE, Entering)]);
+    let label_line = Some(vec![fade(
+        WidgetState::FOCUSED,
+        NONE,
+        PartStated::FOCUS,
+        Both,
+    )]);
+    for theme in both_schemes() {
+        assert_eq!(of(theme.button.body(ButtonQuery::new(NONE))), button);
+        assert_eq!(
+            of(theme.toolbar.button(NONE)),
+            Some(vec![
+                fade(WidgetState::PRESSED, NONE, FILL, Leaving),
+                fade(
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                    NONE,
+                    STROKE,
+                    Leaving
+                ),
+            ])
+        );
+        assert_eq!(of(theme.input.field(NONE)), field);
+        assert_eq!(of(theme.text_area.field(NONE)), field);
+        assert_eq!(of(theme.list.container(ListQuery::default())), field);
+        assert_eq!(
+            of(theme.slider.thumb(NONE)),
+            Some(vec![
+                fade(WidgetState::HOVER, NONE, STROKE, Both),
+                fade(WidgetState::FOCUSED, NONE, STROKE, Both),
+            ])
+        );
+        assert_eq!(
+            of(theme.scrollbar.thumb(NONE)),
+            Some(vec![
+                fade(WidgetState::HOVER, NONE, FILL | STROKE, Both),
+                fade(WidgetState::UNFOCUSED_VIEW, NONE, FILL | STROKE, Both),
+                fade(WidgetState::HOVER_WITHIN, NONE, FILL, Both).layered(),
+            ])
+        );
+        assert_eq!(
+            of(theme.list.header(ListQuery::default())),
+            Some(vec![
+                fade(WidgetState::HOVER, NONE, FILL, Both).restarting()
+            ])
+        );
+        assert_eq!(
+            of(theme.tab.tab(NONE)),
+            Some(vec![
+                FlagFade::new(
+                    WidgetState::HOVER,
+                    WidgetState::SELECTED,
+                    FILL,
+                    Both,
+                    TAB_BAR_TRANSITION
+                )
+                .restarting(),
+                FlagFade::new(
+                    WidgetState::FOCUS_VISIBLE,
+                    NONE,
+                    PartStated::FOCUS,
+                    Both,
+                    TAB_BAR_TRANSITION
+                )
+                .restarting(),
+            ])
+        );
+        assert_eq!(of(theme.checkbox.indicator(NONE)), hover_line);
+        assert_eq!(of(theme.radio.indicator(NONE)), hover_line);
+        assert_eq!(of(theme.checkbox.container(NONE)), label_line);
+        assert_eq!(of(theme.radio.container(NONE)), label_line);
+        assert_eq!(
+            icon_of(theme.input.step_arrow(NONE)),
+            Some(vec![FlagFade::new(
+                WidgetState::HOVER | WidgetState::PRESSED,
+                WidgetState::DISABLED,
+                IconStated::COLOR,
+                Both,
+                CONTROL_TRANSITION
+            )])
+        );
+        assert_eq!(
+            icon_of(theme.combo_box.edit_chevron(NONE)),
+            Some(vec![FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::DISABLED,
+                IconStated::COLOR,
+                Both,
+                CONTROL_TRANSITION
+            )])
+        );
+        let combo = theme.combo_box.field(NONE);
+        assert_eq!(of(combo.clone()), None);
+        assert_eq!(combo.transition, Some(NO_TRANSITION));
+        // kde-more.md K204: the breadcrumb's bar as the combo box.
+        let bar = theme.breadcrumb.container(NONE);
+        assert_eq!(of(bar.clone()), None);
+        assert_eq!(bar.transition, Some(NO_TRANSITION));
+        // Read at the base: a state changes none of them.
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::FOCUSED | WidgetState::HOVER,
+        ] {
+            assert_eq!(of(theme.button.body(ButtonQuery::new(state))), button);
+            assert_eq!(of(theme.input.field(state)), field);
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{dead:?}");
+    }
+}
+
+/// Spec §2.5, R13 (kde-more.md K194, K195): Tab into a field or a slider's handle turns its focus
+/// fade on, and the fade mixes the unfocused look with the focused one, which differ; the raw state
+/// `FOCUS_VISIBLE` alone does the same.
+#[test]
+fn a_tab_focus_fades_from_the_unfocused_look() -> TestResult {
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    for theme in both_schemes() {
+        let parts: [(&str, &dyn Fn(WidgetState) -> PartStyle); 2] = [
+            ("input.field", &|state| theme.input.field(state)),
+            ("slider.thumb", &|state| theme.slider.thumb(state)),
+        ];
+        for (name, part) in parts {
+            let fades = part(WidgetState::NONE)
+                .stated_fades()
+                .map(<[FlagFade]>::to_vec)
+                .ok_or(name)?;
+            let focus = fades
+                .iter()
+                .find(|fade| fade.flags == WidgetState::FOCUSED)
+                .ok_or(name)?;
+            for state in [tabbed, WidgetState::FOCUS_VISIBLE] {
+                assert!(focus.is_on(state), "{name} {state:?}");
+                let (a, b) = focus.ends(state);
+                assert_ne!(a, b, "{name} {state:?}");
+                assert_eq!(part(a).stroke, part(WidgetState::NONE).stroke, "{name}");
+                assert_eq!(part(b).stroke, part(tabbed).stroke, "{name}");
+                assert_ne!(part(a).stroke, part(b).stroke, "{name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The focus indicator `part` shows at `state`: its `focus` where the trigger shows it there
+/// (`FocusTrigger`'s doc).
+fn shown_focus(part: &PartStyle, state: WidgetState) -> Option<FocusIndicator> {
+    let focus = part.focus.as_deref()?;
+    let shows = match focus.trigger {
+        Some(FocusTrigger::KeyboardOnly) => state.contains(WidgetState::FOCUS_VISIBLE),
+        Some(FocusTrigger::Always) => {
+            state.intersects(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)
+        }
+        _ => false,
+    };
+    shows.then(|| focus.clone())
+}
+
+/// Design run 9, ruling 6 (kde-more.md K194): `fade_states` on `list.container` gives the view
+/// frame's six measured time lines as states and weights: the focus fade alone is drawn while it
+/// runs, between the hovered or resting look of that moment and the focused one.
+#[test]
+fn the_view_frame_s_fades_give_the_measured_lines() -> TestResult {
+    const NONE: WidgetState = WidgetState::NONE;
+    let hover = WidgetState::HOVER;
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let focused = WidgetState::FOCUSED;
+    for theme in both_schemes() {
+        let container = theme.list.container(ListQuery::default());
+        let fades = container.stated_fades().ok_or("no fades")?;
+        let states = |state, focus: Option<f32>, hover: Option<f32>| {
+            fade_states(fades, state, PartStated::STROKE, &[focus, hover]).unwrap_or_default()
+        };
+        // `vf_enter_tab50`: the hover fade has ended when Tab comes; the focus fade mixes the
+        // hovered look, whole at first, with the focused one.
+        assert_eq!(
+            states(hover | tabbed, Some(0.0), Some(1.0)),
+            vec![(hover, 1.0), (hover | tabbed, 0.0)]
+        );
+        // `vf_tab_enter50`: the pointer enters while the focus fade stands at 0.5: the look jumps
+        // to the hovered one mixed with the focused one at 0.5.
+        assert_eq!(
+            states(hover | tabbed, Some(0.5), None),
+            vec![(hover, 0.5), (hover | tabbed, 0.5)]
+        );
+        // `vf_leave_tab50`: Tab while the hover fade still runs out: the focus fade mixes from
+        // the resting look.
+        assert_eq!(
+            states(tabbed, Some(0.3), Some(0.5)),
+            vec![(NONE, 0.7), (tabbed, 0.3)]
+        );
+        // `vf_unfocus_leave50`: the focus lost under the pointer, its fade going out; at the leave
+        // it mixes from the resting look.
+        assert_eq!(
+            states(hover, Some(0.5), Some(0.5)),
+            vec![(hover, 0.5), (hover | focused, 0.5)]
+        );
+        assert_eq!(
+            states(NONE, Some(0.3), Some(0.5)),
+            vec![(NONE, 0.7), (focused, 0.3)]
+        );
+        // `vf_focus_hover_leave`: with the focus the hover fade is off and never runs: nothing.
+        let hover_fade = fades.get(1).ok_or("no hover fade")?;
+        assert!(!hover_fade.is_on(hover | focused));
+        assert!(!hover_fade.runs(false, 0.0));
+        assert_eq!(
+            states(hover | focused, None, None),
+            vec![(hover | focused, 1.0)]
+        );
+        // `vf_focus_hover_unfocus`: the focus lost under the pointer: from focused to hovered.
+        assert_eq!(
+            states(hover, Some(0.75), Some(0.25)),
+            vec![(hover, 0.25), (hover | focused, 0.75)]
+        );
+    }
+    Ok(())
+}
+
+/// Design run 9, ruling 1 (kde-more.md K199): with the handle's hover fade at `h` and the bar's
+/// layered fade at `g`, `fade_states` gives the fill as the bilinear product of the four corners,
+/// rest, bar, the hovered handle at the bar's factor 0.7 and the hovered one, which are Breeze's
+/// (design run 9 `out_q1_*`); at `h = g = 0.3` the light handle is within 2 steps of the pixel
+/// measured 43 ms after the pointer came onto the handle (`A_out_to_handle`). The line takes no
+/// weight from the bar's fade.
+#[test]
+fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
+    const U: WidgetState = WidgetState::UNFOCUSED_VIEW;
+    let (hover, bar) = (WidgetState::HOVER, WidgetState::HOVER_WITHIN);
+    let rgb = |color: Color| {
+        let [r, g, b, _] = color.to_srgb8();
+        [f32::from(r), f32::from(g), f32::from(b)]
+    };
+    for (theme, corners) in both_schemes().into_iter().zip([
+        [0xcbcdcd, 0xbcbebf, 0xb1d9ef, 0x96cfed],
+        [0x46494b, 0x57595b, 0x2a546b, 0x2f6888],
+    ]) {
+        let fill = |state| {
+            solid(&theme.scrollbar.thumb(state).fill)
+                .map(rgb)
+                .ok_or("no solid fill")
+        };
+        let [rest, on_bar, hovered_off, hovered] =
+            [U, bar | U, hover | U, hover | bar | U].map(fill);
+        let [rest, on_bar, hovered_off, hovered] = [rest?, on_bar?, hovered_off?, hovered?];
+        assert_eq!(
+            [rest, on_bar, hovered_off, hovered],
+            corners.map(|corner| rgb(hex(corner)))
+        );
+        let thumb = theme.scrollbar.thumb(WidgetState::NONE);
+        let fades = thumb.stated_fades().ok_or("no fades")?;
+        let state = hover | bar | U;
+        for h in [0.0, 0.3, 0.5, 1.0] {
+            for g in [0.0, 0.3, 0.5, 1.0] {
+                let drawn = [Some(h), None, Some(g)];
+                let mut sum = [0.0_f32; 3];
+                let states = fade_states(fades, state, PartStated::FILL, &drawn).ok_or("bits")?;
+                for (x, w) in states {
+                    let look = fill(x)?;
+                    for (s, l) in sum.iter_mut().zip(look) {
+                        *s += w * l;
+                    }
+                }
+                for channel in 0..3 {
+                    let at = |corner: [f32; 3]| corner.get(channel).copied().unwrap_or(f32::NAN);
+                    let product = at(rest) * (1.0 - h) * (1.0 - g)
+                        + at(on_bar) * (1.0 - h) * g
+                        + at(hovered_off) * h * (1.0 - g)
+                        + at(hovered) * h * g;
+                    let got = sum.get(channel).copied().unwrap_or(f32::NAN);
+                    assert!((got - product).abs() < 1e-3, "{h} {g}: {got} {product}");
+                }
+                let stroke = fade_states(fades, state, PartStated::STROKE, &drawn).ok_or("bits")?;
+                assert_eq!(stroke.len(), 2, "{h} {g}: {stroke:?}");
+                if (h, g) == (0.3, 0.3) && corners[0] == 0xcbcdcd {
+                    let measured = rgb(hex(0xbecdd5));
+                    assert!(
+                        sum.iter().zip(measured).all(|(s, m)| (s - m).abs() <= 2.0),
+                        "{sum:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Core C8c S3 (run9 M1, `kde-measure/run9/out_q2b_light_x1.txt`, `hv_enter_leave30`, probe
+/// `fill1`): an unchosen tab's hover fill, Highlight at 0.2, mixed with its opaque resting fill by
+/// `Color::mix_weighted_srgb` over `fade_states` and laid on the bar's Window (#eff0f1, the line
+/// probe's rest in the same file), gives the frames Breeze drew 26 ms after the pointer came onto
+/// the tab (#c8cdd0) and 60 ms after it left (#c9d6dc), the fade restarted from its end, within 2
+/// steps at a progress ruling 10 allows (a reading at `ms` explained at a whole `t` with
+/// `ms - 34 <= t <= ms + 1`, 100 ms linear). Channels mixed without the alpha miss the first.
+#[test]
+fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
+    let [theme, _] = both_schemes();
+    let fades = theme
+        .tab
+        .tab(WidgetState::NONE)
+        .stated_fades()
+        .map(<[FlagFade]>::to_vec)
+        .ok_or("no fades")?;
+    let hover = fades.first().copied().ok_or("no hover fade")?;
+    let window = hex(0xeff0f1);
+    let fill = |state| solid(&theme.tab.tab(state).fill).ok_or("no solid fill");
+    let within = |got: Color, measured: u32| {
+        let [_, r, g, b] = measured.to_be_bytes();
+        let [got_r, got_g, got_b, _] = got.to_srgb8();
+        [(r, got_r), (g, got_g), (b, got_b)]
+            .iter()
+            .all(|(m, g)| m.abs_diff(*g) <= 2)
+    };
+    // (state now, whether the fade is on, the window of t ms after the event, the reading); the
+    // fade restarts from its end at the event, whatever progress it stood at.
+    let frames = [
+        (WidgetState::HOVER, true, 0, 27, 0xc8cdd0),
+        (WidgetState::NONE, false, 26, 61, 0xc9d6dc),
+    ];
+    for (state, on, from, to, measured) in frames {
+        let start = hover.start(on, 0.5);
+        let mut explained = false;
+        let mut unpremultiplied = false;
+        for t in from..=to {
+            let step = t as f32 / 100.0;
+            let o = if on { start + step } else { start - step };
+            let states = fade_states(&fades, state, PartStated::FILL, &[Some(o)]).ok_or("bits")?;
+            let mut looks = Vec::new();
+            for (x, w) in states {
+                looks.push((fill(x)?, w));
+            }
+            let mixed = Color::mix_weighted_srgb(&looks).composite_over(window);
+            explained |= within(mixed, measured);
+            let (rest, hovered) = (fill(WidgetState::NONE)?, fill(WidgetState::HOVER)?);
+            let lerp = |a: f32, b: f32| a + (b - a) * o;
+            let straight = Color::new(
+                lerp(rest.r, hovered.r),
+                lerp(rest.g, hovered.g),
+                lerp(rest.b, hovered.b),
+                lerp(rest.a, hovered.a),
+            );
+            unpremultiplied |= within(straight.composite_over(window), measured);
+        }
+        assert!(explained, "{measured:06x}");
+        if on {
+            assert!(!unpremultiplied, "{measured:06x}");
+        }
+    }
+    Ok(())
+}
+
+/// Core C8c, extras item 7 (kde-more.md K166; c7-open Q10: Space held on a focused `QCheckBox`
+/// darkens the fill alone): a check box's or radio button's indicator pressed without the pointer
+/// keeps its resting line, the pressed fill its own; pressed under the pointer it has the hover
+/// line, as renderCheckBox and renderRadioButton draw the pen on `mouseOver` alone. Under K166's
+/// test scheme every resting line differs from the hover line; under Breeze's own schemes the
+/// checked one equals it (Highlight and DecorationFocus both #3daee9).
+#[test]
+fn a_key_press_draws_no_hover_line_on_an_indicator() -> TestResult {
+    const NONE: WidgetState = WidgetState::NONE;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let [light, dark] = both_schemes();
+    for (own_scheme, theme) in [
+        (false, light_with(hover_roles_system())),
+        (true, light),
+        (true, dark),
+    ] {
+        let parts: [(&str, &dyn Fn(WidgetState) -> PartStyle); 2] = [
+            ("checkbox", &|state| theme.checkbox.indicator(state)),
+            ("radio", &|state| theme.radio.indicator(state)),
+        ];
+        for (name, part) in parts {
+            for checked in [NONE, WidgetState::CHECKED] {
+                let line = |state| outline_color(&part(checked | state).stroke).ok_or(name);
+                let (rest, hovered) = (line(NONE)?, line(hover)?);
+                assert!(
+                    rest != hovered || (own_scheme && checked == WidgetState::CHECKED),
+                    "{name} {checked:?}"
+                );
+                for keys in [pressed, pressed | tabbed] {
+                    assert_eq!(line(keys)?, rest, "{name} {checked:?} {keys:?}");
+                }
+                assert_eq!(line(pressed | hover)?, hovered, "{name} {checked:?}");
+                assert_ne!(
+                    part(checked | pressed).fill,
+                    part(checked).fill,
+                    "{name} {checked:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Core C8c S1 (S §2.5, R13; breezetabbarengine.h keeps `_hoverData` and `_focusData` apart, each
+/// with one outgoing tab): one part goes off per restarting fade, not per part. Tab 1, chosen,
+/// has lost the focus 50 ms ago, its focus line fading out; the pointer leaves tab 2 now: tab 2's
+/// hover fill restarts from 1 and takes the hover fade's one outgoing place, and tab 1's focus
+/// line, another entry of the list, keeps fading.
+#[test]
+fn a_tab_s_focus_line_keeps_fading_while_the_pointer_leaves_another_tab() -> TestResult {
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    for theme in both_schemes() {
+        let fades = theme
+            .tab
+            .tab(WidgetState::NONE)
+            .stated_fades()
+            .map(<[FlagFade]>::to_vec)
+            .ok_or("no fades")?;
+        let index = |property| {
+            fades
+                .iter()
+                .position(|fade| fade.properties == property)
+                .ok_or("no fade")
+        };
+        let (hover, focus) = (index(PartStated::FILL)?, index(PartStated::FOCUS)?);
+        assert_ne!(hover, focus);
+        let (tab1, tab2) = (WidgetState::SELECTED, WidgetState::NONE);
+        let mut progress = [vec![0.0_f32; fades.len()], vec![0.0_f32; fades.len()]];
+        let fade = |i: usize| fades.get(i).copied().ok_or("no fade");
+        assert!(fade(hover)?.restarts && fade(focus)?.restarts);
+        // Tab 1's focus line went off 50 ms ago: from 1, half its 100 ms run.
+        if let Some(o) = progress[0].get_mut(focus) {
+            *o = fade(focus)?.start(false, 1.0) - 0.5;
+        }
+        // Tab 2's hover fill goes off now: from 1; the same fade of every other tab that is off
+        // drops to 0; no other fade is touched.
+        if let Some(o) = progress[1].get_mut(hover) {
+            *o = fade(hover)?.start(false, 1.0);
+        }
+        if !fade(hover)?.is_on(tab1)
+            && let Some(o) = progress[0].get_mut(hover)
+        {
+            *o = 0.0;
+        }
+        let drawn = |state: WidgetState, progress: &[f32]| -> Vec<Option<f32>> {
+            fades
+                .iter()
+                .zip(progress)
+                .map(|(fade, &o)| fade.runs(fade.is_on(state), o).then_some(o))
+                .collect()
+        };
+        assert_eq!(
+            fade_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
+            Some(vec![(tab1, 0.5), (tab1 | tabbed, 0.5)])
+        );
+        assert_ne!(
+            shown_focus(&theme.tab.tab(tab1 | tabbed), tab1 | tabbed),
+            None
+        );
+        assert_eq!(
+            fade_states(&fades, tab2, PartStated::FILL, &drawn(tab2, &progress[1])),
+            Some(vec![(tab2, 0.0), (WidgetState::HOVER, 1.0)])
+        );
+    }
+    Ok(())
+}
+
+/// Core C8b (kde-measure/c8b, `cfg-sets`: DecorationHover #00ff00 in the View set, #ff00ff in the
+/// Button set, #ffa000 in the Window set): the spin box's arrows, the editable combo box's arrow
+/// and the scroll bar's handle hover in the View set's DecorationHover, Breeze's hoverColor():
+/// the arrows #00ff00, the hovered handle #77f878, at the bar's factor 0.7 the corner that
+/// explains 549 of 551 readings, #9bf59d.
+#[test]
+fn the_arrows_and_the_handle_hover_in_the_view_set_s_colour() {
+    let mut system = hover_roles_system();
+    for (_, os) in &mut system.color_schemes {
+        os.kde_button_decoration_hover = Some(hex(0xff00ff));
+        os.kde_window_decoration_hover = Some(hex(0xffa000));
+    }
+    let theme = light_with(system);
+    let view_hover = hex(0x00ff00);
+    assert_eq!(theme.input.step_arrow(WidgetState::HOVER).color, view_hover);
+    assert_eq!(
+        theme.combo_box.edit_chevron(WidgetState::HOVER).color,
+        view_hover
+    );
+    let u = WidgetState::UNFOCUSED_VIEW;
+    for (state, measured) in [
+        (WidgetState::HOVER | WidgetState::HOVER_WITHIN | u, 0x77f878),
+        (WidgetState::HOVER | u, 0x9bf59d),
+    ] {
+        let fill = solid(&theme.scrollbar.thumb(state).fill);
+        assert!(
+            fill.is_some_and(|fill| near_pixel(fill, measured)),
+            "{state:?} {fill:?}"
+        );
+    }
+}
+
+/// Design run 9, ruling 2 (kde-more.md K203): a spin box's arrow at the bound under the pointer
+/// has its fade off and the Disabled colour at both ends; the bound left under the pointer, the
+/// fade turns on between the resting and the hovered colour.
+#[test]
+fn a_step_arrow_s_fade_is_off_at_the_bound() -> TestResult {
+    for theme in both_schemes() {
+        let arrow = |state| theme.input.step_arrow(state);
+        let fade = *arrow(WidgetState::NONE)
+            .stated_fades()
+            .and_then(<[_]>::first)
+            .ok_or("no fade")?;
+        let bound = WidgetState::HOVER | WidgetState::DISABLED;
+        assert!(!fade.is_on(bound));
+        let (a, b) = fade.ends(bound);
+        let disabled = arrow(WidgetState::DISABLED).color;
+        assert_eq!((arrow(a).color, arrow(b).color), (disabled, disabled));
+        assert!(fade.is_on(WidgetState::HOVER));
+        let (a, b) = fade.ends(WidgetState::HOVER);
+        assert_eq!(
+            (arrow(a).color, arrow(b).color),
+            (
+                arrow(WidgetState::NONE).color,
+                arrow(WidgetState::HOVER).color
+            )
+        );
+        assert_ne!(arrow(a).color, arrow(b).color);
+    }
+    Ok(())
+}
+
+/// Design run 9, ruling 2 (kde-more.md K164, K203): a tab shows its focus line only where it is
+/// selected and enabled; a selected tab's focus fade mixes no line with the line.
+#[test]
+fn only_an_enabled_selected_tab_shows_the_focus_line() -> TestResult {
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    for theme in both_schemes() {
+        for state in [
+            tabbed,
+            tabbed | WidgetState::HOVER,
+            tabbed | WidgetState::SELECTED | WidgetState::DISABLED,
+            WidgetState::SELECTED | WidgetState::DISABLED | WidgetState::FOCUS_VISIBLE,
+        ] {
+            assert_eq!(shown_focus(&theme.tab.tab(state), state), None, "{state:?}");
+        }
+        let selected = WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE;
+        let line = shown_focus(&theme.tab.tab(selected), selected).ok_or("no line")?;
+        assert_eq!(line.kind, FocusKind::Underline);
+        let fade = theme
+            .tab
+            .tab(WidgetState::NONE)
+            .stated_fades()
+            .and_then(|fades| {
+                fades
+                    .iter()
+                    .find(|fade| fade.properties == PartStated::FOCUS)
+                    .copied()
+            })
+            .ok_or("no focus fade")?;
+        let (a, b) = fade.ends(selected);
+        assert_eq!(shown_focus(&theme.tab.tab(a), a), None);
+        assert_eq!(shown_focus(&theme.tab.tab(b), b), Some(line));
+    }
+    Ok(())
+}
+
+/// Design run 9, ruling 4 (kde-more.md K205): a check box's and a radio button's container shows
+/// the line under its label at any focus, a click's too, and none without the focus.
+#[test]
+fn a_focused_check_box_underlines_its_label() -> TestResult {
+    for theme in both_schemes() {
+        let parts: [(&str, &dyn Fn(WidgetState) -> PartStyle); 2] = [
+            ("checkbox", &|state| theme.checkbox.container(state)),
+            ("radio", &|state| theme.radio.container(state)),
+        ];
+        for (name, container) in parts {
+            assert_eq!(
+                shown_focus(&container(WidgetState::NONE), WidgetState::NONE),
+                None,
+                "{name}"
+            );
+            for state in [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE] {
+                let line = shown_focus(&container(state), state).ok_or(name)?;
+                assert_eq!(line.kind, FocusKind::Underline, "{name}");
+                assert_eq!(
+                    line.stroke,
+                    Stroke::uniform(CHECK_FOCUS_LINE_WIDTH, theme.colors.accent.fill),
+                    "{name}"
+                );
+                assert_eq!(line.offset, CHECK_FOCUS_LINE_OFFSET, "{name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K201: a key-focused expander header draws a 1 px line in DecorationFocus under its
+/// title, 2 below the title's box, for the keyboard's focus alone, and no ring; the same in every
+/// state of the header.
+#[test]
+fn a_focused_expander_header_draws_a_line_under_its_title() -> TestResult {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+            WidgetState::HOVER | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+        ] {
+            let header = theme.expander.parts(state).header;
+            assert!(header.stated.contains(PartStated::FOCUS), "{state:?}");
+            let focus = header.focus.ok_or("no focus on the expander's header")?;
+            assert_eq!(focus.kind, FocusKind::Underline);
+            assert_eq!(focus.stroke, Stroke::uniform(1.0, srgb8(0x3dae_e9ff)));
+            assert_eq!(focus.inner_stroke, Stroke::None);
+            assert_eq!(focus.corners, None);
+            assert_eq!(focus.offset, 2.0);
+            assert_eq!(focus.trigger, Some(FocusTrigger::KeyboardOnly));
+        }
+    }
+    Ok(())
+}
+
+/// Spec §6, resolution step 2: without motion, or at an animation scale of 0, every fade of
+/// kde-breeze lasts 0 ms; at a scale of 0.5, 50 ms.
+#[test]
+fn no_motion_leaves_every_fade_without_a_duration() {
+    let resolve = |motion: MotionPreference, animation_scale: Option<f32>| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                animation_scale,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_motion(motion))
+    };
+    let durations = |theme: &ResolvedTheme| {
+        [
+            theme.button.body(ButtonQuery::new(WidgetState::NONE)),
+            theme.toolbar.button(WidgetState::NONE),
+            theme.input.field(WidgetState::NONE),
+            theme.list.container(ListQuery::default()),
+            theme.list.header(ListQuery::default()),
+            theme.slider.thumb(WidgetState::NONE),
+            theme.scrollbar.thumb(WidgetState::NONE),
+            theme.tab.tab(WidgetState::NONE),
+            theme.checkbox.indicator(WidgetState::NONE),
+            theme.radio.indicator(WidgetState::NONE),
+            theme.checkbox.container(WidgetState::NONE),
+            theme.radio.container(WidgetState::NONE),
+        ]
+        .iter()
+        .flat_map(|part| part.fades.as_deref().unwrap_or_default().to_vec())
+        .map(|fade| (fade.transition.duration_ms, fade.transition.delay_ms))
+        .chain(
+            [
+                theme.input.step_arrow(WidgetState::NONE),
+                theme.combo_box.edit_chevron(WidgetState::NONE),
+            ]
+            .iter()
+            .flat_map(|icon| icon.fades.as_deref().unwrap_or_default().to_vec())
+            .map(|fade| (fade.transition.duration_ms, fade.transition.delay_ms)),
+        )
+        .collect::<Vec<_>>()
+    };
+    for (motion, scale, ms) in [
+        (MotionPreference::None, None, 0),
+        (MotionPreference::Full, Some(0.0), 0),
+        (MotionPreference::Full, Some(0.5), 50),
+        (MotionPreference::Full, None, 100),
+    ] {
+        let all = durations(&resolve(motion, scale));
+        assert_eq!(all.len(), 22, "{motion:?}");
+        assert!(
+            all.iter().all(|&d| d == (ms, 0)),
+            "{motion:?} {scale:?}: {all:?}"
+        );
     }
 }
 
