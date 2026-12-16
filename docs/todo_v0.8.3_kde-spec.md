@@ -238,6 +238,16 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
   change to or from `DISABLED`, K202), and so is every change of a part whose stated fades are none. The check box's
   and the radio's `CHECKED` change is not such a change: it stays the indicator's `transition`'s, drawn as below.
 
+**How a scroll bar handle's line is drawn** (K199). One field of its own, `idle_line_weight` (§2.6). The handle's line
+is drawn from `scrollbar_thumb_line_states`, which a connector calls in place of `fade_states` for the handle's line:
+`fade_states`' states for the line, where `idle_line_weight` is stated each state with `UNFOCUSED_VIEW` and neither
+`HOVER` nor `PRESSED` weighing that many times its share, and every weight divided by their sum; unstated, the states
+`fade_states` gives. The connector sums the line's looks by these weights as R13 sums any look. Breeze mixes the idle
+colour, WindowText at alpha 0.5, with the opaque hover or focus colour premultiplied and then sets the pen's alpha
+absolutely, so the opaque end weighs `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), between hover and
+focus `o`; measured on the edge pixel the pen covers whole (design run 10 M2: RMS 0.006 to 0.022, at most 1.4 colour
+steps, where the pens mixed by `o` miss by 6.3 to 8.1). The fill is mixed by R13 as it stands.
+
 **How a stated indicator transition is drawn.** One field of its own, `checked_fill_alpha` (§2.6); where the
 indicator states no transition, everything below is at once. The frame's line is drawn from `indicator_line_states`,
 which a connector calls in place of `fade_states` for the indicator's line.
@@ -347,6 +357,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 | `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
 | `CheckboxWidget::checked_fill_alpha`, `RadioWidget::checked_fill_alpha` | `Option<f32>`, 0 to 1: the alpha at which the platform lays the checked line's colour over the unchecked fill to make the checked fill, where it paints the checked fill as such a layer; `None` where no source states it. Read for one thing: while the indicator's check transition runs, the layer shows on the inner half of the indicator's line (`indicator_line_states`). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.3, `highlightBackgroundAlpha` (K208; `renderCheckBoxBackground`, `renderRadioButtonBackground`) | unstated: no layer shows on the line while the check fades |
+| `ScrollbarWidget::idle_line_weight` | `Option<f32>`, 0 to 1: the weight of the handle's line in a view without the focus, neither hovered nor pressed, against an opaque line it fades with, where the platform mixes the two colours premultiplied before it sets the line's alpha; `None` where no source states it. Read for one thing: while a fade of the handle's line runs, that line's share in the mix (`scrollbar_thumb_line_states`, §2.5). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.5, the alpha of `scrollBarHandleColor`'s idle colour, WindowText at 0.5 (K199; `scrollBarHandleColor`, `renderScrollBarHandle`; design run 10 M2, `kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`) | unstated: the idle line weighs its share of the fade, as any look |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
