@@ -194,6 +194,97 @@ fn measuring_again_keeps_the_focus_and_the_keys() -> TestResult {
     Ok(())
 }
 
+/// Where the window has no room for the buttons beside each other they stand in a row each, every
+/// label whole in the window, at the footer's end, the buttons' gap between the rows, and both
+/// answer; with room they share a row again.
+#[test]
+fn buttons_without_room_stand_in_a_row_each() -> TestResult {
+    use crate::dialog::Choice;
+    use native_theme_egui::native_theme::Direction;
+    const NAMES: [&str; 2] = ["Keep every change", "Throw them all away"];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let gap = light(&theme).dialog.button_gap;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let (time, answer) = (Cell::new(0.0), Cell::new(None));
+        let frame = |width: f32, events: Vec<egui::Event>| {
+            time.set(time.get() + 0.5);
+            let window = egui::vec2(width, 600.0);
+            let input = egui::RawInput {
+                time: Some(time.get()),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            pass(&ctx, input, |ui| {
+                let _ = Dialog::new(egui::Id::unique("narrow")).title("T").show(
+                    ui.ctx(),
+                    |ui| ui.label("x"),
+                    |ui| {
+                        let chosen = buttons(ui, NAMES[0], NAMES[1]);
+                        answer.set(answer.get().or(chosen));
+                    },
+                );
+            })
+        };
+        let places = |out: &egui::FullOutput| -> Result<[egui::Rect; 2], String> {
+            let [a, b] = NAMES.map(|name| {
+                let text = painted_text(out, name)?;
+                let whole = !text.galley.elided && text.galley.rows.len() == 1;
+                whole
+                    .then_some(text.galley.rect.translate(text.pos.to_vec2()))
+                    .ok_or(format!("{name} is cut or wraps"))
+            });
+            Ok([a?, b?])
+        };
+        let settled = |width: f32| {
+            for _ in 0..4 {
+                let _ = frame(width, vec![]);
+            }
+            frame(width, vec![])
+        };
+        for width in [800.0, 200.0, 800.0, 200.0] {
+            let out = settled(width);
+            let at = places(&out).map_err(|e| format!("{direction:?}, {width}: {e}"))?;
+            let beside = at[0].y_range() == at[1].y_range();
+            assert_eq!(beside, width > 500.0, "{direction:?}, {width}: {at:?}");
+            for rect in at {
+                let inside = rect.left() >= 0.0 && rect.right() <= width;
+                assert!(inside, "{direction:?}, {width}: {rect:?}");
+            }
+            if beside {
+                continue;
+            }
+            let nodes = &out.platform_output.accesskit_update;
+            let nodes = &nodes.as_ref().ok_or("no nodes")?.nodes;
+            let mut sides: Vec<f32> = nodes
+                .iter()
+                .filter(|(_, node)| NAMES.iter().any(|name| node.label() == Some(name)))
+                .filter_map(|(_, node)| node.bounds())
+                .flat_map(|bounds| [bounds.y0 as f32, bounds.y1 as f32])
+                .collect();
+            sides.sort_by(f32::total_cmp);
+            let between = sides.get(2).zip(sides.get(1)).map(|(low, high)| low - high);
+            let between = between.ok_or("no buttons")?;
+            assert!((between - gap).abs() < 0.5, "{direction:?}: {between}");
+            let ends = match direction {
+                Direction::Rtl => at.map(|rect| rect.left()),
+                _ => at.map(|rect| rect.right()),
+            };
+            assert!((ends[0] - ends[1]).abs() < 1.0, "{direction:?}: {at:?}");
+            for (rect, choice) in at.into_iter().zip([Choice::Accept, Choice::Reject]) {
+                answer.set(None);
+                let _ = frame(width, enter(rect.center()));
+                let _ = frame(width, press(rect.center(), true));
+                let _ = frame(width, press(rect.center(), false));
+                assert_eq!(answer.get(), Some(choice), "{direction:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The close button is the same widget in the pass that measures: it keeps the focus.
 #[test]
 fn the_close_button_keeps_the_focus_while_measured() -> TestResult {

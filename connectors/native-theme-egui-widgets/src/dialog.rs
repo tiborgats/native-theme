@@ -1053,7 +1053,8 @@ pub enum Choice {
 /// A dialog's button row, for the footer of a [`Dialog`]: `accept` and `reject`, push buttons at
 /// the right end of `ui` in `dialog.button_order`, `dialog.button_gap` between them, at the left
 /// end and mirrored right to left; the one pressed in this pass. Where the theme states no order,
-/// `accept` stands left of `reject`.
+/// `accept` stands left of `reject`. Without room for both beside each other they stand in a row
+/// each, the same gap between the rows.
 ///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
 /// `dialog-cancel` (K67) in `button.icon`'s size and colour; an icon set or theme without them
@@ -1089,20 +1090,30 @@ pub fn buttons(
     let before = ui.ctx().data(|d| d.get_temp::<f32>(key));
     let sizing = ui.is_sizing_pass();
     let within = Within::of(ui);
-    let shown = ui.horizontal(|ui| {
-        if let Some(gap) = r.and_then(|r| scope::length(r.dialog.button_gap)) {
-            ui.spacing_mut().item_spacing.x = gap;
-        }
-        let from = ui.cursor().left();
+    let gap = r.and_then(|r| scope::length(r.dialog.button_gap));
+    let gap = gap.unwrap_or(ui.spacing().item_spacing.x);
+    let pixel = 1.0 / ui.pixels_per_point();
+    let room = ui.available_width() + 0.5 * pixel;
+    let stacked = !sizing && before.is_some_and(|width| width > room);
+    let mut size = ui.available_size_before_wrap();
+    size.y = ui.spacing().interact_size.y;
+    let layout = match (stacked, rtl) {
+        (false, _) => egui::Layout::left_to_right(egui::Align::Center),
+        (true, false) => egui::Layout::top_down(egui::Align::Max),
+        (true, true) => egui::Layout::top_down(egui::Align::Min),
+    };
+    let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
+        ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
+        let from = ui.max_rect().left();
         if let Some(width) = before
+            && !stacked
             && !sizing
             && !rtl
         {
             ui.add_space(clamp_length(ui.available_width() - width));
         }
-        let start = ui.cursor().left();
-        let mut choice = None;
-        for (this, text, icon) in row {
+        let (mut choice, mut width) = (None, 0.0);
+        for (n, (this, text, icon)) in row.into_iter().enumerate() {
             let button = match icon {
                 Some(icon) => Button::new((icon, text)),
                 None => Button::new(text),
@@ -1111,15 +1122,16 @@ pub fn buttons(
                 Some(default) if default == this => ButtonKind::Default,
                 _ => ButtonKind::Push,
             };
-            if ui.add(button.kind(kind)).clicked() {
+            let shown = ui.add(button.kind(kind));
+            width += shown.rect.width() + if n > 0 { gap } else { 0.0 };
+            if shown.clicked() {
                 choice = Some(this);
             }
         }
-        (choice, from, ui.min_rect().right() - start)
+        (choice, from, width)
     });
     let (choice, from, width) = shown.inner;
     // the place is the right end less the width of the pass before
-    let pixel = 1.0 / ui.pixels_per_point();
     if before.is_none_or(|before| (before - width).abs() >= 0.5 * pixel) {
         ui.ctx().data_mut(|d| d.insert_temp(key, width));
         if before.is_some() {
