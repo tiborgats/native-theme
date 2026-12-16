@@ -1750,7 +1750,7 @@ fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
     }
     let mut stage = Stage::of(App::new(kde(), Content::Box(0.0, 20.0)), tall)?;
     let (low, line) = (panel(&mut stage)?, stage.bounds("line")?);
-    let [bar, _] = crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
+    let [bar, _] = *crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
     let groove = bar.groove;
     assert!(groove > 0.0, "precondition");
     for height in [240.0, 600.0] {
