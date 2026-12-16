@@ -491,7 +491,10 @@ let controls: Column<'_, Message> = column![
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
   It comes in by `dialog.entrance` and leaves the same way back over
-  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  `dialog.exit_transition` (`Dialog::open(false)`). It opens with the focus on
+  its first control, or, where that is a push button, on the button of
+  `ButtonKind::Default` if it has one, unless the application puts the focus
+  elsewhere. While it is there the
   window behind takes no input and Tab stays in the dialog, going from its
   last control to the first and Shift+Tab back; the control that
   had the focus gets it back, a `TextField` with its caret or selection.
@@ -1202,9 +1205,6 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   between the lines a paragraph is wrapped into, is not drawn.
 - **Hinted glyphs:** where KDE hints fonts medium or full, the lines follow
   `ThemeContext::display_scale`; the glyphs' shapes and widths are iced's.
-- **A button's height at an odd line:** `button.even_label_box` is not read
-  yet, so under KDE a `widgets::Button` is 1 px lower than Breeze's where its
-  text's height is odd, as one line at Noto Sans 9, 11 and 13.5 pt is.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

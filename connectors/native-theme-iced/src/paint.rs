@@ -20,8 +20,8 @@ use native_theme::{
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::opacity::ink;
-use crate::shadow::{self, Cells, Shape};
-use crate::toolkit::styles::{Line, composite_over, faded_as_one};
+use crate::shadow::{self, Cells, Over, Shape};
+use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
 /// What [`paint_part`] draws of a part, read from its style
@@ -648,21 +648,12 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = look.radii.map(|r| r.min(half).max(0.0));
     let fill = look.fill.filter(|fill| fill.a > 0.0);
-    let scale = crate::scale::current();
-    let under = Under {
-        radii,
-        scale,
-        fill: fill.map(|fill| fill.a),
-    };
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
-    let over_edge = Under {
-        fill: edge_cover(look, fill, scale),
-        ..under
-    };
-    shadows(renderer, bounds, &outer, over_edge);
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
+    let over = laid_over(look, fill, one_shape, crate::scale::current());
+    shadows(renderer, bounds, radii, &outer, over);
     if let Some(fill) = fill {
         let insets = if one_shape {
             [0.0; 4]
@@ -671,7 +662,8 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
         };
         body(renderer, bounds, radii, insets, fill);
     }
-    shadows(renderer, bounds, &inner, under);
+    // An inner layer leaves the edge's pixels clear, whatever lies over it.
+    shadows(renderer, bounds, radii, &inner, Over::default());
     if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
         stroke(renderer, bounds, radii, line, 1.0);
     }
@@ -804,41 +796,26 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
     }
 }
 
-/// The alpha of what [`paint_part`] lays over the share of an edge pixel
-/// that the box `look` covers, which the outer shadows' edge cells are cut
-/// by (S §4: everything drawn there, composited): the fill's `f`, and,
-/// where a uniform line's band inside the box is at least one physical
-/// pixel wide at `scale` and so covers that share whole, the line's `σ`
-/// over it, `1 − (1 − f)(1 − σ)`, the line's alone without a fill. A
-/// translucent line on a fill lies on no fill ([`Line::over`]): there the
-/// line's alone too. `None` where nothing is laid over the share.
-fn edge_cover(look: &Look, fill: Option<Color>, scale: f32) -> Option<f32> {
-    let Some(Lines::Uniform {
-        width,
-        color,
-        align,
-    }) = &look.line
-    else {
-        return fill.map(|fill| fill.a);
-    };
-    let inside = (width - under_line(*width, *align)) * scale;
-    if inside.is_nan() || inside < 1.0 {
-        return fill.map(|fill| fill.a);
-    }
-    Some(match fill {
-        Some(fill) if color.a < 1.0 && !look.given => {
-            Line {
-                color: *color,
-                align: *align,
-                drawn: true,
-            }
-            .over(fill)
-            .a
+/// What [`paint_part`] lays over the pixels the edge of `look`'s box
+/// crosses, which the outer shadows' cells there are cut by (S §4): its
+/// fill `fill` from where it ends under the line, and a line of one width
+/// and colour as [`stroke`] draws it at `scale`, none where the two are
+/// `one_shape`. A line of its own on each side counts for nothing: the fill
+/// is taken to reach the edge.
+fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> Over {
+    let line = match &look.line {
+        Some(Lines::Uniform { width, color, .. }) if !one_shape => {
+            let (_, share) = band(*width, scale);
+            Some(f64::from(color.a * share))
         }
-        Some(_) if color.a < 1.0 => color.a,
-        Some(fill) => 1.0 - (1.0 - fill.a) * (1.0 - color.a),
-        None => color.a,
-    })
+        _ => None,
+    };
+    let fill = fill.map(|fill| {
+        let [inset, ..] = look.fill_insets();
+        let inset = if line.is_some() { inset * scale } else { 0.0 };
+        (f64::from(fill.a), f64::from(inset))
+    });
+    Over { fill, line }
 }
 
 /// One quad for each side of `bands`, its width and the share of its alpha
@@ -919,18 +896,8 @@ fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
     grown(bounds, [shadow; 4])
 }
 
-/// What the shadows of a box are drawn with besides their layers.
-#[derive(Clone, Copy, Debug)]
-struct Under {
-    /// The box's corners, as iced draws them.
-    radii: [f32; 4],
-    /// Physical pixels per logical pixel.
-    scale: f32,
-    /// The alpha of the box's fill; `None` where it has none.
-    fill: Option<f32>,
-}
-
-/// The shadows `layers` of the box `bounds` as `under` gives it, each
+/// The shadows `layers` of the box `bounds`, its corners of `radii` as iced
+/// draws them, under what the part lays `over` them, each
 /// rectangle of cells one quad on whole physical pixels. iced_wgpu is told
 /// to snap the quads only where no scale is stated: there the cells lie
 /// between its pixels at any scale but 1, and where one is, only a scroll
@@ -942,13 +909,14 @@ struct Under {
 fn shadows<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
+    radii: [f32; 4],
     layers: &[ShadowLayer],
-    under: Under,
+    over: Over,
 ) {
     if layers.is_empty() {
         return;
     }
-    let Under { radii, scale, fill } = under;
+    let scale = crate::scale::current();
     let s = f64::from(scale);
     let physical = |v: f32| f64::from(v) * s;
     let part = Shape {
@@ -960,9 +928,8 @@ fn shadows<Renderer: iced_core::Renderer>(
     };
     let layers = physical_layers(layers, s);
     let logical = |v: i32| v as f32 / scale;
-    let fill = fill.map(f64::from);
     let snap = crate::scale::stated().is_none();
-    let _not_drawn = shadow::draw(&part, &layers, fill, |cells: &Cells| {
+    let _not_drawn = shadow::draw(&part, &layers, over, |cells: &Cells| {
         let [r, g, b, a] = cells.rgba;
         renderer.fill_quad(
             Quad {
