@@ -275,17 +275,25 @@ Not read from a comment: the limits that design run 10 leaves (kde-more.md K199,
 | the connectors' fades (S §2.5, R13) | A fade started while another runs is not shown up to one frame ahead | F | The design: Qt's shared 16 ms animation timer credits a fade started while another animation of the process runs the time since its last tick, so Breeze shows it 0 to 16 ms ahead (K207); a connector counts each fade from its own state change on its own frame clock | connectors | - | NEW | design run 10, G1 (`kde-measure/run10-pre/` `g1_timer.py`) | - |
 | presets/kde.rs, `scrollbar.thumb`; the connectors' scroll bar | The handle's line fades linearly from the idle look | E | Breeze's pen is the unpremultiplied mix of the idle colour (WindowText at 0.5) and the opaque hover or focus colour, so the opaque end's weight is `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), where the two pens, both at `frame_contrast`, mixed by `o` miss by 6.3 to 8.1 steps as measured (K199). The core's part is built (core C9.5: `ScrollbarWidget::idle_line_weight` 0.5 and `scrollbar_thumb_line_states`); open until each connector draws the handle's line from that helper | connectors | S | NEW | design run 10, "Found outside the groups"; M2 measured it on the pixel the pen covers whole (`kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`: `2 o / (1 + o)` within 1.4 steps, light, dark and the test scheme at scales 1 and 2) | 0.8.3 |
 
+## The KDE specification's colour combo box (design run 12, 2026-12-16)
+
+Not read from a comment: the limit that design run 12 leaves (kde-more.md K213, K214).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' colour combo box | Its rows are drawn as a text combo's (a 0.3 fill over the whole row; the label in Text on the current row), 10 rows for 13, no custom row | E | KDE draws a list row's highlight as a ring 2 / 1 inside the row in four looks, 13 rows, and row 0's text alone or over a custom colour (K213, K214). The core's part is built (core C11: `ColorSwatch::highlight_margin`, `text_inset`, `dark_text_above`, `max_rows`, `text_on`); open until each connector draws its colour list from them | connectors | S | NEW | design run 12 (`kde-measure/kcolorcombo/`) | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 128 | 78 | 31 | 36 | 11 |
+| E | 129 | 79 | 32 | 36 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 192 | 99 | 48 | 39 | 12 |
+| all | 193 | 100 | 49 | 39 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
