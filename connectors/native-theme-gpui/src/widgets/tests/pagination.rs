@@ -134,14 +134,14 @@ fn tab_goes_through_the_buttons_in_order(cx: &mut TestAppContext) {
 fn a_gap_lists_its_pages(cx: &mut TestAppContext) {
     let (cx, asked) = window(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
     let more = bounds(cx, "pages-after").center();
-    assert!(!shown(cx, "pages-after-pages"));
+    assert!(!shown(cx, "native-menu-panel-0"));
     cx.simulate_click(more, Modifiers::default());
     settle(cx);
-    assert!(shown(cx, "pages-after-pages"), "the menu opens");
+    assert!(shown(cx, "native-menu-panel-0"), "the menu opens");
     press(cx, "down");
     press(cx, "down");
     press(cx, "enter");
-    assert!(!shown(cx, "pages-after-pages"), "a choice closes it");
+    assert!(!shown(cx, "native-menu-panel-0"), "a choice closes it");
     // Page 5 of 20 with seven buttons shows 3 to 7; 8 is the first hidden
     // after it.
     assert_eq!(*asked.borrow(), [9]);
@@ -149,8 +149,24 @@ fn a_gap_lists_its_pages(cx: &mut TestAppContext) {
     cx.simulate_click(more, Modifiers::default());
     settle(cx);
     press(cx, "escape");
-    assert!(!shown(cx, "pages-after-pages"));
+    assert!(!shown(cx, "native-menu-panel-0"));
     assert_eq!(asked.borrow().len(), 1);
+}
+
+/// The menu of a gap of more pages than it has room for is 240 high, as
+/// gpui-component's, inside its frame, and scrolls to the row a key reaches.
+#[gpui::test]
+fn a_gap_of_many_pages_scrolls(cx: &mut TestAppContext) {
+    let (cx, _, asked) = changing(cx, (1, 90));
+    let more = bounds(cx, "pages-after").center();
+    cx.simulate_click(more, Modifiers::default());
+    settle(cx);
+    let menu = bounds(cx, "native-menu-panel-0");
+    let height = f32::from(menu.size.height);
+    assert!((240.0..260.0).contains(&height), "{menu:?}");
+    press(cx, "end");
+    press(cx, "enter");
+    assert_eq!(*asked.borrow(), [89], "the last one hidden");
 }
 
 /// A second press on a gap's button closes its menu, a third opens it
@@ -162,7 +178,7 @@ fn a_second_press_on_a_gap_closes_its_menu(cx: &mut TestAppContext) {
     for open in [true, false, true, false] {
         cx.simulate_click(more, Modifiers::default());
         settle(cx);
-        assert_eq!(shown(cx, "pages-after-pages"), open);
+        assert_eq!(shown(cx, "native-menu-panel-0"), open);
     }
     assert!(asked.borrow().is_empty());
 }

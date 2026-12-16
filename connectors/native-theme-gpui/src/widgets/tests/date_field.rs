@@ -313,7 +313,7 @@ fn two_fields_in_one_parent_open_on_their_own(cx: &mut TestAppContext) {
         "opaque"
     );
     click(cx, "native-month");
-    assert!(shown(cx, "two-months"));
+    assert!(shown(cx, "native-menu-panel-0"));
 }
 
 /// The names' row is filled as the window, the days as a view, and a line of
@@ -477,12 +477,12 @@ fn the_month_menu_and_the_year_field_set_the_date(cx: &mut TestAppContext) {
     });
     redraw(cx);
     click(cx, "native-month");
-    assert!(shown(cx, "date-months"), "the menu opens");
+    assert!(shown(cx, "native-menu-panel-0"), "the menu opens");
     let button = bounds(cx, "native-month");
-    let row = bounds(cx, "date-months-11");
+    let row = bounds(cx, "native-menu-row-0-11");
     assert_eq!(row.top(), button.top(), "December lies over the button");
-    click(cx, "date-months-1");
-    assert!(!shown(cx, "date-months"));
+    click(cx, "native-menu-row-0-1");
+    assert!(!shown(cx, "native-menu-panel-0"));
     assert!(field.is_open(cx), "the calendar stays");
     assert_eq!(field.at(cx), Some(date(2020, 2, 29)));
 
@@ -514,7 +514,7 @@ fn a_press_beside_an_inner_popup_closes_it_alone(cx: &mut TestAppContext) {
     let r = kde();
     let (cx, field) = opened(cx, Some(&r), DateLocale::default());
     for (button, popup) in [
-        ("native-month", "date-months"),
+        ("native-month", "native-menu-panel-0"),
         ("native-year", "date-year-field"),
     ] {
         click(cx, button);

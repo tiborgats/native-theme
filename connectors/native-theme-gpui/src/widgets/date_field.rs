@@ -26,8 +26,9 @@ use native_theme::{ListQuery, ResolvedTheme, WidgetState};
 use super::drop_down::{Trigger, dressed};
 use super::frame::{FramePointer, pointer_area};
 use super::list_row::margin_of;
+use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon};
-use super::popup::{ChoiceMenu, Close, Place, Popup, choice_menu};
+use super::popup::{Close, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
     PartFrame, TextField, ThemeSource, focus_seen,
@@ -280,7 +281,8 @@ pub struct DateFieldState {
     grid: FocusHandle,
     inside: FocusHandle,
     control: Rc<Cell<Bounds<Pixels>>>,
-    months: Entity<ChoiceMenu>,
+    months: Entity<ButtonState>,
+    month_width: Rc<Cell<Pixels>>,
     year: Entity<InputState>,
     year_open: bool,
     year_control: Rc<Cell<Bounds<Pixels>>>,
@@ -327,7 +329,8 @@ impl DateFieldState {
             grid: cx.focus_handle(),
             inside: cx.focus_handle(),
             control: Rc::default(),
-            months: cx.new(|cx| ChoiceMenu::new(cx)),
+            months: cx.new(|_| ButtonState::default()),
+            month_width: Rc::default(),
             year,
             year_open: false,
             year_control: Rc::default(),
@@ -980,7 +983,7 @@ impl RenderOnce for DateField {
         let popup = Popup {
             id: (id.clone(), "calendar").into(),
             open,
-            place: Place::Under(control.get()),
+            under: control.get(),
             close,
         }
         .drawn(
@@ -1114,51 +1117,47 @@ fn navigation(
     let at = usize::from(date.month().unsigned_abs()).saturating_sub(1);
     let (months, year, year_open) = (s.months.clone(), s.year.clone(), s.year_open);
     let year_word = s.locale.words.year.clone();
-    let months_open = months.read(cx).is_open();
     let year_control = s.year_control.clone();
-    let control = months.read(cx).control.clone();
-    let width = control.get().size.width;
+    let month_width = s.month_width.clone();
+    let width = month_width.get();
 
-    let menu = {
-        let state = state.clone();
-        choice_menu(
-            &months,
-            (field.clone(), "months").into(),
-            true,
-            None,
-            Rc::new(move |month, window, cx| {
-                state.update(cx, |s, cx| s.go_month(month, window, cx));
-            }),
-            window,
-            cx,
-        )
-    };
     let name = names.get(at).cloned().unwrap_or_default();
+    let button = Button::new("native-month")
+        .toolbar()
+        .label(name)
+        // As wide as the widest month, so the arrows stay where they are
+        // (kdatepicker.cpp, `setFontSize`).
+        .lettered(look.title.clone(), names.clone());
+    // The shown month's row opens over the button (kde-more.md K187).
+    let goes = state.clone();
+    let menu = ButtonMenu::with(
+        months,
+        Rc::new(move |menu| {
+            let rows = names.iter().cloned().enumerate();
+            rows.fold(menu.opened_at(at), |menu, (month, name)| {
+                let state = goes.clone();
+                menu.item(MenuItem::new(name).on_click(move |window, cx| {
+                    state.update(cx, |s, cx| s.go_month(month, window, cx));
+                }))
+            })
+        }),
+        cx,
+    );
+    let opens = menu.clone();
+    // The press that closes the open menu is no press to open it.
+    let button = button.when(!menu.is_open(), |button| {
+        button.on_click(move |_, window, cx| opens.toggle(None, window, cx))
+    });
     let month = div()
         .flex_none()
-        .on_prepaint(move |bounds, _, _| control.set(bounds))
-        .child(
-            Button::new("native-month")
-                .toolbar()
-                .label(name)
-                // As wide as the widest month, so the arrows stay where they
-                // are (kdatepicker.cpp, `setFontSize`).
-                .lettered(look.title.clone(), names.clone())
-                // The press that closes the open menu is no press to open it.
-                .when(!months_open, |button| {
-                    button.on_click(move |_, window, cx| {
-                        let names = names.clone();
-                        months.update(cx, |months, cx| months.open(names, 0, Some(at), window, cx));
-                    })
-                }),
-        )
-        .children(menu);
+        .on_prepaint(move |bounds, _, _| month_width.set(bounds.size.width))
+        .child(menu.under(button.into_any_element()));
 
     let leave = state.clone();
     let field = Popup {
         id: (field.clone(), "year-field").into(),
         open: year_open,
-        place: Place::Under(year_control.get()),
+        under: year_control.get(),
         close: Rc::new(move |window, cx| leave.update(cx, |s, cx| s.leave_year(window, cx))),
     }
     .drawn(

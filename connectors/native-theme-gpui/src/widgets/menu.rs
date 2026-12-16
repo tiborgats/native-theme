@@ -221,6 +221,8 @@ impl Row {
 #[derive(Clone, Default)]
 pub struct MenuBuilder {
     rows: Vec<Row>,
+    over: Option<usize>,
+    most: Option<Pixels>,
 }
 
 impl MenuBuilder {
@@ -282,6 +284,23 @@ impl MenuBuilder {
         self
     }
 
+    /// Opens the menu with the row `ix`, by its index among those built,
+    /// highlighted and where the menu is opened, so that it covers the
+    /// control there, as `QMenu::popup` opens a menu with an active action
+    /// (K187); as far as the window has room ([`popup_at`]).
+    #[must_use]
+    pub(super) fn opened_at(mut self, ix: usize) -> Self {
+        self.over = Some(ix);
+        self
+    }
+
+    /// Lets the rows take `height` at most, and scroll within it.
+    #[must_use]
+    pub(super) fn at_most(mut self, height: Pixels) -> Self {
+        self.most = Some(height);
+        self
+    }
+
     /// The rows of `menu`, one of gpui's application menus: its actions
     /// (a checked one with its box checked: gpui's item cannot say that a
     /// row is checkable and off), separators and submenus.
@@ -318,9 +337,14 @@ impl MenuBuilder {
 /// `menu` opened at `at`, a press's place or an element's corner: its top
 /// start corner there, its top right corner right to left, as
 /// `QMenu::popup` moves the menu left by its width under a right-to-left
-/// layout (qmenu.cpp).
+/// layout (qmenu.cpp). A menu with a row to cover what it opened over
+/// ([`MenuBuilder::opened_at`]) has that row's corner there.
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
-    popup_by(menu, at_point(at, cx))
+    if menu.read(cx).over.is_none() {
+        return popup_by(menu, at_point(at, cx));
+    }
+    let blocker = wheel_blocker(&menu);
+    layer(div().child(blocker).child(CoveredBy::new(menu, at)))
 }
 
 /// Where [`popup_at`] places a menu.
@@ -346,21 +370,37 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    deferred(positioner.margin(px(VIEWPORT_MARGIN)).child(menu))
+    layer(positioner.margin(px(VIEWPORT_MARGIN)).child(menu))
+}
+
+/// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
+/// deferred layers of a window in the order of their priorities, those of
+/// one priority in the order they are laid out in.
+fn layer(popup: impl IntoElement) -> AnyElement {
+    deferred(popup)
         .with_priority(POPUP_PRIORITY)
         .into_any_element()
 }
 
 /// `menu` where `positioner` places it, kept `VIEWPORT_MARGIN` inside the
-/// window, over a dialog, a sheet or a popover it opened in: gpui draws the
-/// deferred layers of a window in the order of their priorities, those of
-/// one priority in the order they are laid out in. While it is open a wheel
-/// outside it scrolls nothing, as under gpui-component's context menu
-/// (`DeferredMenu::scroll_blocker`, context_menu.rs).
+/// window, in its [`layer`].
 fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
+    layer(
+        positioner
+            .margin(px(VIEWPORT_MARGIN))
+            .occlude()
+            .child(wheel_blocker(&menu))
+            .child(menu),
+    )
+}
+
+/// While `menu` is open a wheel outside it scrolls nothing, as under
+/// gpui-component's context menu (`DeferredMenu::scroll_blocker`,
+/// context_menu.rs).
+fn wheel_blocker(menu: &Entity<Menu>) -> impl IntoElement + use<> {
     let open = menu.clone();
     // Painted after the window's content, so its listener runs first.
-    let blocker = canvas(
+    canvas(
         |_, _, _| (),
         move |_, (), window, _| {
             window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
@@ -371,16 +411,178 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
         },
     )
     .absolute()
-    .size_0();
-    deferred(
-        positioner
+    .size_0()
+}
+
+/// The row of a menu that covers what the menu opened over.
+struct OverRow {
+    ix: usize,
+    /// Its place in this frame's layout.
+    laid: Laid,
+    /// How far the rows end above the panel's lower edge.
+    below: Cell<f32>,
+    /// How far it lies below the menu's top, as last laid out: GPUI Fast
+    /// keeps the layout of a menu nothing changed in.
+    down: Cell<Option<f32>>,
+}
+
+/// An invisible box over its parent whose bounds are known once the layout
+/// is computed, before anything in it has its place
+/// (`Window::layout_bounds`).
+#[derive(Clone, Default)]
+struct Laid(Rc<Cell<Option<LayoutId>>>);
+
+impl Laid {
+    /// Its bounds, once in a frame that laid it out.
+    fn bounds(&self, window: &mut Window) -> Option<Bounds<Pixels>> {
+        Some(window.layout_bounds(self.0.take()?))
+    }
+}
+
+impl Element for Laid {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let style = Style {
+            position: Position::Absolute,
+            inset: gpui::Edges::all(px(0.0).into()),
+            ..Style::default()
+        };
+        let id = window.request_layout(style, None, cx);
+        self.0.set(Some(id));
+        (id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+}
+
+/// A menu whose [`OverRow`] lies at `at`, kept in the window as [`popup_by`]
+/// keeps one. Where the row lies in the menu is known once the menu is laid
+/// out, so that comes first and the menu's place after it.
+struct CoveredBy {
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    laid: Laid,
+    popup: AnyElement,
+}
+
+impl CoveredBy {
+    fn new(menu: Entity<Menu>, at: Point<Pixels>) -> Self {
+        let laid = Laid::default();
+        let popup = div().flex().child(menu.clone()).child(laid.clone());
+        Self {
+            menu,
+            at,
+            laid,
+            popup: popup.into_any_element(),
+        }
+    }
+}
+
+impl Element for CoveredBy {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let style = Style {
+            position: Position::Absolute,
+            ..Style::default()
+        };
+        (window.request_layout(style, None, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let room = window.viewport_size().into();
+        let size = self.popup.layout_as_root(room, window, cx);
+        let up = self
+            .laid
+            .bounds(window)
+            .and_then(|panel| self.menu.read(cx).covering(panel, window))
+            .unwrap_or_default();
+        let at = Point::new(self.at.x, px(f32::from(self.at.y) - up));
+        let placed = Rc::new(Cell::new(at));
+        let place = placed.clone();
+        at_point(at, cx)
             .margin(px(VIEWPORT_MARGIN))
-            .occlude()
-            .child(blocker)
-            .child(menu),
-    )
-    .with_priority(POPUP_PRIORITY)
-    .into_any_element()
+            .on_position(move |position| place.set(position.bounds.origin))
+            .child(div().w(size.width).h(size.height))
+            .into_any_element()
+            .prepaint_as_root(bounds.origin, room, window, cx);
+        let at = placed.get();
+        self.popup
+            .prepaint_at(Point::new(at.x.round(), at.y.round()), window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.popup.paint(window, cx);
+    }
 }
 
 /// The parts a menu's row is drawn from at one state.
@@ -796,6 +998,9 @@ pub enum MenuEvent {
 /// priority is no higher.
 pub struct Menu {
     rows: Vec<Row>,
+    over: Option<OverRow>,
+    /// The rows' greatest height ([`MenuBuilder::at_most`]).
+    most: Option<Pixels>,
     highlighted: Option<usize>,
     pressed: Option<usize>,
     submenu: Option<(usize, Entity<Menu>, Subscription)>,
@@ -873,9 +1078,9 @@ impl Menu {
     ) -> Entity<Self> {
         keys::claim(cx);
         let restore = window.focused(cx);
-        let rows = f(MenuBuilder::new()).rows;
+        let built = f(MenuBuilder::new());
         let menu = cx.new(|cx| {
-            let mut menu = Self::with(rows, cx.focus_handle(), restore, None, 0);
+            let mut menu = Self::with(built, cx.focus_handle(), restore, None, 0);
             menu.popover = Some(GlobalState::register_deferred_popover(cx));
             menu
         });
@@ -884,15 +1089,23 @@ impl Menu {
     }
 
     fn with(
-        rows: Vec<Row>,
+        built: MenuBuilder,
         focus: FocusHandle,
         restore: Option<FocusHandle>,
         parent: Option<WeakEntity<Menu>>,
         depth: usize,
     ) -> Self {
+        let chosen = |ix: &usize| built.rows.get(*ix).and_then(Row::chosen).is_some();
         Self {
-            rows,
-            highlighted: None,
+            highlighted: built.over.filter(chosen),
+            over: built.over.map(|ix| OverRow {
+                ix,
+                laid: Laid::default(),
+                below: Cell::default(),
+                down: Cell::default(),
+            }),
+            most: built.most,
+            rows: built.rows,
             pressed: None,
             submenu: None,
             focus,
@@ -925,9 +1138,9 @@ impl Menu {
     /// hands the focus back.
     pub fn inline(cx: &mut App, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Entity<Self> {
         keys::claim(cx);
-        let rows = f(MenuBuilder::new()).rows;
+        let built = f(MenuBuilder::new());
         cx.new(|cx| {
-            let mut menu = Self::with(rows, cx.focus_handle(), None, None, 0);
+            let mut menu = Self::with(built, cx.focus_handle(), None, None, 0);
             menu.inline = true;
             menu
         })
@@ -952,6 +1165,23 @@ impl Menu {
     /// The open submenu.
     pub fn submenu(&self) -> Option<&Entity<Menu>> {
         self.submenu.as_ref().map(|(_, menu, _)| menu)
+    }
+
+    /// How far its [`OverRow`] lies below the top of the menu laid out in
+    /// `panel`, the rows scrolled, when it opens, the least that brings that
+    /// row into view.
+    fn covering(&self, panel: Bounds<Pixels>, window: &mut Window) -> Option<f32> {
+        let over = self.over.as_ref()?;
+        let Some(row) = over.laid.bounds(window) else {
+            return over.down.get();
+        };
+        let f = f32::from;
+        let hidden = (f(row.bottom()) - f(panel.bottom()) + over.below.get()).max(0.0);
+        let down = f(row.top()) - f(panel.top()) - hidden;
+        if over.down.replace(Some(down)).is_none() {
+            self.scroll.set_offset(Point::new(px(0.0), px(-hidden)));
+        }
+        Some(down)
     }
 
     /// Highlights the first enabled row, as a menu opened by key does.
@@ -1020,8 +1250,6 @@ impl Menu {
         self.hover_task = None;
         self.sloppy_task = None;
         self.popover = None;
-        let opened = self.submenu.as_ref().map(|(row, ..)| *row);
-        self.highlighted = self.highlighted.or(opened);
         self.let_submenu_go(cx);
         cx.notify();
     }
@@ -1095,9 +1323,9 @@ impl Menu {
             });
             return;
         }
-        let (rows, label) = match self.rows.get(ix) {
+        let (built, label) = match self.rows.get(ix) {
             Some(Row::Submenu(item, build)) if !item.disabled => {
-                (build(MenuBuilder::new()).rows, item.label.clone())
+                (build(MenuBuilder::new()), item.label.clone())
             }
             _ => {
                 self.close_submenu(window, cx);
@@ -1112,7 +1340,7 @@ impl Menu {
         let depth = self.depth.saturating_add(1);
         let restore = self.restore.clone();
         let menu = cx.new(|cx| {
-            let mut menu = Self::with(rows, cx.focus_handle(), restore, Some(parent), depth);
+            let mut menu = Self::with(built, cx.focus_handle(), restore, Some(parent), depth);
             menu.label = Some(label);
             if by_key {
                 menu.highlighted = menu.next(None, true);
@@ -1686,8 +1914,9 @@ impl Render for Menu {
                 Row::Section(label) => section(skin.look(), label.clone(), rtl, cx),
                 Row::Item(item) | Row::Submenu(item, _) => {
                     position = position.saturating_add(1);
-                    let highlighted = self.highlighted == Some(ix)
-                        || self.submenu.as_ref().is_some_and(|(at, ..)| *at == ix);
+                    // One row alone, `QMenu`'s current action (K225): an open
+                    // submenu's is at rest while the pointer is on another.
+                    let highlighted = self.highlighted == Some(ix);
                     let pressed = highlighted && self.pressed == Some(ix);
                     let parts = RowParts {
                         ix,
@@ -1764,6 +1993,12 @@ impl Render for Menu {
                     })
                     .child(element)
                     .child(record)
+                    .children(
+                        self.over
+                            .as_ref()
+                            .filter(|over| over.ix == ix)
+                            .map(|over| over.laid.clone()),
+                    )
                     .children(reported)
                     .into_any_element(),
             );
@@ -1788,18 +2023,18 @@ impl Render for Menu {
             .flex()
             .flex_col()
             .children(children);
-        let around = match &themed_panel {
-            Some((_, [top, _, bottom, _])) => top + bottom,
-            None => {
-                f32::from(rem) * (KIT_PANEL_PADDING + KIT_PANEL_PADDING)
-                    + KIT_PANEL_BORDER
-                    + KIT_PANEL_BORDER
-            }
+        let [above, below] = match &themed_panel {
+            Some((_, [top, _, bottom, _])) => [*top, *bottom],
+            None => [f32::from(rem) * KIT_PANEL_PADDING + KIT_PANEL_BORDER; 2],
         };
-        let room =
-            f32::from(window.viewport_size().height) - VIEWPORT_MARGIN - VIEWPORT_MARGIN - around;
+        if let Some(over) = &self.over {
+            over.below.set(below);
+        }
+        let margins = VIEWPORT_MARGIN + VIEWPORT_MARGIN;
+        let room = f32::from(window.viewport_size().height) - margins - above - below;
+        let room = px(room.max(0.0));
         let rows = super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-            .max_h(px(room.max(0.0)));
+            .max_h(self.most.map_or(room, |most| room.min(most)));
         let panel = match themed_panel {
             Some((frame, [top, right, bottom, left])) => frame
                 .shown_by(shown)
@@ -2354,10 +2589,10 @@ impl BarMenu {
         }
     }
 
-    fn rows(&self) -> Vec<Row> {
+    fn rows(&self) -> MenuBuilder {
         match self {
-            Self::Fixed(_, rows) => rows.rows.clone(),
-            Self::Built(_, build) => build(MenuBuilder::new()).rows,
+            Self::Fixed(_, rows) => rows.clone(),
+            Self::Built(_, build) => build(MenuBuilder::new()),
         }
     }
 }
@@ -3018,9 +3253,22 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
 
 /// The open menu of a button, and what hears it close.
 #[derive(Default)]
-struct ButtonState {
+pub(super) struct ButtonState {
     menu: Option<(Entity<Menu>, Subscription)>,
     leaving: Leaving<()>,
+}
+
+impl ButtonState {
+    pub(super) fn is_open(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    /// Closes the menu and hands the focus back.
+    pub(super) fn close(&self, window: &mut Window, cx: &mut App) {
+        if let Some((menu, _)) = &self.menu {
+            menu.update(cx, |menu, cx| menu.dismiss(window, cx));
+        }
+    }
 }
 
 /// The menu of a button ([`super::Button::menu`]) as one frame has it.
@@ -3038,6 +3286,11 @@ impl ButtonMenu {
     /// The menu `build` builds, its state kept under `id`.
     pub(super) fn of(id: ElementId, build: Build, window: &mut Window, cx: &mut App) -> Self {
         let state = window.use_keyed_state(id, cx, |_, _| ButtonState::default());
+        Self::with(state, build, cx)
+    }
+
+    /// The menu `build` builds, kept in `state`.
+    pub(super) fn with(state: Entity<ButtonState>, build: Build, cx: &App) -> Self {
         let held = state.read(cx);
         let open = held.menu.as_ref().map(|(menu, _)| menu.clone());
         let leaving = held.leaving.shown(cx);
@@ -3065,7 +3318,7 @@ impl ButtonMenu {
     /// Opens the menu, `focus` focused first where the button takes the
     /// focus at a press; closes the one open in this frame, which a press
     /// outside it has closed already.
-    fn toggle(&self, focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) {
+    pub(super) fn toggle(&self, focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) {
         if let Some(menu) = &self.open {
             menu.update(cx, |menu, cx| menu.dismiss(window, cx));
             return;
@@ -3125,7 +3378,8 @@ impl ButtonMenu {
         }
     }
 
-    /// `button` with the open menu under it.
+    /// `button` with the open menu under it, or over it
+    /// ([`MenuBuilder::opened_at`]).
     pub(super) fn under(self, button: AnyElement) -> AnyElement {
         MenuUnder {
             button,
@@ -3139,7 +3393,8 @@ impl ButtonMenu {
 
 /// A button and its open menu: laid out as the button alone, the menu under
 /// the button as this frame lays it out, at its start edge, over it where
-/// the window has no room below (qpushbutton.cpp, `adjustedMenuPosition`).
+/// the window has no room below (qpushbutton.cpp, `adjustedMenuPosition`),
+/// or a row of it over the button ([`MenuBuilder::opened_at`]).
 /// The menu is not inside the button, whose text style and opacity it would
 /// take.
 struct MenuUnder {
@@ -3186,10 +3441,28 @@ impl Element for MenuUnder {
                 .placement(Placement::Bottom)
                 .align(Align::Start)
         };
+        let corner = if LayoutDirection::global(cx).is_rtl() {
+            bounds.top_right()
+        } else {
+            bounds.origin
+        };
+        let covers = |menu: &Entity<Menu>| menu.read(cx).over.is_some();
         self.popups = std::mem::take(&mut self.leaving)
             .into_iter()
-            .map(|(menu, ())| vanishing_by(menu, under()))
-            .chain(self.menu.take().map(|menu| popup_by(menu, under())))
+            .map(|(menu, ())| {
+                if covers(&menu) {
+                    layer(CoveredBy::new(menu, corner))
+                } else {
+                    vanishing_by(menu, under())
+                }
+            })
+            .chain(self.menu.take().map(|menu| {
+                if covers(&menu) {
+                    popup_at(menu, corner, cx)
+                } else {
+                    popup_by(menu, under())
+                }
+            }))
             .collect();
         for popup in &mut self.popups {
             popup.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);

@@ -955,7 +955,7 @@ pub fn drawn_pagination(r: &NtTheme, compact: bool, page: usize, pages: usize) -
         info.variant("compact")
     } else {
         info.config("current page", look(WidgetState::CHECKED, "CHECKED"))
-            .config("gap button", "lists the pages it stands for, at most 100 of them, in a menu of menu.panel and menu.item (native-theme-gpui/widgets/pagination.rs, Pagination; native-theme-gpui/widgets/popup.rs, choice_menu)")
+            .config("gap button", "lists the pages it stands for, at most 100 of them, in a menu of menu.panel and menu.item (native-theme-gpui/widgets/pagination.rs, Pagination; native-theme-gpui/widgets/menu.rs, Menu)")
     };
     info.config("drawn by", "native_theme_gpui::widgets::Pagination: native_theme_gpui::widgets::Button in the Flat variant for each page and arrow, the current page's checked, on gpui-base's PaginationState (native-theme-gpui/widgets/pagination.rs, Pagination)")
         .config("other pages", look(WidgetState::NONE, "NONE"))
