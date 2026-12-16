@@ -6119,6 +6119,7 @@ name = "native-theme-egui-widgets"
 version = "0.8.2"
 dependencies = [
  "egui",
+ "egui_extras",
  "native-theme-egui",
  "native-theme-test-fixtures",
  "serde_json",

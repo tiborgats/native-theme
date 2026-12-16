@@ -34,6 +34,8 @@ mod drawn;
 mod layers;
 mod marks;
 mod menu;
+#[cfg(feature = "tables")]
+mod table;
 mod ticks;
 
 // ---- harness ----------------------------------------------------------------------------------

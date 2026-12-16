@@ -46,6 +46,9 @@
 //!   [`menu::section`]: a menu's rows in the theme's look of each state, with the theme's two
 //!   paddings, check column, submenu arrow, delay and place; egui pads a menu entry alike on
 //!   both sides and draws a menu-bar title from the pointer alone.
+//! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
+//!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
+//!   fills in one look and its header in none of its states.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
 //! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
@@ -162,6 +165,8 @@ pub mod segmented_control;
 pub mod slider;
 pub mod spinner;
 pub mod switch;
+#[cfg(feature = "tables")]
+pub mod table;
 
 mod layers;
 mod look;

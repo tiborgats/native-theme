@@ -156,7 +156,45 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
 
 Forwards all `native-theme-egui` features one to one, with the same defaults
 (`material-icons`, `lucide-icons`, `system-icons`, `system-fonts` on;
-`svg-rasterize`, `native`, `watch`, `serde`, `toml` off). Adds none of its own.
+`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and one of its own,
+off by default: `tables`, which adds `table::Table` and re-exports
+`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`.
+
+## Tables
+
+`table::Table` (feature `tables`) is a layer over `egui_extras::TableBuilder`:
+widths, resizing, scrolling and virtual rows stay egui_extras'. `show` opens the
+`Role::List` scope, draws `list.container`'s frame round table and scroll bar
+(`FOCUSED` with `.focused(true)`, `HOVER` under the pointer) and hands the
+closure the builder and a `Look`:
+
+- `Look::row_height()` and `Look::header_height()` are the inner heights
+  `TableBody::row`/`rows` and `TableBuilder::header` take, from `list.row` and
+  `list.header` of a table (kde-breeze: rows of 30 with their grid line).
+- `Look::title(&mut row, text, sorted)` draws a title in its own cell: the
+  label by `list.header`'s padding and `list.header_align`, a hovered, pressed
+  or selected section's fill, the line before it in `list.header_separator`,
+  and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it (none
+  where unstated). It speaks to AccessKit as a column header with its sort.
+- `Look::body(&mut body)`, once before the first row, gives `Rows`;
+  `Rows::row(row, selected, |row| ..)` lays the cells and draws the row's
+  fills under them: the stripe (`Table::striped`, or the style's
+  `visuals.table.striped`, which the connector writes from
+  `list.alternate_rows`) on the body's second, fourth and following rows, as
+  Qt's views alternate, then `list.row` and `list.highlight` of the row's
+  state (hovered, pressed, selected, and `UNFOCUSED_VIEW` in a view without
+  the focus).
+
+A stock egui_extras table counts its header as row 0 and so stripes the first
+body row; `TableRow::index` restarts with each `rows` call, so a body filled by
+`rows` after single `row`s restarts the stripes. The resize lines take
+`splitter.handle`'s colours; a header cell an application fills without
+`title` keeps those colours for a widget under the pointer. A row speaks to
+AccessKit on its first cell's node, the only one egui_extras lets it reach.
+The frame's two lower corners are filled outside their arcs with the backdrop
+(`Table::backdrop`, else the calling `Ui`'s background) and the frame's line is
+drawn again, so a row fill scrolled to the edge does not stick out; a frame
+whose `list.container` states shadow layers is left to them.
 
 ## Limits
 
