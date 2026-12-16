@@ -612,11 +612,14 @@ manually with `animated_frame_index` and
 ```rust,no_run
 use native_theme_egui::egui;
 use native_theme_egui::icons::{IconKey, animated_frame_index, spin_angle, to_image};
-use native_theme_egui::native_theme::icons::load_icon_indicator;
+use native_theme_egui::native_theme::icons::{IconColors, load_icon_indicator_with_scheme};
 use native_theme_egui::{AnimatedIcon, ThemeAtlas};
 
+/// Loads the indicator in the theme's own colours, which Breeze's follows; load it again where
+/// the scheme or the installed atlas changes.
 fn load_indicator(atlas: &ThemeAtlas, scheme: egui::Theme) -> Option<AnimatedIcon> {
-    load_icon_indicator(atlas.icon_set(), atlas.icon_theme(scheme))
+    let colors = atlas.resolved_for(scheme).map(IconColors::from_theme);
+    load_icon_indicator_with_scheme(atlas.icon_set(), atlas.icon_theme(scheme), colors)
 }
 
 fn spinner(ui: &mut egui::Ui, anim: &AnimatedIcon) {

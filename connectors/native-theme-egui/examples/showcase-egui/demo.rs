@@ -3,9 +3,12 @@
 use std::borrow::Cow;
 
 use native_theme::Color;
-use native_theme::icons::{AnimatedIcon, FreedesktopLoader, IconProvider, IconRole, IconSet};
+use native_theme::icons::{
+    AnimatedIcon, FreedesktopLoader, IconColors, IconProvider, IconRole, IconSet,
+    load_icon_indicator_with_scheme,
+};
 use native_theme_egui::{
-    NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, icons, menu_bar_modifier,
+    NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, ThemeAtlas, icons, menu_bar_modifier,
     role_modifier,
 };
 use native_theme_showcase_support::DIALOG_PADDING_PX;
@@ -1100,6 +1103,17 @@ impl IconProvider for ChromeIcon {
     }
 }
 
+/// The colours an icon of `set` that follows the colour scheme is loaded in, as the connector
+/// loads its own (`icons::custom_icon_to_image_source`): those of the installed atlas's theme for
+/// the scheme drawn; `None` for a set that is not a freedesktop one, or with no atlas.
+fn scheme_colors(ctx: &egui::Context, set: IconSet) -> Option<IconColors> {
+    if set != IconSet::Freedesktop {
+        return None;
+    }
+    let atlas = ThemeAtlas::from_ctx(ctx)?;
+    atlas.resolved_for(ctx.theme()).map(IconColors::from_theme)
+}
+
 /// `icon` from the chosen set and theme at `size` points, loaded and coloured as `role_image`
 /// loads a role's; a freedesktop icon under the first of its names the icon theme has, each
 /// looked up in that one theme (`FreedesktopLoader::any`, `native-theme/src/icons.rs:259`), as
@@ -1130,9 +1144,10 @@ pub(crate) fn named_image(
         loads,
         ..
     } = cache;
+    let colors = scheme_colors(ui.ctx(), set);
     named
-        .entry(key)
-        .or_insert_with_key(|key| {
+        .entry((key, colors))
+        .or_insert_with_key(|(key, colors)| {
             #[cfg(test)]
             loads.push(IconLoad::Named(key.clone()));
             let [r, g, b, _] = ui.visuals().text_color().to_srgba_unmultiplied();
@@ -1140,6 +1155,10 @@ pub(crate) fn named_image(
             let loader = FreedesktopLoader::any(icon.names(set))
                 .size(size.round() as u32)
                 .color(Color::from_srgb8(r, g, b, u8::MAX));
+            let loader = match colors {
+                Some(colors) => loader.scheme_colors(*colors),
+                None => loader,
+            };
             let data = match icon_theme {
                 Some(theme) => loader.theme(theme),
                 None => loader,
@@ -1158,12 +1177,13 @@ pub(crate) fn named_image(
 /// Icons page's loading indicator and the images of its frames, and `named_image`'s
 /// freedesktop icons. Each map has its own key, so another choice or scheme misses and loads
 /// its own:
-/// - the indicator, by the set and the icon theme;
+/// - the indicator, by the set, the icon theme and the colours it is loaded in
+///   ([`scheme_colors`]);
 /// - a frame's image, by the indicator's `IconKey` (its name, the set and the icon theme, and
 ///   for a set other than freedesktop the tint; no size, as the page fits each draw), the
 ///   scheme (which colours a freedesktop frame) and the frame's index (`pages::icons`);
-/// - a named icon, by the key `chrome_key` makes: its name, the set, the icon theme, the size,
-///   rounded, and the tint; the image is kept as loaded, and each draw fits its clone to the
+/// - a named icon, by the key `chrome_key` makes (its name, the set, the icon theme, the size,
+///   rounded, and the tint) and the colours it is loaded in; the image is kept as loaded, and each draw fits its clone to the
 ///   size it asks for.
 ///
 /// An icon the theme lacks is kept as absent too, so it is looked up once.
@@ -1177,12 +1197,18 @@ pub(crate) fn named_image(
 /// `ThemeAtlas::clear`; a call would need `IconCache::clear` beside it.
 #[derive(Default)]
 pub(crate) struct IconCache {
-    indicators: std::collections::HashMap<(IconSet, Option<String>), Option<AnimatedIcon>>,
+    indicators: std::collections::HashMap<
+        (IconSet, Option<String>, Option<IconColors>),
+        Option<AnimatedIcon>,
+    >,
     frames: std::collections::HashMap<
         (icons::IconKey, egui::Theme, usize),
         Option<egui::Image<'static>>,
     >,
-    named: std::collections::HashMap<icons::IconKey, Option<egui::Image<'static>>>,
+    named: std::collections::HashMap<
+        (icons::IconKey, Option<IconColors>),
+        Option<egui::Image<'static>>,
+    >,
     /// Every load and frame build, in order, for the tests to count; never cleared.
     #[cfg(test)]
     pub(crate) loads: Vec<IconLoad>,
@@ -1226,15 +1252,13 @@ impl IconCache {
             loads,
             ..
         } = self;
+        let colors = scheme_colors(ctx, set);
         let anim = indicators
-            .entry((set, icon_theme.map(str::to_owned)))
+            .entry((set, icon_theme.map(str::to_owned), colors))
             .or_insert_with(|| {
                 #[cfg(test)]
                 loads.push(IconLoad::Indicator(set, icon_theme.map(str::to_owned)));
-                match set {
-                    IconSet::Freedesktop => FreedesktopLoader::load_indicator(icon_theme),
-                    set => native_theme::icons::load_icon_indicator(set, None),
-                }
+                load_icon_indicator_with_scheme(set, icon_theme, colors)
             })
             .as_ref()?;
         let (index, frame) = icons::animated_frame_index(ctx, anim, reduce_motion)

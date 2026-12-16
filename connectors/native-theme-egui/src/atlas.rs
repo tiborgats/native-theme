@@ -403,9 +403,10 @@ impl ThemeAtlas {
     }
 
     /// The theme's icon set, so icon code — a spinner drawing the set's animated indicator
-    /// (`native_theme::icons::load_icon_indicator(atlas.icon_set(), atlas.icon_theme(ctx.theme()))`,
-    /// which hands a freedesktop set's icon theme to `FreedesktopLoader::load_indicator` and asks
-    /// for the system's where it is `None`, `native-theme/src/icons.rs:734`), an
+    /// (`native_theme::icons::load_icon_indicator_with_scheme`, given this set,
+    /// [`Self::icon_theme`] of `ctx.theme()`, the system's where it is `None`, and
+    /// `IconColors::from_theme` of [`Self::resolved_for`] the same scheme, in whose colours
+    /// Breeze's is drawn), an
     /// [`icons::IconKey`](crate::icons::IconKey) — follows the theme
     /// with no second input. It is the light theme's `icons.set`.
     #[must_use]
