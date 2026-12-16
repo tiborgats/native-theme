@@ -521,8 +521,14 @@ impl<D> DropDown<D> {
   the text's colour; the README names the function.
 - **Colour field** (4867): `widgets::ColorField` is KDE's `KColorCombo` (K133): the same trigger with the chosen
   colour as a box in the label's room, and the same panel with one row per colour the application gives, each a box in
-  the row. The box's insets and radius are `combo_box.swatch`'s; unstated, the box fills its room. It has no free
-  picker: component's `ColorSelect` stays the kit's own for that, and the showcase keeps one sample of it.
+  the row. The box's insets and radius are `combo_box.swatch`'s; unstated, the box fills its room. Its rows are the
+  list's (`list.highlight`, `list.item_label`) at `swatch.highlight_margin`, `swatch.max_rows` of them; an optional
+  custom row (`ColorChoice::custom`), its text the application's, `row_inset + text_inset` from the row's left in both
+  directions and from its top, over its colour's box in `swatch.text_on` (K213, K214). Choosing it runs `on_custom`
+  and changes nothing; `ColorFieldState::set_color` gives it a colour that is in no row, which the field shows. A
+  disabled row takes the list's disabled text and highlight and is never current. It draws no picker: the application
+  opens its own, and component's `ColorSelect` stays the kit's field with one in it, of which the showcase keeps a
+  sample.
 - **Editable:** `widgets::EditableDropDown::new(&state, &input)`, the editable `QComboBox` (design run 9, ruling 12):
   component's `Input` in `TextField`'s `input.field` frame, its trailing content the arrow's column at the line's inner
   edge, on the left from right to left (K45), the arrow `marks.arrow` in `combo_box.edit_chevron`'s colour (K160); the

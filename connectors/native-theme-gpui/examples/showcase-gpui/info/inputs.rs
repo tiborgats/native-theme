@@ -2689,16 +2689,8 @@ fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 /// drawn in gpui-component's look instead.
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
-    native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE)?;
-    let home = if r.combo_box.list(WidgetState::NONE).stated.is_empty() {
-        "popover.panel"
-    } else {
-        "combo_box.list"
-    };
-    let info = drop_down_field(WidgetInfo::new("DropDown"), r)
-        .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed)")
-        .config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"))
-        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+    let (info, home) = drop_down_closed(r)?;
+    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
     // The rows are drawn from `combo_box.item` where the theme states
     // anything on it in a row's states, else as a list's rows
     // (native-theme-gpui/widgets/drop_down.rs, DropRow).
@@ -2710,25 +2702,7 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     ]
     .into_iter()
     .any(|s| !r.combo_box.item(s).stated.is_empty());
-    let info = if home == "combo_box.list" {
-        info.colors(stated_claim(
-            "list fill",
-            "combo_box.list(NONE).fill",
-            fill_of(
-                &r.combo_box.list(WidgetState::NONE),
-                "combo_box.list(NONE).fill",
-            ),
-            "showcase",
-        ))
-    } else {
-        info.colors(stated_claim(
-            "list fill",
-            "popover.panel.fill",
-            fill_of(&r.popover.panel, "popover.panel.fill"),
-            "showcase",
-        ))
-    };
-    let info = if own_rows {
+    Ok(if own_rows {
         let info = info.colors(stated_claim(
             "current row",
             "combo_box.item(SELECTED).fill",
@@ -2755,12 +2729,45 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
         }
     } else {
         info.config("rows", "the theme states nothing on combo_box.item, so the rows are a list's, widgets::ListRow (native-theme-gpui/widgets/drop_down.rs, DropRow)")
+    })
+}
+
+/// What [`drop_down`] tells but for the rows, and the open list's home.
+#[cfg(feature = "widgets")]
+fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'static str)> {
+    native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE)?;
+    let home = if r.combo_box.list(WidgetState::NONE).stated.is_empty() {
+        "popover.panel"
+    } else {
+        "combo_box.list"
     };
-    Ok(no_edge(
+    let info = drop_down_field(WidgetInfo::new("DropDown"), r)
+        .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed)")
+        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+    let info = if home == "combo_box.list" {
+        info.colors(stated_claim(
+            "list fill",
+            "combo_box.list(NONE).fill",
+            fill_of(
+                &r.combo_box.list(WidgetState::NONE),
+                "combo_box.list(NONE).fill",
+            ),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "list fill",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+    };
+    let info = no_edge(
         info,
         &r.combo_box.field(WidgetState::NONE),
         "combo_box.field",
-    ))
+    );
+    Ok((info, home))
 }
 
 /// `info` of the connector's drop-down built searchable, with
@@ -2789,14 +2796,48 @@ pub fn drop_down_match(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo
 /// and field show a colour (KDE's `KColorCombo`).
 #[cfg(feature = "widgets")]
 pub fn color_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = select(t, native)
-        .variant("ColorField")
+    let stated = native
+        .filter(|r| r.combo_box.swatch.is_some())
+        .and_then(|r| Some(color_rows(drop_down_closed(r).ok()?.0, r)));
+    let info = match stated {
+        Some(info) => info,
+        None => select(t, native).not_themeable("swatch", "none stated: the theme states no combo_box.swatch, so the box fills its room with no inset and no rounding, in a drop-down's rows"),
+    };
+    info.variant("ColorField")
         .config("drawn by", "native_theme_gpui::widgets::ColorField, a DropDown over ColorChoice rows: the field shows the chosen colour as a box inset by combo_box.swatch.field_inset, each row its colour as a box the line high, rounded at combo_box.swatch.radius, the row inset by combo_box.swatch.row_inset on every side (native-theme-gpui/widgets/drop_down.rs, colour_box)")
-        .instance("colours", "sample data of this showcase: gpui's named red, yellow, green, blue, black and white (demo::color_field_choices)");
-    match native.and_then(|r| r.combo_box.swatch.as_ref()) {
-        Some(_) => info,
-        None => info.not_themeable("swatch", "none stated: the theme states no combo_box.swatch, so the box fills its room with no inset and no rounding"),
-    }
+        .instance("colours", "sample data of this showcase: gpui's named red, yellow, green, blue, black and white (demo::color_field_choices)")
+        .instance("custom row", "the first, ColorChoice::custom: choosing it gives the field the colour of the ColorPicker on this page, as an application would its own picker's (demo::color_field)")
+}
+
+/// `info` with the rows a colour field's list draws under `r`, which states
+/// `combo_box.swatch`: a list's, not a drop-down's.
+#[cfg(feature = "widgets")]
+fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    info.config("rows", "a list's, at most combo_box.swatch.max_rows of them: list.highlight laid combo_box.swatch.highlight_margin inside the row under the colour's box, on the current row, and on the pointer's where a key moved that away; the custom row's text at combo_box.swatch.row_inset and text_inset from the row's left and top, over its colour black or white as combo_box.swatch.text_on says (native-theme-gpui/widgets/drop_down.rs, DropRow::coloured)")
+        .colors(stated_claim(
+            "current row",
+            "list.highlight(SELECTED).fill",
+            fill_of(
+                &r.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "pointer's row",
+            "list.highlight(HOVER).fill",
+            fill_of(
+                &r.list.highlight(WidgetState::HOVER),
+                "list.highlight(HOVER).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "row text",
+            "list.item_label(NONE).color",
+            text_color_of(&r.list.item_label(WidgetState::NONE)),
+            "showcase",
+        ))
 }
 
 /// What `widgets::EditableDropDown` draws under `native`: an editable combo

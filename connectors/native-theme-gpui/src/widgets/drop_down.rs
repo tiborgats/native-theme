@@ -25,10 +25,11 @@ use gpui_component::{
     StyleSized as _, StyledExt as _, ThemeStyled as _,
 };
 use native_theme::{
-    Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle, ResolvedTheme,
-    TextStyle, WidgetState,
+    Color, ColorSwatch, Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle,
+    ResolvedTheme, TextStyle, WidgetState,
 };
 
+use super::frame::{FramePointer, pointer_area};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
     ThemeSource, focus_seen, keys,
@@ -41,9 +42,16 @@ type Value<D> = <<D as SearchableListDelegate>::Item as SearchableListItem>::Val
 /// What [`DropDown::on_change`] is handed.
 type ChangeHandler<D> = Rc<dyn Fn(&[Value<D>], &mut Window, &mut App)>;
 
+/// Takes the row of an item in place of its choice, or tells that it is
+/// chosen as any: a [`ColorField`]'s custom row.
+type TakesRow<D> = Rc<dyn Fn(&<D as SearchableListDelegate>::Item, &mut Window, &mut App) -> bool>;
+
 /// The group a trigger names itself by, whose hover its label and arrow
 /// follow.
 const GROUP: &str = "native-drop-down";
+
+/// The group a colour's row's text takes its hovered colour from.
+const ROW_GROUP: &str = "native-drop-row";
 
 /// What a [`DropDown`]'s trigger paints in one state, from `ComboBoxWidget`.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,24 +177,30 @@ fn item_stated(r: &ResolvedTheme) -> bool {
     .any(|s| !r.combo_box.item(s).stated.is_empty())
 }
 
+/// The swatch a list of `colours` is drawn from, where `r` states one.
+fn swatch_of(r: &ResolvedTheme, colours: bool) -> Option<ColorSwatch> {
+    r.combo_box.swatch.filter(|_| colours)
+}
+
 /// A row's text style at `state`: `combo_box.item_label` where the theme
 /// states anything on it, else `list.item_label` (the core's chain), with
-/// its home.
-fn row_text(r: &ResolvedTheme, state: WidgetState) -> (TextStyle, &'static str) {
+/// its home; `list.item_label` in a list of `colours` whose swatch is
+/// stated.
+fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
     let own = r.combo_box.item_label(state);
-    if own.stated.is_empty() {
+    if own.stated.is_empty() || swatch_of(r, colours).is_some() {
         (r.list.item_label(ListQuery::new(state)), "list.item_label")
     } else {
         (own, "combo_box.item_label")
     }
 }
 
-/// The height of a row drawn from `combo_box.item`: its text's line and
-/// `combo_box.row_padding` above and below; `None` where either is
+/// The height of a row drawn from `combo_box.item`, or of a colour's: its
+/// text's line and [`row_padding`] above and below; `None` where either is
 /// unstated.
 fn row_height(r: &ResolvedTheme, swatch: bool) -> Option<f32> {
     let padding = row_padding(r, swatch)?;
-    let (text, home) = row_text(r, WidgetState::NONE);
+    let (text, home) = row_text(r, WidgetState::NONE, swatch);
     Some(text_line(r, &text, home)? + padding.top + padding.bottom)
 }
 
@@ -204,7 +218,7 @@ fn text_line(r: &ResolvedTheme, text: &TextStyle, home: &'static str) -> Option<
 /// `combo_box.swatch.row_inset` on every side where stated (a colour's row
 /// is the line high and twice the inset, kcolorcombo.cpp).
 fn row_padding(r: &ResolvedTheme, swatch: bool) -> Option<Edges> {
-    match r.combo_box.swatch.as_ref().filter(|_| swatch) {
+    match swatch_of(r, swatch) {
         Some(s) => Some(Edges::new(
             s.row_inset,
             s.row_inset,
@@ -241,6 +255,7 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// least height while it is open.
     held: Rc<Cell<Option<Pixels>>>,
     on_change: Option<ChangeHandler<D>>,
+    takes: Option<TakesRow<D>>,
     multiple: bool,
     disabled: bool,
     /// Held while the list is open (gpui-base's registry of open popups).
@@ -308,6 +323,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             side: Rc::default(),
             held: Rc::default(),
             on_change: None,
+            takes: None,
             multiple: false,
             disabled: false,
             popover: None,
@@ -521,6 +537,12 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let Some(item) = self.list.read(cx).delegate().delegate.item(ix).cloned() else {
             return;
         };
+        if let Some(takes) = self.takes.clone()
+            && takes(&item, window, cx)
+        {
+            self.dismiss(window, cx);
+            return;
+        }
         let mut selection = self.selection.clone();
         let changes: Vec<SearchableListChange> = if self.multiple {
             if selection.iter().any(|(_, s)| s.value() == item.value()) {
@@ -909,8 +931,11 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             }
             None => item.render(window, cx).into_any_element(),
         };
-        let follows =
-            enabled && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| item_stated(r));
+        let colours = self.swatch;
+        let follows = enabled
+            && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+                item_stated(r) || swatch_of(r, colours).is_some()
+            });
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
                 if list.selected_index() != Some(ix) {
@@ -1041,9 +1066,92 @@ fn check_mark(r: Option<&ResolvedTheme>, checked: bool) -> AnyElement {
         .into_any_element()
 }
 
+impl DropRow {
+    /// A row of a [`ColorField`] whose theme `r` states the `swatch`, an
+    /// item view's row: `list.highlight` at the row's state, `HOVER` the
+    /// pointer's row, laid `highlight_margin` inside it, the content over it
+    /// in `list.item_label`'s font and colour. A disabled row is never the
+    /// current one, and a held button changes nothing on it (kde-more.md
+    /// K213, K214).
+    fn coloured(self, r: &ResolvedTheme, swatch: ColorSwatch, window: &Window) -> AnyElement {
+        let state = match (self.disabled, self.selected) {
+            (true, _) => WidgetState::DISABLED,
+            (false, true) => WidgetState::SELECTED,
+            (false, false) => WidgetState::NONE,
+        };
+        let held = if self.disabled {
+            WidgetState::HOVER
+        } else {
+            WidgetState::HOVER | WidgetState::PRESSED
+        };
+        let part = |s: WidgetState| r.list.highlight(ListQuery::new(s));
+        let highlight = FrameParts {
+            rest: part(state),
+            hovered: part(state | WidgetState::HOVER),
+            pressed: part(state | held),
+        };
+        let pointer = FramePointer::through_keys();
+        let margin = swatch.highlight_margin;
+        let frame =
+            PartFrame::answering((self.id.clone(), "highlight"), &highlight, "list.highlight")
+                .ok()
+                .map(|frame| {
+                    frame
+                        .sharing(&pointer)
+                        .absolute()
+                        .top(px(margin.top))
+                        .right(px(margin.right))
+                        .bottom(px(margin.bottom))
+                        .left(px(margin.left))
+                });
+        let (text, home) = row_text(r, state, true);
+        let label = match LabelFont::of(&text, r.typography.line_height_multiplier, home) {
+            Ok(font) => font.text(),
+            Err(_) => div(),
+        };
+        let (hovered, _) = row_text(r, state | WidgetState::HOVER, true);
+        let height = row_height(r, true).map(px).unwrap_or_else(|| {
+            let line = f32::from(window.line_height());
+            px(line + swatch.row_inset + swatch.row_inset)
+        });
+        let selector = self.id.to_string();
+        div()
+            .id(self.id)
+            .debug_selector(move || selector.clone())
+            .group(ROW_GROUP)
+            .relative()
+            .w_full()
+            .h(height)
+            .when_some(self.hover, |row, hover| {
+                row.on_mouse_move(move |event, window, cx| hover(event, window, cx))
+            })
+            .child(pointer_area(&pointer))
+            .children(frame)
+            .child(
+                label
+                    .id("label")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .when_some(crate::text_color_of(&text), |label, c| label.text_color(c))
+                    .when_some(crate::text_color_of(&hovered), |label, c| {
+                        label.group_hover(ROW_GROUP, move |style| style.text_color(c))
+                    })
+                    .child(self.content),
+            )
+            .into_any_element()
+    }
+}
+
 impl RenderOnce for DropRow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let r = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
+        if let Some(r) = r
+            && let Some(swatch) = swatch_of(r, self.swatch)
+        {
+            return self.coloured(r, swatch, window);
+        }
         let Some(r) = r.filter(|r| item_stated(r)) else {
             let check = check_mark(r, self.checked);
             return ListRow::new(self.id)
@@ -1089,7 +1197,7 @@ impl RenderOnce for DropRow {
                 .child(self.content)
                 .into_any_element();
         };
-        let (text, home) = row_text(r, state);
+        let (text, home) = row_text(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
         let colour = crate::text_color_of(&text);
         let check = self.multiple.then(|| check_mark(Some(r), self.checked));
@@ -1251,6 +1359,7 @@ pub struct DropDown<D: SearchableListDelegate> {
     /// A colour's box in the label's room, and rows of colours
     /// ([`ColorField`]).
     swatch: Option<AnyElement>,
+    takes: Option<TakesRow<D>>,
 }
 
 impl<D: SearchableListDelegate> DropDown<D> {
@@ -1270,12 +1379,15 @@ impl<D: SearchableListDelegate> DropDown<D> {
             style: StyleRefinement::default(),
             id: None,
             swatch: None,
+            takes: None,
         }
     }
 
-    /// `swatch` in the label's place, and the rows drawn as colours' rows.
-    fn swatch(mut self, swatch: AnyElement) -> Self {
+    /// `swatch` in the label's place, and the rows drawn as colours' rows,
+    /// `takes` asked of each before it is chosen.
+    fn swatch(mut self, swatch: AnyElement, takes: TakesRow<D>) -> Self {
         self.swatch = Some(swatch);
+        self.takes = Some(takes);
         self
     }
 
@@ -1375,10 +1487,12 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             style,
             id,
             swatch,
+            takes,
         } = self;
         let colours = swatch.is_some();
         keys::claim(cx);
         state.update(cx, |s, cx| {
+            s.takes = takes;
             s.multiple = multiple;
             s.disabled = disabled;
             s.on_change = on_change;
@@ -1777,11 +1891,13 @@ fn edit_arrow(
 }
 
 /// A colour a [`ColorField`] offers: its name, which a screen reader
-/// reads, and the colour.
+/// reads, and the colour; or its custom row ([`ColorChoice::custom`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorChoice {
     name: SharedString,
-    color: Hsla,
+    color: Option<Hsla>,
+    custom: bool,
+    disabled: bool,
 }
 
 impl ColorChoice {
@@ -1790,57 +1906,177 @@ impl ColorChoice {
     pub fn new(name: impl Into<SharedString>, color: Hsla) -> Self {
         Self {
             name: name.into(),
-            color,
+            color: Some(color),
+            custom: false,
+            disabled: false,
         }
     }
 
-    /// The colour.
+    /// The row for a colour of the user's own, `KColorCombo`'s first one,
+    /// which reads `text` in the application's language ("Custom…"). Choosing
+    /// it runs [`ColorField::on_custom`]; once
+    /// [`set_color`](ColorFieldState::set_color) gave it a colour it shows
+    /// that, the text over it.
     #[must_use]
-    pub fn color(&self) -> Hsla {
+    pub fn custom(text: impl Into<SharedString>) -> Self {
+        Self {
+            name: text.into(),
+            color: None,
+            custom: true,
+            disabled: false,
+        }
+    }
+
+    /// Its row cannot be chosen.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The colour; the custom row's is `None` until one was set.
+    #[must_use]
+    pub fn color(&self) -> Option<Hsla> {
         self.color
     }
 }
 
 impl SearchableListItem for ColorChoice {
-    type Value = Hsla;
+    type Value = Option<Hsla>;
 
     fn title(&self) -> SharedString {
         self.name.clone()
     }
 
-    fn value(&self) -> &Hsla {
+    fn value(&self) -> &Option<Hsla> {
         &self.color
     }
 
-    fn render(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        colour_box(self.color, false, window, cx)
+    fn disabled(&self) -> bool {
+        self.disabled
     }
+
+    fn render(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let swatch = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.combo_box.swatch);
+        let text = self.custom.then(|| {
+            div()
+                .debug_selector(|| "native-colour-text".into())
+                .truncate()
+                .child(self.name.clone())
+        });
+        let Some(swatch) = swatch else {
+            return colour_box(self.color, false, window, cx).children(text.map(Div::relative));
+        };
+        // From the left in both directions, as `KColorComboDelegate::paint`
+        // draws it (kde-more.md K214).
+        let at = px(swatch.row_inset + swatch.text_inset);
+        let text = text.map(|text| {
+            text.absolute()
+                .top(at)
+                .right(at)
+                .left(at)
+                .text_left()
+                .when_some(self.color, |text, colour| {
+                    text.text_color(text_over(swatch, colour))
+                })
+        });
+        let inset = px(swatch.row_inset);
+        let filled = self.color.map(|colour| {
+            div()
+                .debug_selector(|| "native-colour-box-row".into())
+                .absolute()
+                .top(inset)
+                .right(inset)
+                .bottom(inset)
+                .left(inset)
+                .rounded(px(swatch.radius.max(0.0)))
+                .bg(colour)
+        });
+        div().size_full().children(filled).children(text)
+    }
+}
+
+/// `colour` at eight bits a channel, as a `QColor` is compared.
+fn eight_bits(colour: Hsla) -> [u8; 4] {
+    let c = colour.to_rgb();
+    Color::new(c.r, c.g, c.b, c.a).to_srgb8()
+}
+
+/// The colour of a text over a box of `colour`
+/// ([`ColorSwatch::text_on`]).
+fn text_over(swatch: ColorSwatch, colour: Hsla) -> Hsla {
+    let [r, g, b, a] = eight_bits(colour);
+    crate::hsla(swatch.text_on(Color::from_srgb8(r, g, b, a)))
 }
 
 /// What runs with each colour a [`ColorField`] chooses.
 type ColourHandler = Rc<dyn Fn(Hsla, &mut Window, &mut App)>;
 
+/// What runs as its custom row is chosen.
+type CustomHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// The state of a [`ColorField`].
 pub type ColorFieldState = DropDownState<SearchableVec<ColorChoice>>;
 
 impl DropDownState<SearchableVec<ColorChoice>> {
-    /// A colour field's state over `choices`, the one of colour `selected`
-    /// chosen.
+    /// A colour field's state over `choices`, `selected` chosen as
+    /// [`set_color`](Self::set_color) chooses it.
     pub fn colors(
         choices: Vec<ColorChoice>,
         selected: Option<Hsla>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let at = selected
-            .and_then(|colour| choices.iter().position(|c| c.color == colour))
-            .map(|row| IndexPath::default().row(row));
-        Self::new(
-            SearchableVec::new(choices),
-            at.into_iter().collect(),
-            window,
-            cx,
-        )
+        let mut state = Self::new(SearchableVec::new(choices), Vec::new(), window, cx);
+        if let Some(colour) = selected {
+            state.set_color(colour, window, cx);
+        }
+        state
+    }
+
+    /// Chooses the row of `color`; a colour in no row becomes the custom
+    /// row's, which is then chosen. Whether the field shows it: without a
+    /// custom row it shows no other colour than the rows'.
+    pub fn set_color(&mut self, color: Hsla, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.clear_query(window, cx);
+        let mut choices = self.choices(cx);
+        let bits = eight_bits(color);
+        let listed = choices
+            .iter()
+            .filter_map(|choice| choice.color)
+            .find(|listed| eight_bits(*listed) == bits);
+        let chosen = match (listed, choices.iter_mut().find(|choice| choice.custom)) {
+            (Some(listed), _) => listed,
+            (None, Some(custom)) => {
+                custom.color = Some(color);
+                self.set_items(SearchableVec::new(choices), window, cx);
+                color
+            }
+            (None, None) => return false,
+        };
+        self.set_selected_value(&Some(chosen), window, cx);
+        true
+    }
+
+    /// The colour chosen.
+    #[must_use]
+    pub fn color(&self) -> Option<Hsla> {
+        self.selected_value().copied().flatten()
+    }
+
+    /// The custom row's colour, the last one it was given, chosen or not.
+    #[must_use]
+    pub fn custom_color(&self, cx: &App) -> Option<Hsla> {
+        let mut choices = self.choices(cx).into_iter();
+        choices.find(|choice| choice.custom)?.color
+    }
+
+    /// The rows' choices, those a search shows.
+    fn choices(&self, cx: &App) -> Vec<ColorChoice> {
+        let rows = &self.list.read(cx).delegate().delegate;
+        (0..rows.items_count(0))
+            .filter_map(|row| rows.item(IndexPath::default().row(row)).cloned())
+            .collect()
     }
 }
 
@@ -1851,16 +2087,25 @@ impl DropDownState<SearchableVec<ColorChoice>> {
 ///
 /// The box's insets and corners are `combo_box.swatch`'s: inset from the
 /// label's room by `field_inset`, a row the text's line high and
-/// `row_inset` round the box (kcolorcombo.cpp). Unstated, the box fills
-/// the label's room and the row's content room, with square corners. It
-/// offers no free choice: component's `ColorSelect` stays the kit's for
-/// that.
+/// `row_inset` round the box (kcolorcombo.cpp). Its rows are a list's:
+/// `list.highlight` at `highlight_margin` inside the row, under the box, a
+/// ring round it on the current row and, where a key moved that away, on
+/// the pointer's; at most `max_rows` of them show (K213). Unstated, the box
+/// fills the label's room and the row's content room, with square corners,
+/// in a [`DropDown`]'s rows.
+///
+/// It draws no colour picker. A [`ColorChoice::custom`] row asks the
+/// application for a colour of the user's own ([`on_custom`](Self::on_custom)),
+/// which opens its picker and hands the colour to
+/// [`set_color`](ColorFieldState::set_color); component's `ColorSelect` is
+/// the kit's field with a picker in it.
 #[derive(IntoElement)]
 pub struct ColorField {
     state: Entity<ColorFieldState>,
     disabled: bool,
     accessibility_label: Option<SharedString>,
     on_change: Option<ColourHandler>,
+    on_custom: Option<CustomHandler>,
     style: StyleRefinement,
     id: Option<ElementId>,
 }
@@ -1874,6 +2119,7 @@ impl ColorField {
             disabled: false,
             accessibility_label: None,
             on_change: None,
+            on_custom: None,
             style: StyleRefinement::default(),
             id: None,
         }
@@ -1906,6 +2152,16 @@ impl ColorField {
         self.on_change = Some(Rc::new(f));
         self
     }
+
+    /// Runs as the custom row ([`ColorChoice::custom`]) is chosen, with a
+    /// colour or without one; the field keeps its colour until
+    /// [`set_color`](ColorFieldState::set_color). Without it a custom row
+    /// that has a colour is chosen as any other, one without does nothing.
+    #[must_use]
+    pub fn on_custom(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_custom = Some(Rc::new(f));
+        self
+    }
 }
 
 impl Styled for ColorField {
@@ -1921,45 +2177,52 @@ impl RenderOnce for ColorField {
             disabled,
             accessibility_label,
             on_change,
+            on_custom,
             style,
             id,
         } = self;
-        let chosen = state.read(cx).selected_value().copied();
-        let swatch = match chosen {
-            Some(colour) => colour_box(colour, true, window, cx).into_any_element(),
-            None => div().into_any_element(),
-        };
+        let chosen = state.read(cx).color();
+        let swatch = colour_box(chosen, true, window, cx).into_any_element();
+        let takes: TakesRow<SearchableVec<ColorChoice>> =
+            Rc::new(move |choice, window, cx| match on_custom.clone() {
+                Some(f) if choice.custom => {
+                    // The application may read or change this state in it.
+                    window.defer(cx, move |window, cx| f(window, cx));
+                    true
+                }
+                _ => choice.color.is_none(),
+            });
         let mut field = DropDown::new(&state)
             .disabled(disabled)
             .when_some(id, DropDown::id)
             .when_some(accessibility_label, DropDown::accessibility_label)
             .when_some(on_change, |field, f| {
                 field.on_change(move |values, window, cx| {
-                    if let Some(colour) = values.first() {
+                    if let Some(Some(colour)) = values.first() {
                         f(*colour, window, cx);
                     }
                 })
             })
-            .swatch(swatch);
+            .swatch(swatch, takes);
         field.style = style;
         field
     }
 }
 
-/// A colour's box, `field`: in the trigger's label room, else in a row's
-/// content room; the room the line of the label's or the row's text high.
-/// In the field it lies `combo_box.swatch.field_inset` inside the room; in
-/// a row the room is the box, the row's padding the swatch's inset
-/// ([`row_padding`]). Corners `combo_box.swatch.radius`; unstated, the box
-/// fills the room with square corners.
-fn colour_box(colour: Hsla, field: bool, window: &Window, cx: &App) -> Div {
+/// A room with the box of `colour`, empty without one; `field`: the
+/// trigger's label's, else a row's content's, the line of the label's or
+/// the row's text high. In the field the box lies
+/// `combo_box.swatch.field_inset` inside the room, its corners
+/// `combo_box.swatch.radius`; unstated, it fills the room with square
+/// corners. A row's box under a stated swatch is [`ColorChoice`]'s own.
+fn colour_box(colour: Option<Hsla>, field: bool, window: &Window, cx: &App) -> Div {
     let r = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
     let line = r
         .and_then(|r| {
             if field {
                 text_line(r, &r.combo_box.label(WidgetState::NONE), "combo_box.label")
             } else {
-                let (text, home) = row_text(r, WidgetState::NONE);
+                let (text, home) = row_text(r, WidgetState::NONE, true);
                 text_line(r, &text, home)
             }
         })
@@ -1971,22 +2234,24 @@ fn colour_box(colour: Hsla, field: bool, window: &Window, cx: &App) -> Div {
         .filter(|_| field)
         .map(|s| s.field_inset)
         .unwrap_or_default();
-    let swatch_box = div()
-        .debug_selector(move || {
-            if field {
-                "native-colour-box-field".into()
-            } else {
-                "native-colour-box-row".into()
-            }
-        })
-        .absolute()
-        .top(px(inset.top))
-        .right(px(inset.right))
-        .bottom(px(inset.bottom))
-        .left(px(inset.left))
-        .bg(colour)
-        .when_some(swatch, |b, s| b.rounded(px(s.radius.max(0.0))));
-    div().relative().w_full().h(line).child(swatch_box)
+    let filled = colour.map(|colour| {
+        div()
+            .debug_selector(move || {
+                if field {
+                    "native-colour-box-field".into()
+                } else {
+                    "native-colour-box-row".into()
+                }
+            })
+            .absolute()
+            .top(px(inset.top))
+            .right(px(inset.right))
+            .bottom(px(inset.bottom))
+            .left(px(inset.left))
+            .bg(colour)
+            .when_some(swatch, |b, s| b.rounded(px(s.radius.max(0.0))))
+    });
+    div().relative().w_full().h(line).children(filled)
 }
 
 /// A trigger as it is drawn: a [`DropDown`]'s or a date field's.
@@ -2259,9 +2524,11 @@ fn panel<D: SearchableListDelegate>(
     let mut anchor = bounds;
     anchor.origin.x = px(f32::from(anchor.origin.x) + ml);
     anchor.size.width = width;
-    let max_h: gpui::Length = match theme
-        .filter(|r| item_stated(r))
-        .and_then(|r| Some((r.combo_box.max_rows?, row_height(r, swatch)?)))
+    let max_rows = |r: &ResolvedTheme| match swatch_of(r, swatch) {
+        Some(colours) => Some(colours.max_rows),
+        None => r.combo_box.max_rows.filter(|_| item_stated(r)),
+    };
+    let max_h: gpui::Length = match theme.and_then(|r| Some((max_rows(r)?, row_height(r, swatch)?)))
     {
         Some((rows, height)) => px(rows.max(1) as f32 * height).into(),
         // component's greatest height (searchable_list/state.rs,
@@ -2275,6 +2542,7 @@ fn panel<D: SearchableListDelegate>(
         .when_some(search_placeholder, |l, p| l.search_placeholder(p))
         .max_h(max_h);
     let items = div()
+        .debug_selector(|| "native-drop-down-rows".into())
         .when_some(held.get().filter(|_| above), |d, h| d.min_h(h))
         .on_prepaint({
             let held = held.clone();

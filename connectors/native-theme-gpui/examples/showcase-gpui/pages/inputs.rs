@@ -615,6 +615,7 @@ impl Showcase {
                     cx,
                     "inputs-color-field",
                     &self.color_field_state,
+                    &self.color_picker_state,
                     px(260.0),
                 )
                 .self_start()
