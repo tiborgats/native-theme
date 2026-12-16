@@ -22,7 +22,7 @@ const UNSTATED: f32 = 1.0;
 
 /// How near a whole logical pixel a side counts as on it: what adding up a
 /// layout's `f32`s leaves.
-const WHOLE: f32 = 1.0 / 256.0;
+pub(crate) const WHOLE: f32 = 1.0 / 256.0;
 
 thread_local! {
     /// The scale of the window being drawn, as the innermost

@@ -20,6 +20,7 @@ use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::{faded, ink};
 use crate::paint::{Look, paint_part};
+use crate::scale;
 use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
 use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
@@ -1166,7 +1167,7 @@ where
         let view = Self::view(state, layout);
         let tabs: Vec<Rectangle> = layout.children().take(count).map(|t| t.bounds()).collect();
         let selected = tabs.get(self.selected).copied();
-        if let Some(clip) = view.intersection(viewport) {
+        if let Some(clip) = footed(view, self.page_line > 0.0).intersection(viewport) {
             // Tab `i`, `foot` longer than its place.
             let draw_tab = |renderer: &mut Renderer, i: usize, foot: f32, clip: Rectangle| {
                 let (Some(bounds), Some(tab)) = (tabs.get(i), self.tab_look(state, i, hovered))
@@ -1179,6 +1180,13 @@ where
                 let bounds = Rectangle {
                     height: bounds.height + foot,
                     ..self.under_the_selected(*bounds, i, selected)
+                };
+                let bounds = if i == self.selected {
+                    footed(bounds, foot > 0.0)
+                } else {
+                    let touches = look.gap <= 0.0;
+                    let bounds = footed(bounds, self.page_line > 0.0);
+                    shared_sides(bounds, touches && i > 0, touches && i + 1 < count)
                 };
                 match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
@@ -1235,9 +1243,12 @@ where
                     );
                 }
             });
-            let grown = |foot: f32| Rectangle {
-                height: view.height + foot,
-                ..view
+            let grown = |foot: f32| {
+                let grown = Rectangle {
+                    height: view.height + foot,
+                    ..view
+                };
+                footed(grown, true)
             };
             if let Some(foot) = foot
                 && let Some(clip) = grown(foot).intersection(viewport)
@@ -1326,6 +1337,50 @@ where
             viewport,
             translation,
         )
+    }
+}
+
+/// `bounds`, where `down`, with its bottom on the first physical pixel at or
+/// under it, where a [`super::window_scale`] states the scale: a foot across
+/// a pixel would leave what is under the tab half shown.
+fn footed(bounds: Rectangle, down: bool) -> Rectangle {
+    let Some(scale) = scale::stated().filter(|_| down) else {
+        return bounds;
+    };
+    let moved = scale::scrolled();
+    let foot = (bounds.y + bounds.height - moved) * scale;
+    // A foot on a pixel but for the rounding of its sums stays there.
+    let foot = if (foot - foot.round()).abs() < scale::WHOLE {
+        foot.round()
+    } else {
+        foot.ceil()
+    };
+    Rectangle {
+        height: foot / scale + moved - bounds.y,
+        ..bounds
+    }
+}
+
+/// `bounds` with its left and its right side, each where another tab begins
+/// there, on the nearest physical pixel, where a [`super::window_scale`]
+/// states the scale: two tabs that meet across a pixel would each cover a
+/// part of it, and the ground show through.
+fn shared_sides(bounds: Rectangle, left: bool, right: bool) -> Rectangle {
+    let Some(scale) = scale::stated() else {
+        return bounds;
+    };
+    let side = |at: f32, shared: bool| {
+        if shared {
+            (at * scale).round() / scale
+        } else {
+            at
+        }
+    };
+    let x = side(bounds.x, left);
+    Rectangle {
+        x,
+        width: side(bounds.x + bounds.width, right) - x,
+        ..bounds
     }
 }
 

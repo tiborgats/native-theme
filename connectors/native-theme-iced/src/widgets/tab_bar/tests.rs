@@ -376,6 +376,85 @@ fn the_selected_tab_is_open_to_its_page() -> TestResult {
     Ok(())
 }
 
+/// Where a tab's side or foot lies across a physical pixel, the ground does
+/// not show between two resting tabs nor between one and its page's line, and
+/// nothing of that line is left under the open tab, as Breeze draws its own
+/// at 1.25 and 1.5 (measured).
+#[test]
+fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
+    let r = kde();
+    let of = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
+        Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+    };
+    let beside = of(&r.tab.tab(WidgetState::NONE))?;
+    let fill = of(&r.tab.tab(WidgetState::SELECTED))?;
+    let mut wrong = Vec::new();
+    for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+        for off in 0..4_u8 {
+            let labels = ["First", "Second", "Third", "Fourth"];
+            let bar = TabBar::new(&r, labels.iter().map(|text| label(text)).collect(), 0, drop)?
+                .width(Length::Fill)
+                .page_line(1.0);
+            let filled = |height: f32, color: Color| {
+                iced_widget::container(iced_widget::Space::new().height(height))
+                    .width(Length::Fill)
+                    .style(move |_| iced_widget::container::background(color))
+            };
+            // A line of a colour of its own, unlike any of the bar's.
+            let rule = filled(1.0, Color::BLACK);
+            let page = iced_widget::column![bar, rule, filled(20.0, fill)];
+            let page = iced_widget::container(page).padding(f32::from(off));
+            let page = crate::widgets::window_scale(Some(scale), page);
+            let mut window = Window::new(page.into(), SIZE)?;
+            let tabs: Vec<Rectangle> = Layout::new(&window.node)
+                .children()
+                .next()
+                .and_then(|column| column.children().next())
+                .ok_or("no bar")?
+                .children()
+                .map(|tab| tab.bounds())
+                .collect();
+            let (open, [.., third, fourth]) = (*tabs.first().ok_or("no tab")?, tabs.as_slice())
+            else {
+                return Err("not four tabs".into());
+            };
+            let shot = window.shot(scale);
+            let device = |at: f32| (at * scale) as u32;
+            // Inside the tabs' padding at the top, no label in the way.
+            let y = device(third.y + 5.0);
+            let seam = device(fourth.x);
+            for x in seam - 2..=seam + 2 {
+                let found = window.pixel(&shot, scale, x, y);
+                if !near(found, beside, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} at the seam"));
+                }
+            }
+            let foot = device(open.y + open.height);
+            for y in foot - 3..=foot + 4 {
+                let found = window.pixel(&shot, scale, device(open.center_x()), y);
+                if !near(found, fill, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} under the open tab"));
+                }
+            }
+            // Down from the resting tab: its fill up to the line's dark.
+            for y in foot - 3..=foot + 1 {
+                let found = window.pixel(&shot, scale, device(third.x + 5.0), y);
+                let Some([red, ..]) = found else {
+                    return Err("no pixel".into());
+                };
+                if f32::from(red) < beside.r * 255.0 - 1.0 {
+                    break;
+                }
+                if !near(found, beside, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} over the page's line"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// kde-breeze's indicator: 3 px along the selected tab's top in its fill
 /// (U67, U68), the tab's own fill below it.
 #[test]
