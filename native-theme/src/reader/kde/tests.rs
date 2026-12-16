@@ -1073,6 +1073,38 @@ fn font_rendering_as_plasma_writes_it() {
     assert_eq!(rendering(""), None);
 }
 
+/// Design run 15, Q2: the hint style is fontconfig's for the UI font's family, Noto Sans where
+/// the system states none, over the `XftHintStyle` of kdeglobals; that one stays where fontconfig
+/// is not asked or says nothing this reads (`kde-measure/design-run-15/fc_match_hintstyle.txt`).
+#[test]
+fn the_hint_style_is_fontconfigs() {
+    for (value, style) in [
+        ("0", Some(FontHinting::None)),
+        ("1", Some(FontHinting::Slight)),
+        ("2\n", Some(FontHinting::Medium)),
+        ("3", Some(FontHinting::Full)),
+        ("4", None),
+        ("", None),
+    ] {
+        assert_eq!(hint_style(value), style, "{value:?}");
+    }
+    let laid = |content: &str, family: &str, style: Option<FontHinting>| {
+        let mut overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        lay_hinting(&mut overrides, &|asked| {
+            assert_eq!(asked, family);
+            style
+        });
+        overrides.text_rendering
+    };
+    let slight = "[General]\nXftHintStyle=hintslight\nfont=Inter,10,-1,5,400,0,0,0,0,0\n";
+    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None));
+    let full = Some(FontHinting::Full);
+    assert_eq!(laid(slight, "Inter", full), hinting(FontHinting::Full));
+    assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));
+    assert_eq!(laid("", "Noto Sans", full), hinting(FontHinting::Full));
+    assert_eq!(laid("", "Noto Sans", None), None);
+}
+
 /// The builder lays the font rendering the reader read over the preset's,
 /// which states none.
 #[test]

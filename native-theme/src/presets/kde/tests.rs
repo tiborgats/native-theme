@@ -367,7 +367,124 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
 fn face(metrics: &FaceLineMetrics) -> Face {
     Face {
         metrics: metrics.clone(),
+        whole_metrics: false,
     }
+}
+
+/// Design run 15, Q2 (measured, `kde-measure/design-run-15/out_fcfull_x1.txt`, the rows `px` of
+/// Noto Sans and Hack): with fontconfig's hint style full at scale 1 Qt takes the ascent and the
+/// descent in whole pixels, and the leading is the rounded sum less both.
+#[test]
+fn hinted_metrics_are_whole_pixels() {
+    const PX: [f32; 14] = [
+        9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 24.0,
+    ];
+    let noto = [
+        (10, 3, -1),
+        (11, 3, 0),
+        (12, 3, 0),
+        (13, 4, -1),
+        (14, 4, 0),
+        (15, 4, 0),
+        (16, 4, 0),
+        (17, 5, 0),
+        (18, 5, 0),
+        (19, 5, 1),
+        (20, 6, 0),
+        (21, 6, 0),
+        (22, 6, 1),
+        (26, 7, 0),
+    ];
+    let hack = [
+        (8, 2, 0),
+        (9, 2, 1),
+        (10, 3, 0),
+        (11, 3, 0),
+        (12, 3, 0),
+        (13, 3, 0),
+        (14, 4, -1),
+        (15, 4, 0),
+        (16, 4, 0),
+        (17, 4, 0),
+        (18, 4, 0),
+        (19, 5, -1),
+        (19, 5, 0),
+        (22, 6, 0),
+    ];
+    for (metrics, rows) in [(FONT_FACE, noto), (MONO_FACE, hack)] {
+        let face = Face {
+            metrics,
+            whole_metrics: true,
+        };
+        for (px, (ascent, descent, leading)) in PX.into_iter().zip(rows) {
+            let whole = |pixels: i32| f64::from(pixels) * 64.0;
+            assert_eq!(
+                qt_metrics(&face, px),
+                QtMetrics {
+                    ascent: whole(ascent),
+                    descent: whole(descent),
+                    leading: whole(leading),
+                },
+                "{face:?} {px}"
+            );
+        }
+    }
+}
+
+/// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
+/// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
+/// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
+/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`).
+#[test]
+fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
+    let resolved = |hinting: FontHinting, scale: Option<f32>| {
+        let mut ctx = ThemeContext::light();
+        ctx.display_scale = scale;
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                text_rendering: Some(crate::typography::TextRendering::new(
+                    None,
+                    Some(hinting),
+                    None,
+                    None,
+                )),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx)
+    };
+    for (hinting, scale, mono, title, gap) in [
+        (FontHinting::Full, Some(1.0), 15.0, 24.0, 1.0),
+        (FontHinting::Medium, Some(1.0), 15.0, 24.0, 1.0),
+        (FontHinting::Full, Some(1.25), 16.0, 25.0, 0.0),
+        (FontHinting::Full, Some(2.0), 16.0, 25.0, 0.0),
+        (FontHinting::Full, None, 16.0, 25.0, 0.0),
+        (FontHinting::Slight, Some(1.0), 16.0, 25.0, 0.0),
+        (FontHinting::None, Some(1.0), 16.0, 25.0, 0.0),
+    ] {
+        let theme = resolved(hinting, scale);
+        let case = format!("{hinting:?} {scale:?}");
+        assert_eq!(theme.typography.monospace.line_height, mono, "{case}");
+        let title1 = theme.typography.title1.as_ref().ok_or("no first title")?;
+        assert_eq!(title1.size_px, 18.0);
+        assert_eq!(title1.line_height, title, "{case}");
+        assert_eq!(title1.line_gap, Some(gap), "{case}");
+        // K245: the baseline offset is the rounded ascent's and descent's too.
+        let whole =
+            scale == Some(1.0) && matches!(hinting, FontHinting::Medium | FontHinting::Full);
+        let face = Face {
+            metrics: FONT_FACE,
+            whole_metrics: whole,
+        };
+        assert_eq!(
+            title1.centre_baseline,
+            Some(centre_baseline_px(&face, 18.0)),
+            "{case}"
+        );
+        if whole {
+            assert_eq!(title1.centre_baseline, Some(7.0));
+        }
+    }
+    Ok(())
 }
 
 /// DejaVu Math TeX Gyre's line metrics: OS/2's typo values 792, 208 and the gap 200 of 1000
@@ -3094,7 +3211,7 @@ fn distinct_decorations() -> (SchemeColors, ColorRoles, Typography, LayoutMetric
     c.decoration_hover = DECORATION_HOVER;
     c.accent = DECORATION_FOCUS;
     let colors = roles(&c, None, None, None, false);
-    let typography = typography(&colors, None, ThemeContext::default().text_scale);
+    let typography = typography(&colors, None, font_units(None, &ThemeContext::default()));
     let layout = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light())
         .layout;

@@ -278,7 +278,7 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, TextDecoration,
     TextStated, TextStyle,
 };
-use crate::typography::Typography;
+use crate::typography::{FontHinting, Typography};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     TagWidget,
@@ -1852,7 +1852,7 @@ const DARK: SchemeColors = SchemeColors {
 /// The UI font's family.
 // `defaults.font.family`: platform-facts.md (§1.3.1): [General] font, Breeze default Noto Sans,
 // 10pt, 400 (kfontsettingsdata.cpp)
-const FONT_FAMILY: &str = "Noto Sans";
+pub(crate) const FONT_FAMILY: &str = "Noto Sans";
 
 /// The UI font's size, in points.
 // `defaults.font.size`: [General] font's default, 10pt (kfontsettingsdata.cpp:47,
@@ -5702,18 +5702,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         palette,
         accent.is_some(),
     );
-    let typography = typography(&colors, system, ctx.text_scale);
-    let units = FontUnits {
-        dpi: typography.font_dpi,
-        text_scale: ctx.text_scale,
-    };
-    let ui_face = face_of(system.and_then(|s| s.ui_font.as_ref()), FONT_FACE);
+    let units = font_units(system, ctx);
+    let typography = typography(&colors, system, units);
+    let ui_face = face_of(system.and_then(|s| s.ui_font.as_ref()), FONT_FACE, units);
     let ui_bold_face = bold_face_of(system.and_then(|s| s.ui_font.as_ref()), &ui_face);
     let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, &ui_face, os, units);
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
     let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
-    let menu_bold_face = bold_laid_face(&ui_bold_face, system.and_then(|s| s.menu_font.as_ref()));
+    let menu_bold_face = bold_laid_face(
+        &ui_bold_face,
+        system.and_then(|s| s.menu_font.as_ref()),
+        units,
+    );
     let toolbar_font = widget_font(system.and_then(|s| s.toolbar_font.as_ref()));
     let title_font = widget_font(system.and_then(|s| s.title_bar_font.as_ref()));
     let layout = LayoutMetrics {
@@ -6152,13 +6153,34 @@ fn roles(
 }
 
 /// How a font size becomes logical pixels: the font DPI and the text scale
-/// (spec §6, resolution step 2).
+/// (spec §6, resolution step 2); and how a face's metrics do.
 #[derive(Clone, Copy)]
 struct FontUnits {
     /// The font DPI.
     dpi: f32,
     /// The text scale, `effective.text_scale`.
     text_scale: f32,
+    /// Whether Qt rounds a face's ascent and descent to whole pixels.
+    whole_metrics: bool,
+}
+
+/// The font units of `system` in `ctx`: its font DPI, else [`FONT_DPI`], the
+/// context's text scale, and whole metrics where the system's hint style is
+/// medium or full and the display's scale is 1, as Qt hints at no other
+/// scale; a scale that is not told is none (design run 15, Q2, measured:
+/// `kde-measure/design-run-15/out_fcfull_x1.txt`, `out_fcmedium_x1.txt`,
+/// with nothing rounded in `out_fcfull_x1.25.txt` and `out_fcfull_x2.txt`;
+/// qfontconfigdatabase.cpp `defaultHintStyleFromMatch` at qtbase v6.12.1).
+fn font_units(system: Option<&SystemOverrides>, ctx: &ThemeContext) -> FontUnits {
+    let hinting = system
+        .and_then(|s| s.text_rendering)
+        .and_then(|rendering| rendering.hinting);
+    FontUnits {
+        dpi: system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI),
+        text_scale: ctx.text_scale,
+        whole_metrics: matches!(hinting, Some(FontHinting::Medium | FontHinting::Full))
+            && ctx.display_scale == Some(1.0),
+    }
 }
 
 /// A font size in logical pixels: converted at the font DPI, times the text
@@ -6200,6 +6222,9 @@ fn qt_whole_px(px: f32) -> f32 {
 struct Face {
     /// Its line metrics.
     metrics: FaceLineMetrics,
+    /// Whether Qt rounds its ascent and descent to whole pixels
+    /// ([`FontUnits::whole_metrics`]).
+    whole_metrics: bool,
 }
 
 /// A face's metrics at one size as Qt takes them, each in its 1/64 px.
@@ -6216,16 +6241,30 @@ struct QtMetrics {
 /// The metrics of `face` at `px` pixels, each in Qt's 1/64 px and cut toward
 /// zero, as `QFixed::fromReal` cuts `units * px / units_per_em` (kde-more.md
 /// K173, K175: qfontengine.cpp `QFontEngine::processHheaTable`,
-/// `processOS2Table`, qfixed_p.h at qtbase v6.12.1).
+/// `processOS2Table`, qfixed_p.h at qtbase v6.12.1). Where the face's
+/// metrics are whole, the ascent and the descent are each rounded to a whole
+/// pixel, halves up, and the leading is what the rounded sum of all three
+/// has beyond them, -1, 0 or 1 in a face without a gap (design run 15, Q2,
+/// measured).
 fn qt_metrics(face: &Face, px: f32) -> QtMetrics {
     let metrics = &face.metrics;
     let fixed = |units: i32| {
         (f64::from(units) * f64::from(px) / f64::from(metrics.units_per_em) * 64.0).trunc()
     };
-    QtMetrics {
+    let cut = QtMetrics {
         ascent: fixed(metrics.ascent),
         descent: fixed(metrics.descent),
         leading: fixed(metrics.line_gap),
+    };
+    if !face.whole_metrics {
+        return cut;
+    }
+    let whole = |fixed: f64| ((fixed + 32.0) / 64.0).floor() * 64.0;
+    let (ascent, descent) = (whole(cut.ascent), whole(cut.descent));
+    QtMetrics {
+        ascent,
+        descent,
+        leading: whole(cut.ascent + cut.descent + cut.leading) - ascent - descent,
     }
 }
 
@@ -6317,12 +6356,14 @@ fn field_text_box_px(face: &Face, px: f32) -> (f32, f32) {
 /// the preset's own face, of `preset` (limits.md, the text line); metrics
 /// of 0 units per em, or whose ascent and descent sum to 0 or less, are not
 /// taken.
-fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics) -> Face {
-    let metrics = os
-        .and_then(|font| font.line_metrics.clone())
-        .filter(usable_face)
-        .unwrap_or(preset);
-    Face { metrics }
+fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics, units: FontUnits) -> Face {
+    Face {
+        metrics: os
+            .and_then(|font| font.line_metrics.clone())
+            .filter(usable_face)
+            .unwrap_or(preset),
+        whole_metrics: units.whole_metrics,
+    }
 }
 
 /// Whether line metrics can lay a line: units per em above 0, and an
@@ -6339,16 +6380,24 @@ fn usable_face(metrics: &FaceLineMetrics) -> bool {
 fn bold_face_of(os: Option<&OsFont>, regular: &Face) -> Face {
     os.and_then(|font| font.bold_line_metrics.clone())
         .filter(usable_face)
-        .map_or_else(|| regular.clone(), |metrics| Face { metrics })
+        .map_or_else(
+            || regular.clone(),
+            |metrics| Face {
+                metrics,
+                whole_metrics: regular.whole_metrics,
+            },
+        )
 }
 
 /// The bold face of a widget's font, as [`laid_face`] gives its regular
 /// face: of the system's font `os` for the widget where it names a family
 /// ([`bold_face_of`] over that font's regular face), else `base_bold`, the
 /// UI font's bold face.
-fn bold_laid_face(base_bold: &Face, os: Option<&OsFont>) -> Face {
+fn bold_laid_face(base_bold: &Face, os: Option<&OsFont>, units: FontUnits) -> Face {
     match os {
-        Some(os) if os.family.is_some() => bold_face_of(Some(os), &face_of(Some(os), FONT_FACE)),
+        Some(os) if os.family.is_some() => {
+            bold_face_of(Some(os), &face_of(Some(os), FONT_FACE, units))
+        }
         _ => base_bold.clone(),
     }
 }
@@ -6368,7 +6417,7 @@ fn font(
     units: FontUnits,
 ) -> TextStyle {
     let size = os.and_then(|f| f.size).unwrap_or(size);
-    let face = face_of(os, face);
+    let face = face_of(os, face, units);
     let px = font_px(size, units);
     let mut font = TextStyle {
         family: os
@@ -6398,9 +6447,9 @@ fn font(
 /// The face of a widget's font: of the system's font `os` for the widget
 /// where it names a family (the preset's UI face where `os` gives no
 /// metrics, [`face_of`]), else `base_face`, the UI font's.
-fn laid_face(base_face: &Face, os: Option<&OsFont>) -> Face {
+fn laid_face(base_face: &Face, os: Option<&OsFont>, units: FontUnits) -> Face {
     match os {
-        Some(os) if os.family.is_some() => face_of(Some(os), FONT_FACE),
+        Some(os) if os.family.is_some() => face_of(Some(os), FONT_FACE, units),
         _ => base_face.clone(),
     }
 }
@@ -6422,7 +6471,7 @@ fn laid_over(
     let Some(os) = os else {
         return font;
     };
-    let face = laid_face(base_face, Some(os));
+    let face = laid_face(base_face, Some(os), units);
     if let Some(family) = &os.family {
         font.family = family.clone();
     }
@@ -6483,13 +6532,11 @@ fn text_scale_entry(size: FontSize, weight: u16, face: &Face, units: FontUnits) 
 fn typography(
     colors: &ColorRoles,
     system: Option<&SystemOverrides>,
-    text_scale: f32,
+    units: FontUnits,
 ) -> Typography {
-    let dpi = system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI);
-    let units = FontUnits { dpi, text_scale };
     let text = colors.window.foreground;
     let ui = system.and_then(|s| s.ui_font.as_ref());
-    let ui_face = face_of(ui, FONT_FACE);
+    let ui_face = face_of(ui, FONT_FACE, units);
     let ui_size = ui.and_then(|f| f.size);
     let body_size = ui_size.unwrap_or(FontSize::Pt(FONT_SIZE_PT));
     let body = font(
@@ -6550,7 +6597,7 @@ fn typography(
             color: None,
             thickness: None,
         }),
-        font_dpi: dpi,
+        font_dpi: units.dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
     }
 }
