@@ -1289,8 +1289,7 @@ fn an_editable_drop_downs_arrow_fades(cx: &mut TestAppContext) {
                 let rows = SearchableVec::new(vec!["One", "Two"]);
                 DropDownState::new(rows, Vec::new(), window, cx)
             });
-            let input =
-                window.use_keyed_state("text", cx, |window, cx| InputState::new(window, cx));
+            let input = window.use_keyed_state("text", cx, InputState::new);
             EditableDropDown::new(&state, &input)
                 .id("ec")
                 .disabled(told.get())
