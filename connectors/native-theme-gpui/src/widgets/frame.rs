@@ -155,12 +155,18 @@ pub(crate) struct FramePointer {
 impl FramePointer {
     /// A pointer that stays over its hitbox after a key press, which
     /// `Hitbox::is_hovered` takes it away at: a row of an item view, hovered
-    /// until the pointer leaves it.
+    /// until the pointer leaves it. Only after a key: GPUI Fast's hover hold
+    /// after the wheel stays.
     pub(crate) fn through_keys() -> Self {
         Self {
             through_keys: true,
             ..Self::default()
         }
+    }
+
+    /// Whether the last input was a key this pointer stays through.
+    fn by_keys(&self, window: &Window) -> bool {
+        self.through_keys && window.last_input_was_keyboard()
     }
 
     /// Which of the three looks the frame that shares this slot shows:
@@ -171,8 +177,8 @@ impl FramePointer {
         if pressed {
             FrameLook::Pressed
         } else if self.hitbox.borrow().as_ref().is_some_and(|hitbox| {
-            // The hit test without the last input's kind.
-            hitbox.is_hovered(window) || (self.through_keys && hitbox.should_handle_scroll(window))
+            hitbox.is_hovered(window)
+                || (self.by_keys(window) && hitbox.should_handle_scroll(window))
         }) {
             FrameLook::Hovered
         } else {

@@ -776,6 +776,76 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
     }
 }
 
+/// A colour field in a dialog: Enter on its custom row asks for a colour and
+/// does not accept the dialog, whether the application opens something of
+/// its own elsewhere or another dialog over it, which the same press does
+/// not accept either and which gives the field the focus back. Enter on any
+/// other row accepts, as it reaches what lies round the field (K185).
+#[gpui::test]
+fn enter_on_a_colour_fields_custom_row_does_not_accept_its_dialog(cx: &mut TestAppContext) {
+    use crate::widgets::{ColorChoice, ColorField, DropDownState};
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let picker: Rc<Cell<bool>> = Rc::default();
+    let state = cx.update(|window, cx| {
+        let choices = vec![
+            ColorChoice::custom("Custom"),
+            ColorChoice::new("Red", gpui::red()),
+            ColorChoice::new("Blue", gpui::blue()),
+        ];
+        cx.new(|cx| DropDownState::colors(choices, Some(gpui::red()), window, cx))
+    });
+    let (said, field, opens) = (log.clone(), state.clone(), picker.clone());
+    open(cx, move |dialog| {
+        let (ok, asked, opens) = (said.clone(), said.clone(), opens.clone());
+        let field = ColorField::new(&field).on_custom(move |window, cx| {
+            asked.borrow_mut().push("asked");
+            if opens.get() {
+                let picked = asked.clone();
+                let shown = open_dialog(window, cx, move |dialog, _, _| {
+                    let picked = picked.clone();
+                    let pick = DialogButton::new("Pick").on_click(move |_, _| {
+                        picked.borrow_mut().push("picked");
+                        true
+                    });
+                    dialog.title("Colours").buttons(pick, cancel())
+                });
+                assert_eq!(shown, Shown::Ours);
+            }
+        });
+        let ok = DialogButton::new("OK").on_click(move |_, _| {
+            ok.borrow_mut().push("ok");
+            true
+        });
+        dialog.title("Title").child(field).buttons(ok, cancel())
+    });
+    settle(cx);
+    let ask = |cx: &mut VisualTestContext| {
+        for key in ["space", "home", "enter"] {
+            press(cx, key);
+        }
+        assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["asked"]);
+        assert!(shown(cx, "native-dialog-0"));
+        assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    };
+    ask(cx);
+    picker.set(true);
+    ask(cx);
+    assert!(shown(cx, "native-dialog-1"));
+    press(cx, "enter");
+    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["picked"]);
+    assert!(!shown(cx, "native-dialog-1") && shown(cx, "native-dialog-0"));
+    for key in ["space", "end", "enter"] {
+        press(cx, key);
+    }
+    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["ok"]);
+    assert!(!shown(cx, "native-dialog-0"));
+    let chosen = cx.update(|_, cx| state.read(cx).color());
+    assert_eq!(chosen, Some(gpui::blue()));
+}
+
 /// A button of ours in gpui-component's dialog takes Enter from the
 /// dialog's own, with a theme and without one.
 #[gpui::test]

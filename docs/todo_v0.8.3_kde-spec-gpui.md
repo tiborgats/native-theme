@@ -525,8 +525,10 @@ impl<D> DropDown<D> {
   list's (`list.highlight`, `list.item_label`) at `swatch.highlight_margin`, `swatch.max_rows` of them; an optional
   custom row (`ColorChoice::custom`), its text the application's, `row_inset + text_inset` from the row's left in both
   directions and from its top, over its colour's box in `swatch.text_on` (K213, K214). Choosing it runs `on_custom`
-  and changes nothing; `ColorFieldState::set_color` gives it a colour that is in no row, which the field shows. A
-  disabled row takes the list's disabled text and highlight and is never current. It draws no picker: the application
+  and changes nothing, and the Enter that chose it goes no further; `ColorFieldState::set_color` gives it a colour that
+  is in no row, which the field shows and which new items keep. It belongs first, as KDE's; without an `on_custom` it is
+  disabled until it has a colour. A disabled row takes the list's disabled text and highlight and is never current; a
+  click on it changes nothing. A highlight gpui cannot draw makes the row component's, as a `ListRow`. It draws no picker: the application
   opens its own, and component's `ColorSelect` stays the kit's field with one in it, of which the showcase keeps a
   sample.
 - **Editable:** `widgets::EditableDropDown::new(&state, &input)`, the editable `QComboBox` (design run 9, ruling 12):

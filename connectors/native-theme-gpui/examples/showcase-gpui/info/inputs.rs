@@ -2804,7 +2804,7 @@ pub fn color_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         None => select(t, native).not_themeable("swatch", "none stated: the theme states no combo_box.swatch, so the box fills its room with no inset and no rounding, in a drop-down's rows"),
     };
     info.variant("ColorField")
-        .config("drawn by", "native_theme_gpui::widgets::ColorField, a DropDown over ColorChoice rows: the field shows the chosen colour as a box inset by combo_box.swatch.field_inset, each row its colour as a box the line high, rounded at combo_box.swatch.radius, the row inset by combo_box.swatch.row_inset on every side (native-theme-gpui/widgets/drop_down.rs, colour_box)")
+        .config("drawn by", "native_theme_gpui::widgets::ColorField, a DropDown over ColorChoice rows: the field shows the chosen colour as a box inset by combo_box.swatch.field_inset, each row its colour as a box the line high, rounded at combo_box.swatch.radius, the row inset by combo_box.swatch.row_inset on every side (native-theme-gpui/widgets/drop_down.rs, colour_box in the field; ColorChoice::render in a row, with colour_box where no swatch is stated)")
         .instance("colours", "sample data of this showcase: gpui's named red, yellow, green, blue, black and white (demo::color_field_choices)")
         .instance("custom row", "the first, ColorChoice::custom: choosing it gives the field the colour of the ColorPicker on this page, as an application would its own picker's (demo::color_field)")
 }

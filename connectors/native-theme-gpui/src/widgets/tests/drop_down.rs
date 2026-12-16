@@ -509,7 +509,8 @@ fn the_open_keys_move_choose_and_close(cx: &mut TestAppContext) {
 /// A disabled row: the open list's keys pass over it (`QListView`'s
 /// `moveCursor`), the pointer does not make it current
 /// (`QAbstractItemView::setCurrentIndex` takes enabled rows only), a click
-/// does not choose it, and the keys of the closed trigger pass over it.
+/// neither chooses it nor takes the current row away, and the keys of the
+/// closed trigger pass over it.
 #[gpui::test]
 fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
     let (cx, opened) = drop_window(
@@ -543,6 +544,11 @@ fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
     cx.simulate_click(centre(row), Modifiers::default());
     settle(cx);
     assert!(opened.log.borrow().is_empty(), "nothing chosen");
+    assert_eq!(
+        current(cx),
+        Some(IndexPath::default().row(0)),
+        "still current after the click"
+    );
     press(cx, "escape");
     press(cx, "down");
     assert_eq!(
@@ -1401,7 +1407,11 @@ struct ColourList {
     log: Rc<RefCell<Vec<Hsla>>>,
     /// How often `on_custom` ran.
     asked: Rc<Cell<usize>>,
+    /// What else `on_custom` does.
+    then: Rc<RefCell<Option<Asked>>>,
 }
+
+type Asked = Rc<dyn Fn(&mut Window, &mut App)>;
 
 impl ColourList {
     fn state(&self) -> Entity<ColorFieldState> {
@@ -1435,19 +1445,33 @@ fn colour_list(
     preset: Preset,
     ctx: ThemeContext,
 ) -> (&mut VisualTestContext, ColourList) {
+    colour_list_edited(cx, preset, ctx, |_| ())
+}
+
+/// [`colour_list`] with `edit` applied to the theme.
+fn colour_list_edited(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    ctx: ThemeContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, ColourList) {
     let opened = ColourList {
         state: Rc::default(),
         log: Rc::default(),
         asked: Rc::default(),
+        then: Rc::default(),
     };
-    let (s, l, a) = (
+    let (s, l, a, t) = (
         opened.state.clone(),
         opened.log.clone(),
         opened.asked.clone(),
+        opened.then.clone(),
     );
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((preset, ctx)),
+        preset,
+        ctx,
+        edit,
         Box::new(move |window, cx| {
             let state = window.use_keyed_state("cf-state", cx, |window, cx| {
                 let greys = (1..=26_u8).map(|level| {
@@ -1457,7 +1481,7 @@ fn colour_list(
                 DropDownState::colors(choices.collect(), Some(grey(1)), window, cx)
             });
             *s.borrow_mut() = Some(state.clone());
-            let (l, a) = (l.clone(), a.clone());
+            let (l, a, t) = (l.clone(), a.clone(), t.clone());
             div()
                 .size_full()
                 .p(px(20.))
@@ -1466,7 +1490,13 @@ fn colour_list(
                         .id("cf")
                         .w(px(150.))
                         .on_change(move |colour, _, _| l.borrow_mut().push(colour))
-                        .on_custom(move |_, _| a.set(a.get() + 1)),
+                        .on_custom(move |window, cx| {
+                            a.set(a.get() + 1);
+                            let then = t.borrow().clone();
+                            if let Some(then) = then {
+                                then(window, cx);
+                            }
+                        }),
                 )
                 .into_any_element()
         }),
@@ -1591,6 +1621,10 @@ fn a_colours_row_is_a_lists_row(cx: &mut TestAppContext) {
         ring(cx, off, hex(line), hex(fill));
         cx.simulate_mouse_up(second, gpui::MouseButton::Left, Modifiers::default());
         settle(cx);
+        let state = opened.state();
+        let current = cx.update(|_, cx| state.read(cx).current(cx));
+        assert_eq!(current.map(|row| row.row), Some(3), "{what}: still current");
+        ring(cx, "native-drop-row-0-3", 0x3daee9, 0x3daee9);
         assert_eq!(opened.colour(cx), Some(grey(1)), "{what}: not chosen");
         assert!(opened.log.borrow().is_empty());
     }
@@ -1719,6 +1753,208 @@ fn the_custom_row_asks_and_takes_a_colour_of_its_own(cx: &mut TestAppContext) {
     assert!(!shown, "no custom row");
     let kept = cx.update(|_, cx| state.read(cx).color());
     assert_eq!(kept, Some(gpui::red()));
+}
+
+/// The text of the custom row begins 4 from its left in both directions, its
+/// first letter there. GPUI Fast's glyphs.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_custom_rows_first_letter_is_at_the_left(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let (cx, _) = colour_list(&mut app, Preset::KdeBreeze, ThemeContext::light());
+        if rtl {
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        settle(cx);
+        open_colours(cx);
+        let row = bounds(cx, "native-drop-row-0-0");
+        let first = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let b = row.scale(scale);
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(glyph, _)| b.contains(&glyph.center()))
+                .map(|(glyph, _)| (glyph.left().0 - b.left().0) / scale)
+                .min_by(f32::total_cmp)
+        });
+        assert_eq!(first, Some(4.0), "right to left: {rtl}");
+    }
+}
+
+/// Enter and Alt+Down on the custom row of the open list ask the application
+/// and close the list, the field's colour the same. A callback may set the
+/// rows anew, where the custom row keeps the colour it has unless another
+/// row has it now, and it may close the window.
+#[gpui::test]
+fn the_keys_on_the_custom_row_ask_and_the_callback_may_do_anything(cx: &mut TestAppContext) {
+    let (cx, opened) = colour_list(cx, Preset::KdeBreeze, ThemeContext::light());
+    let state = opened.state();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    focus_next(cx);
+    for (at, key) in ["enter", "alt-down"].into_iter().enumerate() {
+        press(cx, "space");
+        press(cx, "home");
+        press(cx, key);
+        assert_eq!(opened.asked.get(), at + 1, "{key}");
+        assert!(!is_open(cx), "{key}");
+        assert_eq!(opened.colour(cx), Some(grey(1)), "{key}");
+    }
+
+    let own = grey(200);
+    assert!(opened.set(cx, own));
+    for (listed, row) in [(false, 0), (true, 2)] {
+        let field = state.clone();
+        *opened.then.borrow_mut() = Some(Rc::new(move |window, cx| {
+            let mut choices = vec![
+                ColorChoice::custom("Custom"),
+                ColorChoice::new("Red", gpui::red()),
+            ];
+            if listed {
+                choices.push(ColorChoice::new("Own", own));
+            }
+            field.update(cx, |field, cx| {
+                field.set_items(SearchableVec::new(choices), window, cx);
+            });
+        }));
+        press(cx, "space");
+        press(cx, "home");
+        press(cx, "enter");
+        let (chosen, custom) = cx.update(|_, cx| {
+            let field = state.read(cx);
+            (field.selected_index(), field.custom_color(cx))
+        });
+        assert_eq!(opened.colour(cx), Some(own), "listed: {listed}");
+        assert_eq!(chosen.map(|chosen| chosen.row), Some(row));
+        assert_eq!(custom, (!listed).then_some(own));
+    }
+
+    *opened.then.borrow_mut() = Some(Rc::new(|window, _| window.remove_window()));
+    press(cx, "space");
+    press(cx, "home");
+    super::button::key_down(cx, "enter", false);
+    assert!(cx.cx.update(|cx| cx.windows().is_empty()), "closed");
+}
+
+/// Without an `on_custom` the custom row is disabled until it has a colour:
+/// no key of the closed field stops on it and the list's pass over it.
+#[gpui::test]
+fn a_custom_row_nobody_answers_is_disabled(cx: &mut TestAppContext) {
+    let slot: ColourSlot = Rc::default();
+    let s = slot.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("cf-state", cx, |window, cx| {
+                let mut choices = colours();
+                choices.insert(1, ColorChoice::custom("Custom"));
+                DropDownState::colors(choices, Some(gpui::red()), window, cx)
+            });
+            *s.borrow_mut() = Some(state.clone());
+            ColorField::new(&state)
+                .id("cf")
+                .w(px(150.))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let state = slot.borrow().clone().expect("drawn");
+    let colour = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).color());
+    focus_next(cx);
+    press(cx, "down");
+    assert_eq!(colour(cx), Some(gpui::green()), "past it");
+    press(cx, "space");
+    press(cx, "up");
+    let current = cx.update(|_, cx| state.read(cx).current(cx));
+    assert_eq!(current.map(|row| row.row), Some(0), "past it in the list");
+    press(cx, "escape");
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| state.set_color(grey(9), window, cx));
+        state.update(cx, |state, cx| state.set_color(gpui::red(), window, cx));
+    });
+    settle(cx);
+    press(cx, "down");
+    assert_eq!(colour(cx), Some(grey(9)), "a row as any with a colour");
+}
+
+/// Where gpui cannot draw the theme's highlight of the current row, its
+/// shadow far too wide, the row is gpui-component's, so it shows still which
+/// one is current.
+#[gpui::test]
+fn a_current_row_gpui_cannot_draw_is_the_components(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, PartPatch, ShadowLayer, ThemePatch};
+    let far = ShadowLayer {
+        blur: 1e6,
+        color: Color::new(0.0, 0.0, 0.0, 1.0),
+        ..ShadowLayer::default()
+    };
+    let (cx, _) = colour_list_edited(cx, Preset::KdeBreeze, ThemeContext::light(), |r| {
+        let part = PartPatch::new().shadows(Some(vec![far].into()));
+        let rule = ListRule::new()
+            .states(WidgetState::SELECTED)
+            .highlight(part);
+        r.apply_patch(&ThemePatch::new().list(rule));
+    });
+    open_colours(cx);
+    let active = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).list_active);
+    let boxed = bounds(cx, "native-colour-box-row");
+    assert!(boxed.size.height > px(10.), "{boxed:?}");
+    let panel = bounds(cx, "native-drop-down-panel");
+    let (row, _) = colour_quad(cx, panel, active).expect("the current row is filled");
+    let second = panel.top() + px(24.)..panel.top() + px(48.);
+    assert!(second.contains(&row.top()), "{row:?} in {panel:?}");
+}
+
+/// The pointer's row, hovered still after a key (K213), is the one under the
+/// pointer after the wheel too, at once and later: no row takes the look
+/// with it. GPUI Fast, which keeps what it painted of a scrolled list and
+/// holds hover still for 100 ms.
+#[gpui::test]
+fn the_wheel_leaves_the_pointers_look_under_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = |state: WidgetState| {
+        let part = r.list.highlight(state);
+        crate::fill_of(&part, "list.highlight").ok().flatten()
+    };
+    let hover = fill(WidgetState::HOVER).expect("kde-breeze states it");
+    let (cx, _) = colour_list(cx, Preset::KdeBreeze, ThemeContext::light());
+    open_colours(cx);
+    let at = centre(bounds(cx, "native-drop-row-0-3"));
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    press(cx, "down");
+    let panel = bounds(cx, "native-drop-down-panel");
+    let hovered = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (panel, at) = (panel.scale(scale), at.scale(scale));
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| panel.contains(&q.bounds.center()))
+                .filter(|q| q.background.as_solid().is_some_and(|c| same(c, hover)))
+                .map(|q| q.bounds.contains(&at))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(hovered(cx), [true]);
+    for down in [-48., -120.] {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(down))),
+            modifiers: Modifiers::default(),
+            touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
+        });
+        redraw(cx);
+        assert_eq!(hovered(cx), [true], "at once, {down}");
+        settle(cx);
+        assert_eq!(hovered(cx), [true], "later, {down}");
+    }
 }
 
 /// Where the theme states no swatch the custom row is a row as the others,
