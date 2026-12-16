@@ -817,6 +817,7 @@ pub fn px_text(v: f32) -> String {
 /// An icon's colour where a rule states it for the queried state, as
 /// [`icon_color_of`] reads it; `None` where none does and the colour at
 /// rest stays.
+#[cfg(feature = "widgets")]
 pub fn state_icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.from_state
         .contains(native_theme::IconStated::COLOR)
@@ -826,6 +827,7 @@ pub fn state_icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
 /// An icon's colour of the installed 0.8.0 theme as gpui paints it
 /// ([`stated`]), `None` where the theme states none and the widget
 /// keeps the toolkit's own (0.8.0 spec §10, rule 0).
+#[cfg(feature = "widgets")]
 pub fn icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(native_theme::IconStated::COLOR)

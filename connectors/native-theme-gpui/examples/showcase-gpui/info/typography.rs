@@ -3,10 +3,12 @@
 
 use gpui_component::theme::Theme;
 
+#[cfg(feature = "widgets")]
+use super::stated_claim;
 use super::{
     WidgetInfo,
     chrome::{GhostContent, ghost_colours},
-    claim, px_text, stated_claim,
+    claim, px_text,
 };
 use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};

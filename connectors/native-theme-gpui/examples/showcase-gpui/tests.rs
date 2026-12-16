@@ -16,6 +16,8 @@ use gpui_component::{Colorize as _, IconName, Root, WindowExt as _, theme::Theme
 use native_theme_gpui::ActiveNativeTheme;
 use std::{rc::Rc, time::Duration};
 
+#[cfg(all(feature = "widgets", feature = "lucide-icons"))]
+use crate::BUTTONS_LOADING_NO_ICON;
 use crate::app::{
     AppColorMode, OpenCommandPalette, OpenPreferences, Quit, ReloadTheme, SetColorMode, SetPreset,
     ShowPage, Showcase, ToggleSidePanel,
@@ -30,34 +32,34 @@ use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
 use crate::{
     BASIC_INPUT_DISABLED, BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS,
-    BUTTONS_LOADING_NO_ICON, BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART,
-    CHARTS_BAR_CHART, CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART,
-    CHARTS_RADAR_CHART, CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE,
-    CHROME_LABEL_ICON_THEME, CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME,
-    CHROME_MENU_BAR, CHROME_PAGE_TABS, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT,
-    CHROME_SIDE_PANEL_SEPARATOR, CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR,
-    CHROME_THEME_SETTINGS, CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE,
-    CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL,
-    CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER,
-    FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING,
-    FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER,
-    FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
-    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO,
-    INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB,
-    LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
-    LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
-    LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
-    LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
-    LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
-    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
-    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
-    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
-    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
-    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
-    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
-    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
-    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
-    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
+    CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
+    CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
+    CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
+    CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SEPARATOR,
+    CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS,
+    CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES,
+    CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION,
+    DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT,
+    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
+    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
+    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
+    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
+    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
+    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
+    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
+    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
+    LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
+    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
+    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
+    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
+    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
+    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
+    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
+    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
+    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -4190,6 +4192,7 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
 /// padding that part states, and by `layout.container_margin` on a side it
 /// states none for (ISSUES D9), a card being a container -- each read from
 /// the installed 0.8.0 theme.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -4269,6 +4272,7 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 /// `expander.container(NONE).shadows` (§2.27), which its frame paints
 /// round it: in both schemes. The painted shadows are read on GPUI Fast
 /// alone, whose scene a test can read them from.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -4455,6 +4459,7 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
 /// AccordionItem`): read from the drawn layout and the scene's quads.
 /// windows-11 frames each item on its own (`expander.frame_enabled`).
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
     unstated_track_padding_and_expander_fill(cx, "windows-11", WINDOW_SIZE, Some(true));
@@ -4466,6 +4471,7 @@ fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppCon
 /// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander
 /// below the window's bottom edge and so not painted there; it is read in
 /// [`TALL_WINDOW`].
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppContext) {
     unstated_track_padding_and_expander_fill(cx, "material-3", TALL_WINDOW, None);
@@ -4473,6 +4479,7 @@ fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppCont
 
 /// The two tests above under `preset` in a window of `window`, its
 /// expander's `frame_enabled` stated as `frame_enabled`.
+#[cfg(feature = "widgets")]
 fn unstated_track_padding_and_expander_fill(
     cx: &mut TestAppContext,
     preset: &'static str,
@@ -4693,6 +4700,7 @@ fn the_cards_padding_line_names_where_each_side_comes_from() {
 /// where `frame_enabled` is unstated (material-3), and where it is stated
 /// but the layout states no `widget_gap` (adwaita with the gap taken out).
 /// Every expected value is the resolved theme's, read at test time.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContext) {
     use crate::info::px_text;
@@ -4812,6 +4820,7 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
 /// the frame at `border_1` and `radius_lg`, the title row as tall as its
 /// content, `py_2` and `px_3`; and where the theme states them, the stated
 /// values instead.
+#[cfg(feature = "widgets")]
 #[test]
 fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
     use crate::info::layout::{expander_edge, expander_padding, expander_title_row};
@@ -4910,6 +4919,7 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
 /// `widgets::ExpanderLook` holds the theme's layers last first, so the first
 /// is painted last; the Widget Info lists them in the theme's order. Two
 /// layers told apart by their colours and offsets.
+#[cfg(feature = "widgets")]
 #[test]
 fn the_first_shadow_layer_is_painted_last() -> Result<(), String> {
     use native_theme::{Preset, Theme as NtTheme, ThemeContext, ThemePatch, WidgetState};
@@ -7373,6 +7383,7 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
 
 /// Take the native theme out, so the showcase draws gpui-component's own
 /// controls under its gpui-component theme, and draw the frame that follows.
+#[cfg(feature = "widgets")]
 fn without_native_theme(cx: &mut VisualTestContext) {
     cx.update(|_window, cx| {
         if cx.has_global::<native_theme_gpui::NativeTheme>() {
@@ -7556,6 +7567,7 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
 /// with that at rest and its info claims it; with the
 /// fill patched to the theme's `colors.window.border`, the button and its
 /// claim follow.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContext) {
     use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -24131,6 +24143,7 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
 /// names the checked state and claims its rest fill and its label as
 /// `button.body(CHECKED)` and `button.label(CHECKED)` give them, never the
 /// pressed ones (0.8.0 spec §10, rule 0a).
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
     use native_theme::{ButtonQuery, WidgetState};

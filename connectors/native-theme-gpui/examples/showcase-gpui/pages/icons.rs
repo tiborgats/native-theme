@@ -330,6 +330,7 @@ impl Showcase {
 }
 
 /// The names [`widget_icon_row`] draws: the four alerts' icons.
+#[cfg(feature = "svg-rasterize")]
 pub(crate) const WIDGET_ICON_ROW: [IconName; 4] = [
     IconName::Info,
     IconName::CircleCheck,
@@ -338,6 +339,7 @@ pub(crate) const WIDGET_ICON_ROW: [IconName; 4] = [
 ];
 
 /// The sizes [`widget_icon_row`] draws each name at, in px.
+#[cfg(feature = "svg-rasterize")]
 pub(crate) const WIDGET_ICON_ROW_SIZES: [f32; 3] = [16.0, 22.0, 32.0];
 
 /// The row of [`WIDGET_ICON_ROW`] drawn by the connector's

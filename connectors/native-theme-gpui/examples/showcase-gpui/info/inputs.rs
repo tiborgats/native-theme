@@ -4,8 +4,8 @@
 use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::{FocusTrigger, IconStated, PartStated, TextStated, TextStyle};
-use native_theme::{ResolvedTheme as NtTheme, Stroke, WidgetState};
+use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(not(feature = "widgets"))]
 use native_theme_gpui::state_fill_of;
 #[cfg(feature = "widgets")]

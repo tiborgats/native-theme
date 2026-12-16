@@ -4146,6 +4146,7 @@ impl ButtonKind {
     /// `widgets::Button` draws; `None` for a kind only gpui-component has.
     /// `Bordered` stands for the platform's standard button on
     /// gpui-component's, so it is the Standard one.
+    #[cfg(feature = "widgets")]
     pub(crate) fn native(self) -> Option<native_theme::ButtonVariant> {
         use native_theme::ButtonVariant;
         match self {
@@ -9844,6 +9845,10 @@ pub(crate) struct ExpanderSpec {
     pub items: [(&'static str, &'static str, &'static str); 2],
     pub open: [bool; 2],
     pub width: Pixels,
+    #[cfg_attr(
+        not(feature = "widgets"),
+        allow(dead_code, reason = "gpui-component's Accordion takes no gap")
+    )]
     pub gap: Option<Pixels>,
 }
 
