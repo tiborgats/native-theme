@@ -447,7 +447,9 @@ let controls: Column<'_, Message> = column![
   `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
   a press, a key, the wheel or when the window loses the focus. It fades in
-  over the panel's transition and out over `tooltip.exit_transition`.
+  over the panel's transition and out over `tooltip.exit_transition`. One
+  stands at a time: of two controls with a tooltip, one inside the other, the
+  inner one shows its own while the pointer is on it.
   `Tooltip::gap` is its distance from the control, which no theme states.
 - `widgets::Dialog` — a dialog over the window it belongs to, put at the root
   of the view: the window dimmed by `colors.scrim`, over it `dialog.panel` in

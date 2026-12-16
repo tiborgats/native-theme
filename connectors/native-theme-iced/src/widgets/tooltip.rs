@@ -32,6 +32,10 @@ thread_local! {
     /// What the tooltips of the application know of each other: iced's
     /// interface runs on one thread.
     static SHOWINGS: Cell<Showings> = const { Cell::new(Showings::NONE) };
+    /// Whether the pointer was on a control with a tooltip at the event
+    /// that goes through the widgets now: such a control inside another
+    /// keeps the pointer from the outer one's tooltip.
+    static IS_CLAIMED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The tooltips shown so far.
@@ -40,28 +44,22 @@ struct Showings {
     /// When the last one was shown; none after a press, a key, the wheel or
     /// the window's loss of the focus.
     last: Option<Instant>,
-    /// The one shown last, where it was shown within the reshow window of
-    /// another: the only one drawn, so the other goes without fading (K97).
-    only: Option<u64>,
-    /// How many there were, which numbers them.
+    /// How many there were, which numbers them: the last is the only one
+    /// drawn, so one before it goes without fading (K97).
     count: u64,
 }
 
 impl Showings {
     const NONE: Self = Self {
         last: None,
-        only: None,
         count: 0,
     };
 
-    /// Counts a tooltip shown at `now`, `within` the window of the one
-    /// before or not, and gives its number.
-    fn show(now: Instant, within: bool) -> u64 {
-        let shown = SHOWINGS.get();
-        let count = shown.count.wrapping_add(1);
+    /// Counts a tooltip shown at `now` and gives its number.
+    fn show(now: Instant) -> u64 {
+        let count = SHOWINGS.get().count.wrapping_add(1);
         SHOWINGS.set(Self {
             last: Some(now),
-            only: within.then_some(count),
             count,
         });
         count
@@ -77,7 +75,7 @@ impl Showings {
 
     /// Whether the tooltip numbered `number` went for another's sake.
     fn is_replaced(number: u64) -> bool {
-        SHOWINGS.get().only.is_some_and(|only| only != number)
+        SHOWINGS.get().count != number
     }
 }
 
@@ -129,14 +127,12 @@ impl Times {
 
     /// The wait of a tooltip whose control the pointer reaches at `now`.
     fn waiting(&self, now: Instant) -> Phase {
-        let within = self.within(now);
         let delay = match self.reshow {
-            Some((_, delay)) if within => delay,
+            Some((_, delay)) if self.within(now) => delay,
             _ => self.show,
         };
         Phase::Waiting {
             until: after(now, delay),
-            within,
         }
     }
 }
@@ -156,9 +152,6 @@ enum Phase {
     Waiting {
         /// When the tip shows.
         until: Option<Instant>,
-        /// Whether the pointer came within the window of the last tip, whose
-        /// place this one takes.
-        within: bool,
     },
     /// The tip stands.
     Shown {
@@ -224,20 +217,17 @@ impl State {
             },
             phase => phase,
         };
-        if let Phase::Waiting {
-            until: Some(until),
-            within,
-        } = self.phase
+        if let Phase::Waiting { until: Some(until) } = self.phase
             && until <= now
         {
-            self.number = Showings::show(now, within);
+            self.number = Showings::show(now);
             self.phase = Phase::Shown {
                 since: now,
                 left: None,
             };
         }
         let next = match self.phase {
-            Phase::Waiting { until, .. } => until,
+            Phase::Waiting { until } => until,
             Phase::Shown { since, left } => {
                 let hide = times.hide.and_then(|hide| after(since, hide));
                 let gone = left.and_then(|left| after(left, times.linger));
@@ -268,8 +258,11 @@ impl State {
 /// the pointer has left the control and come back. A time the theme leaves unstated is none: it shows and goes
 /// at once, and stays while the pointer does. It fades in over
 /// `tooltip.panel`'s transition and out over `tooltip.exit_transition`,
-/// but for a tooltip that another control's replaces within the reshow
-/// window, which is gone as the other shows (K97).
+/// but for a tooltip that another control's replaces, which is gone as the
+/// other shows (K97).
+///
+/// Of two controls with a tooltip, one inside the other, the inner one
+/// shows its own while the pointer is on it, and the outer one none.
 ///
 /// An empty text shows no tooltip.
 ///
@@ -416,7 +409,9 @@ where
         }
     }
 
-    /// The tooltip's clock, which takes no event from the content.
+    /// The content's, then the tooltip's clock, which takes no event from
+    /// it: a control with a tooltip inside the content has the pointer
+    /// first.
     fn update(
         &mut self,
         tree: &mut Tree,
@@ -428,10 +423,22 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let before = IS_CLAIMED.replace(false);
+        if let Some(child) = tree.children.first_mut() {
+            self.content.as_widget_mut().update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let is_claimed = IS_CLAIMED.get();
+        let over = if self.is_empty || is_claimed {
+            None
+        } else {
+            cursor.position_over(layout.bounds())
+        };
+        IS_CLAIMED.set(before || is_claimed || over.is_some());
         if let Some(state) = state_mut::<State>(tree) {
             let was_drawn = state.is_drawn(&self.comings);
             let was_open = state.is_open();
-            let over = cursor.position_over(layout.bounds());
             match event {
                 _ if self.is_empty => *state = State::default(),
                 Event::Mouse(
@@ -472,11 +479,6 @@ where
                 shell.invalidate_layout();
                 shell.request_redraw();
             }
-        }
-        if let Some(child) = tree.children.first_mut() {
-            self.content.as_widget_mut().update(
-                child, event, layout, cursor, renderer, clipboard, shell, viewport,
-            );
         }
     }
 
