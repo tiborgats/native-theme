@@ -1420,8 +1420,27 @@ pub(super) fn input_background(t: &Theme) -> ColorClaim {
     }
 }
 
+/// The theme settings' preset drop-down (unstated-sizes spec §3.3), the
+/// showcase's preset switch.
+#[cfg(feature = "widgets")]
+pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
+    // The connector's drop-down, drawn as a Select where the theme does not
+    // state its look (native-theme-gpui/widgets/drop_down.rs, fallback).
+    super::inputs::select(t, native)
+        .variant("searchable")
+        .instance(
+            "switch",
+            "choosing a row installs that preset. The rows are default -- the desktop's own theme, read from the system and labelled with the preset it builds on -- and the presets meant for this platform, as Preset::list_for_platform lists them; typing filters them by name or key",
+        )
+        .instance(
+            "delegate",
+            "PresetDelegate, a SearchableListDelegate implemented in this showcase, in the connector's DropDownState",
+        )
+}
+
 /// The theme settings' preset Combobox (unstated-sizes spec §3.3), the showcase's preset
 /// switch.
+#[cfg(not(feature = "widgets"))]
 pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Combobox").variant("searchable").not_themeable(
         "own icons",

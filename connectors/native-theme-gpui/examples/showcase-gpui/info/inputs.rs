@@ -6,13 +6,15 @@ use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
 use native_theme::{FocusTrigger, IconStated, PartStated, TextStated, TextStyle};
 use native_theme::{ResolvedTheme as NtTheme, Stroke, WidgetState};
+#[cfg(not(feature = "widgets"))]
+use native_theme_gpui::state_fill_of;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
-use native_theme_gpui::{fill_of, radius_of, state_fill_of, text_color_of};
+use native_theme_gpui::{fill_of, radius_of, text_color_of};
 
 #[cfg(feature = "widgets")]
 use super::{
@@ -2626,9 +2628,224 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
         .instance("groups", "2")
 }
 
+/// What `widgets::DropDown` draws under `r` (`demo::select` and the theme
+/// settings' drop-downs): the field, its label and arrow, the open list's
+/// panel and rows; the home `DropDownLook::of` names where the trigger is
+/// drawn in gpui-component's look instead.
+#[cfg(feature = "widgets")]
+pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
+    native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE)?;
+    let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE));
+    let home = if r.combo_box.list(WidgetState::NONE).stated.is_empty() {
+        "popover.panel"
+    } else {
+        "combo_box.list"
+    };
+    let info = WidgetInfo::new("DropDown")
+        .colors(stated_claim(
+            "fill",
+            "combo_box.field(NONE).fill",
+            fill_of(
+                &r.combo_box.field(WidgetState::NONE),
+                "combo_box.field(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "combo_box.field(NONE).stroke.color",
+            stroke_color_of(&r.combo_box.field(WidgetState::NONE)),
+            width,
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "hovered edge",
+            "combo_box.field(HOVER).stroke.color",
+            state_stroke_color_of(&r.combo_box.field(WidgetState::HOVER)),
+            width,
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "open edge",
+            "combo_box.field(OPEN).stroke.color",
+            state_stroke_color_of(&r.combo_box.field(WidgetState::OPEN)),
+            width,
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "combo_box.label(NONE).color",
+            text_color_of(&r.combo_box.label(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "arrow",
+            "combo_box.chevron(NONE).color",
+            icon_color_of(&r.combo_box.chevron(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "focused arrow",
+            "combo_box.chevron(FOCUSED).color",
+            state_icon_color_of(&r.combo_box.chevron(WidgetState::FOCUSED)),
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed)")
+        .config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"))
+        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+    // The rows are drawn from `combo_box.item` where the theme states
+    // anything on it in a row's states, else as a list's rows
+    // (native-theme-gpui/widgets/drop_down.rs, DropRow).
+    let own_rows = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    ]
+    .into_iter()
+    .any(|s| !r.combo_box.item(s).stated.is_empty());
+    let info = if home == "combo_box.list" {
+        info.colors(stated_claim(
+            "list fill",
+            "combo_box.list(NONE).fill",
+            fill_of(
+                &r.combo_box.list(WidgetState::NONE),
+                "combo_box.list(NONE).fill",
+            ),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "list fill",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+    };
+    let info = if own_rows {
+        let info = info.colors(stated_claim(
+            "current row",
+            "combo_box.item(SELECTED).fill",
+            fill_of(
+                &r.combo_box.item(WidgetState::SELECTED),
+                "combo_box.item(SELECTED).fill",
+            ),
+            "showcase",
+        ));
+        if r.combo_box.item_label(WidgetState::NONE).stated.is_empty() {
+            info.colors(stated_claim(
+                "row text",
+                "list.item_label(NONE).color",
+                text_color_of(&r.list.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+        } else {
+            info.colors(stated_claim(
+                "row text",
+                "combo_box.item_label(NONE).color",
+                text_color_of(&r.combo_box.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+        }
+    } else {
+        info.config("rows", "the theme states nothing on combo_box.item, so the rows are a list's, widgets::ListRow (native-theme-gpui/widgets/drop_down.rs, DropRow)")
+    };
+    Ok(no_edge(
+        info,
+        &r.combo_box.field(WidgetState::NONE),
+        "combo_box.field",
+    ))
+}
+
+/// `info` of the connector's drop-down built searchable, with
+/// `highlight_matches(true)`: the match on `native`'s
+/// `colors.find_highlight`, or unmarked.
+#[cfg(feature = "widgets")]
+pub fn drop_down_match(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = info
+        .variant("searchable, highlight_matches(true)")
+        .instance("highlight", "typed into its search field, the query filters the rows, and each case-insensitive match in a row's text is set on a fill, the letters keeping the row's own colour (native-theme-gpui/widgets/drop_down.rs, match_highlighted)");
+    match native.filter(|r| r.colors.find_highlight.is_some()) {
+        Some(r) => info.colors(stated_claim(
+            "match fill",
+            "colors.find_highlight",
+            r.colors.find_highlight.map(stated),
+            "showcase",
+        )),
+        None => info.not_themeable(
+            "match fill",
+            "none: no native theme is installed, or it states no colors.find_highlight, so a match is not marked (native-theme-gpui/widgets/drop_down.rs, match_highlighted)",
+        ),
+    }
+}
+
+/// What `widgets::ColorField` draws under `native`: a drop-down whose rows
+/// and field show a colour (KDE's `KColorCombo`).
+#[cfg(feature = "widgets")]
+pub fn color_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = select(t, native)
+        .variant("ColorField")
+        .config("drawn by", "native_theme_gpui::widgets::ColorField, a DropDown over ColorChoice rows: the field shows the chosen colour as a box inset by combo_box.swatch.field_inset, each row its colour as a box the line high, rounded at combo_box.swatch.radius, the row inset by combo_box.swatch.row_inset on every side (native-theme-gpui/widgets/drop_down.rs, colour_box)")
+        .instance("colours", "sample data of this showcase: gpui's named red, yellow, green, blue, black and white (demo::color_field_choices)");
+    match native.and_then(|r| r.combo_box.swatch.as_ref()) {
+        Some(_) => info,
+        None => info.not_themeable("swatch", "none stated: the theme states no combo_box.swatch, so the box fills its room with no inset and no rounding"),
+    }
+}
+
+/// What `widgets::EditableDropDown` draws under `native`: an editable combo
+/// box, the field gpui-component's `Input` in the theme's input frame with
+/// the drop-down's arrow column and open list.
+#[cfg(feature = "widgets")]
+pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("EditableDropDown")
+        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide at the line's inner edge, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
+        .config("keys", "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)")
+        .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
+    // The arrow takes `combo_box.edit_chevron`'s colour, else the field's
+    // text colour (native-theme-gpui/widgets/drop_down.rs, edit_arrow).
+    let own =
+        native.filter(|r| icon_color_of(&r.combo_box.edit_chevron(WidgetState::NONE)).is_some());
+    let text = native.filter(|r| text_color_of(&r.input.text(WidgetState::NONE)).is_some());
+    match (own, text) {
+        (Some(r), _) => info.colors(stated_claim(
+            "arrow",
+            "combo_box.edit_chevron(NONE).color",
+            icon_color_of(&r.combo_box.edit_chevron(WidgetState::NONE)),
+            "showcase",
+        )),
+        (None, Some(r)) => info.colors(stated_claim(
+            "arrow, the text's",
+            "input.text(NONE).color",
+            text_color_of(&r.input.text(WidgetState::NONE)),
+            "showcase",
+        )),
+        (None, None) => info.not_themeable(
+            "arrow",
+            "gpui-component's muted_foreground: no native theme is installed, or it states neither combo_box.edit_chevron's colour nor input.text's (native-theme-gpui/widgets/drop_down.rs, edit_arrow)",
+        ),
+    }
+}
+
 /// A `Select`. Its geometry line is recorded where `demo::select` applies
 /// the builder.
 pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    // The connector's drop-down draws gpui-component's look where the theme
+    // does not state its own (native-theme-gpui/widgets/drop_down.rs,
+    // fallback).
+    #[cfg(feature = "widgets")]
+    let (info, native) = match native.map(drop_down) {
+        Some(Ok(info)) => return info,
+        Some(Err(unmapped)) => (
+            unstated_combo_fill(WidgetInfo::new("Select"), t, false, unmapped.home()),
+            None::<&NtTheme>,
+        ),
+        None => (
+            upstream_combo_fill(WidgetInfo::new("Select"), t, false),
+            None,
+        ),
+    };
+    #[cfg(not(feature = "widgets"))]
     let info = combo_fill(WidgetInfo::new("Select"), t, native, false);
     // The trigger sets text_color(foreground) and then refines its style
     // (gpui-component/select.rs, SelectState::render), so geometry::select's
@@ -2664,6 +2881,7 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
 /// `info` of a `Select` built searchable, with `highlight_matches(true)`:
 /// the colour its rows draw a match in, where it comes from, and, where
 /// `native` (a native theme is installed), the limit of that colour.
+#[cfg(not(feature = "widgets"))]
 pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo {
     let info = info
         .variant("searchable, highlight_matches(true)")
@@ -2691,6 +2909,7 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
 /// trigger with over upstream's (`demo::combo_fill`); upstream's
 /// `input_background()` and `input` otherwise, the edge read by a
 /// `Combobox` where `combobox`, by a `Select` where not.
+#[cfg(not(feature = "widgets"))]
 pub fn combo_fill(
     info: WidgetInfo,
     t: &Theme,
@@ -2751,24 +2970,32 @@ pub fn combo_fill(
     }
 }
 
-/// [`combo_fill`] where an installed 0.8.0 theme leaves `home` without a
-/// value gpui can take, which the trigger's surface needs
-/// (`demo::combo_look`): the trigger keeps upstream's fill and edge, and
-/// says at which home.
+/// A drop-down whose installed 0.8.0 theme leaves `home` without a value
+/// gpui can take, which the trigger's own look needs (`demo::combo_look`
+/// without the theme-drawn widgets, `widgets::DropDownLook::of` with
+/// them): the trigger keeps upstream's fill and edge, and says at which
+/// home.
 pub(crate) fn unstated_combo_fill(
     info: WidgetInfo,
     t: &Theme,
     combobox: bool,
     home: &str,
 ) -> WidgetInfo {
+    #[cfg(feature = "widgets")]
+    let drawn = "which widgets::DropDown needs to draw the trigger in the theme's look; it draws upstream's";
+    #[cfg(not(feature = "widgets"))]
+    let drawn =
+        "which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's";
     upstream_combo_fill(info, t, combobox).config(
         "surface",
-        format!("none: the theme states no value gpui can take at {home}, which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's"),
+        format!("none: the theme states no value gpui can take at {home}, {drawn}"),
     )
 }
 
-/// [`combo_fill`] where the trigger keeps upstream's fill and edge.
-fn upstream_combo_fill(info: WidgetInfo, t: &Theme, combobox: bool) -> WidgetInfo {
+/// A drop-down trigger that keeps upstream's fill and edge: `combo_fill`'s
+/// without a theme that states its look, and the connector's drop-down's
+/// where it draws gpui-component's look.
+pub(crate) fn upstream_combo_fill(info: WidgetInfo, t: &Theme, combobox: bool) -> WidgetInfo {
     info.color(input_background(t))
             .color(if combobox {
                 claim(

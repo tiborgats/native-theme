@@ -1152,6 +1152,6 @@ into_element!(ListRow, HeadCell);
 mod drop_down;
 
 pub use drop_down::{
-    ColorChoice, ColorField, ColorFieldState, DropDown, DropDownLook, DropDownState,
+    ColorChoice, ColorField, ColorFieldState, DropDown, DropDownEvent, DropDownLook, DropDownState,
     EditableDropDown, match_highlighted,
 };

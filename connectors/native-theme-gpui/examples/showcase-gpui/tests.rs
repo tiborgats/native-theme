@@ -2594,10 +2594,7 @@ fn the_theme_settings_switch_the_icon_theme(cx: &mut TestAppContext) {
     let (count, current) = read(&mut cx, &showcase, |this, cx| {
         (
             this.icon_set_dropdown_names().len(),
-            this.icon_theme_select
-                .read(cx)
-                .selected_index(cx)
-                .map(|ix| ix.row),
+            chosen_row(&this.icon_theme_select, cx),
         )
     });
     let last = count.saturating_sub(1);
@@ -9003,7 +9000,9 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
 /// `combo_box.field(NONE).fill`, which the showcase paints under the
 /// trigger over upstream's `input_background()`, and a hovered row is
 /// accent at 70% (searchable_list/item.rs:117) -- checked against that
-/// line, since no row is drawn while the popup is shut.
+/// line, since no row is drawn while the popup is shut. The theme-drawn
+/// drop-down (`widgets::DropDown`) paints the hovered field's own fill and
+/// names the current row's `combo_box.item(SELECTED).fill`.
 #[gpui::test]
 fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -9013,48 +9012,89 @@ fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut T
         cx.update(|_w, cx| Theme::global(cx).mode.is_dark()),
         "Theme > Dark did not reach Theme::mode, so this proves nothing"
     );
+    #[cfg(feature = "widgets")]
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     let info = settle_on(&mut cx, &showcase, PROBE_COMBOBOX);
     let r = theme(&mut cx, &showcase);
     let fill = r
         .as_ref()
         .and_then(|r| drawn_fill(&r.combo_box.field(WidgetState::NONE)));
-    let row = cx.update(|_w, cx| Theme::global(cx).accent.opacity(0.7));
-    let swatch = info.as_ref().and_then(|info| {
-        info.colors
-            .iter()
-            .find(|c| c.role == "trigger fill")
-            .map(|c| c.value)
-    });
-    assert!(
-        fill.is_some(),
-        "no 0.8.0 theme is installed, or it states no drop-down fill"
-    );
-    assert_eq!(
-        swatch, fill,
-        "the preset Combobox's fill swatch is not combo_box.field(NONE).fill: {info:?}"
-    );
-    // `settle_on` leaves the pointer on the Combobox, so the surface under
-    // its trigger shows `combo_box.field(HOVER).fill` over the fill, where a
-    // rule states it.
-    let hovered = fill.map(|fill| {
-        r.as_ref()
-            .and_then(|r| drawn_state_fill(&r.combo_box.field(WidgetState::HOVER)))
-            .map_or(fill, |hover| source_over(fill, hover))
-    });
-    assert_eq!(
-        painted_fill(&mut cx, PROBE_COMBOBOX),
-        hovered,
-        "the fill painted under the hovered preset Combobox is not combo_box.field(HOVER).fill \
+    // The theme-drawn drop-down: its fill swatch is the field's at rest, the
+    // field under the pointer is the hovered part's fill, and the current
+    // row's swatch is `combo_box.item(SELECTED).fill`.
+    #[cfg(feature = "widgets")]
+    {
+        let swatch = info
+            .as_ref()
+            .and_then(|info| claim_of(info, "combo_box.field(NONE).fill"));
+        assert!(
+            fill.is_some(),
+            "no 0.8.0 theme is installed, or it states no drop-down fill"
+        );
+        assert_eq!(
+            swatch, fill,
+            "the preset drop-down's fill swatch is not combo_box.field(NONE).fill: {info:?}"
+        );
+        let hovered = r
+            .as_ref()
+            .and_then(|r| drawn_fill(&r.combo_box.field(WidgetState::HOVER)));
+        assert!(hovered.is_some(), "the hovered drop-down states no fill");
+        assert_eq!(
+            painted_fill(&mut cx, PROBE_COMBOBOX),
+            hovered,
+            "the fill painted under the hovered preset drop-down is not combo_box.field(HOVER).fill"
+        );
+        let row = r
+            .as_ref()
+            .and_then(|r| drawn_fill(&r.combo_box.item(WidgetState::SELECTED)));
+        assert!(row.is_some(), "the theme states no current row's fill");
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_of(info, "combo_box.item(SELECTED).fill")),
+            row,
+            "the preset drop-down's current row swatch is not combo_box.item(SELECTED).fill: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let row = cx.update(|_w, cx| Theme::global(cx).accent.opacity(0.7));
+        let swatch = info.as_ref().and_then(|info| {
+            info.colors
+                .iter()
+                .find(|c| c.role == "trigger fill")
+                .map(|c| c.value)
+        });
+        assert!(
+            fill.is_some(),
+            "no 0.8.0 theme is installed, or it states no drop-down fill"
+        );
+        assert_eq!(
+            swatch, fill,
+            "the preset Combobox's fill swatch is not combo_box.field(NONE).fill: {info:?}"
+        );
+        // `settle_on` leaves the pointer on the Combobox, so the surface under
+        // its trigger shows `combo_box.field(HOVER).fill` over the fill, where a
+        // rule states it.
+        let hovered = fill.map(|fill| {
+            r.as_ref()
+                .and_then(|r| drawn_state_fill(&r.combo_box.field(WidgetState::HOVER)))
+                .map_or(fill, |hover| source_over(fill, hover))
+        });
+        assert_eq!(
+            painted_fill(&mut cx, PROBE_COMBOBOX),
+            hovered,
+            "the fill painted under the hovered preset Combobox is not combo_box.field(HOVER).fill \
          over combo_box.field(NONE).fill"
-    );
-    let hover = info
-        .as_ref()
-        .and_then(|info| info.colors.iter().find(|c| c.role.starts_with("row hover")));
-    assert_eq!(
-        hover.map(|c| c.value),
-        Some(row),
-        "the preset Combobox's row hover swatch is not accent at 70%: {info:?}"
-    );
+        );
+        let hover = info
+            .as_ref()
+            .and_then(|info| info.colors.iter().find(|c| c.role.starts_with("row hover")));
+        assert_eq!(
+            hover.map(|c| c.value),
+            Some(row),
+            "the preset Combobox's row hover swatch is not accent at 70%: {info:?}"
+        );
+    }
 }
 
 /// Settle on each selector of `cases` in turn, assert the info shown is
@@ -13017,7 +13057,7 @@ fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
 /// Its glyphs then read B, r, z and e in the one and the matched e, e in the
 /// other. Read in the GPUI Fast form, which paints glyphs under
 /// [`PaintedGlyphs`].
-#[cfg(feature = "gpui-fast")]
+#[cfg(all(feature = "gpui-fast", not(feature = "widgets")))]
 #[gpui::test]
 fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext) {
     let mut app = TestAppContext::build_with_text_system(
@@ -13092,6 +13132,112 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
         "no selected row draws Breeze's matched ee in the highlight colour {highlight:?} laid \
          over the row's text colour {s:?}, {m:?}, and the rest in {s:?} under \
          {matched_apart:?}: {lines:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Inputs page's searchable drop-down, the theme-drawn one, marks a
+/// match as kde-breeze marks a found text (K71): typing "ee" leaves Breeze
+/// and Breeze Dark; Breeze's matched e, e lie on one fill in `colors.find_highlight`, the
+/// letters in the row's own colour, as the rest of the row's. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
+#[gpui::test]
+fn the_drop_down_marks_its_match_on_the_find_highlight(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    without_motion(&mut cx);
+    lay_palette(&mut cx, &showcase, crate::support::NO_PALETTE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let mark = theme(&mut cx, &showcase)
+        .and_then(|r| r.colors.find_highlight)
+        .map(crate::info::stated);
+    assert!(mark.is_some(), "kde-breeze states no colors.find_highlight");
+    show(&mut cx, &showcase, Page::Inputs);
+    click(&mut cx, crate::INPUTS_SELECT_HIGHLIGHT);
+    cx.simulate_input("ee");
+    cx.run_until_parked();
+    draw(&mut cx);
+    // Breeze and Breeze Dark hold ee; Breeze is the first row left.
+    let row = cx.debug_bounds("native-drop-row-0-0");
+    assert!(
+        row.is_some() && cx.debug_bounds("native-drop-row-0-1").is_some(),
+        "typing ee does not leave Breeze and Breeze Dark"
+    );
+    assert!(
+        cx.debug_bounds("native-drop-row-0-2").is_none(),
+        "typing ee leaves rows without it"
+    );
+    let Some(row) = row else { return };
+    // Glyphs of the page under the open list fall inside the row too, on
+    // lines of their own: each line of the row's glyphs, and how many of it
+    // each mark holds.
+    let (marks, lines) = cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        let mut glyphs: Vec<_> = scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| row.contains(&b.origin))
+            .collect();
+        glyphs.sort_by(|a, b| {
+            let (a, b) = (a.0.origin, b.0.origin);
+            a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0))
+        });
+        let lines: Vec<Vec<_>> = glyphs
+            .chunk_by(|a, b| a.0.origin.y == b.0.origin.y)
+            .map(<[_]>::to_vec)
+            .collect();
+        let marks: Vec<Vec<usize>> = scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                // The same colour, read back through gpui's conversions.
+                let near = |a: gpui::Hsla, b: gpui::Hsla| {
+                    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+                    [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a]
+                        .iter()
+                        .all(|d| d.abs() < 1e-3)
+                };
+                mark.zip(q.background.as_solid())
+                    .is_some_and(|(m, c)| near(m, c))
+            })
+            .filter(|q| row.intersects(&q.bounds))
+            .map(|q| {
+                lines
+                    .iter()
+                    .map(|line| {
+                        line.iter()
+                            .filter(|(b, _)| q.bounds.contains(&b.origin))
+                            .count()
+                    })
+                    .collect()
+            })
+            .collect();
+        (marks, lines)
+    });
+    assert_eq!(marks.len(), 1, "one mark in Breeze's row: {marks:?}");
+    // Breeze's line: six letters, the mark round two of them.
+    let breeze = marks.first().and_then(|held| {
+        held.iter()
+            .zip(&lines)
+            .find(|(held, line)| **held == 2 && line.len() == 6)
+            .map(|(_, line)| line)
+    });
+    assert!(
+        breeze.is_some(),
+        "no line of six letters with the mark round two of them: {marks:?}, {lines:?}"
+    );
+    let letters = breeze.map(Vec::as_slice).unwrap_or_default();
+    assert!(
+        letters
+            .iter()
+            .all(|(_, colour)| Some(*colour) == letters.first().map(|(_, first)| *first)),
+        "the matched letters do not keep the row's colour: {letters:?}"
     );
     drop(cx);
     app.run_until_parked();
@@ -14122,6 +14268,7 @@ fn the_menus_danger_item_is_lettered_in_danger(base: &mut TestAppContext) {
 /// `layer` over `base`, straight-alpha source-over in sRGB, written out here
 /// so a layered fill the showcase paints is checked against the rule rather
 /// than against `native_theme_gpui::layer_over`, which it calls.
+#[cfg(not(feature = "widgets"))]
 fn source_over(base: gpui::Hsla, layer: gpui::Hsla) -> gpui::Hsla {
     if layer.a >= 1.0 {
         return layer;
@@ -16191,7 +16338,7 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
-    use crate::demo::{FramedField, combo_look, framed};
+    use crate::demo::{FramedField, framed};
     use crate::info::inputs::{FieldTaken, framed_field, input};
     use native_theme::{ComboBoxRule, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -16259,8 +16406,8 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
         "the field's info does not say its stroke is none: {info:?}"
     );
     assert!(
-        combo_look(&r).is_ok(),
-        "a drop-down stroked as none keeps upstream's fill and edge"
+        native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE).is_ok(),
+        "widgets::DropDown does not draw a drop-down stroked as none in the theme's look"
     );
     let field = "basic-input-placeholder";
     hover(&mut cx, point(px(4.), px(4.)));
@@ -16365,8 +16512,37 @@ fn a_field_stroked_as_none_in_a_state_is_framed_without_that_edge() {
 }
 
 /// A hovered drop-down whose `HOVER` rule states no stroke: its look
+/// (`widgets::DropDownLook`) frames the hovered field with a stroke of no
+/// width, where the field at rest keeps its edge.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
+    use native_theme::WidgetState;
+    let (r, _) = stroked_as_none_in(WidgetState::HOVER);
+    let look = native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE);
+    assert!(look.is_ok(), "{look:?}");
+    let Ok(look) = look else { return };
+    let hovered = &look.field.hovered;
+    assert_eq!(
+        crate::info::stroke_width_of(hovered),
+        Some(0.0),
+        "the hovered field is stroked: {hovered:?}"
+    );
+    assert!(
+        crate::info::stroke_color_of(hovered).is_none(),
+        "the hovered field has an edge colour: {hovered:?}"
+    );
+    assert!(
+        crate::info::stroke_color_of(&look.field.rest).is_some_and(|edge| !edge.is_transparent()),
+        "the field at rest lost its edge: {:?}",
+        look.field.rest
+    );
+}
+
+/// A hovered drop-down whose `HOVER` rule states no stroke: its look
 /// (`demo::combo_look`) has a transparent hover edge, which the edge drawn
 /// under the trigger takes in place of the one at rest.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
     use native_theme::WidgetState;
@@ -16636,14 +16812,34 @@ fn a_native_selects_info_claims_no_upstream_trigger_text(cx: &mut TestAppContext
         None,
         "the Select's info claims upstream's foreground trigger text under a native theme: {info:?}"
     );
-    let trigger = info
-        .as_ref()
-        .and_then(|info| info.instance.iter().find(|n| n.what == "trigger text"));
-    assert!(
-        trigger.is_some_and(|n| n.text.contains("combo_box.label(NONE).color")
-            && n.text.contains("geometry::select")),
-        "the Select's info does not say geometry::select letters its trigger in combo_box.label(NONE).color: {info:?}"
-    );
+    #[cfg(feature = "widgets")]
+    {
+        let r = theme(&mut cx, &showcase);
+        let label = r.as_ref().and_then(|r| {
+            native_theme_gpui::text_color_of(&r.combo_box.label(native_theme::WidgetState::NONE))
+        });
+        assert!(
+            label.is_some(),
+            "kde-breeze states no drop-down label colour"
+        );
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_of(info, "combo_box.label(NONE).color")),
+            label,
+            "widgets::DropDown's info does not claim its trigger text in combo_box.label(NONE).color: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let trigger = info
+            .as_ref()
+            .and_then(|info| info.instance.iter().find(|n| n.what == "trigger text"));
+        assert!(
+            trigger.is_some_and(|n| n.text.contains("combo_box.label(NONE).color")
+                && n.text.contains("geometry::select")),
+            "the Select's info does not say geometry::select letters its trigger in combo_box.label(NONE).color: {info:?}"
+        );
+    }
     // Without a native theme no refinement letters it, and upstream's
     // foreground stands.
     let theme = cx.update(|_w, cx| Theme::global(cx).clone());
@@ -18849,9 +19045,23 @@ fn icon_theme_row_exists(
         let select = showcase.read(cx).icon_theme_select.clone();
         select.update(cx, |select, cx| {
             select.set_selected_value(&label, window, cx);
-            select.selected_index(cx).is_some()
-        })
+        });
+        chosen_row(&select, cx).is_some()
     })
+}
+
+/// The row of `select`'s first choice.
+fn chosen_row(
+    select: &Entity<
+        crate::app::ChoiceState<gpui_component::select::SearchableVec<gpui::SharedString>>,
+    >,
+    cx: &gpui::App,
+) -> Option<usize> {
+    #[cfg(feature = "widgets")]
+    let row = select.read(cx).selected_index();
+    #[cfg(not(feature = "widgets"))]
+    let row = select.read(cx).selected_index(cx);
+    row.map(|ix| ix.row)
 }
 
 /// The icon-theme Select follows the preset: its rows are rebuilt on every
@@ -19073,11 +19283,12 @@ fn the_default_row_and_the_status_bar_name_one_preset(cx: &mut TestAppContext) {
         "the status bar does not name {wanted}: {status:?}"
     );
     let row = read(&mut cx, &showcase, |this, cx| {
-        this.preset_combobox
-            .read(cx)
-            .selection()
-            .first()
-            .map(|(_, item)| item.display_name.to_string())
+        let state = this.preset_combobox.read(cx);
+        #[cfg(feature = "widgets")]
+        let item = state.selected_item();
+        #[cfg(not(feature = "widgets"))]
+        let item = state.selection().first().map(|(_, item)| item);
+        item.map(|item| item.display_name.to_string())
     });
     assert_eq!(
         row.as_deref(),
@@ -20517,7 +20728,11 @@ fn the_palette_installs_a_preset(cx: &mut TestAppContext) {
     );
     assert_eq!(
         read(&mut cx, &showcase, |this, cx| {
-            this.preset_combobox.read(cx).selected_value()
+            this.preset_combobox
+                .read(cx)
+                .selected_values()
+                .first()
+                .cloned()
         })
         .as_deref(),
         Some("material-3"),
@@ -32700,10 +32915,11 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 /// `combo_box.field(HOVER)` and `list.highlight(HOVER)` per side by a rule
 /// for the hover state, the drop-down's fill and a table row's info each
 /// say "not mapped" with the home. A text field's frame draws a line per
-/// side (`widgets::PartFrame`).
+/// side (`widgets::PartFrame`), and so does the theme-drawn drop-down's
+/// (`widgets::DropDown`).
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
-    use crate::info::{WidgetInfo, data, inputs};
+    use crate::info::{data, inputs};
     use native_theme::{
         ComboBoxRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
         Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
@@ -32711,12 +32927,13 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let t = native_theme_gpui::to_theme(&r).map_err(|u| u.home().to_string())?;
     let notes = |r: &native_theme::ResolvedTheme| {
+        #[cfg(feature = "widgets")]
+        let combo = inputs::select(&t, Some(r)).config;
+        #[cfg(not(feature = "widgets"))]
+        let combo =
+            inputs::combo_fill(crate::info::WidgetInfo::new("Select"), &t, Some(r), false).config;
         [
-            note_of(
-                &inputs::combo_fill(WidgetInfo::new("Select"), &t, Some(r), false).config,
-                "hovered edge",
-            )
-            .map(str::to_string),
+            note_of(&combo, "hovered edge").map(str::to_string),
             note_of(
                 &data::native_table_row(r, &t, false, "a").config,
                 "hovered edge",
@@ -32754,10 +32971,28 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
             ),
     );
     let patched = notes(&r);
-    for (note, home) in patched.iter().zip([
-        "combo_box.field(HOVER).stroke",
-        "list.highlight(HOVER).stroke",
-    ]) {
+    // The theme-drawn drop-down frames its field with `widgets::PartFrame`,
+    // which draws a line per side: the hovered trigger takes the stroke.
+    #[cfg(feature = "widgets")]
+    let (patched, homes) = {
+        let look = native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE);
+        assert!(
+            look.is_ok() && !unmapped(&patched[0]),
+            "widgets::DropDown does not draw a hover stroke stated per side: {look:?}, {:?}",
+            patched[0]
+        );
+        (&patched[1..], ["list.highlight(HOVER).stroke"].as_slice())
+    };
+    #[cfg(not(feature = "widgets"))]
+    let (patched, homes) = (
+        &patched[..],
+        [
+            "combo_box.field(HOVER).stroke",
+            "list.highlight(HOVER).stroke",
+        ]
+        .as_slice(),
+    );
+    for (note, home) in patched.iter().zip(homes) {
         assert!(
             note.as_deref().is_some_and(|n| n.starts_with(&format!(
                 "not mapped: a rule states {home} for the hover state"

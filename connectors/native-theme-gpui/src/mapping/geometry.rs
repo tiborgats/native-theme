@@ -604,8 +604,8 @@ builders! {
     /// `Select` (`src/select.rs:565-575` → `:576`): the trigger's frame
     /// [`select`] and [`combobox`] share, and `combo_box.label(NONE)`'s font,
     /// its colour included; the arrow is an inner element, out of the
-    /// caller's reach: upstream work (ROADMAP.md, *Upstream receivers for the
-    /// gpui connector*).
+    /// caller's reach here: `widgets::DropDown` draws every part of
+    /// `combo_box`, the arrow and its column included.
     ///
     /// The frame is `combo_box.field(NONE)`'s. Height by the control-height
     /// rule (module doc), through `h`, from its `min_size[1]`: at a text
@@ -620,8 +620,8 @@ builders! {
     /// wins, and no inner element pads again. The right side is the exception
     /// where the theme states `combo_box.arrow_area_width`: the platform then
     /// measures its right side to a separate arrow column (WinUI's 38px
-    /// column, Breeze's 20px one; docs/platform-facts.md §2.24), and gpui's
-    /// trigger has none — its caret sits inside the padded row
+    /// column, Breeze's 20px one; docs/platform-facts.md §2.24), and this
+    /// trigger has none (`widgets::DropDown` has) — its caret sits inside the padded row
     /// (`select.rs:623-624` in the row at `:587-630`, `combobox.rs:688-689`
     /// in the row at `:1055-1075`). A right side measured to a column the
     /// trigger does not have is not applied, and upstream's own right padding
@@ -1013,7 +1013,7 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
 /// disabled `combo_box.field(DISABLED).fill` where a rule states it for
 /// `DISABLED` (the enabled fill where none does) and the text in
 /// `combo_box.label(DISABLED).color`, faded by `combo_box.disabled_opacity`.
-/// Apply it after [`select`] or [`combobox`].
+/// Apply it after [`select`] or [`combobox`]; `widgets::DropDown` draws its own.
 ///
 /// Colour, carried for the reason [`input_fill`] is: upstream fills an
 /// enabled trigger with `Theme::input_background` and a disabled one with the

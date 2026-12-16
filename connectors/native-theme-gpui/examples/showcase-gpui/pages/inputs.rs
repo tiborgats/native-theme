@@ -349,6 +349,9 @@ impl Showcase {
                 )
                 .self_start(),
             )
+            .when_some(self.combo_samples(ui, cx), |page, samples| {
+                page.children(samples)
+            })
             .child(demo::heading(
                 ui,
                 cx,
@@ -375,6 +378,9 @@ impl Showcase {
                 demo::color_select(ui, cx, "inputs-color-select", &self.color_select_state)
                     .self_start(),
             )
+            .when_some(self.color_field_sample(ui, cx), |page, samples| {
+                page.children(samples)
+            })
             .child(demo::heading(
                 ui,
                 cx,
@@ -500,5 +506,87 @@ impl Showcase {
             )
             .child(demo::heading(ui, cx, "inputs-heading-calendar", "Calendar"))
             .child(demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start())
+    }
+
+    /// The connector's editable combo box and a disabled drop-down, with
+    /// their headings; none without the theme-drawn widgets.
+    fn combo_samples(
+        &self,
+        ui: &gpui::Entity<crate::info::InfoRegistry>,
+        cx: &Context<Self>,
+    ) -> Option<Vec<gpui::AnyElement>> {
+        #[cfg(feature = "widgets")]
+        {
+            Some(vec![
+                demo::heading(
+                    ui,
+                    cx,
+                    "inputs-heading-editable-select",
+                    "Editable combo box (EditableDropDown): type, or pick a row",
+                )
+                .into_any_element(),
+                demo::editable_select(
+                    ui,
+                    cx,
+                    "inputs-editable-select",
+                    &self.editable_select,
+                    &self.editable_input,
+                    px(260.0),
+                )
+                .self_start()
+                .into_any_element(),
+                demo::heading(ui, cx, "inputs-heading-select-disabled", "Select, disabled")
+                    .into_any_element(),
+                demo::disabled_select(
+                    ui,
+                    cx,
+                    "inputs-select-disabled",
+                    &self.disabled_select,
+                    px(260.0),
+                )
+                .self_start()
+                .into_any_element(),
+            ])
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let _ = (ui, cx);
+            None
+        }
+    }
+
+    /// The connector's colour field (KDE's `KColorCombo`) with its heading;
+    /// none without the theme-drawn widgets.
+    fn color_field_sample(
+        &self,
+        ui: &gpui::Entity<crate::info::InfoRegistry>,
+        cx: &Context<Self>,
+    ) -> Option<Vec<gpui::AnyElement>> {
+        #[cfg(feature = "widgets")]
+        {
+            Some(vec![
+                demo::heading(
+                    ui,
+                    cx,
+                    "inputs-heading-color-field",
+                    "ColorField: a colour from the application's list",
+                )
+                .into_any_element(),
+                demo::color_field(
+                    ui,
+                    cx,
+                    "inputs-color-field",
+                    &self.color_field_state,
+                    px(260.0),
+                )
+                .self_start()
+                .into_any_element(),
+            ])
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let _ = (ui, cx);
+            None
+        }
     }
 }

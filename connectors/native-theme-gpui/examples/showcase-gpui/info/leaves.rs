@@ -1252,169 +1252,88 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         ],
         "gpui: checkbox.indicator(NONE).stroke.color (radio.indicator(NONE)), the unchecked indicator's border (CheckboxLook::of)",
     ),
-    // --- combo_box: the Combobox of the side panel ------------------------------
-    (
-        "chrome.side_panel.settings.theme",
-        &["combo_box.label(NONE)"],
-        "gpui: native_theme_gpui::geometry::combobox's family, size, weight and style",
-    ),
-    (
-        "chrome.side_panel.settings.theme",
-        &["combo_box.label(NONE).color"],
-        "not reachable: the Combobox's disabled colour lands before the caller's style (gpui-component/combobox.rs:1037-1044, refine_style)",
-    ),
+    // --- combo_box: the drop-downs, widgets::DropDown ----------------------------
     (
         "chrome.side_panel.settings.theme",
         &["colors.text_selection.background"],
-        "not reachable: the closed Combobox shows its choice, no text field; only its open popup's search field selects typed text (gpui-component 0.10.0 combobox.rs:1078-1108, render_popup_shell)",
+        "not reachable: the closed drop-down shows its choice, no text field; only its open list's search field, gpui-component's List's own, selects typed text (native-theme-gpui widgets/drop_down.rs, panel)",
     ),
-    // --- combo_box: the Basic page's Select, on the 0.8.0 builder --------------
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).corners"],
-        "gpui: native_theme_gpui::geometry::select's radius, and the surface's (demo::combo_surface)",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).padding.top"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).padding.right"],
-        "gpui: native_theme_gpui::geometry::select pads it, unless an arrow column is stated",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).padding.bottom"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).padding.left"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.label(NONE)"],
-        "gpui: native_theme_gpui::geometry::select's family, size, weight and style",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.label(NONE).color"],
-        "gpui: native_theme_gpui::geometry::select's text colour",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).min_size[1]"],
-        "gpui: native_theme_gpui::geometry::select's height, by the control-height rule",
-    ),
-    (
-        "basic.drop_down",
-        &["combo_box.field(NONE).min_size[0]"],
-        "gpui: native_theme_gpui::geometry::select's min_w",
-    ),
-    // --- combo_box: the chrome's Selects, and the Combobox's metrics -----------
     (
         "",
         &["combo_box.arrow_area_width"],
-        "gpui: where stated, the trigger keeps upstream's right padding: it has no arrow column",
+        "gpui: widgets::DropDown's arrow column, as wide, at the field line's inner edge, the trailing padding between it and the label (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     (
         "",
         &["combo_box.chevron(NONE).size"],
-        "not reachable: the caret is the trigger's own, sized inside it (gpui-component/select.rs:622-623, Caret)",
+        "gpui: widgets::DropDown's arrow, marks.arrow at this size where the mark and the chevron's stroke are stated, else gpui-component's ChevronDown at it (DropDownLook::of)",
     ),
     (
         "",
-        &["combo_box.field(NONE).fill"],
-        "gpui: native_theme_gpui::geometry::combo_box_fill's fill, under the trigger (demo::combo_surface)",
+        &[
+            "combo_box.field(NONE).fill",
+            "combo_box.field(NONE).stroke.color",
+            "combo_box.field(NONE).stroke.width",
+            "combo_box.field(NONE).shadows",
+        ],
+        "gpui: widgets::DropDown's field frame at rest: fill, line and shadows (DropDownLook::of; native-theme-gpui widgets/frame.rs, PartFrame::answering)",
     ),
     (
         "",
-        &["combo_box.field(NONE).stroke.color"],
-        "gpui: the trigger's edge (demo::combo_fill)",
+        &[
+            "combo_box.field(HOVER).fill",
+            "combo_box.field(HOVER).stroke.color",
+        ],
+        "gpui: widgets::DropDown's field frame under the pointer (DropDownLook::of; native-theme-gpui widgets/frame.rs, PartFrame::answering)",
+    ),
+    (
+        "",
+        &[
+            "combo_box.field(OPEN).fill",
+            "combo_box.field(OPEN|HOVER).fill",
+            "combo_box.field(OPEN).stroke.color",
+            "combo_box.field(OPEN|HOVER).stroke.color",
+        ],
+        "gpui: widgets::DropDown's field frame while its list is open, at rest and under the pointer (DropDownLook::of; native-theme-gpui widgets/frame.rs, PartFrame::answering)",
     ),
     (
         "",
         &["combo_box.field(NONE).corners"],
-        "gpui: native_theme_gpui::geometry::select's radius, and the surface's (demo::combo_surface)",
+        "gpui: widgets::DropDown's field radius at the trigger's state (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     (
         "",
-        &["combo_box.field(NONE).stroke.width"],
-        "gpui: not applied — the trigger keeps its own 1px edge (select.rs, input_style)",
-    ),
-    (
-        "",
-        &["combo_box.field(NONE).padding.top"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
+        &[
+            "combo_box.field(NONE).padding.top",
+            "combo_box.field(NONE).padding.bottom",
+            "combo_box.field(NONE).padding.left",
+        ],
+        "gpui: widgets::DropDown pads the label inside the field's line by the stated side (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     (
         "",
         &["combo_box.field(NONE).padding.right"],
-        "gpui: native_theme_gpui::geometry::select pads it, unless an arrow column is stated",
-    ),
-    (
-        "",
-        &["combo_box.field(NONE).padding.bottom"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
-    ),
-    (
-        "",
-        &["combo_box.field(NONE).padding.left"],
-        "gpui: native_theme_gpui::geometry::select pads the stated side",
-    ),
-    (
-        "",
-        &["combo_box.field(NONE).shadows"],
-        "gpui: not applied — the trigger draws no shadow (select.rs, combobox.rs)",
+        "gpui: widgets::DropDown pads the label inside the field's line by it, between the label and the arrow's column where combo_box.arrow_area_width is stated (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     (
         "",
         &["combo_box.label(NONE)"],
-        "gpui: native_theme_gpui::geometry::select's family, size, weight and style",
+        "gpui: widgets::DropDown's label, its family, size, weight and style (DropDownLook::of)",
     ),
     (
         "",
         &["combo_box.label(NONE).color"],
-        "gpui: native_theme_gpui::geometry::select's text colour",
-    ),
-    (
-        "",
-        &["combo_box.field(HOVER).fill"],
-        "gpui: over the fill under the pointer (demo::combo_surface)",
-    ),
-    (
-        "basic.drop_down.trigger",
-        &[
-            "combo_box.field(OPEN).fill",
-            "combo_box.field(OPEN|HOVER).fill",
-        ],
-        "not reachable: an open Select draws ring and exposes no open state to style its fill by (gpui-component 1.0.0 select.rs:531, outline_visible; gpui-component 1.0.0 select.rs:577-579, ring)",
-    ),
-    (
-        "basic.drop_down.trigger",
-        &[
-            "combo_box.field(OPEN).stroke.color",
-            "combo_box.field(OPEN|HOVER).stroke.color",
-        ],
-        "not reachable: an open Select edges itself in ring and exposes no open state to style (gpui-component 1.0.0 select.rs:531, outline_visible; gpui-component 1.0.0 select.rs:577-579, ring)",
-    ),
-    (
-        "",
-        &["combo_box.field(HOVER).stroke.color"],
-        "gpui: an edge drawn under the trigger, which takes the place of the trigger's under the pointer (demo::combo_surface); upstream's trigger has no hover style",
+        "gpui: widgets::DropDown's label colour at the trigger's state (DropDownLook::of)",
     ),
     (
         "",
         &["combo_box.field(NONE).min_size[1]"],
-        "gpui: native_theme_gpui::geometry::select's height, by the control-height rule",
+        "gpui: widgets::DropDown's field min height (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     (
         "",
         &["combo_box.field(NONE).min_size[0]"],
-        "gpui: native_theme_gpui::geometry::select's min_w",
+        "gpui: widgets::DropDown's min width (native-theme-gpui widgets/drop_down.rs, themed)",
     ),
     // --- defaults ----------------------------------------------------------------
     (
@@ -1575,7 +1494,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.drop_down",
         &["typography.line_height_multiplier"],
-        "gpui: native_theme_gpui::geometry::select's line height (control-height rule)",
+        "gpui: widgets::DropDown's label line, combo_box.label(NONE)'s size by it where no line height is stated (DropDownLook::of)",
     ),
     (
         "chrome.side_panel.settings.theme_label",

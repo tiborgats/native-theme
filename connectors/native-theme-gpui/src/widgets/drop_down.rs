@@ -247,6 +247,16 @@ pub struct DropDownState<D: SearchableListDelegate> {
     edit: Option<Entity<InputState>>,
 }
 
+/// What a [`DropDownState`] emits: the values chosen after each choice,
+/// as [`DropDown::on_change`] is handed them (component's
+/// `ComboboxEvent::Change`).
+pub enum DropDownEvent<D: SearchableListDelegate> {
+    /// The values chosen now.
+    Change(Vec<Value<D>>),
+}
+
+impl<D: SearchableListDelegate> gpui::EventEmitter<DropDownEvent<D>> for DropDownState<D> {}
+
 impl<D: SearchableListDelegate> DropDownState<D> {
     /// A drop-down over `delegate`'s items, `selected` chosen; the list's
     /// current row is the first of them.
@@ -309,6 +319,18 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     #[must_use]
     pub fn selected_value(&self) -> Option<&Value<D>> {
         self.selection.first().map(|(_, item)| item.value())
+    }
+
+    /// The row of the first value chosen.
+    #[must_use]
+    pub fn selected_index(&self) -> Option<IndexPath> {
+        self.selection.first().map(|(ix, _)| *ix)
+    }
+
+    /// The item of the first value chosen.
+    #[must_use]
+    pub fn selected_item(&self) -> Option<&D::Item> {
+        self.selection.first().map(|(_, item)| item)
     }
 
     /// Whether the list is open.
@@ -525,6 +547,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if let Some(f) = self.on_change.clone() {
             f(&values, window, cx);
         }
+        cx.emit(DropDownEvent::Change(values));
         cx.notify();
     }
 

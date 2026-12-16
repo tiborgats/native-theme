@@ -539,9 +539,10 @@ impl Showcase {
                         &self.basic_select,
                         "Pick a fruit",
                         // At least `combo_box.field(NONE).min_size[0]`, which
-                        // `native_theme_gpui::geometry::select` sets on the trigger inside
-                        // where the theme states it: the box round it too, as
-                        // the iced and egui pages size theirs.
+                        // `widgets::DropDown` (`geometry::select` without the
+                        // theme-drawn widgets) sets on the trigger inside where
+                        // the theme states it: the box round it too, as the
+                        // iced and egui pages size theirs.
                         value(cx, |r| {
                             r.combo_box.field(native_theme::WidgetState::NONE).min_size[0]
                         })

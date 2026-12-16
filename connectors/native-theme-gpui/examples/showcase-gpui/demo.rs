@@ -38,7 +38,6 @@ use gpui_component::{
     checkbox::Checkbox,
     clipboard::Clipboard,
     color_picker::{ColorPicker, ColorPickerState, ColorSelect},
-    combobox::{Combobox, ComboboxState},
     command::{Command, CommandGroup, CommandItem, CommandState},
     date_picker::{DatePicker, DatePickerState},
     description_list::DescriptionList,
@@ -81,7 +80,7 @@ use gpui_component::{
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
-    select::{SearchableVec, Select, SelectState},
+    select::SearchableVec,
     separator::Separator,
     setting::{
         NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, SettingSection,
@@ -115,16 +114,16 @@ use native_theme_gpui::icons::with_spin_animation;
 use native_theme_gpui::widgets;
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 
-use crate::app::{Quit, ShowPage};
+use crate::app::{ChoiceState, Quit, ShowPage};
 use crate::elements::{self, ListedExt as _};
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
-    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, PresetDelegate,
-    STEPPER_STEPS, SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held,
-    demo_border_width, drawn_fill, drawn_state_fill, geometry, ghost_variant, inactive, metric,
-    refined, requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
+    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
+    SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, demo_border_width,
+    drawn_fill, drawn_state_fill, geometry, ghost_variant, inactive, metric, refined,
+    requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -1503,22 +1502,60 @@ pub(crate) fn status_bar(
 pub(crate) fn preset_combobox(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<ComboboxState<PresetDelegate>>,
+    state: &Entity<crate::app::PresetState>,
 ) -> Stateful<Div> {
+    #[cfg_attr(feature = "widgets", allow(unused_mut))]
     let mut combobox_info = info::preset_combobox(cx.theme(), resolved(cx));
-    let combobox = native_info(
-        Combobox::new(state)
+    #[cfg(feature = "widgets")]
+    let combobox = div().child(
+        native_theme_gpui::widgets::DropDown::new(state)
             .placeholder("Pick a preset…")
-            .search_placeholder("Filter by name or key…"),
-        cx,
-        native_theme_gpui::geometry::combobox,
-        "combobox",
-        &mut combobox_info,
+            .search_placeholder("Filter by name or key…")
+            .searchable(true)
+            .w_full(),
     );
-    let combobox = refined(combobox, combo_fill(cx).as_ref()).w_full();
-    combo_surface(cx, combobox)
+    #[cfg(not(feature = "widgets"))]
+    let combobox = {
+        let combobox = native_info(
+            gpui_component::combobox::Combobox::new(state)
+                .placeholder("Pick a preset…")
+                .search_placeholder("Filter by name or key…"),
+            cx,
+            native_theme_gpui::geometry::combobox,
+            "combobox",
+            &mut combobox_info,
+        );
+        combo_surface(cx, refined(combobox, combo_fill(cx).as_ref()).w_full())
+    };
+    combobox
         .w_full()
         .info(ui, "chrome-settings-preset", combobox_info)
+}
+
+/// The connector's drop-down over `state`, as wide as its room, standing in
+/// for gpui-component's Select where the theme-drawn widgets are built.
+#[cfg(feature = "widgets")]
+fn drop_down(state: &Entity<ChoiceState<SearchableVec<SharedString>>>) -> Div {
+    div().child(native_theme_gpui::widgets::DropDown::new(state).w_full())
+}
+
+/// gpui-component's Select over `state`, refined by
+/// `native_theme_gpui::geometry::select` with its geometry line in `info`,
+/// as wide as its room, over its surface ([`combo_surface`]).
+#[cfg(not(feature = "widgets"))]
+fn drop_down_refined(
+    cx: &App,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    info: &mut WidgetInfo,
+) -> Div {
+    let select = native_info(
+        gpui_component::select::Select::new(state),
+        cx,
+        native_theme_gpui::geometry::select,
+        "select",
+        info,
+    );
+    combo_surface(cx, refined(select, combo_fill(cx).as_ref()).w_full())
 }
 
 /// The colour-mode `Select` over `state`, refined by
@@ -1527,18 +1564,15 @@ pub(crate) fn preset_combobox(
 pub(crate) fn color_mode_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
 ) -> Stateful<Div> {
+    #[cfg_attr(feature = "widgets", allow(unused_mut))]
     let mut select_info = info::color_mode_select(cx.theme(), resolved(cx));
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    combo_surface(cx, select)
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    select
         .w_full()
         .info(ui, "chrome-settings-color-mode", select_info)
 }
@@ -1553,25 +1587,20 @@ pub(crate) fn color_mode_select(
 pub(crate) fn icon_set_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     unavailable: Option<String>,
 ) -> Stateful<Div> {
     let mut select_info = info::icon_set_select(cx.theme(), resolved(cx));
     if let Some(reason) = &unavailable {
         select_info = select_info.instance("system", reason.clone());
     }
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    let select =
-        combo_surface(cx, select)
-            .w_full()
-            .info(ui, "chrome-settings-icon-theme", select_info);
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    let select = select
+        .w_full()
+        .info(ui, "chrome-settings-icon-theme", select_info);
     match unavailable {
         Some(reason) => settings_tooltip(cx, select, reason.into()),
         None => select,
@@ -1616,25 +1645,20 @@ pub(crate) const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 
 pub(crate) fn palette_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
 ) -> Stateful<Div> {
     let mut select_info = info::palette_select(cx.theme(), resolved(cx));
     if let Some(palette) = crate::support::palette_set_aside(cx) {
         select_info =
             select_info.instance("set aside", crate::support::palette_set_aside_text(palette));
     }
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    let select =
-        combo_surface(cx, select)
-            .w_full()
-            .info(ui, "chrome-settings-palette", select_info);
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    let select = select
+        .w_full()
+        .info(ui, "chrome-settings-palette", select_info);
     settings_tooltip(cx, select, PALETTE_TOOLTIP.into())
 }
 
@@ -6016,7 +6040,7 @@ pub(crate) fn select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
 ) -> Stateful<Div> {
@@ -6036,7 +6060,7 @@ pub(crate) fn highlighted_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
 ) -> Stateful<Div> {
@@ -6048,36 +6072,140 @@ fn select_drawn(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
     highlight: bool,
 ) -> Stateful<Div> {
     let theme = resolved(cx);
     let select_info = info::inputs::select(cx.theme(), theme);
-    let mut select_info = if highlight {
-        info::inputs::match_highlight(select_info, cx.theme(), theme.is_some())
-    } else {
-        select_info
-    };
-    let select = native_info(
-        Select::new(state)
-            .placeholder(placeholder)
-            .highlight_matches(highlight)
-            .w(width),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
+    #[cfg(feature = "widgets")]
+    let (select_info, select) = (
+        if highlight {
+            info::inputs::drop_down_match(select_info, theme)
+        } else {
+            select_info
+        },
+        div().child(
+            native_theme_gpui::widgets::DropDown::new(state)
+                .placeholder(placeholder)
+                .searchable(highlight)
+                .highlight_matches(highlight)
+                .w(width),
+        ),
     );
-    combo_surface(cx, refined(select, combo_fill(cx).as_ref()))
+    #[cfg(not(feature = "widgets"))]
+    let (select_info, select) = {
+        let mut select_info = if highlight {
+            info::inputs::match_highlight(select_info, cx.theme(), theme.is_some())
+        } else {
+            select_info
+        };
+        let select = native_info(
+            gpui_component::select::Select::new(state)
+                .placeholder(placeholder)
+                .highlight_matches(highlight)
+                .w(width),
+            cx,
+            native_theme_gpui::geometry::select,
+            "select",
+            &mut select_info,
+        );
+        (
+            select_info,
+            combo_surface(cx, refined(select, combo_fill(cx).as_ref())),
+        )
+    };
+    select
         .w(width)
         .info(ui, id, select_info)
         .debug_selector(move || id.into())
 }
 
+/// The connector's drop-down over `state`, disabled, `width` wide.
+#[cfg(feature = "widgets")]
+pub(crate) fn disabled_select(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            native_theme_gpui::widgets::DropDown::new(state)
+                .disabled(true)
+                .w(width),
+        )
+        .info(
+            ui,
+            id,
+            info::inputs::select(cx.theme(), resolved(cx)).instance(
+                "disabled",
+                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, faded once by combo_box.disabled_opacity where stated (native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            ),
+        )
+        .debug_selector(move || id.into())
+}
+
+/// The colours the Inputs page's colour field offers: sample data, gpui's
+/// named colours, as an application gives its own.
+#[cfg(feature = "widgets")]
+pub(crate) fn color_field_choices() -> Vec<native_theme_gpui::widgets::ColorChoice> {
+    use native_theme_gpui::widgets::ColorChoice;
+    vec![
+        ColorChoice::new("Red", gpui::red()),
+        ColorChoice::new("Yellow", gpui::yellow()),
+        ColorChoice::new("Green", gpui::green()),
+        ColorChoice::new("Blue", gpui::blue()),
+        ColorChoice::new("Black", gpui::black()),
+        ColorChoice::new("White", gpui::white()),
+    ]
+}
+
+/// The connector's colour field over `state`, `width` wide (`ColorField`,
+/// KDE's `KColorCombo`).
+#[cfg(feature = "widgets")]
+pub(crate) fn color_field(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<native_theme_gpui::widgets::ColorFieldState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            native_theme_gpui::widgets::ColorField::new(state)
+                .accessibility_label("Colour")
+                .w(width),
+        )
+        .info(ui, id, info::inputs::color_field(cx.theme(), resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
+/// The connector's editable combo box over `state` and `input`, `width`
+/// wide (`EditableDropDown`).
+#[cfg(feature = "widgets")]
+pub(crate) fn editable_select(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    input: &Entity<InputState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(native_theme_gpui::widgets::EditableDropDown::new(state, input).w(width))
+        .info(ui, id, info::inputs::editable_select(resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
 /// What a drop-down trigger that is not disabled is drawn with under the
 /// installed 0.8.0 theme ([`combo_fill`], [`combo_surface`]).
+#[cfg(not(feature = "widgets"))]
 pub(crate) struct ComboLook {
     /// `geometry::combo_box_fill`'s fill, `combo_box.field(NONE).fill`.
     background: Hsla,
@@ -6096,6 +6224,7 @@ pub(crate) struct ComboLook {
     pub(crate) hover_edge: Option<Hsla>,
 }
 
+#[cfg(not(feature = "widgets"))]
 impl ComboLook {
     /// The edge [`combo_surface`] draws under the trigger, which then has
     /// none of its own ([`combo_fill`]): at rest `combo_box.field(NONE)`'s,
@@ -6110,6 +6239,7 @@ impl ComboLook {
 
 /// The [`ComboLook`] `r` states, or the home it leaves without a value gpui
 /// can take, which the trigger then keeps upstream's fill and edge for.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &'static str> {
     // The builder sets an enabled trigger's fill alone, the one read below
     // (geometry::field_fill); it applies where the theme states every home
@@ -6142,6 +6272,7 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// trigger paints `input_background()` and `input` first and refines itself
 /// with the caller's style after (select.rs, `Select::render`; combobox.rs,
 /// `Combobox::render`), so these land over them.
+#[cfg(not(feature = "widgets"))]
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
     // with (select.rs:566).
@@ -6178,6 +6309,7 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
+#[cfg(not(feature = "widgets"))]
 fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
     // Upstream's own `transparent` token, as `combo_fill` takes it.
     let none = cx.theme().transparent;
@@ -6217,6 +6349,7 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
 
 /// The group [`combo_surface`] names its surface by, whose hover the edge
 /// drawn under the trigger listens to.
+#[cfg(not(feature = "widgets"))]
 const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline
