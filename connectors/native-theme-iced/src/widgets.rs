@@ -27,6 +27,7 @@ mod mark;
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
+mod one_line;
 mod progress_bar;
 mod row;
 mod rows;

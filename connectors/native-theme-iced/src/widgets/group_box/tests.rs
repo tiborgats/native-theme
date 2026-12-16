@@ -13,7 +13,7 @@ fn laid(
     let content = Space::new()
         .width(Length::Fixed(100.0))
         .height(Length::Fixed(18.0));
-    let element: El<'_> = group_box(r, title, content)?;
+    let element: El<'_> = group_box(r, WidgetState::NONE, title, content)?;
     let window = Window::new(element, Size::new(400.0, 200.0))?;
     let outer = Layout::new(&window.node);
     let mut parts = outer.children().map(|part| part.bounds());
@@ -104,20 +104,96 @@ fn a_title_without_align_or_padding() -> TestResult {
     Ok(())
 }
 
-/// A title wider than the content widens the box, and one wider than the
-/// room ends inside it.
+const LONG: &str = "A title longer than the hundred pixels of the content under it";
+
+/// A title wider than the content widens the box.
 #[test]
-fn a_long_title_keeps_inside_the_box() -> TestResult {
-    let long = "A title longer than the hundred pixels of the content under it";
-    let (outer, _, title) = laid(&kde(), Some(long))?;
+fn a_long_title_widens_the_box() -> TestResult {
+    let (outer, _, title) = laid(&kde(), Some(LONG))?;
     let title = title.ok_or("no title laid")?;
     assert!(title.width > 100.0, "{title:?}");
     assert!(title.x >= 2.0 && title.x + title.width <= outer.width - 2.0);
+    Ok(())
+}
 
-    let content = Space::new().width(Length::Fixed(50.0));
-    let element: El<'_> = group_box(&kde(), Some(long), content)?;
-    let window = Window::new(element, Size::new(120.0, 100.0))?;
-    assert!(Layout::new(&window.node).bounds().width <= 120.0);
+/// A title wider than its room ends in "…" inside the line: on the line and
+/// past it every pixel is the one a box of a short title draws, in both
+/// reading directions, at text scale 1 and 2, in the theme's box and in
+/// `iced_aw`'s frame.
+#[test]
+fn a_title_too_long_ends_inside_the_line() -> TestResult {
+    let mut cases = vec![Preset::KdeBreeze];
+    if cfg!(feature = "iced_aw") {
+        cases.push(Preset::Adwaita);
+    }
+    for preset in cases {
+        for (direction, scale) in [
+            (Direction::Ltr, 1.0),
+            (Direction::Ltr, 2.0),
+            (Direction::Rtl, 1.0),
+            (Direction::Rtl, 2.0),
+        ] {
+            let context = ThemeContext::light()
+                .with_direction(direction)
+                .with_text_scale(scale);
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let size = Size::new(160.0, 100.0);
+            let drawn = |title: &'static str| -> Result<_, Box<dyn std::error::Error>> {
+                let content = Space::new()
+                    .width(Length::Fixed(120.0))
+                    .height(Length::Fixed(20.0));
+                let boxed: El<'_> = group_box(&r, WidgetState::NONE, Some(title), content)?;
+                // Room past the box on each side, where nothing may be drawn.
+                let element = iced_widget::container(boxed).padding([0.0, 10.0]).into();
+                let mut window = Window::new(element, size)?;
+                let bounds = Layout::new(&window.node)
+                    .children()
+                    .next()
+                    .map(|child| child.bounds())
+                    .ok_or("no box")?;
+                let shot = window.shot(1.0);
+                Ok((window, shot, bounds))
+            };
+            let what = format!("{preset:?} {direction:?} x{scale}");
+            let (long, long_shot, outer) = drawn(LONG)?;
+            let (short, short_shot, short_outer) = drawn("T")?;
+            assert_eq!(outer.height, short_outer.height, "{what}");
+            assert!(outer.x + outer.width <= size.width, "{what}: {outer:?}");
+            // iced_aw's frame stands in an outset of its own, 5 px.
+            let line = if preset == Preset::KdeBreeze {
+                1.0
+            } else {
+                8.0
+            };
+            let edges = [
+                (0, (outer.x + line) as u32, 0.0),
+                (
+                    (outer.x + outer.width - line) as u32,
+                    size.width as u32,
+                    outer.width - short_outer.width,
+                ),
+            ];
+            for (from, to, moved) in edges {
+                for x in from..to {
+                    for y in 0..size.height as u32 {
+                        let other = (x as f32 - moved) as u32;
+                        assert_eq!(
+                            long.pixel(&long_shot, 1.0, x, y),
+                            short.pixel(&short_shot, 1.0, other, y),
+                            "{what}: {x}, {y}"
+                        );
+                    }
+                }
+            }
+            let inside = (outer.x as u32 + 10..(outer.x + outer.width) as u32 - 10).any(|x| {
+                (0..size.height as u32).any(|y| {
+                    long.pixel(&long_shot, 1.0, x, y)
+                        .is_some_and(|[red, ..]| red < 100)
+                })
+            });
+            assert!(inside, "{what}: no title drawn");
+        }
+    }
     Ok(())
 }
 
@@ -125,7 +201,7 @@ fn a_long_title_keeps_inside_the_box() -> TestResult {
 #[test]
 fn a_filling_content_fills_the_box() -> TestResult {
     let content = Space::new().width(Length::Fill).height(Length::Fill);
-    let element: El<'_> = group_box(&kde(), Some("Title"), content)?;
+    let element: El<'_> = group_box(&kde(), WidgetState::NONE, Some("Title"), content)?;
     let window = Window::new(element, Size::new(300.0, 200.0))?;
     let outer = Layout::new(&window.node).bounds().size();
     assert_eq!(outer, Size::new(300.0, 200.0));
@@ -142,7 +218,7 @@ fn an_unstated_group_box_draws_as_the_feature_gives_it() -> TestResult {
         let content = Space::new()
             .width(Length::Fixed(100.0))
             .height(Length::Fixed(40.0));
-        let element: El<'_> = group_box(&r, title, content)?;
+        let element: El<'_> = group_box(&r, WidgetState::NONE, title, content)?;
         let mut window = Window::new(element, Size::new(200.0, 100.0))?;
         let shot = window.shot(1.0);
         let mut colours: Vec<_> = shot.as_chunks::<4>().0.iter().collect();

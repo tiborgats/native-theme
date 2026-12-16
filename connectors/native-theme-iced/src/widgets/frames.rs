@@ -13,8 +13,10 @@ use crate::{Mapped, fill_of};
 
 /// `frame` with the theme's group box line round it: its style
 /// [`crate::styles::aw::labeled_frame`], its stroke as wide as
-/// `group_box.container(NONE)`'s where the theme states one. Where the theme
-/// states nothing of a group box it changes nothing.
+/// `group_box.container(NONE)`'s where the theme states one. Its corners are
+/// square whatever the theme states, as the widget draws the line as thin
+/// quads of its own. Where the theme states nothing of a group box it changes
+/// nothing.
 ///
 /// # Errors
 ///

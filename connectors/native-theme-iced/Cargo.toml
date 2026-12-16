@@ -9,6 +9,8 @@ keywords = ["theme", "iced", "gui", "native", "colors"]
 categories = ["gui", "config"]
 readme = "README.md"
 description = "iced toolkit connector for native-theme: the OS theme or a bundled preset as an iced Theme, per-widget styles and widget metrics"
+# The trials the specification's measurements came from, the repository's own.
+exclude = ["examples/trial-*.rs"]
 
 [package.metadata.docs.rs]
 all-features = true

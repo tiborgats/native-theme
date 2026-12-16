@@ -584,10 +584,13 @@ pub fn badge(
 }
 
 /// The platform's own group box line, for `LabeledFrame::style(..)`:
-/// `group_box.container(NONE)`'s line and corners. `LabeledFrame` draws no
-/// fill, stands its title in the line, which KDE does not do, and takes the
-/// line's width from its builder: [`crate::widgets::labeled_frame`] sets
-/// both. [`crate::widgets::group_box`] is the platform's own box.
+/// `group_box.container(NONE)`'s line colour. `LabeledFrame` draws no fill,
+/// stands its title in the line, which KDE does not do, and takes the line's
+/// width from its builder: [`crate::widgets::labeled_frame`] sets both. The
+/// style holds the theme's corners, which the widget does not show: it draws
+/// the line as five quads as thin as the line, and iced rounds a quad by no
+/// more than half its thickness. [`crate::widgets::group_box`] is the
+/// platform's own box.
 ///
 /// A value the theme leaves unstated is `iced_aw`'s own (spec §10, rule 0).
 ///
@@ -623,7 +626,9 @@ pub fn labeled_frame(
 ///
 /// What the picker focuses by its own keys is drawn in `iced_aw`'s own line
 /// (`Status::Focused`), and its arrows, its two buttons and its layout are
-/// its own: the README's *Limits* name what no style reaches.
+/// its own: the README's *Limits* name what no style reaches. The arrows and
+/// the buttons' marks need `iced_aw`'s font, which the application loads
+/// (`.font(iced_aw::ICED_AW_FONT_BYTES)`).
 ///
 /// A value the theme leaves unstated is `iced_aw`'s own in the status
 /// (`date_picker::primary`; spec §10, rule 0), a hovered one no `HOVER` rule
@@ -682,8 +687,11 @@ pub fn date_picker(
 
 /// The platform's own panel for `ColorPicker::style(..)`: `popover.panel`'s
 /// fill, line and corners, its bars in `input.field(NONE)`'s line and
-/// corners. What the picker focuses by its own keys is drawn in `iced_aw`'s
-/// own line (`Status::Focused`).
+/// corners. Its saturation and its hue area take that line's colour alone:
+/// `iced_aw` draws their outline square and 2 px wide. What the picker
+/// focuses by its own keys is drawn in `iced_aw`'s own line
+/// (`Status::Focused`), and the marks of its two buttons need `iced_aw`'s
+/// font, which the application loads (`.font(iced_aw::ICED_AW_FONT_BYTES)`).
 ///
 /// A value the theme leaves unstated is `iced_aw`'s own in the status
 /// (`color_picker::primary`; spec §10, rule 0).
@@ -712,8 +720,11 @@ pub fn color_picker(
 /// clock's numbers, and `colors.selection.background` for the clock's hand.
 /// The hand's width, the dots, and the number chosen with the fill under it
 /// are `iced_aw`'s own, and so is the line of what the picker focuses by its
-/// own keys (`Status::Focused`). KDE has no clock face: its time picker is
-/// two number fields (K133), which an application builds from `NumberInput`.
+/// own keys (`Status::Focused`). Its arrows and the marks of its two buttons
+/// need `iced_aw`'s font, which the application loads
+/// (`.font(iced_aw::ICED_AW_FONT_BYTES)`). KDE has no clock face: its time
+/// picker is two number fields (K133), which an application builds from
+/// `NumberInput`.
 ///
 /// A value the theme leaves unstated is `iced_aw`'s own in the status
 /// (`time_picker::primary`; spec §10, rule 0).

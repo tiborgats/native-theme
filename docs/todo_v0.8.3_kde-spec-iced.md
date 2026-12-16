@@ -759,7 +759,7 @@ target's in the first frame; under `None` and `Reduced` one frame (K109). *Waits
 *Ends:* backlog 829, 4148 (iced's parts); limits L177 (iced's part); exceptions 101, 103, 104, 106, 108, 109.
 
 ```rust
-pub fn group_box<'a>(r, title: Option<&'a str>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
+pub fn group_box<'a>(r, state: WidgetState, title: Option<&'a str>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
 ```
 
 iced has none of §2.7's five; iced_aw has a badge and a frame with a title. So those two are drawn (shared §2.7). For a message, a tag and
@@ -769,7 +769,7 @@ a breadcrumb the README names the parts, which an application hands to `part_box
   the line's inner edge, then the content in the container's padding, its top `title_padding.bottom` below the title in place of
   `padding.top`; without a title the padding on all four sides (shared §2.7). iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
-  and corners, and `widgets::labeled_frame(r, frame: LabeledFrame) -> Mapped<LabeledFrame>` sets its `.stroke_width` from
+  (its corners stay square: the widget draws the line as five thin quads), and `widgets::labeled_frame(r, frame: LabeledFrame) -> Mapped<LabeledFrame>` sets its `.stroke_width` from
   `group_box.container(NONE)`'s stroke where stated and that style, as `slide_bar` does (with nothing stated it changes
   nothing). The README names ours.
 - **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`

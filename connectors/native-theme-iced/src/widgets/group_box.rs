@@ -11,15 +11,17 @@ use native_theme::{Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, WidgetS
 #[cfg(feature = "iced_aw")]
 use native_theme::{PartStated, TextStated};
 
-use super::drop_down::text_size;
+use super::one_line::OneLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::paint::part_box;
-use crate::{Mapped, Unmapped, text_color_of};
+use crate::{Mapped, Unmapped};
 
-/// `content` in the theme's group box: `group_box.container(NONE)`'s box,
-/// the `title` on one line inside it at its top, in `group_box.title(NONE)`'s
-/// font, size, line and colour, at the side `group_box.title_align` names,
-/// `group_box.title_padding` in from the line; the content
+/// `content` in the theme's group box as it looks in `state`
+/// (`WidgetState::NONE`, or `DISABLED` where its controls are):
+/// `group_box.container(state)`'s box, the `title` on one line inside it at
+/// its top, in `group_box.title(state)`'s font, size, line and colour, at the
+/// side `group_box.title_align` names, `group_box.title_padding` in from the
+/// line, shortened with "…" where it is wider than its room; the content
 /// `title_padding.bottom` under the title, in the container's padding at its
 /// other sides. Without a title the container's padding goes round all four
 /// sides. From right to left the title stands mirrored.
@@ -36,11 +38,11 @@ use crate::{Mapped, Unmapped, text_color_of};
 /// renderer's own without it.
 ///
 /// ```rust,no_run
-/// use native_theme_iced::native_theme::ResolvedTheme;
+/// use native_theme_iced::native_theme::{ResolvedTheme, WidgetState};
 /// use native_theme_iced::widgets::group_box;
 ///
 /// # fn f(resolved: &ResolvedTheme) -> native_theme_iced::Mapped<iced::Element<'static, ()>> {
-/// group_box(resolved, Some("Appearance"), iced::widget::text("…"))
+/// group_box(resolved, WidgetState::NONE, Some("Appearance"), iced::widget::text("…"))
 /// # }
 /// ```
 ///
@@ -50,6 +52,7 @@ use crate::{Mapped, Unmapped, text_color_of};
 /// ([`part_box`]) or a side of the title this version does not know.
 pub fn group_box<'a, Message, Renderer>(
     r: &ResolvedTheme,
+    state: WidgetState,
     title: Option<&'a str>,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
@@ -58,8 +61,8 @@ where
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
     let g = &r.group_box;
-    let part = g.container(WidgetState::NONE);
-    let label = title.map(|title| title_text(r, title));
+    let part = g.container(state);
+    let label = title.map(|title| OneLine::new(r, &g.title(state), title).into());
     #[cfg(feature = "iced_aw")]
     if is_unstated(g) {
         let label = label.unwrap_or_else(|| iced_widget::text("").into());
@@ -98,7 +101,12 @@ where
         content: content.into(),
         padding,
     });
-    part_box(&part, "group_box.container(NONE)", None, laid)
+    let home = if state.contains(WidgetState::DISABLED) {
+        "group_box.container(DISABLED)"
+    } else {
+        "group_box.container(NONE)"
+    };
+    part_box(&part, home, None, laid)
 }
 
 /// Whether the theme states nothing of its group box.
@@ -127,37 +135,6 @@ fn align_of(g: &GroupBoxWidget, direction: Direction) -> Mapped<Side> {
         Some(TitleAlign::End) => Ok(if rtl { Side::Left } else { Side::Right }),
         Some(_) => Err(Unmapped("group_box.title_align")),
     }
-}
-
-/// `title` on one line as `group_box.title(NONE)` states it, each value it
-/// leaves unstated iced's own.
-fn title_text<'a, Message, Renderer>(
-    r: &ResolvedTheme,
-    title: &'a str,
-) -> Element<'a, Message, Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
-{
-    let style = r.group_box.title(WidgetState::NONE);
-    let line = match crate::stated_line(&style) {
-        Some(line) => text::LineHeight::Absolute(line.into()),
-        None => text::LineHeight::Relative(r.typography.line_height_multiplier),
-    };
-    let label = iced_widget::text(title)
-        .wrapping(text::Wrapping::None)
-        .line_height(line)
-        .color_maybe(text_color_of(&style));
-    let label = match text_size(&style) {
-        Some(size) => label.size(size),
-        None => label,
-    };
-    #[cfg(feature = "system-fonts")]
-    let label = match crate::font(&style) {
-        Ok(font) => label.font(font),
-        Err(_) => label,
-    };
-    label.into()
 }
 
 /// A group box's title, where it stands and how far from the box's edges

@@ -323,11 +323,15 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     for (name, make) in boxes {
         check(name, make(r, iced_widget::Space::new().into()).map(drop));
     }
-    for title in [None, Some("")] {
+    for (state, title) in [
+        (WidgetState::NONE, None),
+        (WidgetState::NONE, Some("")),
+        (WidgetState::DISABLED, Some("")),
+    ] {
         let content: El<'_> = iced_widget::Space::new().into();
         check(
             "widgets::group_box",
-            crate::widgets::group_box(r, title, content).map(drop),
+            crate::widgets::group_box(r, state, title, content).map(drop),
         );
     }
     #[cfg(feature = "iced_aw")]

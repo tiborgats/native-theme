@@ -1874,6 +1874,9 @@ struct State {
     /// [`State::keep_next`] and at startup: a test that sets them and reads
     /// a listed element's global homes sets this too.
     json: (serde_json::Value, serde_json::Value),
+    /// How many times `resolved` has changed, which [`in_theme`] starts a
+    /// picker again by.
+    themes_seen: u64,
     /// Why `resolved` is at a lower contrast than the preferences ask
     /// for, where it is ([`ContrastHeld`]).
     contrast_held: Option<ContrastHeld>,
@@ -2282,6 +2285,7 @@ impl State {
             theme_palette: None,
             theme: start_next.theme,
             json: start_next.json,
+            themes_seen: 0,
             resolved: start_next.resolved,
             inactive: start_next.inactive,
             contrast_held: start_next.contrast_held,
@@ -2735,6 +2739,9 @@ impl State {
     /// Keep `next`, the 0.8.0 theme an install or a change of the
     /// preferences built, and install its iced theme.
     fn keep_next(&mut self, next: Install) {
+        if self.resolved != next.resolved {
+            self.themes_seen = self.themes_seen.wrapping_add(1);
+        }
         self.theme = next.theme;
         self.json = next.json;
         self.resolved = next.resolved;
@@ -3082,6 +3089,8 @@ enum Message {
     TogglerToggled(bool),
     PickListSelected(String),
     ColourSelected(ColourRow),
+    /// The colour the "Custom…" row's picker was closed on by OK.
+    CustomColourChosen(Color),
     ComboBoxSelected(String),
     ComboBoxInput(String),
 
@@ -3108,9 +3117,10 @@ enum Message {
     SideBarSelected(usize),
     AwListSelected(usize, String),
     AwCardToggled,
-    /// A press on a picker's button: shows it, or closes it where it is
-    /// shown.
-    AwPickerToggled(AwPicker),
+    /// A press on a picker's button: shows it, and does nothing while one is
+    /// shown, as a press on a blank part of a picker reaches what lies under
+    /// it.
+    AwPickerOpened(AwPicker),
     /// The shown picker's cancel button.
     AwPickerClosed,
     AwDateChosen(usize, iced_aw::date_picker::Date),
@@ -3321,6 +3331,20 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             update_inner(state, Message::Open(Overlay::CommandPalette));
             return iced::widget::operation::focus(PALETTE_QUERY_ID);
         }
+        // The picker over the colour combo box takes the keys from it while
+        // it is shown, and gives them back.
+        Message::ColourSelected(ColourRow::Custom) => {
+            update_inner(state, message);
+            return iced::advanced::widget::operate(
+                iced::advanced::widget::operation::focusable::unfocus(),
+            );
+        }
+        Message::CustomColourChosen(_) | Message::AwPickerClosed
+            if state.aw_picker == Some(AwPicker::Custom) =>
+        {
+            update_inner(state, message);
+            return iced::widget::operation::focus(COLOUR_COMBO_ID);
+        }
         Message::Copy(contents) => return iced::clipboard::write(contents),
         Message::WindowScaleChanged(id) => {
             return iced::window::scale_factor(id).map(Message::WindowRescaled);
@@ -3454,13 +3478,13 @@ fn update_inner(state: &mut State, message: Message) {
         Message::FruitSelected(fruit) => state.selected_fruit = Some(fruit),
         Message::TogglerToggled(v) => state.toggler_enabled = v,
         Message::PickListSelected(v) => state.pick_list_selected = Some(v),
-        Message::ColourSelected(row) => {
-            // Where an application opens its colour dialog, the showcase
-            // takes the installed theme's accent.
-            if row == ColourRow::Custom {
-                state.colour_custom = Some(iced_colour(state.shown().colors.accent.fill));
-            }
-            state.colour_selected = row;
+        // The row before stays chosen until the picker's OK.
+        Message::ColourSelected(ColourRow::Custom) => state.aw_picker = Some(AwPicker::Custom),
+        Message::ColourSelected(row) => state.colour_selected = row,
+        Message::CustomColourChosen(colour) => {
+            state.colour_custom = Some(colour);
+            state.colour_selected = ColourRow::Custom;
+            state.aw_picker = None;
         }
         Message::ComboBoxSelected(v) => {
             state.combo_rows.take();
@@ -3503,8 +3527,8 @@ fn update_inner(state: &mut State, message: Message) {
             state.aw_last_action = format!("SelectionList: {value}");
         }
         Message::AwCardToggled => state.aw_card_open = !state.aw_card_open,
-        Message::AwPickerToggled(picker) => {
-            state.aw_picker = (state.aw_picker != Some(picker)).then_some(picker);
+        Message::AwPickerOpened(picker) => {
+            state.aw_picker.get_or_insert(picker);
         }
         Message::AwPickerClosed => state.aw_picker = None,
         Message::AwDateChosen(field, date) => {
@@ -19283,10 +19307,13 @@ fn pick_list_info(state: &State) -> String {
     )
 }
 
+/// The Selection page's colour combo box's id.
+const COLOUR_COMBO_ID: &str = "colour-combo-box";
+
 /// A row of the Selection page's colour combo box.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ColourRow {
-    /// "Custom…": the colour the application's own dialog chose, none yet.
+    /// "Custom…": the colour chosen in the picker the row opens, none yet.
     Custom,
     Listed(Color),
 }
@@ -19389,8 +19416,8 @@ fn colour_combo_box_info(state: &State) -> String {
         ],
         &[(
             "colour dialog",
-            "the application's own: iced draws none, and the showcase's Custom… row takes \
-             colors.accent.fill",
+            "iced has none: the Custom… row opens iced_aw's ColorPicker, whose OK sets the \
+             row's colour and whose Cancel keeps the row chosen before",
         )],
     )
 }
@@ -19955,11 +19982,34 @@ fn view_selection(state: &State) -> Element<'_, Message> {
             })
             .swatch_texts(|row| *row == ColourRow::Custom)
             .themed_font(&combo_label, |ours, font| ours.font(font))
+            .id(COLOUR_COMBO_ID)
             .into(),
         Err(unmapped) => text(format!("The colour combo box is not drawn: {unmapped}"))
             .body(next)
             .into(),
     };
+    let picking = state.aw_picker == Some(AwPicker::Custom);
+    // A press on a blank part of the picker goes through it: none may reach
+    // the combo box.
+    let covered = stack![colours].push(picking.then(|| opaque(space().width(Fill).height(Fill))));
+    let chosen = match state.colour_selected {
+        ColourRow::Listed(colour) => Some(colour),
+        ColourRow::Custom => state.colour_custom,
+    };
+    let colours = in_theme(
+        state,
+        ColorPicker::new(
+            picking,
+            chosen.unwrap_or(AW_COLOUR),
+            covered,
+            Message::AwPickerClosed,
+            Message::CustomColourChosen,
+        )
+        .themed_style(
+            native_theme_iced::styles::aw::color_picker(next),
+            |picker, style| picker.style(style),
+        ),
+    );
     let colour_combo = hoverable(
         UnlistedKey::ColourComboBox,
         column![
@@ -22955,12 +23005,28 @@ fn aw_card_info(state: &State) -> String {
     )
 }
 
-/// A picker of the Extra page, the date picker's two fields apart.
+/// A picker of the Extra page, the date picker's two fields apart, or the
+/// one the Selection page's "Custom…" colour opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AwPicker {
     Date(usize),
     Colour,
     Time,
+    Custom,
+}
+
+/// `picker` in a column under every second theme: `iced_aw` keeps the clock
+/// and the colour picker's two areas drawn, in the old theme's colours after
+/// a switch, and iced starts a widget again where its place holds one of
+/// another kind. A `keyed_column` would keep its state, as iced's looks at
+/// the keys only where the number of its children changes (iced_core 0.14.0
+/// `src/widget/tree.rs`, `diff_children_custom_with_search`).
+fn in_theme<'a>(state: &State, picker: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    if state.themes_seen.is_multiple_of(2) {
+        picker.into()
+    } else {
+        column![picker.into()].into()
+    }
 }
 
 /// What the Extra page's pickers show first, fixed so that every run draws
@@ -22998,6 +23064,16 @@ fn group_box_info(state: &State) -> String {
             zero: String::new(),
         });
     }
+    if !part.stated.contains(PartStated::STROKE)
+        && let Ok(style) = native_theme_iced::styles::aw::labeled_frame(next)
+        && let iced::Background::Color(color) = style(&state.current_theme).color
+    {
+        colours.push(Paint::leaf(
+            "line",
+            "iced_aw's LabeledFrame, its own line: group_box.container(NONE).stroke unstated",
+            color,
+        ));
+    }
     if let Some(color) = native_theme_iced::text_color_of(&g.title(WidgetState::NONE)) {
         colours.push(Paint::leaf(
             "title",
@@ -23029,8 +23105,13 @@ fn group_box_info(state: &State) -> String {
                 "a theme that states nothing of a group box gives iced_aw's LabeledFrame, \
                  whose line the title stands in",
             ),
+            ("a long title", "cut to its room, with \"…\" at its end"),
         ],
-        &[],
+        &[(
+            "LabeledFrame's corners",
+            "square: iced_aw draws the line as five thin quads, which iced rounds by no \
+             more than half their width",
+        )],
     )
 }
 
@@ -23217,11 +23298,25 @@ fn aw_color_picker_info(state: &State) -> String {
             "popover.panel.corners, the bars' input.field(NONE).corners; iced_aw's own \
              where unstated",
         )],
-        &[(
-            "OK and Cancel, the text",
-            "iced's own button and text in the palette's colours: iced_aw takes no style \
-             for them",
-        )],
+        &[
+            (
+                "OK and Cancel, the text",
+                "iced's own button and text in the palette's colours and the window's \
+                 default size: iced_aw takes no style and no size for them",
+            ),
+            (
+                "the saturation and hue areas' outline",
+                "square and 2 px wide, iced_aw's own, in the bars' line colour",
+            ),
+            (
+                "shadow",
+                "popover.panel's is not drawn: iced_aw's style has none",
+            ),
+            (
+                "a press on a blank part",
+                "goes through the picker to what lies under it",
+            ),
+        ],
     )
 }
 
@@ -23894,7 +23989,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // ---- Group box, badges, pickers and slide bar ----
 
     let boxed = |name: &'static str, body: &'static str| -> Element<'a, Message> {
-        let box_ = native_theme_iced::widgets::group_box(next, Some(name), caption(body));
+        let box_ = native_theme_iced::widgets::group_box(
+            next,
+            WidgetState::NONE,
+            Some(name),
+            caption(body),
+        );
         box_.unwrap_or_else(|unmapped| {
             text(format!("The group box is not drawn: {unmapped}"))
                 .body(next)
@@ -23956,13 +24056,13 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // Each picker's underlay is the button that shows and closes it.
+    // Each picker's underlay is the button that shows it.
     let picker_button = |picker: AwPicker, label: String| {
         button(at_least(
             text(label).text(&button_label, typography),
             btn_min,
         ))
-        .on_press(Message::AwPickerToggled(picker))
+        .on_press(Message::AwPickerOpened(picker))
         .themed_style(native_theme_iced::styles::button(next), |b, style| {
             b.style(style)
         })
@@ -23998,16 +24098,19 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::AwColorPicker,
         column![
             title("ColorPicker"),
-            ColorPicker::new(
-                state.aw_picker == Some(AwPicker::Colour),
-                state.aw_colour,
-                picker_button(AwPicker::Colour, color_to_hex(state.aw_colour)),
-                Message::AwPickerClosed,
-                Message::AwColourChosen,
-            )
-            .themed_style(
-                native_theme_iced::styles::aw::color_picker(next),
-                |picker, style| picker.style(style),
+            in_theme(
+                state,
+                ColorPicker::new(
+                    state.aw_picker == Some(AwPicker::Colour),
+                    state.aw_colour,
+                    picker_button(AwPicker::Colour, color_to_hex(state.aw_colour)),
+                    Message::AwPickerClosed,
+                    Message::AwColourChosen,
+                )
+                .themed_style(
+                    native_theme_iced::styles::aw::color_picker(next),
+                    |picker, style| picker.style(style),
+                ),
             ),
         ]
         .spacing(gap.widget)
@@ -24018,17 +24121,20 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::AwTimePicker,
         column![
             title("TimePicker"),
-            TimePicker::new(
-                state.aw_picker == Some(AwPicker::Time),
-                state.aw_time,
-                picker_button(AwPicker::Time, state.aw_time.to_string()),
-                Message::AwPickerClosed,
-                Message::AwTimeChosen,
-            )
-            .use_24h()
-            .themed_style(
-                native_theme_iced::styles::aw::time_picker(next),
-                |picker, style| picker.style(style),
+            in_theme(
+                state,
+                TimePicker::new(
+                    state.aw_picker == Some(AwPicker::Time),
+                    state.aw_time,
+                    picker_button(AwPicker::Time, state.aw_time.to_string()),
+                    Message::AwPickerClosed,
+                    Message::AwTimeChosen,
+                )
+                .use_24h()
+                .themed_style(
+                    native_theme_iced::styles::aw::time_picker(next),
+                    |picker, style| picker.style(style),
+                ),
             ),
         ]
         .spacing(gap.widget)
@@ -49602,6 +49708,114 @@ mod tests {
         );
         ui.operate(renderer, &mut operation::black_box(&mut inside));
         (count(all.finish()), count(inside.finish()))
+    }
+
+    /// `ui` drawn at the window's size, scale 1.
+    fn drawn(
+        ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+    ) -> Vec<u8> {
+        use iced::advanced::renderer::Headless;
+        let style = iced::advanced::renderer::Style {
+            text_color: theme.palette().text,
+        };
+        // An update lays an overlay out, as before each frame of a window.
+        let frame = iced::Event::Window(iced::window::Event::RedrawRequested(Instant::now()));
+        let _ = ui.update(
+            &[frame],
+            iced::mouse::Cursor::Unavailable,
+            renderer,
+            &mut iced::advanced::clipboard::Null,
+            &mut Vec::new(),
+        );
+        ui.draw(renderer, theme, &style, iced::mouse::Cursor::Unavailable);
+        let size = Size::new(WINDOW_SIZE.0 as u32, WINDOW_SIZE.1 as u32);
+        renderer.screenshot(size, 1.0, theme.palette().background)
+    }
+
+    /// The "Custom…" colour row opens a picker and leaves the row chosen
+    /// before; the picker's OK chooses the row in the picker's colour, its
+    /// Cancel nothing. A press anywhere on the shown picker, its blank parts
+    /// too, reaches no row of the combo box under it.
+    #[test]
+    fn the_custom_colour_row_opens_a_picker() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let before = state.colour_selected;
+        let _ = update(&mut state, Message::ColourSelected(ColourRow::Custom));
+        assert_eq!(state.aw_picker, Some(AwPicker::Custom));
+        assert_eq!(state.colour_selected, before, "chosen before its colour is");
+
+        // Each row of points in a window of its own: a press beside the
+        // picker, or through a blank part of it, opens another list of the
+        // page, which then takes the presses.
+        let mut told = Vec::new();
+        for y in (0..WINDOW_SIZE.1 as u32).step_by(24) {
+            let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+            let mut sim = Simulator::with_size(Settings::default(), size, view(&state));
+            for x in (0..WINDOW_SIZE.0 as u32).step_by(24) {
+                sim.point_at(Point::new(x as f32, y as f32));
+                let _ = sim.simulate(iced_test::simulator::click());
+            }
+            told.extend(sim.into_messages());
+        }
+        let chosen = told.iter().find_map(|message| match message {
+            Message::CustomColourChosen(colour) => Some(*colour),
+            _ => None,
+        });
+        let chosen = chosen.expect("the shown picker's OK");
+        assert!(
+            told.iter().any(|m| matches!(m, Message::AwPickerClosed)),
+            "the shown picker's Cancel"
+        );
+        assert!(
+            !told.iter().any(|m| matches!(m, Message::ColourSelected(_))),
+            "a press on the picker chose a row under it"
+        );
+
+        let _ = update(&mut state, Message::AwPickerClosed);
+        assert_eq!((state.aw_picker, state.colour_selected), (None, before));
+        assert_eq!(state.colour_custom, None);
+        let _ = update(&mut state, Message::ColourSelected(ColourRow::Custom));
+        let _ = update(&mut state, Message::CustomColourChosen(chosen));
+        assert_eq!(
+            (state.aw_picker, state.colour_selected, state.colour_custom),
+            (None, ColourRow::Custom, Some(chosen))
+        );
+    }
+
+    /// A theme changed while the clock or the colour picker is shown draws
+    /// it as a picker opened under the new theme, and a press on a picker's
+    /// button changes nothing while one is shown.
+    #[test]
+    fn a_shown_picker_follows_a_theme_switch() {
+        for (tab, picker) in [
+            (Tab::Extra, AwPicker::Time),
+            (Tab::Extra, AwPicker::Colour),
+            (Tab::Selection, AwPicker::Custom),
+        ] {
+            let mut state = page_state("kde-breeze", tab);
+            state.aw_picker = Some(picker);
+            let mut renderer = headless();
+            let cache = {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                ui.into_cache()
+            };
+            let light = state.current_theme.clone();
+            let kde = ThemeChoice::Preset("kde-breeze".to_owned());
+            assert!(state.install_in_mode(kde, AppColorMode::Dark));
+            assert_ne!(light, state.current_theme, "the theme did not change");
+            let mut ui = operable(&state, cache, &mut renderer);
+            let kept = drawn(&mut ui, &mut renderer, &state.current_theme);
+            let mut fresh = operable(&state, Default::default(), &mut renderer);
+            let anew = drawn(&mut fresh, &mut renderer, &state.current_theme);
+            assert!(kept == anew, "{picker:?}: drawn in the old theme's colours");
+            drop((ui, fresh));
+
+            let _ = update(&mut state, Message::AwPickerOpened(AwPicker::Date(0)));
+            assert_eq!(state.aw_picker, Some(picker));
+        }
     }
 
     /// With a dialog open, Tab and Shift+Tab keep the keyboard focus inside

@@ -4218,6 +4218,46 @@ fn color_picker_bars_in_the_field_line() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states none of a picker's parts each of the three looks
+/// as `iced_aw`'s own in every status, but for the clock's hand, which is
+/// the selection's background of every theme.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
+    use crate::toolkit::styles::aw::{
+        DatePickerSource, color_picker_from, date_picker_from, time_picker_from,
+    };
+    use iced_aw::style;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let none = super::aw::box_source(&native_theme::PartStyle::default(), [""; 4])?;
+    let date = date_picker_from(&DatePickerSource {
+        panel: none,
+        label: None,
+        attenuated: None,
+        selected: (None, None),
+        hovered: (None, None),
+    });
+    let colour = color_picker_from(&none, &none);
+    let time = time_picker_from(&none, None, to_color(r.colors.selection.background));
+    for status in AW_STATUSES {
+        assert_eq!(
+            format!("{:?}", date(&theme, status)),
+            format!("{:?}", style::date_picker::primary(&theme, status))
+        );
+        assert_eq!(
+            format!("{:?}", colour(&theme, status)),
+            format!("{:?}", style::color_picker::primary(&theme, status))
+        );
+        let own = style::time_picker::Style {
+            clock_hand_color: to_color(r.colors.selection.background),
+            ..style::time_picker::primary(&theme, status)
+        };
+        assert_eq!(format!("{:?}", time(&theme, status)), format!("{own:?}"));
+    }
+    Ok(())
+}
+
 /// The clock's hand is the selection's background and its numbers the
 /// popover's text; the number chosen keeps `iced_aw`'s own pair.
 #[cfg(feature = "iced_aw")]

@@ -286,15 +286,18 @@ let controls: Column<'_, Message> = column![
   are the application's), in black or white by the box's colour, and
   `swatch_shown` gives the field a colour that is in no row.
 - `widgets::group_box` — content under a title in `group_box.container`'s
-  box, the title on one line inside the line, at the side
-  `group_box.title_align` names (mirrored from right to left) and
-  `group_box.title_padding` in from it. Of a theme that states nothing of a
+  box, the title on one line inside the line, shortened with "…" to its room,
+  at the side `group_box.title_align` names (mirrored from right to left) and
+  `group_box.title_padding` in from it; `WidgetState::DISABLED` asks for the
+  box of disabled controls. Of a theme that states nothing of a
   group box (every bundled preset but kde-breeze) it is `iced_aw`'s
   `LabeledFrame` with the `iced_aw` feature, and the title over the content
   with no box without it.
 - `widgets::labeled_frame` / `widgets::slide_bar` (feature `iced_aw`) —
-  `iced_aw`'s `LabeledFrame` with the group box's line, its width among it,
-  and its `SlideBar`, which has no style, with the slider's groove.
+  `iced_aw`'s `LabeledFrame` with the group box's line and its width, its
+  corners square (it draws the line as five thin quads, each rounded by no
+  more than half its width), and its `SlideBar`, which has no style, with the
+  slider's groove.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -520,9 +523,11 @@ A `Badge` takes its fill, line, corners and label colour from
 the line under kde-breeze, where `Badge::padding` takes one number for all
 four sides: wrap the label in a padded container) and its label's font are the
 application's. The pill is a badge's of one line: the style is told no height.
-The pickers are shown and closed by the application (`show_picker`): a second
-press on the button that opened one closes it where the application's message
-says so.
+The pickers draw their arrows and the marks of their buttons in `iced_aw`'s own
+font, which the application loads: `.font(iced_aw::ICED_AW_FONT_BYTES)` on its
+`iced::application`. They are shown and closed by the application
+(`show_picker`): by their OK and Cancel buttons, as a shown picker lies over
+the element it is wrapped round.
 
 The model's other parts of Kirigami's small controls (`message`, `tag`,
 `breadcrumb`) have no widget in iced or `iced_aw`; `widgets::part_box` draws
@@ -1027,9 +1032,25 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   theme's cell size and highlight inset (`calendar.cell_min_height`,
   `cell_extra_width`, `highlight_margin`: each day is a pill), the month and
   year in `calendar.title`, the theme's arrow icons or week numbers, and it
-  has no date field to type into. A picker's OK and Cancel are iced's own
-  primary buttons and the colour picker's text is in iced's own palette:
-  neither takes a style.
+  has no date field to type into; the hovered and the chosen day have
+  `list.highlight`'s fill but not its line. A picker's OK and Cancel are
+  iced's own primary buttons and the colour picker's text is in iced's own
+  palette: neither takes a style. No picker's style has a shadow, so
+  `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
+  by its own keys keeps `iced_aw`'s mark; and the colour and the time picker
+  take no text size: theirs is the application's default one. The colour
+  picker's saturation and hue areas have a square outline 2 px wide, in
+  `input.field`'s line colour alone.
+  - A press on a blank part of a shown picker goes through to what lies under
+    it: give the element the picker is wrapped round, and what it covers, no
+    message while it is shown.
+  - The clock and the colour picker's two areas are kept drawn until the
+    pointer moves or a value changes in them, so a theme changed while one is
+    shown leaves them in the old colours: put the picker into a `column!`
+    under every second theme, and iced starts it again from its value, as it
+    does where a widget's place holds one of another kind (a `keyed_column`
+    of one child does not).
+
   KDE has no clock face: its time picker is two number fields, which an
   application builds from two `NumberInput`s
   (`widgets::number_arrows`). `SlideBar` has no style and no status: it looks
