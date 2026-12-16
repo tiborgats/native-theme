@@ -1332,6 +1332,10 @@ impl Reading {
                 crate::paint::Look::of(&part, home, text),
             );
         }
+        x.accessor(
+            "crate::widgets::Dialog",
+            (crate::widgets::dialog_look(r), &r.dialog.title),
+        );
         // What `iced_aw`'s slide bar is given: its groove and the part before
         // its value.
         let bar = iced_aw::widget::SlideBar::new(0.0..=1.0_f32, 0.0, |_| ());

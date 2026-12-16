@@ -6,7 +6,7 @@
 use iced_core::time::Instant;
 use iced_core::window;
 use iced_core::{Event, Shell};
-use native_theme::{Orientation, ResolvedTheme, Transition, WidgetState};
+use native_theme::{DialogEntranceStyle, Orientation, ResolvedTheme, Transition, WidgetState};
 
 use super::checkbox::Control;
 use crate::Unmapped;
@@ -70,6 +70,21 @@ impl Comings {
                 "combo_box.list_exit_transition",
             ),
         )
+    }
+
+    /// The dialog's: `dialog.entrance_transition` and
+    /// `dialog.exit_transition`, at once where the theme states no entrance
+    /// or the one without motion.
+    pub(crate) fn dialog(r: &ResolvedTheme) -> Self {
+        let d = &r.dialog;
+        match d.entrance {
+            None | Some(DialogEntranceStyle::None) => Self::default(),
+            Some(_) => Self::of(
+                r,
+                (d.entrance_transition, "dialog.entrance_transition"),
+                (d.exit_transition, "dialog.exit_transition"),
+            ),
+        }
     }
 
     /// The motion towards open or towards gone.
@@ -201,6 +216,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
         let _ = Comings::popover(r);
         let _ = Comings::tooltip(r);
+        let _ = Comings::dialog(r);
     });
     homes.into_iter().map(Unmapped).collect()
 }
@@ -283,6 +299,8 @@ mod tests {
         broken(&mut r.spinner.fade);
         broken(&mut r.tooltip.panel.transition);
         broken(&mut r.tooltip.exit_transition);
+        broken(&mut r.dialog.entrance_transition);
+        broken(&mut r.dialog.exit_transition);
         let named = transitions_unmapped(&r);
         for home in [
             "popover.panel.transition",
@@ -291,9 +309,11 @@ mod tests {
             "spinner.fade",
             "tooltip.panel.transition",
             "tooltip.exit_transition",
+            "dialog.entrance_transition",
+            "dialog.exit_transition",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
-        assert_eq!(named.len(), 6);
+        assert_eq!(named.len(), 8);
     }
 }

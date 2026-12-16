@@ -47,6 +47,14 @@ impl<'a> OneLine<'a, iced_core::Font> {
             color: text_color_of(style),
         }
     }
+
+    /// `content` in the style of this one.
+    pub(crate) fn with_content(&self, content: impl Into<std::borrow::Cow<'a, str>>) -> Self {
+        Self {
+            content: content.into(),
+            ..*self
+        }
+    }
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for OneLine<'_, Renderer::Font>

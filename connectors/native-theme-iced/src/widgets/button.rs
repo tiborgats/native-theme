@@ -44,7 +44,8 @@ pub enum ButtonKind {
     /// [`crate::styles::button_primary`]; `button.body(variant=Primary)`.
     Primary,
     /// The dialog's default button, [`crate::styles::button_default`];
-    /// `button.body(DEFAULT)`.
+    /// `button.body(DEFAULT)`. Enter that no control takes presses it in a
+    /// [`super::Dialog`].
     Default,
     /// [`crate::styles::button_flat`]; `button.body(variant=Flat)`.
     Flat,
@@ -116,6 +117,11 @@ impl ButtonKind {
             Self::Link => Source::Button(ButtonQuery::link(), WidgetState::NONE),
             Self::Toolbar => Source::Toolbar,
         }
+    }
+
+    /// The size its icon is asked at in the theme `r`.
+    pub(super) fn icon_size(self, r: &ResolvedTheme) -> Option<u32> {
+        crate::icons::asked_size(&self.source().icon(r, WidgetState::NONE))
     }
 
     fn homes(self) -> Homes {
@@ -410,8 +416,9 @@ impl IconPaint {
 
 /// Where an [`IconLeaf`] learns its paint.
 enum Paint {
-    /// From the button that holds it, before it draws its content.
-    Button(Rc<Cell<IconPaint>>),
+    /// From the button that holds it, before it draws its content: the
+    /// paint, and whether the button is hovered or pressed.
+    Button(Rc<Cell<(IconPaint, bool)>>),
     /// The text colour its surroundings hand down.
     TextColor,
 }
@@ -419,8 +426,22 @@ enum Paint {
 /// An svg laid out `size` square, or at its own size where `None`.
 struct IconLeaf {
     handle: svg::Handle,
+    /// The svg drawn in its place on a hovered or pressed button.
+    over: Option<svg::Handle>,
     size: Option<f32>,
     paint: Paint,
+}
+
+/// What a push button hands an operation before its focus
+/// (`Operation::custom`), so that a dialog knows it from its other controls
+/// ([`super::Dialog`]).
+pub(crate) struct PushButton {
+    /// Whether it is the button Enter presses in a dialog
+    /// ([`ButtonKind::Default`]).
+    pub(crate) accepts: bool,
+    /// Set by the operation to click the button, which it answers in the
+    /// next frame.
+    pub(crate) click: bool,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for IconLeaf
@@ -457,15 +478,19 @@ where
         _cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
-        let paint = match &self.paint {
+        let (paint, over) = match &self.paint {
             Paint::Button(paint) => paint.get(),
-            Paint::TextColor => IconPaint {
-                color: Some(style.text_color),
-                opacity: None,
-            },
+            Paint::TextColor => (
+                IconPaint {
+                    color: Some(style.text_color),
+                    opacity: None,
+                },
+                false,
+            ),
         };
+        let handle = self.over.as_ref().filter(|_| over).unwrap_or(&self.handle);
         let bounds = layout.bounds();
-        renderer.draw_svg(paint.svg(&self.handle), bounds, bounds);
+        renderer.draw_svg(paint.svg(handle), bounds, bounds);
     }
 }
 
@@ -487,6 +512,7 @@ where
 {
     Element::new(IconLeaf {
         handle,
+        over: None,
         size: Some(size),
         paint: Paint::TextColor,
     })
@@ -527,6 +553,8 @@ pub struct Button<'a, Message, Renderer> {
     /// The label; none on a button that shows its icon alone.
     label: Option<Element<'a, Message, Theme, Renderer>>,
     icon: Option<Icon>,
+    /// The icon's other form while the button is hovered or pressed.
+    over_icon: Option<Icon>,
     on_press: Option<Message>,
     /// Enabled apart from the message, the crate's menu titles and rows;
     /// `None`: enabled where a message is set.
@@ -643,6 +671,7 @@ where
             kind,
             label,
             icon,
+            over_icon: None,
             on_press: None,
             enabled: None,
             checked: false,
@@ -671,6 +700,7 @@ where
             kind: ButtonKind::Plain,
             label: Some(label.into()),
             icon: None,
+            over_icon: None,
             on_press: None,
             enabled: Some(enabled),
             checked: false,
@@ -777,6 +807,22 @@ where
         self
     }
 
+    /// The icon drawn in place of [`Self::icon`]'s while the button is
+    /// hovered or pressed, laid out at the size of that one.
+    #[must_use]
+    pub(super) fn over_icon(mut self, icon: Option<Icon>) -> Self {
+        self.over_icon = icon;
+        self
+    }
+
+    /// The button as a Tab stop whatever its kind: a toolbar's that stands
+    /// in no toolbar.
+    #[must_use]
+    pub(super) fn tab_stop(mut self) -> Self {
+        self.look.takes_focus = true;
+        self
+    }
+
     /// The message a press sends; `None` disables the button.
     #[must_use]
     pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
@@ -855,9 +901,14 @@ struct ButtonWidget<'a, Message, Renderer> {
     style: StyleFn<'a>,
     look: ButtonLook,
     padding: Padding,
-    /// The icon's paint, which the button sets before its content draws.
-    icon: Rc<Cell<IconPaint>>,
-    own_colors: bool,
+    /// The icon's paint and whether the button is hovered or pressed, which
+    /// it sets before its content draws.
+    icon: Rc<Cell<(IconPaint, bool)>>,
+    /// Whether the icon keeps its own colours, at rest and hovered or
+    /// pressed.
+    own_colors: [bool; 2],
+    /// Whether Enter presses it in a dialog.
+    accepts: bool,
     /// An expander header's title: its index in the content's row.
     title: Option<usize>,
     /// Whether the expander whose header this is stands open.
@@ -870,6 +921,8 @@ struct State {
     pressed: bool,
     /// Space went down while focused and is not yet released.
     key_held: bool,
+    /// Clicked by an operation ([`PushButton::click`]), to be answered.
+    clicked: bool,
     focus: Focus,
     status: Option<Status>,
     /// The body's fades.
@@ -960,6 +1013,7 @@ where
         tree::State::new(State {
             pressed: false,
             key_held: false,
+            clicked: false,
             focus: Focus {
                 field: false,
                 window: true,
@@ -1016,6 +1070,12 @@ where
         if self.focusable()
             && let Some(state) = state_mut::<State>(tree)
         {
+            let mut button = PushButton {
+                accepts: self.accepts,
+                click: false,
+            };
+            operation.custom(self.id.as_ref(), bounds, &mut button);
+            state.clicked |= button.click;
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
         }
         operation.container(self.id.as_ref(), bounds);
@@ -1175,6 +1235,12 @@ where
         let status = self.status(state, bounds, cursor);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
+            if std::mem::take(&mut state.clicked)
+                && focusable
+                && let Some(message) = &self.on_press
+            {
+                shell.publish(message.clone());
+            }
             if let Some(runs) = &self.look.fades {
                 let flags = self.flags(status, state.focus);
                 let (_, running) = state.fades.frame(runs, flags, *now);
@@ -1226,14 +1292,14 @@ where
                 |flags| self.body(theme, flags),
             ),
         );
-        self.icon.set(IconPaint {
-            color: if self.own_colors {
-                None
-            } else {
-                Some(ink(look.icon_color.unwrap_or(style.text_color)))
-            },
+        let over = matches!(status, Status::Hovered | Status::Pressed);
+        let [at_rest, when_over] = self.own_colors;
+        let own_colors = if over { when_over } else { at_rest };
+        let paint = IconPaint {
+            color: (!own_colors).then(|| ink(look.icon_color.unwrap_or(style.text_color))),
             opacity: look.icon_opacity,
-        });
+        };
+        self.icon.set((paint, over));
         if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
             self.content.as_widget().draw(
                 child,
@@ -1320,14 +1386,21 @@ where
     /// `button.icon_text_gap` from it and centred on it, the two at least
     /// the least content size.
     fn from(button: Button<'a, Message, Renderer>) -> Self {
-        let paint = Rc::new(Cell::new(IconPaint {
+        let paint = IconPaint {
             color: None,
             opacity: None,
-        }));
-        let own_colors = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
+        };
+        let paint = Rc::new(Cell::new((paint, false)));
+        let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
+        let own_colors = [
+            at_rest,
+            (button.over_icon.as_ref()).map_or(at_rest, |icon| icon.own_colors),
+        ];
+        let over = button.over_icon.map(|icon| icon.handle);
         let icon = button.icon.map(|icon| {
             Element::new(IconLeaf {
                 handle: icon.handle,
+                over,
                 size: button.look.icon_size,
                 paint: Paint::Button(Rc::clone(&paint)),
             })
@@ -1380,6 +1453,7 @@ where
             padding: button.padding,
             icon: paint,
             own_colors,
+            accepts: button.kind == ButtonKind::Default,
             title,
             expanded: button.expanded,
         })

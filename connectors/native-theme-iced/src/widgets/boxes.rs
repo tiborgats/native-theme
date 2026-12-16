@@ -6,12 +6,11 @@
 
 use iced_core::{Element, Padding, Theme, svg};
 use iced_widget::container;
-use native_theme::{IconStated, PartStyle, ResolvedTheme, TextStyle, WidgetState};
+use native_theme::{PartStyle, ResolvedTheme, TextStyle, WidgetState};
 
 use super::{Button, ButtonKind, Icon};
 use crate::mapping::padding_inside;
 use crate::paint::part_box;
-use crate::styles::flat;
 use crate::{IconRole, Mapped};
 
 /// `content` on `part`'s box, padded by the part's padding inside its
@@ -126,9 +125,13 @@ where
     )
 }
 
-/// A flat button ([`ButtonKind::Flat`]) showing the theme's close icon
-/// (`IconRole::WindowClose`) in its label's colour for each state, sending
-/// `on_press`: for a card's or a dialog's head. The icon is asked at
+/// A flat button ([`ButtonKind::Flat`]) showing the theme's close icon,
+/// sending `on_press`: for a card's or a dialog's head. Where the theme's
+/// icon set is a freedesktop theme that has both, the icon is
+/// `window-close-symbolic` in the label's colour at rest and `window-close`
+/// in its own colours under the pointer and pressed, as Kirigami's dialog
+/// shows it (kde-more.md K191); else `IconRole::WindowClose` in the label's
+/// colour for each state. The icon is asked at
 /// `button.icon(NONE; variant=Flat).size` where the theme states it, else
 /// at the icon's own size. `None` where the theme's icon set has no close
 /// icon: another set's is never put in its place.
@@ -145,19 +148,31 @@ where
     Message: Clone + 'a,
     Renderer: svg::Renderer + 'a,
 {
-    let icon = r.button.icon(flat(WidgetState::NONE));
-    let size = icon
-        .stated
-        .contains(IconStated::SIZE)
-        .then(|| icon.size.round())
-        .filter(|size| size.is_finite() && *size >= 1.0 && *size <= f32::from(u16::MAX))
-        .map(|size| size as u32);
-    let Some(handle) = crate::icons::role_icon_to_svg_handle(r, IconRole::WindowClose, size) else {
-        return Ok(None);
+    let button = close_icon_button(r, ButtonKind::Flat)?;
+    Ok(button.map(|button| button.on_press_maybe(Some(on_press)).into()))
+}
+
+/// The button of [`close_button`] as one of `kind`, still without its
+/// message.
+pub(super) fn close_icon_button<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    kind: ButtonKind,
+) -> Mapped<Option<Button<'a, Message, Renderer>>>
+where
+    Message: Clone + 'a,
+    Renderer: svg::Renderer + 'a,
+{
+    let size = kind.icon_size(r);
+    let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);
+    let (handle, over) = match (named("window-close-symbolic"), named("window-close")) {
+        (Some(at_rest), Some(over)) => (at_rest, Some(Icon::in_own_colors(over))),
+        _ => match crate::icons::role_icon_to_svg_handle(r, IconRole::WindowClose, size) {
+            Some(handle) => (handle, None),
+            None => return Ok(None),
+        },
     };
-    let button = Button::icon_only(r, ButtonKind::Flat, Icon::in_text_color(handle))?
-        .on_press_maybe(Some(on_press));
-    Ok(Some(button.into()))
+    let button = Button::icon_only(r, kind, Icon::in_text_color(handle))?;
+    Ok(Some(button.over_icon(over)))
 }
 
 #[cfg(test)]

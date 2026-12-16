@@ -1740,6 +1740,7 @@ moves = [
 [homes."dialog.body.color"]
 leaves = ["dialog.body_font.color"]
 moves = [
+  { row = "crate::widgets::Dialog" },
   { row = "crate::widgets::dialog" },
   { row = "styles::dialog.text_color" },
 ]
@@ -1747,6 +1748,7 @@ moves = [
 [homes."dialog.panel.fill"]
 leaves = ["dialog.background_color"]
 moves = [
+  { row = "crate::widgets::Dialog" },
   { row = "crate::widgets::dialog" },
   { row = "styles::dialog.background" },
   { row = "styles::dialog.border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1755,6 +1757,7 @@ moves = [
 [homes."dialog.panel.stroke.color"]
 leaves = ["dialog.border.color"]
 moves = [
+  { row = "crate::widgets::Dialog" },
   { row = "crate::widgets::dialog" },
   { row = "styles::dialog.border" },
 ]
@@ -1763,6 +1766,7 @@ moves = [
 leaves = ["dialog.title_font.color"]
 moves = [
   { row = "crate::dialog_title_font_color" },
+  { row = "crate::widgets::Dialog" },
 ]
 
 [homes."expander.arrow(NONE).color"]
@@ -4202,6 +4206,9 @@ homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
 homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
+
+[rows."crate::widgets::Dialog"]
+homes = ["dialog.body.color", "dialog.panel.fill", "dialog.panel.stroke.color", "dialog.title.color"]
 
 [rows."crate::widgets::DropDown (field, closed, hovered)"]
 homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color"]

@@ -449,6 +449,24 @@ let controls: Column<'_, Message> = column![
   a press, a key or the wheel. It fades in over the panel's transition and out
   over `tooltip.exit_transition`. `Tooltip::gap` is its distance from the
   control, which no theme states.
+- `widgets::Dialog` — a dialog over the window it belongs to, put at the root
+  of the view: the window dimmed by `colors.scrim`, over it `dialog.panel` in
+  the middle with a title, the content, which scrolls where it has no room,
+  and a row of buttons. It is as wide as its widest part where
+  `dialog.width_from_content` says so, inside the panel's least and greatest
+  size and `dialog.window_margin` from the window's edges; each area has its
+  own padding, and `dialog.area_line` parts them while the content scrolls.
+  It comes in by `dialog.entrance` and leaves the same way back over
+  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  window behind takes no input and Tab stays in the dialog; the control that
+  had the focus gets it back. Enter that no control takes presses the button
+  of `ButtonKind::Default`; Escape, a press and release outside the panel and
+  the close button beside the title (`dialog.close_button`) send
+  `Dialog::on_dismiss`'s message. `dialog_button_order` gives the buttons'
+  order.
+- `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
+  cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
+  `dialog.button_icons` states one; `Ok(None)` elsewhere.
 - `status_bar`, `tool_bar`, `card`, `dialog` — any content in
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
@@ -456,11 +474,12 @@ let controls: Column<'_, Message> = column![
   (a card's text is the colour around it); kde-breeze's status bar draws its
   line along the top edge alone. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
-  application's.
+  application's (`widgets::Dialog` has them all).
 - `close_button(r, on_press)` — a flat button showing the icon set's
-  `WindowClose` icon, for a card's or a dialog's head; `Ok(None)` where the
-  theme's icon set has no such icon (another set's is never put in its
-  place).
+  `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
+  that has both, `window-close-symbolic` at rest and `window-close` while it
+  is hovered or pressed. `Ok(None)` where the theme's icon set has no such
+  icon (another set's is never put in its place).
 - `part_box` — any content on a part's box (`popover.panel`,
   `card.container`, …): its shadows (every layer, inset ones and spread
   included), fill, stroke and corners as the theme states them, and its text
@@ -907,20 +926,25 @@ set's frames.
 Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 
 - **Missing widgets & chrome:** iced has no built-in popover, status bar,
-  tool bar or dialog: `widgets::Popover`, `status_bar`, `tool_bar`, `card`
-  and `dialog` draw the theme's box round any content. It has no dialog
-  entrance animation, and no custom window title-bar colour (only a
-  light/dark window flag). `styles::dialog` and `styles::toolbar` style
-  app-built containers with iced's one border and one shadow.
+  tool bar or dialog: `widgets::Popover`, `widgets::Dialog`, `status_bar`,
+  `tool_bar`, `card` and `dialog` draw the theme's box round any content. It
+  has no custom window title-bar colour (only a light/dark window flag).
+  `styles::dialog` and `styles::toolbar` style app-built containers with
+  iced's one border and one shadow.
+- **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
+  states the size it starts from. After the last control in a dialog Tab
+  leaves none focused, as iced's `focus_next` does at the end of a window,
+  and the next Tab starts anew inside the dialog.
 - **Fading panels:** iced 0.14 has no opacity for a group of widgets, so a
-  popover's and a drop-down list's fade reaches what this crate draws in it
-  (the panel, its line and shadow, the crate's widgets and their icons) and
-  the text in the colour the panel hands down. A colour the application sets
-  itself (`text(..).color(..)`), iced's own widgets' boxes and the text of a
-  `widgets::TextArea`, whose colours iced's editor keeps, are there whole
-  from the first frame to the last. And iced draws nothing the view no
-  longer holds: a popover the application takes out of its view, rather than
-  closing it by `Popover::open(false)`, is gone at once.
+  popover's, a drop-down list's and a dialog's fade reaches what this crate
+  draws in it (the panel, its line and shadow, the crate's widgets and their
+  icons) and the text in the colour the panel hands down. A colour the
+  application sets itself (`text(..).color(..)`), iced's own widgets' boxes
+  and the text of a `widgets::TextArea`, whose colours iced's editor keeps,
+  are there whole from the first frame to the last. And iced draws nothing
+  the view no longer holds: a popover or a dialog the application takes out
+  of its view, rather than closing it by `Popover::open(false)` or
+  `Dialog::open(false)`, is gone at once.
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
   `menu.panel`'s transition and `menu.exit_transition` are not drawn.

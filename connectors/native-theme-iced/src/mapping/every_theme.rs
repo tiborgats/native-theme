@@ -323,6 +323,20 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     for (name, make) in boxes {
         check(name, make(r, iced_widget::Space::new().into()).map(drop));
     }
+    let (base, content): (El<'_>, El<'_>) = (
+        iced_widget::Space::new().into(),
+        iced_widget::Space::new().into(),
+    );
+    check(
+        "widgets::Dialog::new",
+        crate::widgets::Dialog::new(r, base, content).map(drop),
+    );
+    for accept in [true, false] {
+        check(
+            "widgets::dialog_button_icon",
+            crate::widgets::dialog_button_icon(r, accept).map(drop),
+        );
+    }
     for tip in ["", "Tip"] {
         let content: El<'_> = iced_widget::Space::new().into();
         let position = iced_widget::tooltip::Position::Top;

@@ -1,0 +1,984 @@
+//! [`Dialog`]: a dialog over the window it belongs to, in the theme's look,
+//! place and motion (spec I15, kde-more.md K62, K63, K65, K136, K142, K189).
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer::{self, Quad};
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
+    Vector, Widget, alignment, keyboard, mouse, overlay, svg, text, touch,
+};
+use iced_widget::{Row, Space};
+use native_theme::icons::IconSet;
+use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke, WidgetState};
+
+use super::appear::{Appear, Comings};
+use super::boxes::close_icon_button;
+use super::button::{Button, ButtonKind};
+use super::one_line::OneLine;
+use super::scroll::{Scroll, scroll};
+use super::text_field::state_of;
+use crate::mapping::{line_width, padding_inside};
+use crate::opacity::{ink, with_opacity};
+use crate::paint::{Look, paint_part};
+use crate::{Mapped, Unmapped, to_color};
+
+mod focus;
+mod inside;
+#[cfg(test)]
+mod tests;
+
+use focus::{Covered, Owed};
+use inside::{Measured, Within};
+
+/// What a [`Dialog`] draws and how it lays out, read once from the theme.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DialogLook {
+    /// The panel, its text the body's colour.
+    panel: Look,
+    /// What covers the window behind it (`colors.scrim`).
+    scrim: Option<Color>,
+    /// `dialog.area_line`: its width and colour.
+    area_line: Option<(f32, Color)>,
+    paddings: Paddings,
+    /// The panel's least and greatest size, where stated.
+    min: [Option<f32>; 2],
+    max: [Option<f32>; 2],
+    /// The room left to the window's edge.
+    margin: f32,
+    /// Whether the panel is as wide as its parts need; else as it may be.
+    from_content: bool,
+    button_gap: f32,
+    rtl: bool,
+    comings: Comings,
+    /// How far below its place the panel stands at no opacity.
+    rise: f32,
+}
+
+/// The paddings of the header, the content and the footer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Paddings {
+    /// The panel's own with its line, and the line.
+    panel: Padding,
+    line: f32,
+    /// The header's and the footer's, each with the panel's line, where the
+    /// theme states both.
+    ends: Option<(Padding, Padding)>,
+    /// The room between two of the three where one padding goes round all,
+    /// and between the title and the close button.
+    gap: f32,
+}
+
+impl Paddings {
+    fn of(r: &ResolvedTheme) -> Self {
+        let d = &r.dialog;
+        let line = line_width(&d.panel);
+        let rtl = r.context.direction == Direction::Rtl;
+        let inside = |own: &Edges, top: f32, bottom: f32| {
+            let (left, right) = if rtl {
+                (own.right, own.left)
+            } else {
+                (own.left, own.right)
+            };
+            Padding {
+                top: own.top + top,
+                right: right + line,
+                bottom: own.bottom + bottom,
+                left: left + line,
+            }
+        };
+        Self {
+            panel: padding_inside(&d.panel, Padding::ZERO),
+            line,
+            ends: (d.header_padding.as_ref())
+                .zip(d.footer_padding.as_ref())
+                .map(|(header, footer)| (inside(header, line, 0.0), inside(footer, 0.0, line))),
+            gap: r.layout.widget_gap.unwrap_or_default(),
+        }
+    }
+
+    /// The header's, the content's and the footer's in a dialog with or
+    /// without a header and a footer.
+    fn laid(&self, header: bool, footer: bool) -> [Padding; 3] {
+        let panel = self.panel;
+        match self.ends {
+            Some((above, below)) => [
+                above,
+                Padding {
+                    top: if header {
+                        (panel.top - self.line).max(0.0)
+                    } else {
+                        panel.top
+                    },
+                    bottom: if footer { 0.0 } else { panel.bottom },
+                    ..panel
+                },
+                below,
+            ],
+            None => [
+                Padding {
+                    bottom: self.gap,
+                    ..panel
+                },
+                Padding {
+                    top: if header { 0.0 } else { panel.top },
+                    bottom: if footer { self.gap } else { panel.bottom },
+                    ..panel
+                },
+                Padding { top: 0.0, ..panel },
+            ],
+        }
+    }
+}
+
+/// The [`DialogLook`] of `r`.
+///
+/// # Errors
+///
+/// [`Unmapped`] where `dialog.panel` or `dialog.area_line` states a value
+/// the painter cannot draw.
+pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
+    let d = &r.dialog;
+    let area_line = match d.area_line.as_ref().map(Stroke::prevailing) {
+        Some(Stroke::Uniform { width, color, .. }) => Some((width.max(0.0), to_color(color))),
+        None | Some(Stroke::None) => None,
+        Some(_) => return Err(Unmapped("dialog.area_line")),
+    };
+    Ok(DialogLook {
+        panel: Look::of(&d.panel, "dialog.panel", Some(&d.body))?,
+        scrim: r.colors.scrim.map(to_color),
+        area_line,
+        paddings: Paddings::of(r),
+        min: d.panel.min_size,
+        max: d.panel.max_size,
+        margin: d.window_margin.unwrap_or_default().max(0.0),
+        from_content: d.width_from_content != Some(false),
+        button_gap: d.button_gap,
+        rtl: r.context.direction == Direction::Rtl,
+        comings: Comings::dialog(r),
+        rise: match d.entrance {
+            Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
+            _ => 0.0,
+        },
+    })
+}
+
+/// The icon of a dialog's accepting button (`accept`), or of the one that
+/// cancels: `dialog-ok` or `dialog-cancel` of the theme's icon theme, for
+/// [`super::Icon::in_own_colors`]. `None` where the theme does not state
+/// that the buttons carry icons (`dialog.button_icons`), in an icon set that
+/// is no freedesktop theme, and where the theme has no icon of the name.
+///
+/// # Errors
+///
+/// None now; the [`Mapped`] is that of the crate's other icons.
+pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg::Handle>> {
+    if r.dialog.button_icons != Some(true) || r.icons.set != IconSet::Freedesktop {
+        return Ok(None);
+    }
+    let name = if accept { "dialog-ok" } else { "dialog-cancel" };
+    let size = ButtonKind::Plain.icon_size(r);
+    Ok(crate::icons::named_icon_to_svg_handle(r, name, size))
+}
+
+/// A dialog over `base`, the window it belongs to: the window dimmed by
+/// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
+/// content, which scrolls where it has no room, and a row of buttons.
+///
+/// Put it at the root of the view and keep it there: [`Self::open`] says
+/// whether the dialog is open, and a dialog the view no longer holds is gone
+/// at once. It comes in by the theme's entrance (`dialog.entrance`) and
+/// leaves by the same way back over `dialog.exit_transition`; while it
+/// leaves, keep its content in the view too.
+///
+/// While the dialog is there, `base` gets no pointer, touch or key and no
+/// keyboard focus; the control that had the focus gets it back when the
+/// dialog is gone. Tab stays in the dialog: the content, the buttons, the
+/// close button. Enter that no control takes presses the button of
+/// [`super::ButtonKind::Default`]; Escape and a press and release outside the
+/// panel send [`Self::on_dismiss`]'s message.
+///
+/// iced has no opacity for a group of widgets. The panel, the texts in the
+/// colour it hands down and what this crate's widgets draw fade; a colour the
+/// application sets itself (`text(..).color(..)`) is there at once.
+///
+/// Requires the `widgets` feature (on by default).
+pub struct Dialog<'a, Message, Renderer> {
+    look: DialogLook,
+    /// The base, the content, the title, the buttons and the close button,
+    /// in the order Tab meets them; an empty widget where there is none.
+    parts: [Element<'a, Message, Theme, Renderer>; 5],
+    /// The width the content takes where nothing bounds it.
+    natural: Rc<Cell<f32>>,
+    /// The title still without its text, and the close button without its
+    /// message.
+    heading: OneLine<'a, iced_core::Font>,
+    close: Option<Button<'a, Message, Renderer>>,
+    has_title: bool,
+    has_close: bool,
+    has_footer: bool,
+    id: Option<widget::Id>,
+    on_dismiss: Option<Message>,
+    open: bool,
+}
+
+impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+{
+    /// `content` in the dialog of `r` over `base`, open.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] where `dialog.panel`, `dialog.area_line`, the scroll bar
+    /// or the close button's flat button states a value the painter cannot
+    /// draw.
+    pub fn new(
+        r: &ResolvedTheme,
+        base: impl Into<Element<'a, Message, Theme, Renderer>>,
+        content: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Mapped<Self> {
+        let natural = Rc::new(Cell::new(0.0));
+        let content = Element::new(Measured {
+            content: content.into(),
+            width: Rc::clone(&natural),
+        });
+        let body = scroll(r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?;
+        Ok(Self {
+            look: dialog_look(r)?,
+            parts: [
+                base.into(),
+                body.width(Length::Fill).into(),
+                Space::new().into(),
+                Space::new().into(),
+                Space::new().into(),
+            ],
+            natural,
+            heading: OneLine::new(r, &r.dialog.title, ""),
+            close: if r.dialog.close_button == Some(true) {
+                close_icon_button(r, ButtonKind::Toolbar)?.map(Button::tab_stop)
+            } else {
+                None
+            },
+            has_title: false,
+            has_close: false,
+            has_footer: false,
+            id: None,
+            on_dismiss: None,
+            open: true,
+        })
+    }
+
+    /// The title, in `dialog.title` on one line, its end "…" where it is
+    /// wider than the panel.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        let [_, _, slot, _, _] = &mut self.parts;
+        *slot = Element::new(self.heading.with_content(title.into()));
+        self.has_title = true;
+        self
+    }
+
+    /// The buttons under the content, from the leading one to the trailing
+    /// one, `dialog.button_gap` apart at the panel's trailing end: under a
+    /// right-to-left theme at its left, the first one rightmost.
+    /// [`crate::dialog_button_order`] says which of them is the first.
+    #[must_use]
+    pub fn footer<E>(mut self, buttons: impl IntoIterator<Item = E>) -> Self
+    where
+        E: Into<Element<'a, Message, Theme, Renderer>>,
+    {
+        let [_, _, _, slot, _] = &mut self.parts;
+        *slot = Row::with_children(buttons.into_iter().map(Into::into))
+            .spacing(self.look.button_gap)
+            .align_y(alignment::Vertical::Center)
+            .into();
+        self.has_footer = true;
+        self
+    }
+
+    /// The message Escape, a press and release outside the panel and, where
+    /// the theme states one (`dialog.close_button`), the close button beside
+    /// the title send: a flat tool button (`toolbar.button`) with the icon of
+    /// [`super::close_button`]. Without it the dialog has none of the three.
+    #[must_use]
+    pub fn on_dismiss(mut self, message: Message) -> Self {
+        self.on_dismiss = Some(message);
+        self
+    }
+
+    /// Whether the dialog is open.
+    #[must_use]
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// The panel's id, for an operation, and by which one dialog is told
+    /// from another shown in its place: with another id the dialog's
+    /// widgets start anew.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// What a [`Dialog`] keeps from view to view.
+#[derive(Debug, Default)]
+struct State {
+    appear: Appear,
+    /// The dialog's id at the last view.
+    id: Option<widget::Id>,
+    /// Whether the dialog was there at the last layout, and open.
+    covers: bool,
+    open: bool,
+    /// The base's control that gets the focus back.
+    owed: Option<Owed>,
+    /// Whether a key went down since the dialog opened: one held since
+    /// before repeats into nothing.
+    key_down: bool,
+    /// Whether the last press was outside the panel.
+    pressed_outside: bool,
+    /// Whether the dialog has given its answer to this view.
+    answered: bool,
+    /// Whether a press was an open list's, not the dialog's.
+    taken: Rc<Cell<bool>>,
+}
+
+/// The state of `tree`, the base's tree and the panel's.
+fn split(tree: &mut Tree) -> Option<(&mut State, &mut Tree, &mut [Tree])> {
+    let tree::State::Some(state) = &mut tree.state else {
+        return None;
+    };
+    let (base, panel) = tree.children.split_first_mut()?;
+    Some((state.downcast_mut::<State>()?, base, panel))
+}
+
+/// `cursor` as what is drawn `shift` lower meets it.
+fn raised(cursor: mouse::Cursor, shift: f32) -> mouse::Cursor {
+    let up = |point: Point| Point::new(point.x, point.y - shift);
+    match cursor {
+        mouse::Cursor::Available(point) => mouse::Cursor::Available(up(point)),
+        mouse::Cursor::Levitating(point) => mouse::Cursor::Levitating(up(point)),
+        mouse::Cursor::Unavailable => mouse::Cursor::Unavailable,
+    }
+}
+
+/// `viewport` as what is drawn `shift` lower meets it.
+fn raised_view(viewport: &Rectangle, shift: f32) -> Rectangle {
+    Rectangle {
+        y: viewport.y - shift,
+        ..*viewport
+    }
+}
+
+/// Takes `operation` to each of `parts`.
+fn visit<Message, Renderer: iced_core::Renderer>(
+    parts: &mut [Element<'_, Message, Theme, Renderer>],
+    trees: &mut [Tree],
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    operation: &mut dyn Operation,
+) {
+    for ((part, tree), layout) in parts.iter_mut().zip(trees).zip(layout.children()) {
+        part.as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+}
+
+/// `node` with its children mirrored in it.
+fn mirrored(node: &layout::Node) -> layout::Node {
+    let width = node.size().width;
+    let children = node.children().iter().map(|child| {
+        let bounds = child.bounds();
+        (child.clone()).move_to(Point::new(width - bounds.x - bounds.width, bounds.y))
+    });
+    layout::Node::with_children(node.size(), children.collect())
+}
+
+/// Whether the content laid out at `body` is higher than its view.
+fn scrolls(body: Layout<'_>) -> bool {
+    body.children().next().is_some_and(|view| {
+        let height = view.bounds().height;
+        (view.children().next()).is_some_and(|content| content.bounds().height > height)
+    })
+}
+
+impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+{
+    /// Whether the dialog is there: open, or on its way out.
+    fn is_shown(&self, state: &State) -> bool {
+        state.appear.is_shown(self.open, &self.look.comings)
+    }
+
+    fn opacity(&self, state: &State) -> f32 {
+        state.appear.opacity(self.open, &self.look.comings)
+    }
+
+    /// How far below its place the panel stands in this frame.
+    fn shift(&self, state: &State) -> f32 {
+        (1.0 - self.opacity(state)) * self.look.rise
+    }
+
+    /// The panel in the middle of `room`: as large as its parts need within
+    /// its sizes and the room, then each part in it.
+    fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
+        let look = &self.look;
+        let [_, body, title, footer, close] = &mut self.parts;
+        let [body_tree, title_tree, footer_tree, close_tree] = trees else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let (has_header, has_footer) = (self.has_title || self.has_close, self.has_footer);
+        let [above, around, below] = look.paddings.laid(has_header, has_footer);
+        let most = |room: f32, max: Option<f32>| {
+            let inside = (room - look.margin - look.margin).max(0.0);
+            max.map_or(inside, |max| inside.min(max.max(0.0)))
+        };
+        let ([min_width, min_height], [max_width, max_height]) = (look.min, look.max);
+        let most = Size::new(most(room.width, max_width), most(room.height, max_height));
+        let within = |width: f32, height: f32| {
+            layout::Limits::new(Size::ZERO, Size::new(width.max(0.0), height.max(0.0)))
+        };
+        let whole = within(most.width, most.height);
+
+        let close = close.as_widget_mut().layout(close_tree, renderer, &whole);
+        let mut beside = close.size().width;
+        if self.has_title && self.has_close {
+            beside += look.paddings.gap;
+        }
+        // The two ends whole pixels high, so that the lines at them are
+        // drawn on whole ones.
+        let head = |title: f32| {
+            if has_header {
+                (title.max(close.size().height) + above.y()).ceil()
+            } else {
+                0.0
+            }
+        };
+        let foot = |footer: f32| {
+            if has_footer {
+                (footer + below.y()).ceil()
+            } else {
+                0.0
+            }
+        };
+
+        let width = if look.from_content {
+            let title = title.as_widget_mut().layout(title_tree, renderer, &whole);
+            let footer = (footer.as_widget_mut()).layout(footer_tree, renderer, &whole);
+            let (title, footer) = (title.size(), footer.size());
+            let room = within(most.width - around.x(), most.height);
+            let _ = body.as_widget_mut().layout(body_tree, renderer, &room);
+            let mut width = self.natural.get() + around.x();
+            if has_header {
+                width = width.max(title.width + beside + above.x());
+            }
+            if has_footer {
+                width = width.max(footer.width + below.x());
+            }
+            width.ceil()
+        } else {
+            most.width
+        };
+        let width = width.max(min_width.unwrap_or_default()).min(most.width);
+
+        let title = title.as_widget_mut().layout(
+            title_tree,
+            renderer,
+            &within(width - above.x() - beside, most.height),
+        );
+        let footer = footer.as_widget_mut().layout(
+            footer_tree,
+            renderer,
+            &within(width - below.x(), most.height),
+        );
+        let (head, foot) = (head(title.size().height), foot(footer.size().height));
+        let left = |height: f32| (height - head - foot - around.y()).max(0.0);
+        let most_body = left(most.height);
+        let least_body = left(min_height.unwrap_or_default()).min(most_body);
+        let wide = (width - around.x()).max(0.0);
+        let body = body.as_widget_mut().layout(
+            body_tree,
+            renderer,
+            &layout::Limits::new(Size::new(wide, least_body), Size::new(wide, most_body)),
+        );
+        let height = (head + around.y() + body.size().height + foot)
+            .ceil()
+            .min(most.height);
+
+        // The place of a part across the panel, at its leading end or its
+        // trailing one.
+        let across = |pad: Padding, part: f32, leading: bool| {
+            if leading != look.rtl {
+                pad.left
+            } else {
+                width - pad.right - part
+            }
+        };
+        let beside_top = |part: f32| {
+            let room = head - above.y();
+            above.top + ((room - part) / 2.0).floor()
+        };
+        let title_at = Point::new(
+            across(above, title.size().width, true),
+            beside_top(title.size().height),
+        );
+        let close_at = Point::new(
+            across(above, close.size().width, false),
+            beside_top(close.size().height),
+        );
+        let footer_at = Point::new(
+            across(below, footer.size().width, false),
+            height - foot + below.top,
+        );
+        let footer = if look.rtl { mirrored(&footer) } else { footer };
+        let middle = |room: f32, panel: f32| ((room - panel) / 2.0).floor().max(0.0);
+        layout::Node::with_children(
+            Size::new(width, height),
+            vec![
+                body.move_to(Point::new(around.left, head + around.top)),
+                title.move_to(title_at),
+                footer.move_to(footer_at),
+                close.move_to(close_at),
+            ],
+        )
+        .move_to(Point::new(
+            middle(room.width, width),
+            middle(room.height, height),
+        ))
+    }
+
+    /// The lines under the header and above the footer of `panel` while its
+    /// content scrolls.
+    fn area_lines(&self, panel: Layout<'_>) -> Vec<(Rectangle, Color)> {
+        let mut parts = panel.children();
+        let (Some((width, color)), Some(body), Some(footer)) =
+            (self.look.area_line, parts.next(), parts.nth(1))
+        else {
+            return Vec::new();
+        };
+        if !scrolls(body) {
+            return Vec::new();
+        }
+        let has_header = self.has_title || self.has_close;
+        let [_, around, below] = self.look.paddings.laid(has_header, self.has_footer);
+        let (bounds, body) = (panel.bounds(), body.bounds());
+        let edge = self.look.paddings.line;
+        let line = |y: f32| Rectangle {
+            x: bounds.x + edge,
+            y,
+            width: (bounds.width - edge - edge).max(0.0),
+            height: width,
+        };
+        let under = has_header.then(|| line(body.y - around.top - width));
+        let over = (self.has_footer).then(|| line(footer.bounds().y - below.top));
+        (under.into_iter().chain(over))
+            .map(|line| (line, color))
+            .collect()
+    }
+}
+
+impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Dialog<'a, Message, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            id: self.id.clone(),
+            ..State::default()
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.parts.iter().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        if let Some((state, _, panel)) = split(tree) {
+            state.answered = false;
+            if state.id != self.id {
+                state.id.clone_from(&self.id);
+                state.key_down = false;
+                state.pressed_outside = false;
+                for (tree, part) in panel.iter_mut().zip(self.parts.iter().skip(1)) {
+                    *tree = Tree::new(part);
+                }
+            }
+        }
+        tree.diff_children(&self.parts);
+    }
+
+    fn size(&self) -> Size<Length> {
+        let [base, ..] = &self.parts;
+        base.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        let [base, ..] = &self.parts;
+        base.as_widget().size_hint()
+    }
+
+    /// The base, and over it the panel while the dialog is there. The focus
+    /// goes from one to the other here, as this follows every view and the
+    /// frame the dialog is gone with.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some((state, base_tree, trees)) = split(tree) else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let shown = self.is_shown(state);
+        let [base, ..] = &mut self.parts;
+        let base = base.as_widget_mut();
+        let base_node = base.layout(base_tree, renderer, limits);
+        let size = base_node.size();
+        let covers = std::mem::replace(&mut state.covers, shown);
+        if covers != shown {
+            let at = Layout::new(&base_node);
+            let stops = focus::stops(|op| base.operate(base_tree, at, renderer, op));
+            let to = if shown {
+                state.owed = Owed::of(&stops);
+                None
+            } else {
+                (state.owed.take()).and_then(|owed| owed.place(&stops))
+            };
+            if shown || !focus::is_held(&stops) {
+                focus::focus(to, |op| base.operate(base_tree, at, renderer, op));
+            }
+        }
+        let was_open = std::mem::replace(&mut state.open, self.open);
+        if self.open && !was_open {
+            state.key_down = false;
+            state.pressed_outside = false;
+        }
+        if !shown {
+            for (tree, part) in trees.iter_mut().zip(self.parts.iter().skip(1)) {
+                *tree = Tree::new(part);
+            }
+            return layout::Node::with_children(size, vec![base_node]);
+        }
+        let panel = self.panel(trees, renderer, size);
+        if was_open && !self.open {
+            let [_, parts @ ..] = &mut self.parts;
+            focus::focus(None, |op| {
+                visit(parts, trees, Layout::new(&panel), renderer, op);
+            });
+        }
+        layout::Node::with_children(size, vec![base_node, panel])
+    }
+
+    /// The base alone while there is no dialog. While there is, the panel,
+    /// and the base under it out of the operation's reach but for what it
+    /// shows: its controls take no focus, and while the dialog leaves they
+    /// answer for the focus one of them is about to get back.
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let Some((state, base_tree, trees)) = split(tree) else {
+            return;
+        };
+        let mut layouts = layout.children();
+        let Some(at) = layouts.next() else {
+            return;
+        };
+        let [base, parts @ ..] = &mut self.parts;
+        let base = base.as_widget_mut();
+        let Some(panel) = layouts.next() else {
+            base.operate(base_tree, at, renderer, operation);
+            return;
+        };
+        if self.open {
+            Covered::run(operation, |op| base.operate(base_tree, at, renderer, op));
+            operation.container(self.id.as_ref(), panel.bounds());
+            operation.traverse(&mut |op| visit(parts, trees, panel, renderer, op));
+        } else {
+            Covered::run_owed(operation, &mut state.owed, |op| {
+                base.operate(base_tree, at, renderer, op);
+            });
+            Covered::run(operation, |op| visit(parts, trees, panel, renderer, op));
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        use keyboard::key::Named;
+        let Some((state, base_tree, trees)) = split(tree) else {
+            return;
+        };
+        (state.appear).update(self.open, &self.look.comings, event, shell);
+        let shift = self.shift(state);
+        let mut layouts = layout.children();
+        let Some(at) = layouts.next() else {
+            return;
+        };
+        let [base, parts @ ..] = &mut self.parts;
+        let base = base.as_widget_mut();
+        let Some(panel) = layouts.next() else {
+            base.update(
+                base_tree, event, at, cursor, renderer, clipboard, shell, viewport,
+            );
+            return;
+        };
+
+        // The base still has its frames, and learns of the keys and buttons
+        // let go that went down before the dialog.
+        let is_window = matches!(event, Event::Window(_));
+        if is_window
+            || matches!(
+                event,
+                Event::Keyboard(keyboard::Event::ModifiersChanged(_))
+                    | Event::Mouse(mouse::Event::ButtonReleased(_))
+                    | Event::Touch(touch::Event::FingerLifted { .. })
+                    | Event::Touch(touch::Event::FingerLost { .. })
+            )
+        {
+            let nowhere = mouse::Cursor::Unavailable;
+            base.update(
+                base_tree, event, at, nowhere, renderer, clipboard, shell, viewport,
+            );
+        }
+
+        if !is_window && (!self.open || state.answered) {
+            return;
+        }
+        if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event {
+            if *repeat && !state.key_down {
+                return;
+            }
+            state.key_down = true;
+        }
+        let cursor = if self.open {
+            raised(cursor, shift)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        let view = raised_view(viewport, shift);
+        for ((part, tree), layout) in parts.iter_mut().zip(&mut *trees).zip(panel.children()) {
+            part.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, &view,
+            );
+        }
+
+        let is_outside = (cursor.position()).is_some_and(|point| !panel.bounds().contains(point));
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                let taken = state.taken.take() || shell.is_event_captured();
+                state.pressed_outside = is_outside && !taken;
+                shell.capture_event();
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(_))
+            | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                if std::mem::take(&mut state.pressed_outside)
+                    && is_outside
+                    && let Some(message) = &self.on_dismiss
+                {
+                    state.answered = true;
+                    shell.publish(message.clone());
+                }
+            }
+            Event::Touch(touch::Event::FingerLost { .. }) => state.pressed_outside = false,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(key),
+                modifiers,
+                repeat: false,
+                ..
+            }) if modifiers.is_empty() && !shell.is_event_captured() => match key {
+                Named::Escape => {
+                    if let Some(message) = &self.on_dismiss {
+                        state.answered = true;
+                        shell.publish(message.clone());
+                        shell.capture_event();
+                    }
+                }
+                Named::Enter if focus::accept(|op| visit(parts, trees, panel, renderer, op)) => {
+                    state.answered = true;
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let mut layouts = layout.children();
+        let (Some(state), Some((base_tree, trees)), Some(at)) = (
+            state_of::<State>(tree),
+            tree.children.split_first(),
+            layouts.next(),
+        ) else {
+            return;
+        };
+        let [base, parts @ ..] = &self.parts;
+        let base = base.as_widget();
+        let Some(panel) = layouts.next() else {
+            base.draw(base_tree, renderer, theme, style, at, cursor, viewport);
+            return;
+        };
+        let nowhere = mouse::Cursor::Unavailable;
+        base.draw(base_tree, renderer, theme, style, at, nowhere, viewport);
+
+        let covered = layout.bounds();
+        let Some(clip) = covered.intersection(viewport) else {
+            return;
+        };
+        let shift = self.shift(state);
+        let cursor = if self.open {
+            raised(cursor, shift)
+        } else {
+            nowhere
+        };
+        let view = raised_view(viewport, shift);
+        let bounds = panel.bounds();
+        with_opacity(self.opacity(state), || {
+            renderer.with_layer(clip, |renderer| {
+                let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
+                    let quad = Quad {
+                        bounds,
+                        snap: false,
+                        ..Quad::default()
+                    };
+                    renderer.fill_quad(quad, ink(color));
+                };
+                if let Some(scrim) = self.look.scrim {
+                    fill(renderer, covered, scrim);
+                }
+                renderer.with_translation(Vector::new(0.0, shift), |renderer| {
+                    paint_part(renderer, bounds, &self.look.panel);
+                    let style = renderer::Style {
+                        text_color: ink(self.look.panel.text.unwrap_or(style.text_color)),
+                    };
+                    for ((part, tree), layout) in parts.iter().zip(trees).zip(panel.children()) {
+                        part.as_widget()
+                            .draw(tree, renderer, theme, &style, layout, cursor, &view);
+                    }
+                    for (line, color) in self.area_lines(panel) {
+                        fill(renderer, line, color);
+                    }
+                });
+            });
+        });
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let mut layouts = layout.children();
+        let (Some(state), Some((base_tree, trees)), Some(at)) = (
+            state_of::<State>(tree),
+            tree.children.split_first(),
+            layouts.next(),
+        ) else {
+            return mouse::Interaction::default();
+        };
+        let [base, parts @ ..] = &self.parts;
+        let Some(panel) = layouts.next() else {
+            let base = base.as_widget();
+            return base.mouse_interaction(base_tree, at, cursor, viewport, renderer);
+        };
+        let shift = self.shift(state);
+        let (cursor, view) = (raised(cursor, shift), raised_view(viewport, shift));
+        (parts.iter().zip(trees).zip(panel.children()))
+            .filter(|_| self.open)
+            .map(|((part, tree), layout)| {
+                part.as_widget()
+                    .mouse_interaction(tree, layout, cursor, &view, renderer)
+            })
+            .fold(mouse::Interaction::Idle, Ord::max)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let (state, base_tree, trees) = split(tree)?;
+        let shift = self.shift(state);
+        let mut layouts = layout.children();
+        let at = layouts.next()?;
+        let [base, parts @ ..] = &mut self.parts;
+        let Some(panel) = layouts.next() else {
+            let base = base.as_widget_mut();
+            return base.overlay(base_tree, at, renderer, viewport, translation);
+        };
+        if !self.open {
+            return None;
+        }
+        let translation = Vector::new(translation.x, translation.y + shift);
+        let overlays: Vec<_> = (parts.iter_mut().zip(trees).zip(panel.children()))
+            .filter_map(|((part, tree), layout)| {
+                part.as_widget_mut()
+                    .overlay(tree, layout, renderer, viewport, translation)
+            })
+            .collect();
+        if overlays.is_empty() {
+            return None;
+        }
+        let group = overlay::Group::with_children(overlays).overlay();
+        Some(Within::over(group, Rc::clone(&state.taken)))
+    }
+}
+
+impl<'a, Message, Renderer> From<Dialog<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+{
+    fn from(mut dialog: Dialog<'a, Message, Renderer>) -> Self {
+        if let (Some(message), Some(close)) = (&dialog.on_dismiss, dialog.close.take()) {
+            let [_, _, _, _, slot] = &mut dialog.parts;
+            *slot = close.on_press_maybe(Some(message.clone())).into();
+            dialog.has_close = true;
+        }
+        Element::new(dialog)
+    }
+}

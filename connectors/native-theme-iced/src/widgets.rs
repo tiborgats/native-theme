@@ -18,6 +18,7 @@ mod boxes;
 mod button;
 mod checkbox;
 mod combo_box;
+mod dialog;
 mod drop_down;
 #[cfg(feature = "iced_aw")]
 mod frames;
@@ -57,6 +58,9 @@ pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
 pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use dialog::dialog_look;
+pub use dialog::{Dialog, dialog_button_icon};
 pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;

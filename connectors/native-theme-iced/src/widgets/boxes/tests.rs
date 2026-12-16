@@ -115,12 +115,13 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
             (Some(_), None) => {}
             (Some(_), Some(ours)) => {
                 bundled += usize::from(is_bundled);
-                let icon = r.button.icon(flat(WidgetState::NONE));
-                let size = icon
-                    .stated
-                    .contains(IconStated::SIZE)
-                    .then(|| icon.size.round() as u32);
-                let handle = crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size)
+                let size = ButtonKind::Flat.icon_size(&r);
+                let named = |name| crate::icons::named_icon_to_svg_handle(&r, name, size);
+                let handle = named("window-close-symbolic")
+                    .filter(|_| named("window-close").is_some())
+                    .or_else(|| {
+                        crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size)
+                    })
                     .ok_or_else(|| format!("{preset:?}: the named close icon does not load"))?;
                 let want: El<'_> =
                     Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(handle))?
@@ -150,5 +151,65 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
         bundled > 0,
         "no preset of a bundled set states a close icon"
     );
+    Ok(())
+}
+
+/// In a freedesktop theme that has both, the close button shows
+/// `window-close-symbolic` in the text's colour at rest and `window-close`
+/// in its own colours under the pointer; where the theme has only
+/// `window-close`, that one at rest too, in the text's colour.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_close_button_changes_its_icon_under_the_pointer() -> TestResult {
+    use crate::icon_fixture::{self, Child};
+    use iced_core::{Point, mouse};
+    const NAME: &str = "widgets::boxes::tests::the_close_button_changes_its_icon_under_the_pointer";
+    // The left half of the icon's box, black; the right half, red.
+    const SYMBOLIC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#232629" d="M0 0h8v16H0z"/></svg>"##;
+    const COLOURED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#ff0000" d="M8 0h8v16H8z"/></svg>"##;
+    if icon_fixture::in_child() {
+        let drawn = |theme: &'static str| -> Result<[[u8; 3]; 4], Box<dyn std::error::Error>> {
+            let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            r.icons.theme = Some(theme.into());
+            let button: El<'_> = close_button(&r, ())?.ok_or("no close button")?;
+            let mut window = Window::new(button, Size::new(60.0, 60.0))?;
+            let middle = Layout::new(&window.node).bounds().center();
+            let over = mouse::Cursor::Available(Point::new(middle.x, middle.y));
+            let start = iced_core::time::Instant::now();
+            let mut pixels = Vec::new();
+            for cursor in [mouse::Cursor::Unavailable, over] {
+                for seconds in [0, 1] {
+                    let now = start + iced_core::time::Duration::from_secs(seconds);
+                    let _ = window.frame(now, cursor);
+                }
+                let shot = window.shot_under(1.0, cursor);
+                for x in [middle.x - 4.0, middle.x + 4.0] {
+                    pixels.push(window.pixel(&shot, 1.0, x as u32, middle.y as u32));
+                }
+            }
+            match pixels.as_slice() {
+                [Some(a), Some(b), Some(c), Some(d)] => Ok([*a, *b, *c, *d]),
+                _ => Err("no pixels".into()),
+            }
+        };
+        let red = [255, 0, 0];
+        let dark = |pixel: [u8; 3]| pixel.iter().all(|c| *c < 80);
+        let light = |pixel: [u8; 3]| pixel.iter().all(|c| *c > 150);
+        let [left, right, over_left, over_right] = drawn("both")?;
+        assert!(dark(left) && light(right), "at rest: {left:?}, {right:?}");
+        assert!(light(over_left), "under the pointer: {over_left:?}");
+        assert_eq!(over_right, red, "under the pointer");
+        let [left, _, over_left, _] = drawn("one")?;
+        assert!(light(left) && light(over_left), "{left:?}, {over_left:?}");
+        return Ok(());
+    }
+    icon_fixture::run(NAME, Child::kde("both"), |icons| {
+        let (symbolic, coloured) = (
+            ("window-close-symbolic", SYMBOLIC),
+            ("window-close", COLOURED),
+        );
+        icon_fixture::write_scalable_theme(icons, "both", &[symbolic, coloured])?;
+        icon_fixture::write_scalable_theme(icons, "one", &[coloured])
+    })?;
     Ok(())
 }

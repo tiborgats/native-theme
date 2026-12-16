@@ -37,7 +37,7 @@ pub(crate) struct Look {
     /// The shadows, front to back.
     shadows: Arc<[ShadowLayer]>,
     /// The colour of the content's text; `None` where the part states none.
-    text: Option<Color>,
+    pub(crate) text: Option<Color>,
     /// The stroke's colour is the one iced is handed, already laid over the
     /// fill ([`Look::of_style`]): a translucent one lies on no fill.
     given: bool,

@@ -40,8 +40,8 @@ use std::borrow::Cow;
 use native_theme::ResolvedTheme;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, IconColors, IconData, IconProvider, IconRole, RgbaData, colorize_monochrome_svg,
-    fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
+    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconProvider, IconRole, RgbaData,
+    colorize_monochrome_svg, fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
 };
 
 /// Converted animation frames with timing metadata.
@@ -187,6 +187,44 @@ pub fn themed_icon_to_svg_handle(
     into_svg_handle(ThemedLoad::of(r, size).load(provider)?, None)
 }
 
+/// The icon `name` of a freedesktop theme, for which no [`IconRole`]
+/// stands, as [`themed_icon_to_svg_handle`] loads one; `None` in every other
+/// icon set, and where the theme has no such icon. A name alone is the plain
+/// icon's, which the loader comes to after the symbolic one.
+pub(crate) fn named_icon_to_svg_handle(
+    r: &ResolvedTheme,
+    name: &str,
+    size: Option<u32>,
+) -> Option<iced_core::svg::Handle> {
+    if r.icons.set != IconSet::Freedesktop {
+        return None;
+    }
+    let load = ThemedLoad::of(r, size);
+    let symbolic = if name.ends_with("-symbolic") {
+        None
+    } else {
+        load.freedesktop(&format!("{name}-symbolic")).load()
+    };
+    let icon = (load.freedesktop(name)).load_where(|icon| Some(icon) != symbolic.as_ref())?;
+    let icon = match (icon, load.color) {
+        (IconData::Svg(svg), Some(color)) => {
+            IconData::Svg(Cow::Owned(fill_current_color(&svg, color).into_owned()))
+        }
+        (icon, _) => icon,
+    };
+    into_svg_handle(icon, None)
+}
+
+/// The size an icon is asked at on a part that states `icon`, its own where
+/// the part states none a loader takes.
+pub(crate) fn asked_size(icon: &native_theme::IconStyle) -> Option<u32> {
+    icon.stated
+        .contains(native_theme::IconStated::SIZE)
+        .then(|| icon.size.round())
+        .filter(|size| size.is_finite() && *size >= 1.0 && *size <= f32::from(u16::MAX))
+        .map(|size| size as u32)
+}
+
 /// The icon of `role` as [`role_icon_to_svg_handle`] loads it in the theme
 /// `r`, from the icon set `set` and the icon theme `icon_theme` in place of
 /// the theme's own, as the loader gives it.
@@ -241,6 +279,25 @@ impl<'a> ThemedLoad<'a> {
             self.color,
             self.size,
         )
+    }
+
+    /// The loader of the freedesktop icon `name`, its style sheet in
+    /// `colours`.
+    fn freedesktop<'n>(&self, name: &'n str) -> FreedesktopLoader<'n>
+    where
+        'a: 'n,
+    {
+        let loader = FreedesktopLoader::new(name)
+            .color_opt(self.color)
+            .scheme_colors(self.colours);
+        let loader = match self.size {
+            Some(size) => loader.size(size),
+            None => loader,
+        };
+        match self.icon_theme {
+            Some(theme) => loader.theme(theme),
+            None => loader,
+        }
     }
 }
 
