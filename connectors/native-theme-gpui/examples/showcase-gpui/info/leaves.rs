@@ -254,36 +254,71 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         COPY_OWN_PADDING,
     ),
     ("chrome.info.copy", TOOL_FLAT_PADDING, COPY_OWN_PADDING),
-    // --- button: the pages menu, toolkit::variants::ghost_button --------------------------
+    // --- button: the pages menu, a flat widgets::Button -----------------------------------
     (
-        "chrome.page_tabs.menu",
-        &["button.label(NONE).color"],
-        "gpui: toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground",
+        "chrome.page_tabs.menu.icon",
+        &["button.label(NONE; variant=Flat).color"],
+        "gpui: the icon's colour at rest where no rule states button.icon(NONE; variant=Flat).color, widgets::Button's (ButtonLook::of)",
+    ),
+    (
+        "chrome.page_tabs.menu.icon",
+        &[
+            "button.icon(NONE; variant=Flat).color",
+            "button.icon(HOVER; variant=Flat).color",
+            "button.icon(PRESSED; variant=Flat).color",
+        ],
+        "gpui: widgets::Button's icon colour in the state, where stated, else its label's there; an icon set's image takes no tint (ButtonLook::of)",
     ),
     (
         "chrome.page_tabs.menu",
-        &["button.body(HOVER).fill"],
-        "gpui: toolkit::variants::ghost_button's hover, ThemeColor secondary_hover (colors.rs)",
+        &[
+            "button.label(NONE).color",
+            "button.label(HOVER).color",
+            "button.label(PRESSED).color",
+            "button.body(HOVER).fill",
+            "button.body(PRESSED).fill",
+            "button.body(HOVER).stroke.color",
+            "button.body(PRESSED).stroke.color",
+            "button.body(NONE).corners",
+            "button.body(NONE).padding.top",
+            "button.body(NONE).padding.right",
+            "button.body(NONE).padding.bottom",
+            "button.body(NONE).padding.left",
+        ],
+        "gpui: through the flat variant alone, which a rule that names no variant states too: widgets::Button reads button.body and button.label at variant Flat (ButtonLook::of; demo::native_tab_bar)",
     ),
     (
         "chrome.page_tabs.menu",
-        &["button.label(HOVER).color"],
-        GHOST_PUSH_HOVER_LABEL,
+        &[
+            "button.body(HOVER; variant=Flat).fill",
+            "button.body(PRESSED; variant=Flat).fill",
+            "button.body(HOVER; variant=Flat).stroke.color",
+            "button.body(HOVER; variant=Flat).stroke.width",
+            "button.body(PRESSED; variant=Flat).stroke.color",
+            "button.body(PRESSED; variant=Flat).stroke.width",
+            "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
+            "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
+        ],
+        "gpui: widgets::Button's body frame in the state, the pressed one while its menu is open too (native-theme-gpui widgets/button.rs, Button::built; widgets/frame.rs, PartFrame::answering)",
     ),
     (
         "chrome.page_tabs.menu",
-        &["button.body(PRESSED).fill"],
-        "gpui: toolkit::variants::ghost_button's active, ThemeColor secondary_active (colors.rs)",
+        &[
+            "button.label(NONE; variant=Flat).color",
+            "button.label(HOVER; variant=Flat).color",
+            "button.label(PRESSED; variant=Flat).color",
+        ],
+        "gpui: the icon's colour in the state where no rule states button.icon's, the button having no label (ButtonLook::of)",
     ),
     (
         "chrome.page_tabs.menu",
-        &["button.body(HOVER).stroke.color"],
-        "gpui: native_theme_gpui::variants::ghost_button's colour, the border under the pointer and pressed, button.body(HOVER; variant=Flat).stroke.color where a rule states it, laid out by native_theme_gpui::geometry::ghost_button_rest and hidden at rest (demo::native_tab_bar)",
+        &["button.body(NONE; variant=Flat).corners"],
+        "gpui: widgets::Button's body radius (native-theme-gpui widgets/button.rs, Button::built)",
     ),
     (
         "chrome.page_tabs.menu",
-        &["button.body(PRESSED).stroke.color"],
-        "not reachable: a custom variant has one border colour for hover and press, button.body(HOVER; variant=Flat).stroke.color's, native_theme_gpui::variants::ghost_button's colour (gpui-component 1.0.0 button/button.rs:1204, Custom: border_color's arm for a custom variant)",
+        TOOL_FLAT_PADDING,
+        "gpui: widgets::Button pads the icon by the stated side, the resting framed button's line added (native-theme-gpui widgets/button.rs, Button::built)",
     ),
     (
         "chrome.status_bar.toggle",
@@ -294,31 +329,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "chrome.status_bar.toggle",
         &["button.body(PRESSED).stroke.color"],
         "not reachable: a custom variant has one border colour for hover and press, button.body(HOVER; variant=Flat).stroke.color's, native_theme_gpui::variants::ghost_button's colour (gpui-component 1.0.0 button/button.rs:1204, Custom: border_color's arm for a custom variant)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE).corners"],
-        "gpui: button.body(NONE).corners rounds the tool button's box where stated (demo::tool_button_box)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE).padding.top"],
-        "gpui: button.body(NONE)'s padding side pads the icon, where stated, for the Size's own (demo::tool_button_box)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE).padding.right"],
-        "gpui: button.body(NONE)'s padding side pads the icon, where stated, for the Size's own (demo::tool_button_box)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE).padding.bottom"],
-        "gpui: button.body(NONE)'s padding side pads the icon, where stated, for the Size's own (demo::tool_button_box)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE).padding.left"],
-        "gpui: button.body(NONE)'s padding side pads the icon, where stated, for the Size's own (demo::tool_button_box)",
     ),
     (
         "chrome.page_tabs.menu",
@@ -700,11 +710,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ("chrome.toolbar.", TOOL_FLAT_PADDING, TOOL_PADDING_NOT_FLAT),
     ("basic.icons.", TOOL_FLAT_PADDING, TOOL_PADDING_NOT_FLAT),
     (
-        "chrome.page_tabs.menu",
-        TOOL_FLAT_PADDING,
-        FLAT_PADDING_AS_TOOL,
-    ),
-    (
         "chrome.status_bar.toggle",
         TOOL_FLAT_PADDING,
         FLAT_PADDING_AS_TOOL,
@@ -796,39 +801,14 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: the ghost variant's active while the side panel is closed, ThemeColor secondary_active, which native_theme_gpui::apply sets from button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, else gpui-component's own (native-theme-gpui native-theme-gpui/mapping.rs, flat_button_states; demo::panel_toggle); while it is open the toggle is selected, and a selected Button takes no hover or press style (gpui-component 1.0.0 button/button.rs:781, selected)",
     ),
     (
-        "chrome.page_tabs.menu",
-        &["button.body(HOVER; variant=Flat).fill"],
-        FLAT_GHOST_HOVER_FILL,
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(PRESSED; variant=Flat).fill"],
-        FLAT_GHOST_PRESSED_FILL,
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.label(HOVER; variant=Flat).color"],
-        FLAT_HOVER_LABEL,
-    ),
-    (
         "chrome.status_bar.toggle",
         &["button.label(HOVER; variant=Flat).color"],
         FLAT_HOVER_LABEL,
     ),
     (
-        "chrome.page_tabs.menu",
-        &["button.label(PRESSED; variant=Flat).color"],
-        PRESSED_KEEPS_TEXT,
-    ),
-    (
         "chrome.status_bar.toggle",
         &["button.label(PRESSED; variant=Flat).color"],
         PRESSED_KEEPS_TEXT,
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(HOVER; variant=Flat).stroke.color"],
-        "gpui: native_theme_gpui::variants::ghost_button's colour, the border under the pointer and pressed, button.body(HOVER; variant=Flat).stroke.color where a rule states it, laid out by native_theme_gpui::geometry::ghost_button_rest and hidden at rest (demo::native_tab_bar)",
     ),
     (
         "chrome.status_bar.toggle",
@@ -836,50 +816,16 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: native_theme_gpui::variants::ghost_button's colour, the border under the pointer and pressed while the side panel is closed, button.body(HOVER; variant=Flat).stroke.color where a rule states it, laid out by native_theme_gpui::geometry::ghost_button_rest; while it is open the toggle is selected, and a selected Button takes no hover or press style (demo::panel_toggle)",
     ),
     (
-        "chrome.page_tabs.menu",
-        FLAT_PRESSED_EDGE_HOMES,
-        FLAT_ONE_BORDER_COLOUR,
-    ),
-    (
         "chrome.status_bar.toggle",
         FLAT_PRESSED_EDGE_HOMES,
         FLAT_ONE_BORDER_COLOUR,
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(HOVER; variant=Flat).stroke.width"],
-        "gpui: native_theme_gpui::geometry::ghost_button_rest's border width, the hovered flat body's, where a rule states button.body(HOVER; variant=Flat).stroke.color, transparent at rest and coloured under the pointer and pressed, each stated padding side less it (native-theme-gpui mapping/builders.rs, ghost_rest_within; demo::native_tab_bar)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(PRESSED; variant=Flat).stroke.width"],
-        FLAT_PRESSED_WIDTH,
     ),
     (
         "chrome.status_bar.toggle",
         &["button.body(PRESSED; variant=Flat).stroke.width"],
         FLAT_PRESSED_WIDTH,
     ),
-    ("chrome.page_tabs.menu", FLAT_FOCUS_HOMES, FLAT_FOCUS_RING),
-    // The icons of the flat buttons, before their buttons' lines.
-    (
-        "chrome.page_tabs.menu.icon",
-        &["button.label(NONE; variant=Flat).color"],
-        "not drawn: no builder reads the flat button's label at rest; where no rule states button.icon(NONE; variant=Flat).color, the ChevronDown is untinted and takes the Ghost Button's text colour, toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground, which the connector sets from the push button's button.label(NONE).color (demo::native_tab_bar; gpui-component/button/button.rs:1309-1315, text_color; native-theme-gpui native-theme-gpui/mapping.rs, slice_colors)",
-    ),
-    (
-        "chrome.page_tabs.menu.icon",
-        &["button.icon(NONE; variant=Flat).color"],
-        "gpui: the SVG Icon's colour, native_theme_gpui::geometry::ghost_button_icon_color at rest, button.icon(NONE; variant=Flat).color where stated; else the Ghost Button's text colour, ThemeColor secondary_foreground; an icon set's image takes no tint (demo::tool_icon_tinted, demo::native_tab_bar; gpui-component 0.10.0 src/icon.rs, into_svg)",
-    ),
-    (
-        "chrome.page_tabs.menu.icon",
-        &[
-            "button.icon(HOVER; variant=Flat).color",
-            "button.icon(PRESSED; variant=Flat).color",
-        ],
-        "not reachable: an Icon takes one colour, so the ChevronDown keeps the tint it is built in at rest, button.icon(NONE; variant=Flat).color's where stated, else the Ghost Button's text colour, under the pointer and pressed (demo::tool_icon_tinted, demo::native_tab_bar; gpui-component 0.10.0 src/icon.rs, Styled for Icon; native-theme-gpui README, Limits)",
-    ),
+    // The icon of the flat button, before its button's lines.
     (
         "chrome.status_bar.toggle.icon",
         &["button.label(NONE; variant=Flat).color"],
@@ -889,11 +835,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "chrome.status_bar.toggle.icon",
         &["button.label(CHECKED; variant=Flat).color"],
         "gpui: demo::ghost_checked_variant's foreground, the open toggle's text colour, button.label(CHECKED; variant=Flat).color where a rule states it for CHECKED, else gpui-component's own selected ghost's, ThemeColor secondary_foreground, which the toggle's icon takes while the side panel is open where no rule states button.icon(CHECKED; variant=Flat).color for CHECKED (demo::panel_toggle, demo::tool_icon_tinted; gpui-component/button/button.rs:1309-1315, text_color)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.label(NONE; variant=Flat).color"],
-        FLAT_GHOST_REST_LABEL,
     ),
     (
         "chrome.status_bar.toggle",
@@ -909,11 +850,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "chrome.status_bar.toggle",
         &["button.label(CHECKED; variant=Flat).color"],
         "gpui: demo::ghost_checked_variant's foreground, the selected toggle's text colour while the side panel is open, button.label(CHECKED; variant=Flat).color where a rule states it for CHECKED; else gpui-component's own selected ghost's, ThemeColor secondary_foreground (demo::panel_toggle); and that same selected ghost's where the checked variant cannot be built (no 0.8.0 theme, or a home it reads stated in a form gpui cannot take, which Widget Info names; demo::checked_toggle)",
-    ),
-    (
-        "chrome.page_tabs.menu",
-        &["button.body(NONE; variant=Flat).corners"],
-        FLAT_TOOL_BOX_CORNERS,
     ),
     (
         "chrome.status_bar.toggle",

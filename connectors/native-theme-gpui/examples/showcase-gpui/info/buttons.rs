@@ -1836,6 +1836,7 @@ pub fn dropdown_button(t: &Theme, kind: ButtonKind) -> WidgetInfo {
             t.popover,
             "gpui-component/styled.rs:192",
         ))
+        .instance("menu", "gpui-component's PopupMenu (button/dropdown_button.rs, DropdownButton::dropdown_menu); native_theme_gpui::widgets::Button::menu opens the theme-drawn one under a whole button")
         .not_themeable("dropdown arrow", "a Caret, not an icon the caller passes: the right half is a Button::dropdown_caret and the glyph comes from select.rs, Caret. The shape is fixed, but its colour is not -- upstream paints it with the button variant's own text colour at 75% (button/button.rs, Button::render dropdown_caret), so it follows the platform through the same token the label does")
         .not_themeable("own icons", super::own_icons("the dropdown arrow's ChevronDown (select.rs, Caret)"))
         .instance("halves", "both take the variant of the Button the showcase gives it: DropdownButton passes it on to the caret half (button/dropdown_button.rs, DropdownButton::effective_variant)")
@@ -2149,10 +2150,26 @@ fn query_state_text(state: WidgetState) -> String {
 #[cfg(feature = "widgets")]
 const NATIVE_BUTTON_DRAWN_BY: &str = "native_theme_gpui::widgets::Button on gpui-base's Button, which brings the activation, the focus and the role and draws nothing: a click, Enter and Space press it, a disabled or loading one is inert; its body, label and icon at rest, under the pointer and pressed as the theme states them at its query, and while a focus by key lasts with FOCUS_VISIBLE added where its ring shows (native-theme-gpui/widgets/button.rs, Button)";
 
+/// The page tabs' menu, in the row's info.
+#[cfg(feature = "widgets")]
+pub(crate) const PAGES_MENU: &str = "after the tabs, a flat native_theme_gpui::widgets::Button of the chosen set's ChevronDown, gpui-component's own where the set has none, its body and icon button.body(<state>; variant=Flat) and button.icon(<state>; variant=Flat), down while the widgets::Menu it opens under itself at a press is open: every page, the shown one checked, whose rows show their pages too (native-theme-gpui/widgets/button.rs, Button::menu). The Button shows whether or not the tabs overflow";
+
+/// The colour of a flat `widgets::Button`'s icon at rest where `r` states
+/// one of its own; its label's elsewhere.
+#[cfg(feature = "widgets")]
+pub(crate) fn flat_icon_colour(r: &NtTheme) -> Option<String> {
+    native_theme_gpui::geometry::ghost_button_icon_color(r, WidgetState::NONE).map(|colour| {
+        format!(
+            "button.icon(NONE; variant=Flat).color {}, under the pointer and pressed the icon's at that state (native-theme-gpui/widgets/button.rs, ButtonLook::of)",
+            super::as_rgba(colour)
+        )
+    })
+}
+
 /// How a theme-drawn `widgets::Button` at `query` (a toolbar's, `toolbar`)
 /// is sized under `r`: its resting body's padding and least size where
-/// stated, the resting framed button's line inside the edge added to a
-/// stated side; gpui-component's medium height, `h_8`, where it states no
+/// stated, the resting framed button's line added to a stated side;
+/// gpui-component's medium height, `h_8`, where it states no
 /// top or bottom side and no least height, and a labelled button's unstated
 /// side `px_2p5` (native-theme-gpui/widgets/button.rs, Button::built).
 #[cfg(feature = "widgets")]
@@ -2187,7 +2204,7 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
     .join(", ");
     let line = match stroke_width_of(&framed) {
         Some(width) if width > 0.0 => format!(
-            "the resting framed button's line, {home}(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            "the resting framed button's line, {home}(NONE).stroke, {}px, added to each stated side",
             px_text(width)
         ),
         _ => format!("no line added: {home}(NONE) draws none"),

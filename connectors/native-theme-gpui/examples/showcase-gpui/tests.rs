@@ -3734,16 +3734,13 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
     }
 }
 
-/// The page row's menu Button is the 0.8.0 ghost
-/// (`native_theme_gpui::variants::ghost_button`, `support::ghost_variant`): under
-/// kde-breeze light, which states the flat button's hovered outline, it is
-/// edged in `button.body(HOVER; variant=Flat).stroke.color` under the
-/// pointer, and in no colour at rest, where
-/// `native_theme_gpui::geometry::ghost_button_rest` makes the edge transparent (0.8.0 spec §10,
-/// rule 0).
+/// The page row's menu Button is a flat `widgets::Button`: under kde-breeze
+/// light, which states the flat button's hovered outline, it is edged in
+/// `button.body(HOVER; variant=Flat).stroke.color` under the pointer, and in
+/// no colour at rest.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn the_page_tabs_menu_draws_the_flat_hover_outline(cx: &mut TestAppContext) {
+fn the_page_tabs_menu_is_a_flat_buttons(cx: &mut TestAppContext) {
     use native_theme::{ButtonQuery, WidgetState};
     use native_theme_gpui::state_stroke_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -3790,7 +3787,7 @@ fn the_page_tabs_menu_draws_the_flat_hover_outline(cx: &mut TestAppContext) {
         "the page row's menu Button is edged at rest"
     );
     hover(&mut cx, menu.center());
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     let hovered = edges(&mut cx);
     assert!(
         hovered.contains(&outline),
@@ -29770,10 +29767,8 @@ fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
 /// where the theme states it (0.8.0 spec §10, rule 0), as the closed side-panel
 /// toggle's is, and the page row's info names it: kde-breeze light states
 /// none, and the row's info has no "icon colour" line; patched to state one,
-/// it names that colour. The drawn caret's colour is not read: the Icon keeps
-/// it in a private field, renders to an opaque element (gpui-component
-/// 0.10.0 src/icon.rs, `Icon`, `RenderOnce for Icon`), and a painted SVG's
-/// colour, a monochrome sprite's, is readable on GPUI Fast alone
+/// it names that colour. The drawn caret's colour is not read: a painted
+/// SVG's colour, a monochrome sprite's, is readable on GPUI Fast alone
 /// (`scene_read::scene_glyphs`).
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -29882,7 +29877,7 @@ fn the_closed_toggles_size_note_adds_the_resting_line_to_its_padding(cx: &mut Te
     let note = shown_note(info.as_ref(), "size").unwrap_or_default();
     let line = width.map(|w| {
         format!(
-            "the resting framed button's line, button.body(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            "the resting framed button's line, button.body(NONE).stroke, {}px, added to each stated side",
             crate::info::px_text(w)
         )
     });

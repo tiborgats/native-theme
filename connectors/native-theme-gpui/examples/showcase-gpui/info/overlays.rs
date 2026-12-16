@@ -539,7 +539,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
     #[cfg(feature = "widgets")]
     let info = info.instance(
         "sample",
-        "the showcase's one sample of gpui-component's PopupMenu, which an application still meets wherever another crate's API returns one (a TableDelegate's context menu, the dock's menus); the showcase's other menus are native_theme_gpui::widgets::Menu's",
+        "gpui-component's PopupMenu, as the Buttons page's DropdownButton opens, which an application still meets wherever another crate's API returns one (a TableDelegate's context menu, the dock's menus); the showcase's other menus are native_theme_gpui::widgets::Menu's",
     );
     info
 }

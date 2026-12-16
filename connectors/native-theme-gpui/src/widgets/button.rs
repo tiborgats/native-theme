@@ -18,7 +18,7 @@ use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTh
 
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
-    focus_seen,
+    focus_seen, menu::ButtonMenu,
 };
 use crate::{Mapped, text_color};
 
@@ -268,27 +268,12 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 }
 
 /// How deep each side's line of `part`, top, right, bottom, left, lies
-/// inside its edge: the whole width of a line inside it, half of one centred
-/// on it, none of one outside it; `None` on a side that draws no line, and on
-/// every side where the stroke is one gpui cannot paint (`home`).
+/// inside its edge: its whole width, as `StrokeAlign` says only where the
+/// fill ends; `None` on a side that draws no line, and on every side where
+/// the stroke is one gpui cannot paint (`home`).
 pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
-    use native_theme::{Stroke, StrokeAlign};
-    let align = match &part.stroke {
-        Stroke::Uniform { align, .. } => *align,
-        Stroke::Complex(sides) => sides.align,
-        _ => StrokeAlign::Inside,
-    };
     let sides = super::stroke_sides_of(part, home).unwrap_or_default();
-    sides.map(|side| {
-        side.map(|(_, width)| {
-            let width = width.max(0.0);
-            match align {
-                StrokeAlign::Center => width / 2.0,
-                StrokeAlign::Outside => 0.0,
-                _ => width,
-            }
-        })
-    })
+    sides.map(|side| side.map(|(_, width)| width.max(0.0)))
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -341,6 +326,7 @@ pub struct Button {
     lettering: Option<(LabelFont, Vec<SharedString>)>,
     icon_size: Option<Pixels>,
     icon_last: bool,
+    menu: Option<super::menu::Build>,
 }
 
 impl Button {
@@ -367,6 +353,7 @@ impl Button {
             lettering: None,
             icon_size: None,
             icon_last: false,
+            menu: None,
         }
     }
 
@@ -470,6 +457,19 @@ impl Button {
         self
     }
 
+    /// The menu `f` builds, as a [`Menu`](super::Menu), opened under the
+    /// button at a press of it or of Space, at Enter's release, as
+    /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
+    /// [`on_click`](Self::on_click), which it then never runs. The button
+    /// stays down while the menu is open, a press on it closes the menu, and
+    /// the focus comes back to it. `f` runs at each opening, so its rows'
+    /// checks follow the application's state.
+    #[must_use]
+    pub fn menu(mut self, f: impl Fn(super::MenuBuilder) -> super::MenuBuilder + 'static) -> Self {
+        self.menu = Some(std::rc::Rc::new(f));
+        self
+    }
+
     /// Whether it is a Tab stop; it is by default.
     #[must_use]
     pub fn tab_stop(mut self, stop: bool) -> Self {
@@ -550,8 +550,10 @@ impl Button {
     }
 
     /// gpui-component's button of the same parts; a toolbar's, its ghost
-    /// button, the one gpui-component's own tool bars are built from.
-    fn fallback(self) -> AnyElement {
+    /// button, the one gpui-component's own tool bars are built from. It is
+    /// shown selected while its `menu` is open, as a gpui-component's
+    /// popover's trigger.
+    fn fallback(self, menu: Option<&ButtonMenu>) -> AnyElement {
         use gpui_component::button::{Button as Upstream, ButtonVariants as _};
         let button = Upstream::new(self.id)
             .when_some(self.label, |button, label| button.label(label))
@@ -563,7 +565,15 @@ impl Button {
             .disabled(self.disabled)
             .loading(self.loading)
             .tab_stop(self.tab_stop)
-            .when_some(self.on_click, |button, f| button.on_click(f));
+            .map(|button| match menu {
+                None => button.when_some(self.on_click, |button, f| button.on_click(f)),
+                Some(menu) => button
+                    .aria_expanded(menu.is_open())
+                    .when(menu.is_open(), |button| button.selected(true))
+                    .when(!self.disabled && !self.loading, |button| {
+                        menu.pressed(button, None).on_click(menu.clicked(None))
+                    }),
+            });
         let button = match self.variant {
             _ if self.toolbar => button.ghost(),
             ButtonVariant::Primary => button.primary(),
@@ -590,19 +600,29 @@ impl Styled for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        match self.built(window, cx) {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let menu = self
+            .menu
+            .take()
+            .map(|build| ButtonMenu::of((self.id.clone(), "menu").into(), build, window, cx));
+        let button = match self.built(menu.as_ref(), window, cx) {
             Ok(built) => built.into_any_element(),
             Err(fallback) => fallback,
+        };
+        match menu {
+            Some(menu) => menu.under(button),
+            None => button,
         }
     }
 }
 
 impl Button {
-    /// The theme-drawn button as it renders, on gpui-base's; gpui-component's
-    /// own in its place as the error where it draws that one.
-    pub(crate) fn built(
+    /// The theme-drawn button as it renders, on gpui-base's, opening `menu`;
+    /// gpui-component's own in its place as the error where it draws that
+    /// one.
+    pub(super) fn built(
         self,
+        menu: Option<&ButtonMenu>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<gpui_base::Button, AnyElement> {
@@ -610,13 +630,15 @@ impl Button {
         let Some(no_focus) = ThemeSource::of(cx)
             .map(|ThemeSource::Next(r)| toolbar && r.toolbar.button_takes_focus == Some(false))
         else {
-            return Err(self.fallback());
+            return Err(self.fallback(menu));
         };
         let focus = window
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let focused = !no_focus && focus.is_focused(window);
+        let open = menu.is_some_and(ButtonMenu::is_open);
+        let focused = !no_focus
+            && (focus.is_focused(window) || menu.is_some_and(|menu| menu.returns_to(&focus, cx)));
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         let hold =
             window.use_keyed_state((self.id.clone(), "space"), cx, |_, _| SpaceHold::default());
@@ -625,7 +647,7 @@ impl Button {
         }
         let held_now = hold.read(cx).held;
         let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
-            return Err(self.fallback());
+            return Err(self.fallback(menu));
         };
         let homes = if toolbar {
             RingHomes::TOOLBAR_BUTTON
@@ -644,12 +666,13 @@ impl Button {
         });
         let query = self.query(shown);
         let Ok(look) = ButtonLook::of(r, query, toolbar) else {
-            return Err(self.fallback());
+            return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
         let delay = r.timings.tooltip_show_ms;
         let inert = self.disabled || self.loading;
-        let held = focused && !inert && held_now;
+        // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
+        let held = !inert && (open || focused && held_now);
         let frame = if inert {
             PartFrame::new(
                 &body_at(r, query, toolbar),
@@ -681,7 +704,7 @@ impl Button {
             )
         };
         let Ok(frame) = frame else {
-            return Err(self.fallback());
+            return Err(self.fallback(menu));
         };
         let at = resting.state;
         let variant = self.variant;
@@ -779,11 +802,11 @@ impl Button {
                     .map(|o| super::part_bounds(Part::Label, o, px(0.))),
             )
         });
-        // The padding is the space inside the stroke (0.8.0 spec §2), so the
-        // part of a side's band that lies inside the edge is added to it. The
-        // band is the resting framed button's (a push button's, or a toolbar
-        // button's at rest): a state's own line or a flat look never changes
-        // the box (the 0.8.3 spec, S §2, "Sizes and states"; K180).
+        // The padding is the space inside the stroke (0.8.0 spec §2), so a
+        // side's band is added to it. The band is the resting framed button's
+        // (a push button's, or a toolbar button's at rest): a state's own
+        // line or a flat look never changes the box (the 0.8.3 spec, S §2,
+        // "Sizes and states"; K180).
         let bands = bands_inside(
             &body_at(r, ButtonQuery::default(), toolbar),
             if toolbar {
@@ -855,14 +878,23 @@ impl Button {
             .when_some(rest.min_size[1], |base, h| base.min_h(px(h)))
             .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
             .when_some(opacity, |base, opacity| base.opacity(opacity))
-            .when_some(tooltip, |base, text| {
+            .when_some(tooltip.filter(|_| !open), |base, text| {
                 base.tooltip(move |window, cx| super::Tooltip::new(text.clone()).build(window, cx))
                     .when_some(delay, |base, ms| {
                         base.tooltip_show_delay(Duration::from_millis(u64::from(ms)))
                     })
             })
-            .when(!inert, |base| space_held(base, &hold))
-            .when_some((!inert).then_some(on_click).flatten(), |base, f| {
+            .when_some(menu, |base, menu| {
+                let base = base.aria_expanded(open);
+                if inert {
+                    return base;
+                }
+                let focus = (!no_focus).then(|| focus.clone());
+                menu.pressed(base, focus.clone())
+                    .on_click(menu.clicked(focus))
+            })
+            .when(!inert && menu.is_none(), |base| space_held(base, &hold))
+            .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
                     if let ClickEvent::Keyboard(key) = event
                         && matches!(key.button, KeyboardButton::Space)

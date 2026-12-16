@@ -256,6 +256,8 @@ impl Button {
     /// The name a screen reader gives it; a button with an icon alone has no other.
     pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self;
     pub fn on_click(self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
+    /// G9: the menu it opens under itself.
+    pub fn menu(self, f: impl Fn(MenuBuilder) -> MenuBuilder + 'static) -> Self;
     pub fn tab_stop(self, stop: bool) -> Self;
 }
 ```
@@ -597,6 +599,10 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
   rests on no row or leaves; the pointer anywhere on a submenu keeps every menu above it open. A wheel outside an open
   context menu scrolls nothing. `Menu::inline` lays a menu in place: its submenu closes when the pointer leaves both or
   presses outside them, and hands the focus back.
+- **The menu under a button:** `Button::menu(f)`, as `QPushButton::setMenu`'s (qpushbutton.cpp): it opens at a press of
+  the button or of Space, at Enter's release, under the button at its start edge, over it where the window has no room
+  below, with no row highlighted. The button stays down while it is open, keeps the look of its focus, tells a screen
+  reader that it is open, and a press on it closes the menu. Its `on_click` never runs.
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our
