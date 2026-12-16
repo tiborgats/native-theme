@@ -315,19 +315,28 @@ Not read from a comment: what is left of L175 once our own tooltips keep the pla
 |---|---|---|---|---|---|---|---|---|
 | native-theme-gpui README.md, *Limits*, Tooltips | `[toolkit]`: gpui-component's tooltips and ours do not know of each other | E | On KDE the next tooltip comes 20 ms after the last (K82, K98); from one of gpui-component's to ours and back the whole 700 ms are waited, as base has one delay (`TooltipDefaults`) and tells nobody that a tooltip was shown. As one of component's comes 700 ms after the pointer left ours, ours (300 ms lingering, 600 ms vanishing) is drawn for 200 ms more, at an opacity of 0.013 and less | gpui | S | L175 | the connector's test `components_tooltip_waits_the_whole_delay_after_ours`; gpui-base 1.0.0 `request_show` | closed when every control with a tooltip is ours, or upstream gives an event |
 
+## gpui's fades and framed views (their review, 2026-12-16)
+
+Not read from a comment: what the fading engine and `ViewFrame` leave.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the gpui connector, parts that share one outgoing fade (a tab strip, a table's header) | The part whose fade another's takes over is painted one frame too long where it lies before the new one | E | For one frame the replaced part still shows its hovered fill at the progress it had; Breeze ends it as the new one leaves. The parts are painted in order, so the earlier one is drawn before the later one knows that it goes off; ending it in time needs the hitboxes of all the group's parts before the first is painted | gpui | M | NEW | `frame/fades.rs`, `Clocks::frame` and `Group` (read) | - |
+| native-theme-gpui README.md, *Lists and tables* | `[toolkit]`: official GPUI clips to a rectangle only | E | A list or a table fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner edge: 2.3 px on each side under Adwaita (radius 9, line 1). GPUI Fast cuts the view by the round edge | gpui | L | NEW | gpui 0.3.0 `window.rs` `ContentMask` (a `Bounds`); the connector's test `a_view_stays_inside_its_frames_round_corners` | closed when official GPUI clips by corner radii |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 134 | 83 | 34 | 37 | 11 |
+| E | 136 | 85 | 34 | 38 | 12 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 2 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 24 | 2 | 0 | 0 | 0 |
-| all | 201 | 107 | 51 | 40 | 12 |
+| all | 203 | 109 | 51 | 41 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

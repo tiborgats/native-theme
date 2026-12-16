@@ -14033,6 +14033,36 @@ fn the_indent_guides_are_painted_in_their_claims(cx: &mut TestAppContext) {
     );
 }
 
+/// A press on the code editor's scroll bar scrolls it and gives it the
+/// keyboard focus, its text cursor where it was.
+#[gpui::test]
+fn a_press_on_the_editors_bar_focuses_it(cx: &mut TestAppContext) {
+    use gpui::Focusable as _;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Typography);
+    let (editor, _pane) = centre_in_page(&mut cx, &showcase, "typography-editor");
+    let of_editor = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let state = showcase.read(cx).editor_state.read(cx);
+            (
+                state.focus_handle(cx).is_focused(window),
+                format!("{:?}", state.cursor_position()),
+                state.scroll_offset().y,
+            )
+        })
+    };
+    let (focused, cursor, offset) = of_editor(&mut cx);
+    assert!(!focused, "the editor has the focus before the press");
+    let low = gpui::point(editor.right() - px(6.), editor.bottom() - px(30.));
+    click_at(&mut cx, low);
+    draw(&mut cx);
+    let (focused, cursor_after, offset_after) = of_editor(&mut cx);
+    assert!(focused, "the press did not give the editor the focus");
+    assert_eq!(cursor_after, cursor, "the press was on the text");
+    assert!(offset_after < offset, "the press did not scroll");
+}
+
 /// The whole-word toggle's icon, `icons/whole-word.svg`, is one the
 /// connector's widget icons serve from the installed set, Material here
 /// (native-theme-gpui icons/widget.rs, `WidgetIcons::lookup`). Its colour is

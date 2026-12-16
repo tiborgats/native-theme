@@ -7233,22 +7233,25 @@ fn framed_rows(
 
 /// The connector's scroll bars for a text area or the code editor, lying
 /// over the editor's viewport as gpui-base's own do, through gpui-base's
-/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState); without
-/// the `widgets` feature none, which keeps gpui-base's.
+/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState), the bars
+/// of the view that takes the focus by `focus`; without the `widgets`
+/// feature none, which keeps gpui-base's.
 #[cfg(feature = "widgets")]
-pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+pub(crate) fn editor_scroll_bar(
+    focus: gpui::FocusHandle,
+) -> Option<gpui_base::input::EditorScrollbarRenderer> {
     use native_theme_gpui::widgets::ScrollBar;
-    Some(Rc::new(|context, _, _| {
+    Some(Rc::new(move |context, _, _| {
         let vertical = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Vertical | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::vertical(&context));
+        .then(|| ScrollBar::vertical(&context).of_view(&focus));
         let horizontal = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Horizontal | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::horizontal(&context));
+        .then(|| ScrollBar::horizontal(&context).of_view(&focus));
         div()
             .size_full()
             .children(vertical)
@@ -7259,7 +7262,9 @@ pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRen
 
 /// Without the `widgets` feature, gpui-base's own bars.
 #[cfg(not(feature = "widgets"))]
-pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+pub(crate) fn editor_scroll_bar(
+    _: gpui::FocusHandle,
+) -> Option<gpui_base::input::EditorScrollbarRenderer> {
     None
 }
 
