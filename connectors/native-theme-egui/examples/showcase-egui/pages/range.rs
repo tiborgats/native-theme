@@ -236,6 +236,15 @@ pub(crate) fn show(
         "ProgressBar (native-theme-egui-widgets, busy)",
         |ui| ui.add(ProgressBar::busy()),
     );
+    // Disabled, both kinds of stripes in the theme's disabled colours.
+    demo::widget(
+        reg,
+        ui,
+        Role::ProgressBar,
+        RoleVariant::Disabled,
+        "ProgressBar (native-theme-egui-widgets, busy, disabled)",
+        |ui| ui.add_enabled(false, ProgressBar::busy()),
+    );
 
     caption(reg, ui, "Spinner (Role::Spinner)");
     ui.horizontal(|ui| {
@@ -254,6 +263,15 @@ pub(crate) fn show(
             normal,
             "Spinner (native-theme-egui-widgets)",
             |ui| ui.add(Spinner::new()),
+        );
+        // Disabled, in `spinner.disabled_color` where the theme states one.
+        demo::widget(
+            reg,
+            ui,
+            Role::Spinner,
+            RoleVariant::Disabled,
+            "Spinner (native-theme-egui-widgets, disabled)",
+            |ui| ui.add_enabled(false, Spinner::new()),
         );
     });
 }

@@ -12458,10 +12458,10 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
         "kde-breeze's window margin"
     );
     assert_eq!(
-        layout.section_gap, None,
-        "kde-breeze states no section gap (kde.md U33)"
+        Some(rule.gap),
+        layout.section_gap,
+        "kde-breeze's section gap (kde.md U33)"
     );
-    assert_eq!(rule.gap, 5.0, "kde-breeze: egui's own gap between columns");
     let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(
         Some(ColumnRule::of(Some(&adwaita), &own).gap),

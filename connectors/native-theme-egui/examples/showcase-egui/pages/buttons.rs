@@ -100,6 +100,10 @@ pub(crate) fn show(
                 )
             },
         );
+        // Two lines, whose box the theme can ask to be even (`button.even_label_box`).
+        demo::widget(reg, ui, Role::Button, normal, "button (two lines)", |ui| {
+            ui.add(ThemedButton::new("Two\nlines").min_size(min))
+        });
         demo::scoped(
             reg,
             ui,
