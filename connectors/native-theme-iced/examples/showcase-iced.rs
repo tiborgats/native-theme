@@ -1955,6 +1955,9 @@ struct State {
     /// part painter draws shadows on (`native_theme_iced::window_scale`): 1
     /// until the window reports its own.
     scale_factor: f32,
+    /// The scale the window reported, which the theme is resolved for
+    /// (`ThemeContext::display_scale`); none before the first.
+    display_scale: Option<f32>,
     /// The tab labels' widths as iced shapes them, kept between views
     /// ([`LabelWidths`]) and dropped at every install and every change of
     /// the accessibility preferences.
@@ -2313,6 +2316,7 @@ impl State {
             splitter_hovered: false,
             window_width: WINDOW_SIZE.0,
             scale_factor: 1.0,
+            display_scale: None,
             label_widths: LabelWidths::default(),
             overlay: None,
             palette_query: String::new(),
@@ -2743,6 +2747,21 @@ impl State {
         self.label_widths.clear();
     }
 
+    /// Resolve the theme again for the window's `scale` where it is another
+    /// one than before, as [`State::apply_preferences`] does for the
+    /// preferences; no icon is loaded again, whose colours no scale changes.
+    fn resolve_for_display(&mut self, scale: f32) {
+        if self.display_scale.replace(scale) == Some(scale) {
+            return;
+        }
+        let prefs = self.preferences();
+        match self.install(&self.current_choice.clone(), self.is_dark, &prefs) {
+            Ok(next) => self.keep_next(next),
+            Err(error) => self.error_message = Some(error),
+        }
+        self.label_widths.clear();
+    }
+
     /// Keep `next`, the 0.8.0 theme an install or a change of the
     /// preferences built, and install its iced theme.
     fn keep_next(&mut self, next: Install) {
@@ -2794,7 +2813,8 @@ impl State {
             }
         };
         let base = self.system().ok().map(|system| system.context().clone());
-        let ctx = context(base.as_ref(), is_dark, prefs);
+        let mut ctx = context(base.as_ref(), is_dark, prefs);
+        ctx.display_scale = self.display_scale;
         match self.theme_palette {
             None => Install::new(alone, None, &ctx),
             Some(name) => {
@@ -3440,6 +3460,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::WindowRescaled(scale) => {
             if scale.is_finite() && scale > 0.0 {
                 state.scale_factor = scale;
+                state.resolve_for_display(scale);
             }
         }
         Message::WindowFocusChanged(active) => state.window_active = active,
@@ -27702,6 +27723,43 @@ mod tests {
     /// (`SystemOverrides::other_scheme_icon_theme`, the other global
     /// theme's), a name no preset gives.
     const OTHER_ICON_THEME: &str = "the-other-scheme-icon-theme";
+
+    /// The theme is resolved for the scale the window reports, anew at each
+    /// other one, and for none before the first: on a desktop that hints its
+    /// fonts in full Qt lays Hack 13 px 15 high at scale 1 and 16 at every
+    /// other (design run 15, Q2). A switch of the mode keeps the scale, a
+    /// scale that is none changes nothing.
+    #[test]
+    fn the_theme_is_resolved_for_the_windows_scale() {
+        fn hinted() -> native_theme::Result<native_theme::Theme> {
+            let hinting = Some(native_theme::FontHinting::Full);
+            let mut system = native_theme::SystemOverrides::default();
+            system.text_rendering =
+                Some(native_theme::TextRendering::new(None, hinting, None, None));
+            os_read_of(Preset::KdeBreeze, |_| {}).map(|read| read.with_system_overrides(system))
+        }
+        let mut state = started_with_os("the_theme_is_resolved_for_the_windows_scale", hinted);
+        let seen = |state: &State| {
+            let line = |r: &native_theme::ResolvedTheme| r.typography.monospace.line_height;
+            (
+                state.resolved.context.display_scale,
+                line(&state.resolved),
+                line(&state.inactive),
+            )
+        };
+        assert_eq!(seen(&state), (None, 16.0, 16.0));
+        for (reported, want) in [
+            (1.0, (Some(1.0), 15.0, 15.0)),
+            (f32::NAN, (Some(1.0), 15.0, 15.0)),
+            (1.25, (Some(1.25), 16.0, 16.0)),
+            (1.0, (Some(1.0), 15.0, 15.0)),
+        ] {
+            let _ = update(&mut state, Message::WindowRescaled(reported));
+            assert_eq!(seen(&state), want, "at {reported}");
+        }
+        let _ = update(&mut state, Message::ColorModeSelected(AppColorMode::Dark));
+        assert_eq!(seen(&state), (Some(1.0), 15.0, 15.0), "in the dark mode");
+    }
 
     /// Under `default`, each colour mode draws its icons from that mode's
     /// icon theme, the desktop's read resolved in the mode's scheme: KDE has

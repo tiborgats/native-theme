@@ -527,12 +527,14 @@ let controls: Column<'_, Message> = column![
   application's own `scale_factor` where it sets one; a daemon keeps one per
   window id. The wrapper also leaves one widget focused where a press of
   another button than the left gives a widget the focus (a `Table`'s header):
-  iced's fields lose it to a left press alone:
+  iced's fields lose it to a left press alone. The theme is resolved for the
+  same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
+  its text lines by it where it hints fonts medium or full:
 
 ```rust,no_run
 use iced::widget::{Space, container};
 use iced::{Element, Subscription, Task, window};
-use native_theme_iced::native_theme::ResolvedTheme;
+use native_theme_iced::native_theme::{ResolvedTheme, Theme};
 use native_theme_iced::{Mapped, widgets::part_box};
 
 #[derive(Debug, Clone)]
@@ -542,7 +544,8 @@ enum Message {
 }
 
 struct State {
-    theme: ResolvedTheme,
+    theme: Theme,
+    resolved: ResolvedTheme,
     scale: Option<f32>,
 }
 
@@ -555,13 +558,15 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::ScaleChanged(id) => window::scale_factor(id).map(Message::Scaled),
         Message::Scaled(scale) => {
             state.scale = Some(scale);
+            let context = state.theme.context().clone().with_display_scale(scale);
+            state.resolved = state.theme.resolve(&context);
             Task::none()
         }
     }
 }
 
 fn view(state: &State) -> Element<'_, Message> {
-    let page = match popover(&state.theme) {
+    let page = match popover(&state.resolved) {
         Ok(popover) => popover,
         Err(unmapped) => iced::widget::text(unmapped.to_string()).into(),
     };
@@ -770,6 +775,9 @@ context's `with_*` methods before it resolves.
   passed `true`;
   pass whether the motion is other than `MotionPreference::Full`, and forward
   it to animations of your own.
+- **`display_scale`** is the window's, which the OS's read does not tell:
+  hand it over as the example of `window_scale` does
+  (see [Helper widgets](#helper-widgets)).
 - **`reduced_transparency` and `contrast`** have no receiver in iced's theme:
   the resolve takes the theme's own colours for a raised contrast where they
   are stated, and the application reads `reduced_transparency` where it draws
@@ -1185,6 +1193,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.
+- **Lines of a paragraph:** what a font asks for between two lines of a
+  paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
+  them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
+  of several lines of your own, as a button's or a check box's label too,
+  stands at `line_height` from line to line. A `widgets::TextArea`'s
+  `line_height` holds a gap above 0 already; one below 0, which KDE takes
+  between the lines a paragraph is wrapped into, is not drawn.
+- **Hinted glyphs:** where KDE hints fonts medium or full, the lines follow
+  `ThemeContext::display_scale`; the glyphs' shapes and widths are iced's.
 - **A button's height at an odd line:** `button.even_label_box` is not read
   yet, so under KDE a `widgets::Button` is 1 px lower than Breeze's where its
   text's height is odd, as one line at Noto Sans 9, 11 and 13.5 pt is.

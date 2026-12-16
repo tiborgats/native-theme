@@ -97,7 +97,11 @@ fn with<T: Copy + 'static, R>(
 ///     return iced::window::scale_factor(id).map(move |scale| Message::Scaled(id, scale));
 /// }
 /// Message::Scaled(id, scale) => {
-///     state.scales.insert(id, scale * state.scale_factor);
+///     let scale = scale * state.scale_factor;
+///     state.scales.insert(id, scale);
+///     // The theme for this window: KDE's text lines depend on the scale.
+///     let context = state.theme.context().clone().with_display_scale(scale);
+///     state.resolved.insert(id, state.theme.resolve(&context));
 /// }
 ///
 /// // In view(id):
