@@ -1,0 +1,254 @@
+//! Where the fill of a part ends under its line (kde-more.md K215, K216):
+//! at the line's centre line where it is `Center`, at its inner edge where
+//! it is `Outside`, read from the painted scene of the widgets that state
+//! such a line.
+
+use native_theme::{PartStyle, Stroke, StrokeAlign, StyleQuery};
+
+use super::*;
+use crate::fill_of;
+use crate::widgets::stroke_sides_of;
+
+/// A window drawing `build` under kde-breeze in `ctx`, the pointer away
+/// from it.
+fn breeze<'a>(
+    cx: &'a mut TestAppContext,
+    ctx: &ThemeContext,
+    build: impl Fn() -> AnyElement + 'static,
+) -> &'a mut VisualTestContext {
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ctx.clone())),
+        Box::new(move |_, _| build()),
+    );
+    cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+    redraw(cx);
+    cx
+}
+
+/// That `part`, a fill and a line of one colour and width, is painted on
+/// the box `selector`: a line in its colour and width on the box, which has
+/// no fill of its own, and the fill on the box less the line's share, whole
+/// device pixels.
+fn ends_as_stated(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    part: &PartStyle,
+    what: &str,
+) {
+    let b = bounds(cx, selector);
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => *align,
+        other => panic!("{what}: no line all round: {other:?}"),
+    };
+    let sides = stroke_sides_of(part, "part").unwrap_or_default();
+    let Some((colour, width)) = sides[0] else {
+        panic!("{what}: no line");
+    };
+    let fill = fill_of(part, "part").ok().flatten();
+    assert!(fill.is_some(), "{what}: no fill");
+    let (line_fill, ends) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let b = b.scale(scale);
+        let quads = scene_quads(window);
+        let line = quads.iter().find(|q| {
+            q.bounds == b && q.border_widths.top.0 == width * scale && q.border_color == colour
+        });
+        let ends: Vec<f32> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == fill && q.border_widths.top.0 == 0.)
+            .filter(|q| b.contains(&q.bounds.origin))
+            .map(|q| (q.bounds.origin.y.0 - b.origin.y.0) / scale)
+            .collect();
+        (line.map(|q| q.background.is_transparent()), ends)
+    });
+    assert_eq!(line_fill, Some(true), "{what}: a line of its own");
+    let share = match align {
+        StrokeAlign::Center => width / 2.,
+        StrokeAlign::Outside => width,
+        _ => 0.,
+    };
+    assert!(
+        ends.contains(&share),
+        "{what}: the fill ends {share} under the line, not {ends:?}"
+    );
+}
+
+fn contexts() -> [ThemeContext; 2] {
+    [ThemeContext::light(), ThemeContext::dark()]
+}
+
+/// The groove under the filled part, each with its line (kde.md B3).
+#[gpui::test]
+fn a_progress_bars_groove_and_its_filled_part_have_their_lines(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let cx = breeze(cx, &ctx, || {
+            ProgressBar::new("p").value(40.).into_any_element()
+        });
+        let what = format!("{:?}", ctx.scheme);
+        let (track, fill) = (
+            r.progress_bar.track(WidgetState::NONE),
+            r.progress_bar.fill(WidgetState::NONE),
+        );
+        ends_as_stated(cx, "native-progress", &track, &what);
+        ends_as_stated(cx, "native-progress-fill", &fill, &what);
+    }
+}
+
+#[gpui::test]
+fn a_disabled_indicators_fill_ends_under_its_line(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (round, checked) in [(false, false), (false, true), (true, false), (true, true)] {
+            let cx = breeze(cx, &ctx, move || {
+                if round {
+                    let radio = Radio::new("r").checked(checked).disabled(true);
+                    radio.into_any_element()
+                } else {
+                    let check = Checkbox::new("c").checked(checked).disabled(true);
+                    check.into_any_element()
+                }
+            });
+            let at = crate::widgets::checked_disabled(checked, true);
+            let part = if round {
+                r.radio.indicator(at)
+            } else {
+                r.checkbox.indicator(at)
+            };
+            let what = format!("{:?} round {round} {at:?}", ctx.scheme);
+            ends_as_stated(cx, "native-checkbox-indicator", &part, &what);
+        }
+    }
+}
+
+#[gpui::test]
+fn a_switchs_fills_end_under_their_lines(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
+            let cx = breeze(cx, &ctx, move || {
+                Switch::new("s")
+                    .checked(checked)
+                    .disabled(disabled)
+                    .into_any_element()
+            });
+            let at = crate::widgets::checked_disabled(checked, disabled);
+            let what = format!("{:?} {at:?}", ctx.scheme);
+            ends_as_stated(cx, "native-switch-track", &r.switch.track(at), &what);
+            ends_as_stated(cx, "native-switch-thumb", &r.switch.thumb(at), &what);
+        }
+    }
+}
+
+/// kde.md D39, kde-more.md K223: the off track's line and the thumb's turn
+/// the Button set's DecorationHover under the pointer, from the Disabled
+/// group on a disabled switch, and with the keyboard's focus; the on
+/// track's stays.
+#[gpui::test]
+fn a_switchs_lines_answer_the_pointer_and_the_keyboard(cx: &mut TestAppContext) {
+    let ctx = ThemeContext::light();
+    let r = preset_resolved(Preset::KdeBreeze, &ctx);
+    for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
+        let cx = breeze(cx, &ctx, move || {
+            Switch::new("s")
+                .checked(checked)
+                .disabled(disabled)
+                .into_any_element()
+        });
+        let at = crate::widgets::checked_disabled(checked, disabled);
+        let shows = |cx: &mut VisualTestContext, state: WidgetState| {
+            let what = format!("{state:?}");
+            ends_as_stated(cx, "native-switch-track", &r.switch.track(state), &what);
+            ends_as_stated(cx, "native-switch-thumb", &r.switch.thumb(state), &what);
+        };
+        if !disabled {
+            cx.simulate_keystrokes("tab");
+            focus_next(cx);
+            redraw(cx);
+            shows(cx, at | WidgetState::FOCUS_VISIBLE);
+            cx.update(|window, cx| window.blur(cx));
+            redraw(cx);
+        }
+        shows(cx, at);
+        let on_it = centre(bounds(cx, "native-switch-track"));
+        cx.simulate_mouse_move(on_it, None, Modifiers::default());
+        redraw(cx);
+        shows(cx, at | WidgetState::HOVER);
+        cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+        redraw(cx);
+        shows(cx, at);
+    }
+}
+
+/// The groove has a line of its own, and so has its filled part (kde.md B1,
+/// B2; kde-more.md K215); disabled, the groove alone.
+#[gpui::test]
+fn a_sliders_groove_and_its_filled_part_have_their_lines(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (disabled, vertical) in [(false, false), (false, true), (true, false)] {
+            let state = cx
+                .update(|cx| cx.new(|_| gpui_base::slider::SliderState::new().default_value(50.)));
+            let cx = breeze(cx, &ctx, move || {
+                let slider = Slider::new(&state).disabled(disabled);
+                let axis = if vertical {
+                    gpui::Axis::Vertical
+                } else {
+                    gpui::Axis::Horizontal
+                };
+                div()
+                    .w(px(200.))
+                    .child(slider.axis(axis))
+                    .into_any_element()
+            });
+            let at = crate::widgets::checked_disabled(false, disabled);
+            let what = format!("{:?} {at:?} vertical {vertical}", ctx.scheme);
+            let query = StyleQuery::new(at).orientation(if vertical {
+                native_theme::Orientation::Vertical
+            } else {
+                native_theme::Orientation::Horizontal
+            });
+            ends_as_stated(cx, "native-slider-rail", &r.slider.track(query), &what);
+            if !disabled {
+                let filled = r.slider.active_track(query);
+                ends_as_stated(cx, "native-slider-fill", &filled, &what);
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn the_selected_tabs_fill_ends_under_its_line(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let cx = breeze(cx, &ctx, || {
+            TabBar::new("t")
+                .child(Tab::new("One").debug_selector(|| "one".into()))
+                .child(Tab::new("Two").debug_selector(|| "two".into()))
+                .selected_index(1)
+                .into_any_element()
+        });
+        let part = r.tab.tab(WidgetState::SELECTED);
+        ends_as_stated(cx, "two", &part, &format!("{:?}", ctx.scheme));
+    }
+}
+
+/// windows-11 alone outlines the segments' common frame beside its fill.
+#[gpui::test]
+fn the_segments_frame_ends_its_fill_under_its_line(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::Windows11, &ctx);
+        let cx = window_with(
+            cx,
+            Some((Preset::Windows11, ctx.clone())),
+            Box::new(|_, _| {
+                SegmentedControl::new("s")
+                    .segments(["One", "Two"].map(Segment::new))
+                    .into_any_element()
+            }),
+        );
+        let part = r.segmented_control.track(WidgetState::NONE);
+        ends_as_stated(cx, "native-segmented", &part, &format!("{:?}", ctx.scheme));
+    }
+}

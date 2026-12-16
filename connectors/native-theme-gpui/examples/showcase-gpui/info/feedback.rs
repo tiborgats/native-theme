@@ -239,7 +239,15 @@ pub fn native_progress(
     reduce_motion: bool,
 ) -> WidgetInfo {
     match ProgressBarLook::of(r) {
-        Ok(look) => progress_look(look, label, value, reduce_motion),
+        // A loading bar's is the one stated for INDETERMINATE, none in any
+        // bundled theme.
+        Ok(look) => progress_look(look, label, value, reduce_motion).colors(edge_claim(
+            "fill line",
+            "progress_bar.fill(NONE).stroke.color",
+            stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
+            value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
+            "native-theme-gpui/widgets/progress.rs:405",
+        )),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
 }
@@ -281,7 +289,7 @@ fn progress_look(
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
-            format!("progress_bar.track(NONE).stroke: {}px, radius {radius}px (progress_bar.track(NONE).corners), drawn over the track and the fill (native-theme-gpui widgets/progress.rs, ProgressBarLook)", px_text(width))
+            format!("progress_bar.track(NONE).stroke: {}px, radius {radius}px (progress_bar.track(NONE).corners), drawn over the track and the fill, under a fill whose line the theme states (native-theme-gpui widgets/progress.rs, Frames)", px_text(width))
         } else {
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })

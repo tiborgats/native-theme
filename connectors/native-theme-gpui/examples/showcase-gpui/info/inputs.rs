@@ -2190,22 +2190,35 @@ pub fn native_switch(
         ),
     });
     let width = Some(f32::from(look.thumb_border_width));
-    let info = info.colors(if checked {
-        edge_claim(
-            "thumb outline",
-            "switch.thumb(CHECKED).stroke.color",
-            look.thumb_border,
-            width,
-            "native-theme-gpui/widgets/switch.rs:207",
-        )
-    } else {
-        edge_claim(
+    let info = info.colors(match (checked, disabled) {
+        (false, false) => edge_claim(
             "thumb outline",
             "switch.thumb(NONE).stroke.color",
             look.thumb_border,
             width,
             "native-theme-gpui/widgets/switch.rs:206",
-        )
+        ),
+        (true, false) => edge_claim(
+            "thumb outline",
+            "switch.thumb(CHECKED).stroke.color",
+            look.thumb_border,
+            width,
+            "native-theme-gpui/widgets/switch.rs:207",
+        ),
+        (false, true) => edge_claim(
+            "thumb outline",
+            "switch.thumb(DISABLED).stroke.color",
+            look.thumb_border,
+            width,
+            "native-theme-gpui/widgets/switch.rs:208",
+        ),
+        (true, true) => edge_claim(
+            "thumb outline",
+            "switch.thumb(DISABLED|CHECKED).stroke.color",
+            look.thumb_border,
+            width,
+            "native-theme-gpui/widgets/switch.rs:209",
+        ),
     });
     // While focused the track draws the theme's focus ring; a disabled switch
     // takes no focus.
@@ -2262,37 +2275,37 @@ pub fn native_switch(
             "label",
             "switch.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:352",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         Ok(SwitchLabelHome::Checked) => claim(
             "label",
             "switch.label(CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:353",
+            "native-theme-gpui/widgets/switch.rs:355",
         ),
         Ok(SwitchLabelHome::Disabled) => claim(
             "label",
             "switch.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:356",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => claim(
             "label",
             "switch.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:355",
+            "native-theme-gpui/widgets/switch.rs:357",
         ),
         Ok(SwitchLabelHome::WindowForegroundMuted) => claim(
             "label",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:409",
+            "native-theme-gpui/widgets/switch.rs:411",
         ),
         _ => claim(
             "label",
             "colors.window.foreground",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:403",
+            "native-theme-gpui/widgets/switch.rs:405",
         ),
     });
     let thumb_home = if checked {
@@ -2327,7 +2340,7 @@ pub fn native_switch(
         .config(
             "outlines",
             format!(
-                "track: {}; thumb: {}; each inside its part, drawn where the theme states its colour and its width (native-theme-gpui/widgets/switch.rs, SwitchLook::of)",
+                "track: {}; thumb: {}; each inside its part, drawn where the theme states its colour and its width, its fill ending under it as the stroke's alignment says; with the pointer on the row and with the keyboard's focus the lines stated for HOVER and FOCUS_VISIBLE (native-theme-gpui/widgets/switch.rs, SwitchLook::of, Frames::of)",
                 outline(look.track_border, look.track_border_width, "switch.track(NONE).stroke.width"),
                 outline(look.thumb_border, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
             ),
@@ -2425,6 +2438,20 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
             look.fill,
             "native-theme-gpui/widgets/slider.rs:254",
         ))
+        .colors(edge_claim(
+            "rail line",
+            "slider.track(NONE).stroke.color",
+            stroke_color_of(&r.slider.track(WidgetState::NONE)),
+            stroke_width_of(&r.slider.track(WidgetState::NONE)),
+            "native-theme-gpui/widgets/slider.rs:832",
+        ))
+        .colors(edge_claim(
+            "filled part's line",
+            "slider.active_track(NONE).stroke.color",
+            stroke_color_of(&r.slider.active_track(WidgetState::NONE)),
+            stroke_width_of(&r.slider.active_track(WidgetState::NONE)),
+            "native-theme-gpui/widgets/slider.rs:839",
+        ))
         .color(claim(
             "thumb",
             "slider.thumb(NONE).fill",
@@ -2463,7 +2490,14 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
                 length_text(look.thumb)
             ),
         )
-        .not_themeable("rail radius", "a pill, gpui-component's radius_full (gpui-component/slider.rs, Slider::render); the model states no rail radius the widget reads");
+        .config(
+            "rail radius",
+            if r.slider.track(WidgetState::NONE).stated.contains(PartStated::CORNERS) {
+                "slider.track(NONE).corners (native-theme-gpui/widgets/slider.rs, groove)"
+            } else {
+                "a pill, gpui-component's radius_full (gpui-component/slider.rs, Slider::render): the theme states no slider.track(NONE).corners"
+            },
+        );
     let info = native_thumb_outline(info, r, ground, &rest);
     let info = if vertical {
         info.not_themeable("length", "the caller's height; gpui-component's 120px where none is given (gpui-component/slider.rs, Slider::render): the model states no slider length")

@@ -705,6 +705,25 @@ fn fading_thumb(
     Some(frame.fading(Some(fading.holding_hover())))
 }
 
+/// The rail, or its filled part, as `part` draws it: `colour`, the look's,
+/// and the line the part states, in what `line` makes of its colour; `pill`
+/// round where the theme states no corners, as gpui-component's rail is
+/// unless the theme squares its corners (slider.rs:214).
+fn groove(
+    mut part: native_theme::PartStyle,
+    home: &'static str,
+    pill: Pixels,
+    colour: Hsla,
+    line: impl Fn(Hsla) -> Hsla,
+) -> Mapped<PartFrame> {
+    use native_theme::{Corners, PartStated};
+    if !part.stated.contains(PartStated::CORNERS) {
+        part.corners = Corners::uniform(f32::from(pill));
+        part.stated |= PartStated::CORNERS;
+    }
+    Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line))
+}
+
 /// A thumb of `state` at `position` of the travel along `axis`, from its
 /// start edge, the range's start thumb if `start`: `framed` where it is
 /// drawn by its fades; else the thumb's colour inside its outline, centred
@@ -787,9 +806,44 @@ impl RenderOnce for Slider {
             .look(|r| ThumbOutline::of(r, disabled))
             .flatten()
             .map(|o| o.faded_over(ground, &look));
-        let look = look.faded_over(ground);
         let axis = self.axis;
         let vertical = axis == Axis::Vertical;
+        // Each line faded with the look, over its own fill.
+        let line = |under: Hsla| {
+            move |line| match look.opacity {
+                opacity if opacity < 1. => faded(ground, under, line, opacity),
+                _ => line,
+            }
+        };
+        let rail = over(ground, look.track);
+        let (rail_line, fill_line) = (line(rail), line(over(rail, look.fill)));
+        let look = look.faded_over(ground);
+        let ThemeSource::Next(r) = theme;
+        let at = native_theme::StyleQuery::new(super::checked_disabled(false, disabled))
+            .orientation(if vertical {
+                native_theme::Orientation::Vertical
+            } else {
+                native_theme::Orientation::Horizontal
+            });
+        let pill = cx.theme().radius_full();
+        let (Ok(rail), Ok(filled)) = (
+            groove(
+                r.slider.track(at),
+                "slider.track(NONE).stroke.color",
+                pill,
+                look.track,
+                rail_line,
+            ),
+            groove(
+                r.slider.active_track(at),
+                "slider.active_track(NONE).stroke.color",
+                pill,
+                look.fill,
+                fill_line,
+            ),
+        ) else {
+            return self.fallback();
+        };
         let label = self.accessibility_label.take();
         let observer = self.observer.as_ref();
         let state = self.state.clone();
@@ -853,9 +907,6 @@ impl RenderOnce for Slider {
         let start_frame = framed(WidgetState::NONE);
         let radius = px(f32::from(look.thumb) / 2.);
         let beyond = px(-f32::from(radius));
-        // The rail is a pill unless the theme squares its corners
-        // (slider.rs:214); `slider.track`'s corners are not read.
-        let pill = cx.theme().radius_full();
 
         // The end thumb, the one the keys move, draws the focus ring.
         let end_thumb = thumb(
@@ -919,8 +970,7 @@ impl RenderOnce for Slider {
                             rail.top_0().bottom_0().left(beyond).right(beyond)
                         }
                     })
-                    .rounded(pill)
-                    .bg(look.track)
+                    .child(rail.size_full())
                     .debug_selector(|| "native-slider-rail".into())
                     .children(observer.map(|o| part_bounds(Part::Track, o, px(0.)))),
             )
@@ -937,8 +987,7 @@ impl RenderOnce for Slider {
                                 .inset_e(fill_to, cx)
                         }
                     })
-                    .rounded(pill)
-                    .bg(look.fill)
+                    .child(filled.size_full())
                     .debug_selector(|| "native-slider-fill".into())
                     .children(observer.map(|o| part_bounds(Part::Fill, o, px(0.)))),
             )

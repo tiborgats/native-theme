@@ -14,7 +14,7 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
-use super::{Part, PartBounds, ThemeSource, edged, finite, length, line_widths, part_bounds};
+use super::{Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths, part_bounds};
 use crate::{Mapped, control_line, fill, radius};
 
 /// The bar's height where the theme states none: gpui-component's own at
@@ -240,9 +240,12 @@ impl RenderOnce for ProgressBar {
         let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(ProgressBarLook::of)) else {
             return self.fallback();
         };
-        let (stated, stripes) = match ThemeSource::of(cx) {
-            Some(ThemeSource::Next(r)) => (value_motion(r), Stripes::of(r)),
-            None => (None, None),
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return self.fallback();
+        };
+        let (stated, stripes) = (value_motion(r), Stripes::of(r));
+        let Ok(frames) = Frames::of(r, &look, self.loading) else {
+            return self.fallback();
         };
         let motion = cx.theme().motion_tokens();
         let policy = match stated {
@@ -263,8 +266,7 @@ impl RenderOnce for ProgressBar {
             .absolute()
             .top_0()
             .h_full()
-            .rounded(look.radius)
-            .bg(look.fill)
+            .child(frames.fill.absolute().size_full())
             .child(
                 div()
                     .absolute()
@@ -352,26 +354,69 @@ impl RenderOnce for ProgressBar {
             .refine_style(&self.style)
             .debug_selector(|| "native-progress".into())
             // The track, the fill `track_height` tall across it from its start,
-            // and the frame drawn over both: `progress_bar.track(NONE).stroke` edges the
-            // bar, not a box the fill sits inside.
+            // and the track's line over both, as it edges the bar, not a box
+            // the fill sits inside; but under a fill whose own line the
+            // theme states, as Breeze draws the one groove over the other.
             .child(
                 ProgressTrack::new()
                     .absolute()
                     .size_full()
                     .rounded(look.radius)
                     .overflow_hidden()
-                    .bg(look.track)
+                    .child(frames.track.absolute().size_full())
                     .child(indicator),
             )
-            .child(
-                edged(
-                    div().absolute().size_full().rounded(look.radius),
-                    look.border_width,
-                    look.border_sides,
-                )
-                .border_color(look.border),
-            )
+            .children(frames.edge.map(|edge| edge.absolute().size_full()))
             .into_any_element()
+    }
+}
+
+/// The bar's boxes: the track's fill and line and the filled part's, each
+/// fill ending under its line as the stroke's alignment says.
+struct Frames {
+    track: PartFrame,
+    fill: PartFrame,
+    /// The track's line alone, over the filled part, where the theme states
+    /// no line of that part's own, none at all included.
+    edge: Option<PartFrame>,
+}
+
+impl Frames {
+    fn of(r: &native_theme::ResolvedTheme, look: &ProgressBarLook, loading: bool) -> Mapped<Self> {
+        use native_theme::{Corners, PartStated, PartStyle, WidgetState};
+        let rounded = |mut part: PartStyle| {
+            part.corners = Corners::uniform(f32::from(look.radius));
+            part.stated |= PartStated::CORNERS;
+            part
+        };
+        let p = &r.progress_bar;
+        let track = rounded(p.track(WidgetState::NONE));
+        let track = || {
+            PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
+                .map(|frame| frame.filled([look.track; 3]))
+        };
+        let state = if loading {
+            WidgetState::INDETERMINATE
+        } else {
+            WidgetState::NONE
+        };
+        let fill = rounded(p.fill(state));
+        let own = fill.stated.contains(PartStated::STROKE);
+        let filled = PartFrame::new(&fill, "progress_bar.fill(NONE).stroke.color")?;
+        let clear = gpui::transparent_black();
+        Ok(Self {
+            track: if own {
+                track()?
+            } else {
+                track()?.lined(|_| clear)
+            },
+            fill: filled.filled([look.fill; 3]),
+            edge: if own {
+                None
+            } else {
+                Some(track()?.filled([clear; 3]))
+            },
+        })
     }
 }
 

@@ -384,6 +384,25 @@ fn hover_label(t: &native_theme::TabWidget, home: &'static str) -> Mapped<Hsla> 
     }
 }
 
+/// The selected tab's fill and the line all round it, `radius` round on top,
+/// the fill ending under the line as the stroke's alignment says; `None`
+/// where a [`PartFrame`](super::PartFrame) cannot draw them.
+fn selected_frame(r: &native_theme::ResolvedTheme, radius: Pixels) -> Option<super::PartFrame> {
+    use native_theme::{CornerRadius, Corners, PartStated, WidgetState};
+    let mut part = r.tab.tab(WidgetState::SELECTED);
+    part.corners = Corners {
+        radius: CornerRadius::PerCorner {
+            top_left: f32::from(radius),
+            top_right: f32::from(radius),
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+        },
+        ..Corners::NONE
+    };
+    part.stated |= PartStated::CORNERS;
+    super::PartFrame::new(&part, "tab.tab(SELECTED)").ok()
+}
+
 /// The values [`TabLook::of`] builds the look from; the padding top,
 /// right, bottom, left.
 struct TabReads {
@@ -887,12 +906,26 @@ impl RenderOnce for TabBar {
                         )
                     };
                     if is_selected {
-                        tab.bg(look.active)
-                            .text_color(look.active_text)
-                            .border_color(look.border)
-                            .rounded_tl(look.radius)
-                            .rounded_tr(look.radius)
-                            .when(curves_out, |tab| tab.border_b(px(0.)))
+                        let frame = (!curves_out && look.border_sides.is_none())
+                            .then(|| selected_frame(r, look.radius))
+                            .flatten();
+                        let tab = match frame {
+                            Some(frame) => tab.border_color(transparent_black()).child(
+                                frame
+                                    .absolute()
+                                    .top(edge(look.border_width))
+                                    .left(edge(look.border_width))
+                                    .right(edge(look.border_width))
+                                    .bottom(edge(look.border_width)),
+                            ),
+                            None => tab
+                                .bg(look.active)
+                                .border_color(look.border)
+                                .rounded_tl(look.radius)
+                                .rounded_tr(look.radius)
+                                .when(curves_out, |tab| tab.border_b(px(0.))),
+                        };
+                        tab.text_color(look.active_text)
                             .when(chosen_fading.is_some(), |tab| {
                                 tab.children(fill(&chosen_parts, &chosen_fading).ok())
                             })

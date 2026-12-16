@@ -26478,17 +26478,24 @@ fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) 
             "native-theme-gpui/widgets/switch.rs:199",
         ),
     ]);
-    let thumb_outline = if checked {
-        (
-            "switch.thumb(CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:207",
-        )
-    } else {
+    let thumb_outline = pick([
         (
             "switch.thumb(NONE).stroke.color",
             "native-theme-gpui/widgets/switch.rs:206",
-        )
-    };
+        ),
+        (
+            "switch.thumb(CHECKED).stroke.color",
+            "native-theme-gpui/widgets/switch.rs:207",
+        ),
+        (
+            "switch.thumb(DISABLED).stroke.color",
+            "native-theme-gpui/widgets/switch.rs:208",
+        ),
+        (
+            "switch.thumb(DISABLED|CHECKED).stroke.color",
+            "native-theme-gpui/widgets/switch.rs:209",
+        ),
+    ]);
     let thumb = pick([
         (
             "switch.thumb(NONE).fill",
@@ -26510,27 +26517,27 @@ fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) 
     let label = match native_theme_gpui::widgets::SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:352",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         Ok(SwitchLabelHome::Checked) => (
             "switch.label(CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:353",
+            "native-theme-gpui/widgets/switch.rs:355",
         ),
         Ok(SwitchLabelHome::Disabled) => (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:356",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => (
             "switch.label(DISABLED|CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:355",
+            "native-theme-gpui/widgets/switch.rs:357",
         ),
         Ok(SwitchLabelHome::WindowForegroundMuted) => (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/switch.rs:409",
+            "native-theme-gpui/widgets/switch.rs:411",
         ),
         _ => (
             "colors.window.foreground",
-            "native-theme-gpui/widgets/switch.rs:403",
+            "native-theme-gpui/widgets/switch.rs:405",
         ),
     };
     [track, hover, track_outline, thumb_outline, thumb, label]
@@ -27222,11 +27229,11 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
     let stated_homes = [
         (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:352",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:356",
         ),
     ];
     for (r, homes, gap, size) in [
@@ -27314,6 +27321,10 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
             .map(|o| o.faded_over(ground, &rest))
             .filter(|o| o.width > px(0.));
         let ruled = |state| crate::info::state_stroke_color_of(&r.slider.thumb(state)).is_some();
+        let line = |part: &native_theme::PartStyle| {
+            native_theme_gpui::stroke_color_of(part)
+                .filter(|_| native_theme_gpui::stroke_width_of(part).is_some_and(|w| w > 0.0))
+        };
         wrong.extend(look_findings(
             &format!("{name}: the Slider"),
             &info,
@@ -27332,6 +27343,22 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     (
                         "slider.active_track(NONE).fill",
                         "native-theme-gpui/widgets/slider.rs:254",
+                    ),
+                ),
+                (
+                    "rail line",
+                    line(&r.slider.track(WidgetState::NONE)),
+                    (
+                        "slider.track(NONE).stroke.color",
+                        "native-theme-gpui/widgets/slider.rs:832",
+                    ),
+                ),
+                (
+                    "filled part's line",
+                    line(&r.slider.active_track(WidgetState::NONE)),
+                    (
+                        "slider.active_track(NONE).stroke.color",
+                        "native-theme-gpui/widgets/slider.rs:839",
                     ),
                 ),
                 (

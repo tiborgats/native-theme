@@ -929,14 +929,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   buttons, combo boxes and text fields), and reports the part `Unmapped`
   where they do not.
   Every other painter fills a part under the whole of its line: every widget
-  gpui-component draws, and in `widgets` a disabled check box's and radio's
-  box, the switch, the slider, the progress bar, the selected tab and the segments'
-  common frame, each a quad with its border. Under an opaque line that shows
-  on the pixels the line covers partly, the rim of a round corner, where
-  Breeze shows what lies behind the part (kde-more.md K215): a button up to 20
-  steps of 255 on 56 pixels, a slider's handle 37 on 96, a selected row 83 on
-  64, a pressed menu item 71 on 64, a text field 7 on 40, a panel on its
-  window 9 on 40.
+  gpui-component draws, and in `widgets` a selected tab that curves out at its
+  feet (`tab.active_outward_corner_radius`) or whose line differs from side to
+  side, a quad with its border. Under an opaque line that shows on the pixels
+  the line covers partly, the rim of a round corner, where Breeze shows what
+  lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
+  pixels, a selected row 83 on 64, a pressed menu item 71 on 64, a text field 7
+  on 40, a panel on its window 9 on 40.
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback

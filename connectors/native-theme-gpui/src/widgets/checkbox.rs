@@ -1010,6 +1010,9 @@ struct Drawn {
     /// `None` disabled, where the look's own box is drawn, faded as one where
     /// the theme fades it, and where the frame is not mapped.
     frame: Option<PartFrame>,
+    /// A disabled control's box in the look's colours ([`still_box`]);
+    /// `None` enabled, and where the frame is not mapped.
+    still: Option<PartFrame>,
     /// The theme's mark (`marks.check`, `marks.mixed`) for a check box, its
     /// size and its stroke: `checkbox.checkmark`'s where stated, else the
     /// look's; `None` where the theme states no shape, or a line's width
@@ -1092,6 +1095,10 @@ impl Drawn {
             .flatten()
             .map(|frame| frame.sharing(pointer));
         let at = super::checked_disabled(false, parts.disabled);
+        let still = parts
+            .disabled
+            .then(|| still_box(&indicator(at | state), home, look, round))
+            .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
         let mark_motion = indicator(at | on_state).transition.map(|stated| {
             if on {
@@ -1125,6 +1132,7 @@ impl Drawn {
             passes,
             on_state,
             frame,
+            still,
             mark,
             mark_motion,
             dot_motion,
@@ -1246,12 +1254,59 @@ fn mark_element(
     }
 }
 
-/// The box of a check box or radio in `look` without its theme's frame: one
-/// quad draws the fill and the edge, as a look faded as one
+/// The frame of a disabled indicator as `part` states it, in the colours of
+/// `look`, which the widget has faded over its ground where the theme fades
+/// it: the fill ends under the line as the stroke's alignment says. `None`
+/// where a [`PartFrame`] cannot draw it.
+fn still_box(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+    look: &CheckboxLook,
+    round: bool,
+) -> Option<PartFrame> {
+    use native_theme::{Corners, PartStated};
+    let mut part = part.clone();
+    part.corners = if round {
+        Corners::pill()
+    } else {
+        Corners::uniform(f32::from(look.radius))
+    };
+    part.stated |= PartStated::CORNERS;
+    let frame = PartFrame::new(&part, home).ok()?;
+    Some(frame.filled([look.fill; 3]).lined(|_| look.border))
+}
+
+/// The box of a check box or radio in `look`: `still`'s, a disabled one's
+/// own frame, in the room of the edge; without it one quad draws the fill
+/// and the edge, as a look faded as one
 /// (`CheckboxLook::faded_over`) holds opaque colours, so the edge gpui draws
 /// over its own fill (gpui_renderer_wgpu src/shaders.wgsl:905, `fs_quad`)
 /// shows no fill through it.
-fn look_box(look: &CheckboxLook, round: bool) -> gpui::Div {
+fn look_box(look: &CheckboxLook, round: bool, still: Option<PartFrame>) -> gpui::Div {
+    if let Some(still) = still {
+        let sides = look.border_sides.unwrap_or([look.border_width; 4]);
+        let [top, right, bottom, left] = sides.map(|side| px(-f32::from(side)));
+        return super::edged(
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(look.indicator),
+            look.border_width,
+            look.border_sides,
+        )
+        .border_color(gpui::transparent_black())
+        .child(
+            still
+                .absolute()
+                .top(top)
+                .right(right)
+                .bottom(bottom)
+                .left(left),
+        );
+    }
     let box_ = super::edged(
         div()
             .relative()
@@ -1340,7 +1395,10 @@ pub(super) fn indicator_alone(
             .into_any_element(),
         None => {
             let hovered = state.contains(WidgetState::HOVER);
-            look_box(&look, round)
+            let still = disabled
+                .then(|| still_box(&part, home, &look, round))
+                .flatten();
+            look_box(&look, round, still)
                 .when_some(look.hover_fill.filter(|_| hovered), |b, fill| b.bg(fill))
                 .when_some(look.hover_border.filter(|_| hovered), |b, edge| {
                     b.border_color(edge)
@@ -1560,7 +1618,7 @@ fn indicator_and_label(
             label,
         );
     }
-    let indicator = look_box(look, round)
+    let indicator = look_box(look, round, drawn.still)
         .when(
             look.hover_fill.is_some() || look.hover_border.is_some(),
             |box_| {

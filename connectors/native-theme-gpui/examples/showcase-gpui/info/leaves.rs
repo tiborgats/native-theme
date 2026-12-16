@@ -2919,7 +2919,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "switch.thumb(NONE).stroke.color",
             "switch.thumb(CHECKED).stroke.color",
         ],
-        "gpui: switch.thumb(NONE).stroke.color (CHECKED on), the thumb's outline, switch.thumb(NONE).stroke.width wide, where stated (SwitchLook::of)",
+        "gpui: switch.thumb(NONE).stroke.color (CHECKED on, DISABLED disabled), the thumb's outline, switch.thumb(NONE).stroke.width wide, where stated (SwitchLook::of)",
     ),
     (
         "",

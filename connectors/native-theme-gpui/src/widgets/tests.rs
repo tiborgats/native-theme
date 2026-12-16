@@ -30,6 +30,7 @@ mod diff_rem;
 mod drop_down;
 mod expander;
 mod fades;
+mod fill_ends;
 mod input_token;
 mod keys;
 mod line_height;
@@ -1549,7 +1550,7 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     let painted = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
         cx.update(|window, _| {
             let b = b.scale(window.scale_factor());
-            let quads = scene_quads(window);
+            let quads = part_quads(window);
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == b && !q.background.is_transparent())
@@ -2868,6 +2869,8 @@ fn switch_draws_the_stated_outlines(
                 .into_any_element()
         }),
     );
+    cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+    redraw(cx);
     let r = preset_resolved(preset, ctx);
     let state = format!(
         "{preset:?} {:?} checked {checked} disabled {disabled}",
@@ -2924,7 +2927,7 @@ fn switch_draws_the_stated_outlines(
                 .find(|(_, q)| q.bounds == b && (q.border_widths.top.0 > 0.) == edge)
                 .map(|(ix, q)| (q.order, ix))
         };
-        (at(track, true), at(thumb, false))
+        (at(track, true), at(thumb, s.thumb_border.is_some()))
     });
     if track_edge.is_some() {
         assert!(
@@ -5547,10 +5550,12 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
                 .iter()
                 .find(|q| q.bounds == indicator && !q.background.is_transparent())
                 .and_then(|q| q.background.as_solid());
+            // A line of the fill's own colour is the fill, drawn to the edge.
             let edge = quads
                 .iter()
                 .find(|q| q.bounds == indicator && q.border_widths.top.0 > 0.)
-                .map(|q| q.border_color);
+                .map(|q| q.border_color)
+                .or(fill);
             let ends: Vec<_> = quads
                 .iter()
                 .filter(|q| {

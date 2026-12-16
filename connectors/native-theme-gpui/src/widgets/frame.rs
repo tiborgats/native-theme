@@ -377,6 +377,52 @@ impl PartFrame {
         Ok(self)
     }
 
+    /// Fills its looks with `fills`, at rest, hovered and pressed, in place
+    /// of the part's own: the colours its widget's look holds, which are not
+    /// the part's where the widget is faded over its ground or takes the
+    /// toolkit's for one the theme does not state.
+    #[must_use]
+    pub(super) fn filled(mut self, fills: [Hsla; 3]) -> Self {
+        let [at_rest, under_pointer, while_pressed] = fills.map(Some);
+        match &mut self.looks {
+            Looks::One(look) => look.fill = at_rest,
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => {
+                rest.fill = at_rest;
+                hovered.fill = under_pointer;
+                pressed.fill = while_pressed;
+            }
+        }
+        self
+    }
+
+    /// Draws every side's line in what `colour` makes of its own, as
+    /// [`filled`](Self::filled) its fill.
+    #[must_use]
+    pub(super) fn lined(mut self, colour: impl Fn(Hsla) -> Hsla) -> Self {
+        let line = |look: &mut Look| {
+            for (own, _) in look.sides.iter_mut().flatten() {
+                *own = colour(*own);
+            }
+        };
+        match &mut self.looks {
+            Looks::One(look) => line(look),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => [rest, hovered, pressed]
+                .into_iter()
+                .for_each(|look| line(look)),
+        }
+        self
+    }
+
     /// Draws the line of `other` at the look this frame shows (at rest,
     /// hovered or pressed), its colours and widths unfaded, in place of
     /// this frame's own, while the fill and the rest fade as before: a
