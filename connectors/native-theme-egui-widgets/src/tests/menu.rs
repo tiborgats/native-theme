@@ -138,6 +138,74 @@ fn menu_item_states_take_each_look() -> TestResult {
     Ok(())
 }
 
+/// The texture and tint of the one image of 16 points painted in a pass.
+fn picture(out: &egui::FullOutput) -> Option<(egui::TextureId, egui::Color32)> {
+    rects(out).into_iter().find_map(|s| {
+        let texture = s.brush.as_ref()?.fill_texture_id;
+        (texture != egui::TextureId::default()).then_some((texture, s.fill))
+    })
+}
+
+/// A disabled item's icon is at `menu.icon(DISABLED).opacity`, in the grey picture the caller
+/// gives where the theme states `Grayscale`, else in its own (kde-more.md K224); an item whose
+/// label changes its colour takes the selected picture, and neither of the two at rest. A row of
+/// a drop-down's list has its image at `list.item_icon(DISABLED).opacity`.
+#[test]
+fn an_item_draws_the_picture_of_its_state() -> TestResult {
+    let image = |id: u64| {
+        let texture = egui::TextureId::User(id);
+        egui::Image::from_texture(egui::load::SizedTexture::new(texture, [16.0, 16.0]))
+    };
+    let white = egui::Color32::WHITE;
+    let half = white.gamma_multiply(0.5);
+    let plain =
+        "[[widgets.menu.rules]]\nstates = [\"disabled\"]\nicon.rendering_mode = \"multicolor\"\n";
+    for (theme, grey) in [
+        (NtTheme::preset(Preset::KdeBreeze), 3),
+        (patched_theme(Preset::KdeBreeze, plain), 1),
+    ] {
+        let r = light(&theme);
+        assert_eq!(r.menu.icon(WidgetState::DISABLED).opacity, 0.5);
+        let label = |q| native_theme_egui::text_color_of(&r.menu.item_label(q));
+        let pressed = WidgetState::HOVER | WidgetState::PRESSED;
+        assert_ne!(label(pressed), label(WidgetState::NONE));
+        for (enabled, press, want) in [
+            (true, false, (1, white)),
+            (true, true, (2, white)),
+            (false, false, (grey, half)),
+        ] {
+            let ctx = installed(&theme);
+            let add = |ui: &mut egui::Ui| {
+                let item = Item::new("Open").icon(image(1)).icon_selected(image(2));
+                ui.add(item.icon_disabled(image(3)).enabled(enabled))
+            };
+            let (_, first) = response(&ctx, at(0.0), add);
+            if press {
+                let _ = response(&ctx, at_with(0.1, button(first.rect.center(), true)), add);
+            }
+            let (out, _) = response(&ctx, at(0.2), add);
+            let (texture, tint) = picture(&out).ok_or("no picture")?;
+            assert_eq!((texture, tint), (egui::TextureId::User(want.0), want.1));
+        }
+    }
+
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let opacity = light(&theme).list.item_icon(WidgetState::DISABLED).opacity;
+    assert_eq!(opacity, 0.5);
+    for (enabled, want) in [(true, white), (false, half)] {
+        let ctx = installed(&theme);
+        let (out, _) = response(&ctx, at(0.0), |ui| {
+            if !enabled {
+                ui.disable();
+            }
+            crate::combo_box::row(ui, false, (image(1), "Apple"))
+        });
+        let (_, tint) = picture(&out).ok_or("no picture")?;
+        assert_eq!(tint, want, "a row, {enabled}");
+    }
+    Ok(())
+}
+
 /// The theme's two paddings are the item's two sides: with 8 and 20 the shortcut ends 20 from
 /// the item's right edge, and the text starts 8 from its left, in a menu with an icon, where
 /// kde-breeze's `menu.label_inset` does not stand in for the leading padding.

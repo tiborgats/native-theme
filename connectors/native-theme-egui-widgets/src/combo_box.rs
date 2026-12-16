@@ -508,8 +508,9 @@ impl ComboBox {
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
 /// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
 /// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
-/// then `list.row` in the row's state; the text is `list.item_label`'s in the row's state, each
-/// where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
+/// then `list.row` in the row's state; the text is `list.item_label`'s and an image at
+/// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
+/// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
 /// popup; [`ComboBox`] starts a list opened again at the chosen row.
 ///
 /// Without an atlas, or where the theme states neither, it is
@@ -574,6 +575,9 @@ fn list_row<'a>(
             look.line = look.line.or(Some(egui::Color32::TRANSPARENT));
         }
         look.lay(ui.visuals_mut());
+        let icon = r.list.item_icon(state);
+        let mut atoms = atoms.into_atoms();
+        atoms.map_images(|image| reads::picture(image, None, &icon));
         reveal(ui.add(egui::Button::selectable(selected, atoms).frame_when_inactive(is_current)))
     })
     .inner

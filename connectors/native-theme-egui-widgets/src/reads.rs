@@ -17,7 +17,7 @@ pub(crate) use native_theme_egui::{
 };
 
 use native_theme_egui::Note;
-use native_theme_egui::egui::Color32;
+use native_theme_egui::egui::{Color32, Image};
 use native_theme_egui::native_theme::icons::gray;
 use native_theme_egui::native_theme::{
     CornerRadius, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme,
@@ -116,18 +116,43 @@ pub(crate) fn radius(part: &PartStyle, width: Option<f32>, height: Option<f32>) 
 /// [`IconRenderingMode::Grayscale`], at the stated opacity (kde-breeze's disabled icons are half
 /// their grey, kde-more.md K224).
 pub(crate) fn icon(i: &IconStyle) -> Option<Color32> {
-    let states = |bit| i.stated.contains(bit);
-    if !states(IconStated::COLOR) {
-        return None;
-    }
-    let greyed = states(IconStated::RENDERING_MODE)
-        && matches!(i.rendering_mode, IconRenderingMode::Grayscale);
-    let color = to_color32(if greyed { gray(i.color) } else { i.color });
-    Some(if states(IconStated::OPACITY) && i.opacity.is_finite() {
+    icon_ink(i).map(|color| at_icon_opacity(color, i))
+}
+
+/// [`icon`] without its opacity: what an icon is loaded in that a widget shows as a picture, at
+/// the opacity ([`picture`]).
+pub(crate) fn icon_ink(i: &IconStyle) -> Option<Color32> {
+    i.stated.contains(IconStated::COLOR).then(|| {
+        to_color32(if is_grayscale(i) {
+            gray(i.color)
+        } else {
+            i.color
+        })
+    })
+}
+
+/// Whether the theme draws the icon in the greys of its colours.
+fn is_grayscale(i: &IconStyle) -> bool {
+    i.stated.contains(IconStated::RENDERING_MODE)
+        && matches!(i.rendering_mode, IconRenderingMode::Grayscale)
+}
+
+/// `color` at the icon's opacity, where stated.
+pub(crate) fn at_icon_opacity(color: Color32, i: &IconStyle) -> Color32 {
+    if i.stated.contains(IconStated::OPACITY) && i.opacity.is_finite() {
         color.gamma_multiply(i.opacity.clamp(0.0, 1.0))
     } else {
         color
-    })
+    }
+}
+
+/// A caller's `image` as the theme draws an icon of the style `i`: at its opacity, and where the
+/// theme draws it in greys, the `grey` picture where the caller gives one (egui's tint, which
+/// multiplies, makes no greys).
+pub(crate) fn picture<'a>(image: Image<'a>, grey: Option<Image<'a>>, i: &IconStyle) -> Image<'a> {
+    let image = grey.filter(|_| is_grayscale(i)).unwrap_or(image);
+    let tint = image.image_options().tint;
+    image.tint(at_icon_opacity(tint, i))
 }
 
 /// The window's background, `colors.window.background`, where stated: the ground a disabled

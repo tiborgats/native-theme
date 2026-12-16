@@ -881,7 +881,7 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
             Some(size) => size,
             None => icon_size(r, IconContext::Toolbar).unwrap_or(ui.spacing().icon_width),
         };
-        let color = reads::icon(&r.toolbar.button_icon(state));
+        let color = reads::icon_ink(&r.toolbar.button_icon(state));
         let look = (size, color.unwrap_or_else(|| ui.visuals().text_color()));
         let (role, set) = (IconRole::WindowClose, atlas.icon_set());
         load(ui, atlas, &named, IconKey::name(named.0, set), look)
@@ -973,7 +973,7 @@ pub fn buttons(
         let r = r.filter(|r| r.dialog.button_icons == Some(true))?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = stated_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let color = reads::icon(&icon).unwrap_or_else(|| ui.visuals().text_color());
+        let color = reads::icon_ink(&icon).unwrap_or_else(|| ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
         load(ui, atlas, &Named(name), key, (size, color))
     };

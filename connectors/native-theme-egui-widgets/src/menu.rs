@@ -45,6 +45,7 @@ struct Row<'a> {
     atoms: egui::Atoms<'a>,
     icon: Option<egui::Image<'a>>,
     icon_selected: Option<egui::Image<'a>>,
+    icon_disabled: Option<egui::Image<'a>>,
     shortcut: Option<String>,
     check: Option<Check>,
     enabled: bool,
@@ -56,6 +57,7 @@ impl<'a> Row<'a> {
             atoms: atoms.into_atoms(),
             icon: None,
             icon_selected: None,
+            icon_disabled: None,
             shortcut: None,
             check: None,
             enabled: true,
@@ -80,7 +82,7 @@ impl<'a> Row<'a> {
 ///   moves nothing (egui's `ButtonStyle`); as high as `menu.item(NONE).min_size[1]`; the rows
 ///   `menu.item(NONE).margin`'s top and bottom apart where both are stated (kde-breeze's touch),
 ///   egui's `Spacing::item_spacing` otherwise.
-/// - *Contents:* the icon (`menu.icon(q)`'s size), the text in `menu.item_label(q)`'s colour and
+/// - *Contents:* the icon (`menu.icon(q)`'s size and opacity), the text in `menu.item_label(q)`'s colour and
 ///   `menu.item_label(NONE)`'s size, in the family of the `Ui`'s `Body` slot (in a menu, the
 ///   `Role::Menu` cell's, whose size is the label's too), `menu.icon_text_gap` between them, and
 ///   the shortcut (`menu.shortcut(q)`'s colour) at the trailing edge. From right to left
@@ -127,6 +129,15 @@ impl<'a> Item<'a> {
     /// cannot turn a dark icon light.
     pub fn icon_selected(mut self, icon: egui::Image<'a>) -> Self {
         self.row.icon_selected = Some(icon);
+        self
+    }
+
+    /// The picture drawn in place of [`Item::icon`] while the item is disabled, where the theme
+    /// draws the icon in the greys of its colours (`IconRenderingMode::Grayscale`):
+    /// `native_theme::icons::gray_icon` of the icon's data, which egui's tint cannot make. The
+    /// opacity the theme states is the item's to add, with it and without it.
+    pub fn icon_disabled(mut self, icon: egui::Image<'a>) -> Self {
+        self.row.icon_disabled = Some(icon);
         self
     }
 
@@ -914,6 +925,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         atoms,
         icon,
         icon_selected,
+        icon_disabled,
         shortcut,
         check,
         enabled,
@@ -1012,7 +1024,9 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         (icon, _) => icon,
     };
     if let Some(picture) = picture {
-        let picture = match icon_size(&menu.icon(q)) {
+        let icon = menu.icon(q);
+        let picture = reads::picture(picture, icon_disabled.filter(|_| !enabled), &icon);
+        let picture = match icon_size(&icon) {
             Some(side) => picture.fit_to_exact_size(egui::Vec2::splat(side)),
             None => picture,
         };

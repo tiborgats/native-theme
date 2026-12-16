@@ -525,7 +525,7 @@ impl Parts<'_, '_> {
         let (atlas, r) = self.themed?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let color = reads::icon(&icon).unwrap_or_else(|| ui.visuals().text_color());
+        let color = reads::icon_ink(&icon).unwrap_or_else(|| ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
         dialog::load(ui, atlas, &dialog::Named(name), key, (size, color))
     }

@@ -78,6 +78,7 @@ pub struct Button<'a> {
     enabled: bool,
     small: bool,
     min_size: egui::Vec2,
+    image_disabled: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
 }
@@ -93,6 +94,7 @@ impl<'a> Button<'a> {
             enabled: true,
             small: false,
             min_size: egui::Vec2::ZERO,
+            image_disabled: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
         }
@@ -136,13 +138,23 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The picture drawn in place of the button's first image while the button is disabled, where
+    /// the theme draws the icon in the greys of its colours (`IconRenderingMode::Grayscale`):
+    /// `native_theme::icons::gray_icon` of the icon's data, which egui's tint cannot make. For
+    /// an icon in its own colours, without [`Self::image_tint_follows_icon_color`].
+    pub fn image_disabled(mut self, image: egui::Image<'a>) -> Self {
+        self.image_disabled = Some(image);
+        self
+    }
+
     /// Whether an image in the button takes the state's icon colour (`button.icon`, or
     /// `toolbar.button_icon`) as its tint, where the theme states one, else the colour the
     /// button letters its label in at the state (egui's own
     /// `Button::image_tint_follows_text_color`). Off by default, as egui's: egui's tint
     /// multiplies, so switch it on only for an image of one colour loaded white
     /// (`icons::IconKey::tint(Color32::WHITE)` in the connector). An image with a tint of its
-    /// own, not `Color32::WHITE`, keeps it.
+    /// own, not `Color32::WHITE`, keeps it. Either way the image is drawn at the opacity the
+    /// theme states for the icon at the state.
     pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {
         self.image_tint_follows_icon_color = follows;
         self
@@ -189,6 +201,7 @@ impl egui::Widget for Button<'_> {
             enabled,
             small,
             min_size,
+            image_disabled,
             image_tint_follows_icon_color,
             tab_stop,
         } = self;
@@ -272,15 +285,23 @@ impl egui::Widget for Button<'_> {
                     };
                     lay_frame(ui.visuals_mut(), on, (fill, line));
                 }
-                if image_tint_follows_icon_color && let Some(icon) = look.icon {
-                    atoms.map_images(|image| {
-                        if image.image_options().tint == egui::Color32::WHITE {
-                            image.tint(icon)
-                        } else {
-                            image
-                        }
-                    });
-                }
+                let (_, _, icon) = Look::parts(r, kind, state, WidgetState::NONE);
+                let white = egui::Color32::WHITE;
+                let ink = look.icon.or_else(|| {
+                    let faded = reads::at_icon_opacity(white, &icon) != white;
+                    let label = look.label.filter(|_| faded)?;
+                    Some(reads::at_icon_opacity(label, &icon))
+                });
+                let mut grey = image_disabled.filter(|_| state.contains(WidgetState::DISABLED));
+                atoms.map_images(|image| {
+                    let follows =
+                        image_tint_follows_icon_color && image.image_options().tint == white;
+                    match ink {
+                        Some(ink) if follows => image.tint(ink),
+                        None if follows => image,
+                        _ => reads::picture(image, grey.take(), &icon),
+                    }
+                });
                 let framed = filled_at_rest || changing;
                 let min_size = match rest.min_size[0].and_then(scope::length) {
                     Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
@@ -289,9 +310,7 @@ impl egui::Widget for Button<'_> {
                     _ => min_size,
                 };
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
-                    .image_tint_follows_text_color(
-                        image_tint_follows_icon_color && look.icon.is_none(),
-                    );
+                    .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
                 if skips_tab {
                     button = button.sense(egui::Sense::CLICK);
                 }
