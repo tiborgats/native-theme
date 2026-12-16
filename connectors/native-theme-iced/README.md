@@ -427,7 +427,9 @@ let controls: Column<'_, Message> = column![
   window's scale, which it draws shadows on. Wrap each window's `view` in
   `window_scale`, with the scale `iced::window::scale_factor` gives times the
   application's own `scale_factor` where it sets one; a daemon keeps one per
-  window id:
+  window id. The wrapper also leaves one widget focused where a press of
+  another button than the left gives a widget the focus (a `Table`'s header):
+  iced's fields lose it to a left press alone:
 
 ```rust,no_run
 use iced::widget::{Space, container};

@@ -2,6 +2,7 @@ use std::cell::RefCell;
 
 use iced_core::keyboard::key;
 use iced_core::text::LineHeight;
+use iced_core::widget::operation::focusable;
 use iced_core::{Pixels, keyboard};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
@@ -879,6 +880,56 @@ fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
                 assert_eq!(*log.borrow(), vec![Sent::Row(next)], "{what}");
             }
         }
+    }
+    Ok(())
+}
+
+/// The header's press with any button takes the focus from a field of
+/// iced's, which only a left press elsewhere takes it from, in a window that
+/// [`crate::window_scale`] wraps: one widget holds it, and a right press
+/// that gives it to none leaves it where it is.
+#[test]
+fn a_press_on_the_header_leaves_one_widget_focused() -> TestResult {
+    const FIELD: &str = "field";
+    let r = kde();
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ] {
+        let table = Table::new(
+            &r,
+            vec![Column::new(label("Name"))],
+            vec![vec![label("Cell")]],
+            None,
+            |_| (),
+        )?
+        .id(widget::Id::new(ID));
+        let field = iced_widget::text_input("", "").id(FIELD).on_input(|_| ());
+        let page = iced_widget::column![field, table];
+        let mut window = Window::new(crate::window_scale(Some(1.0), page), SIZE)?;
+        let header = Layout::new(&window.node)
+            .children()
+            .last()
+            .and_then(|table| table.children().next())
+            .ok_or("no header")?
+            .bounds()
+            .center();
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        window.focus(FIELD);
+        if button != mouse::Button::Left {
+            let below = Point::new(header.x, SIZE.height - 1.0);
+            let _ = send(&mut window, pressed.clone(), at(below));
+            assert_eq!(window.focused(), Some(widget::Id::new(FIELD)), "{button:?}");
+        }
+        let _ = send(&mut window, pressed, at(header));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        let mut held = focusable::is_focused(widget::Id::new(FIELD));
+        window.operate(&mut widget::operation::black_box(&mut held));
+        let widget::operation::Outcome::Some(held) = held.finish() else {
+            return Err("no field".into());
+        };
+        assert!(!held, "{button:?}: the field kept it");
     }
     Ok(())
 }

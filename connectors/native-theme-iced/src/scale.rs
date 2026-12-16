@@ -7,7 +7,8 @@
 use std::cell::Cell;
 
 use iced_core::layout::{self, Layout};
-use iced_core::widget::{Operation, Tree, tree};
+use iced_core::widget::operation::Focusable;
+use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, mouse, overlay,
     renderer, window,
@@ -95,7 +96,9 @@ pub fn window_scale_changes() -> Subscription<window::Id> {
 /// The wrapper is transparent: its tree, layout and events are
 /// `content`'s. It states the scale while it draws `content` and each of
 /// its overlays, nested ones too, and restores the one stated before after
-/// it.
+/// it. Where a press of another button than the left gives a widget the
+/// focus, as one on a [`crate::widgets::Table`]'s header does, it takes the
+/// focus from the widget that held it.
 pub fn window_scale<'a, Message, Renderer>(
     scale: Option<f32>,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -108,6 +111,36 @@ where
         scale,
         content: content.into(),
     })
+}
+
+/// Whether each widget that can hold the keyboard focus holds it, in the
+/// order an operation meets them.
+#[derive(Default)]
+struct Focused(Vec<bool>);
+
+impl Operation for Focused {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        self.0.push(state.is_focused());
+    }
+}
+
+/// Takes the focus from the widgets a [`Focused`] says held it.
+struct Leave(std::vec::IntoIter<bool>);
+
+impl Operation for Leave {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if self.0.next() == Some(true) {
+            state.unfocus();
+        }
+    }
 }
 
 /// The widget [`window_scale`] returns.
@@ -194,9 +227,25 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        // A left press and a finger take the focus from every widget they
+        // are not on, as iced's own text input has it; no other button does.
+        let other = matches!(event, Event::Mouse(mouse::Event::ButtonPressed(button))
+            if *button != mouse::Button::Left);
+        let mut before = Focused::default();
+        if other {
+            self.operate(tree, layout, renderer, &mut before);
+        }
         self.content.as_widget_mut().update(
             tree, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
+        if other {
+            let mut after = Focused::default();
+            self.operate(tree, layout, renderer, &mut after);
+            if after.0.iter().filter(|held| **held).count() > 1 {
+                self.operate(tree, layout, renderer, &mut Leave(before.0.into_iter()));
+                shell.request_redraw();
+            }
+        }
     }
 
     fn mouse_interaction(

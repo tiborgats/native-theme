@@ -12531,8 +12531,9 @@ fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
 }
 
 /// The route of the home `home` of the Basic page's spinner under `state`,
-/// where it is drawn ([`spinner_not_drawn`]): its diameter, the arc's
-/// stroke, and the icon set and theme its indicator loads from. `None` for
+/// where it is drawn ([`spinner_not_drawn`]): what it is, its diameter and
+/// its room, the arc's stroke, its turn and its fade, and the icon set and
+/// theme its indicator loads from. `None` for
 /// a home none of them reads, its colour, which the export routes
 /// ([`colour_home_route`]), among them.
 fn spinner_route(state: &State, home: &str) -> Option<String> {
@@ -12540,6 +12541,15 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
         "spinner.diameter" => {
             "native_theme_iced::spinner: its picture's width and height, spinner.diameter, in \
              the middle of a square of spinner.room where the theme states one"
+        }
+        "spinner.kind" => {
+            "native_theme_iced::spinner: the icon set's busy icon, turned, where it is Icon; \
+             else the set's loading indicator or the arc"
+        }
+        "spinner.room" => "native_theme_iced::spinner: the side of the square it stands in",
+        "spinner.period_ms" => "native_theme_iced::spinner: the time of one turn",
+        "spinner.fade" => {
+            "native_theme_iced::spinner: its opacity as it starts and stops (Spinner::running)"
         }
         "spinner.min_diameter" => "not reachable: the spinner is drawn at spinner.diameter",
         "spinner.stroke_width" if basic_busy_icon(state) => {

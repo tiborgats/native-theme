@@ -103,7 +103,7 @@ query, or from a style function's `Background` and `Border` with a part's shadow
   has no shadow, as iced's container.
 - **How it is drawn is decided by the plan's T3,** the first step of this unit, between two ways:
   - *(a) plain quads:* alphas are rounded to steps of 1/255, and neighbours with the same one are joined into rectangles, each one
-    `Renderer::fill_quad` with `snap: true`, no border and no shadow. Counted by a script with K1's two layers on a menu of
+    `Renderer::fill_quad` without a border or a shadow, snapped only where no scale is stated (below). Counted by a script with K1's two layers on a menu of
     200 x 250: 1,564 rectangles; one layer of blur 24 on 300 x 200: 2,296.
   - *(b) four corner pictures* (`image::Renderer::draw_image`) with one picture pixel for each pixel of the screen, and the straight
     edges as strips of quads 1 px wide. Most of (a)'s cells lie in the corners.
@@ -140,7 +140,11 @@ query, or from a style function's `Background` and `Border` with a part's shadow
     run with the application's `scale_factor` 1.5. **Not tried yet, so tried here:** a box off the physical grid (one at
     logical x = 13 at scale 1.25, and one inside a scrolled `scrollable`); if it misses §4, that is a `[toolkit]` trial
     (C13) with its numbers.
-- **What T3 has to look at.** `snap` acts in iced_wgpu only; iced_tiny_skia never reads it. So at a fractional scale or place each cell
+- **Snapping.** `snap` acts in iced_wgpu only; iced_tiny_skia never reads it. Where the window's scale is stated the cells lie on
+  its physical pixels already and are drawn with `snap: false`: in a page scrolled to half a pixel a snapped cell goes whole onto
+  the row beside it (K6 at 1.25: 46.9 steps off, 27.9 unsnapped). Where none is stated they are drawn with `snap: true` (24.8
+  steps, 47.8 unsnapped).
+- **What T3 has to look at.** At a fractional scale or place each cell
   of (a) is smoothed at its edges there, and two neighbours can leave a seam: the test is made at scale 1.25 too and looks
   at it. For (b): a picture is drawn above all quads of its layer, so the test puts a neighbour within the shadow's reach; and a
   *stretched* picture is misplaced by iced_tiny_skia (`raster::Pipeline::draw` cuts the position to whole pixels before
