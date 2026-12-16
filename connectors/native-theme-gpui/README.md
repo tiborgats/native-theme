@@ -846,6 +846,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.
+- **A radio's ring:** GPUI anti-aliases its 1 px line in its own way: at scale
+  1 a pixel is up to 3 steps of 255 off Breeze's unchecked in the light scheme
+  and 4 in the dark, checked up to 37 and 40. A path of two discs, the other
+  way GPUI has, is further off.
+- **No font at all:** GPUI panics where neither a text's family nor one of its
+  own fallback families is installed (`TextSystem::resolve_font`, on both
+  engines), and it has no form that reports it instead.
 - **A part's outer shadows:** `widgets::PartFrame` computes them per device
   pixel as a nine-slice (its four corners and four strips, built once for a
   look and the box's place within a device pixel, and laid out at any size),

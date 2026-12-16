@@ -1037,9 +1037,10 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 
 1. **Rounding** (267, 493, 548, 615, 662, 723): gpui rounds a line's height (`style.rs`, `line_height_in_pixels`) and
    each box's edges in device pixels (`taffy.rs`). The trial: the label of one button with a stated `line_height` in
-   whole pixels, and one box at fractional places, read back at scale 1 and 1.25. If the text lies where Qt has it,
-   the keys' reason is the *other* toolkit's rounding; if not, the connector gives its labels a line height already
-   rounded as Qt's font metrics are. What is left is `[toolkit]` with the numbers.
+   whole pixels, and one box at fractional places, read back at scale 1 and 1.25. Qt's line boxes are whole logical
+   pixels at every scale and the theme states them (S §3.1, the text line); the connector lays each text at its
+   style's stated `line_height`. The trial is only whether the toolkit keeps that absolute line and where it snaps the
+   glyphs inside it. What is left is `[toolkit]` with the numbers.
 2. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
    `paint_path` is tried against the quad's border.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
