@@ -1,0 +1,690 @@
+//! [`Tooltip`]: a text in the theme's tooltip, shown and hidden by the
+//! theme's times (spec I15, kde-more.md K82, K97, K98).
+
+use std::cell::Cell;
+use std::time::Duration;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::text;
+use iced_core::time::Instant;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Element, Event, Length, Pixels, Point, Rectangle, Shell, Size, Theme, Vector,
+    Widget, keyboard, mouse, overlay, touch, window,
+};
+use iced_widget::container;
+use iced_widget::tooltip::Position;
+use native_theme::{ResolvedTheme, TooltipCharTime};
+
+use super::appear::{Appear, Comings};
+use super::drop_down::{moved, text_size};
+use super::text_field::{state_mut, state_of};
+use crate::Mapped;
+use crate::mapping::padding_inside;
+use crate::opacity::{ink, with_opacity};
+use crate::paint::part_box;
+
+#[cfg(test)]
+mod tests;
+
+thread_local! {
+    /// What the tooltips of the application know of each other: iced's
+    /// interface runs on one thread.
+    static SHOWINGS: Cell<Showings> = const { Cell::new(Showings::NONE) };
+}
+
+/// The tooltips shown so far.
+#[derive(Clone, Copy)]
+struct Showings {
+    /// When the last one was shown; none after a press, a key or the wheel.
+    last: Option<Instant>,
+    /// The one shown last, where it was shown within the reshow window of
+    /// another: the only one drawn, so the other goes without fading (K97).
+    only: Option<u64>,
+    /// How many there were, which numbers them.
+    count: u64,
+}
+
+impl Showings {
+    const NONE: Self = Self {
+        last: None,
+        only: None,
+        count: 0,
+    };
+
+    /// Counts a tooltip shown at `now`, `within` the window of the one
+    /// before or not, and gives its number.
+    fn show(now: Instant, within: bool) -> u64 {
+        let shown = SHOWINGS.get();
+        let count = shown.count.wrapping_add(1);
+        SHOWINGS.set(Self {
+            last: Some(now),
+            only: within.then_some(count),
+            count,
+        });
+        count
+    }
+
+    /// The next tooltip waits its whole delay again.
+    fn forget() {
+        SHOWINGS.set(Self {
+            last: None,
+            ..SHOWINGS.get()
+        });
+    }
+
+    /// Whether the tooltip numbered `number` went for another's sake.
+    fn is_replaced(number: u64) -> bool {
+        SHOWINGS.get().only.is_some_and(|only| only != number)
+    }
+}
+
+/// The times of the theme's tooltips, each at once where the theme states
+/// none but `hide`, which then never comes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Times {
+    /// `timings.tooltip_show_ms`.
+    show: Duration,
+    /// `timings.tooltip_reshow_ms` and `tooltip_reshow_delay_ms`, where the
+    /// theme states both.
+    reshow: Option<(Duration, Duration)>,
+    /// `timings.tooltip_linger_ms`.
+    linger: Duration,
+    /// `timings.tooltip_hide_ms`, longer by `tooltip_hide_per_char` for a
+    /// long text.
+    hide: Option<Duration>,
+}
+
+impl Times {
+    /// The times of a tooltip reading `tip`.
+    fn of(r: &ResolvedTheme, tip: &str) -> Self {
+        let t = &r.timings;
+        let ms = |ms: u32| Duration::from_millis(u64::from(ms));
+        let longer = |per: TooltipCharTime| {
+            let units = u32::try_from(tip.encode_utf16().count()).unwrap_or(u32::MAX);
+            ms(per.ms).saturating_mul(units.saturating_sub(per.after_chars))
+        };
+        Self {
+            show: t.tooltip_show_ms.map(ms).unwrap_or_default(),
+            reshow: t
+                .tooltip_reshow_ms
+                .map(ms)
+                .zip(t.tooltip_reshow_delay_ms.map(ms)),
+            linger: t.tooltip_linger_ms.map(ms).unwrap_or_default(),
+            hide: t.tooltip_hide_ms.map(|hide| {
+                ms(hide).saturating_add(t.tooltip_hide_per_char.map(longer).unwrap_or_default())
+            }),
+        }
+    }
+
+    /// Whether a tooltip at `now` comes within the window of the last.
+    fn within(&self, now: Instant) -> bool {
+        match (self.reshow, SHOWINGS.get().last) {
+            (Some((window, _)), Some(last)) => now.saturating_duration_since(last) < window,
+            _ => false,
+        }
+    }
+
+    /// The delay of a tooltip whose control the pointer reaches at `now`.
+    fn delay(&self, now: Instant) -> Duration {
+        match self.reshow {
+            Some((_, delay)) if self.within(now) => delay,
+            _ => self.show,
+        }
+    }
+}
+
+/// `time` after `from`; `None` past the clock's end, which never comes.
+fn after(from: Instant, time: Duration) -> Option<Instant> {
+    from.checked_add(time)
+}
+
+/// Where a tooltip is on its way. Every time is a frame's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Phase {
+    /// The pointer is elsewhere and the tip is gone or going.
+    #[default]
+    Away,
+    /// The pointer rests on the control; the tip shows at this time.
+    Waiting(Option<Instant>),
+    /// The tip stands.
+    Shown {
+        since: Instant,
+        /// When the pointer left the control, where it did.
+        left: Option<Instant>,
+    },
+    /// The tip was hidden, or kept from showing, with the pointer on the
+    /// control: it waits until the pointer has left.
+    Spent,
+}
+
+/// A tooltip's state in the widget's tree.
+#[derive(Debug, Default)]
+struct State {
+    phase: Phase,
+    /// The number in [`Showings`] of the tip last shown, which may be fading
+    /// out.
+    number: u64,
+    appear: Appear,
+    /// Whether the last event found the pointer on the control, and where.
+    over: Option<Point>,
+}
+
+impl State {
+    fn is_open(&self) -> bool {
+        matches!(self.phase, Phase::Shown { .. })
+    }
+
+    /// Whether the tip is drawn: shown, or fading out, and not replaced by
+    /// another control's.
+    fn is_drawn(&self, comings: &Comings) -> bool {
+        self.appear.is_shown(self.is_open(), comings) && !Showings::is_replaced(self.number)
+    }
+
+    /// A press, a key or the wheel: the tip goes, or does not come.
+    fn dismiss(&mut self) {
+        Showings::forget();
+        self.phase = if self.over.is_some() {
+            Phase::Spent
+        } else {
+            Phase::Away
+        };
+    }
+
+    /// The frame at `now`, and the time of the next change that no event
+    /// brings.
+    fn frame(&mut self, now: Instant, times: &Times) -> Option<Instant> {
+        let over = self.over.is_some();
+        if Showings::is_replaced(self.number) {
+            self.appear = Appear::default();
+            if self.is_open() {
+                self.phase = if over { Phase::Spent } else { Phase::Away };
+            }
+        }
+        self.phase = match self.phase {
+            Phase::Away if over => Phase::Waiting(after(now, times.delay(now))),
+            Phase::Waiting(_) | Phase::Spent if !over => Phase::Away,
+            Phase::Shown { since, left } => Phase::Shown {
+                since,
+                left: if over { None } else { left.or(Some(now)) },
+            },
+            phase => phase,
+        };
+        if let Phase::Waiting(Some(at)) = self.phase
+            && at <= now
+        {
+            self.number = Showings::show(now, times.within(now));
+            self.phase = Phase::Shown {
+                since: now,
+                left: None,
+            };
+        }
+        let next = match self.phase {
+            Phase::Waiting(at) => at,
+            Phase::Shown { since, left } => {
+                let hide = times.hide.and_then(|hide| after(since, hide));
+                let gone = left.and_then(|left| after(left, times.linger));
+                hide.into_iter().chain(gone).min()
+            }
+            _ => None,
+        };
+        if self.is_open() && next.is_some_and(|at| at <= now) {
+            self.phase = if over { Phase::Spent } else { Phase::Away };
+            return None;
+        }
+        next
+    }
+}
+
+/// A widget with a text in the theme's tooltip beside it while the pointer
+/// rests on it: `tooltip.panel`'s box with its shadow, the text in
+/// `tooltip.text`'s font, size, line and colour inside the panel's padding
+/// and line, on as many lines as `tooltip.panel`'s greatest width needs.
+///
+/// The theme's times rule it (`timings.tooltip_*`). It shows once the
+/// pointer has rested on the control for `tooltip_show_ms`, or for
+/// `tooltip_reshow_delay_ms` where another tooltip was shown less than
+/// `tooltip_reshow_ms` before. It goes `tooltip_linger_ms` after the pointer
+/// has left, and `tooltip_hide_ms` after it was shown, later by
+/// `tooltip_hide_per_char` for a long text; a press, a key or the wheel hides
+/// it at once, and it then stays away until the pointer has left the control
+/// and come back. A time the theme leaves unstated is none: it shows and goes
+/// at once, and stays while the pointer does. It fades in over
+/// `tooltip.panel`'s transition and out over `tooltip.exit_transition`,
+/// but for a tooltip that another control's replaces within the reshow
+/// window, which is gone as the other shows (K97).
+///
+/// An empty text shows no tooltip.
+///
+/// Requires the `widgets` feature (on by default).
+pub struct Tooltip<'a, Message, Renderer> {
+    content: Element<'a, Message, Theme, Renderer>,
+    tip: Element<'a, Message, Theme, Renderer>,
+    is_empty: bool,
+    position: Position,
+    gap: f32,
+    snap: bool,
+    id: Option<widget::Id>,
+    times: Times,
+    comings: Comings,
+}
+
+impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+{
+    /// `content` with the tooltip `tip` of `r` at its `position`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where `tooltip.panel` states a value the painter
+    /// cannot draw ([`super::part_box`]).
+    pub fn new(
+        r: &ResolvedTheme,
+        content: impl Into<Element<'a, Message, Theme, Renderer>>,
+        tip: impl Into<String>,
+        position: Position,
+    ) -> Mapped<Self> {
+        let t = &r.tooltip;
+        let tip = tip.into();
+        let (is_empty, times) = (tip.is_empty(), Times::of(r, &tip));
+        let mut written = iced_core::widget::Text::new(tip)
+            .shaping(text::Shaping::Advanced)
+            .line_height(match crate::stated_line(&t.text) {
+                Some(line) => text::LineHeight::Absolute(line.into()),
+                None => text::LineHeight::Relative(r.typography.line_height_multiplier),
+            });
+        if let Some(size) = text_size(&t.text) {
+            written = written.size(size);
+        }
+        #[cfg(feature = "system-fonts")]
+        if let Ok(font) = crate::font(&t.text) {
+            written = written.font(font);
+        }
+        let mut padded =
+            container(written).padding(padding_inside(&t.panel, iced_core::Padding::ZERO));
+        if let Some(width) = t.panel.max_size[0] {
+            padded = padded.max_width(width);
+        }
+        Ok(Self {
+            content: content.into(),
+            tip: part_box(&t.panel, "tooltip.panel", Some(&t.text), padded)?,
+            is_empty,
+            position,
+            gap: 0.0,
+            snap: true,
+            id: None,
+            times,
+            comings: Comings::tooltip(r),
+        })
+    }
+
+    /// The room between the control and the tooltip, 0 unless set: the theme
+    /// states none.
+    #[must_use]
+    pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.gap = gap.into().0;
+        self
+    }
+
+    /// Whether the tooltip is kept inside the window, as it is unless set
+    /// otherwise.
+    #[must_use]
+    pub fn snap_within_viewport(mut self, snap: bool) -> Self {
+        self.snap = snap;
+        self
+    }
+
+    /// The name an operation finds the shown tooltip's panel by.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Tooltip<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content), Tree::new(&self.tip)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&[&self.content, &self.tip]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        match tree.children.first_mut() {
+            Some(child) => self.content.as_widget_mut().layout(child, renderer, limits),
+            None => layout::Node::new(Size::ZERO),
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(child) = tree.children.first_mut() {
+            self.content
+                .as_widget_mut()
+                .operate(child, layout, renderer, operation);
+        }
+    }
+
+    /// The tooltip's clock, which takes no event from the content.
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Some(state) = state_mut::<State>(tree) {
+            let was_drawn = state.is_drawn(&self.comings);
+            let was_open = state.is_open();
+            let over = cursor.position_over(layout.bounds());
+            match event {
+                _ if self.is_empty => *state = State::default(),
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. },
+                )
+                | Event::Touch(touch::Event::FingerPressed { .. })
+                | Event::Keyboard(keyboard::Event::KeyPressed { .. }) => {
+                    state.over = over;
+                    state.dismiss();
+                }
+                Event::Mouse(_) => {
+                    if over.is_some() != state.over.is_some() {
+                        shell.request_redraw();
+                    } else if state.is_open()
+                        && self.position == Position::FollowCursor
+                        && over != state.over
+                    {
+                        shell.invalidate_layout();
+                        shell.request_redraw();
+                    }
+                    state.over = over;
+                }
+                Event::Window(window::Event::RedrawRequested(now)) => {
+                    state.over = over;
+                    if let Some(next) = state.frame(*now, &self.times) {
+                        shell.request_redraw_at(next);
+                    }
+                    let open = state.is_open();
+                    state.appear.update(open, &self.comings, event, shell);
+                }
+                _ => {}
+            }
+            if state.is_open() != was_open {
+                shell.request_redraw();
+            }
+            if state.is_drawn(&self.comings) != was_drawn {
+                shell.invalidate_layout();
+                shell.request_redraw();
+            }
+        }
+        if let Some(child) = tree.children.first_mut() {
+            self.content.as_widget_mut().update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match tree.children.first() {
+            Some(child) => self
+                .content
+                .as_widget()
+                .mouse_interaction(child, layout, cursor, viewport, renderer),
+            None => mouse::Interaction::default(),
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let Some(child) = tree.children.first() {
+            self.content
+                .as_widget()
+                .draw(child, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let shown = state_of::<State>(tree)
+            .filter(|state| state.is_drawn(&self.comings))
+            .map(|state| (state.appear.opacity(state.is_open(), &self.comings), state));
+        let control = moved(layout.bounds(), translation);
+        let shown = shown.map(|(opacity, state)| {
+            let pointer = state.over.map_or(control.position(), |at| {
+                Point::new(at.x + translation.x, at.y + translation.y)
+            });
+            (opacity, pointer)
+        });
+        let [content_tree, tip_tree] = tree.children.as_mut_slice() else {
+            return None;
+        };
+        let content = self.content.as_widget_mut().overlay(
+            content_tree,
+            layout,
+            renderer,
+            viewport,
+            translation,
+        );
+        let tip = shown.map(|(opacity, pointer)| {
+            overlay::Element::new(Box::new(Tip {
+                element: &mut self.tip,
+                tree: tip_tree,
+                control,
+                pointer,
+                position: self.position,
+                gap: self.gap,
+                snap: self.snap,
+                id: self.id.as_ref(),
+                opacity,
+            }))
+        });
+        match (content, tip) {
+            (None, tip) => tip,
+            (content, None) => content,
+            (Some(content), Some(tip)) => {
+                Some(overlay::Group::with_children(vec![content, tip]).overlay())
+            }
+        }
+    }
+}
+
+/// The tooltip over the window: its layout the window's, so that nothing
+/// cuts the panel's shadow, with the panel in it. It takes no event and
+/// shows no pointer of its own.
+struct Tip<'a, 'b, Message, Renderer> {
+    element: &'b mut Element<'a, Message, Theme, Renderer>,
+    tree: &'b mut Tree,
+    /// The control's bounds and the pointer in the window.
+    control: Rectangle,
+    pointer: Point,
+    position: Position,
+    gap: f32,
+    snap: bool,
+    id: Option<&'b widget::Id>,
+    opacity: f32,
+}
+
+/// Where a panel of size `panel` stands, `gap` from `control` at its
+/// `position`, in `window` where it is kept in it, on a whole pixel.
+///
+/// The places are those of iced's own tooltip (iced_widget 0.14.2
+/// `src/tooltip.rs`, `Overlay::layout`, copyright 2019 Héctor Ramón, Iced
+/// contributors, MIT licence).
+fn place(
+    control: Rectangle,
+    pointer: Point,
+    panel: Size,
+    position: Position,
+    gap: f32,
+    window: Option<Size>,
+) -> Point {
+    let across = control.x + (control.width - panel.width) / 2.0;
+    let down = control.y + (control.height - panel.height) / 2.0;
+    let mut at = match position {
+        Position::Top => Point::new(across, control.y - panel.height - gap),
+        Position::Bottom => Point::new(across, control.y + control.height + gap),
+        Position::Left => Point::new(control.x - panel.width - gap, down),
+        Position::Right => Point::new(control.x + control.width + gap, down),
+        Position::FollowCursor => Point::new(pointer.x, pointer.y - panel.height),
+    };
+    if let Some(window) = window {
+        at.x = at.x.min(window.width - panel.width).max(0.0);
+        at.y = at.y.min(window.height - panel.height).max(0.0);
+    }
+    Point::new(at.x.floor(), at.y.floor())
+}
+
+/// `element` laid out within `most`, its size whole pixels: a panel as wide
+/// as its text, with its line on the pixels' edges.
+pub(super) fn whole<Message, Renderer>(
+    element: &mut Element<'_, Message, Theme, Renderer>,
+    tree: &mut Tree,
+    renderer: &Renderer,
+    most: Size,
+) -> layout::Node
+where
+    Renderer: iced_core::Renderer,
+{
+    let element = element.as_widget_mut();
+    let size = element
+        .layout(tree, renderer, &layout::Limits::new(Size::ZERO, most))
+        .size();
+    let least = Size::new(
+        size.width.ceil().min(most.width),
+        size.height.ceil().min(most.height),
+    );
+    element.layout(tree, renderer, &layout::Limits::new(least, most))
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for Tip<'_, '_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        let most = if self.snap { bounds } else { Size::INFINITE };
+        let panel = whole(self.element, self.tree, renderer, most);
+        let at = place(
+            self.control,
+            self.pointer,
+            panel.size(),
+            self.position,
+            self.gap,
+            self.snap.then_some(bounds),
+        );
+        layout::Node::with_children(bounds, vec![panel.move_to(at)])
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        if let Some(panel) = layout.children().next() {
+            operation.container(self.id, panel.bounds());
+            operation.traverse(&mut |operation| {
+                self.element
+                    .as_widget_mut()
+                    .operate(self.tree, panel, renderer, operation);
+            });
+        }
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+    ) {
+        let window = layout.bounds();
+        let Some(panel) = layout.children().next() else {
+            return;
+        };
+        // A layer of its own, over the texts of an overlay of the control's.
+        renderer.with_layer(window, |renderer| {
+            with_opacity(self.opacity, || {
+                let style = renderer::Style {
+                    text_color: ink(style.text_color),
+                };
+                self.element.as_widget().draw(
+                    self.tree,
+                    renderer,
+                    theme,
+                    &style,
+                    panel,
+                    mouse::Cursor::Unavailable,
+                    &window,
+                );
+            });
+        });
+    }
+}
+
+impl<'a, Message, Renderer> From<Tooltip<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn from(tooltip: Tooltip<'a, Message, Renderer>) -> Self {
+        Element::new(tooltip)
+    }
+}

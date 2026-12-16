@@ -1320,6 +1320,12 @@ impl Reading {
                 "dialog.panel",
                 Some(&r.dialog.body),
             ),
+            (
+                "Tooltip",
+                r.tooltip.panel.clone(),
+                "tooltip.panel",
+                Some(&r.tooltip.text),
+            ),
         ] {
             x.accessor(
                 &format!("crate::widgets::{name}"),

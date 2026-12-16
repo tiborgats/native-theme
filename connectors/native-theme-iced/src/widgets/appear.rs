@@ -42,6 +42,15 @@ impl Comings {
         )
     }
 
+    /// The tooltip's: its panel's transition and `tooltip.exit_transition`.
+    pub(crate) fn tooltip(r: &ResolvedTheme) -> Self {
+        Self::of(
+            r,
+            (r.tooltip.panel.transition, "tooltip.panel.transition"),
+            (r.tooltip.exit_transition, "tooltip.exit_transition"),
+        )
+    }
+
     /// The drop-down list's: `combo_box.list(NONE)`'s transition, or
     /// `menu.panel(NONE)`'s where the theme states no list, as its panel is
     /// then the menu's, and `combo_box.list_exit_transition`.
@@ -191,6 +200,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         let _ = crate::mapping::switch_slide(r);
         let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
         let _ = Comings::popover(r);
+        let _ = Comings::tooltip(r);
     });
     homes.into_iter().map(Unmapped).collect()
 }
@@ -271,15 +281,19 @@ mod tests {
         broken(&mut r.popover.exit_transition);
         broken(&mut r.combo_box.list_exit_transition);
         broken(&mut r.spinner.fade);
+        broken(&mut r.tooltip.panel.transition);
+        broken(&mut r.tooltip.exit_transition);
         let named = transitions_unmapped(&r);
         for home in [
             "popover.panel.transition",
             "popover.exit_transition",
             "combo_box.list_exit_transition",
             "spinner.fade",
+            "tooltip.panel.transition",
+            "tooltip.exit_transition",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
-        assert_eq!(named.len(), 4);
+        assert_eq!(named.len(), 6);
     }
 }

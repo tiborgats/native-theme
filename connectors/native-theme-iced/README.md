@@ -439,6 +439,16 @@ let controls: Column<'_, Message> = column![
   `Popover::open(false)` closes it, out over `popover.exit_transition`. While
   it fades out it takes no input; once gone it lays out as nothing. `popover`
   is one always open. Where it stands is the application's.
+- `widgets::Tooltip` — a control and the text that explains it, in
+  `tooltip.panel`'s box and `tooltip.text`, wrapped inside the panel's
+  greatest width, on the side `iced`'s `tooltip::Position` names. It keeps the
+  theme's times: shown after `timings.tooltip_show_ms` at rest (sooner where
+  another was shown less than `tooltip_reshow_ms` before), gone
+  `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
+  was shown (later by `tooltip_hide_per_char` for a long text), and at once at
+  a press, a key or the wheel. It fades in over the panel's transition and out
+  over `tooltip.exit_transition`. `Tooltip::gap` is its distance from the
+  control, which no theme states.
 - `status_bar`, `tool_bar`, `card`, `dialog` — any content in
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,

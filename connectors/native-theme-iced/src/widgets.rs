@@ -41,6 +41,7 @@ mod tab_bar;
 mod table;
 mod text_area;
 mod text_field;
+mod tooltip;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
@@ -103,6 +104,7 @@ pub(crate) use text_field::tests::{El, Timed, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
+pub use tooltip::Tooltip;
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:
 /// `splitter.handle(NONE).fill`, none where the theme leaves it unstated.

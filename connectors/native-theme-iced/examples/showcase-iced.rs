@@ -149,13 +149,11 @@ fn probe<'a>(
     content.into()
 }
 
-/// A [`probe`] for a widget no selector can reach: a tooltip's tip, which
-/// iced lays out in an overlay that keeps `Overlay::operate`'s default, which
-/// does nothing (iced_widget 0.14.2 `src/tooltip.rs`, iced_core 0.14.0
-/// `src/overlay.rs:40-47`). The tip's rectangle is recorded as it is drawn,
-/// under `id`, in the frame [`drawn_layout`] returns, as [`tagged`] records
-/// an element of the list; `id` names none, so it is no hover target
-/// ([`hover_target`]).
+/// A [`probe`] whose rectangle is recorded as it is drawn, not asked for by
+/// a selector: an entry of an `iced_aw` menu, which stands in an overlay,
+/// and its tabs. It is recorded under `id`, in the frame [`drawn_layout`]
+/// returns, as [`tagged`] records an element of the list; `id` names none,
+/// so it is no hover target ([`hover_target`]).
 ///
 /// Outside `cargo test` the wrapper is not built at all, as [`probe`]'s.
 #[cfg(test)]
@@ -310,11 +308,12 @@ mod probes {
         "probe-display-tooltip-left",
         "probe-display-tooltip-right",
     ];
-    /// The tip of the chrome tooltip shown ([`super::chrome_tip`]).
+    /// The panel of the chrome tooltip shown ([`super::chrome_tip`]).
     pub const CHROME_TIP: &str = "probe-chrome-tip";
-    /// The Icon theme drop-down's tip, why the system icon theme is
-    /// unavailable ([`super::icon_theme_picker`]).
+    /// The panel of the Icon theme drop-down's tooltip, why the system icon
+    /// theme is unavailable ([`super::icon_theme_picker`]).
     pub const ICON_THEME_TIP: &str = "probe-icon-theme-tip";
+    /// The panels of the Display page's four tooltips.
     pub const DISPLAY_TIPS: [&str; 4] = [
         "probe-display-tip-top",
         "probe-display-tip-bottom",
@@ -4612,7 +4611,7 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for HeldOverlay<'_>
 }
 
 // ---------------------------------------------------------------------------
-// The open menu's record
+// The record of an open menu and of a shown tooltip
 // ---------------------------------------------------------------------------
 
 /// The list's ids of the Theme menu's entries, the one menu the three
@@ -4635,21 +4634,109 @@ const MENU_SHORTCUT: (&str, &str) = (
 );
 
 thread_local! {
-    /// The entries of the open menu as [`MenuRecord`]'s overlay last laid
-    /// them out, while [`RECORDING`] is set.
-    static OPEN_MENU: std::cell::RefCell<ElementRects> =
+    /// The parts of the open overlays as [`OverlayRecord`]'s overlays last
+    /// laid them out, while [`RECORDING`] is set.
+    static OPEN_PARTS: std::cell::RefCell<ElementRects> =
         const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
-/// A menu bar whose open menu records its entries for the layout dump and
-/// the tests: the connector's entries are no elements the showcase tags,
-/// so the record asks the open menu by an operation for the entries of the
-/// list's ids ([`MenuRecorder`]). An overlay is laid out when it changes
+/// What an [`OverlayRecord`] finds in its overlay.
+#[derive(Clone, Copy)]
+enum Recorded {
+    /// The open menu's entries of the list's ids ([`MenuRecorder`]).
+    Menu,
+    /// A shown tooltip's panel and, where it has an id, its text
+    /// ([`TipRecorder`]).
+    Tip(TipIds),
+}
+
+/// The ids a tooltip's panel, which the connector names by it
+/// (`native_theme_iced::widgets::Tooltip::id`), and its text are recorded
+/// under.
+#[derive(Clone, Copy)]
+struct TipIds {
+    panel: &'static str,
+    text: Option<&'static str>,
+}
+
+impl Recorded {
+    /// The parts the overlay `inner` laid out at `layout`, into `rects`.
+    fn find(
+        self,
+        inner: &mut iced::advanced::overlay::Element<'_, Message, Theme, iced::Renderer>,
+        layout: iced::advanced::Layout<'_>,
+        renderer: &iced::Renderer,
+        rects: &mut ElementRects,
+    ) {
+        let inner = inner.as_overlay_mut();
+        match self {
+            Self::Menu => inner.operate(
+                layout,
+                renderer,
+                &mut MenuRecorder {
+                    rects,
+                    entry: None,
+                    texts: 0,
+                },
+            ),
+            Self::Tip(ids) => inner.operate(
+                layout,
+                renderer,
+                &mut TipRecorder {
+                    rects,
+                    ids,
+                    inside: false,
+                },
+            ),
+        }
+    }
+
+    /// Whether `id` is one of the parts it finds.
+    fn names(self, id: &str) -> bool {
+        match self {
+            Self::Menu => MENU_ENTRY_IDS.contains(&id) || id == MENU_SHORTCUT.1,
+            Self::Tip(ids) => id == ids.panel || Some(id) == ids.text,
+        }
+    }
+}
+
+/// A widget whose overlay, its open menu or its tooltip, records its parts
+/// for the layout dump and the tests: the connector draws them, so they are
+/// no elements the showcase tags, and the record asks the overlay for them
+/// by an operation ([`Recorded`]). An overlay is laid out when it changes
 /// and drawn from that layout, so its overlay ([`RecordedOverlay`]) records
-/// the entries as it is laid out, puts them into each frame it draws, and
+/// the parts as it is laid out, puts them into each frame it draws, and
 /// into the survey as it is operated on.
-struct MenuRecord<'a> {
+struct OverlayRecord<'a> {
     content: Element<'a, Message>,
+    of: Recorded,
+}
+
+/// Finds the panel named by `ids` and the text in it, into `rects`.
+struct TipRecorder<'r> {
+    rects: &'r mut ElementRects,
+    ids: TipIds,
+    /// Whether the panel was met, whose text follows it.
+    inside: bool,
+}
+
+impl iced::advanced::widget::Operation for TipRecorder<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        if id == Some(&iced::widget::Id::new(self.ids.panel)) {
+            self.inside = true;
+            record_rect(self.rects, self.ids.panel, bounds);
+        }
+    }
+
+    fn text(&mut self, _id: Option<&iced::widget::Id>, bounds: iced::Rectangle, _text: &str) {
+        if let (true, Some(text)) = (self.inside, self.ids.text) {
+            record_rect(self.rects, text, bounds);
+        }
+    }
 }
 
 /// Finds the entries of the list's ids ([`MENU_ENTRY_IDS`]) and the key
@@ -4687,29 +4774,10 @@ impl iced::advanced::widget::Operation for MenuRecorder<'_> {
     }
 }
 
-/// The overlay of a [`MenuRecord`]: the open menu, recording its entries.
+/// The overlay of an [`OverlayRecord`], recording its parts.
 struct RecordedOverlay<'a> {
     inner: iced::advanced::overlay::Element<'a, Message, Theme, iced::Renderer>,
-}
-
-impl RecordedOverlay<'_> {
-    /// The entries the open menu laid out at `layout`, into `rects`.
-    fn record(
-        &mut self,
-        layout: iced::advanced::Layout<'_>,
-        renderer: &iced::Renderer,
-        rects: &mut ElementRects,
-    ) {
-        self.inner.as_overlay_mut().operate(
-            layout,
-            renderer,
-            &mut MenuRecorder {
-                rects,
-                entry: None,
-                texts: 0,
-            },
-        );
-    }
+    of: Recorded,
 }
 
 impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay<'_> {
@@ -4720,9 +4788,12 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay
     ) -> iced::advanced::layout::Node {
         let node = self.inner.as_overlay_mut().layout(renderer, bounds);
         if RECORDING.get() {
-            let mut rects = ElementRects::new();
-            self.record(iced::advanced::Layout::new(&node), renderer, &mut rects);
-            OPEN_MENU.set(rects);
+            let of = self.of;
+            OPEN_PARTS.with_borrow_mut(|open| {
+                open.retain(|id, _| !of.names(id));
+                let layout = iced::advanced::Layout::new(&node);
+                of.find(&mut self.inner, layout, renderer, open);
+            });
         }
         node
     }
@@ -4736,8 +4807,8 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay
         cursor: iced::mouse::Cursor,
     ) {
         record_drawing(|drawing| {
-            OPEN_MENU.with_borrow(|open| {
-                for (id, rect) in open {
+            OPEN_PARTS.with_borrow(|open| {
+                for (id, rect) in open.iter().filter(|(id, _)| self.of.names(id)) {
                     record_rect(drawing, id, *rect);
                 }
             });
@@ -4753,7 +4824,8 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay
         renderer: &iced::Renderer,
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
-        record_survey(|surveyed| self.record(layout, renderer, surveyed));
+        let of = self.of;
+        record_survey(|surveyed| of.find(&mut self.inner, layout, renderer, surveyed));
         self.inner
             .as_overlay_mut()
             .operate(layout, renderer, operation);
@@ -4797,7 +4869,7 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay
     }
 }
 
-impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuRecord<'_> {
+impl iced::advanced::Widget<Message, Theme, iced::Renderer> for OverlayRecord<'_> {
     fn children(&self) -> Vec<iced::advanced::widget::Tree> {
         vec![iced::advanced::widget::Tree::new(&self.content)]
     }
@@ -4906,7 +4978,7 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuRecord<'_> {
                 .as_widget_mut()
                 .overlay(child, layout, renderer, viewport, translation)?;
         Some(iced::advanced::overlay::Element::new(Box::new(
-            RecordedOverlay { inner },
+            RecordedOverlay { inner, of: self.of },
         )))
     }
 }
@@ -6607,70 +6679,73 @@ fn surface(
     }
 }
 
-/// `content` with the tooltip `tip` on its `position` side, in the
-/// platform's tooltip on the installed 0.8.0 theme: the bubble
-/// `native_theme_iced::styles::tooltip` (`tooltip.panel` and `tooltip.text.color`;
-/// iced's own tooltip where it leaves one of them unstated), padded by
-/// `tooltip.panel.padding` where iced can carry it
-/// ([`tooltip_padding`]), iced's own padding otherwise; the tip at
-/// most `tooltip.panel.max_size`'s width wide, which is no `Style` field,
-/// so the tip's own container is given it (no bound where unstated); the
-/// bubble [`tooltip_gap`] from `content`; shown after
-/// `timings.tooltip_show_ms` ([`ShowDelay`]). Every tooltip of the showcase
-/// is built here, the chrome's, the Basic page's and the Display page's, so
-/// one rule places them all; the tip's text is the caller's. Where not
-/// `shown`, the same tooltip draws nothing of its own, for a caller whose
-/// `tip` is then empty ([`icon_theme_picker`]).
+/// `content` with the tooltip `tip` on its `position` side, the connector's
+/// on the installed 0.8.0 theme (`native_theme_iced::widgets::Tooltip`),
+/// [`tooltip_gap`] from `content`, its panel and text recorded under `ids`.
+/// Every tooltip of the showcase is built here, the chrome's, the Basic
+/// page's and the Display page's, so one rule places them all. An empty
+/// `tip` shows none, the tree keeping its shape and `content` its state
+/// ([`icon_theme_picker`]). Where the theme states a panel the connector
+/// cannot draw, iced's own tooltip in `styles::tooltip`.
 fn showcase_tooltip<'a>(
     state: &'a State,
     content: impl Into<Element<'a, Message>>,
-    tip: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
     position: tooltip::Position,
-    shown: bool,
+    ids: Option<TipIds>,
 ) -> Element<'a, Message> {
+    use native_theme_iced::widgets::{Tooltip, part_box};
     let r = state.shown();
-    let tip = container(tip);
-    let tip = match r.tooltip.panel.max_size[0] {
-        Some(width) => tip.max_width(width),
-        None => tip,
-    };
-    let tip = tooltip(content, tip, position)
-        .gap(tooltip_gap(r))
-        .themed_style(native_theme_iced::styles::tooltip(r), |tip, style| {
-            tip.style(style)
-        })
-        .show_delay(r);
-    match (shown, tooltip_padding(r)) {
-        (true, Some(padding)) => tip.padding(padding).into(),
-        (true, None) => tip.into(),
-        // The same tooltip, so the tree keeps its shape and `content` its
-        // state, with no bubble and no padding.
-        (false, _) => tip
-            .style(|_: &Theme| container::Style::default())
-            .padding(0.0)
-            .into(),
+    let (content, tip) = (content.into(), tip.into());
+    // The panel alone can fail, asked before `content` is given away.
+    let panel: native_theme_iced::Mapped<Element<'_, Message>> =
+        part_box(&r.tooltip.panel, "tooltip.panel", None, space());
+    if panel.is_err() {
+        let tip = text(tip).text(&r.tooltip.text, &r.typography);
+        return tooltip(content, tip, position)
+            .gap(tooltip_gap(r))
+            .themed_style(native_theme_iced::styles::tooltip(r), |tip, style| {
+                tip.style(style)
+            })
+            .into();
+    }
+    match Tooltip::new(r, content, tip, position) {
+        Ok(tip) => {
+            let tip = tip.gap(tooltip_gap(r));
+            match ids {
+                Some(ids) => Element::new(OverlayRecord {
+                    content: tip.id(ids.panel).into(),
+                    of: Recorded::Tip(ids),
+                }),
+                None => tip.into(),
+            }
+        }
+        Err(unmapped) => text(unmapped.to_string()).body(r).into(),
     }
 }
 
-/// A chrome tooltip's tip on the installed 0.8.0 theme: `label` and, where
-/// it has one, the key binding of `key`, `layout.widget_gap` apart (iced's
-/// own row, nothing between, where unstated), in `tooltip.text`
-/// ([`Typeset::text`]).
-fn chrome_tip<'a>(
-    state: &'a State,
-    label: &'static str,
-    key: Option<&'static str>,
-) -> Element<'a, Message> {
-    let r = state.shown();
-    let style = &r.tooltip.text;
-    let mut tip = row![text(label).text(style, &r.typography)];
-    if let Some(gap) = r.layout.widget_gap {
-        tip = tip.spacing(gap);
+/// The ids of a tooltip the tests alone look for, its panel's `id`: none
+/// outside `cargo test`, as [`probe`]'s.
+#[cfg(test)]
+fn probed_tip(id: &'static str) -> Option<TipIds> {
+    Some(TipIds {
+        panel: id,
+        text: None,
+    })
+}
+
+#[cfg(not(test))]
+fn probed_tip(_id: &'static str) -> Option<TipIds> {
+    None
+}
+
+/// A chrome tooltip's tip: `label` and, where it has one, the key binding of
+/// `key` in brackets.
+fn chrome_tip(label: &str, key: Option<&str>) -> String {
+    match key {
+        Some(key) => format!("{label} ({})", binding(key)),
+        None => label.to_owned(),
     }
-    if let Some(key) = key {
-        tip = tip.push(text(binding(key)).text(style, &r.typography));
-    }
-    drawn_probe(probes::CHROME_TIP, tip)
 }
 
 /// A flat button showing `icon` at `size`, or `label` in `font` where the
@@ -6699,10 +6774,10 @@ struct IconButton<'a> {
     /// the button.
     tags: Option<(&'static str, &'static str)>,
     /// The side of the button its tooltip opens on: below, but for a button
-    /// at the window's bottom edge, where iced would pull the bubble back
-    /// over the button (`snap_within_viewport`, iced_widget 0.14.2
-    /// `src/tooltip.rs:525-545`), above, as gpui's own tooltip turns above
-    /// the pointer there (gpui-pre 0.3.12 `src/window.rs:4070-4079`).
+    /// at the window's bottom edge, where the panel would be pulled back
+    /// over the button to stay in the window, above, as gpui's own tooltip
+    /// turns above the pointer there (gpui-pre 0.3.12
+    /// `src/window.rs:4070-4079`).
     tip: tooltip::Position,
 }
 
@@ -6777,9 +6852,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         return showcase_tooltip(
             state,
             ours,
-            chrome_tip(state, spec.label, spec.key),
+            chrome_tip(spec.label, spec.key),
             spec.tip,
-            true,
+            probed_tip(probes::CHROME_TIP),
         );
     }
     let button = match spec.icon.as_ref().and_then(|icon| match os_tint {
@@ -6828,9 +6903,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     showcase_tooltip(
         state,
         button,
-        chrome_tip(state, spec.label, spec.key),
+        chrome_tip(spec.label, spec.key),
         spec.tip,
-        true,
+        probed_tip(probes::CHROME_TIP),
     )
 }
 
@@ -6841,7 +6916,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// that the connector draws in its state, its shortcut and its separators,
 /// the open menu's panel framed and shadowed as the theme states. The Theme
 /// menu's entries carry the list's ids (`Entry::id`), which the open menu's
-/// record finds ([`MenuRecord`]). The row, its margins too, has the tools
+/// record finds ([`OverlayRecord`]). The row, its margins too, has the tools
 /// area's `toolbar.bar(NONE).fill` (none, iced's own container, where
 /// unstated), as the bar and the toolbar under it, and no frame. The row's
 /// sides are `layout.container_margin`, as the gpui showcase's, and
@@ -6934,7 +7009,10 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         ],
     );
     let bar: Element<'_, Message> = match bar {
-        Ok(bar) => Element::new(MenuRecord { content: bar }),
+        Ok(bar) => Element::new(OverlayRecord {
+            content: bar,
+            of: Recorded::Menu,
+        }),
         Err(unmapped) => text(format!("The menus are not drawn: {unmapped}"))
             .text(&font, &r.typography)
             .into(),
@@ -7209,9 +7287,9 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
     let label = showcase_tooltip(
         state,
         text("Palette").text(&r.sidebar.item_label(WidgetState::NONE), &r.typography),
-        text(tip).text(&r.tooltip.text, &r.typography),
+        tip,
         tooltip::Position::Bottom,
-        true,
+        probed_tip(probes::CHROME_TIP),
     );
     let picker = setting_picker(
         state,
@@ -7358,17 +7436,12 @@ where
 /// list with `on_open` and `on_close`, a pick's close included (iced's
 /// `PickList` fallback closes on a pick without `on_close`), so `update`
 /// keeps [`State::icon_theme_menu_open`] from the reports and a pick, and
-/// clears it where the list closes unreported. iced keeps a tip
-/// open while the pointer rests on its content, a press included
-/// (`src/tooltip.rs:219-268`), and draws it with the menu (`:323-369`), so
-/// it would cover the rows it explains wherever it stood:
-/// on the control's right, a wide side panel leaves it no room and iced
-/// pulls it back over the menu (`:525-545`). egui hides a tooltip while a
-/// popup is open, and gpui clears one on a press. Meanwhile the tooltip
-/// stays in the tree, drawing nothing, its tip empty ([`showcase_tooltip`]
-/// where not `shown`): a tree of another shape would drop the list's state
-/// and close the menu, while `Tooltip::diff` (`:172-177`) diffs the content
-/// apart from the tip.
+/// clears it where the list closes unreported. The press that opens the
+/// list hides the tip, but the pointer can leave the control and come back
+/// over it with the list open, and the tip would then cover the rows it
+/// explains. Meanwhile the tooltip stays in the tree with an empty tip,
+/// which shows none: a tree of another shape would drop the list's state
+/// and close the menu.
 fn icon_theme_picker(state: &State) -> Element<'_, Message> {
     let picker = probe(
         probes::ICON_THEME,
@@ -7384,23 +7457,18 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
             )),
         ),
     );
-    match (state.detect_icon_theme)() {
-        Ok(_) => picker,
-        Err(_) if state.icon_theme_menu_open => {
-            showcase_tooltip(state, picker, space(), tooltip::Position::Bottom, false)
-        }
-        Err(e) => {
-            let r = state.shown();
-            let tip = text(rows::icon_theme_unavailable(&e)).text(&r.tooltip.text, &r.typography);
-            showcase_tooltip(
-                state,
-                picker,
-                drawn_probe(probes::ICON_THEME_TIP, tip),
-                tooltip::Position::Bottom,
-                true,
-            )
-        }
-    }
+    let tip = match (state.detect_icon_theme)() {
+        Ok(_) => return picker,
+        Err(_) if state.icon_theme_menu_open => String::new(),
+        Err(e) => rows::icon_theme_unavailable(&e),
+    };
+    showcase_tooltip(
+        state,
+        picker,
+        tip,
+        tooltip::Position::Bottom,
+        probed_tip(probes::ICON_THEME_TIP),
+    )
 }
 
 /// The Theme row's drop-down: a [`setting_picker`] over [`theme_choices`]
@@ -11937,8 +12005,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
             "text: the label's size, line box and font, button.label(NONE)".to_owned()
         }
         "typography.line_height_multiplier" if bubble => {
-            "text: the tip's line box, tooltip.text's size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "widgets::Tooltip: the text's line, tooltip.text's size by \
+             typography.line_height_multiplier where it states no line height"
                 .to_owned()
         }
         "typography.line_height_multiplier" => {
@@ -12045,34 +12113,26 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
              map none; iced's own class's is drawn"
                 .to_owned()
         }
-        "tooltip.panel.shadows" => {
-            "not drawn: iced's container::Style takes a shadow, but native_theme_iced::styles::tooltip \
-             maps none; iced's own container's is drawn"
-                .to_owned()
-        }
-        "tooltip.text" => "text: the tip's size, line box and font, tooltip.text".to_owned(),
+        "tooltip.panel.shadows" => "widgets::Tooltip: every layer, round the panel".to_owned(),
+        "tooltip.text" => "widgets::Tooltip: the text's size, line and font".to_owned(),
         "tooltip.panel.max_size[0]" => {
-            "showcase_tooltip: the tip container's max_width, tooltip.panel.max_size's width; \
-             no bound where unstated"
+            "widgets::Tooltip: the panel's greatest width, its text wrapped inside it; no bound \
+             where unstated"
                 .to_owned()
         }
         "timings.tooltip_show_ms" => {
-            "showcase_tooltip: Tooltip::delay, timings.tooltip_show_ms; iced's own, none, where \
-             unstated"
+            "widgets::Tooltip: how long the pointer rests on the button before it shows; at \
+             once where unstated"
                 .to_owned()
         }
-        "tooltip.panel.corners" => {
-            "styles::tooltip: container::Style::border.radius, tooltip.panel.corners".to_owned()
-        }
-        "tooltip.panel.stroke.width" => {
-            "styles::tooltip: container::Style::border.width, tooltip.panel.stroke.width".to_owned()
-        }
+        "tooltip.panel.corners" => "widgets::Tooltip: the panel's corners".to_owned(),
+        "tooltip.panel.stroke.width" => "widgets::Tooltip: the panel's line".to_owned(),
         "tooltip.panel.padding.top"
         | "tooltip.panel.padding.right"
         | "tooltip.panel.padding.bottom"
         | "tooltip.panel.padding.left" => {
-            "tooltip_padding: Tooltip::padding, the side of tooltip.panel.padding plus \
-             tooltip.panel.stroke.width where all four sides are equal; iced's own otherwise"
+            "widgets::Tooltip: the room between the panel's line and its text; none on a side \
+             left unstated"
                 .to_owned()
         }
         _ => return None,
@@ -14131,9 +14191,9 @@ fn about(state: &State) -> Element<'_, Message> {
         showcase_tooltip(
             state,
             link_button,
-            chrome_tip(state, "Copies the address", None),
+            chrome_tip("Copies the address", None),
             tooltip::Position::Bottom,
-            true,
+            probed_tip(probes::CHROME_TIP),
         ),
     ]
     .spacing(gap.widget)
@@ -15274,12 +15334,6 @@ const BASIC_TABLE_ROWS: [(&str, &str, &str); 2] = [
 ];
 const BASIC_TABLE_SELECTED: usize = 1;
 
-/// The padding iced gives a tooltip's bubble where the showcase sets none:
-/// `Tooltip::DEFAULT_PADDING` (iced_widget 0.14.2 `src/tooltip.rs:89`),
-/// which iced keeps private: [`bubble_padding`] where the theme's has
-/// no receiver.
-const ICED_TOOLTIP_PADDING: f32 = 5.0;
-
 /// How a push button of the Basic page is dressed: the plain button, the
 /// primary one, a toggle button that is on, or a dialog's default button.
 #[derive(Clone, Copy)]
@@ -15312,37 +15366,6 @@ const AW_LIST_PADDING: f32 = 5.0;
 /// `Toggler::new`), the toolkit's own (spec §10, rule 0).
 const TOGGLER_LABEL_GAP: f32 = iced::widget::Toggler::<'static, Message>::DEFAULT_SIZE / 2.0;
 
-/// The tooltip's padding on the installed 0.8.0 theme, where iced can carry
-/// it: `Tooltip::padding` is one number for all four sides (iced_widget
-/// 0.14.2 `src/tooltip.rs`, `Tooltip::padding`), laid out in from the
-/// bubble's edge with the border painted over it, so where
-/// `tooltip.panel.padding` states all four sides alike, that side plus the
-/// width of the border the bubble draws over it,
-/// `tooltip.panel.stroke.width` where `native_theme_iced::styles::tooltip` gives
-/// the bubble its style; where it gives none, iced's own tooltip draws no
-/// border (`container::Style::default()`), and the side alone pads it.
-/// Unequal or unstated sides have no receiver: `None`, and iced's own
-/// padding stands.
-fn tooltip_padding(r: &native_theme::ResolvedTheme) -> Option<f32> {
-    let [top, right, bottom, left] = native_theme_iced::padding_of(&r.tooltip.panel);
-    let side = top?;
-    let border = match native_theme_iced::styles::tooltip(r) {
-        Ok(_) => native_theme_iced::stroke_width_of(&r.tooltip.panel),
-        Err(_) => None,
-    };
-    [right, bottom, left]
-        .iter()
-        .all(|s| *s == Some(side))
-        .then(|| border.map_or(side, |width| side + width))
-}
-
-/// A tooltip's bubble padding as iced draws it on the installed 0.8.0
-/// theme: [`tooltip_padding`] where iced can carry the theme's,
-/// [`ICED_TOOLTIP_PADDING`] otherwise.
-fn bubble_padding(r: &native_theme::ResolvedTheme) -> f32 {
-    tooltip_padding(r).unwrap_or(ICED_TOOLTIP_PADDING)
-}
-
 /// A tooltip's gap to its control, in rems: gpui-component's `Tooltip`
 /// margin, `m_3` (gpui-component 0.9.1 `src/tooltip.rs:118`), `rems(0.75)`
 /// (gpui-pre-macros 0.3.12 `src/styles.rs:959-961`), which it lays around
@@ -15362,11 +15385,9 @@ const TOOLTIP_GAP_REMS: f32 = 0.75;
 /// [`TOOLTIP_GAP_REMS`] of gpui-component's rem, its `Theme::font_size`
 /// (gpui-component 0.9.1 `src/root.rs:714`), which the gpui connector fills
 /// with the installed 0.8.0 theme's `typography.body.size_px`, the text
-/// scale already applied ([`gpui_rems`]). iced places a tooltip by its
-/// control alone: its `FollowCursor` lays the bubble over the pointer, above
-/// it, with no gap (iced_widget 0.14.2 `src/tooltip.rs:509-516`), not off it
-/// as gpui's, so iced's tooltips keep the gpui bubble's distance from their
-/// control rather than the pointer.
+/// scale already applied ([`gpui_rems`]). The connector's tooltip is placed
+/// by its control, as iced's is, not off the pointer as gpui's, so it keeps
+/// the gpui bubble's distance from the control.
 fn tooltip_gap(r: &native_theme::ResolvedTheme) -> f32 {
     gpui_rems(TOOLTIP_GAP_REMS, r)
 }
@@ -15647,8 +15668,6 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         // gpui and egui buttons are, rather than squeezed under its label.
         tagged(id, pushed).loose()
     };
-    // The bubble is the tip padded as `showcase_tooltip` pads it.
-    let tip_padding = bubble_padding(state.shown());
     let tip = showcase_tooltip(
         state,
         push(
@@ -15658,15 +15677,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             Push::Plain,
             Some(Message::ButtonPressed),
         ),
-        tagged(
-            "basic.buttons.tooltip.bubble.text",
-            text("A tooltip").text(&next.tooltip.text, &next.typography),
-        )
-        .part("basic.buttons.tooltip.bubble", move |layout| {
-            Some(layout.bounds().expand(tip_padding))
-        }),
+        "A tooltip",
         tooltip::Position::Bottom,
-        true,
+        Some(TipIds {
+            panel: "basic.buttons.tooltip.bubble",
+            text: Some("basic.buttons.tooltip.bubble.text"),
+        }),
     );
 
     let buttons = group(
@@ -20679,47 +20695,87 @@ fn card_info(state: &State) -> String {
 /// [`showcase_tooltip`] builds.
 fn tooltip_info(state: &State) -> String {
     let next = state.shown();
-    // The bubble's corners as [`showcase_tooltip`] draws them: as
-    // `native_theme_iced::styles::tooltip` rounds them where it maps the bubble, and
-    // iced's own tooltip's, `container::transparent`'s square ones, where it
-    // does not.
+    // The panel's corners as the connector's tooltip rounds them; square
+    // where the theme states none.
     let tip_radius_s = match native_theme_iced::styles::tooltip(next) {
         Ok(style) => format!(
             "{}, tooltip.panel.corners",
             px_text(style(&Theme::Light).border.radius.top_left)
         ),
-        Err(unmapped) => format!(
-            "0px, iced's own tooltip's square corners (container::transparent, \
-             container.rs:563-575): {} gives iced no value",
-            unmapped.home()
+        Err(unmapped) => format!("0px: {} gives no value", unmapped.home()),
+    };
+    // What the connector's tooltip takes from the installed 0.8.0 theme
+    // beside its colours, each `None` where the theme leaves it unstated:
+    // its greatest width, its padding, its times and its fades.
+    let panel = &next.tooltip.panel;
+    let t = &next.timings;
+    let sides = native_theme_iced::padding_of(panel);
+    let padding = sides.iter().any(Option::is_some).then(|| {
+        let side = |side: Option<f32>| side.map_or("none".to_owned(), px_text);
+        format!(
+            "{}, tooltip.panel.padding (top, right, bottom, left), inside the line",
+            sides.map(side).join(" ")
+        )
+    });
+    let time = |ms: Option<u32>, home: &str| ms.map(|ms| format!("{ms}ms, timings.{home}"));
+    let long = t.tooltip_hide_per_char.map_or(String::new(), |per| {
+        format!(
+            ", {}ms more for each character past {}, timings.tooltip_hide_per_char",
+            per.ms, per.after_chars
+        )
+    });
+    let fade = |transition: Option<native_theme::Transition>, home: &str| {
+        transition.map(|t| format!("{}ms, {home}", t.duration_ms))
+    };
+    let rows = [
+        (
+            "max width",
+            panel.max_size[0].map(|width| {
+                format!("{width:.0}px, tooltip.panel.max_size[0]: its text wraps inside it")
+            }),
+            "tooltip.panel.max_size[0]",
         ),
-    };
-    // What [`showcase_tooltip`] dresses the bubble in on the installed 0.8.0
-    // theme: its tip container's maximum width, its padding
-    // ([`tooltip_padding`]) and its show delay
-    // ([`ShowDelay::show_delay`]); iced's own where the theme states none.
-    let max_width = next.tooltip.panel.max_size[0];
-    let max_width_s = match max_width {
-        Some(width) => format!("{width:.0}px, tooltip.panel.max_size[0]: the tip's container"),
-        None => "none, iced's own: tooltip.panel.max_size[0] unstated".to_owned(),
-    };
-    let padding = tooltip_padding(next);
-    let padding_s = format!(
-        "{}, {}",
-        px_text(bubble_padding(next)),
-        match padding {
-            Some(_) =>
-                "tooltip.panel.padding's side, alike on all four, plus \
-                 tooltip.panel.stroke.width where native_theme_iced::styles::tooltip draws \
-                 the bubble's border, which iced paints over it",
-            None =>
-                "iced's own, Tooltip::DEFAULT_PADDING: tooltip.panel.padding states \
-                 its sides unequal or not at all, and iced's Tooltip::padding is one \
-                 number for all four",
-        }
-    );
-    let delay = native_theme_iced::tooltip_show_delay(next)
-        .map(|delay| format!("{}ms, timings.tooltip_show_ms", delay.as_millis()));
+        ("padding", padding, "tooltip.panel.padding"),
+        (
+            "delay",
+            time(t.tooltip_show_ms, "tooltip_show_ms"),
+            "timings.tooltip_show_ms",
+        ),
+        (
+            "window of a short delay",
+            time(t.tooltip_reshow_ms, "tooltip_reshow_ms"),
+            "timings.tooltip_reshow_ms",
+        ),
+        (
+            "short delay",
+            time(t.tooltip_reshow_delay_ms, "tooltip_reshow_delay_ms"),
+            "timings.tooltip_reshow_delay_ms",
+        ),
+        (
+            "stays without the pointer",
+            time(t.tooltip_linger_ms, "tooltip_linger_ms"),
+            "timings.tooltip_linger_ms",
+        ),
+        (
+            "stays",
+            time(t.tooltip_hide_ms, "tooltip_hide_ms").map(|stays| stays + &long),
+            "timings.tooltip_hide_ms",
+        ),
+        (
+            "fades in",
+            fade(panel.transition, "tooltip.panel.transition"),
+            "tooltip.panel.transition",
+        ),
+        (
+            "fades out",
+            fade(next.tooltip.exit_transition, "tooltip.exit_transition"),
+            "tooltip.exit_transition",
+        ),
+    ]
+    .map(|(what, stated, home)| {
+        let unstated = format!("none: {home} unstated");
+        (what, stated.is_some(), stated.unwrap_or(unstated))
+    });
     let gap_s = tooltip_gap_text(state);
     let label_s = themed_font_row("tooltip.text", &next.tooltip.text);
     let buttons_min = button_min_size_row(next);
@@ -20730,20 +20786,9 @@ fn tooltip_info(state: &State) -> String {
         ("label", label_s.as_str()),
     ];
     let mut unthemed = vec![("gap", gap_s.as_str())];
-    match max_width {
-        Some(_) => config.push(("max width", max_width_s.as_str())),
-        None => unthemed.push(("max width", max_width_s.as_str())),
-    }
-    match padding {
-        Some(_) => config.push(("padding", padding_s.as_str())),
-        None => unthemed.push(("padding", padding_s.as_str())),
-    }
-    match &delay {
-        Some(delay) => config.push(("delay", delay.as_str())),
-        None => unthemed.push((
-            "delay",
-            "none, iced's own (timings.tooltip_show_ms unstated)",
-        )),
+    for (what, stated, row) in &rows {
+        let rows = if *stated { &mut config } else { &mut unthemed };
+        rows.push((*what, row.as_str()));
     }
     widget_tooltip(
         "Tooltip",
@@ -21237,8 +21282,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
     // Each button laid out as the Buttons page's push buttons, on the
     // installed 0.8.0 theme: its label `button.label(NONE)`, at least
     // [`button_floor`], padded by [`button_padding`]; their colours
-    // their `native_theme_iced::styles` functions'. The tips' text in `tooltip.text`, as the
-    // Basic page's tooltip's.
+    // their `native_theme_iced::styles` functions'.
     let button_label = next.button.label(WidgetState::NONE);
     let btn_min = button_floor(next);
     let btn_pad = button_padding(next);
@@ -21306,9 +21350,9 @@ fn view_display(state: &State) -> Element<'_, Message> {
             showcase_tooltip(
                 state,
                 probe(probe_id, Length::Shrink, control),
-                drawn_probe(tip_id, text(tip).text(&next.tooltip.text, typography)),
+                tip,
                 position,
-                true,
+                probed_tip(tip_id),
             )
         });
     let tooltips = hoverable(
@@ -25603,24 +25647,6 @@ fn iced_colour(c: native_theme::Color) -> Color {
     }
 }
 
-/// Gives a tooltip the theme's show delay.
-trait ShowDelay {
-    /// The tip waits the installed 0.8.0 theme's `timings.tooltip_show_ms`
-    /// before it opens (`native_theme_iced::tooltip_show_delay`) where
-    /// the theme states one; where it states none, iced's own delay, none,
-    /// stays.
-    fn show_delay(self, r: &native_theme::ResolvedTheme) -> Self;
-}
-
-impl ShowDelay for iced::widget::Tooltip<'_, Message> {
-    fn show_delay(self, r: &native_theme::ResolvedTheme) -> Self {
-        match native_theme_iced::tooltip_show_delay(r) {
-            Some(delay) => self.delay(delay),
-            None => self,
-        }
-    }
-}
-
 /// A Widget Info row for text on the 0.8.0 model: `style`, a text style of the installed
 /// 0.8.0 theme read at `home`, by what iced draws it in
 /// ([`themed_font_from_database`]); where it gives no font iced can draw, its
@@ -28078,7 +28104,7 @@ mod tests {
             ] {
                 let mut state = loaded("kde-breeze", false);
                 state.detect_icon_theme = detect;
-                splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
+                splice_next(&mut state, |r| tips_after(r, None));
                 let max_width = state.shown().tooltip.panel.max_size[0];
                 assert!(
                     max_width.is_some(),
@@ -28131,7 +28157,7 @@ mod tests {
     /// `detect`, the side panel `width` wide in a window of [`WINDOW_SIZE`].
     fn icon_theme_tip_state(detect: fn() -> native_theme::Result<String>, width: f32) -> State {
         let mut state = loaded("kde-breeze", false);
-        splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
+        splice_next(&mut state, |r| tips_after(r, None));
         State {
             detect_icon_theme: detect,
             window_width: WINDOW_SIZE.0,
@@ -28192,13 +28218,9 @@ mod tests {
     }
 
     /// The Icon theme drop-down's tooltip does not show while its menu is
-    /// open: iced keeps a tip open while the pointer rests on its content, a
-    /// press included (iced_widget 0.14.2 `src/tooltip.rs:219-268`), and
-    /// draws it with the menu (`:323-369`), so it would cover the rows it
-    /// explains. With the side panel as the showcase opens it and at its
-    /// widest, the window's width less `PANEL_MIN_WIDTH`, where a tip on the
-    /// control's right finds no room and iced pulls it back over the menu
-    /// (`:525-545`): a press on the drop-down opens the menu and sends
+    /// open, where it would cover the rows it explains. With the side panel
+    /// as the showcase opens it and at its widest, the window's width less
+    /// `PANEL_MIN_WIDTH`: a press on the drop-down opens the menu and sends
     /// `IconThemeMenuOpen(true)`, and with the pointer resting on the
     /// control past the delay no tip is drawn. A press that closes the menu
     /// (`on_close`) and a pick, which closes it without `on_close`
@@ -31874,75 +31896,89 @@ mod tests {
         );
     }
 
-    /// [`tooltip_padding`], which every tooltip takes: on the 0.8.0
-    /// model's presets the same as on 0.7.2's (0.7.2's
-    /// `tooltip.border.padding` plus its line width where its four sides are
-    /// alike), `tooltip.panel.padding` plus the stroke where all four sides are
-    /// alike (macos-monterey's 4 and 0.5), iced's own where they are not
-    /// (kde-breeze's 3 above and below and 4 beside, kde.md U42 and B7; adwaita,
-    /// windows-11); four sides of 6 a patch
-    /// states give 6 plus the stroke, and so they do with the panel's fill
-    /// unstated, the bubble keeping the theme's border (iced's own fill
-    /// only, spec §10, rule 0).
+    /// The Basic tooltip's text stands `tooltip.panel.padding` and the
+    /// panel's line in from the panel's edge, each side its own: kde-breeze's
+    /// 3 above and below and 4 beside with its line of 1 (kde.md U42 and B7),
+    /// and as each other preset states them, a line's width alone on a side
+    /// it leaves unstated.
     #[test]
-    fn every_tooltip_takes_a_uniform_stated_padding_on_the_0_8_0_model() -> Result<(), String> {
-        let patch = |toml: &str| {
-            native_theme::ThemePatch::from_toml(toml)
-                .map_err(|error| format!("the patch {toml:?}: {error:?}"))
-        };
-        let sides = patch(
-            "[widgets.tooltip]\npanel.padding = { top = 6.0, right = 6.0, bottom = 6.0, left = \
-             6.0 }\n",
-        )?;
-        let mut failures = Vec::new();
-        for (preset, expected) in [
-            ("kde-breeze", None),
-            ("macos-monterey", Some(4.0 + 0.5)),
-            ("adwaita", None),
-            ("windows-11", None),
-        ] {
-            let state = loaded(preset, false);
-            let r = state.shown();
-            if tooltip_padding(r) != expected {
-                failures.push(format!("{preset}: {:?}", tooltip_padding(r)));
+    fn the_basic_tooltip_takes_the_stated_padding() -> Result<(), String> {
+        recording(|| {
+            let mut failures = Vec::new();
+            for preset in ["kde-breeze", "macos-monterey", "adwaita", "windows-11"] {
+                let mut state = State {
+                    active_tab: Tab::Basic,
+                    ..loaded(preset, false)
+                };
+                splice_next(&mut state, |r| tips_after(r, None));
+                let iced_theme = super::theme(&state);
+                let mut ui: Simulator<'_, Message> =
+                    Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
+                for _ in 0..2 {
+                    ui.snapshot(&iced_theme)
+                        .map_err(|error| format!("the interface did not draw: {error}"))?;
+                }
+                let button = drawn_layout()
+                    .get("basic.buttons.tooltip")
+                    .copied()
+                    .ok_or("the tooltip's button is not drawn")?;
+                ui.point_at(button.center());
+                let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved {
+                    position: button.center(),
+                })]);
+                for _ in 0..3 {
+                    ui.snapshot(&iced_theme)
+                        .map_err(|error| format!("the interface did not draw: {error}"))?;
+                }
+                let drawn = drawn_layout();
+                let (Some(bubble), Some(text)) = (
+                    drawn.get("basic.buttons.tooltip.bubble"),
+                    drawn.get("basic.buttons.tooltip.bubble.text"),
+                ) else {
+                    failures.push(format!("{preset}: no tooltip drawn"));
+                    continue;
+                };
+                let panel = &state.shown().tooltip.panel;
+                let line = native_theme_iced::stroke_width_of(panel).unwrap_or_default();
+                let [top, _, bottom, left] = native_theme_iced::padding_of(panel)
+                    .map(|side| side.unwrap_or_default() + line);
+                if preset == "kde-breeze" {
+                    assert_eq!([top, bottom, left], [4.0, 4.0, 5.0]);
+                }
+                let text_foot = text.y + text.height;
+                for (what, got, want) in [
+                    ("left", text.x - bubble.x, left),
+                    ("top", text.y - bubble.y, top),
+                    ("bottom", bubble.y + bubble.height - text_foot, bottom),
+                ] {
+                    // The panel's size is rounded up to whole pixels.
+                    if got < want - 0.01 || got > want + 1.0 {
+                        failures.push(format!("{preset}: {what} {got}, want {want}"));
+                    }
+                }
             }
-            if bubble_padding(r) != expected.unwrap_or(ICED_TOOLTIP_PADDING) {
-                failures.push(format!("{preset}: the bubble's {}", bubble_padding(r)));
+            if failures.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("{failures:#?}"))
             }
-            let mut patched = r.clone();
-            patched.apply_patch(&sides);
-            let stroke = native_theme_iced::stroke_width_of(&patched.tooltip.panel);
-            if tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
-                failures.push(format!(
-                    "{preset}: four sides of 6 and the stroke {stroke:?} give {:?}",
-                    tooltip_padding(&patched)
-                ));
-            }
-            patched.tooltip.panel.stated =
-                patched.tooltip.panel.stated.difference(PartStated::FILL);
-            if native_theme_iced::styles::tooltip(&patched).is_err() {
-                failures.push(format!("{preset}: an unfilled panel loses its style"));
-            } else if tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
-                failures.push(format!(
-                    "{preset}: the unfilled bubble, its border the theme's, gives {:?}",
-                    tooltip_padding(&patched)
-                ));
-            }
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{failures:#?}"))
-        }
+        })
+    }
+
+    /// The tooltips of `r` shown `delay` after the pointer rests on their
+    /// control, whatever was shown before, and drawn whole at once.
+    fn tips_after(r: &mut native_theme::ResolvedTheme, delay: Option<u32>) {
+        r.timings.tooltip_show_ms = delay;
+        r.timings.tooltip_reshow_ms = None;
+        r.tooltip.panel.transition = None;
     }
 
     /// The Basic tab's tooltip waits the installed 0.8.0 theme's
     /// `timings.tooltip_show_ms` before it opens: the pointer resting on its
-    /// button, the bubble is drawn at once where the theme states no delay
-    /// (iced's own, none), once the delay has passed where it states a short
-    /// one, and not yet where it states a long one. iced's `Tooltip` opens on
-    /// the first event after the delay (iced_widget 0.14.2
-    /// `src/tooltip.rs:223-245`), and a snapshot sends one, `RedrawRequested`.
+    /// button, the bubble is drawn at once where the theme states no delay,
+    /// once the delay has passed where it states a short one, and not yet
+    /// where it states a long one. The tooltip opens with the first frame
+    /// after the delay, and a snapshot is one.
     #[test]
     fn the_basic_tooltip_waits_the_themes_show_delay() {
         recording(|| {
@@ -31951,7 +31987,7 @@ mod tests {
                     active_tab: Tab::Basic,
                     ..loaded("kde-breeze", false)
                 };
-                splice_next(&mut state, |r| r.timings.tooltip_show_ms = delay);
+                splice_next(&mut state, |r| tips_after(r, delay));
                 let theme = super::theme(&state);
                 let mut ui: Simulator<'_, Message> =
                     Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
@@ -32005,7 +32041,7 @@ mod tests {
                 side_panel_visible: false,
                 ..loaded("kde-breeze", false)
             };
-            splice_next(&mut state, |r| r.timings.tooltip_show_ms = delay);
+            splice_next(&mut state, |r| tips_after(r, delay));
             let theme = super::theme(&state);
             let mut ui: Simulator<'_, Message> =
                 Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
@@ -32151,14 +32187,13 @@ mod tests {
     /// the gap's rule and its value, [`tooltip_gap`] (M9-083), in the
     /// Basic bubble's "Not themeable" line and the Display page's info; and
     /// in that info the tip's maximum width (`tooltip.panel.max_size[0]`,
-    /// M9-089), the bubble's padding ([`bubble_padding`]) and the show
-    /// delay (`timings.tooltip_show_ms`) under Theme config where the theme
-    /// states them and under Not themeable, iced's own, where it does not,
-    /// and the label in `tooltip.text` ([`themed_font_row`]): under kde-breeze
-    /// and adwaita at text scales 1 and 1.5, and under kde-breeze with, on
-    /// the 0.8.0 theme only, a 123 px maximum width, sides of 7 and a
-    /// 4321 ms delay, all three under Theme config, and with none of the
-    /// three stated (unequal sides of 2 and 7), all three iced's own.
+    /// M9-089), the bubble's padding and the show delay
+    /// (`timings.tooltip_show_ms`) under Theme config where the theme states
+    /// them and under Not themeable where it does not, and the label in
+    /// `tooltip.text` ([`themed_font_row`]): under kde-breeze and adwaita at
+    /// text scales 1 and 1.5, and under kde-breeze with a 123 px maximum
+    /// width, sides of 7 and a 4321 ms delay, and with neither width nor
+    /// delay and sides of 2 and 7.
     #[test]
     fn the_tooltip_info_names_the_gap_and_the_max_width() -> Result<(), String> {
         let bubble = elements::element("basic.buttons.tooltip.bubble")
@@ -32184,9 +32219,13 @@ mod tests {
             (
                 "kde-breeze",
                 1.0,
-                Some((&even, true, Some(123.0), Some(4321))),
+                Some((&even, "7px 7px 7px 7px", Some(123.0), Some(4321))),
             ),
-            ("kde-breeze", 1.0, Some((&uneven, false, None, None))),
+            (
+                "kde-breeze",
+                1.0,
+                Some((&uneven, "2px 7px 2px 7px", None, None)),
+            ),
         ];
         for (preset, factor, splice) in cases {
             let mut state = loaded(preset, false);
@@ -32201,37 +32240,31 @@ mod tests {
             }
             let case = format!("{preset} at {factor}, spliced {}", splice.is_some());
             let r = state.shown();
-            let padding = tooltip_padding(r);
             let max_width = r.tooltip.panel.max_size[0];
             let shown_delay = native_theme_iced::tooltip_show_delay(r);
+            let padding = native_theme_iced::padding_of(&r.tooltip.panel)
+                .map(|side| side.map_or("none".to_owned(), px_text))
+                .join(" ");
             let rows = [
                 (
                     match max_width {
                         Some(width) => {
                             format!("max width: {width:.0}px, tooltip.panel.max_size[0]")
                         }
-                        None => "max width: none, iced's own".to_owned(),
+                        None => "max width: none: tooltip.panel.max_size[0] unstated".to_owned(),
                     },
                     max_width.is_some(),
                 ),
                 (
-                    format!(
-                        "padding: {}, {}",
-                        px_text(bubble_padding(r)),
-                        if padding.is_some() {
-                            "tooltip.panel.padding"
-                        } else {
-                            "iced's own"
-                        }
-                    ),
-                    padding.is_some(),
+                    format!("padding: {padding}, tooltip.panel.padding (top, right"),
+                    true,
                 ),
                 (
                     match shown_delay {
                         Some(delay) => {
                             format!("delay: {}ms, timings.tooltip_show_ms", delay.as_millis())
                         }
-                        None => "delay: none, iced's own".to_owned(),
+                        None => "delay: none: timings.tooltip_show_ms unstated".to_owned(),
                     },
                     shown_delay.is_some(),
                 ),
@@ -32243,22 +32276,14 @@ mod tests {
                     true,
                 ),
             ];
-            if let Some((_, even, width, delay)) = splice {
-                let stroke = native_theme_iced::stroke_width_of(&r.tooltip.panel);
-                let want_padding =
-                    match (even, native_theme_iced::styles::tooltip(r).is_ok(), stroke) {
-                        (true, true, Some(stroke)) => Some(7.0 + stroke),
-                        (true, _, _) => return Err(format!("{case}: no stroked bubble")),
-                        (false, _, _) => None,
-                    };
-                if max_width != width
+            if let Some((_, want_padding, width, delay)) = splice
+                && (max_width != width
                     || shown_delay != delay.map(|ms| Duration::from_millis(u64::from(ms)))
-                    || padding != want_padding
-                {
-                    return Err(format!(
-                        "{case}: the splice reads {max_width:?}, {shown_delay:?}, {padding:?}"
-                    ));
-                }
+                    || padding != want_padding)
+            {
+                return Err(format!(
+                    "{case}: the splice reads {max_width:?}, {shown_delay:?}, {padding:?}"
+                ));
             }
             let gap = px_text(tooltip_gap(r));
             let lines = iced_not_themeable(&state, bubble);
@@ -32326,7 +32351,7 @@ mod tests {
                 ..loaded(preset, false)
             };
             splice_next(&mut state, |r| {
-                r.timings.tooltip_show_ms = None;
+                tips_after(r, None);
                 splice_tip(r);
             });
             let theme = super::theme(&state);
@@ -32361,53 +32386,33 @@ mod tests {
 
     /// The Display page's four tooltips take the tooltip's theme, as the
     /// chrome's and the Basic page's do (M9-089): the installed 0.8.0
-    /// kde-breeze's `tooltip.panel.padding`, its sides beside spliced to its
-    /// 3 above and below (iced's tooltip takes one padding for all four
-    /// sides, [`tooltip_padding`]), spliced 10 wider moves each tip 10
-    /// further from its button, its
-    /// `tooltip.panel.max_size` width spliced to half the narrowest tip
-    /// wraps every tip inside it, and each tip, its text in `tooltip.text`,
-    /// is one line of its line box tall ([`line_box`]), a spliced line
-    /// height 7 px taller included.
+    /// kde-breeze's `tooltip.panel.padding` spliced 10 wider on every side
+    /// grows each tip by 20 both ways, its `tooltip.panel.max_size` width
+    /// spliced to half the narrowest tip wraps every tip inside it, and each
+    /// tip, its text in `tooltip.text`, is one line of its line box tall
+    /// ([`line_box`]) with the padding and the line above and below, a
+    /// spliced line height 7 px taller included.
     #[test]
     fn the_display_tooltips_take_the_tooltip_theme() -> Result<(), String> {
         const WIDER: f32 = 10.0;
-        let uniform = |r: &mut native_theme::ResolvedTheme| {
-            let p = &mut r.tooltip.panel.padding;
-            p.left = p.top;
-            p.right = p.top;
-        };
-        let base = display_tips("kde-breeze", uniform)?;
-        let mut kde_next = loaded("kde-breeze", false).shown().clone();
-        uniform(&mut kde_next);
-        let stated = tooltip_padding(&kde_next)
-            .ok_or("kde-breeze states no tooltip padding on the 0.8.0 model")?;
+        let base = display_tips("kde-breeze", |_| {})?;
+        let kde_next = loaded("kde-breeze", false).shown().clone();
         let mut failures = Vec::new();
 
-        let wider = |r: &mut native_theme::ResolvedTheme| {
-            uniform(r);
+        let padded = display_tips("kde-breeze", |r| {
             let p = &mut r.tooltip.panel.padding;
             for side in [&mut p.top, &mut p.right, &mut p.bottom, &mut p.left] {
                 *side += WIDER;
             }
-        };
-        let mut spliced = kde_next.clone();
-        wider(&mut spliced);
-        assert_eq!(tooltip_padding(&spliced), Some(stated + WIDER));
-        let padded = display_tips("kde-breeze", wider)?;
+        })?;
         for (side, ((_, before), (_, after))) in ["top", "bottom", "left", "right"]
             .into_iter()
             .zip(base.iter().zip(&padded))
         {
-            let moved = match side {
-                "top" => before.y - after.y,
-                "bottom" => after.y - before.y,
-                "left" => before.x - after.x,
-                _ => after.x - before.x,
-            };
-            if (moved - WIDER).abs() > 0.01 {
+            let grown = [after.width - before.width, after.height - before.height];
+            if grown.iter().any(|by| (by - (WIDER + WIDER)).abs() > 0.01) {
                 failures.push(format!(
-                    "{side}: tooltip.panel.padding {WIDER} wider moves the tip {moved}"
+                    "{side}: tooltip.panel.padding {WIDER} wider grows the tip by {grown:?}"
                 ));
             }
         }
@@ -32418,7 +32423,6 @@ mod tests {
             .fold(f32::INFINITY, f32::min);
         let max_width = (narrowest / 2.0).floor();
         let wrapped = display_tips("kde-breeze", |r| {
-            uniform(r);
             r.tooltip.panel.max_size[0] = Some(max_width);
         })?;
         for (side, ((_, before), (_, after))) in ["top", "bottom", "left", "right"]
@@ -32437,16 +32441,25 @@ mod tests {
         let line = line_box(&kde_next.typography, &kde_next.tooltip.text);
         let taller_line = line + 7.0;
         let taller = display_tips("kde-breeze", |r| {
-            uniform(r);
             let text = &mut r.tooltip.text;
             text.line_height = taller_line;
             text.stated = text.stated.union(TextStated::LINE_HEIGHT);
         })?;
-        for (want, tips) in [(line, &base), (taller_line, &taller)] {
+        let panel = &kde_next.tooltip.panel;
+        let [top, _, bottom, _] = native_theme_iced::padding_of(panel);
+        let stroke = native_theme_iced::stroke_width_of(panel);
+        let (Some(top), Some(bottom), Some(stroke)) = (top, bottom, stroke) else {
+            return Err("kde-breeze states no tooltip padding or line".to_owned());
+        };
+        let round = top + bottom + stroke + stroke;
+        for (line, tips) in [(line, &base), (taller_line, &taller)] {
+            // Its size is rounded up to whole pixels.
+            let want = (line + round).ceil();
             for (side, (_, tip)) in ["top", "bottom", "left", "right"].into_iter().zip(tips) {
                 if (tip.height - want).abs() > 0.01 {
                     failures.push(format!(
-                        "{side}: the tip is {} tall, want tooltip.text's line box {want}",
+                        "{side}: the tip is {} tall, want {want}, tooltip.text's line box {line} \
+                         and {round} round it",
                         tip.height
                     ));
                 }
@@ -32462,10 +32475,8 @@ mod tests {
     /// Every tooltip stands [`tooltip_gap`] from its control, the one
     /// rule of gpui-component's tooltip (M9-083): the Basic page's bubble
     /// below its button, and the Display page's four tips beyond their
-    /// buttons' edges by the gap and the bubble's padding, under the
-    /// installed 0.8.0 kde-breeze, which states a uniform tooltip padding,
-    /// and adwaita, which states none iced can carry
-    /// ([`ICED_TOOLTIP_PADDING`] then).
+    /// buttons' edges, under the installed 0.8.0 kde-breeze and adwaita; a
+    /// tip stands on whole pixels, so less than one nearer or further.
     #[test]
     fn every_tooltip_stands_the_gap_from_its_control() {
         recording(|| {
@@ -32475,9 +32486,8 @@ mod tests {
                     active_tab: Tab::Basic,
                     ..loaded(preset, false)
                 };
-                splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
+                splice_next(&mut state, |r| tips_after(r, None));
                 let gap = tooltip_gap(state.shown());
-                let padding = bubble_padding(state.shown());
                 let iced_theme = super::theme(&state);
                 let mut ui: Simulator<'_, Message> =
                     Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
@@ -32502,7 +32512,7 @@ mod tests {
                 match drawn_layout().get("basic.buttons.tooltip.bubble") {
                     Some(bubble) => {
                         let stands = bubble.y - (button.y + button.height);
-                        if (stands - gap).abs() > 0.01 {
+                        if (stands - gap).abs() >= 1.0 {
                             failures.push(format!(
                             "{preset}: the Basic bubble stands {stands} below its button, want {gap}"
                         ));
@@ -32512,7 +32522,6 @@ mod tests {
                 }
                 drop(ui);
 
-                let want = gap + padding;
                 let tips = match display_tips(preset, |_| {}) {
                     Ok(tips) => tips,
                     Err(error) => {
@@ -32529,10 +32538,10 @@ mod tests {
                         "left" => button.x - (tip.x + tip.width),
                         _ => tip.x - (button.x + button.width),
                     };
-                    if (stands - want).abs() > 0.01 {
+                    if (stands - gap).abs() >= 1.0 {
                         failures.push(format!(
                         "{preset}: the Display {side} tip stands {stands} from its button, want \
-                         {want} (the gap {gap} and the padding {padding})"
+                         {gap}"
                     ));
                     }
                 }
@@ -32541,20 +32550,17 @@ mod tests {
         })
     }
 
-    /// The chrome's tooltips stand [`tooltip_gap`] and the bubble's padding
-    /// from their control too (M9-083), the toolbar's below its button and
-    /// the status bar's side-panel toggle's above it: below, at the window's
-    /// bottom edge, iced's `snap_within_viewport` (on by default, iced_widget
-    /// 0.14.2 `src/tooltip.rs:105`, `:525-545`) would pull the bubble back
-    /// over the toggle, and gpui's own tooltip turns above the pointer there
-    /// (gpui-pre 0.3.12 `src/window.rs:4070-4079`). Under kde-breeze light
-    /// on both models.
+    /// The chrome's tooltips stand [`tooltip_gap`] from their control too
+    /// (M9-083), the toolbar's below its button and the status bar's
+    /// side-panel toggle's above it: below, at the window's bottom edge, the
+    /// panel would be pulled back over the toggle to stay in the window.
+    /// Under kde-breeze light.
     #[test]
     fn the_chrome_tooltips_stand_the_gap_from_their_control() {
         recording(|| {
             let mut state = loaded("kde-breeze", false);
-            splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
-            let want = tooltip_gap(state.shown()) + bubble_padding(state.shown());
+            splice_next(&mut state, |r| tips_after(r, None));
+            let want = tooltip_gap(state.shown());
             let iced_theme = super::theme(&state);
             let mut failures = Vec::new();
             for (control, above) in [
@@ -32589,7 +32595,7 @@ mod tests {
                 } else {
                     tip.y - (button.y + button.height)
                 };
-                if (stands - want).abs() > 0.01 {
+                if (stands - want).abs() >= 1.0 {
                     failures.push(format!(
                     "{control}: the tip at {tip:?} stands {stands} {} the button at {button:?}, \
                      want {want}",
@@ -36826,7 +36832,7 @@ mod tests {
         let mut state = page_state("kde-breeze", Tab::Basic);
         splice_next(&mut state, |r| {
             r.apply_patch(&patch);
-            r.timings.tooltip_show_ms = None;
+            tips_after(r, None);
             let body = &mut r.typography.body;
             body.line_height = 23.0;
             body.stated = body.stated.union(TextStated::LINE_HEIGHT);

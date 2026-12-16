@@ -3714,6 +3714,7 @@ moves = [
 [homes."tooltip.panel.fill"]
 leaves = ["tooltip.background_color"]
 moves = [
+  { row = "crate::widgets::Tooltip" },
   { row = "styles::tooltip.background" },
   { row = "styles::tooltip.border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -3721,12 +3722,14 @@ moves = [
 [homes."tooltip.panel.stroke.color"]
 leaves = ["tooltip.border.color"]
 moves = [
+  { row = "crate::widgets::Tooltip" },
   { row = "styles::tooltip.border" },
 ]
 
 [homes."tooltip.text.color"]
 leaves = ["tooltip.font.color"]
 moves = [
+  { row = "crate::widgets::Tooltip" },
   { row = "styles::tooltip.text_color" },
 ]
 
@@ -4895,6 +4898,9 @@ homes = ["colors.caret"]
 
 [rows."crate::widgets::TextField, TextArea (selected text)"]
 homes = ["colors.text_selection.foreground"]
+
+[rows."crate::widgets::Tooltip"]
+homes = ["tooltip.panel.fill", "tooltip.panel.stroke.color", "tooltip.text.color"]
 
 [rows."crate::widgets::card"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
