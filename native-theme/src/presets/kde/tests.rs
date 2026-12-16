@@ -1283,17 +1283,30 @@ fn pressed_darkens_only_an_indicator_s_fill_and_changes_nothing_on_a_row() {
     }
 }
 
+/// A checked toolbar button keeps its fill under the pointer and takes the hover outline; pressed,
+/// it takes the pressed fill and outline, as Breeze's flat button tests `down` before `checked`
+/// (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4).
 #[test]
 fn a_checked_toolbar_button_keeps_its_fill_and_takes_the_hover_outline() {
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         let checked = theme.toolbar.button(WidgetState::CHECKED);
         let hover = theme.toolbar.button(WidgetState::HOVER);
+        let pressed = theme.toolbar.button(WidgetState::PRESSED);
         assert_ne!(checked.stroke, hover.stroke, "{scheme:?}");
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            let both = theme.toolbar.button(state.union(WidgetState::CHECKED));
-            assert_eq!(both.fill, checked.fill, "{scheme:?} {state:?}");
-            assert_eq!(both.stroke, hover.stroke, "{scheme:?} {state:?}");
+        assert_ne!(checked.fill, pressed.fill, "{scheme:?}");
+        let hovered_checked = theme
+            .toolbar
+            .button(WidgetState::HOVER | WidgetState::CHECKED);
+        assert_eq!(hovered_checked.fill, checked.fill, "{scheme:?}");
+        assert_eq!(hovered_checked.stroke, hover.stroke, "{scheme:?}");
+        for state in [
+            WidgetState::PRESSED | WidgetState::CHECKED,
+            WidgetState::PRESSED | WidgetState::CHECKED | WidgetState::HOVER,
+        ] {
+            let both = theme.toolbar.button(state);
+            assert_eq!(both.fill, pressed.fill, "{scheme:?} {state:?}");
+            assert_eq!(both.stroke, pressed.stroke, "{scheme:?} {state:?}");
         }
         let pressed_hover = WidgetState::PRESSED.union(WidgetState::HOVER);
         assert_eq!(
@@ -6775,9 +6788,9 @@ fn a_focused_field_draws_no_ring_only_its_line() {
     }
 }
 
-/// kde-more.md K193 to K200 (spec §2.5, C7): every part with Breeze's per-flag fades states them at
-/// its base, in their order, each over 100 ms linear, in both schemes; the combo box states none
-/// and 0 ms; no rule of the theme is dead.
+/// kde-more.md K193 to K200, K204 (spec §2.5, C7): every part with Breeze's per-flag fades states
+/// them at its base, in their order, each over 100 ms linear, in both schemes; the combo box and
+/// the breadcrumb's bar state none and 0 ms; no rule of the theme is dead.
 #[test]
 fn the_parts_breeze_fades_state_their_per_flag_fades() {
     use FadeDrawn::{Both, Entering, Leaving};
@@ -6845,7 +6858,7 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
         );
         assert_eq!(
             of(theme.list.header(ListQuery::default())),
-            fades(&[(WidgetState::HOVER, NONE, FILL, Leaving)])
+            fades(&[(WidgetState::HOVER, NONE, FILL, Both)])
         );
         assert_eq!(
             of(theme.tab.tab(NONE)),
@@ -6856,6 +6869,10 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
         let combo = theme.combo_box.field(NONE);
         assert_eq!(of(combo.clone()), None);
         assert_eq!(combo.transition, Some(NO_TRANSITION));
+        // kde-more.md K204: the breadcrumb's bar as the combo box.
+        let bar = theme.breadcrumb.container(NONE);
+        assert_eq!(of(bar.clone()), None);
+        assert_eq!(bar.transition, Some(NO_TRANSITION));
         // Read at the base: a state changes none of them.
         for state in [
             WidgetState::HOVER,
@@ -6872,6 +6889,39 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
             .collect();
         assert!(dead.is_empty(), "{dead:?}");
     }
+}
+
+/// Spec §2.5, R13 (kde-more.md K194, K195): Tab into a field or a slider's handle turns its focus
+/// fade on, and the fade mixes the unfocused look with the focused one, which differ; the raw state
+/// `FOCUS_VISIBLE` alone does the same.
+#[test]
+fn a_tab_focus_fades_from_the_unfocused_look() -> TestResult {
+    let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    for theme in both_schemes() {
+        let parts: [(&str, &dyn Fn(WidgetState) -> PartStyle); 2] = [
+            ("input.field", &|state| theme.input.field(state)),
+            ("slider.thumb", &|state| theme.slider.thumb(state)),
+        ];
+        for (name, part) in parts {
+            let fades = part(WidgetState::NONE)
+                .stated_fades()
+                .map(<[FlagFade]>::to_vec)
+                .ok_or(name)?;
+            let focus = fades
+                .iter()
+                .find(|fade| fade.flags == WidgetState::FOCUSED)
+                .ok_or(name)?;
+            for state in [tabbed, WidgetState::FOCUS_VISIBLE] {
+                assert!(focus.is_on(state), "{name} {state:?}");
+                let (a, b) = focus.ends(state);
+                assert_ne!(a, b, "{name} {state:?}");
+                assert_eq!(part(a).stroke, part(WidgetState::NONE).stroke, "{name}");
+                assert_eq!(part(b).stroke, part(tabbed).stroke, "{name}");
+                assert_ne!(part(a).stroke, part(b).stroke, "{name}");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// kde-more.md K201: a key-focused expander header draws a 1 px line in DecorationFocus under its

@@ -3472,7 +3472,7 @@
             "properties": [
               "fill"
             ],
-            "drawn": "leaving",
+            "drawn": "both",
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
@@ -3929,18 +3929,6 @@
         },
         {
           "states": [
-            "pressed"
-          ],
-          "button": {
-            "fill": "#3daee94d",
-            "stroke": {
-              "width": 1.0,
-              "color": "#3daee9"
-            }
-          }
-        },
-        {
-          "states": [
             "checked"
           ],
           "button": {
@@ -3965,10 +3953,10 @@
         },
         {
           "states": [
-            "pressed",
-            "checked"
+            "pressed"
           ],
           "button": {
+            "fill": "#3daee94d",
             "stroke": {
               "width": 1.0,
               "color": "#3daee9"
@@ -5542,10 +5530,11 @@
           32.0
         ],
         "transition": {
-          "duration_ms": 100,
+          "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": "none"
       },
       "rules": [
         {

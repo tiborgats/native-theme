@@ -98,14 +98,13 @@
 //! - the tab: the selected tab's fill over the hovered tab's, as the hover
 //!   fill replaces "an unselected tab's" (`tab.hover_background`:
 //!   platform-facts.md (§2.11));
-//! - the toolbar's button: the checked fill over the hovered and the pressed
-//!   fills, as 0.7.2's gpui connector draws a toolbar button that is on (a
-//!   selected button takes no hover or press style:
-//!   `connectors/native-theme-gpui/src/geometry.rs`,
-//!   `toolbar_button_checked`), and the pressed fill over the hovered one;
-//!   the hover outline, which the pressed button keeps, over the checked
-//!   outline, as 0.7.2's `toolbar.button_checked_border_color` documents
-//!   ("under the pointer and pressed `button_hover_border_color` applies");
+//! - the toolbar's button: the checked fill over the hovered fill, and the
+//!   pressed fill over both, as Breeze's flat button tests `down` first, then
+//!   `checked` (breezehelper.cpp `Helper::renderButtonFrame` at breeze
+//!   v6.8.4); the hover outline, which the pressed button keeps, over the
+//!   checked outline, as 0.7.2's `toolbar.button_checked_border_color`
+//!   documents ("under the pointer and pressed `button_hover_border_color`
+//!   applies");
 //! - the sidebar's item: the selected item's fill over the hovered item's, as
 //!   0.7.2's egui connector puts `sidebar.selection_background` in the
 //!   selection's fill and `hover_background` in the hovered widgets' fill
@@ -6911,17 +6910,18 @@ fn list(
                 LIST_HEADER_PADDING,
             )),
             fade(CONTROL_TRANSITION, motion),
-            // kde-more.md K200 (measured, design run 8): the section under the pointer whole in
-            // the first frame, the one it left fading out in 100 ms (breezestyle.cpp
-            // `drawHeaderSectionControl`, breezeheaderviewdata.cpp `updateState` at breeze
-            // v6.8.4); pressed at once
+            // kde-more.md K200 (measured, design run 8 and c7b on sections never clicked): the
+            // section under the pointer fades in over 100 ms and the one it left fades out over
+            // 100 ms, from outside the header or from another section; pressed at once
+            // (breezestyle.cpp `drawHeaderSectionControl`, breezeheaderviewdata.cpp `updateState`
+            // at breeze v6.8.4). Breeze restarts each pass from its end (limits.md)
             flag_fades(
                 motion,
                 &[(
                     WidgetState::HOVER,
                     WidgetState::NONE,
                     PartStated::FILL,
-                    FadeDrawn::Leaving,
+                    FadeDrawn::Both,
                 )],
             ),
         ])
@@ -8309,10 +8309,6 @@ fn toolbar(
             [fill(TOOLBAR_BUTTON_HOVER_BACKGROUND), hover_outline.clone()],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
-            [fill(c.toolbar_button_pressed), hover_outline.clone()],
-        )
-        .rule(
             RuleSelector::on(WidgetState::CHECKED),
             // `toolbar.button_checked_border_color`: platform-facts.md (§2.13), the plain button
             // pen kept on a checked flat button (breezehelper.cpp `Helper::renderButtonFrame` at
@@ -8322,12 +8318,16 @@ fn toolbar(
                 outline(layout, c.button_frame),
             ],
         )
-        .rules(
-            [
-                RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
-                RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
-            ],
-            [hover_outline],
+        .rule(
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            [hover_outline.clone()],
+        )
+        // Pressed after checked: `renderButtonFrame`'s flat branch tests `down` first, so a
+        // checked button pressed takes the pressed fill and the Highlight pen (breezehelper.cpp
+        // `Helper::renderButtonFrame` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
+            [fill(c.toolbar_button_pressed), hover_outline],
         )
         .build();
     let button_icon = RuleBuilder::new(IconStyle::default())
@@ -8907,9 +8907,11 @@ fn combo_box(
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
             // kde-more.md K197 (measured, design run 8), K50 corrected: a combo box that is not
             // editable has no fade, its hover line at once both ways; the press and the open list
-            // at once too, as `drawComboBoxComplexControl` reads no engine for them
-            // (breezeanimations.cpp `registerWidget`: no widget state engine for a `QComboBox`;
-            // breezestyle.cpp `drawComboBoxComplexControl` at breeze v6.8.4)
+            // at once too: `drawComboBoxComplexControl` calls the widget state engine's
+            // `updateState` and `opacity` for its frame, but `registerWidget` registers a
+            // `QComboBox` only with the combo box and input widget engines, so they find no data
+            // (breezeanimations.cpp `registerWidget`; breezestyle.cpp `drawComboBoxComplexControl`;
+            // breezewidgetstateengine.cpp `updateState` at breeze v6.8.4)
             fade(NO_TRANSITION, motion),
             PartProp::Fades(None),
             part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
@@ -9679,7 +9681,14 @@ fn breadcrumb(
         fill(c.list_alternate_row),
         PartProp::MinSize([Some(min_width), Some(min_height)]),
     ]);
-    let container = field_frame(container, c, roles, layout, motion).build();
+    // kde-more.md K204 (measured, c7b): the bar's hover and focus line at once both ways, no fade:
+    // `registerWidget` puts a `KUrlNavigator` in no engine but the enability one, so the line
+    // edit frame its `paintEvent` draws finds no animation (breezeanimations.cpp
+    // `registerWidget`, breezestyle.cpp `drawFrameLineEditPrimitive` at breeze v6.8.4;
+    // kurlnavigator.cpp `paintEvent` at kio v6.33.0)
+    let container = field_frame(container, c, roles, layout, motion)
+        .base([fade(NO_TRANSITION, motion), PartProp::Fades(None)])
+        .build();
     let item = RuleBuilder::new(PartStyle::default())
         // `breadcrumb.item`: kde-more.md K126: at rest no fill, the flat button's corners,
         // `Frame_FrameRadius` 5 (kurlnavigatorbutton.cpp `paintEvent` at kio v6.33.0)
