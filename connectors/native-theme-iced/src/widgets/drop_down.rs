@@ -18,7 +18,7 @@ use native_theme::{
     ColorSwatch, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
-use super::appear::{Appear, Comings};
+use super::appear::{Appear, Comings, overlay_index};
 use super::mark::{MarkPaint, Turn, Written};
 use super::row::{Label, RowLook, merged, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
@@ -679,6 +679,8 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The rows' scroll translation at the last draw: what moves the
     /// window's [`Self::frame`] into the rows' own coordinates.
     scrolled: Cell<Vector>,
+    /// The window's size, all of which the list's layer may draw in.
+    window: Cell<Size>,
 }
 
 impl<P: text::Paragraph> ListState<P> {
@@ -698,6 +700,7 @@ impl<P: text::Paragraph> ListState<P> {
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
+            window: Cell::new(Size::ZERO),
         }
     }
 
@@ -1102,6 +1105,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
+    window: &'b Cell<Size>,
     options: &'b [T],
     texts: &'b [String],
     on_select: &'b dyn Fn(T) -> Message,
@@ -1163,6 +1167,7 @@ where
             reveal,
             frame,
             scrolled,
+            window,
         } = state;
         let current: &'b Cell<Option<usize>> = current;
         let chosen: &'b Cell<Option<usize>> = chosen;
@@ -1213,6 +1218,7 @@ where
             chosen,
             frame,
             scrolled,
+            window,
             options,
             texts,
             on_select,
@@ -1336,6 +1342,7 @@ where
     Renderer: text::Renderer + 'b,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.window.set(bounds);
         let pad = self.look.padding;
         let row_pad = self.text_padding;
         let [top, right, bottom, left] = self.look.room;
@@ -1401,17 +1408,26 @@ where
         } else {
             mouse::Cursor::Unavailable
         };
-        with_opacity(self.opacity, || {
-            paint_part(renderer, bounds, &self.look.panel);
-            if let Some(area) = layout.children().next() {
-                let style = renderer::Style {
-                    text_color: ink(style.text_color),
-                };
-                self.element
-                    .as_widget()
-                    .draw(self.tree, renderer, theme, &style, area, cursor, &bounds);
-            }
+        // A layer of its own: the texts of a leaving list lie under an open
+        // one's panel.
+        let window = Rectangle::with_size(self.window.get());
+        renderer.with_layer(window, |renderer| {
+            with_opacity(self.opacity, || {
+                paint_part(renderer, bounds, &self.look.panel);
+                if let Some(area) = layout.children().next() {
+                    let style = renderer::Style {
+                        text_color: ink(style.text_color),
+                    };
+                    self.element
+                        .as_widget()
+                        .draw(self.tree, renderer, theme, &style, area, cursor, &bounds);
+                }
+            });
         });
+    }
+
+    fn index(&self) -> f32 {
+        overlay_index(*self.open)
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
@@ -1922,7 +1938,11 @@ where
         if !self.enabled {
             state.focus.unfocus();
             state.pressed = false;
-            state.list.close();
+            if state.list.open {
+                state.list.close();
+                shell.invalidate_layout();
+                shell.request_redraw();
+            }
         }
         let over = cursor.is_over(bounds);
         match event {
@@ -2125,6 +2145,9 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        if !self.enabled && state.list.open {
+            state.list.close();
+        }
         if !state.list.is_shown(&self.look.list.comings) {
             return None;
         }

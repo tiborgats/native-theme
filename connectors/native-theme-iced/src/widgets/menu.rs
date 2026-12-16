@@ -31,6 +31,7 @@ use super::checkbox::{Control, IndicatorFades, ToggleLook, draw_indicator, toggl
 use super::drop_down::{line_text, text_size};
 use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
@@ -1025,7 +1026,7 @@ impl<Message> EntryWidget<Message> {
             paint_part(renderer, item, part);
         }
         let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
-        let color = pick(&look.labels).unwrap_or(text_color);
+        let color = pick(&look.labels).map_or(text_color, ink);
         let centre = item.center_y();
         let (icons, checks) = {
             let shared = self.shared.borrow();
@@ -1084,9 +1085,9 @@ impl<Message> EntryWidget<Message> {
             let own = svg::Svg::new(icon.handle.clone());
             let opacity = paint.opacity.unwrap_or(own.opacity);
             let svg = if icon.own_colors {
-                own.opacity(opacity)
+                own.opacity(opacity * crate::opacity::current())
             } else {
-                let color = paint.color.unwrap_or(color);
+                let color = paint.color.map_or(color, ink);
                 own.color(Color { a: 1.0, ..color })
                     .opacity(opacity * color.a.clamp(0.0, 1.0))
             };
@@ -1110,7 +1111,7 @@ impl<Message> EntryWidget<Message> {
                 renderer,
                 shortcut,
                 Point::new(self.shortcut_x(renderer, item, shortcut), centre),
-                pick(&look.shortcuts).unwrap_or(color),
+                pick(&look.shortcuts).map_or(color, ink),
                 clip,
             );
         }
@@ -1124,7 +1125,7 @@ impl<Message> EntryWidget<Message> {
                 color: None,
                 opacity: None,
             });
-            let arrow_color = paint.color.unwrap_or(color);
+            let arrow_color = paint.color.map_or(color, ink);
             match &look.arrow {
                 Some(arrow) => arrow.draw(
                     renderer,
@@ -1366,7 +1367,7 @@ where
                         bounds: self.separator_line(item),
                         ..renderer::Quad::default()
                     },
-                    look.separator.fill.unwrap_or_else(rule),
+                    ink(look.separator.fill.unwrap_or_else(rule)),
                 );
             }
             Drawn::Section(label) => {
@@ -1379,7 +1380,7 @@ where
                     height: (item.height - top - bottom).max(0.0),
                 };
                 let centre = inner.center_y();
-                let color = s.color.unwrap_or(style.text_color);
+                let color = s.color.map_or(style.text_color, ink);
                 s.text
                     .draw(renderer, label, Point::new(inner.x, centre), color, clip);
                 let start = inner.x + s.text.width(renderer, label) + s.gap;
@@ -1394,7 +1395,7 @@ where
                         },
                         ..renderer::Quad::default()
                     },
-                    look.separator.fill.unwrap_or_else(rule),
+                    ink(look.separator.fill.unwrap_or_else(rule)),
                 );
             }
         }

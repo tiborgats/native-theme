@@ -111,7 +111,11 @@ pub(crate) fn send_told(
         let node = overlay
             .as_overlay_mut()
             .layout(&window.renderer, window.size);
-        over_list = cursor.is_over(node.bounds());
+        over_list =
+            overlay
+                .as_overlay()
+                .mouse_interaction(Layout::new(&node), cursor, &window.renderer)
+                != mouse::Interaction::None;
         overlay.as_overlay_mut().update(
             &event,
             Layout::new(&node),
@@ -342,6 +346,141 @@ fn the_list_fades_out_in_600_ms_quart() -> TestResult {
     assert!((share - 0.0625).abs() < 0.01, "{share}");
     let _ = frame(&mut window, ms(2600));
     assert!(list(&mut window).is_none(), "still there at 600 ms");
+    Ok(())
+}
+
+/// The field of the `n`th of the drop-downs in a column.
+fn field_of(window: &Window<'_>, n: usize) -> Option<Rectangle> {
+    let column = Layout::new(&window.node).children().next()?;
+    column.children().nth(n).map(|field| field.bounds())
+}
+
+/// Two drop-downs whose lists overlap: the one opened last lies over the
+/// other's on its way out, its panel and its texts, whichever stands first.
+#[test]
+fn a_leaving_list_lies_under_a_new_one() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(6);
+    let picked = Picked::default();
+    for (first, then) in [(1, 0), (0, 1)] {
+        let mut column = iced_widget::Column::new().spacing(10.0);
+        for _ in 0..2 {
+            column = column.push(drop_down(&r, &all, None, &picked)?);
+        }
+        let mut window = Window::new(framed(column, None), SIZE)?;
+        let start = Instant::now();
+        let ms = |ms| start + Duration::from_millis(ms);
+        let at = field_of(&window, first).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let _ = frame(&mut window, ms(0));
+        let _ = frame(&mut window, ms(1000));
+        if first == 0 {
+            // The upper list covers the lower field, which a press reaches
+            // once Escape has closed the list.
+            assert!(named(&mut window, key::Named::Escape));
+        }
+        let at = field_of(&window, then).ok_or("no field")?;
+        assert!(press(&mut window, at.center()), "{then} after {first}");
+        let _ = frame(&mut window, ms(2000));
+        let both = frame(&mut window, ms(2150));
+        let alone = frame(&mut window, ms(4000));
+        // Where the new list stands, inside its line.
+        let (mut rows, mut other) = (0, 0);
+        for y in 0..60_u8 {
+            for x in 2..60_u8 {
+                let x = at.x + f32::from(x);
+                let y = at.y + at.height + 2.0 + f32::from(y);
+                assert_eq!(
+                    px(&both, x, y),
+                    px(&alone, x, y),
+                    "{then} over {first}: {x}, {y}"
+                );
+                rows += 1;
+                other += usize::from(px(&alone, x, y) != Some(WHITE));
+            }
+        }
+        assert_eq!(rows, other, "the new list is open over it all");
+        // The other's was still there, beside or below the new one.
+        assert!(both != alone, "no list was leaving");
+    }
+    Ok(())
+}
+
+/// With fades of 0 ms and under less motion the list is whole in its first
+/// frame and gone with the one that closes it.
+#[test]
+fn fades_of_zero_show_the_list_at_once() -> TestResult {
+    let preset = native_theme::Theme::preset(Preset::KdeBreeze);
+    let mut themes: Vec<ResolvedTheme> = [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ]
+    .into_iter()
+    .map(|motion| preset.resolve(&ThemeContext::dark().with_motion(motion)))
+    .collect();
+    let kde = preset.resolve(&ThemeContext::dark());
+    let mut none = kde.combo_box.list_exit_transition.ok_or("no exit")?;
+    none.duration_ms = 0;
+    let list_patch = ComboBoxRule::new().list(PartPatch::new().transition(Some(none)));
+    let mut still = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(list_patch))
+        .resolve(&ThemeContext::dark());
+    still.combo_box.list_exit_transition = Some(none);
+    themes.push(still);
+    let all = options(3);
+    for (i, r) in themes.iter().enumerate() {
+        let picked = Picked::default();
+        let mut window = Window::new(framed(drop_down(r, &all, None, &picked)?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let start = Instant::now();
+        let first = frame(&mut window, start);
+        let settled = frame(&mut window, start + Duration::from_secs(1));
+        assert!(first == settled, "theme {i}: not whole at once");
+        assert!(named(&mut window, key::Named::Escape));
+        assert!(list(&mut window).is_none(), "theme {i}: still there");
+    }
+    Ok(())
+}
+
+/// A drop-down disabled while its list is open takes no row any more: the
+/// list leaves as by Escape, at once where no exit is stated, and the
+/// window is told.
+#[test]
+fn a_list_disabled_while_open_takes_no_event() -> TestResult {
+    for exit in [true, false] {
+        let mut r = kde();
+        if !exit {
+            r.combo_box.list_exit_transition = None;
+        }
+        let all = options(3);
+        let picked = Picked::default();
+        let ours = |enabled| {
+            let ours = drop_down(&r, &all, None, &picked)?.on_open(()).on_close(());
+            Mapped::Ok(framed(ours.enabled(enabled), None))
+        };
+        let mut window = Window::new(ours(true)?, SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let start = Instant::now();
+        let _ = frame(&mut window, start);
+        let _ = frame(&mut window, start + Duration::from_secs(1));
+        let (panel, _) = list(&mut window).ok_or("no list")?;
+        window.rebuild(ours(false)?);
+        assert_eq!(list(&mut window).is_some(), exit);
+        let first_row = Point::new(panel.center_x(), panel.y + 15.0);
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: first_row,
+        });
+        let (_, told) = send_told(&mut window, moved, mouse::Cursor::Available(first_row));
+        assert_eq!(told, 1, "on_close");
+        let _ = press(&mut window, first_row);
+        let _ = named(&mut window, key::Named::Enter);
+        assert!(picked.borrow().is_empty(), "exit: {exit}");
+        let _ = frame(&mut window, start + Duration::from_secs(2));
+        let _ = frame(&mut window, start + Duration::from_secs(4));
+        assert!(list(&mut window).is_none());
+    }
     Ok(())
 }
 

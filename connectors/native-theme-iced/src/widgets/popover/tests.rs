@@ -120,13 +120,24 @@ fn a_leaving_popover_takes_no_input() -> TestResult {
         }
         published
     };
+    let pointer = |window: &Window<'_>| {
+        window.element.as_widget().mouse_interaction(
+            &window.tree,
+            Layout::new(&window.node),
+            over,
+            &Rectangle::with_size(SIZE),
+            &window.renderer,
+        )
+    };
     let _ = window.redraw_at(start);
     let _ = window.redraw_at(start + Duration::from_secs(1));
     assert_eq!(click(&mut window), 1);
+    assert_eq!(pointer(&window), mouse::Interaction::Pointer);
     window.rebuild(popover_at_30(&r, false)?);
     let _ = window.redraw_at(start + Duration::from_secs(2));
     let _ = window.redraw_at(start + Duration::from_millis(2100));
     assert_eq!(click(&mut window), 0);
+    assert_eq!(pointer(&window), mouse::Interaction::None);
     window.rebuild(popover_at_30(&r, true)?);
     assert_eq!(click(&mut window), 1);
     Ok(())
@@ -170,6 +181,120 @@ fn durations_of_zero_show_it_at_once() -> TestResult {
             window.shot(1.0).iter().all(|c| *c == u8::MAX),
             "theme {i}: still there"
         );
+    }
+    Ok(())
+}
+
+/// kde-breeze, Adwaita, and a theme that states nothing of a popover.
+fn themes() -> [(&'static str, ResolvedTheme); 3] {
+    let adwaita = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut unstated = kde();
+    unstated.popover.panel = native_theme::PartStyle::default();
+    unstated.popover.text = native_theme::TextStyle::default();
+    unstated.popover.exit_transition = None;
+    [
+        ("kde-breeze", kde()),
+        ("adwaita", adwaita),
+        ("unstated", unstated),
+    ]
+}
+
+/// Under each theme the popover is there with its content once it has come
+/// in, takes a press only while it is open, and is gone, its room with it,
+/// once it has left.
+#[test]
+fn it_comes_and_goes_under_each_theme() -> TestResult {
+    let over = mouse::Cursor::Available(Point::new(70.0, 50.0));
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let start = Instant::now();
+    let room = |window: &Window<'_>| {
+        let popover = Layout::new(&window.node).children().next();
+        popover.map(|popover| popover.bounds().size())
+    };
+    for (name, r) in themes() {
+        let mut window = Window::new(popover_at_30(&r, true)?, SIZE)?;
+        let _ = window.redraw_at(start);
+        let _ = window.redraw_at(start + Duration::from_secs(2));
+        assert!(window.event(press.clone(), over).captured, "{name}");
+        let shown = room(&window).ok_or("no popover")?;
+        assert!(
+            shown.width >= 80.0 && shown.height >= 40.0,
+            "{name}: {shown:?}"
+        );
+
+        window.rebuild(popover_at_30(&r, false)?);
+        assert!(!window.event(press.clone(), over).captured, "{name}");
+        for s in [3, 5] {
+            if window
+                .redraw_at(start + Duration::from_secs(s))
+                .layout_invalid
+            {
+                window.relayout();
+            }
+        }
+        assert_eq!(room(&window), Some(Size::ZERO), "{name}");
+        assert!(window.shot(1.0).iter().all(|c| *c == u8::MAX), "{name}");
+    }
+    Ok(())
+}
+
+/// A switch in the popover fades with it: its track and its thumb.
+#[test]
+fn a_switch_fades_with_the_panel() -> TestResult {
+    let r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    for on in [false, true] {
+        let switch = crate::switch(&r, on, Some(()))?;
+        let element: El<'_> = container(Popover::new(&r, switch)?).padding(30.0).into();
+        let mut window = Window::new(element, SIZE)?;
+        let panel = Layout::new(&window.node)
+            .children()
+            .next()
+            .map(|popover| popover.bounds())
+            .ok_or("no popover")?;
+        let look = crate::mapping::switch_look(&r);
+        let track = Rectangle {
+            x: panel.center_x() - look.track_width / 2.0,
+            width: look.track_width,
+            ..panel
+        };
+        let start = Instant::now();
+        let _ = window.redraw_at(start);
+        let mut shots = Vec::new();
+        for ms in [100, 1000] {
+            let _ = window.redraw_at(start + Duration::from_millis(ms));
+            shots.push(window.shot(1.0));
+        }
+        let pixel = |shot: usize, x: f32| {
+            let shot = shots.get(shot)?;
+            window.pixel(shot, 1.0, x as u32, panel.center_y() as u32)
+        };
+        let (half, whole) = (0, 1);
+        let end = look.track_height / 2.0;
+        let (free, thumb) = if on {
+            (track.x + end, track.x + track.width - end)
+        } else {
+            (track.x + track.width - end, track.x + end)
+        };
+        let fill = crate::fill_of(&r.popover.panel, "popover.panel")?.ok_or("no fill")?;
+        let fill = [fill.r, fill.g, fill.b].map(|c| c * 255.0);
+        let groove = pixel(whole, free).ok_or("no groove")?;
+        let knob = pixel(whole, thumb).ok_or("no thumb")?;
+        assert_ne!(groove, knob, "on: {on}");
+        // White, and over it each layer at half its alpha.
+        let over = |layers: &[[f32; 3]]| {
+            layers.iter().fold([255.0; 3], |under, layer| {
+                [0, 1, 2].map(|c| (under[c] + layer[c]) / 2.0)
+            })
+        };
+        let (groove, knob) = (groove.map(f32::from), knob.map(f32::from));
+        for (what, x, layers) in [
+            ("the track", free, vec![fill, groove]),
+            ("the thumb", thumb, vec![fill, groove, knob]),
+        ] {
+            let want = over(&layers).map(|c| c.round() as u8);
+            let got = pixel(half, x).ok_or("no pixel")?;
+            assert_between(got, want, want, 1.0, &format!("{what}, on: {on}"));
+        }
     }
     Ok(())
 }

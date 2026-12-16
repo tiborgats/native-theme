@@ -653,10 +653,10 @@ pub struct Popover<'a, M, R>;  // new(r, content), open(bool); widgets::popover(
   can ask for a frame to fade by; and it has one fixed `delay`. Ours is the same wrapper with an overlay whose `update` runs the clock:
   - It shows after `timings.tooltip_show_ms`. Where less than `timings.tooltip_reshow_ms` has passed since a tooltip was last shown
     (K82, K98: 2000 ms), it shows after `timings.tooltip_reshow_delay_ms` (20 ms). That moment is one cell for the process, as two
-    tooltips share no tree; a click, a key or the wheel empties it.
+    tooltips share no tree; a click, a key, the wheel or the window's loss of the focus empties it.
   - It goes `timings.tooltip_linger_ms` after the pointer has left (K98: 300 ms; at once where unstated), at once at a press,
-    and after `timings.tooltip_hide_ms` where stated, plus `tooltip_hide_per_char`'s `ms` for every UTF-16 unit of the tip
-    beyond `after_chars` (K82).
+    a key, the wheel or when the window loses the focus (K98), and after `timings.tooltip_hide_ms` where
+    stated, plus `tooltip_hide_per_char`'s `ms` for every UTF-16 unit of the tip beyond `after_chars` (K82).
   - The tip is text, not an element, so its length is known. Its box is `tooltip.panel` by I1; the text is laid in
     `tooltip.text`'s font, size, colour and stated line, wrapped at `tooltip.panel`'s greatest width. No field states a
     gap: `gap()` has iced's default 0. `styles::tooltip` stays for iced's.
@@ -668,7 +668,7 @@ pub struct Popover<'a, M, R>;  // new(r, content), open(bool); widgets::popover(
 - **Vanishing** (shared §2.5; K59, K60): `Appear`, the wrapper that runs the fade above, gets a second direction,
   `leave(now)`, a fade from the opacity shown to 0 over the widget's exit transition, and `is_gone(now)`; `Curve::of` and `Curve::at` gain `Timing::QuartOut`
   (`1 - (1 - t)^4`). Unstated, 0 ms or less motion: gone at once.
-  - *Tooltip:* hidden by leaving, by its time, or by a press, a key or the wheel, its overlay stays for
+  - *Tooltip:* hidden by leaving, by its time, by a press, a key or the wheel, or with the window's focus, its overlay stays for
     `tooltip.exit_transition` at the falling opacity, taking no input. A tip shown for another control inside the
     reshow window does not fade: the old one is dropped in that frame (K97).
   - *I8's list:* on closing, `overlay()` still returns it until it is gone, at the falling opacity over

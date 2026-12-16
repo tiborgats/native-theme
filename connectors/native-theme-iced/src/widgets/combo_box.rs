@@ -556,6 +556,9 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        if !self.enabled && state.list.open {
+            state.list.close();
+        }
         if !state.list.is_shown(&self.look.list.comings) {
             return None;
         }

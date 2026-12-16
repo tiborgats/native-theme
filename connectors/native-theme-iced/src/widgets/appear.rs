@@ -93,6 +93,13 @@ impl Comings {
     }
 }
 
+/// The index of the overlay of a panel that is `open` or on its way out:
+/// iced's own for an overlay, and one below it, so that a leaving panel is
+/// drawn under one that has opened meanwhile.
+pub(crate) fn overlay_index(open: bool) -> f32 {
+    if open { 1.0 } else { 0.0 }
+}
+
 /// A panel's opacity on its way in or out, kept in a widget's tree. The
 /// widget says at each call whether the panel is open; the clock of a
 /// change starts at the first frame that shows it. A change of direction

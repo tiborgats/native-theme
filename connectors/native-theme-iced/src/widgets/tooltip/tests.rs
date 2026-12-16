@@ -230,6 +230,143 @@ fn the_tooltip_lingers_then_fades_out() -> TestResult {
     Ok(())
 }
 
+/// The pointer that comes to a second control just inside the window of the
+/// first tooltip takes that one's place, though the second shows after the
+/// window's end.
+#[test]
+fn one_tip_stands_at_the_window_s_end() -> TestResult {
+    let mut clock = Clock::new(controls(&dark(), &["One", "Two"])?)?;
+    let t0 = 700;
+    clock.at(0, on(0));
+    clock.at(t0, on(0));
+    let first = clock.panels();
+    assert_eq!(first.len(), 1);
+    clock.at(t0 + 1_900, on(0));
+    clock.at(t0 + 1_990, on(1));
+    clock.at(t0 + 2_010, on(1));
+    let second = clock.panels();
+    assert_eq!(second.len(), 1, "two stand together: {second:?}");
+    assert_ne!(second, first);
+    Ok(())
+}
+
+/// Under Adwaita, and where the theme states nothing of a tooltip, it keeps
+/// the times stated: shown after its delay, hidden at once by a press and
+/// after its lingering, gone with the end of its exit.
+#[test]
+fn it_shows_and_hides_under_each_theme() -> TestResult {
+    let mut unstated = dark();
+    unstated.timings = native_theme::UiTimings::default();
+    unstated.tooltip.panel = native_theme::PartStyle::default();
+    unstated.tooltip.text = native_theme::TextStyle::default();
+    unstated.tooltip.exit_transition = None;
+    let adwaita = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    for (name, r) in [
+        ("kde-breeze", dark()),
+        ("adwaita", adwaita),
+        ("unstated", unstated),
+    ] {
+        let times = Times::of(&r, "Tip");
+        let wait = |time: Duration| u64::try_from(time.as_millis());
+        let (show, linger) = (wait(times.show)?, wait(times.linger)?);
+        let exit = r.tooltip.exit_transition.map_or(Duration::ZERO, |exit| {
+            Duration::from_millis(u64::from(exit.duration_ms))
+        });
+        let exit = wait(exit)?;
+
+        let mut clock = Clock::new(controls(&r, &["Tip"])?)?;
+        clock.at(0, on(0));
+        if show > 0 {
+            clock.at(show - 1, on(0));
+            assert_eq!(clock.panels(), [], "{name}: before {show} ms");
+        }
+        clock.at(show, on(0));
+        assert_eq!(clock.panels().len(), 1, "{name}: not at {show} ms");
+        clock.at(show + 1_000, on(0));
+        clock.at(show + 2_000, AWAY);
+        clock.at(show + 2_000 + linger, AWAY);
+        clock.at(show + 2_000 + linger + exit, AWAY);
+        assert_eq!(clock.panels(), [], "{name}: still there");
+
+        let again = show + 10_000;
+        clock.at(again, on(0));
+        clock.at(again + show, on(0));
+        clock.at(again + show + 1_000, on(0));
+        assert_eq!(clock.panels().len(), 1, "{name}: not again");
+        let _ = clock.window.event(press.clone(), on(0));
+        clock.at(again + show + 1_100, on(0));
+        clock.at(again + show + 1_100 + exit, on(0));
+        assert_eq!(clock.panels(), [], "{name}: there after a press");
+    }
+    Ok(())
+}
+
+/// In a view that is scrolled the tooltip stands below where its control is
+/// seen.
+#[test]
+fn it_stands_below_a_scrolled_control() -> TestResult {
+    let r = dark();
+    let tall = iced_widget::column![
+        controls(&r, &["Tip"])?,
+        Space::new().width(10.0).height(600.0)
+    ];
+    let view: El<'_> = iced_widget::scrollable(tall)
+        .id("view")
+        .width(iced_core::Length::Fill)
+        .height(iced_core::Length::Fill)
+        .into();
+    let mut clock = Clock::new(view)?;
+    let offset = widget::operation::scrollable::AbsoluteOffset {
+        x: None,
+        y: Some(40.0),
+    };
+    let mut scroll = widget::operation::scrollable::scroll_to::<()>("view".into(), offset);
+    clock.window.operate(&mut scroll);
+    let seen = Point::new(
+        CORNER.x + CONTROL.width / 2.0,
+        CORNER.y - 40.0 + CONTROL.height / 2.0,
+    );
+    let on_it = mouse::Cursor::Available(seen);
+    clock.at(0, on_it);
+    clock.at(700, on_it);
+    clock.at(1_000, on_it);
+    let panels = clock.panels();
+    let [panel] = panels.as_slice() else {
+        return Err(format!("one tooltip, not {panels:?}").into());
+    };
+    assert_eq!(panel.y, CORNER.y - 40.0 + CONTROL.height);
+    assert!((panel.center_x() - seen.x).abs() <= 1.0, "{panel:?}");
+    Ok(())
+}
+
+/// At `FollowCursor` the tooltip goes with the pointer, above it, at each
+/// move and not only at the next frame.
+#[test]
+fn it_follows_the_pointer() -> TestResult {
+    let r = dark();
+    let control = Space::new().width(200.0).height(100.0);
+    let tip = Tooltip::new(&r, control, "Tip", Position::FollowCursor)?.id("tip");
+    let mut clock = Clock::new(container(tip).padding(50.0).into())?;
+    let at = |x, y| mouse::Cursor::Available(Point::new(x, y));
+    clock.at(0, at(100.0, 100.0));
+    clock.at(700, at(100.0, 100.0));
+    clock.at(1_000, at(100.0, 100.0));
+    for (x, y) in [(100.0, 100.0), (130.0, 90.0), (180.0, 140.0)] {
+        let position = Point::new(x, y);
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+        if clock.window.event(moved, at(x, y)).layout_invalid {
+            clock.window.relayout();
+        }
+        let panels = clock.panels();
+        let [panel] = panels.as_slice() else {
+            return Err(format!("one tooltip, not {panels:?}").into());
+        };
+        assert_eq!(panel.position(), Point::new(x, y - panel.height));
+    }
+    Ok(())
+}
+
 /// A tooltip shown for another control inside the window takes the first
 /// one's place without a fade (K97); one that no other replaces fades.
 #[test]
@@ -252,8 +389,8 @@ fn the_tooltip_fades_out_and_a_moved_one_does_not() -> TestResult {
     Ok(())
 }
 
-/// A press, a key and the wheel hide the tooltip, which fades, and reach
-/// the window; it stays away while the pointer rests on the control, and
+/// A press, a key, the wheel and the window's loss of the focus (K98) hide
+/// the tooltip, which fades, and reach the window; it stays away while the pointer rests on the control, and
 /// comes again once the pointer has left and come back.
 #[test]
 fn a_press_hides_it_at_once() -> TestResult {
@@ -263,7 +400,13 @@ fn a_press_hides_it_at_once() -> TestResult {
         delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
     });
     let key = key_event(keyboard::Key::Named(key::Named::Shift), None, false);
-    for (what, event) in [("a press", press), ("the wheel", wheel), ("a key", key)] {
+    let unfocused = Event::Window(window::Event::Unfocused);
+    for (what, event) in [
+        ("a press", press),
+        ("the wheel", wheel),
+        ("a key", key),
+        ("the window's loss of the focus", unfocused),
+    ] {
         let mut clock = Clock::new(controls(&r, &["Tip"])?)?;
         clock.at(0, on(0));
         clock.at(700, on(0));

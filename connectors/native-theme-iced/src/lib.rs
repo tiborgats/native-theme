@@ -677,6 +677,10 @@ where
                 shadow: iced_widget::button::Style::default().shadow,
                 snap: iced_widget::button::Style::default().snap,
             };
+        let fill = |renderer: &mut Renderer, quad, background: iced_core::Background| {
+            let (quad, background) = opacity::faded((quad, background));
+            renderer.fill_quad(quad, background);
+        };
         if sliding.is_some() {
             // The unchecked fill, over it the checked one from the track's
             // off end to the thumb's far edge, then the line of the state
@@ -694,13 +698,15 @@ where
                     ..track
                 }
             };
-            renderer.fill_quad(quad(track, bare), look(false).background);
-            renderer.fill_quad(quad(checked, bare), look(true).background);
-            renderer.fill_quad(quad(track, line), iced_core::Color::TRANSPARENT);
+            fill(renderer, quad(track, bare), look(false).background);
+            fill(renderer, quad(checked, bare), look(true).background);
+            let clear = iced_core::Color::TRANSPARENT.into();
+            fill(renderer, quad(track, line), clear);
         } else {
-            renderer.fill_quad(quad(track, line), t.background);
+            fill(renderer, quad(track, line), t.background);
         }
-        renderer.fill_quad(
+        fill(
+            renderer,
             iced_core::renderer::Quad {
                 bounds: thumb,
                 border: iced_core::Border {

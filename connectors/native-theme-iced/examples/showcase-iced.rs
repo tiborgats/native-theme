@@ -3371,7 +3371,13 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
 
 fn update_inner(state: &mut State, message: Message) {
     match message {
-        Message::TabSelected(tab) => state.active_tab = tab,
+        // A picker shown on the page left behind goes with it.
+        Message::TabSelected(tab) => {
+            if tab != state.active_tab {
+                state.aw_picker = None;
+            }
+            state.active_tab = tab;
+        }
         #[cfg(all(target_os = "macos", not(test)))]
         Message::InstallSystemMenu => match system_menu::install() {
             Ok(menu) => state.system_menu = Some(menu),
@@ -49788,6 +49794,21 @@ mod tests {
             (state.aw_picker, state.colour_selected, state.colour_custom),
             (None, ColourRow::Custom, Some(chosen))
         );
+    }
+
+    /// A picker left open on one page is gone on the next, whose picker
+    /// buttons open theirs.
+    #[test]
+    fn a_picker_goes_with_its_page() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let _ = update(&mut state, Message::ColourSelected(ColourRow::Custom));
+        assert_eq!(state.aw_picker, Some(AwPicker::Custom));
+        let _ = update(&mut state, Message::TabSelected(Tab::Selection));
+        assert_eq!(state.aw_picker, Some(AwPicker::Custom));
+        let _ = update(&mut state, Message::TabSelected(Tab::Extra));
+        assert_eq!(state.aw_picker, None);
+        let _ = update(&mut state, Message::AwPickerOpened(AwPicker::Time));
+        assert_eq!(state.aw_picker, Some(AwPicker::Time));
     }
 
     /// A theme changed while the clock or the colour picker is shown draws

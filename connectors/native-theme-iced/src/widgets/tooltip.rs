@@ -17,7 +17,7 @@ use iced_widget::container;
 use iced_widget::tooltip::Position;
 use native_theme::{ResolvedTheme, TooltipCharTime};
 
-use super::appear::{Appear, Comings};
+use super::appear::{Appear, Comings, overlay_index};
 use super::drop_down::{moved, text_size};
 use super::text_field::{state_mut, state_of};
 use crate::Mapped;
@@ -37,7 +37,8 @@ thread_local! {
 /// The tooltips shown so far.
 #[derive(Clone, Copy)]
 struct Showings {
-    /// When the last one was shown; none after a press, a key or the wheel.
+    /// When the last one was shown; none after a press, a key, the wheel or
+    /// the window's loss of the focus.
     last: Option<Instant>,
     /// The one shown last, where it was shown within the reshow window of
     /// another: the only one drawn, so the other goes without fading (K97).
@@ -126,11 +127,16 @@ impl Times {
         }
     }
 
-    /// The delay of a tooltip whose control the pointer reaches at `now`.
-    fn delay(&self, now: Instant) -> Duration {
-        match self.reshow {
-            Some((_, delay)) if self.within(now) => delay,
+    /// The wait of a tooltip whose control the pointer reaches at `now`.
+    fn waiting(&self, now: Instant) -> Phase {
+        let within = self.within(now);
+        let delay = match self.reshow {
+            Some((_, delay)) if within => delay,
             _ => self.show,
+        };
+        Phase::Waiting {
+            until: after(now, delay),
+            within,
         }
     }
 }
@@ -146,8 +152,14 @@ enum Phase {
     /// The pointer is elsewhere and the tip is gone or going.
     #[default]
     Away,
-    /// The pointer rests on the control; the tip shows at this time.
-    Waiting(Option<Instant>),
+    /// The pointer rests on the control.
+    Waiting {
+        /// When the tip shows.
+        until: Option<Instant>,
+        /// Whether the pointer came within the window of the last tip, whose
+        /// place this one takes.
+        within: bool,
+    },
     /// The tip stands.
     Shown {
         since: Instant,
@@ -182,7 +194,8 @@ impl State {
         self.appear.is_shown(self.is_open(), comings) && !Showings::is_replaced(self.number)
     }
 
-    /// A press, a key or the wheel: the tip goes, or does not come.
+    /// A press, a key, the wheel or the window's loss of the focus: the tip
+    /// goes, or does not come.
     fn dismiss(&mut self) {
         Showings::forget();
         self.phase = if self.over.is_some() {
@@ -203,25 +216,28 @@ impl State {
             }
         }
         self.phase = match self.phase {
-            Phase::Away if over => Phase::Waiting(after(now, times.delay(now))),
-            Phase::Waiting(_) | Phase::Spent if !over => Phase::Away,
+            Phase::Away if over => times.waiting(now),
+            Phase::Waiting { .. } | Phase::Spent if !over => Phase::Away,
             Phase::Shown { since, left } => Phase::Shown {
                 since,
                 left: if over { None } else { left.or(Some(now)) },
             },
             phase => phase,
         };
-        if let Phase::Waiting(Some(at)) = self.phase
-            && at <= now
+        if let Phase::Waiting {
+            until: Some(until),
+            within,
+        } = self.phase
+            && until <= now
         {
-            self.number = Showings::show(now, times.within(now));
+            self.number = Showings::show(now, within);
             self.phase = Phase::Shown {
                 since: now,
                 left: None,
             };
         }
         let next = match self.phase {
-            Phase::Waiting(at) => at,
+            Phase::Waiting { until, .. } => until,
             Phase::Shown { since, left } => {
                 let hide = times.hide.and_then(|hide| after(since, hide));
                 let gone = left.and_then(|left| after(left, times.linger));
@@ -247,9 +263,9 @@ impl State {
 /// `tooltip_reshow_delay_ms` where another tooltip was shown less than
 /// `tooltip_reshow_ms` before. It goes `tooltip_linger_ms` after the pointer
 /// has left, and `tooltip_hide_ms` after it was shown, later by
-/// `tooltip_hide_per_char` for a long text; a press, a key or the wheel hides
-/// it at once, and it then stays away until the pointer has left the control
-/// and come back. A time the theme leaves unstated is none: it shows and goes
+/// `tooltip_hide_per_char` for a long text; a press, a key, the wheel or the
+/// window's loss of the focus hides it at once, and it then stays away until
+/// the pointer has left the control and come back. A time the theme leaves unstated is none: it shows and goes
 /// at once, and stays while the pointer does. It fades in over
 /// `tooltip.panel`'s transition and out over `tooltip.exit_transition`,
 /// but for a tooltip that another control's replaces within the reshow
@@ -422,7 +438,8 @@ where
                     mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. },
                 )
                 | Event::Touch(touch::Event::FingerPressed { .. })
-                | Event::Keyboard(keyboard::Event::KeyPressed { .. }) => {
+                | Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                | Event::Window(window::Event::Unfocused) => {
                     state.over = over;
                     state.dismiss();
                 }
@@ -507,13 +524,14 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let shown = state_of::<State>(tree)
             .filter(|state| state.is_drawn(&self.comings))
-            .map(|state| (state.appear.opacity(state.is_open(), &self.comings), state));
+            .map(|state| (state.is_open(), state));
         let control = moved(layout.bounds(), translation);
-        let shown = shown.map(|(opacity, state)| {
+        let shown = shown.map(|(is_open, state)| {
             let pointer = state.over.map_or(control.position(), |at| {
                 Point::new(at.x + translation.x, at.y + translation.y)
             });
-            (opacity, pointer)
+            let opacity = state.appear.opacity(is_open, &self.comings);
+            (is_open, opacity, pointer)
         });
         let [content_tree, tip_tree] = tree.children.as_mut_slice() else {
             return None;
@@ -525,8 +543,15 @@ where
             viewport,
             translation,
         );
-        let tip = shown.map(|(opacity, pointer)| {
+        let index = |is_open: bool| match &content {
+            // A group of overlays has the index of its lowest: between the
+            // control's own panel and the leaving ones of other controls.
+            Some(content) if !is_open => content.as_overlay().index() / 2.0,
+            _ => overlay_index(is_open),
+        };
+        let tip = shown.map(|(is_open, opacity, pointer)| {
             overlay::Element::new(Box::new(Tip {
+                index: index(is_open),
                 element: &mut self.tip,
                 tree: tip_tree,
                 control,
@@ -562,6 +587,8 @@ struct Tip<'a, 'b, Message, Renderer> {
     snap: bool,
     id: Option<&'b widget::Id>,
     opacity: f32,
+    /// Its place among the window's overlays ([`overlay_index`]).
+    index: f32,
 }
 
 /// Where a panel of size `panel` stands, `gap` from `control` at its
@@ -675,6 +702,10 @@ where
                 );
             });
         });
+    }
+
+    fn index(&self) -> f32 {
+        self.index
     }
 }
 
