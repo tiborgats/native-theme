@@ -763,6 +763,7 @@
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
     "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#ffffff",
@@ -952,6 +953,7 @@
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
     "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#ffffff",

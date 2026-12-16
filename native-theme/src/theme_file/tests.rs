@@ -651,6 +651,38 @@ fn a_checked_fill_alpha_is_read_written_and_checked() -> TestResult {
     Ok(())
 }
 
+/// Core C10.3 (spec §2.6): `hover_line_over` is read, written and laid over its base on the check
+/// box and the radio button; what is not a boolean is the reader's error.
+#[test]
+fn a_hover_line_over_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        for stated in [true, false] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {stated}\n");
+            let patch = ThemePatch::from_toml(&file)?;
+            let written = toml::to_string(&patch)?;
+            assert!(
+                written.contains(&format!("hover_line_over = {stated}")),
+                "{written}"
+            );
+            assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+            for base in ["material-3", "kde-breeze"] {
+                let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{file}"))?
+                    .resolve(&ThemeContext::light());
+                let over = match widget {
+                    "checkbox" => theme.checkbox.hover_line_over,
+                    _ => theme.radio.hover_line_over,
+                };
+                assert_eq!(over, Some(stated), "{widget} on {base}");
+            }
+        }
+        for value in ["1", "\"true\"", "{}"] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {value}\n");
+            assert!(ThemePatch::from_toml(&file).is_err(), "{widget} {value}");
+        }
+    }
+    Ok(())
+}
+
 /// Core C9.5 (spec §2.6): `idle_line_weight` is read and written on the scroll bar; a value outside
 /// 0 to 1 or not finite is refused, as an opacity is.
 #[test]

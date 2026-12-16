@@ -6737,6 +6737,9 @@ fn checkbox(
     // `highlightBackgroundAlpha`, `Metrics::Blend_Value`, over the Button fill
     // (breezehelper.cpp `renderCheckBoxBackground` at breeze v6.8.4)
     checkbox.checked_fill_alpha = Some(BLEND_VALUE);
+    // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
+    // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
+    checkbox.hover_line_over = Some(true);
     checkbox
 }
 
@@ -6820,6 +6823,9 @@ fn radio(
     // `highlightBackgroundAlpha` over the Button fill (breezehelper.cpp
     // `renderRadioButtonBackground` at breeze v6.8.4)
     radio.checked_fill_alpha = Some(BLEND_VALUE);
+    // `radio.hover_line_over`: kde-more.md K211: as the check box's (breezehelper.cpp
+    // `renderRadioButton` at breeze v6.8.4)
+    radio.hover_line_over = Some(true);
     radio
 }
 

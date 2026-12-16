@@ -1270,6 +1270,7 @@
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
+    "hover_line_over": true,
     "indicator": {
       "exclusive": [
         [
@@ -1574,6 +1575,7 @@
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
+    "hover_line_over": true,
     "indicator": {
       "exclusive": [
         [

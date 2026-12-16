@@ -1,0 +1,36 @@
+# function: breeze_indicator
+# route: observable_behaviour
+# source: breeze@6.8.4
+# source: qtbase@6.12.1
+# generations: kde-breeze
+# generator: scratch-keep/todo_v0.8.3_correct-values/kde-measure/run11/indicator_vectors.py
+# date: 2026-12-16
+# inputs: scheme:enum<Scheme> scale:number control:string state:string check:string c:option<number> window:colour s:number k:number
+# outputs: result:colour
+# written by indicator_vectors.py; do not edit. Pixels the indicator of a QCheckBox or QRadioButton covers partly, as the
+# installed Breeze draws it offscreen (PySide6 6.12.1), read by design run 11's M2 (k211_strokes.py in the same folder).
+# The settled rows (c none) are the entries of out_k211_<scheme>_x<scale>.json's `pixels`, the fade rows the "exact"
+# lines of out_k211_<scheme>_x<scale>.txt; the generator names the rows by state, progress and coverage and takes every
+# colour from those files.
+# state: the state's flags joined by `+`; check: the flag the running check fade goes to or leaves, c its progress, 0
+# unchecked and 1 on. window: the window behind the indicator. s, k: the shares of the pixel the indicator's shape (to the
+# line's centre line) and its line cover, measured with each drawn alone. result: Breeze's pixel.
+scheme	scale	control	state	check	c	window	s	k	result
+dark	1	check	checked	none	none	#202326	1.0	0.1961	#337296
+dark	1	check	checked	none	none	#202326	0.0392	0.4431	#3484ae
+dark	1	check	checked+hover	none	none	#202326	1.0	0.1961	#357ea7
+dark	1	check	checked+hover	none	none	#202326	0.0392	0.4431	#3897c8
+dark	1	check	hover	none	none	#202326	1.0	0.1961	#334a5a
+dark	1	check	hover	none	none	#202326	0.0392	0.4431	#386c87
+dark	1	radio	checked	none	none	#202326	1.0	0.1804	#337092
+dark	1	radio	checked	none	none	#202326	0.9843	0.4784	#3994c5
+dark	1	radio	checked+hover	none	none	#202326	1.0	0.1804	#357ba2
+light	1	check	checked	none	none	#eff0f1	0.0392	0.4431	#74c2ec
+light	1	check	checked+hover	none	none	#eff0f1	0.0392	0.4431	#5cb9ea
+light	1	check	hover	none	none	#eff0f1	0.8588	0.6706	#70bce3
+light	1	check	checked+disabled	none	none	#e3e5e7	0.8588	0.6706	#e3e6e7
+dark	1	check	checked	checked	0.5	#202326	0.859	0.671	#444f57
+dark	1	check	checked	checked	0.9	#202326	0.855	0.675	#47535c
+dark	1	radio	checked	checked	0.9	#202326	0.984	0.482	#435661
+light	2	check	checked	checked	0.9	#eff0f1	1.000	0.435	#bcd0db
+light	1	radio	checked	checked	0.9	#eff0f1	0.984	0.478	#bccfd9

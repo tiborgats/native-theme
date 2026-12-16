@@ -1354,11 +1354,11 @@ ruled_widget! {
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
         indicator, checkmark, label, container
     }
     RadioWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
         indicator, dot, label, container
     }
     SwitchWidget {

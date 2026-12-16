@@ -225,11 +225,16 @@ pub struct CheckboxWidget {
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
-    /// checked fill as such a layer; `None` where no source states it. Read
-    /// for one thing: while the indicator's check transition runs, the layer
-    /// shows on the inner half of the indicator's line
-    /// ([`indicator_line_states`](crate::indicator_line_states)).
+    /// checked state as that layer with the line stroked again over it;
+    /// `None` where no source states it. State it only where that layer over
+    /// the unchecked fill gives the stated checked fill. Read by
+    /// [`indicator_passes`](crate::indicator_passes).
     pub checked_fill_alpha: Option<f32>,
+    /// `Some(true)` where the platform strokes the hover line over the
+    /// indicator's line instead of recolouring the line; `None` where no
+    /// source states it, read as `Some(false)`: the line is recoloured. Read
+    /// by [`indicator_passes`](crate::indicator_passes).
+    pub hover_line_over: Option<bool>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -255,7 +260,8 @@ pub struct CheckboxParts {
 
 impl CheckboxWidget {
     /// A check box of these rule sets and metrics, its
-    /// [`checked_fill_alpha`](Self::checked_fill_alpha) unstated.
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
+    /// [`hover_line_over`](Self::hover_line_over) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -270,6 +276,7 @@ impl CheckboxWidget {
             label_gap,
             disabled_opacity,
             checked_fill_alpha: None,
+            hover_line_over: None,
             indicator,
             checkmark,
             label,
@@ -337,11 +344,16 @@ pub struct RadioWidget {
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
-    /// checked fill as such a layer; `None` where no source states it. Read
-    /// for one thing: while the indicator's check transition runs, the layer
-    /// shows on the inner half of the indicator's line
-    /// ([`indicator_line_states`](crate::indicator_line_states)).
+    /// checked state as that layer with the line stroked again over it;
+    /// `None` where no source states it. State it only where that layer over
+    /// the unchecked fill gives the stated checked fill. Read by
+    /// [`indicator_passes`](crate::indicator_passes).
     pub checked_fill_alpha: Option<f32>,
+    /// `Some(true)` where the platform strokes the hover line over the
+    /// indicator's line instead of recolouring the line; `None` where no
+    /// source states it, read as `Some(false)`: the line is recoloured. Read
+    /// by [`indicator_passes`](crate::indicator_passes).
+    pub hover_line_over: Option<bool>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
     pub(crate) label: TextRules,
@@ -367,7 +379,8 @@ pub struct RadioParts {
 
 impl RadioWidget {
     /// A radio button of these rule sets and metrics, its
-    /// [`checked_fill_alpha`](Self::checked_fill_alpha) unstated.
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
+    /// [`hover_line_over`](Self::hover_line_over) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -382,6 +395,7 @@ impl RadioWidget {
             label_gap,
             disabled_opacity,
             checked_fill_alpha: None,
+            hover_line_over: None,
             indicator,
             dot,
             label,
