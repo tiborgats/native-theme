@@ -2111,35 +2111,52 @@ where
     crate::focus_ring::FocusRing::keyed(field.into(), look, key).into()
 }
 
-/// What [`spinner`] reads: its diameter, stroke width, colour and period
-/// (`spinner`), and the window's text colour (`colors.window.foreground`)
-/// for a freedesktop indicator's `currentColor`.
+/// What [`spinner`] reads: its kind, diameter, room, stroke width, colour,
+/// period and fade (`spinner`), and the window's text colour
+/// (`colors.window.foreground`) for a freedesktop indicator's
+/// `currentColor`.
 #[cfg(feature = "spinner")]
 pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
+    use crate::spinner::Wanted;
+    use native_theme::SpinnerKind;
     let s = &r.spinner;
     let text = stated(r.colors.window.foreground, "colors.window.foreground")?;
+    let wanted = match s.kind {
+        None => Wanted::Indicator,
+        Some(SpinnerKind::Icon) => Wanted::Icon,
+        Some(SpinnerKind::Arc) => Wanted::Arc,
+        Some(_) => return Err(Unmapped("spinner.kind")),
+    };
     let period_ms = match s.period_ms {
         Some(ms) => Some(std::num::NonZeroU32::new(ms).ok_or(Unmapped("spinner.period_ms"))?),
         None => None,
     };
     Ok(crate::spinner::Look {
+        wanted,
         diameter: s.diameter,
+        room: s.room,
         stroke_width: s.stroke_width,
         color: to_color(s.color),
         current_color: to_color(text),
         period_ms,
+        fade: crate::fade::Motion::of(r, s.fade, "spinner.fade")?,
     })
 }
 
-/// The spinner of `icon_set` (for `IconSet::Freedesktop` the indicator of
-/// `icon_theme`, the system's icon theme where `None`, never another
-/// theme's), or an arc at the theme's stroke, turning once per
-/// `spinner.period_ms` where the theme states it, else a turn a second.
+/// The spinner of the theme's kind (`spinner.kind`) from `icon_set` (for
+/// `IconSet::Freedesktop` from `icon_theme`, the system's icon theme where
+/// `None`, never another theme's): the icon of the role
+/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; where
+/// the theme states no kind, the set's animated indicator. A set with no
+/// such icon or indicator gets the arc. What turns, turns once per
+/// `spinner.period_ms` where the theme states it, else once a second or, an
+/// indicator, as its set turns it.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no window text colour, or a period
-/// of 0.
+/// [`Unmapped`] where the theme states no window text colour, a period of
+/// 0, a kind this crate does not know, or a fade whose curve cannot be
+/// drawn.
 #[cfg(feature = "spinner")]
 pub fn spinner(
     r: &ResolvedTheme,
@@ -2150,6 +2167,15 @@ pub fn spinner(
         spinner_look(r)?,
         icon_set,
         icon_theme,
+        |size| {
+            crate::icons::role_icon_in(
+                r,
+                icon_set,
+                icon_theme,
+                native_theme::icons::IconRole::StatusBusy,
+                size,
+            )
+        },
     ))
 }
 

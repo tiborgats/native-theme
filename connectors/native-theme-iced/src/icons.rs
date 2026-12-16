@@ -187,6 +187,25 @@ pub fn themed_icon_to_svg_handle(
     into_svg_handle(ThemedLoad::of(r, size).load(provider)?, None)
 }
 
+/// The icon of `role` as [`role_icon_to_svg_handle`] loads it in the theme
+/// `r`, from the icon set `set` and the icon theme `icon_theme` in place of
+/// the theme's own, as the loader gives it.
+#[cfg(feature = "spinner")]
+pub(crate) fn role_icon_in(
+    r: &ResolvedTheme,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<IconData> {
+    ThemedLoad {
+        set,
+        icon_theme,
+        ..ThemedLoad::of(r, size)
+    }
+    .load(&role)
+}
+
 /// What an icon is loaded with in a theme: its icon set and icon theme, its
 /// window text colour, and its colours for a style sheet's classes.
 #[derive(Debug, PartialEq)]
@@ -363,9 +382,12 @@ fn frames_to_svg_handles(
 /// The angle wraps around via modulo, so values of `elapsed` greater than
 /// `duration_ms` cycle correctly.
 ///
-/// Use the result with `Svg::rotation(Rotation::Floating(angle))` -- use
+/// Use the result with `Image::rotation(Rotation::Floating(angle))` -- use
 /// `Rotation::Floating` (not `Rotation::Solid`) to avoid layout jitter
-/// during rotation.
+/// during rotation. An SVG is rasterised first
+/// (`native_theme::rasterize::rasterize_svg`, [`to_image_handle`]):
+/// iced_tiny_skia 0.14.1 shrinks an `Svg` with a rotation instead of turning
+/// it. [`crate::Spinner`] does all of it.
 ///
 /// Callers should check [`native_theme::detect::prefers_reduced_motion()`] and
 /// skip animation when the user has requested reduced motion.
@@ -380,7 +402,7 @@ fn frames_to_svg_handles(
 /// let elapsed = std::time::Duration::from_millis(500);
 /// if let Some(&TransformAnimation::Spin { duration_ms }) = anim.animation() {
 ///     let angle = spin_rotation_radians(elapsed, duration_ms);
-///     // Use with: Svg::new(handle).rotation(Rotation::Floating(angle))
+///     // Use with: Image::new(handle).rotation(Rotation::Floating(angle))
 /// }
 /// # }
 /// ```

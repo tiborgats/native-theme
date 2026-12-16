@@ -24,6 +24,7 @@ mod mark;
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
+mod progress_bar;
 mod row;
 mod rows;
 mod scroll;
@@ -59,6 +60,9 @@ pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::{MarkPaint, StepColors, StepColumn};
 pub use mark::{Turn, expander_arrow, mark};
+pub use progress_bar::ProgressBar;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use progress_bar::progress_bar_look;
 pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
@@ -84,7 +88,7 @@ pub(crate) use table::{cell_states as table_cell_states, header_states, table_lo
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(test)]
-pub(crate) use text_field::tests::{El, Window};
+pub(crate) use text_field::tests::{El, Timed, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};

@@ -1775,7 +1775,8 @@ impl Indicator {
     /// one of its icons, so it builds the `Spinner` from a copy of `r`
     /// whose two fields hold the theme's own `icons.sizes.large` and
     /// `colors.window.foreground`; where `icons.sizes.large` is unstated,
-    /// at the spinner's own `spinner.diameter`.
+    /// at the spinner's own `spinner.diameter`. The copy is the set's own
+    /// indicator alone ([`indicator_alone`]).
     fn load(
         icon_set: IconSet,
         freedesktop_theme: Option<&str>,
@@ -1787,9 +1788,20 @@ impl Indicator {
             drawn.spinner.diameter = size;
         }
         drawn.spinner.color = r.colors.window.foreground?;
+        indicator_alone(&mut drawn);
         let spinner = native_theme_iced::spinner(&drawn, icon_set, freedesktop_theme).ok()?;
         spinner.is_indicator().then_some(Self { spinner, playback })
     }
+}
+
+/// `r` stating none of the spinner's `kind`, `room`, `period_ms` and `fade`,
+/// so that the spinner built of it is the icon set's own indicator at its own
+/// pace, no larger than it is drawn.
+fn indicator_alone(r: &mut native_theme::ResolvedTheme) {
+    r.spinner.kind = None;
+    r.spinner.room = None;
+    r.spinner.period_ms = None;
+    r.spinner.fade = None;
 }
 
 // ---------------------------------------------------------------------------
@@ -9355,7 +9367,10 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             ])
         }
         _ if under("basic.slider") => Drawing::of(PLAIN_SLIDER),
-        _ if under("basic.progress_bar") => Drawing::of(&["styles::progress_bar."]),
+        _ if under("basic.progress_bar") => Drawing::of(&[
+            "crate::widgets::ProgressBar (groove)",
+            "crate::widgets::ProgressBar (filled part)",
+        ]),
         _ if under("basic.spinner") => Drawing::of(&["crate::Spinner"]),
         // The tab bars are the connector's `widgets::TabBar`: an open tab
         // its selected states, its line, flares and focus; a closed one its
@@ -11633,14 +11648,23 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
 /// an indicator.
 fn spinner_keeps_its_colours(state: &State) -> bool {
     basic_indicator(state)
+        && !basic_busy_icon(state)
         && state
             .icon_set_choice
             .effective_icon_set(state.current_icon_set)
             == IconSet::Freedesktop
 }
 
-/// Whether the Basic page draws its spinner as the icon set's indicator, not
-/// the arc: false where it draws none ([`State::basic_spinner`]).
+/// Whether the Basic page's spinner is the busy icon the installed theme
+/// asks for (`spinner.kind`), which the connector colours as every role
+/// icon, not in `spinner.color`.
+fn basic_busy_icon(state: &State) -> bool {
+    basic_indicator(state) && state.shown().spinner.kind == Some(native_theme::SpinnerKind::Icon)
+}
+
+/// Whether the Basic page draws its spinner as the busy icon or the icon
+/// set's indicator, not the arc: false where it draws none
+/// ([`State::basic_spinner`]).
 fn basic_indicator(state: &State) -> bool {
     state
         .basic_spinner
@@ -12454,28 +12478,27 @@ fn slider_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
 }
 
 /// The route of the home `home` of an element of the Basic page's progress
-/// bar: the girth, the width, the corners and the outline width
-/// `styles::progress_bar` draws. `None` for a home none of them reads, the
+/// bar: the height, the least width, the corners and the outline width
+/// `widgets::ProgressBar` draws. `None` for a home none of them reads, the
 /// colours the export routes ([`colour_home_route`]) among them.
 fn progress_bar_route(home: &str) -> Option<String> {
     let route = match home {
         "progress_bar.track(NONE).min_size[1]" => {
-            "progress_girth: ProgressBar::girth, progress_bar.track(NONE).min_size[1], iced's \
-             own (ProgressBar::DEFAULT_GIRTH) where unstated"
+            "crate::widgets::ProgressBar: its height, progress_bar.track(NONE).min_size[1], \
+             iced's own (ProgressBar::DEFAULT_GIRTH) where unstated"
         }
         "progress_bar.track(NONE).max_size[1]" => {
-            "not reachable: ProgressBar takes one girth, progress_bar.track(NONE).min_size[1], \
-             with no greatest one"
+            "not reachable: crate::widgets::ProgressBar is progress_bar.track(NONE).min_size[1] \
+             high, with no greatest height"
         }
         "progress_bar.track(NONE).min_size[0]" => {
-            "not reachable: ProgressBar takes a length, not a minimum; the page's own width"
+            "crate::widgets::ProgressBar: its least width, progress_bar.track(NONE).min_size[0]"
         }
         "progress_bar.track(NONE).corners" => {
-            "styles::progress_bar: progress_bar::Style::border.radius, \
-             progress_bar.track(NONE).corners"
+            "crate::widgets::ProgressBar: the groove's corners, progress_bar.track(NONE).corners"
         }
         "progress_bar.track(NONE).stroke.width" => {
-            "styles::progress_bar: progress_bar::Style::border.width, \
+            "crate::widgets::ProgressBar: the groove's line, \
              progress_bar.track(NONE).stroke.width"
         }
         _ => return None,
@@ -12484,8 +12507,9 @@ fn progress_bar_route(home: &str) -> Option<String> {
 }
 
 /// Why the Basic page's spinner does not draw its home `home` under
-/// `state`: none is drawn ([`State::basic_spinner`]), or the icon theme's
-/// indicator keeps its own colours ([`spinner_keeps_its_colours`]). `None`
+/// `state`: none is drawn ([`State::basic_spinner`]), or the busy icon
+/// ([`basic_busy_icon`]) or the icon theme's indicator
+/// ([`spinner_keeps_its_colours`]) has colours of its own. `None`
 /// where it is drawn, or for a home that is not the spinner's own.
 fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
     if !home.starts_with("spinner.") {
@@ -12493,6 +12517,12 @@ fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
     }
     if state.basic_spinner.is_none() {
         return Some(SPINNER_NOT_DRAWN);
+    }
+    if home == "spinner.color" && basic_busy_icon(state) {
+        return Some(
+            "not drawn: the busy icon keeps its own colours, or is drawn in \
+             colors.window.foreground (native_theme_iced::spinner)",
+        );
     }
     (home == "spinner.color" && spinner_keeps_its_colours(state)).then_some(
         "not drawn: the icon theme's indicator keeps its own colours, its currentColor, where \
@@ -12507,14 +12537,20 @@ fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
 /// ([`colour_home_route`]), among them.
 fn spinner_route(state: &State, home: &str) -> Option<String> {
     let route = match home {
-        "spinner.diameter" => "native_theme_iced::spinner: its width and height, spinner.diameter",
+        "spinner.diameter" => {
+            "native_theme_iced::spinner: its picture's width and height, spinner.diameter, in \
+             the middle of a square of spinner.room where the theme states one"
+        }
         "spinner.min_diameter" => "not reachable: the spinner is drawn at spinner.diameter",
+        "spinner.stroke_width" if basic_busy_icon(state) => {
+            "not drawn: the icon set's busy icon is drawn (spinner.kind), not the arc"
+        }
         "spinner.stroke_width" if basic_indicator(state) => {
             "not drawn: the icon set's indicator is drawn, not the arc"
         }
         "spinner.stroke_width" => {
-            "native_theme_iced::spinner: the arc's stroke, spinner.stroke_width, the icon \
-             set having no indicator"
+            "native_theme_iced::spinner: the arc's stroke, spinner.stroke_width, the theme \
+             asking for an arc (spinner.kind) or the icon set having no icon or indicator for it"
         }
         "icons.theme" => "the icon loaders' theme: native_theme's FreedesktopLoader",
         "icons.set" => "the icon loader of the set: IconSetChoice::effective_icon_set",
@@ -13383,6 +13419,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             vec!["label gap: iced's toggler's, Toggler::DEFAULT_SIZE / 2".into()]
         }
         "Switch" => Vec::new(),
+        "Spinner" if basic_busy_icon(state) => {
+            vec!["the busy icon's shape: the icon set's".into()]
+        }
         "Spinner" if spinner_keeps_its_colours(state) => {
             vec!["the indicator's frames, own colours and pace: the icon theme's".into()]
         }
@@ -15979,18 +16018,18 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         "Progress bar",
         tagged(
             "basic.progress_bar.bar",
-            progress_bar(0.0..=100.0, BASIC_PROGRESS)
-                .length(Length::Fixed(BASIC_WIDTH))
-                .girth(Length::Fixed(progress_girth(next)))
-                .themed_style(
-                    native_theme_iced::styles::progress_bar(next),
-                    |bar, style| bar.style(style),
-                ),
+            themed_progress_bar(next, BASIC_PROGRESS, BASIC_WIDTH),
         )
-        .part("basic.progress_bar.bar.fill", |l| {
+        .part("basic.progress_bar.bar.fill", move |l| {
             let b = l.bounds();
+            let width = b.width * BASIC_PROGRESS / 100.0;
             Some(iced::Rectangle {
-                width: b.width * BASIC_PROGRESS / 100.0,
+                x: if next.context.direction == native_theme::Direction::Rtl {
+                    b.x + b.width - width
+                } else {
+                    b.x
+                },
+                width,
                 ..b
             })
         })
@@ -17457,6 +17496,28 @@ const ICED_SLIDER_HANDLE: f32 = 14.0;
 fn progress_girth(r: &native_theme::ResolvedTheme) -> f32 {
     r.progress_bar.track(WidgetState::NONE).min_size[1]
         .unwrap_or(iced::widget::ProgressBar::<'static, Theme>::DEFAULT_GIRTH)
+}
+
+/// A progress bar on `r`, the installed 0.8.0 theme, at `percent`, `width`
+/// wide: the connector's `widgets::ProgressBar`, [`progress_girth`] high.
+/// Where the connector maps none for the theme, iced's own in
+/// `native_theme_iced::styles::progress_bar`, as high.
+fn themed_progress_bar<'a>(
+    r: &native_theme::ResolvedTheme,
+    percent: f32,
+    width: impl Into<Length>,
+) -> Element<'a, Message> {
+    let width = width.into();
+    match native_theme_iced::widgets::ProgressBar::new(r, Some(percent / 100.0)) {
+        Ok(ours) => ours.width(width).into(),
+        Err(_) => progress_bar(0.0..=100.0, percent)
+            .length(width)
+            .girth(Length::Fixed(progress_girth(r)))
+            .themed_style(native_theme_iced::styles::progress_bar(r), |bar, style| {
+                bar.style(style)
+            })
+            .into(),
+    }
 }
 
 /// A check box on `r`, the installed 0.8.0 theme, showing `label` in
@@ -19862,14 +19923,22 @@ fn progress_bar_info(state: &State) -> String {
                 "progress_bar.track(NONE)",
             ),
         ),
-        &[("girth", &bar_girth_s)],
         &[
+            ("girth", &bar_girth_s),
             (
                 "min width",
-                "progress_bar.track(NONE).min_size[0] has no receiver",
+                "progress_bar.track(NONE).min_size[0], crate::widgets::ProgressBar",
             ),
-            ("animation", "none — immediate"),
+            (
+                "a new value",
+                "shown by progress_bar.fill(NONE).transition, at once where it states none or 0 ms",
+            ),
+            (
+                "side",
+                "filled from the right where the theme is read from right to left",
+            ),
         ],
+        &[],
     )
 }
 
@@ -20161,20 +20230,13 @@ fn view_range(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
-    // The progress bars as the Basic page's: [`progress_girth`] across,
-    // in `native_theme_iced::styles::progress_bar`'s colours and outline.
-    let girth = Length::Fixed(progress_girth(next));
+    // The progress bars as the Basic page's ([`themed_progress_bar`]).
     let progress = hoverable(
         UnlistedKey::ProgressBar,
         column![
             title("Progress Bars"),
             text("Driven by horizontal slider value:").body(next),
-            progress_bar(0.0..=100.0, state.slider_value)
-                .girth(girth)
-                .themed_style(
-                    native_theme_iced::styles::progress_bar(next),
-                    |bar, style| bar.style(style)
-                ),
+            themed_progress_bar(next, state.slider_value, Length::Fill),
             text("Separate progress control:").body(next),
             row![
                 themed_slider(
@@ -20190,12 +20252,7 @@ fn view_range(state: &State) -> Element<'_, Message> {
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
-            progress_bar(0.0..=100.0, state.progress_value)
-                .girth(girth)
-                .themed_style(
-                    native_theme_iced::styles::progress_bar(next),
-                    |bar, style| bar.style(style)
-                ),
+            themed_progress_bar(next, state.progress_value, Length::Fill),
         ]
         .spacing(gap.widget)
         .into(),
@@ -28934,6 +28991,7 @@ mod tests {
         let mut drawn = state.resolved.clone();
         drawn.spinner.diameter = size;
         drawn.spinner.color = text;
+        indicator_alone(&mut drawn);
         let spinner = native_theme_iced::spinner(&drawn, set, theme);
         assert!(
             spinner.is_ok(),
@@ -36459,7 +36517,8 @@ mod tests {
                 native_theme_iced::spinner(&state.resolved, IconSet::Material, None)
                     .map_err(|error| format!("{preset}: the spinner: {error:?}"))?,
             );
-            let diameter = state.resolved.spinner.diameter;
+            let spinner = &state.resolved.spinner;
+            let across = spinner.room.unwrap_or(spinner.diameter);
             let mut ui = interface(&state);
 
             let area = probe_bounds(&mut ui, probes::BASIC_TEXT_AREA);
@@ -36516,8 +36575,8 @@ mod tests {
 
             let spinner = probe_bounds(&mut ui, probes::BASIC_SPINNER);
             assert!(
-                (spinner.width - diameter).abs() < 0.01 && (spinner.height - diameter).abs() < 0.01,
-                "{preset}: the spinner is {spinner:?}, expected {diameter} across"
+                (spinner.width - across).abs() < 0.01 && (spinner.height - across).abs() < 0.01,
+                "{preset}: the spinner is {spinner:?}, expected {across} across"
             );
 
             // The switch is its track, or as tall as its thumb where that
@@ -36574,7 +36633,8 @@ mod tests {
 
     /// The Basic spinner follows the installed 0.8.0 theme alone
     /// ([`State::basic_spinner`]): kde-breeze with, on the 0.8.0 theme only,
-    /// a `spinner.diameter` of 37 px draws it 37 px across; with no
+    /// a `spinner.diameter` of 37 px and no `spinner.room` draws it 37 px
+    /// across, and with a room of 41 px keeps it that square; with no
     /// `colors.window.foreground` the connector cannot draw it
     /// (`native_theme_iced::spinner`), so the page draws none and
     /// Widget Info routes each of its spinner leaves "not drawn".
@@ -36582,11 +36642,16 @@ mod tests {
     fn the_basic_spinner_takes_the_0_8_0_theme() -> Result<(), String> {
         let mut state = page_state("kde-breeze", Tab::Basic);
         state.icon_set_choice = IconSetChoice::Material;
-        splice_next(&mut state, |r| r.spinner.diameter = 37.0);
-        state.reload_icons();
-        let spinner = probe_bounds(&mut interface(&state), probes::BASIC_SPINNER);
-        if (spinner.width - 37.0).abs() > 0.01 || (spinner.height - 37.0).abs() > 0.01 {
-            return Err(format!("the spinner is {spinner:?}, not 37 across"));
+        for (room, across) in [(None, 37.0_f32), (Some(41.0), 41.0)] {
+            splice_next(&mut state, |r| {
+                r.spinner.diameter = 37.0;
+                r.spinner.room = room;
+            });
+            state.reload_icons();
+            let spinner = probe_bounds(&mut interface(&state), probes::BASIC_SPINNER);
+            if (spinner.width - across).abs() > 0.01 || (spinner.height - across).abs() > 0.01 {
+                return Err(format!("the spinner is {spinner:?}, not {across} across"));
+            }
         }
 
         splice_next(&mut state, |r| r.colors.window.foreground = None);
@@ -36621,13 +36686,13 @@ mod tests {
     /// A change of the preferences, which resolves the 0.8.0 theme again,
     /// loads the icons and the spinner again from the new resolve
     /// ([`State::apply_preferences`]): kde-breeze's spinner built from a
-    /// theme spliced 37 px across is, after Reduce motion is switched, the
-    /// new resolve's `spinner.diameter` across.
+    /// theme spliced to a room of 37 px is, after Reduce motion is switched,
+    /// the new resolve's `spinner.room` across.
     #[test]
     fn a_preference_change_loads_the_icons_again() -> Result<(), String> {
         let mut state = page_state("kde-breeze", Tab::Basic);
         state.icon_set_choice = IconSetChoice::Material;
-        splice_next(&mut state, |r| r.spinner.diameter = 37.0);
+        splice_next(&mut state, |r| r.spinner.room = Some(37.0));
         state.reload_icons();
         let before = probe_bounds(&mut interface(&state), probes::BASIC_SPINNER);
         if (before.width - 37.0).abs() > 0.01 {
@@ -36635,14 +36700,18 @@ mod tests {
         }
         let on = !state.accessibility.reduce_motion;
         state.set_preference(|set| set.reduce_motion = Some(on));
-        let diameter = state.resolved.spinner.diameter;
-        if (diameter - 37.0).abs() <= 0.01 {
+        let room = state
+            .resolved
+            .spinner
+            .room
+            .ok_or("kde-breeze states no spinner.room")?;
+        if (room - 37.0).abs() <= 0.01 {
             return Err("kde-breeze's spinner is 37 across: this test needs another".into());
         }
         let after = probe_bounds(&mut interface(&state), probes::BASIC_SPINNER);
-        if (after.width - diameter).abs() > 0.01 || (after.height - diameter).abs() > 0.01 {
+        if (after.width - room).abs() > 0.01 || (after.height - room).abs() > 0.01 {
             return Err(format!(
-                "after the preference change the spinner is {after:?}, not the theme's {diameter} \
+                "after the preference change the spinner is {after:?}, not the theme's {room} \
                  across"
             ));
         }
@@ -36723,7 +36792,11 @@ mod tests {
             let Some(id) = Preset::from_name(preset) else {
                 panic!("{preset} is no preset of the 0.8.0 model");
             };
-            let resolved = native_theme::Theme::preset(id).resolve(&ThemeContext::light());
+            let mut resolved = native_theme::Theme::preset(id).resolve(&ThemeContext::light());
+            // Each is a first frame, at which a spinner with a fade is not
+            // seen yet; the arc alone, at no room of its own.
+            resolved.spinner.fade = None;
+            resolved.spinner.room = None;
             let s = &resolved.spinner;
             let fill = iced_colour(s.color).into_rgba8();
             let spinner = match native_theme_iced::spinner(&resolved, IconSet::SegoeFluent, None) {
@@ -39298,12 +39371,13 @@ mod tests {
             let own_colours = state
                 .icon_set_choice
                 .effective_icon_set(state.current_icon_set)
-                == IconSet::Freedesktop;
+                == IconSet::Freedesktop
+                || state.shown().spinner.kind == Some(native_theme::SpinnerKind::Icon);
             if leaf == "spinner.stroke_width" && !not_drawn {
-                fault("the set's indicator is drawn, not the arc");
+                fault("the set's icon or indicator is drawn, not the arc");
             }
             if leaf == "spinner.color" && own_colours != not_drawn {
-                fault("a freedesktop indicator keeps its own colours");
+                fault("a busy icon and a freedesktop indicator keep their own colours");
             }
         }
         faults
@@ -39665,6 +39739,9 @@ mod tests {
                 &mut state,
                 Message::IconSetSelected(IconSetChoice::Freedesktop("styled".to_owned())),
             );
+            // kde-breeze asks for the busy icon, which the fixture has not.
+            splice_next(&mut state, indicator_alone);
+            state.reload_icons();
             assert!(basic_indicator(&state), "the fixture's indicator is drawn");
             let route = iced_route(&state, element, "spinner.color");
             assert!(
@@ -42446,6 +42523,7 @@ mod tests {
         ("themed_text_area", "styles::text_editor"),
         ("themed_slider", "styles::slider"),
         ("themed_slider", "styles::vertical_slider"),
+        ("themed_progress_bar", "styles::progress_bar"),
     ];
 
     /// The style function each kind of [`themed_button`] (the connector's

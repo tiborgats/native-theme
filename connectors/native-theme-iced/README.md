@@ -391,8 +391,15 @@ let controls: Column<'_, Message> = column![
   round it as soon as the inner one stops moving. `width`, `height`, `id`
   (for iced's `scroll_to` and `snap_to`) and `on_scroll` are the
   `Scrollable`'s.
-- `Spinner` (feature `spinner`, default) — plays the icon set's animated
-  loading indicator (or a rotating arc for sets without one).
+- `widgets::ProgressBar` — a progress bar filled to a value of 0 to 1, in the
+  theme's groove and fill, as high as `progress_bar.track`'s least height and
+  no narrower than its least width (`width`). A new value is shown by
+  `progress_bar.fill`'s transition, and the bar fills from the right under a
+  right-to-left theme. The bar of an unknown value (`None`) is not finished: it
+  is filled whole, without the moving stripes a theme states.
+- `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
+  icon set's animated loading indicator, or a rotating arc (see
+  [Animated spinners](#animated-spinners)).
 - `popover`, `status_bar`, `tool_bar`, `card`, `dialog` — any content in
   the theme's box of that part (`popover.panel`, `status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
@@ -614,7 +621,7 @@ leaking each distinct family once and reusing it.
 | Feature | Default | Enables |
 |---|---|---|
 | `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`) |
-| `spinner` | yes | `Spinner` widget (implies `widgets`) |
+| `spinner` | yes | `Spinner` widget (implies `widgets` and `svg-rasterize`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
@@ -637,7 +644,8 @@ context's `with_*` methods before it resolves.
 - **`text_scale`** scales every text size of the resolved theme; an iced
   `Theme` has no text size, so size each text from the theme (see
   [Text scaling](#metrics-fonts--kerning)).
-- **`motion`**: `Spinner::view` holds the spinner still when passed `true`;
+- **`motion`**: `Spinner::view` holds the spinner still, without its fade, when
+  passed `true`;
   pass whether the motion is other than `MotionPreference::Full`, and forward
   it to animations of your own.
 - **`reduced_transparency` and `contrast`** have no receiver in iced's theme:
@@ -779,11 +787,27 @@ colour is a different SVG, and iced's cache keys a handle by its bytes.
 ### Animated spinners
 
 `spinner(&resolved, icon_set, icon_theme)` builds a `Spinner` at
-`spinner.diameter`: the icon set's animated indicator, or for a set with none
-(SF Symbols, Segoe) an arc in `spinner.color`, turning once per
-`spinner.period_ms` where the theme states it, else once a second. It is
-`Unmapped` where the theme states no window text colour or a period of 0.
-Build it once per theme and icon set, and redraw on a timer while it shows:
+`spinner.diameter`, in the middle of a square of `spinner.room` where the theme
+states one. `spinner.kind` says what it draws:
+
+- `Icon`: the icon set's icon of the role `StatusBusy`, in the theme's colours,
+  turning;
+- `Arc`: an arc in `spinner.color`, turning;
+- unstated: the icon set's animated indicator.
+
+A set without the icon or the indicator (SF Symbols and Segoe have no
+indicator) gets the arc. What turns, turns once per `spinner.period_ms` where
+the theme states it, else once a second or, an indicator, at its set's pace. An
+SVG that turns is rasterised once and its pixels turned, at the window's scale
+where `window_scale` states it.
+
+It fades in over `spinner.fade` when it appears. `running(false)` fades it out
+and keeps its room empty; an application that leaves it out of its view takes
+it away at once.
+
+`spinner` is `Unmapped` where the theme states no window text colour, a period
+of 0, or a kind or a fade the connector cannot draw. Build it once per theme
+and icon set, and redraw on a timer while it shows:
 
 ```rust,no_run
 use native_theme_iced::native_theme::{MotionPreference, ResolvedTheme};
@@ -800,8 +824,10 @@ Ok(spinner.view(start.elapsed(), reduce_motion))
 ```
 
 For manual playback, use `icons::animated_frames_to_svg_handles_for` and
-`icons::spin_rotation_radians` with `Rotation::Floating` (so the widget's layout
-box does not shift while rotating). `animated_frames_to_svg_handles_for`
+`icons::spin_rotation_radians` with an `Image`'s `Rotation::Floating` (so the
+widget's layout box does not shift while rotating); rasterise an SVG first, as
+iced's `tiny-skia` renderer shrinks a rotated `Svg` instead of turning it.
+`animated_frames_to_svg_handles_for`
 colours each frame as its set is coloured; `animated_frames_to_svg_handles`
 puts every frame through the monochrome colouriser, which suits only a bundled
 set's frames.
@@ -930,7 +956,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
-  colour); and minimum widths have no receiver on `PickList` or `ProgressBar`.
+  colour); and minimum widths have no receiver on iced's own `PickList` or
+  `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and
   paint the first and last highlighted rows over the menu's line; the

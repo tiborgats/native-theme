@@ -2262,12 +2262,14 @@ moves = [
 [homes."progress_bar.fill(NONE).fill"]
 leaves = ["progress_bar.fill_color"]
 moves = [
+  { row = "crate::widgets::ProgressBar (filled part)" },
   { row = "styles::progress_bar.bar" },
 ]
 
 [homes."progress_bar.track(NONE).fill"]
 leaves = ["progress_bar.track_color"]
 moves = [
+  { row = "crate::widgets::ProgressBar (groove)" },
   { row = "styles::progress_bar.background" },
   { row = "styles::progress_bar.border", except = ["adwaita/light", "adwaita/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::progress_bar_status(Accent).background" },
@@ -2285,6 +2287,7 @@ moves = [
 [homes."progress_bar.track(NONE).stroke.color"]
 leaves = ["progress_bar.border.color"]
 moves = [
+  { row = "crate::widgets::ProgressBar (groove)" },
   { row = "styles::progress_bar.border" },
   { row = "styles::progress_bar_status(Accent).border" },
   { row = "styles::progress_bar_status(Danger).border" },
@@ -4164,6 +4167,12 @@ homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "li
 
 [rows."crate::widgets::List (unselected, rest)"]
 homes = ["list.item_label(NONE).color"]
+
+[rows."crate::widgets::ProgressBar (filled part)"]
+homes = ["progress_bar.fill(NONE).fill"]
+
+[rows."crate::widgets::ProgressBar (groove)"]
+homes = ["progress_bar.track(NONE).fill", "progress_bar.track(NONE).stroke.color"]
 
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]
