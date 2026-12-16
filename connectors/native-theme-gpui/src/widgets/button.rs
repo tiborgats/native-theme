@@ -856,7 +856,12 @@ impl Button {
                     .whitespace_nowrap()
                     .relative(),
             )
-            .child(label)
+            // A push button's box is even where the theme says so (K180).
+            .child(if !toolbar && r.button.even_label_box == Some(true) {
+                super::paragraph::even_paragraph(label, font.line_gap)
+            } else {
+                super::paragraph::paragraph(label, font.line_gap)
+            })
             .children(room)
             .children(
                 observer

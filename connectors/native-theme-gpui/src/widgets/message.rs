@@ -171,6 +171,7 @@ impl RenderOnce for Message {
             .on_close
             .map(|f| close_button(self.id.clone(), f, window, cx));
         let [top, right, bottom, left] = look.inside.map(px);
+        let line_gap = look.font.line_gap;
         let line = |id: &'static str, text: SharedString| {
             div()
                 .id(id)
@@ -180,7 +181,7 @@ impl RenderOnce for Message {
                 .when(!text.is_empty(), |line| {
                     line.role(Role::Label).aria_value(text.clone())
                 })
-                .child(text)
+                .child(super::paragraph::paragraph(text, line_gap))
         };
         let text = look
             .font

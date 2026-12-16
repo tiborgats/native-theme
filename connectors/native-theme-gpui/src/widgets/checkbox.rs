@@ -568,7 +568,7 @@ impl Parts {
             return Err(Box::new(self));
         };
         let look = look.faded_over(ground);
-        let text = font.text();
+        let (text, gap) = (font.text(), font.line_gap);
         let focus_handle = window
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
@@ -634,7 +634,7 @@ impl Parts {
         });
         let line = line.filter(|_| self.label.is_some());
         let (indicator, label) =
-            indicator_and_label(&self, &look, round, text, indicator_ring, window, cx);
+            indicator_and_label(&self, &look, round, (text, gap), indicator_ring, window, cx);
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
         let [top, right, bottom, left] = around.padding.map(px);
         Ok(space_pressed(id, base(self, &focus_handle), window, cx)
@@ -1381,14 +1381,15 @@ fn crossed(
 }
 
 /// The indicator box, its mark and the label of a checkbox or radio in
-/// `look`, round when `round`, the label in `text`. An enabled control's box
-/// is its theme's frame ([`Drawn::frame`]), laid after the region of the row
-/// it answers, [`pointer_area`].
+/// `look`, round when `round`, the label in `text`, its lines as far apart as
+/// given with it. An enabled control's box is its theme's frame
+/// ([`Drawn::frame`]), laid after the region of the row it answers,
+/// [`pointer_area`].
 fn indicator_and_label(
     parts: &Parts,
     look: &CheckboxLook,
     round: bool,
-    text: gpui::Div,
+    (text, line_gap): (gpui::Div, Option<Pixels>),
     ring: Option<super::FocusRing>,
     window: &mut Window,
     cx: &mut App,
@@ -1551,7 +1552,7 @@ fn indicator_and_label(
             text.relative()
                 .text_color(look.label)
                 .debug_selector(|| "native-checkbox-label".into())
-                .child(label)
+                .child(super::paragraph::paragraph(label, line_gap))
                 .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 .into_any_element()
         });
@@ -1590,7 +1591,7 @@ fn indicator_and_label(
         text.relative()
             .text_color(look.label)
             .debug_selector(|| "native-checkbox-label".into())
-            .child(label)
+            .child(super::paragraph::paragraph(label, line_gap))
             .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
             .into_any_element()
     });

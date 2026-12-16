@@ -565,7 +565,10 @@ impl RenderOnce for Expander {
                     None => div().font_medium().text_size(EXPANDER_TITLE_SIZE),
                 }
                 .relative()
-                .child(item.title)
+                .child(super::paragraph::paragraph(
+                    item.title,
+                    font.as_ref().and_then(|font| font.line_gap),
+                ))
                 .children(observed(&parts, Part::ExpanderTitle(ix)))
                 .when(row_line.is_some(), |title| {
                     title.child(super::underline::text_box(

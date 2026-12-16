@@ -940,6 +940,8 @@ struct LabelFont {
     /// The line height: the style's own in logical pixels, or a multiple of
     /// the size.
     line_height: gpui::DefiniteLength,
+    /// What the style puts between two lines ([`paragraph::paragraph`]).
+    line_gap: Option<Pixels>,
 }
 
 impl LabelFont {
@@ -958,6 +960,7 @@ impl LabelFont {
             line_height: font
                 .line
                 .map_or_else(|| relative(line_height), |line| px(line).into()),
+            line_gap: paragraph::line_gap(text),
         })
     }
 
@@ -1074,6 +1077,7 @@ impl<'a> ThemeSource<'a> {
 // part, G1), declared here at the end: Widget Info's colour claims cite the
 // lines above by number.
 mod mark;
+mod paragraph;
 mod tooltip;
 
 pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
