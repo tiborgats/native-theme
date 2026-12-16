@@ -5479,6 +5479,35 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
     }
 }
 
+/// A drop-down sized to its rows is the widest text and 36 wide, an editable one the text and 38;
+/// the arrow's centre is 11 from the trailing edge of the first, 12 from the second's
+/// (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
+#[test]
+fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
+    for theme in both_schemes() {
+        let combo_box = &theme.combo_box;
+        let room = combo_box.text_end_room.ok_or("no room after the text")?;
+        let inset = combo_box.edit_arrow_inset.ok_or("no editable arrow")?;
+        let area = combo_box.arrow_area_width.ok_or("no arrow area")?;
+        let plain = combo_box.field(WidgetState::NONE);
+        let editable = theme.input.field(WidgetState::NONE);
+        let line = uniform_width(&plain.stroke).ok_or("the field's stroke is not uniform")?;
+        let edit_line =
+            uniform_width(&editable.stroke).ok_or("the text field's stroke is not uniform")?;
+        assert_eq!(
+            [
+                line + plain.padding.left + room,
+                edit_line + editable.padding.left + room,
+            ],
+            [36.0, 38.0]
+        );
+        assert_eq!([line + area / 2.0, inset + area / 2.0], [11.0, 12.0]);
+        // The text still runs to the arrow's area.
+        assert_eq!(plain.padding.right, 0.0);
+    }
+    Ok(())
+}
+
 /// One black CSS layer of `offset_y`, `blur` and `alpha`.
 fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
     ShadowLayer {

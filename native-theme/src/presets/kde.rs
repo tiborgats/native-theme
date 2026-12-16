@@ -3478,6 +3478,20 @@ const SPIN_BOX_STEP_COLUMN: [f32; 3] = [2.0, 20.0, 20.0];
 // breezestyle.cpp:2996 at breeze v6.8.2)
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 20.0;
 
+/// From a drop-down's widest text to its field's trailing edge.
+// `combo_box.text_end_room`: kde-more.md K250 (measured 2026-12-16): the visible frame is the text
+// + 36 with the text 6 inside it, an editable one's the text + 38 with the text 8 inside it, so 30
+// in both (breezestyle.cpp `comboBoxSizeFromContents` at breeze v6.8.4; qcombobox.cpp
+// `recomputeSizeHint` at qtbase v6.12.1)
+const COMBO_BOX_TEXT_END_ROOM: f32 = 30.0;
+
+/// The distance of an editable combo box's arrow column from its field's
+/// trailing edge.
+// `combo_box.edit_arrow_inset`: kde-more.md K250, K160 (measured): the column ends 2 from the
+// widget's edge, which is the editable field's, the arrow's centre 12 from it (breezestyle.cpp
+// `comboBoxSubControlRect`, `Frame_FrameWidth` 2 at breeze v6.8.4)
+const COMBO_BOX_EDIT_ARROW_INSET: f32 = 2.0;
+
 /// A combo box's padding above and below.
 // `combo_box.border.padding.top`: kde.md U82: 5 inside the visible frame, (32 - 18) / 2 = 7 from the
 // widget's edge less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671
@@ -10602,6 +10616,8 @@ fn combo_box(
     combo_box.item = item;
     combo_box.item_label = item_label;
     combo_box.edit_chevron = edit_chevron;
+    combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
+    combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is

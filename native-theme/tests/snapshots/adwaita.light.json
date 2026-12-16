@@ -2093,6 +2093,8 @@
   "combo_box": {
     "origin": "native",
     "arrow_area_width": null,
+    "text_end_room": null,
+    "edit_arrow_inset": null,
     "disabled_opacity": 0.5,
     "row_padding": null,
     "max_rows": null,
