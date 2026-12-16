@@ -264,7 +264,7 @@ let controls: Column<'_, Message> = column![
   theme states one, a long number cut where it starts, else where `iced_aw`
   puts them.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
-  `section`, `panel`, `bar`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
+  `section`, `panel`, `bar`, `bar_disabled`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
   with rows, separators and headings of the connector's own: a row draws
   `menu.item` and its label, shortcut, icon and submenu arrow as they are
   stated at rest, hovered, pressed and disabled, a check box or radio
@@ -275,7 +275,10 @@ let controls: Column<'_, Message> = column![
   paints the panel's shadow. `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
-  under the pointer. `panel` alone lies under its title's foot; pair it
+  under the pointer and `timings.menu_hover_close_ms` before it closes one
+  the pointer left for another row. A menu has one highlighted row: the one
+  under the pointer, else the one whose submenu is open. `bar_disabled`
+  draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
@@ -345,7 +348,8 @@ let controls: Column<'_, Message> = column![
   `list.row` and `list.highlight` in its state, selected, hovered, pressed
   and `UNFOCUSED_VIEW` while the list lacks the focus, the label in
   `list.item_label`'s colour; a row's icon at `list.icon_inset`,
-  `list.icon_size` large, the label `list.icon_text_gap` after it. A press
+  `list.icon_size` large, in `list.item_icon`'s colour and opacity, the
+  label `list.icon_text_gap` after it. A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection and scroll it into view, and with nothing chosen
@@ -368,6 +372,11 @@ let controls: Column<'_, Message> = column![
   with them chooses the first or the last (`QTableView`'s keys). The width
   the columns leave free goes to the `Fill` columns, else to the last, and
   columns that fit end at the view's edge.
+- `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
+  part, the scroll bars, the table's headers and its grid among them, is
+  drawn as the theme states it with `DISABLED`, the chosen and the hovered
+  row or tab too; the view takes no press, no key and no turn of the wheel,
+  and is no Tab stop.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in
@@ -1064,8 +1073,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `panel` in an application's own bar that `iced_aw` cuts to a slice,
   taller than its window, is drawn without the theme's shadow (`bar` draws
   it, from the overlay's layout, which a `panel` alone cannot read); only
-  `bar` waits before it opens a submenu, a `panel` in an
-  application's own bar opens it at once; `bar` closes its menus on a click
+  `bar` waits before it opens a submenu or closes one, a `panel` in an
+  application's own bar opens it at once and closes it as `iced_aw` does; `bar` closes its menus on a click
   on no item (beside the items in the panel's side padding, in its top or
   bottom padding, above a submenu's first row), as Qt's menu does, where a
   `panel` in an application's own bar closes them only beside a row that
@@ -1100,7 +1109,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   lays and draws the rest itself, so that its calendar
   - does not mirror from right to left;
   - names the months and weekdays in English only;
-  - has no days that can't be chosen: every day is a choice;
+  - has no days that can't be chosen: every day is a choice, so the theme's
+    look of a refused day is not drawn;
   - has no month menu and no year field: its arrows step a month or a year
     at a time.
 
@@ -1133,10 +1143,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (`widgets::number_arrows`). `SlideBar` has no style and no status: it looks
   the same at rest, under the pointer and held.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
-  to a whole device pixel where KDE rounds it, so a centred text stands one
-  pixel higher than Breeze's at some sizes (kde-breeze at scale 1: at 9 and
-  13.5 pt, not at 7 and 10). Its texts are always hinted, whatever
-  `typography.rendering.hinting` states.
+  to a whole device pixel where KDE rounds it, so a centred text of iced's
+  own widgets (`text`, so a button's, a tab's, a list row's and a tooltip's
+  label, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel higher
+  than Breeze's at some sizes (kde-breeze at scale 1: at 9 and 13.5 pt, not
+  at 7 and 10). The texts the connector's widgets lay themselves stand on
+  Breeze's row under `window_scale`: `TextField`'s and `ComboBox`'s text and
+  placeholder by `input.text_box_height`, `DropDown`'s label and the rows of
+  both lists, a menu's rows and headings, a dialog's and a group box's
+  title by their style's `centre_baseline`. iced's texts are always hinted,
+  whatever `typography.rendering.hinting` states.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

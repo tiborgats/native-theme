@@ -17,7 +17,6 @@ use native_theme::{
     Direction, ListKind, ListQuery, ListVariant, ResolvedTheme, TitleAlign, WidgetState,
 };
 
-use super::button::IconPaint;
 use super::drop_down::{Reveal, moved};
 use super::list::{frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
@@ -25,7 +24,10 @@ use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
 };
-use super::scroll::{Scroll, ScrollLook, offset_of, scroll_looks, scroll_with};
+use super::scroll::{
+    DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, reaches_disabled, scroll_look,
+    scroll_looks, scroll_with,
+};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -46,6 +48,14 @@ const FRAME_HOMES: [&str; 4] = [
     "list.container(HOVER; table)",
     "list.container(FOCUSED; table)",
     "list.container(FOCUSED|HOVER; table)",
+];
+
+/// [`FRAME_HOMES`] of a disabled table, which never holds the focus.
+const DISABLED_FRAME_HOMES: [&str; 4] = [
+    "list.container(DISABLED; table)",
+    "list.container(HOVER|DISABLED; table)",
+    "list.container(FOCUSED|DISABLED; table)",
+    "list.container(FOCUSED|HOVER|DISABLED; table)",
 ];
 
 /// The pointer's states a column header is read in: at rest, hovered, and
@@ -114,6 +124,16 @@ const HEADER_HOMES: [&str; 6] = [
     "list.header(SELECTED; table)",
     "list.header(SELECTED|HOVER; table)",
     "list.header(SELECTED|PRESSED|HOVER; table)",
+];
+
+/// [`HEADER_HOMES`] in a disabled table.
+const DISABLED_HEADER_HOMES: [&str; 6] = [
+    "list.header(DISABLED; table)",
+    "list.header(HOVER|DISABLED; table)",
+    "list.header(PRESSED|HOVER|DISABLED; table)",
+    "list.header(SELECTED|DISABLED; table)",
+    "list.header(SELECTED|HOVER|DISABLED; table)",
+    "list.header(SELECTED|PRESSED|HOVER|DISABLED; table)",
 ];
 
 /// The states a column header is read in, in the order of
@@ -224,7 +244,10 @@ pub(crate) struct TableLook {
     pub(crate) rtl: bool,
 }
 
-/// The [`TableLook`] of `r`.
+/// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
+/// where not `enabled`, its grid then in `list.grid_color_disabled` where
+/// stated; the room its cells and headers are laid in is the enabled
+/// table's.
 ///
 /// # Errors
 ///
@@ -232,33 +255,53 @@ pub(crate) struct TableLook {
 /// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
 /// `combo_box.chevron(NONE).size` where the theme states which way the
 /// sort arrow points and leaves its shape or its size unstated.
-pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
+pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
+    let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
+    let (frame_homes, header_homes) = if enabled {
+        (FRAME_HOMES, HEADER_HOMES)
+    } else {
+        (DISABLED_FRAME_HOMES, DISABLED_HEADER_HOMES)
+    };
     let frame = FrameLook::of(
         r,
-        FRAME_HOMES,
+        frame_homes,
         "list.container(NONE; table).fades",
-        |flags| l.container(q(flags)),
+        |flags| l.container(q(flags | always)),
     )?;
     let rest = frame.rest();
     let (inset, inner_radius) = frame_room(rest, &l.container(q(WidgetState::NONE)));
     let [radius, _, _, _] = rest.radii();
-    let row_homes = super::rows::row_homes!("list.row", "; table")
-        .into_iter()
-        .chain(super::rows::row_homes!("list.row", "; table, alternate"));
-    let highlight_homes = super::rows::row_homes!("list.highlight", "; table")
-        .into_iter()
-        .chain(super::rows::row_homes!(
-            "list.highlight",
-            "; table, alternate"
-        ));
+    let (row_homes, highlight_homes) = if enabled {
+        (
+            [
+                super::rows::row_homes!("list.row", "; table"),
+                super::rows::row_homes!("list.row", "; table, alternate"),
+            ],
+            [
+                super::rows::row_homes!("list.highlight", "; table"),
+                super::rows::row_homes!("list.highlight", "; table, alternate"),
+            ],
+        )
+    } else {
+        (
+            [
+                super::rows::row_homes!("list.row", "|DISABLED; table"),
+                super::rows::row_homes!("list.row", "|DISABLED; table, alternate"),
+            ],
+            [
+                super::rows::row_homes!("list.highlight", "|DISABLED; table"),
+                super::rows::row_homes!("list.highlight", "|DISABLED; table, alternate"),
+            ],
+        )
+    };
     let cells = cell_states()
         .into_iter()
-        .zip(row_homes)
-        .zip(highlight_homes)
+        .zip(row_homes.into_iter().flatten())
+        .zip(highlight_homes.into_iter().flatten())
         .map(|(((flags, alternate, _), row_home), highlight_home)| {
-            let query = table_query(flags, alternate);
+            let query = table_query(flags | always, alternate);
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?,
                 look: RowLook::of(
@@ -266,17 +309,15 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
                     highlight_home,
                     Some(&l.item_label(query)),
                 )?,
-                icon: IconPaint {
-                    color: None,
-                    opacity: None,
-                },
+                icon: MarkPaint::default(),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
     let headers = header_states()
         .into_iter()
-        .zip(HEADER_HOMES)
+        .zip(header_homes)
         .map(|((flags, _), home)| {
+            let flags = flags | always;
             Ok(HeaderPaint {
                 part: Fitted::of(&l.header(q(flags)), home)?,
                 text: text_color_of(&l.header_label(q(flags))),
@@ -311,7 +352,18 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
             })
         }
     };
-    let separator = l.header_separator(q(WidgetState::NONE));
+    let (separator, separator_home) = (
+        l.header_separator(q(always)),
+        if enabled {
+            "list.header_separator(NONE).fill"
+        } else {
+            "list.header_separator(DISABLED).fill"
+        },
+    );
+    let grid_color = l
+        .grid_color_disabled
+        .filter(|_| !enabled)
+        .unwrap_or(l.grid_color);
     let ring =
         |flags: WidgetState| part_ring_look(r, &l.container(q(flags)), RingHomes::LIST, radius);
     Ok(TableLook {
@@ -327,7 +379,7 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
         } else {
             ICED_TABLE_SEPARATOR
         },
-        grid_color: crate::to_color(l.grid_color),
+        grid_color: crate::to_color(grid_color),
         stripes: l.alternate_rows.unwrap_or(false),
         headers,
         header_fades: FadedPart::of(
@@ -335,7 +387,7 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
             &header,
             "list.header(NONE; table).fades",
             &HEADER_FLAGS,
-            |flags| Look::of(&l.header(q(flags)), "list.header(..; table)", None),
+            |flags| Look::of(&l.header(q(flags | always)), "list.header(..; table)", None),
         )?,
         header_padding: Padding {
             top: stated.top + line_top,
@@ -345,7 +397,7 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
         },
         header_line: line_bottom,
         min_header: header.min_size[1],
-        section_line: fill_of(&separator, "list.header_separator(NONE).fill")?
+        section_line: fill_of(&separator, separator_home)?
             .map(|color| (color, r.separator.thickness)),
         arrows,
         arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
@@ -433,7 +485,9 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 /// `list.grid_color`, `separator.thickness` wide where the theme states
 /// whether it is shown, else iced's 1 px. Every second row is striped where
 /// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
-/// the columns leave free goes to the `Fill` columns, else to the last.
+/// the columns leave free goes to the `Fill` columns, else to the last, so
+/// the headers reach the view's end and `list.header_rest`, a header row's
+/// part beyond its last section, has no place in it.
 /// From right to left the columns are mirrored.
 ///
 /// A press on a cell chooses its row and gives the table the focus; a press
@@ -451,6 +505,8 @@ pub struct Table<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<TableLook>,
     scroll: [ScrollLook; 2],
+    disabled: (Arc<TableLook>, ScrollLook),
+    enabled: bool,
 }
 
 impl<'a, Message, Renderer> Table<'a, Message, Renderer>
@@ -488,9 +544,27 @@ where
             stripes: None,
             height: Length::Shrink,
             id: None,
-            look: Arc::new(table_look(r)?),
+            look: Arc::new(table_look(r, true)?),
             scroll: scroll_looks(r)?,
+            disabled: (
+                Arc::new(table_look(r, false)?),
+                scroll_look(r, DISABLED_VIEW)?,
+            ),
+            enabled: true,
         })
+    }
+
+    /// Whether the table takes the pointer and the keys. A disabled one asks
+    /// each part it draws, the frame, the headers with their titles, lines
+    /// and sort arrows, the rows, their highlights and labels and the scroll
+    /// bars, with `DISABLED` too, its chosen row with `SELECTED` and the
+    /// cell or header under the pointer with `HOVER` as ever, and draws its
+    /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
+    /// sorts nothing, does not scroll and is no Tab stop.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     /// The message a click on column `i`'s header sends, pressed and
@@ -533,6 +607,8 @@ where
 /// What the table's panel and its body share.
 #[derive(Default)]
 struct Shared {
+    /// Whether the table takes the pointer and the keys.
+    enabled: bool,
     /// Whether the table holds the focus, which the cells' view state and
     /// the bars follow.
     focused: Rc<Cell<bool>>,
@@ -651,8 +727,19 @@ where
             id,
             look,
             scroll: [focused, unfocused],
+            disabled,
+            enabled,
         } = table;
-        let shared = Rc::new(Shared::default());
+        let (look, scroll, unfocused) = if enabled {
+            (look, focused, Some(unfocused))
+        } else {
+            let (look, scroll) = disabled;
+            (look, scroll, None)
+        };
+        let shared = Rc::new(Shared {
+            enabled,
+            ..Shared::default()
+        });
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
         let mut headers = Vec::with_capacity(columns.len());
         let mut lengths = Vec::with_capacity(columns.len());
@@ -679,12 +766,14 @@ where
         } else {
             Length::Fill
         };
-        let area = scroll_with(focused, Scroll::Both, Element::new(body))
+        let mut area = scroll_with(scroll, Scroll::Both, Element::new(body))
             .width(Length::Fill)
             .height(tall)
-            .following(unfocused, Rc::clone(&shared.focused))
             .telling_presses(Rc::clone(&shared.hit))
             .framed(Rc::clone(&shared.frame), look.inner_radius);
+        if let Some(unfocused) = unfocused {
+            area = area.following(unfocused, Rc::clone(&shared.focused));
+        }
         // From right to left the first column stands at the right end.
         let area = if look.rtl {
             area.anchored_right()
@@ -978,7 +1067,9 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        if let Some(state) = state_mut::<State>(tree) {
+        if self.shared.enabled
+            && let Some(state) = state_mut::<State>(tree)
+        {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }
         operation.container(self.id.as_ref(), layout.bounds());
@@ -1029,6 +1120,13 @@ where
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
+        }
+        if !self.shared.enabled {
+            state.focus.unfocus();
+            state.pressed = None;
+            if !reaches_disabled(event) {
+                return;
+            }
         }
         let scrolled = state.scrolled;
         self.shared
@@ -1305,7 +1403,7 @@ where
                             arrow.draw(
                                 renderer,
                                 Point::new(x, y),
-                                paint.arrow.color.map_or(text, ink),
+                                paint.arrow.over(text),
                                 paint.arrow.opacity,
                                 clip,
                             );
@@ -1578,7 +1676,9 @@ where
         let Some(state) = state_mut::<BodyState>(tree) else {
             return;
         };
-        if !shell.is_event_captured() {
+        if !self.shared.enabled {
+            state.pressed = None;
+        } else if !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -1716,7 +1816,7 @@ where
         _viewport: &Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        if self.cell_at(layout, cursor).is_some() {
+        if self.shared.enabled && self.cell_at(layout, cursor).is_some() {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()

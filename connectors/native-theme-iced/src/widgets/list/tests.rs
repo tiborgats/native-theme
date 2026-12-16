@@ -10,10 +10,10 @@ use native_theme::{ListRule, Preset, ThemeContext};
 use super::*;
 use crate::paint::paint_part;
 use crate::widgets::Icon;
-use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::rows::content;
 use crate::widgets::text_field::tests::{
-    El, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+    El, Swatch, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
 const SIZE: Size = Size::new(300.0, 200.0);
@@ -284,6 +284,96 @@ fn a_list_without_the_focus_draws_the_inactive_selection() -> TestResult {
     Ok(())
 }
 
+/// Each part of a disabled list is the theme's answer with `DISABLED`
+/// (kde-breeze, K222, K224): the frame and its line, the rows, their labels
+/// and icons, hovered and selected ones too; it answers no press and no key
+/// and is no Tab stop.
+#[test]
+fn a_disabled_list_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let disabled = WidgetState::DISABLED;
+    let layer = |under: Color, part: &native_theme::PartStyle| -> Mapped<Color> {
+        Ok(over(
+            under,
+            crate::fill_of(part, "fill")?.unwrap_or(Color::TRANSPARENT),
+        ))
+    };
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let row = || ListRow::new(Element::new(Swatch(16.0))).icon(Icon::in_text_color(square()));
+    let list = List::new(&r, (0..3).map(|_| row()), Some(1), move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .id(widget::Id::new(ID))
+    .enabled(false);
+    let mut window = Window::new(list.into(), SIZE)?;
+    let rows: Vec<(Rectangle, Vec<Rectangle>)> = nodes(&window)
+        .1
+        .iter()
+        .map(|row| (row.bounds(), row.children().map(|n| n.bounds()).collect()))
+        .collect();
+    let bounds = window.node.bounds();
+    let first = rows.first().ok_or("no row")?.0.center();
+    let second = rows.get(1).ok_or("no row")?.0.center();
+    for cursor in [mouse::Cursor::Unavailable, at(first), at(second)] {
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: cursor.position().unwrap_or_default(),
+        });
+        let _ = send(&mut window, moved, cursor);
+        let shot = shot_at(&mut window, cursor);
+        let mut held = disabled;
+        if cursor.is_over(bounds) {
+            held |= WidgetState::HOVER;
+        }
+        let frame = over(Color::WHITE, fill(&l.container(held))?);
+        let got = px(&window, &shot, bounds.center_x(), bounds.y + 1.0);
+        assert!(near(got, frame, 1.0), "the frame {held:?}: {got:?}");
+        let line = crate::stroke_color_of(&l.container(held)).ok_or("no line")?;
+        let got = px(&window, &shot, bounds.x, bounds.center_y());
+        assert!(near(got, line, 2.0), "its line {held:?}: {got:?}");
+        for (i, (row, parts)) in rows.iter().enumerate() {
+            let mut flags = disabled | WidgetState::UNFOCUSED_VIEW;
+            if i == 1 {
+                flags |= WidgetState::SELECTED;
+            }
+            if cursor.is_over(*row) {
+                flags |= WidgetState::HOVER;
+            }
+            let inside = layer(layer(frame, &l.row(flags))?, &l.highlight(flags))?;
+            let got = px(&window, &shot, row.x + 3.0, row.center_y());
+            assert!(near(got, inside, 1.0), "row {flags:?}: {got:?}");
+            let [label, icon] = parts.as_slice() else {
+                return Err("no label or icon".into());
+            };
+            let color = crate::text_color_of(&l.item_label(flags)).ok_or("no label colour")?;
+            let got = px(&window, &shot, label.center_x(), label.center_y());
+            assert!(near(got, over(inside, color), 1.0), "label: {got:?}");
+            let paint = MarkPaint::of(&l.item_icon(flags));
+            assert!(paint.gray, "K224: a disabled icon is grey");
+            let drawn = paint.over(color);
+            let drawn = Color {
+                a: drawn.a * paint.opacity.ok_or("no icon opacity")?,
+                ..drawn
+            };
+            let got = px(&window, &shot, icon.center_x(), icon.center_y());
+            assert!(near(got, over(inside, drawn), 2.0), "icon: {got:?}");
+        }
+    }
+    for event in [
+        press(),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ] {
+        assert!(!window.event(event, at(first)).captured);
+    }
+    window.focus(ID);
+    assert_eq!(window.focused(), None);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(!window.event(down, at(first)).captured);
+    assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
 /// The frame's line under the pointer without the focus is
 /// `list.container(HOVER)`'s (design run 2, m2).
 #[test]
@@ -548,7 +638,7 @@ fn every_list_keeps_inside_its_frames_corners() -> TestResult {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
             r.scrollbar.overlay_mode = overlay;
-            let look = list_look(&r)?;
+            let look = list_look(&r, true)?;
             for (rows, selected, scrolled, height) in [
                 (20, 0, 0.0, Length::Fixed(100.0)),
                 (20, 1, 4.0, Length::Fixed(100.0)),

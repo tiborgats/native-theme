@@ -94,6 +94,20 @@ const DISABLED_HOMES: [&str; 4] = [
     "scrollbar.thumb(HOVER|PRESSED|DISABLED|HOVER_WITHIN)",
 ];
 
+/// A disabled view, which never holds the focus.
+pub(crate) const DISABLED_VIEW: WidgetState =
+    WidgetState::DISABLED.union(WidgetState::UNFOCUSED_VIEW);
+
+/// What every part of a view or a bar is asked with beside its own flags:
+/// `DISABLED` where it is not `enabled`.
+pub(crate) fn asked(enabled: bool) -> WidgetState {
+    if enabled {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    }
+}
+
 /// Whether `event` reaches a disabled view: what tells it of the window, of
 /// the pointer's place and of the modifiers held. No press, key or turn of
 /// the wheel does; each goes on to what lies round the view.

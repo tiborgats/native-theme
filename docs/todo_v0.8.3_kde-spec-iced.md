@@ -825,7 +825,10 @@ settles is the plan's D1 (shared part, §6).
   - *O9, the baseline* (the row under "H"'s last ink row, as K188 was read), scale 1, boxes 30, 32 and 34: on Qt's row at 7 pt
     (18, 19, 20) and at 10 pt (20, 21, 22), one px above it at 9 pt (19, 20, 21) and at 13.5 pt (21, 22, 23). cosmic-text cuts a
     glyph's device y to a whole pixel where Qt rounds it (`LayoutGlyph::physical`, cosmic-text 0.15.0 `src/layout.rs`). So a
-    text a widget of ours draws would take Qt's row by half a device pixel more in y, which needs `window_scale`; not built.
+    text a widget of ours draws would take Qt's row by half a device pixel more in y, which needs `window_scale`. Built 2026-12-16
+    (`line_top`, `FieldText`) for the texts our widgets lay: a field's and an editable combo box's text and placeholder by K240, the
+    drop-down's label, both lists' rows, a menu's rows and headings, a group box's and a dialog's title by K188. A text iced's own
+    widgets lay (a button's, a tab's and a row's label, the tooltip's, `text_editor`, iced_aw's `NumberInput`) stays `[toolkit]`.
   - *O11, hinting:* cosmic-text's `CacheKeyFlags::DISABLE_HINTING` reaches the glyphs through `fill_raw` (at scale 1, 564 pixels differ
     of a text of 685), so for a text a widget of ours draws itself only; iced's own build their attributes without it.
   - *698, a ring of 1 px:* its sides are one whole pixel line at scales 1 and 2 on both; its corners of radius 5 differ between the

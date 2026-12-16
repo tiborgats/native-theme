@@ -9,9 +9,9 @@ use native_theme::{Preset, Stroke, ThemeContext};
 
 use super::*;
 use crate::widgets::Icon;
-use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::scroll::scroll_look;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 const SIZE: Size = Size::new(400.0, 200.0);
 const ID: &str = "side";
@@ -401,7 +401,7 @@ fn rows_past_the_end_scroll() -> TestResult {
     let end = key_event(keyboard::Key::Named(key::Named::End), None, false);
     assert!(send(&mut window, end, mouse::Cursor::Unavailable));
     assert_eq!(*chosen.borrow(), vec![19]);
-    let [_, _, bottom, _] = side_bar_look(&r)?.view.inset;
+    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
     let foot = Point::new(first.center_x(), bar.y + bar.height - bottom - 2.0);
     let _ = send(
         &mut window,
@@ -463,6 +463,105 @@ fn a_section_header_lies_between_rows() -> TestResult {
         at(header.center()),
     );
     assert!(chosen.borrow().is_empty(), "the header chooses nothing");
+    Ok(())
+}
+
+/// Each part of a disabled side bar is the theme's answer with `DISABLED`
+/// (kde-breeze, K222, K224): the panel, the rows, their labels and icons,
+/// a section header's, hovered and selected rows too; it answers no press
+/// and no key and is no Tab stop.
+#[test]
+fn a_disabled_side_bar_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let s = &r.sidebar;
+    let disabled = WidgetState::DISABLED;
+    let layer = |under: Color, part: &native_theme::PartStyle| -> Mapped<Color> {
+        Ok(over(
+            under,
+            crate::fill_of(part, "fill")?.unwrap_or(Color::TRANSPARENT),
+        ))
+    };
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let row = || ListRow::new(Element::new(Swatch(16.0))).icon(Icon::in_text_color(square()));
+    let bar = SideBar::new(&r, (0..3).map(|_| row()), 1, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .section(1, Element::new(Swatch(16.0)))
+    .id(widget::Id::new(ID))
+    .enabled(false);
+    let mut window = Window::new(bar.into(), SIZE)?;
+    let (bounds, rows) = nodes(&window);
+    let rows: Vec<(Rectangle, Vec<Rectangle>)> = rows
+        .iter()
+        .map(|row| (row.bounds(), row.children().map(|n| n.bounds()).collect()))
+        .collect();
+    let first = rows.first().ok_or("no row")?.0.center();
+    let second = rows.get(1).ok_or("no row")?.0.center();
+    for cursor in [mouse::Cursor::Unavailable, at(first), at(second)] {
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: cursor.position().unwrap_or_default(),
+        });
+        let _ = send(&mut window, moved, cursor);
+        let shot = shot_at(&mut window, cursor);
+        let mut held = disabled;
+        if cursor.is_over(bounds) {
+            held |= WidgetState::HOVER;
+        }
+        let panel = layer(Color::WHITE, &s.container(held))?;
+        let foot = bounds.y + bounds.height - 3.0;
+        let got = px(&window, &shot, bounds.center_x(), foot);
+        assert!(near(got, panel, 1.0), "the panel {held:?}: {got:?}");
+        for (i, (row, parts)) in rows.iter().enumerate() {
+            let (label, icon) = match parts.as_slice() {
+                [label] => (label, None),
+                [label, icon] => (label, Some(icon)),
+                _ => return Err("no label".into()),
+            };
+            let mut flags = disabled | WidgetState::UNFOCUSED_VIEW;
+            if i == 1 {
+                flags |= WidgetState::SELECTED;
+            }
+            if cursor.is_over(*row) {
+                flags |= WidgetState::HOVER;
+            }
+            let (inside, color) = if icon.is_some() {
+                let color = crate::text_color_of(&s.item_label(flags));
+                (layer(panel, &s.item(flags))?, color)
+            } else {
+                let color = crate::text_color_of(&s.section_header(disabled))
+                    .or_else(|| crate::text_color_of(&s.item_label(disabled)));
+                (panel, color)
+            };
+            let color = color.ok_or("no label colour")?;
+            let got = px(&window, &shot, row.x + 3.0, row.center_y());
+            assert!(near(got, inside, 1.0), "row {flags:?}: {got:?}");
+            let got = px(&window, &shot, label.center_x(), label.center_y());
+            assert!(near(got, over(inside, color), 1.0), "label: {got:?}");
+            if let Some(icon) = icon {
+                let paint = MarkPaint::of(&s.item_icon(flags));
+                assert!(paint.gray, "K224: a disabled icon is grey");
+                let drawn = paint.over(color);
+                let drawn = Color {
+                    a: drawn.a * paint.opacity.ok_or("no icon opacity")?,
+                    ..drawn
+                };
+                let got = px(&window, &shot, icon.center_x(), icon.center_y());
+                assert!(near(got, over(inside, drawn), 2.0), "icon: {got:?}");
+            }
+        }
+    }
+    for event in [
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ] {
+        assert!(!window.event(event, at(first)).captured);
+    }
+    window.focus(ID);
+    assert_eq!(window.focused(), None);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(!window.event(down, at(first)).captured);
+    assert!(chosen.borrow().is_empty());
     Ok(())
 }
 

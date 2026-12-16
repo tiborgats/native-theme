@@ -12,8 +12,8 @@ use iced_core::svg;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector,
-    Widget, keyboard, mouse, overlay, touch, window,
+    Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
+    keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button::{Status, Style};
 use native_theme::{
@@ -381,14 +381,6 @@ impl Icon {
             own_colors: true,
         }
     }
-}
-
-/// What a row's icon is painted in: its colour where stated, else the
-/// label's, and its opacity, iced's own where none.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct IconPaint {
-    pub(crate) color: Option<Color>,
-    pub(crate) opacity: Option<f32>,
 }
 
 /// Where an [`IconLeaf`] learns its paint.

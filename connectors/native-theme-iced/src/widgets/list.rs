@@ -7,10 +7,10 @@ use iced_core::widget;
 use iced_core::{Length, Padding, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
-use super::button::IconPaint;
+use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook};
 use super::rows::{FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW};
-use super::scroll::{ScrollLook, scroll_looks};
+use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
 
@@ -29,6 +29,14 @@ const FRAME_HOMES: [&str; 4] = [
     "list.container(HOVER)",
     "list.container(FOCUSED)",
     "list.container(FOCUSED|HOVER)",
+];
+
+/// [`FRAME_HOMES`] of a disabled list, which never holds the focus.
+const DISABLED_FRAME_HOMES: [&str; 4] = [
+    "list.container(DISABLED)",
+    "list.container(HOVER|DISABLED)",
+    "list.container(FOCUSED|DISABLED)",
+    "list.container(FOCUSED|HOVER|DISABLED)",
 ];
 
 /// The states a list row is read in, in the order of [`RowsLook::rows`],
@@ -81,25 +89,42 @@ pub(crate) fn frame_room(rest: &Look, part: &native_theme::PartStyle) -> ([f32; 
     (inset, (radius - line_top.max(line_left)).max(0.0))
 }
 
-/// What a [`List`] reads of the theme, once.
+/// What a [`List`] reads of the theme, once, every part drawn asked with
+/// `DISABLED` too where not `enabled`; the room it lays its rows in is the
+/// enabled list's.
 ///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the frame, a row or the
 /// frame's focus in a form iced cannot draw.
-pub(crate) fn list_look(r: &ResolvedTheme) -> Mapped<RowsLook> {
+pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let l = &r.list;
-    let frame = FrameLook::of(r, FRAME_HOMES, "list.container(NONE).fades", |flags| {
-        l.container(flags)
+    let always = asked(enabled);
+    let (frame_homes, row_homes, highlight_homes) = if enabled {
+        (
+            FRAME_HOMES,
+            super::rows::row_homes!("list.row", ""),
+            super::rows::row_homes!("list.highlight", ""),
+        )
+    } else {
+        (
+            DISABLED_FRAME_HOMES,
+            super::rows::row_homes!("list.row", "|DISABLED"),
+            super::rows::row_homes!("list.highlight", "|DISABLED"),
+        )
+    };
+    let frame = FrameLook::of(r, frame_homes, "list.container(NONE).fades", |flags| {
+        l.container(flags | always)
     })?;
     let rest = frame.rest();
     let (inset, inner_radius) = frame_room(rest, &l.container(WidgetState::NONE));
     let [radius, _, _, _] = rest.radii();
     let rows = row_states()
         .into_iter()
-        .zip(super::rows::row_homes!("list.row", ""))
-        .zip(super::rows::row_homes!("list.highlight", ""))
+        .zip(row_homes)
+        .zip(highlight_homes)
         .map(|(((flags, _), row_home), highlight_home)| {
+            let flags = flags | always;
             Ok(RowPaint {
                 under: row_under(&l.row(flags), row_home)?,
                 look: RowLook::of(
@@ -107,10 +132,7 @@ pub(crate) fn list_look(r: &ResolvedTheme) -> Mapped<RowsLook> {
                     highlight_home,
                     Some(&l.item_label(flags)),
                 )?,
-                icon: IconPaint {
-                    color: None,
-                    opacity: None,
-                },
+                icon: MarkPaint::of(&l.item_icon(flags)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -165,7 +187,9 @@ pub(crate) fn list_look(r: &ResolvedTheme) -> Mapped<RowsLook> {
 /// `list.icon_inset` from the row's side where stated (else at the
 /// padding), `list.icon_size` large, its label `list.icon_text_gap` after
 /// it, and the row's content is the higher of the label and the icon plus
-/// `list.icon_room` where stated; all mirrored from right to left. A
+/// `list.icon_room` where stated, drawn in `list.item_icon`'s colour where
+/// stated (else the label's), at its opacity; all mirrored from right to
+/// left. A
 /// current row apart from the selection, which a KDE list rings, does not
 /// arise: the selected row is the current one.
 ///
@@ -186,6 +210,8 @@ pub struct List<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
     scroll: [ScrollLook; 2],
+    disabled: (Arc<RowsLook>, ScrollLook),
+    enabled: bool,
 }
 
 impl<'a, Message, Renderer> List<'a, Message, Renderer>
@@ -226,9 +252,25 @@ where
             on_select: Box::new(on_select),
             height: Length::Shrink,
             id: None,
-            look: Arc::new(list_look(r)?),
+            look: Arc::new(list_look(r, true)?),
             scroll: scroll_looks(r)?,
+            disabled: (
+                Arc::new(list_look(r, false)?),
+                scroll_look(r, DISABLED_VIEW)?,
+            ),
+            enabled: true,
         })
+    }
+
+    /// Whether the list takes the pointer and the keys. A disabled one asks
+    /// each part it draws, the frame, the rows, their highlights, labels and
+    /// icons and the scroll bars, with `DISABLED` too, its chosen row with
+    /// `SELECTED` and the row under the pointer with `HOVER` as ever; it
+    /// chooses nothing, does not scroll and is no Tab stop.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     /// The list's height: the rows' by default.
@@ -253,9 +295,15 @@ where
     Renderer: svg::Renderer + text::Renderer + 'a,
 {
     fn from(list: List<'a, Message, Renderer>) -> Self {
-        let [focused, unfocused] = list.scroll;
+        let (look, scroll, unfocused) = if list.enabled {
+            let [focused, unfocused] = list.scroll;
+            (list.look, focused, Some(unfocused))
+        } else {
+            let (look, scroll) = list.disabled;
+            (look, scroll, None)
+        };
         RowsView {
-            look: list.look,
+            look,
             rows: list.rows,
             headers: Vec::new(),
             selected: list.selected,
@@ -263,8 +311,9 @@ where
             width: Length::Fill,
             height: list.height,
             id: list.id,
-            scroll: focused,
-            unfocused: Some(unfocused),
+            scroll,
+            unfocused,
+            enabled: list.enabled,
         }
         .into()
     }

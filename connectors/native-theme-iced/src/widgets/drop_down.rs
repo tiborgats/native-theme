@@ -19,6 +19,7 @@ use native_theme::{
 };
 
 use super::appear::{Appear, Comings, overlay_index};
+use super::baseline::{Baseline, line_top};
 use super::mark::{MarkPaint, Turn, Written};
 use super::row::{Label, RowLook, merged, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
@@ -91,6 +92,8 @@ pub(crate) struct ListLook {
     pub(crate) text_size: Option<f32>,
     /// The rows' text line, where stated ([`crate::stated_line`]).
     pub(crate) text_line: Option<f32>,
+    /// Where the rows' baseline lies, where stated.
+    pub(crate) baseline: Option<Baseline>,
     /// Whether the list is as wide as the field: where the theme states
     /// `combo_box.list`.
     pub(crate) field_wide: bool,
@@ -142,6 +145,8 @@ pub(crate) struct DropDownLook {
     pub(crate) text_size: Option<f32>,
     /// The label's text line, where stated ([`crate::stated_line`]).
     pub(crate) text_line: Option<f32>,
+    /// Where the label's baseline lies, where stated.
+    pub(crate) baseline: Option<Baseline>,
     /// `typography.line_height_multiplier`.
     pub(crate) multiplier: f32,
     /// `typography.font_whole_pixels`: line boxes on whole pixels, as Qt's
@@ -368,6 +373,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         }),
         text_size: text_size(&c.label(WidgetState::NONE)),
         text_line: crate::stated_line(&c.label(WidgetState::NONE)),
+        baseline: Baseline::of(&c.label(WidgetState::NONE)),
         multiplier: r.typography.line_height_multiplier,
         whole_pixels: r.typography.font_whole_pixels == Some(true),
         fade,
@@ -507,6 +513,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         row_padding,
         text_size: text_size(&label),
         text_line: crate::stated_line(&label),
+        baseline: Baseline::of(&label),
         field_wide: stated,
         room,
         max_rows: c.max_rows.filter(|rows| *rows > 0),
@@ -971,7 +978,15 @@ where
             if let Some(clip) = room.intersection(viewport) {
                 renderer.fill_paragraph(
                     label.paragraph(),
-                    Point::new(room.x, row.y + pad.top),
+                    Point::new(
+                        room.x,
+                        line_top(
+                            self.look.baseline,
+                            row.y + pad.top + self.line / 2.0,
+                            self.line,
+                            scrolled.y,
+                        ),
+                    ),
                     color,
                     clip,
                 );
@@ -2094,7 +2109,10 @@ where
         } else {
             renderer.fill_paragraph(
                 state.label.paragraph(),
-                Point::new(room.x, bounds.center_y() - line / 2.0),
+                Point::new(
+                    room.x,
+                    line_top(self.look.baseline, bounds.center_y(), line, 0.0),
+                ),
                 text,
                 room,
             );

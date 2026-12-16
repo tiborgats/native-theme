@@ -8,11 +8,11 @@ use iced_core::{Element, Length, Padding, Theme, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
 
-use super::button::IconPaint;
+use super::mark::MarkPaint;
 use super::row::RowLook;
 use super::rows::{Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW};
-use super::scroll::{ScrollLook, scroll_looks};
-use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
+use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
 
 #[cfg(test)]
 use super::rows::content;
@@ -42,6 +42,14 @@ const FRAME_HOMES: [&str; 4] = [
     "sidebar.container(FOCUSED|HOVER)",
 ];
 
+/// [`FRAME_HOMES`] of a disabled side bar, which never holds the focus.
+const DISABLED_FRAME_HOMES: [&str; 4] = [
+    "sidebar.container(DISABLED)",
+    "sidebar.container(HOVER|DISABLED)",
+    "sidebar.container(FOCUSED|DISABLED)",
+    "sidebar.container(FOCUSED|HOVER|DISABLED)",
+];
+
 /// What a [`SideBar`] reads of the theme, once ([`side_bar_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SideBarLook {
@@ -60,17 +68,28 @@ pub(crate) struct SideBarLook {
     pub(crate) width: Option<f32>,
 }
 
-/// The [`SideBarLook`] of `r`.
+/// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
+/// where not `enabled`; the room it lays its rows in is the enabled side
+/// bar's.
 ///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the panel, a row or the
 /// panel's focus in a form iced cannot draw.
-pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
+pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
+    let always = asked(enabled);
+    let (frame_homes, item_homes) = if enabled {
+        (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
+    } else {
+        (
+            DISABLED_FRAME_HOMES,
+            super::rows::row_homes!("sidebar.item", "|DISABLED"),
+        )
+    };
     let frame =
-        super::rows::FrameLook::of(r, FRAME_HOMES, "sidebar.container(NONE).fades", |flags| {
-            s.container(flags)
+        super::rows::FrameLook::of(r, frame_homes, "sidebar.container(NONE).fades", |flags| {
+            s.container(flags | always)
         })?;
     let rest = s.container(WidgetState::NONE);
     let lines = frame.rest().line_sides();
@@ -83,22 +102,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
     let inner_radius = (radius - line_top.max(line_left)).max(0.0);
     let rows = row_states()
         .into_iter()
-        .zip(super::rows::row_homes!("sidebar.item", ""))
+        .zip(item_homes)
         .map(|((flags, _), home)| {
-            let icon = s.item_icon(flags);
+            let flags = flags | always;
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?,
-                icon: IconPaint {
-                    color: icon
-                        .stated
-                        .contains(IconStated::COLOR)
-                        .then(|| to_color(icon.color)),
-                    opacity: icon
-                        .stated
-                        .contains(IconStated::OPACITY)
-                        .then_some(icon.opacity),
-                },
+                icon: MarkPaint::of(&s.item_icon(flags)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -113,7 +123,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
     };
     let padding = crate::padding_with(&item, 0.0, DEFAULT_PADDING);
     let icon = s.item_icon(WidgetState::NONE);
-    let header = s.section_header(WidgetState::NONE);
+    let header = s.section_header(always);
     let ring =
         |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
     Ok(SideBarLook {
@@ -134,8 +144,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
             icon_gap: s.icon_text_gap.unwrap_or_default(),
             icon_room: s.icon_room.unwrap_or_default(),
             gap: s.item_gap.unwrap_or_default(),
-            header: text_color_of(&header)
-                .or_else(|| text_color_of(&s.item_label(WidgetState::NONE))),
+            header: text_color_of(&header).or_else(|| text_color_of(&s.item_label(always))),
             ring: (
                 ring(WidgetState::FOCUSED)?,
                 ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
@@ -200,6 +209,9 @@ pub struct SideBar<'a, Message, Renderer> {
     look: Arc<RowsLook>,
     /// The bars' look while the bar holds the focus and while it lacks it.
     scroll: [ScrollLook; 2],
+    /// The look and the bars' look while not `enabled`.
+    disabled: (Arc<RowsLook>, ScrollLook),
+    enabled: bool,
 }
 
 impl<'a, Message, Renderer> SideBar<'a, Message, Renderer>
@@ -223,7 +235,7 @@ where
     where
         R: Into<ListRow<'a, Message, Renderer>>,
     {
-        let look = side_bar_look(r)?;
+        let look = side_bar_look(r, true)?;
         Ok(Self {
             rows: rows.into_iter().map(Into::into).collect(),
             headers: Vec::new(),
@@ -233,7 +245,23 @@ where
             id: None,
             look: Arc::new(look.view),
             scroll: scroll_looks(r)?,
+            disabled: (
+                Arc::new(side_bar_look(r, false)?.view),
+                scroll_look(r, DISABLED_VIEW)?,
+            ),
+            enabled: true,
         })
+    }
+
+    /// Whether the side bar takes the pointer and the keys. A disabled one
+    /// asks each part it draws, the panel, the rows, their labels and icons,
+    /// the section headers and the scroll bars, with `DISABLED` too, its
+    /// chosen row with `SELECTED` and the row under the pointer with `HOVER`
+    /// as ever; it chooses nothing, does not scroll and is no Tab stop.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     /// A section header `header` before the row at `before_row`; after the
@@ -271,9 +299,15 @@ where
     Renderer: svg::Renderer + text::Renderer + 'a,
 {
     fn from(bar: SideBar<'a, Message, Renderer>) -> Self {
-        let [focused, unfocused] = bar.scroll;
+        let (look, scroll, unfocused) = if bar.enabled {
+            let [focused, unfocused] = bar.scroll;
+            (bar.look, focused, Some(unfocused))
+        } else {
+            let (look, scroll) = bar.disabled;
+            (look, scroll, None)
+        };
         RowsView {
-            look: bar.look,
+            look,
             rows: bar.rows,
             headers: bar.headers,
             selected: Some(bar.selected),
@@ -281,8 +315,9 @@ where
             width: bar.width,
             height: Length::Fill,
             id: bar.id,
-            scroll: focused,
-            unfocused: Some(unfocused),
+            scroll,
+            unfocused,
+            enabled: bar.enabled,
         }
         .into()
     }

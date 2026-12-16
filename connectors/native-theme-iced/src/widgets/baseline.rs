@@ -1,0 +1,120 @@
+//! Where a widget that draws a line of text itself puts it, so that its
+//! baseline falls on the device row the platform rounds to
+//! (`TextStyle::centre_baseline`).
+
+use native_theme::{InputWidget, TextStyle, WidgetState};
+
+use super::drop_down::text_size;
+use crate::scale;
+
+#[cfg(test)]
+pub(crate) mod tests;
+
+/// A part of a pixel no place is told apart by: what adding and halving
+/// `f32`s leaves of a whole number is well below it.
+const NOISE: f32 = 1.0 / 1024.0;
+
+/// How far below a middle a text's baseline lies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Baseline {
+    /// Below the middle of the box the platform centres the text in.
+    in_box: f32,
+    /// Below the middle of the text's own line, where the renderer puts it.
+    in_line: f32,
+}
+
+impl Baseline {
+    /// `style`'s, where it states its `centre_baseline` and the size that
+    /// belongs to.
+    pub(crate) fn of(style: &TextStyle) -> Option<Self> {
+        text_size(style).and_then(|_| Self::stated(style))
+    }
+
+    /// `style`'s, where it states its `centre_baseline`.
+    fn stated(style: &TextStyle) -> Option<Self> {
+        let centre = style.centre_baseline.filter(|centre| centre.is_finite())?;
+        Some(Self {
+            in_box: centre,
+            in_line: centre,
+        })
+    }
+}
+
+/// The top of a line `line` high whose text is centred on `middle`, moved up
+/// by `scrolled` when it is drawn: with a `baseline` and a window whose
+/// scale [`crate::window_scale`] states, the top that puts the baseline on
+/// `floor(scale x (middle + centre_baseline) + 0.5)`, else the line's own
+/// middle on `middle`.
+///
+/// cosmic-text cuts a glyph's device y to a whole pixel where Qt rounds it
+/// (`LayoutGlyph::physical`, cosmic-text 0.15.0 `src/layout.rs`), so the
+/// text is put half a device pixel below that row.
+pub(crate) fn line_top(baseline: Option<Baseline>, middle: f32, line: f32, scrolled: f32) -> f32 {
+    let (Some(baseline), Some(scale)) = (baseline, scale::stated()) else {
+        return middle - line / 2.0;
+    };
+    let row = (scale * (middle - scrolled + baseline.in_box) + 0.5).floor();
+    (row + 0.5) / scale - baseline.in_line - line / 2.0 + scrolled
+}
+
+/// Where a field puts its text and its placeholder
+/// (`InputWidget::text_box_height`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FieldText {
+    /// The size the baselines belong to.
+    size: f32,
+    /// The height of the box the text stands in, where stated.
+    height: Option<f32>,
+    text: Option<Baseline>,
+    placeholder: Option<Baseline>,
+}
+
+impl FieldText {
+    /// `input`'s, where its text states a size, which is the placeholder's
+    /// too (iced draws both in one font and size: a placeholder of another
+    /// size says nothing here). The text's `centre_baseline` is counted from
+    /// the middle of the text box, so where the box is stated the line's own
+    /// comes from the placeholder; without one the text is the renderer's to
+    /// centre.
+    pub(crate) fn of(input: &InputWidget) -> Option<Self> {
+        let text = input.text(WidgetState::NONE);
+        let size = text_size(&text)?;
+        let height = input
+            .text_box_height
+            .filter(|height| height.is_finite() && *height > 0.0);
+        let placeholder = input.placeholder(WidgetState::NONE);
+        let placeholder = match text_size(&placeholder) {
+            Some(own) if own != size => None,
+            _ => Baseline::stated(&placeholder),
+        };
+        let text = Baseline::of(&text);
+        Some(Self {
+            size,
+            height,
+            text: match height {
+                None => text,
+                Some(_) => text.zip(placeholder).map(|(text, face)| Baseline {
+                    in_line: face.in_line,
+                    ..text
+                }),
+            },
+            placeholder,
+        })
+    }
+
+    /// The top of a line `line` high of text `size` large, of the
+    /// placeholder where `empty`, in a field whose top is `field` and whose
+    /// text lies round `middle`. The box is centred there, its top rounded
+    /// up to a whole logical pixel of the field.
+    pub(crate) fn top(self, size: f32, empty: bool, field: f32, middle: f32, line: f32) -> f32 {
+        let baseline = if empty { self.placeholder } else { self.text };
+        let baseline = baseline.filter(|_| size == self.size && scale::stated().is_some());
+        let middle = match (baseline, self.height) {
+            (Some(_), Some(height)) => {
+                field + (middle - field - height / 2.0 - NOISE).ceil() + height / 2.0
+            }
+            _ => middle,
+        };
+        line_top(baseline, middle, line, 0.0)
+    }
+}

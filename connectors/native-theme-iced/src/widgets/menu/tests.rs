@@ -3,9 +3,11 @@ use iced_core::Renderer as _;
 use native_theme::{Preset, ThemeContext};
 
 use super::*;
+use crate::scale::with_scale;
 use crate::toolkit::styles::composite_over;
+use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 const SIZE: Size = Size::new(500.0, 400.0);
 
@@ -458,6 +460,268 @@ fn submenu_waits_the_stated_delay() -> TestResult {
     Ok(())
 }
 
+/// A File menu of `r` with Recent's submenu of six rows open: Recent, the
+/// rows Quit and Old below it, Old with a submenu of two.
+struct Branch {
+    window: Window<'static>,
+    start: iced_core::time::Instant,
+    recent: Rectangle,
+    quit: Rectangle,
+    old: Rectangle,
+    submenu: Rectangle,
+}
+
+impl Branch {
+    fn new(r: &ResolvedTheme) -> Result<Self, Box<dyn std::error::Error>> {
+        let sub = |count: usize| {
+            (0..count)
+                .map(|i| Entry::new(r, &format!("Entry {i}")).on_press_maybe(Some(())))
+                .collect()
+        };
+        let mut window = bar_of(
+            r,
+            vec![
+                Entry::new(r, "Recent").submenu(sub(6)),
+                Entry::new(r, "Quit").on_press_maybe(Some(())),
+                Entry::new(r, "Old").submenu(sub(2)),
+            ],
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let &[recent, quit, old] = parent.rows.as_slice() else {
+            return Err("no rows".into());
+        };
+        let _ = click(&mut window, recent.center());
+        hover(&mut window, recent.center());
+        let _ = shot(&mut window, at(recent.center()));
+        let submenu = open(&mut window).get(1).ok_or("no submenu")?.items;
+        Ok(Self {
+            window,
+            start: iced_core::time::Instant::now(),
+            recent,
+            quit,
+            old,
+            submenu,
+        })
+    }
+
+    /// The pointer moved to `point` with no redraw.
+    fn go(&mut self, point: Point) {
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+        let _ = send(&mut self.window, moved, at(point));
+    }
+
+    /// The window redrawn and drawn `after` ms with the pointer at `point`:
+    /// how many rows each open menu has, and whether Recent, Quit and Old
+    /// are highlighted.
+    fn frame(
+        &mut self,
+        r: &ResolvedTheme,
+        after: u64,
+        point: Point,
+    ) -> Result<(Vec<usize>, [bool; 3]), Box<dyn std::error::Error>> {
+        let now = self.start + std::time::Duration::from_millis(after);
+        let redraw = Event::Window(window::Event::RedrawRequested(now));
+        let _ = send(&mut self.window, redraw, at(point));
+        let hover = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?
+            .ok_or("no hover fill")?;
+        let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+        let pixels = shot(&mut self.window, at(point));
+        let lit = [self.recent, self.quit, self.old].map(|row| {
+            let (x, y) = ((row.x + 8.0) as u32, row.center_y() as u32);
+            self.window
+                .pixel(&pixels, 1.0, x, y)
+                .is_some_and(|pixel| near(pixel, rgb(composite_over(hover, panel))))
+        });
+        let rows = open(&mut self.window)
+            .iter()
+            .map(|m| m.rows.len())
+            .collect();
+        Ok((rows, lit))
+    }
+}
+
+/// An open submenu whose row the pointer left for another row of the menu
+/// stays for `timings.menu_hover_close_ms`, kde-breeze's 300, counted from
+/// the first redraw without it, through the rows between and in the
+/// triangle towards the submenu that `iced_aw` would keep it open in; its
+/// row is at rest meanwhile, the row under the pointer the one highlighted.
+/// The pointer back on the row, or in the submenu, whose row is then
+/// highlighted again, keeps it. Unstated, it closes at the first redraw.
+#[test]
+fn a_left_submenu_stays_the_stated_time() -> TestResult {
+    let mut r = kde();
+    assert_eq!(r.timings.menu_hover_close_ms, Some(300));
+    let trailing = |row: Rectangle| Point::new(row.x + row.width - 10.0, row.center_y());
+    let mut menu = Branch::new(&r)?;
+    let (recent, quit) = (menu.recent, trailing(menu.quit));
+    assert_eq!(
+        menu.frame(&r, 0, recent.center())?,
+        (vec![3, 6], [true, false, false])
+    );
+    menu.go(quit);
+    for after in [1_000, 1_290] {
+        assert_eq!(
+            menu.frame(&r, after, quit)?,
+            (vec![3, 6], [false, true, false]),
+            "{after}"
+        );
+    }
+    let _ = menu.frame(&r, 1_310, quit)?;
+    assert_eq!(
+        menu.frame(&r, 1_311, quit)?,
+        (vec![3], [false, true, false])
+    );
+
+    let mut menu = Branch::new(&r)?;
+    menu.go(quit);
+    let _ = menu.frame(&r, 0, quit)?;
+    let inside = menu.submenu.center();
+    menu.go(inside);
+    for after in [200, 600] {
+        assert_eq!(
+            menu.frame(&r, after, inside)?,
+            (vec![3, 6], [true, false, false]),
+            "in the submenu at {after}"
+        );
+    }
+    menu.go(quit);
+    let _ = menu.frame(&r, 1_000, quit)?;
+    menu.go(recent.center());
+    for after in [1_200, 1_600] {
+        assert_eq!(
+            menu.frame(&r, after, recent.center())?,
+            (vec![3, 6], [true, false, false]),
+            "back at {after}"
+        );
+    }
+
+    r.timings.menu_hover_close_ms = None;
+    let mut menu = Branch::new(&r)?;
+    let quit = Point::new(menu.quit.x + 8.0, menu.quit.center_y());
+    menu.go(quit);
+    let _ = menu.frame(&r, 0, quit)?;
+    assert_eq!(menu.frame(&r, 1, quit)?, (vec![3], [false, true, false]));
+    Ok(())
+}
+
+/// Another row with a submenu, the pointer on it, opens that one in place
+/// of the open one `timings.menu_hover_open_ms` later, before the close
+/// time has passed; a click on a row without one acts at once.
+#[test]
+fn a_row_acts_while_another_submenu_stays() -> TestResult {
+    let r = kde();
+    let trailing = |row: Rectangle| Point::new(row.x + row.width - 10.0, row.center_y());
+    let mut menu = Branch::new(&r)?;
+    let old = trailing(menu.old);
+    menu.go(old);
+    for after in [0, 140] {
+        assert_eq!(
+            menu.frame(&r, after, old)?,
+            (vec![3, 6], [false, false, true]),
+            "{after}"
+        );
+    }
+    let _ = menu.frame(&r, 150, old)?;
+    assert_eq!(
+        menu.frame(&r, 151, old)?,
+        (vec![3, 2], [false, false, true])
+    );
+
+    let mut menu = Branch::new(&r)?;
+    let quit = trailing(menu.quit);
+    menu.go(quit);
+    let _ = menu.frame(&r, 0, quit)?;
+    let _ = menu.frame(&r, 100, quit)?;
+    let button = mouse::Button::Left;
+    let mut published = 0;
+    for event in [
+        mouse::Event::ButtonPressed(button),
+        mouse::Event::ButtonReleased(button),
+    ] {
+        published += send_told(&mut menu.window, Event::Mouse(event), at(quit)).1;
+    }
+    assert_eq!(published, 1);
+    assert_eq!(open(&mut menu.window).len(), 0, "closed by the click");
+
+    // Pressed on Recent, dragged to Quit and released there: Quit acts.
+    let mut menu = Branch::new(&r)?;
+    let recent = menu.recent.center();
+    let _ = send(
+        &mut menu.window,
+        Event::Mouse(mouse::Event::ButtonPressed(button)),
+        at(recent),
+    );
+    menu.go(quit);
+    let _ = menu.frame(&r, 0, quit)?;
+    let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+    assert_eq!(send_told(&mut menu.window, released, at(quit)).1, 1);
+    Ok(())
+}
+
+/// Each title of a disabled bar is the theme's answer with `DISABLED`
+/// (kde-breeze, K222), under the pointer too, its bar `menu_bar.bar`'s; a
+/// click opens nothing, and its menus lie where the enabled bar's do.
+#[test]
+fn a_disabled_bar_asks_every_title_so() -> TestResult {
+    use crate::widgets::drop_down::tests::{near as close, over};
+    use crate::widgets::text_field::tests::Swatch;
+    let mut r = kde();
+    let b = &r.menu_bar;
+    let disabled = WidgetState::DISABLED;
+    let bar_fill = crate::fill_of(&b.bar(disabled), "fill")?.ok_or("no bar fill")?;
+    let label = text_color_of(&b.item_label(disabled)).ok_or("no label colour")?;
+    let swatch = || El::new(Swatch(16.0));
+    let mut window = Window::new(
+        framed(bar_disabled(&r, vec![swatch(), swatch()])?, None),
+        SIZE,
+    )?;
+    let boxes = titles(&window);
+    let first = *boxes.first().ok_or("no title")?;
+    for cursor in [mouse::Cursor::Unavailable, at(first.center())] {
+        let pixels = shot(&mut window, cursor);
+        for title in &boxes {
+            let (x, y) = ((title.x + 2.0) as u32, title.center_y() as u32);
+            let got = window.pixel(&pixels, 1.0, x, y);
+            let under = over(Color::WHITE, bar_fill);
+            assert!(close(got, under, 1.0), "the title: {got:?}");
+            let got = window.pixel(&pixels, 1.0, title.center_x() as u32, y);
+            assert!(close(got, over(under, label), 1.0), "its label: {got:?}");
+        }
+    }
+    let _ = click(&mut window, first.center());
+    assert_eq!(open(&mut window).len(), 0);
+    let enabled = bar(&r, vec![(swatch(), Vec::new()), (swatch(), Vec::new())])?;
+    let enabled = Window::new(framed(enabled, None), SIZE)?;
+    assert_eq!(boxes, titles(&enabled), "laid as the enabled bar");
+
+    // A theme with a look for the disabled title under the pointer.
+    let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let rule = native_theme::MenuBarRule::new()
+        .states(disabled | WidgetState::HOVER)
+        .item(native_theme::PartPatch::new().fill(red));
+    r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().menu_bar(rule))
+        .resolve(&ThemeContext::light());
+    let mut window = Window::new(
+        framed(bar_disabled(&r, vec![swatch(), swatch()])?, None),
+        SIZE,
+    )?;
+    let pixels = shot(&mut window, at(first.center()));
+    let reds: Vec<bool> = boxes
+        .iter()
+        .map(|title| {
+            let (x, y) = ((title.x + 4.0) as u32, title.center_y() as u32);
+            let red = Color::from_rgb(1.0, 0.0, 0.0);
+            close(window.pixel(&pixels, 1.0, x, y), red, 1.0)
+        })
+        .collect();
+    assert_eq!(reds, [true, false]);
+    Ok(())
+}
+
 /// What an operation over the open menu records: each entry's id with its
 /// box, and the texts the operation is handed in it.
 #[derive(Default)]
@@ -614,6 +878,35 @@ fn open_title_fill_beside_a_hovered_one() -> TestResult {
         style(&Theme::Light, iced_widget::button::Status::Hovered).background,
         Some(iced_core::Background::Color(hover_fill))
     );
+    Ok(())
+}
+
+/// A row's text stands centred as Qt centres it (K188): Breeze's item, 29
+/// high, at three sizes.
+#[test]
+fn a_row_s_text_stands_on_qt_s_row() -> TestResult {
+    for size in [12.0_f32, 14.0, 18.0] {
+        let r = theme(size);
+        let label = TextLook {
+            font: Some(FIRA),
+            ..TextLook::of(&r, &r.combo_box.label(WidgetState::NONE))
+        };
+        let mut window = Window::new(Element::new(Swatch(1.0)), Size::new(60.0, 60.0))?;
+        let around = Rectangle::with_size(window.size);
+        window.renderer.reset(around);
+        with_scale(Some(1.0), || {
+            let at = Point::new(10.0, 10.0 + 29.0 / 2.0);
+            label.draw(&mut window.renderer, "H", at, Color::BLACK, around);
+        });
+        let size_drawn = Size::new(60, 60);
+        let shot = window.renderer.screenshot(size_drawn, 1.0, Color::WHITE);
+        let row = 10.0 + 29.0 / 2.0 + Metrics::of(size).centre + 0.5;
+        assert_eq!(
+            baseline_row(&window, &shot, 1.0, around),
+            Some(row.floor() as u32),
+            "{size} px"
+        );
+    }
     Ok(())
 }
 

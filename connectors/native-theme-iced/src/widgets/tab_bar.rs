@@ -14,7 +14,7 @@ use iced_core::{
 use iced_widget::button;
 use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 
-use super::scroll::reaches_disabled;
+use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
@@ -188,11 +188,7 @@ impl TabBarLook {
 /// flares or the focus in a form iced cannot draw, or the focus as a fill.
 pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
     let t = &r.tab;
-    let always = if enabled {
-        WidgetState::NONE
-    } else {
-        WidgetState::DISABLED
-    };
+    let always = asked(enabled);
     let tab = |flags: WidgetState| -> Mapped<Look> {
         let flags = flags | always;
         let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;

@@ -13,11 +13,12 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
-    Rectangle, Shell, Size, Theme, Vector, Widget, mouse, window,
+    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
 
+use super::baseline::FieldText;
 use super::blink::Blink;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
@@ -248,8 +249,8 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
 /// iced's field showing `value`, and `placeholder` while it is empty, in
-/// `style` with its value and selection transparent, as the field paints
-/// them, and its fill and line by `fades`.
+/// `style` with its value, placeholder and selection transparent, as the
+/// field paints them, and its fill and line by `fades`.
 fn input_of_style<'a, Message, Renderer>(
     placeholder: &str,
     value: &str,
@@ -269,7 +270,7 @@ where
             background,
             border,
             icon: ink(own.icon),
-            placeholder: ink(own.placeholder),
+            placeholder: Color::TRANSPARENT,
             value: Color::TRANSPARENT,
             selection: Color::TRANSPARENT,
         }
@@ -282,9 +283,13 @@ where
 ///
 /// iced paints a field's caret in the text's colour, 1 px wide, blinking
 /// 500 ms on and off, and the selected text in the text's colour too. This
-/// field hands iced a style with a transparent value and selection and
-/// paints them itself, where iced places and scrolls them: the text in the
-/// field style's value colour ([`crate::styles::text_input`]), the selected
+/// field hands iced a style with a transparent value, placeholder and
+/// selection and paints them itself, where iced places and scrolls them, the
+/// text and the placeholder on the row of pixels `input.text_box_height` and
+/// each's `centre_baseline` put their baselines on (where the theme states
+/// them, the field's text is as large as the theme's and
+/// [`crate::window_scale`] states the window's scale): the text in the field
+/// style's value colour ([`crate::styles::text_input`]), the selected
 /// run in `colors.text_selection.foreground` over
 /// `colors.text_selection.background` (the run drawn apart from the rest,
 /// so no dark edge of the unselected glyphs shows round the light ones), and
@@ -316,6 +321,8 @@ where
     style: StyleFn<'a>,
     fades: FieldFades,
     look: TextLook,
+    /// Where the text and the placeholder stand, where the theme says.
+    place: Option<FieldText>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
 }
@@ -351,6 +358,7 @@ where
             style,
             fades,
             look: text_look(r)?,
+            place: FieldText::of(&r.input),
             ring,
             key_ring,
         })
@@ -507,6 +515,10 @@ struct State<P: text::Paragraph> {
     /// The field's state at the last redraw request, as iced keeps its own
     /// status.
     shown: Option<WidgetState>,
+    /// Whether the input method holds text not yet entered, during which
+    /// iced shows no placeholder (iced_widget 0.14.2 `src/text_input.rs`,
+    /// `draw`).
+    composing: bool,
     /// The line's fades.
     fades: Fades,
 }
@@ -522,6 +534,7 @@ impl<P: text::Paragraph> State<P> {
             now,
             seen: (false, cursor::Cursor::default()),
             shown: None,
+            composing: false,
             fades: Fades::default(),
         }
     }
@@ -743,6 +756,15 @@ where
             return;
         };
         state.observe(input, published);
+        match event {
+            Event::InputMethod(input_method::Event::Opened | input_method::Event::Closed) => {
+                state.composing = false;
+            }
+            Event::InputMethod(input_method::Event::Preedit(content, _)) if state.seen.0 => {
+                state.composing = !content.is_empty();
+            }
+            _ => {}
+        }
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
             return;
         };
@@ -765,10 +787,11 @@ where
         }
     }
 
-    /// iced's field, which paints its fill and border (by the fades), icon
-    /// and placeholder; then over it the text and the caret, or in a layer
-    /// clipped to the text box the selection and the text in pieces, where
-    /// and as iced would paint them.
+    /// iced's field, which paints its fill and border (by the fades) and
+    /// icon; then over it the text or the placeholder and the caret, or in a
+    /// layer clipped to the text box the selection and the text in pieces,
+    /// as iced would paint them and across where it would, up and down where
+    /// the theme's baselines put them.
     fn draw(
         &self,
         tree: &Tree,
@@ -827,12 +850,28 @@ where
         let empty = value.is_empty();
         let laid = if empty { state.placeholder.raw() } else { raw };
         let shift = alignment_offset(bounds.width, laid.min_width(), self.align_x) - scroll;
-        let anchor = bounds.anchor(
-            raw.min_bounds(),
-            alignment::Horizontal::Left,
-            alignment::Vertical::Center,
-        );
-        let at = Point::new(anchor.x + shift, anchor.y);
+        let line = laid.min_bounds().height;
+        let top = match self.place {
+            Some(place) => {
+                let size = self.size.unwrap_or_else(|| renderer.default_size()).0;
+                place.top(size, empty, layout.bounds().y, bounds.center_y(), line)
+            }
+            None => bounds.center_y() - line / 2.0,
+        };
+        let at = Point::new(bounds.x + shift, top);
+        // The text box and the line where it is moved out of it.
+        let clip = Rectangle {
+            y: bounds.y.min(top),
+            height: (bounds.y + bounds.height).max(top + line) - bounds.y.min(top),
+            ..bounds
+        };
+        let draw_text = |renderer: &mut Renderer| {
+            if !empty {
+                renderer.fill_paragraph(raw, at, text, clip);
+            } else if !state.composing {
+                renderer.fill_paragraph(laid, at, ink(colors.placeholder), clip);
+            }
+        };
         let (fill, selected) = if state.window {
             (colors.selection, self.look.selected)
         } else {
@@ -854,7 +893,7 @@ where
 
         match caret {
             cursor::State::Selection { start, end } if focused => {
-                renderer.with_layer(bounds, |renderer| {
+                renderer.with_layer(clip, |renderer| {
                     let (from, to) = (column(start.min(end)), column(start.max(end)));
                     renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
                         renderer.fill_quad(
@@ -867,13 +906,18 @@ where
                     });
                     if !empty {
                         let (from, to) = (from.clamp(bounds.x, right), to.clamp(bounds.x, right));
-                        for (clip, color) in [
-                            (strip(bounds.x, from), text),
-                            (strip(from, to), ink(selected)),
-                            (strip(to, right), text),
+                        for (from, to, color) in [
+                            (bounds.x, from, text),
+                            (from, to, ink(selected)),
+                            (to, right, text),
                         ] {
-                            if clip.width > 0.0 {
-                                renderer.fill_paragraph(raw, at, color, clip);
+                            if to > from {
+                                let piece = Rectangle {
+                                    x: from,
+                                    width: to - from,
+                                    ..clip
+                                };
+                                renderer.fill_paragraph(raw, at, color, piece);
                             }
                         }
                     }
@@ -901,15 +945,9 @@ where
                         ink(self.look.caret),
                     );
                 });
-                if !empty {
-                    renderer.fill_paragraph(raw, at, text, bounds);
-                }
+                draw_text(renderer);
             }
-            cursor::State::Index(_) | cursor::State::Selection { .. } => {
-                if !empty {
-                    renderer.fill_paragraph(raw, at, text, bounds);
-                }
-            }
+            cursor::State::Index(_) | cursor::State::Selection { .. } => draw_text(renderer),
         }
     }
 
