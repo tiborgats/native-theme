@@ -18534,6 +18534,22 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
 /// (`TextWrapping::truncate_at_width`).
 #[test]
 fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
+    // the body overflowed the 2 MiB stack a test thread gets by default (SIGABRT) in a debug
+    // build (2026-12-16) and passed with `RUST_MIN_STACK=67108864`, so it runs on a thread given
+    // 16 MiB, as [`the_least_sizes_are_the_08_themes`]
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(tables_draw_a_stated_horizontal_cell_padding)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_tables_draw_a_stated_horizontal_cell_padding`]'s body.
+fn tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
     use native_theme::{Edges, ListRule, ListVariant, PartPatch, PartStyle, ThemePatch};
     const SLACK: f32 = 0.05;
     let plain = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
@@ -19390,6 +19406,22 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
 /// and pressed in the third. A translucent checked pen laid inside is composited over the fill.
 #[test]
 fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
+    // the body overflowed the 2 MiB stack a test thread gets by default (SIGABRT) in a debug
+    // build (2026-12-16) and passed with `RUST_MIN_STACK=67108864`, so it runs on a thread given
+    // 16 MiB, as [`the_least_sizes_are_the_08_themes`]
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(open_toggles_pens_follow_the_stated_states)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_open_toggles_pens_follow_the_stated_states`]'s body.
+fn open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
     use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, Color, PartPatch, Preset, Stroke, StrokeAlign,
         Theme, ThemeContext, ThemePatch, WidgetState as S,

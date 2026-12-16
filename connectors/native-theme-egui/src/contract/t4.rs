@@ -86,12 +86,13 @@ fn numbers_at(v: &Value, to: f32) -> Value {
 /// `props` — a part's properties as the resolved theme serialises them — with every length of
 /// `kind` at `v`, and, where `whole`, the lengths of [`Kind::whole`] it leaves unstated stated.
 /// The text style's `defined_size` is the size it was defined in, which `size_px` replaces
-/// (0.8.0 spec §7): no patch states it.
+/// (0.8.0 spec §7), and its `centre_baseline` the face's, which a change of face or size clears
+/// (`TextStyle::centre_baseline`): no patch states either.
 fn at_bound(props: &Map<String, Value>, kind: Kind, v: f32, whole: bool) -> Map<String, Value> {
     let lengths = kind.whole(v);
     let mut out = Map::new();
     for (k, x) in props {
-        if k == "defined_size" || x.is_null() {
+        if k == "defined_size" || k == "centre_baseline" || x.is_null() {
             continue;
         }
         let x = if let Some((_, at)) = lengths.iter().find(|(name, _)| name == k) {

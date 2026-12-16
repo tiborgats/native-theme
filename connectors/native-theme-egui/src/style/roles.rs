@@ -2196,7 +2196,8 @@ mod tests {
         );
         assert_eq!(c.visuals.popup_shadow, base.visuals.popup_shadow);
         assert_eq!(c.spacing.menu_margin, egui::Margin::same(3));
-        assert_eq!(c.spacing.button_padding, egui::vec2(14.0, 4.0));
+        // 4 above and 5 below (kde-more.md K181), egui's one vertical padding their mean (§5's pair rule)
+        assert_eq!(c.spacing.button_padding, egui::vec2(14.0, 4.5));
         assert_eq!(c.spacing.interact_size.y, 29.0);
 
         // a theme that states no outline: the item's border, in the four interactive entries only
@@ -2322,7 +2323,7 @@ mod tests {
         assert_eq!((item.max_size[1], item.min_size[1]), (None, Some(29.0)));
         let s = compiled(&r, Role::Menu, &src);
         assert_eq!(s.spacing.interact_size.y, 29.0);
-        assert_eq!(s.spacing.button_padding.y, 4.0);
+        assert_eq!(s.spacing.button_padding.y, 4.5);
 
         src.cells.menu.row_height = Some((24.0, "menu.item(NONE).max_size[1]"));
         let s = compiled(&r, Role::Menu, &src);
@@ -2342,7 +2343,7 @@ mod tests {
             s.spacing.interact_size.y,
             egui::Theme::Light.default_style().spacing.interact_size.y
         );
-        assert_eq!(s.spacing.button_padding.y, 4.0);
+        assert_eq!(s.spacing.button_padding.y, 4.5);
         Ok(())
     }
 

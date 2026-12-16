@@ -437,7 +437,7 @@ mod tests {
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 8] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 9] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
@@ -478,6 +478,12 @@ mod tests {
             "breadcrumb",
             "egui has no breadcrumb and neither crate of ours draws one: an application's own \
              reads `breadcrumb` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "calendar",
+            "egui has no calendar; the date picker's (the 0.8.3 spec, E19) is a popup in \
+             `Role::Menu`'s cell, as KDE's date field opens a menu, reading `calendar` with the \
+             public readers",
         ),
     ];
 

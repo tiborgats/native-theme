@@ -371,9 +371,11 @@ pub fn ruled_style(
         ("checkbox", "indicator") => Styled::Part(theme.checkbox.indicator(q.style()?)),
         ("checkbox", "checkmark") => Styled::Icon(theme.checkbox.checkmark(q.style()?)),
         ("checkbox", "label") => Styled::Text(theme.checkbox.label(q.style()?)),
+        ("checkbox", "container") => Styled::Part(theme.checkbox.container(q.style()?)),
         ("radio", "indicator") => Styled::Part(theme.radio.indicator(q.style()?)),
         ("radio", "dot") => Styled::Part(theme.radio.dot(q.style()?)),
         ("radio", "label") => Styled::Text(theme.radio.label(q.style()?)),
+        ("radio", "container") => Styled::Part(theme.radio.container(q.style()?)),
         ("scrollbar", "track") => Styled::Part(theme.scrollbar.track(q.style()?)),
         ("scrollbar", "thumb") => Styled::Part(theme.scrollbar.thumb(q.style()?)),
         ("list", "container") => Styled::Part(theme.list.container(q.list()?)),
@@ -797,7 +799,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 50] = [
+const LENGTHS: [&str; 54] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -848,13 +850,19 @@ const LENGTHS: [&str; 50] = [
     "arrow_area_width",
     "content_indent",
     "active_outward_corner_radius",
+    "cell_min_height",
+    "cell_extra_width",
+    "centre_baseline",
+    "row_inset",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
 /// (`combo_box.max_rows`) or of characters
-/// (`timings.tooltip_hide_per_char.after_chars`).
-const UNITLESS: [&str; 10] = [
+/// (`timings.tooltip_hide_per_char.after_chars`), a timing curve's control
+/// points (`Timing::CubicBezier`, in its square of one by one).
+const UNITLESS: [&str; 11] = [
+    "cubic_bezier",
     "opacity",
     "disabled_opacity",
     "border_opacity",
@@ -902,10 +910,11 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (
             Some(
                 "padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"
-                | "title_padding",
+                | "title_padding" | "highlight_margin" | "field_inset",
             ),
             "top" | "right" | "bottom" | "left",
         ) => Some("px"),
+        (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "caret"), "width") => Some("px"),
         (Some("corners"), "radius") => Some("px"),

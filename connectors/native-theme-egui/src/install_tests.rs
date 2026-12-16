@@ -5483,9 +5483,10 @@ fn triggered_ring(
 
 /// FR4: where the part a role's cell reads states a ring of its own at the focused state, the
 /// plugin paints it round a widget in that role's scope in place of the global ring, on the
-/// same geometry (the widget's rect grown by the ring's offset); a role whose part states none
-/// paints none; another role keeps the global ring; a widget in no scope takes the button body's
-/// ring, as it takes its look.
+/// same geometry (the widget's rect grown by the ring's offset); a role whose part states none,
+/// or one the ring cannot draw (the tab's line, K164), paints none; a role whose part states
+/// nothing of a focus (the tool bar's button) keeps the global ring; a widget in no scope takes
+/// the button body's ring, as it takes its look.
 #[test]
 fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -5507,6 +5508,7 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
     for role in [
         Some(Role::Button),
         Some(Role::Tab),
+        Some(Role::Toolbar),
         Some(Role::Checkbox),
         None,
     ] {
@@ -5555,7 +5557,17 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
                 );
             }
             Some(Role::Tab) => {
-                assert_eq!(owns.len(), 0, "the tab states no ring of its own");
+                // the tab's own focus is a line under its label (kde-more.md K164), which the
+                // ring cannot draw: noted, and in place of the global ring
+                assert_eq!(owns.len(), 0, "the tab's line is no ring");
+                assert_eq!(globals.len(), 0, "the global ring");
+            }
+            Some(Role::Toolbar) => {
+                assert_eq!(
+                    owns.len(),
+                    0,
+                    "the tool bar's button states no ring of its own"
+                );
                 assert_eq!(globals.len(), 1, "the global ring");
             }
             _ => assert_eq!(
