@@ -607,8 +607,9 @@ struct Shared {
 /// still down, the depth of the menu whose row under the pointer acts on
 /// the release being handed on, and whether a row acted on it. And which
 /// row opened each open submenu, by its menu's depth, while the overlay
-/// asks for it ([`Delayed::opener`]), and the depth of the deepest open menu
-/// under the pointer being drawn with.
+/// asks for it ([`Delayed::opener`]), and of the frame being drawn the depth
+/// of the deepest open menu under the pointer and the row whose submenu
+/// waits to close.
 #[derive(Debug, Default)]
 struct Record {
     rows: Vec<Spot>,
@@ -621,6 +622,7 @@ struct Record {
     acted: bool,
     openers: Option<Vec<(usize, Rectangle)>>,
     pointed: Option<usize>,
+    waiting: Option<Rectangle>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
@@ -875,10 +877,10 @@ impl<Message> EntryWidget<Message> {
 
     /// The state's index into [`STATES`]: hovered where the pointer `draw`
     /// gets is on the row (`over`), or was at the last redraw request and is
-    /// on no other row of the menu now (`elsewhere`): a menu has one
-    /// highlighted row, as `QMenu`'s one `currentAction` is
-    /// (`QMenu::initStyleOption`, qtbase v6.12.1), and the row of an open
-    /// submenu gives it up to the row under the pointer.
+    /// not elsewhere now ([`Self::elsewhere`]): a menu has one highlighted
+    /// row, as `QMenu`'s one `currentAction` is (`QMenu::initStyleOption`,
+    /// qtbase v6.12.1), and the row of an open submenu is at rest while the
+    /// submenu waits to close.
     fn state(&self, state: &RowState, over: bool, elsewhere: bool) -> usize {
         if !self.enabled() {
             3
@@ -891,26 +893,31 @@ impl<Message> EntryWidget<Message> {
         }
     }
 
-    /// Whether `cursor` is on another row of the menu than this one, whose
-    /// item's box is `item`.
-    fn elsewhere(&self, item: Rectangle, cursor: mouse::Cursor) -> bool {
+    /// Whether `cursor` is in the menu and off this entry, laid out at
+    /// `bounds`, or the submenu open from it waits to close.
+    fn elsewhere(&self, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
+        let own = self.own(bounds);
+        if cursor.is_over(own) {
+            return false;
+        }
         let shared = self.shared.borrow();
-        let above: f32 = shared.heights.iter().take(self.index).sum();
-        let mut y = item.y - above;
-        shared
-            .texts
-            .iter()
-            .zip(&shared.heights)
-            .enumerate()
-            .any(|(index, (texts, height))| {
-                let row = Rectangle {
-                    y,
-                    height: *height,
-                    ..item
-                };
-                y += height;
-                index != self.index && matches!(texts, Texts::Row { .. }) && cursor.is_over(row)
-            })
+        if let Some(spots) = &shared.spots {
+            let record = spots.borrow();
+            return record.pointed == Some(shared.depth) || record.waiting == Some(own);
+        }
+        // The entries above end where this one begins and those below begin
+        // where it ends, also where `iced_aw` cuts this one to a slice.
+        let heights = |entries: &[f32]| -> f32 { entries.iter().sum() };
+        let (above, rest) = shared
+            .heights
+            .split_at_checked(self.index)
+            .unwrap_or_default();
+        let (above, below) = (heights(above), heights(rest.get(1..).unwrap_or_default()));
+        cursor.is_over(Rectangle {
+            y: own.y - above,
+            height: above + own.height + below,
+            ..own
+        })
     }
 
     /// The panel's shadow round the whole menu, in a layer of its own.
@@ -1038,12 +1045,12 @@ impl<Message> EntryWidget<Message> {
         texts
     }
 
+    /// The row in its state `i` of [`STATES`].
     fn draw_row<Renderer>(
         &self,
         renderer: &mut Renderer,
-        row: &RowState,
+        i: usize,
         item: Rectangle,
-        cursor: mouse::Cursor,
         text_color: Color,
         viewport: &Rectangle,
     ) where
@@ -1062,7 +1069,6 @@ impl<Message> EntryWidget<Message> {
         };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
-        let i = self.state(row, cursor.is_over(item), self.elsewhere(item, cursor));
         if let Some(part) = look.rows.get(i) {
             paint_part(renderer, item, part);
         }
@@ -1405,7 +1411,9 @@ where
                     cursor
                 };
                 if let Some(row) = state_of::<RowState>(tree) {
-                    self.draw_row(renderer, row, item, cursor, style.text_color, viewport);
+                    let elsewhere = self.elsewhere(layout.bounds(), cursor);
+                    let i = self.state(row, cursor.is_over(item), elsewhere);
+                    self.draw_row(renderer, i, item, style.text_color, viewport);
                 }
             }
             Drawn::Separator => {
@@ -1867,15 +1875,23 @@ struct Titles<'a, Message, Renderer> {
 
 /// The wait of a bar's open menus: the submenu row the pointer rests on
 /// and the redraw at which it got there, the submenu row last let open,
-/// with its menu's depth, the row of the open submenu the pointer left for
-/// elsewhere in its menu and the redraw that found it gone, and the depth of
-/// the menu the left button went down in.
+/// with its menu's depth, the open submenu the pointer left, and the depth
+/// of the menu the left button went down in.
 #[derive(Debug, Default)]
 struct Wait {
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
-    left: Option<(Rectangle, Option<Instant>)>,
+    left: Option<Closing>,
     pressed: Option<usize>,
+}
+
+/// An open submenu that waits to close: the row it opened from, the depth of
+/// that row's menu and the redraw that found the pointer gone.
+#[derive(Clone, Copy, Debug)]
+struct Closing {
+    opener: Rectangle,
+    depth: usize,
+    since: Option<Instant>,
 }
 
 /// The state of a disabled bar: none, and no [`Wait`], so that the menus of
@@ -1883,18 +1899,23 @@ struct Wait {
 /// state.
 struct Disabled;
 
-/// The pointer in an open menu, off the row whose submenu is open from it:
-/// that row, the menu's depth, and a place at the pointer's height on the
-/// menu's side away from the submenu, which no line from that row to the
-/// submenu crosses (`iced_aw` keeps a submenu open while the pointer is in
-/// the triangle of the last place on its row and the submenu's near side,
-/// `SafeTriangle` in iced_aw 0.14.1 `src/widget/menu/common.rs`).
+/// The pointer off an open submenu and the row it opened from: that row, its
+/// menu's depth, and a place on that menu's side away from the submenu,
+/// which no line from that row to the submenu crosses (`iced_aw` keeps a
+/// submenu open while the pointer is in the triangle of the last place on
+/// its row and the submenu's near side, `SafeTriangle` in iced_aw 0.14.1
+/// `src/widget/menu/common.rs`). It is at the pointer's height while the
+/// pointer is in the menu, and beside every row that opens a submenu while
+/// it is outside the menus; a menu of such rows alone, with no padding above
+/// or below them, has none.
 struct Left {
     opener: Rectangle,
     depth: usize,
-    aside: Point,
+    aside: Option<Point>,
     /// Whether the submenu lies to the right of the menu.
     rightward: bool,
+    /// Whether the pointer is in none of the open menus.
+    outside: bool,
 }
 
 /// The `x` in `area` farthest from its right side, or from its left.
@@ -1927,10 +1948,14 @@ fn open_menus(layout: Layout<'_>) -> Vec<Option<Rectangle>> {
 /// The title of the bar laid out at `layout` under `cursor`: the bar's
 /// titles are its layout's first child's children.
 fn title_at(layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
-    layout
+    title_among(layout.children().next(), cursor)
+}
+
+/// Which of the `titles` laid out is under `cursor`.
+fn title_among(titles: Option<Layout<'_>>, cursor: mouse::Cursor) -> Option<usize> {
+    titles?
         .children()
-        .next()
-        .and_then(|titles| titles.children().position(|t| cursor.is_over(t.bounds())))
+        .position(|title| cursor.is_over(title.bounds()))
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
@@ -2108,6 +2133,7 @@ where
                     spots: Rc::clone(&self.spots),
                     delay: self.delay,
                     close: self.close,
+                    title: self.open.get(),
                     wait,
                 }))),
                 None => Some(inner),
@@ -2140,10 +2166,12 @@ enum Release {
 /// and ends at a redraw `delay` later, which reaches the menus with the
 /// pointer and opens the submenu; a press opens it at once. With no
 /// `delay` nothing is held. Where `close` is stated, an open submenu whose
-/// row the pointer left for elsewhere in that row's menu stays for `close`
-/// in the same way ([`Delayed::handed`]): the pointer reaching the submenu,
-/// or back on its row, keeps it, and a row with a submenu of its own opens
-/// that one in its place after `delay`. With no `close` it closes as
+/// row the pointer left stays for `close` in the same way
+/// ([`Delayed::handed`]), wherever the pointer is then, outside the menus
+/// and the window too: the pointer reaching the submenu, or back on its
+/// row, keeps it, a row with a submenu of its own opens that one in its
+/// place after `delay`, and another title of the bar opens its menu at
+/// once. With no `close` it closes as
 /// `iced_aw` has it. A release of the left button acts and closes
 /// the menus as Qt's does ([`Delayed::release`]): a click on none of a
 /// menu's items (beside them in the panel's side padding or line, above a
@@ -2157,6 +2185,8 @@ struct Delayed<'b, Message, Renderer> {
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
+    /// The title whose menu is open.
+    title: Option<usize>,
     wait: &'b mut Wait,
 }
 
@@ -2260,9 +2290,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             .find_map(|(at, row)| (at == depth).then_some(row))
     }
 
-    /// Where the pointer is while it is in a menu whose submenu is open and
-    /// off that submenu's row; that row counts as let open once the pointer
-    /// is back on it.
+    /// Where the pointer is while it is off an open submenu and that
+    /// submenu's row, which counts as let open once the pointer is back on
+    /// it: in the row's menu, or in none of the menus, then off the submenu
+    /// already waiting to close, else off the outermost. A pointer on another
+    /// title of the bar is off none, as that title's menu opens.
     fn left(
         &mut self,
         layout: Layout<'_>,
@@ -2270,28 +2302,81 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         renderer: &Renderer,
         clipboard: &mut dyn Clipboard,
     ) -> Option<Left> {
-        let point = cursor.position()?;
-        let depth = self
-            .spots
-            .borrow()
-            .menus
-            .iter()
-            .rposition(|menu| menu.is_some_and(|menu| menu.contains(point)))?;
         let menus = open_menus(layout);
-        let menu = menus.get(depth).copied().flatten()?;
-        let submenu = menus.get(depth.checked_add(1)?).copied().flatten()?;
+        let open = |depth: usize| menus.get(depth).copied().flatten();
+        let inside = cursor.position().and_then(|point| {
+            let depth = self
+                .spots
+                .borrow()
+                .menus
+                .iter()
+                .rposition(|menu| menu.is_some_and(|menu| menu.contains(point)))?;
+            Some((depth, point))
+        });
+        let title = title_among(layout.children().nth(1), cursor);
+        let depth = match (inside, self.wait.left) {
+            (Some((depth, _)), _) => depth,
+            (None, _) if title.is_some() && title != self.title => return None,
+            (None, Some(left)) if open(left.depth.saturating_add(1)).is_some() => left.depth,
+            (None, _) => 0,
+        };
+        let menu = open(depth)?;
+        let submenu = open(depth.checked_add(1)?)?;
         let opener = self.opener(depth, layout, renderer, clipboard)?;
-        if opener.contains(point) {
-            self.wait.released = Some((opener, depth));
-            return None;
-        }
+        let y = match inside {
+            Some((_, point)) if opener.contains(point) => {
+                self.wait.released = Some((opener, depth));
+                return None;
+            }
+            Some((_, point)) => Some(point.y),
+            None => self.beside(menu, depth),
+        };
         let rightward = submenu.center_x() >= menu.center_x();
         Some(Left {
             opener,
             depth,
-            aside: Point::new(far_side(menu, rightward), point.y),
+            aside: y.map(|y| Point::new(far_side(menu, rightward), y)),
             rightward,
+            outside: inside.is_none(),
         })
+    }
+
+    /// Whether `cursor` is in no open menu and not on the bar: each menu's
+    /// panel as drawn, else, before a draw has recorded them, the box
+    /// `iced_aw` lays its entries in.
+    fn off_menus(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> bool {
+        let over = |menus: &[Option<Rectangle>]| menus.iter().flatten().any(|m| cursor.is_over(*m));
+        let mut parts = layout.children();
+        let on_bar = parts.next().is_some_and(|bar| cursor.is_over(bar.bounds()));
+        !on_bar && !over(&self.spots.borrow().menus) && !over(&open_menus(layout))
+    }
+
+    /// A height in the menu at `depth`, whose entries' box is `menu`, at
+    /// which no row opens a submenu: its padding above or below the entries,
+    /// else an entry that opens none.
+    fn beside(&self, menu: Rectangle, depth: usize) -> Option<f32> {
+        let record = self.spots.borrow();
+        let panel = record.menus.get(depth).copied().flatten()?;
+        let foot = menu.y + menu.height;
+        let below = panel.y + panel.height;
+        if panel.y < menu.y {
+            return Some(f32::midpoint(panel.y, menu.y));
+        }
+        if below > foot {
+            return Some(f32::midpoint(foot, below));
+        }
+        let opens = |y: f32| {
+            record.rows.iter().any(|row| {
+                let end = row.bounds.y + row.bounds.height;
+                row.depth == depth && row.submenu && row.bounds.y <= y && y < end
+            })
+        };
+        record
+            .items
+            .iter()
+            .filter(|(_, at)| *at == depth)
+            .map(|(item, _)| item.center_y())
+            .find(|y| !opens(*y))
     }
 
     /// The pointer `event` reaches the menus with: none while it is held
@@ -2300,7 +2385,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// handed on aside of it ([`Left::aside`]), so that it closes then, or
     /// another row's submenu opens in its place, and that a release reaches
     /// the item under the pointer, the submenu closed by it. A press leaves
-    /// it open.
+    /// it open, and so does a release outside the menus, which reaches the
+    /// bar alone. A pointer off the menus and the bar reaches none of them,
+    /// so the menus stay until a press closes them, as Qt's do, where
+    /// `iced_aw` closes them 50 pixels off.
     fn handed(
         &mut self,
         event: &Event,
@@ -2319,7 +2407,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let held = self.holds(event, cursor, shell);
         let Some((close, left)) = left else {
             self.wait.left = None;
-            return if held {
+            let away = self.close.is_some() && self.off_menus(layout, cursor);
+            return if held || away {
                 mouse::Cursor::Unavailable
             } else {
                 cursor
@@ -2331,10 +2420,17 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             let spot = record.rows.iter().rev().find(|spot| on(spot.bounds));
             spot.is_some_and(|spot| spot.submenu)
         };
-        let aside = mouse::Cursor::Available(left.aside);
+        let aside = left.aside.map_or(cursor, mouse::Cursor::Available);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => cursor,
+            Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
+                if self.off_menus(layout, cursor) {
+                    mouse::Cursor::Unavailable
+                } else {
+                    cursor
+                }
+            }
             Event::Mouse(mouse::Event::ButtonReleased(_)) => {
                 let record = self.spots.borrow();
                 let item = record
@@ -2342,15 +2438,15 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                     .iter()
                     .find(|(item, depth)| *depth == left.depth && on(*item));
                 match item {
-                    Some((item, _)) => mouse::Cursor::Available(Point::new(
-                        far_side(*item, left.rightward),
-                        left.aside.y,
-                    )),
+                    Some((item, _)) => left.aside.map_or(cursor, |aside| {
+                        let x = far_side(*item, left.rightward);
+                        mouse::Cursor::Available(Point::new(x, aside.y))
+                    }),
                     None => cursor,
                 }
             }
             _ => {
-                let stays = self.closes_later(event, left.opener, close, shell);
+                let stays = self.closes_later(event, &left, close, shell);
                 let waits = if opens { held } else { stays };
                 if waits {
                     mouse::Cursor::Unavailable
@@ -2361,23 +2457,30 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         }
     }
 
-    /// Whether the submenu of the row `opener`, which the pointer left for
-    /// elsewhere in its menu, is still to stay: until the first redraw
-    /// `close` after the one that found the pointer gone.
+    /// Whether the submenu the pointer `left` is still to stay: until the
+    /// first redraw `close` after the one that found the pointer gone.
     fn closes_later(
         &mut self,
         event: &Event,
-        opener: Rectangle,
+        left: &Left,
         close: Duration,
         shell: &mut Shell<'_, Message>,
     ) -> bool {
+        let &Left { opener, depth, .. } = left;
+        let closing = |since| {
+            Some(Closing {
+                opener,
+                depth,
+                since,
+            })
+        };
         let since = match self.wait.left {
-            Some((row, since)) if row == opener => since,
+            Some(left) if left.opener == opener && left.depth == depth => left.since,
             _ => None,
         };
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let start = since.unwrap_or(*now);
-            self.wait.left = Some((opener, Some(start)));
+            self.wait.left = closing(Some(start));
             if now.saturating_duration_since(start) >= close {
                 return false;
             }
@@ -2385,7 +2488,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 shell.request_redraw_at(at);
             }
         } else {
-            self.wait.left = Some((opener, since));
+            self.wait.left = closing(since);
             // The row under the pointer changes at once.
             if since.is_none() || matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. })) {
                 shell.request_redraw();
@@ -2491,6 +2594,7 @@ where
             record.rows.clear();
             record.menus.clear();
             record.items.clear();
+            record.waiting = self.wait.left.map(|left| left.opener);
             record.panels = open_menus(layout);
             record.pointed = record
                 .panels
@@ -2531,28 +2635,8 @@ where
             event,
             Event::Mouse(mouse::Event::ButtonPressed(_))
                 | Event::Touch(touch::Event::FingerPressed { .. })
-        ) && cursor.position().is_some_and(|point| {
-            let record = self.spots.borrow();
-            // Each open menu's panel as drawn, else, before a draw has
-            // recorded them, the box `iced_aw` lays its entries in.
-            let in_menu = record
-                .menus
-                .iter()
-                .flatten()
-                .any(|menu| menu.contains(point))
-                || layout.children().nth(2).is_some_and(|menus| {
-                    menus.children().any(|menu| {
-                        menu.children()
-                            .nth(1)
-                            .is_some_and(|items| items.bounds().contains(point))
-                    })
-                });
-            let on_bar = layout
-                .children()
-                .next()
-                .is_some_and(|bar| bar.bounds().contains(point));
-            !in_menu && !on_bar
-        });
+        ) && cursor.position().is_some()
+            && self.off_menus(layout, cursor);
         if pressed_outside {
             let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
             self.inner

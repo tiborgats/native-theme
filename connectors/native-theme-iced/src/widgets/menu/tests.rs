@@ -362,6 +362,36 @@ fn indicator_column_moves_every_row() -> TestResult {
     Ok(())
 }
 
+/// The rows round one `iced_aw` cut to a slice begin where it ends: the
+/// pointer on the next row is on no part of the cut one, which is at rest.
+#[test]
+fn a_cut_row_gives_way_to_the_next() -> TestResult {
+    let shared = Shared {
+        texts: Vec::new(),
+        icons: false,
+        checks: false,
+        submenus: true,
+        width: None,
+        heights: vec![20.0; 3],
+        drawn: Vec::new(),
+        depth: 0,
+        pad: [0.0; 2],
+        spots: None,
+    };
+    let entry: EntryWidget<()> = EntryWidget {
+        index: 1,
+        lead: 0.0,
+        id: None,
+        drawn: Drawn::Separator,
+        look: Rc::new(menu_look(&kde())?),
+        shared: Rc::new(RefCell::new(shared)),
+    };
+    let cut = Rectangle::new(Point::ORIGIN, Size::new(80.0, 8.0));
+    let elsewhere = |y| entry.elsewhere(cut, at(Point::new(40.0, y)));
+    assert_eq!([4.0, 10.0, 27.0].map(elsewhere), [false, true, true]);
+    Ok(())
+}
+
 /// A submenu lies over its parent by 4 (`submenu_offset`, K84) and its
 /// panel's top 4 above the row that opened it (K85): its first row level
 /// with that row.
@@ -522,13 +552,23 @@ impl Branch {
         after: u64,
         point: Point,
     ) -> Result<(Vec<usize>, [bool; 3]), Box<dyn std::error::Error>> {
+        self.frame_at(r, after, at(point))
+    }
+
+    /// [`Self::frame`] with the pointer at `cursor`.
+    fn frame_at(
+        &mut self,
+        r: &ResolvedTheme,
+        after: u64,
+        cursor: mouse::Cursor,
+    ) -> Result<(Vec<usize>, [bool; 3]), Box<dyn std::error::Error>> {
         let now = self.start + std::time::Duration::from_millis(after);
         let redraw = Event::Window(window::Event::RedrawRequested(now));
-        let _ = send(&mut self.window, redraw, at(point));
+        let _ = send(&mut self.window, redraw, cursor);
         let hover = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?
             .ok_or("no hover fill")?;
         let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
-        let pixels = shot(&mut self.window, at(point));
+        let pixels = shot(&mut self.window, cursor);
         let lit = [self.recent, self.quit, self.old].map(|row| {
             let (x, y) = ((row.x + 8.0) as u32, row.center_y() as u32);
             self.window
@@ -604,6 +644,159 @@ fn a_left_submenu_stays_the_stated_time() -> TestResult {
     menu.go(quit);
     let _ = menu.frame(&r, 0, quit)?;
     assert_eq!(menu.frame(&r, 1, quit)?, (vec![3], [false, true, false]));
+    Ok(())
+}
+
+/// When the overlay asks to be drawn again after `event` with the pointer at
+/// `cursor`.
+fn wakes(window: &mut Window<'_>, event: &Event, cursor: mouse::Cursor) -> window::RedrawRequest {
+    let viewport = Rectangle::with_size(window.size);
+    let mut messages: Vec<()> = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        overlay.as_overlay_mut().update(
+            event,
+            Layout::new(&node),
+            cursor,
+            &window.renderer,
+            &mut iced_core::clipboard::Null,
+            &mut shell,
+        );
+    }
+    shell.redraw_request()
+}
+
+/// The time of a left submenu runs out wherever the pointer went (all
+/// lanes): out of the window, into the triangle and the 50 pixels round the
+/// submenu in which `iced_aw` keeps it, further off than both, on the
+/// panel's margin and on a separator; from another row of the menu, from
+/// the submenu's own row and from the submenu itself. Its row is at rest
+/// meanwhile, and no other is highlighted. The menu itself stays, as Qt's
+/// does.
+#[test]
+fn a_left_submenu_s_time_runs_out_everywhere() -> TestResult {
+    let r = kde();
+    let none = [false; 3];
+    let probe = Branch::new(&r)?;
+    let (recent, submenu) = (probe.recent, probe.submenu);
+    let trailing = Point::new(recent.x + recent.width - 10.0, probe.quit.center_y());
+    let near = Point::new(submenu.x + submenu.width + 20.0, submenu.center_y());
+    let triangle = Point::new(submenu.x - 3.0, submenu.y + submenu.height - 20.0);
+    assert!(triangle.y > probe.old.y + probe.old.height + 10.0);
+    let far = Point::new(SIZE.width - 2.0, SIZE.height - 2.0);
+    let gone = Event::Mouse(mouse::Event::CursorLeft);
+    let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+    let away = mouse::Cursor::Unavailable;
+    let places = [
+        ("out of the window", gone, away),
+        ("near the submenu", moved(near), at(near)),
+        ("in the triangle", moved(triangle), at(triangle)),
+        ("further off", moved(far), at(far)),
+    ];
+    for (what, event, cursor) in places {
+        for from in [trailing, recent.center(), submenu.center()] {
+            let what = format!("{what} from {from:?}");
+            let mut menu = Branch::new(&r)?;
+            menu.go(from);
+            let _ = menu.frame(&r, 0, from)?;
+            let _ = send(&mut menu.window, event.clone(), cursor);
+            for after in [10, 290] {
+                assert_eq!(
+                    menu.frame_at(&r, after, cursor)?,
+                    (vec![3, 6], none),
+                    "{what} at {after}"
+                );
+            }
+            let _ = menu.frame_at(&r, 311, cursor)?;
+            assert_eq!(menu.frame_at(&r, 312, cursor)?, (vec![3], none), "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// On the panel's margin above the first row and on a separator, the pointer
+/// standing still there, the submenu's row is at rest, none is highlighted,
+/// and the submenu closes when its time is due, for which the menu asks to
+/// be drawn again.
+#[test]
+fn a_still_pointer_on_no_row_closes_the_submenu() -> TestResult {
+    let r = kde();
+    let entries = || {
+        vec![
+            Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+            separator(&r),
+            Entry::new(&r, "Quit").on_press_maybe(Some(())),
+        ]
+    };
+    for margin in [true, false] {
+        let mut window = bar_of(&r, entries())?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let &[recent, line, quit] = parent.rows.as_slice() else {
+            return Err("no rows".into());
+        };
+        let _ = click(&mut window, recent.center());
+        hover(&mut window, recent.center());
+        let _ = shot(&mut window, at(recent.center()));
+        assert_eq!(open(&mut window).len(), 2);
+        let point = if margin {
+            Point::new(recent.x + 10.0, parent.items.y - 2.0)
+        } else {
+            line.center()
+        };
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+        let _ = send(&mut window, moved, at(point));
+        let start = iced_core::time::Instant::now();
+        let redraw = |ms| {
+            let now = start + Duration::from_millis(ms);
+            Event::Window(window::Event::RedrawRequested(now))
+        };
+        let due = start + Duration::from_millis(300);
+        for ms in [0, 200] {
+            assert_eq!(
+                wakes(&mut window, &redraw(ms), at(point)),
+                window::RedrawRequest::At(due),
+                "margin: {margin}"
+            );
+        }
+        let pixels = shot(&mut window, at(point));
+        let rest = window.pixel(&pixels, 1.0, (quit.x + 8.0) as u32, quit.center_y() as u32);
+        let own = window.pixel(
+            &pixels,
+            1.0,
+            (recent.x + 8.0) as u32,
+            recent.center_y() as u32,
+        );
+        assert!(own.is_some() && own == rest, "{own:?}, at rest {rest:?}");
+        let _ = wakes(&mut window, &redraw(300), at(point));
+        assert_eq!(open(&mut window).len(), 1, "margin: {margin}");
+    }
+    Ok(())
+}
+
+/// Another title of the bar opens its menu at once, also while a submenu
+/// waits to close.
+#[test]
+fn another_title_opens_while_a_submenu_waits() -> TestResult {
+    let r = kde();
+    let mut menu = Branch::new(&r)?;
+    let quit = menu.quit.center();
+    menu.go(quit);
+    let _ = menu.frame(&r, 0, quit)?;
+    let view = *titles(&menu.window).get(1).ok_or("no title")?;
+    menu.go(view.center());
+    assert_eq!(menu.frame(&r, 20, view.center())?.0, [1]);
     Ok(())
 }
 

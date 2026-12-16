@@ -276,8 +276,9 @@ let controls: Column<'_, Message> = column![
   `item_label`, the open one as such while the pointer is away, none a Tab
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
-  the pointer left for another row. A menu has one highlighted row: the one
-  under the pointer, else the one whose submenu is open. `bar_disabled`
+  the pointer left, wherever it is by then. A menu has one highlighted row:
+  the one under the pointer, else the one whose submenu is open, but none
+  while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.
@@ -1076,7 +1077,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   taller than its window, is drawn without the theme's shadow (`bar` draws
   it, from the overlay's layout, which a `panel` alone cannot read); only
   `bar` waits before it opens a submenu or closes one, a `panel` in an
-  application's own bar opens it at once and closes it as `iced_aw` does; `bar` closes its menus on a click
+  application's own bar opens it at once and closes it as `iced_aw` does,
+  which closes every menu once the pointer is 50 pixels off them (in `bar`
+  only where the theme states no `timings.menu_hover_close_ms`); `bar` closes its menus on a click
   on no item (beside the items in the panel's side padding, in its top or
   bottom padding, above a submenu's first row), as Qt's menu does, where a
   `panel` in an application's own bar closes them only beside a row that
