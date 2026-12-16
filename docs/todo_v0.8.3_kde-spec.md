@@ -187,7 +187,7 @@ flags changing at once are one change to one target.
 - 0 ms, unstated, or less motion than `Full`: at once.
 - A `Timing` the connector does not know, or one whose parameters draw no curve (a Bézier `x1` or `x2` outside 0..1, a
   spring without positive mass and stiffness or with negative damping, 0 steps, a number that is not finite): no
-  curve is made up. The connector reports it at the transition's home as it reports every value it cannot map; one
+  curve is made up; a theme file is refused for 0 steps (`Timing::Steps(0)`) as for a number that is not finite. The connector reports it at the transition's home as it reports every value it cannot map; one
   that reports by notes changes the look at once.
 
 This rule holds for a part whose `fades` are not stated. A part that states them, `fades = "none"` and `fades = []`
@@ -201,8 +201,11 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
 - Each fade keeps a progress `o`: 1 if on (`is_on(S)`), 0 if off when the widget is first drawn; then towards 1 while
   on and towards 0 while off, over its `transition` (its delay first), turning round from where it stands. A fade that
   `restarts` does not turn round: turning on it starts again from 0, turning off from 1 (`FlagFade::start`). Of the
-  parts of one widget drawn from one part style (a header's sections, a bar's tabs) only the one whose restarting fade
-  went off last is drawn going off: when another goes off, the earlier one's progress is 0 at once. It **runs**
+  parts of one widget drawn from one part style (a header's sections, a bar's tabs) only one is drawn going off by each
+  restarting fade, the same entry of the list: when that fade of another part goes off, the earlier part's progress of
+  it is 0 at once, and its other fades go on as they stand. So a tab's focus line fading out keeps fading while the
+  pointer leaves another tab: Breeze keeps one outgoing tab per animation, its hover data and its focus data apart
+  (breezetabbarengine.h `_hoverData`, `_focusData`, breezetabbardata.cpp `updateState` at breeze v6.8.4). It **runs**
   (`runs(on, o)`) while `o` is not at its end, and only the way it is drawn: `Both` either way, `Leaving` only while it
   goes off, `Entering` only while it comes on; the other way is at once. At 0 ms, or under less motion than `Full`, it
   never runs.
@@ -210,11 +213,15 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
   the states `fade_states` gives: the **first** fade of the list that is not `layered`, runs and names the property
   gives `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`; then each `layered` fade that runs and names it, in list
   order, replaces every look `look(X)` so read by `mix(look(A), look(B), curve(o))`, `(A, B) = ends(X)`. A connector
-  selects no fade and forms no weight itself. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
+  selects no fade and forms no weight itself. `fade_states` takes one property bit per call and returns `None` for
+  none or more than one. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
   `Entering`: A `S - flags`, B `S`. S is first taken with `FOCUSED` where it holds `FOCUS_VISIBLE` (before the part's
   exclusive groups, which its query applies); taking `FOCUSED` away takes `FOCUS_VISIBLE` with it, and adding
   `FOCUS_VISIBLE` adds `FOCUSED`, so a keyboard focus fades from the unfocused look.
-- Mixed: a colour by the premultiplied colour mix, a number linearly; a line per side, its width a number and its
+- Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB, the new `Color::mix_weighted_srgb` over the
+  states and weights `fade_states` gives (for two, `Color::mix_srgb`), as Breeze's `KColorUtils::mix` and the
+  measurements (`kde-measure/run9/analyse9.py`) mix: never in linear light or another colour space; a number
+  linearly; a line per side, its width a number and its
   colour a colour; an end with no line or no fill is the other end's at alpha 0, a line at the other end's width. What
   is neither (a line's alignment or dash, a gradient against a colour, lists of unequal length) is `look(S)`'s at once.
   `FOCUS`: the indicator of `look(X)` is the part's `focus` there where its trigger shows it at X; an end that shows
@@ -316,7 +323,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::window_margin` | `Option<f32>`: the least distance between the panel and the window's edge; the content scrolls where it does not fit | 8 (K136, K189: `absoluteMaximumWidth`, `absoluteMaximumHeight`) | unstated: no margin of ours, the panel just fits the window |
 | `DialogWidget::width_from_content` | `Option<bool>`: the panel as wide as the widest of its header, content and footer with their paddings, and as high as they need; `panel.min_size` and `max_size` bound it where stated | `Some(true)` (K189: `implicitWidth`) | unstated: the toolkit's own width. The application may set a width |
 | `DialogWidget::exit_transition` | `Option<Transition>`: the entrance run backwards; the scrim fades with it; the dialog gives up its focus when it starts to leave, and the window under it gets the pointer and the focus back only when it is gone | 200 ms, ease-in-out quad (K62, K189) | unstated: gone at once |
-| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit; a prop of family, size, weight, style or width clears it; a rule may restate it with `TextProp::CentreBaseline`, after a weight prop, where the weighted face's metrics are measured (a text patch's `centre_baseline`, applied after its other keys); a font-family patch drops a rule's restatement where it replaces the face it belongs to | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1); the breadcrumb's bold `SELECTED` label restates the body's (K184, the bold metrics) | unstated: the toolkit centres the text its own way |
+| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit; a prop of family, size, weight, style or width clears it; a rule may restate it with `TextProp::CentreBaseline`, after a weight prop, where the weighted face's metrics are measured (a text patch's `centre_baseline`, applied after its other keys); a font-family patch drops a rule's restatement where it replaces the face it belongs to | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1); the breadcrumb's bold `SELECTED` label, the badge's bold label and the menu's bold section label from the bold face's ascent and descent at their size (`OsFont::bold_line_metrics`, of the UI font, the menu's of the menu font where it names a family; where the reader gives none, the regular face's, which equal the bold face's at every font K184 measured), the badge's and the section's line from it too (K184, the bold metrics) | unstated: the toolkit centres the text its own way |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -330,6 +337,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
 | `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
+| `OsFont::bold_line_metrics` | `Option<FaceLineMetrics>`: the same of the face the font's bold is drawn in, its family and style at `QFont::Bold` (700) | the KDE reader, with `system-fonts`: the UI font's and the menu font's bold face (§3.3); `None` for every other font and from every other reader | a bold label's line and baseline offset (the breadcrumb's last part, the badge, the menu's section; K184, K188); `None`, the regular face's |
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 | `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
 
@@ -467,7 +475,7 @@ function gets its source (C7, checks 2 and 3).
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the card's second shadow K14 | their rows' formulas |
 | the pressed check box and radio button | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp), unchecked as checked; checked or partial, the Highlight at Blend_Value 0.3 laid on it as on the checked fill (kde-more.md K165, measured) |
-| the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered or pressed, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing (kde-more.md K166, measured) |
+| the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered, pressed under the pointer included, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing, and a key press (`PRESSED` without `HOVER`) only the fill (kde-more.md K166, measured; c7-open Q10) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
@@ -561,7 +569,11 @@ where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table that is n
 `!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent), its units
 per em are 0, or neither `hhea` nor OS/2 gives a pair; with embedded bitmaps and without a pair Qt keeps FreeType's
 own metrics, which the reader does not compute. The preset also refuses metrics whose ascent and descent sum to 0 or
-less and takes its own face's.
+less and takes its own face's. The UI font and the menu font also get `bold_line_metrics`, found and read the same way
+for their family and style at `QFont::Bold` (700), as a `QFont` set bold asks fontconfig: a breadcrumb's last part, a
+badge and a menu's section draw them bold (K184). The preset takes them for those labels' baseline offset and for the
+badge's text line and the section's font height; where they are `None` or refused, the regular face's (equal to the
+bold face's at the eleven fonts K184 measured).
 
 ### 3.4 Icons in the user's colours (backlog 493)
 
