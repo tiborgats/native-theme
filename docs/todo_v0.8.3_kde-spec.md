@@ -234,7 +234,8 @@ bar handle's line `scrollbar_thumb_line_states`, in its place, below): it derive
 - States. `HOVER_WITHIN` is in the state whenever the pointer is over the part's container, the part included. A
   slider's thumb and a scroll bar's handle that is held keep `HOVER`, the handle `HOVER_WITHIN` too, until the release,
   wherever the pointer is (K206). A press on the bar of a view gives that view the focus (K212): from the press its
-  handle is the focused view's. A tab bar's focus is in the state of its selected tab alone.
+  handle is the focused view's. So does a press on its header, with the left or the right button, on any section,
+  sortable or not (K221); the sorting stays at the release. A tab bar's focus is in the state of its selected tab alone.
 - A fade whose `Timing` the connector cannot map follows the rule above for such a curve, fade by fade: no curve is
   made up, it is reported at the fade's home, and a connector that reports by notes draws that fade's changes at once.
 - Every change no running fade covers is at once (a button's `CHECKED`, its shadow, the box's pressed fill, a
