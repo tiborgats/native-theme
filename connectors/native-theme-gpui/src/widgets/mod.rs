@@ -1079,5 +1079,6 @@ into_element!(ListRow, HeadCell, TableCell);
 mod menu;
 
 pub use menu::{
-    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, NativeContextMenu,
+    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
+    MenuPartBounds, NativeContextMenu,
 };

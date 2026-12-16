@@ -1045,3 +1045,220 @@ fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext)
     redraw(cx);
     check(cx, 0, WidgetState::HOVER);
 }
+
+/// At text scale 1 and 2 each row holds its text: the text lies inside the
+/// row, and the highlight does not move it.
+#[gpui::test]
+fn a_row_holds_its_text_at_text_scale_1_and_2(cx: &mut TestAppContext) {
+    for scale in [1.0, 2.0] {
+        let r = preset_resolved(
+            Preset::KdeBreeze,
+            &ThemeContext::light().with_text_scale(scale),
+        );
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, rows(stage.pinged.clone()));
+        for ix in [OPEN, WRAP, MORE] {
+            let (at, text) = (row(cx, 0, ix), part(cx, "label", 0, ix));
+            assert!(
+                text.top() >= at.top() - px(0.01) && text.bottom() <= at.bottom() + px(0.01),
+                "scale {scale}: row {ix}'s text {text:?} out of {at:?}"
+            );
+        }
+        let rest = part(cx, "label", 0, OPEN);
+        activate_key(cx, "down");
+        redraw(cx);
+        assert_eq!(
+            part(cx, "label", 0, OPEN),
+            rest,
+            "scale {scale}: the highlight moved the text"
+        );
+    }
+}
+
+/// K83: a submenu opens `timings.menu_hover_open_ms` (150 on KDE) after the
+/// pointer comes onto its row, not before; the pointer leaving for a row
+/// without one before then opens none; where the theme states no delay it
+/// opens at once.
+#[gpui::test]
+fn a_submenu_opens_after_the_hover_delay(cx: &mut TestAppContext) {
+    let r = kde();
+    let Some(delay) = r.timings.menu_hover_open_ms else {
+        panic!("kde-breeze states the hover delay");
+    };
+    let delay = u64::from(delay);
+    let built = |b: MenuBuilder| {
+        b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+            .item(MenuItem::new("After"))
+    };
+    let is_open = |cx: &mut VisualTestContext, menu: &Entity<Menu>| {
+        menu.read_with(cx, |m, _| m.submenu().is_some())
+    };
+    let mut unstated = kde();
+    unstated.timings.menu_hover_open_ms = None;
+    for (theme, stated) in [(r, true), (unstated, false)] {
+        let (cx, stage) = stage(cx, &theme, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, built);
+        let (more, after) = (row(cx, 0, 0), row(cx, 0, 1));
+        if !stated {
+            cx.simulate_mouse_move(centre(more), None, Modifiers::default());
+            redraw(cx);
+            assert!(is_open(cx, &menu), "with no delay stated, not open at once");
+            continue;
+        }
+        move_and_wait(cx, centre(more), delay.saturating_sub(20));
+        assert!(!is_open(cx, &menu), "open before the delay");
+        move_and_wait(cx, centre(more), 40);
+        assert!(is_open(cx, &menu), "not open after the delay");
+
+        cx.simulate_mouse_move(centre(after), None, Modifiers::default());
+        let menu = open(cx, &stage, built);
+        move_and_wait(cx, centre(more), delay / 2);
+        move_and_wait(cx, centre(after), delay.saturating_mul(2));
+        assert!(
+            !is_open(cx, &menu),
+            "the pointer left the row and the submenu opened"
+        );
+    }
+}
+
+/// K89: a heading's text stands at `menu.section`'s leading padding,
+/// centred across the box inside its top and bottom padding; its line runs
+/// from the gap after the text to the trailing padding, centred the same;
+/// right to left the same from the right edge.
+#[gpui::test]
+fn a_section_lays_its_text_and_line_in_its_padding(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let ctx = if rtl {
+            ThemeContext::light().with_direction(Direction::Rtl)
+        } else {
+            ThemeContext::light()
+        };
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let Some(room) = r.menu.section else {
+            panic!("kde-breeze states the section");
+        };
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        cx.update(|cx| direction.set_global(cx));
+        let p = room.padding;
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, rows(stage.pinged.clone()));
+        let heading = bounds(cx, "native-menu-section");
+        let text = bounds(cx, "native-menu-section-text");
+        let line = bounds(cx, "native-menu-section-line");
+        let middle =
+            (f32::from(heading.top()) + p.top + f32::from(heading.bottom()) - p.bottom) / 2.;
+        let centre_of = |b: Bounds<Pixels>| f32::from(b.top() + b.bottom()) / 2.;
+        let (lead, gap, trail) = if rtl {
+            (
+                heading.right() - text.right(),
+                text.left() - line.right(),
+                line.left() - heading.left(),
+            )
+        } else {
+            (
+                text.left() - heading.left(),
+                line.left() - text.right(),
+                heading.right() - line.right(),
+            )
+        };
+        assert!(
+            near(lead, p.left),
+            "rtl {rtl}: the text at {text:?} in {heading:?}"
+        );
+        assert!(
+            near(gap, room.gap),
+            "rtl {rtl}: the line {line:?} after the text {text:?}"
+        );
+        assert!(
+            near(trail, p.right),
+            "rtl {rtl}: the line {line:?} to the padding"
+        );
+        assert!(
+            (centre_of(text) - middle).abs() < 0.51,
+            "rtl {rtl}: the text {text:?} not centred on {middle}"
+        );
+        assert!(
+            (centre_of(line) - middle).abs() < 0.51,
+            "rtl {rtl}: the line {line:?} not centred on {middle}"
+        );
+    }
+}
+
+/// A bar of File and View menus beside an element that holds the focus.
+fn bar_stage(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
+    let r = kde();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            div()
+                .size_full()
+                .child(div().children(shown.borrow().clone()))
+                .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+                .into_any_element()
+        }),
+    );
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("File", |b| b.item(MenuItem::new("Quit")))
+                .menu("View", |b| b.item(MenuItem::new("Zoom")))
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    renew(cx);
+    let focused = anchor.clone();
+    cx.update(|window, cx| focused.focus(window, cx));
+    redraw(cx);
+    (cx, bar, anchor)
+}
+
+/// As `QMenuBar` under Plasma (measured 2026-12-16, Breeze 6.8.4, Qt
+/// 6.12.1, `kde-measure/menubar-keys`): Alt alone does nothing; Right and
+/// Left move between the open menus; Escape closes the menu, leaves no
+/// title current, at rest, and hands the focus back at once.
+#[gpui::test]
+fn the_bar_takes_the_keys_as_qmenubar_does(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    let hover_fill = fill(&r.menu_bar.item(WidgetState::HOVER), "menu_bar.item(HOVER)");
+    let (cx, bar, anchor) = bar_stage(cx);
+    let opened =
+        |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
+    cx.simulate_modifiers_change(Modifiers::alt());
+    cx.simulate_modifiers_change(Modifiers::default());
+    redraw(cx);
+    assert_eq!(opened(cx), None, "Alt alone opened a menu");
+    let held = anchor.clone();
+    cx.update(|window, _| assert!(held.is_focused(window), "Alt alone took the focus"));
+
+    let file = bounds(cx, "native-menu-title-0");
+    cx.simulate_click(centre(file), Modifiers::default());
+    redraw(cx);
+    assert_eq!(opened(cx), Some(0), "a click did not open File");
+    activate_key(cx, "right");
+    redraw(cx);
+    assert_eq!(opened(cx), Some(1), "Right did not move to View");
+    activate_key(cx, "left");
+    redraw(cx);
+    assert_eq!(opened(cx), Some(0), "Left did not move back to File");
+
+    cx.simulate_mouse_move(gpui::point(px(5.), px(300.)), None, Modifiers::default());
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert_eq!(opened(cx), None, "Escape left the menu open");
+    cx.update(|window, _| assert!(anchor.is_focused(window), "the focus was not handed back"));
+    let file = bounds(cx, "native-menu-title-0");
+    assert!(
+        !filled(cx, file, open_fill) && !filled(cx, file, hover_fill),
+        "the title is not at rest after Escape"
+    );
+}

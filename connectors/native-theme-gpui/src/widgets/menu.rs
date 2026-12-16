@@ -46,10 +46,31 @@ impl Check {
     }
 }
 
+/// A row's icon: an svg [`Icon`], or what the application draws at the
+/// menu's icon size in the icon's colour.
+#[derive(Clone)]
+enum RowIcon {
+    Icon(Box<Icon>),
+    Drawn(Rc<dyn Fn(Pixels, Option<Hsla>) -> AnyElement>),
+}
+
+impl RowIcon {
+    fn at(&self, size: Pixels, colour: Option<Hsla>) -> AnyElement {
+        match self {
+            Self::Icon(icon) => (**icon)
+                .clone()
+                .size(size)
+                .when_some(colour, |icon, colour| icon.text_color(colour))
+                .into_any_element(),
+            Self::Drawn(draw) => draw(size, colour),
+        }
+    }
+}
+
 /// A menu's row: its label, and what it does when chosen.
 pub struct MenuItem {
     label: SharedString,
-    icon: Option<Icon>,
+    icon: Option<RowIcon>,
     check: Option<Check>,
     disabled: bool,
     danger: bool,
@@ -107,7 +128,20 @@ impl MenuItem {
     /// Shows `icon` before the label.
     #[must_use]
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
-        self.icon = Some(icon.into());
+        self.icon = Some(RowIcon::Icon(Box::new(icon.into())));
+        self
+    }
+
+    /// Shows what `draw` gives before the label, handed the menu's icon size
+    /// and the icon's colour at the row's state where the theme states one:
+    /// an icon that is not an svg [`Icon`], such as an icon theme's raster
+    /// image.
+    #[must_use]
+    pub fn icon_drawn(
+        mut self,
+        draw: impl Fn(Pixels, Option<Hsla>) -> AnyElement + 'static,
+    ) -> Self {
+        self.icon = Some(RowIcon::Drawn(Rc::new(draw)));
         self
     }
 
@@ -549,6 +583,41 @@ const KIT_DANGER_FILL_ALPHA: f32 = 0.12;
 const KIT_SUBMENU_ACROSS: f32 = 0.5;
 const KIT_SUBMENU_UP: f32 = 0.25;
 
+/// A part of a [`MenuBar`] or a [`Menu`], as [`MenuPartBounds`] names it:
+/// a menu by its index among a bar's menus, 0 for a menu of its own; a row
+/// by its index among the rows built, separators and headings counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum MenuPart {
+    /// The bar's title of this menu.
+    Title(usize),
+    /// This menu's panel.
+    Panel(usize),
+    /// This row of this menu.
+    Row(usize, usize),
+    /// The shortcut of this row of this menu.
+    Shortcut(usize, usize),
+}
+
+/// Where a menu reports the bounds each of its parts was laid out at, in
+/// window coordinates, as [`super::PartBounds`] reports a control's: called
+/// while a frame lays the part out, for a top-level menu's parts (a
+/// submenu's are not reported).
+pub type MenuPartBounds = Rc<dyn Fn(MenuPart, Bounds<Pixels>, &mut Window, &mut App)>;
+
+/// An invisible box over its parent that hands `observer` its bounds as
+/// `part`'s.
+fn reporter(observer: MenuPartBounds, part: MenuPart) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| observer(part, bounds, window, cx),
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 /// What a menu tells the element that opened it, beside `DismissEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuEvent {
@@ -602,6 +671,8 @@ pub struct Menu {
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
     label: Option<SharedString>,
+    parts: Option<(usize, MenuPartBounds)>,
+    inline: bool,
 }
 
 impl EventEmitter<DismissEvent> for Menu {}
@@ -650,7 +721,29 @@ impl Menu {
             sloppy_task: None,
             scroll: ScrollHandle::new(),
             label: None,
+            parts: None,
+            inline: false,
         }
+    }
+
+    /// A menu of the rows `f` builds that stays where it is laid, among the
+    /// application's own elements, as a sample of a menu's rows: it takes
+    /// the focus only when a row is pressed, a press outside it does not
+    /// close it, the pointer leaving a row takes its highlight away, and a
+    /// row chosen runs its action and handler with the menu left open.
+    pub fn inline(cx: &mut App, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Entity<Self> {
+        let rows = f(MenuBuilder::new()).rows;
+        cx.new(|cx| {
+            let mut menu = Self::with(rows, cx.focus_handle(), None, None, 0);
+            menu.inline = true;
+            menu
+        })
+    }
+
+    /// Reports, to `observer`, the bounds of the menu's panel, rows and
+    /// shortcuts, as menu 0 ([`MenuPart`]).
+    pub fn part_bounds(&mut self, observer: MenuPartBounds) {
+        self.parts = Some((0, observer));
     }
 
     /// Names the menu for a screen reader.
@@ -801,10 +894,21 @@ impl Menu {
             _ => return,
         };
         match self.root(cx) {
+            None if self.inline => {
+                self.submenu = None;
+                cx.notify();
+            }
             None => self.dismiss(window, cx),
             Some(root) => {
                 self.restore = None;
-                root.update(cx, |root, cx| root.dismiss(window, cx));
+                root.update(cx, |root, cx| {
+                    if root.inline {
+                        root.submenu = None;
+                        cx.notify();
+                    } else {
+                        root.dismiss(window, cx);
+                    }
+                });
             }
         }
         if let Some(action) = item.action {
@@ -900,7 +1004,7 @@ impl Menu {
         }
         let enabled = self.rows.get(ix).and_then(Row::chosen).is_some();
         self.highlighted = enabled.then_some(ix);
-        if !self.focus.is_focused(window) {
+        if !self.inline && !self.focus.is_focused(window) {
             self.focus.focus(window, cx);
         }
         let open_at = self.submenu.as_ref().map(|(at, ..)| *at);
@@ -990,7 +1094,7 @@ impl Menu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.parent.is_none() && !self.contains(event.position, cx) {
+        if self.parent.is_none() && !self.inline && !self.contains(event.position, cx) {
             self.dismiss(window, cx);
         }
     }
@@ -1160,6 +1264,7 @@ impl Render for Menu {
             .any(|i| i.check.is_some());
         let count = self.rows.len();
         self.rows_at.borrow_mut().resize(count, None);
+        let report = self.parts.clone().filter(|_| self.depth == 0);
         let set_size = self.rows.iter().filter(|row| row.item().is_some()).count();
         let mut position = 0_usize;
         let mut children: Vec<AnyElement> = Vec::with_capacity(count);
@@ -1192,6 +1297,7 @@ impl Render for Menu {
                         checks,
                         rtl,
                         rem,
+                        report: report.clone(),
                     };
                     let drawn = match (&skin, &theme) {
                         (Skin::Theme(look), Some(r)) => parts.themed(look, r, cx),
@@ -1212,6 +1318,10 @@ impl Render for Menu {
                         .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                             if *hovered {
                                 this.hovered(ix, window, cx);
+                            } else if this.inline && this.highlighted == Some(ix) {
+                                this.highlighted = None;
+                                this.pressed = None;
+                                cx.notify();
                             }
                         }))
                         .when(!item.disabled, |el| {
@@ -1219,6 +1329,9 @@ impl Render for Menu {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, window, cx| {
                                     window.prevent_default();
+                                    if this.inline {
+                                        this.focus.focus(window, cx);
+                                    }
                                     this.pressed = Some(ix);
                                     this.highlighted = Some(ix);
                                     cx.notify();
@@ -1238,17 +1351,34 @@ impl Render for Menu {
                 }
             };
             let depth = self.depth;
+            let reported = report
+                .clone()
+                .map(|(m, observer)| reporter(observer, MenuPart::Row(m, ix)));
             children.push(
                 div()
                     .relative()
                     .debug_selector(move || format!("native-menu-row-{depth}-{ix}"))
                     .child(element)
                     .child(record)
+                    .children(reported)
                     .into_any_element(),
             );
         }
         let panel_at = self.panel_at.clone();
-        let record_panel = recorder(move |bounds| *panel_at.borrow_mut() = Some(bounds));
+        let panel_report = report.clone();
+        let record_panel = canvas(
+            move |bounds, window, cx| {
+                *panel_at.borrow_mut() = Some(bounds);
+                if let Some((m, observer)) = &panel_report {
+                    observer(MenuPart::Panel(*m), bounds, window, cx);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         let rows = div()
             .id("native-menu-rows")
             .flex()
@@ -1445,18 +1575,23 @@ fn section(look: Option<&MenuLook>, label: SharedString, rtl: bool, cx: &App) ->
         None => look.font.text(),
     }
     .flex_none()
+    .debug_selector(|| "native-menu-section-text".into())
     .when_some(look.section_text, |text, colour| text.text_color(colour))
     .child(label);
     let thick = match look.separator.min_size[1] {
         Some(thick) => px(thick),
         None => px(KIT_SEPARATOR),
     };
-    let line = div().flex_1().h(thick).when_some(
-        crate::fill_of(&look.separator, "menu.separator")
-            .ok()
-            .flatten(),
-        |line, fill| line.bg(fill),
-    );
+    let line = div()
+        .debug_selector(|| "native-menu-section-line".into())
+        .flex_1()
+        .h(thick)
+        .when_some(
+            crate::fill_of(&look.separator, "menu.separator")
+                .ok()
+                .flatten(),
+            |line, fill| line.bg(fill),
+        );
     let heading = div()
         .debug_selector(|| "native-menu-section".into())
         .flex()
@@ -1495,11 +1630,20 @@ struct RowParts<'a> {
     checks: bool,
     rtl: bool,
     rem: Pixels,
+    report: Option<(usize, MenuPartBounds)>,
 }
 
 impl RowParts<'_> {
     fn highlighted(&self) -> bool {
         self.state == 1 || self.state == 2
+    }
+
+    /// What reports the shortcut's bounds, where the menu reports its parts.
+    fn shortcut_report(&self) -> Option<impl IntoElement + use<>> {
+        let ix = self.ix;
+        self.report
+            .clone()
+            .map(|(m, observer)| reporter(observer, MenuPart::Shortcut(m, ix)))
     }
 
     /// The debug selector of the row's part `what`: `native-menu-{what}`,
@@ -1590,6 +1734,7 @@ impl RowParts<'_> {
         let shortcut = self.shortcut.clone().map(|keys| {
             look.font
                 .text()
+                .relative()
                 .flex_none()
                 .debug_selector(self.selector("shortcut"))
                 .ml(rems(KIT_SHORTCUT_GAP))
@@ -1597,6 +1742,7 @@ impl RowParts<'_> {
                     s.text_color(colour)
                 })
                 .child(keys)
+                .children(self.shortcut_report())
         });
         let check = self
             .item
@@ -1628,10 +1774,7 @@ impl RowParts<'_> {
             .map(|((icon, x), size)| {
                 let colour = state.and_then(|s| s.icon).or(text);
                 at_leading(div(), x, self.rtl)
-                    .child(
-                        icon.size(px(size))
-                            .when_some(colour, |icon, colour| icon.text_color(colour)),
-                    )
+                    .child(icon.at(px(size), colour))
                     .into_any_element()
             });
         let arrow = self.submenu.then(|| self.arrow(look, state, text, cx));
@@ -1741,7 +1884,9 @@ impl RowParts<'_> {
                         }),
                 )
             })
-            .when_some(self.item.icon.clone(), |row, icon| row.child(icon))
+            .when_some(self.item.icon.clone(), |row, icon| {
+                row.child(icon.at(px(f32::from(self.rem) * KIT_ICON), Some(text)))
+            })
             .child(
                 div()
                     .debug_selector(self.selector("label"))
@@ -1751,10 +1896,12 @@ impl RowParts<'_> {
             .when_some(self.shortcut.clone(), |row, keys| {
                 row.child(
                     div()
+                        .relative()
                         .debug_selector(self.selector("shortcut"))
                         .ml(rems(KIT_SHORTCUT_GAP))
                         .text_color(t.muted_foreground)
-                        .child(keys),
+                        .child(keys)
+                        .children(self.shortcut_report()),
                 )
             })
             .when(self.submenu, |row| {
@@ -1796,11 +1943,13 @@ impl BarMenu {
 /// and `menu_bar.item_label` (at rest, under the pointer, and `OPEN` while
 /// its menu is open, under the pointer too) `menu_bar.item_gap` apart, each
 /// opening its [`Menu`] under it. Left and Right move between the open
-/// menus. Escape closes the open menu and leaves its title current, drawn
-/// as `menu_bar.item(HOVER)`, with the keys on the bar (Left and Right
-/// move, Down and Enter open); a second Escape hands the focus back
-/// (qmenu.cpp, `QMenu::keyPressEvent`; breezestyle.cpp,
-/// `drawMenuBarItemControl`).
+/// menus. Escape closes the open menu and hands the focus back at once: the
+/// bar keeps no title current and takes no keys of its own, as Qt's menu bar
+/// under Plasma's platform theme, which states no menu-bar keyboard
+/// navigation (`SH_MenuBar_AltKeyNavigation` false, so
+/// `QMenuBarPrivate::setKeyboardMode` clears the current title, qmenubar.cpp;
+/// measured with Breeze 6.8.4 and Qt 6.12.1: Alt alone does nothing, and
+/// after Escape the title is at rest and the keys reach the focused field).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -1809,16 +1958,9 @@ impl BarMenu {
 pub struct MenuBar {
     menus: Vec<BarMenu>,
     open: Option<(usize, Entity<Menu>, [Subscription; 2])>,
-    current: Option<usize>,
-    focus: FocusHandle,
     restore: Option<FocusHandle>,
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
-}
-
-impl Focusable for MenuBar {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
+    parts: Option<MenuPartBounds>,
 }
 
 impl MenuBar {
@@ -1830,7 +1972,7 @@ impl MenuBar {
     /// The bar of [`new`](Self::new) before it is an entity, to add menus
     /// to by [`menu`](Self::menu): `cx.new(|cx| MenuBar::of(menus,
     /// cx).menu("View", view_menu))`.
-    pub fn of(menus: Vec<gpui::Menu>, cx: &mut App) -> Self {
+    pub fn of(menus: Vec<gpui::Menu>, _: &mut App) -> Self {
         let menus = menus
             .into_iter()
             .map(|menu| {
@@ -1841,11 +1983,17 @@ impl MenuBar {
         Self {
             menus,
             open: None,
-            current: None,
-            focus: cx.focus_handle(),
             restore: None,
             titles_at: Rc::default(),
+            parts: None,
         }
+    }
+
+    /// Reports, to `observer`, the bounds each title and, while one is open,
+    /// its menu's panel, rows and shortcuts were laid out at, the menu by
+    /// its index among the bar's menus ([`MenuPart`]).
+    pub fn part_bounds(&mut self, observer: MenuPartBounds) {
+        self.parts = Some(observer);
     }
 
     /// Adds a menu titled `title` whose rows `f` builds at each opening.
@@ -1864,9 +2012,19 @@ impl MenuBar {
         self.open.as_ref().map(|(ix, menu, _)| (*ix, menu))
     }
 
-    /// The title current without an open menu, after Escape.
-    pub fn current(&self) -> Option<usize> {
-        self.current
+    /// The number of menus the bar holds.
+    pub fn len(&self) -> usize {
+        self.menus.len()
+    }
+
+    /// Whether the bar holds no menu.
+    pub fn is_empty(&self) -> bool {
+        self.menus.is_empty()
+    }
+
+    /// The title of menu `ix`.
+    pub fn title_of(&self, ix: usize) -> Option<&SharedString> {
+        self.menus.get(ix).map(BarMenu::title)
     }
 
     /// Opens menu `ix`, its first row highlighted where `by_key`.
@@ -1874,15 +2032,17 @@ impl MenuBar {
         let Some(rows) = self.menus.get(ix).map(BarMenu::rows) else {
             return;
         };
-        if self.open.is_none() && self.current.is_none() {
+        if self.open.is_none() {
             self.restore = window.focused(cx);
         }
         let restore = self.restore.clone();
+        let parts = self.parts.clone();
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
             if by_key {
                 menu.highlighted = menu.next(None, true);
             }
+            menu.parts = parts.map(|observer| (ix, observer));
             menu
         });
         menu.read(cx).focus.clone().focus(window, cx);
@@ -1897,14 +2057,9 @@ impl MenuBar {
             window,
             move |this, _, event: &MenuEvent, window, cx| match event {
                 MenuEvent::Neighbour(forward) => this.step(ix, *forward, window, cx),
-                MenuEvent::Escaped => {
-                    this.current = Some(ix);
-                    this.focus.focus(window, cx);
-                    cx.notify();
-                }
+                MenuEvent::Escaped => this.close(window, cx),
             },
         );
-        self.current = None;
         if let Some((_, old, _)) = self.open.replace((ix, menu, [dismissed, moved])) {
             old.update(cx, |old, _| old.restore = None);
         }
@@ -1930,31 +2085,10 @@ impl MenuBar {
         if let Some((_, menu, _)) = self.open.take() {
             menu.update(cx, |menu, _| menu.restore = None);
         }
-        self.current = None;
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
         }
         cx.notify();
-    }
-
-    /// The bar's keys while a title is current without an open menu.
-    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(current) = self.current else {
-            return;
-        };
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        let count = self.menus.len();
-        let step = |by: usize| current.saturating_add(by).checked_rem(count);
-        let (back, on) = (step(count.saturating_sub(1)), step(1));
-        match event.keystroke.key.as_str() {
-            "escape" => self.close(window, cx),
-            "left" => self.current = if rtl { on } else { back },
-            "right" => self.current = if rtl { back } else { on },
-            "down" | "enter" | "space" => self.open(current, true, window, cx),
-            _ => return,
-        }
-        cx.notify();
-        cx.stop_propagation();
     }
 
     /// Title `ix` at `state` under `r`.
@@ -2036,8 +2170,6 @@ impl Render for MenuBar {
         for ix in 0..count {
             let state = if open == Some(ix) {
                 WidgetState::OPEN
-            } else if self.current == Some(ix) {
-                WidgetState::HOVER
             } else {
                 WidgetState::NONE
             };
@@ -2050,6 +2182,10 @@ impl Render for MenuBar {
                     *slot = Some(bounds);
                 }
             });
+            let reported = self
+                .parts
+                .clone()
+                .map(|observer| reporter(observer, MenuPart::Title(ix)));
             let name = self.menus.get(ix).map(|m| m.title().clone());
             titles.push(
                 div()
@@ -2061,6 +2197,7 @@ impl Render for MenuBar {
                     .when_some(name, |t, name| t.aria_label(name))
                     .child(title)
                     .child(record)
+                    .children(reported)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
@@ -2104,8 +2241,6 @@ impl Render for MenuBar {
         div()
             .id("native-menu-bar")
             .role(Role::MenuBar)
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::on_key))
             .flex()
             .flex_row_dir(cx)
             .items_center()
