@@ -48161,7 +48161,8 @@ mod tests {
     /// the Basic page open, the open tab's label lies whole between the
     /// strip's start and the pages' menu, and under one of them at least a
     /// tab's label runs past the menu's start. That the strip draws whole
-    /// tabs alone, scrolls by the wheel and scrolls back as it grows is
+    /// tabs alone, scrolls by a touchpad's stroke, chooses tabs by the wheel
+    /// and scrolls back as it grows is
     /// `widgets::TabBar`'s own tests'.
     #[test]
     fn the_page_tabs_show_the_open_tab() {

@@ -272,9 +272,11 @@ let controls: Column<'_, Message> = column![
   without taking the focus, and Left and Right move the selection (swapped
   from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
   focus indicator on its selected tab: an underline under the label
-  (kde-breeze, keyboard only) or a ring inside the tab. More tabs than fit
-  scroll sideways by the wheel without a bar, whole tabs alone, the
-  selected one kept in view; `trailing` stands at the far end, `width`
+  (kde-breeze, keyboard only) or a ring inside the tab. The wheel over the
+  strip chooses the tab before or after the selected one, a line at a time,
+  as `QTabBar` does under Breeze. More tabs than fit scroll sideways by a
+  touchpad's stroke without a bar, whole tabs alone, the selected one kept
+  in view; `trailing` stands at the far end, `width`
   defaults to `Fill`, and `TabBar::shrink_width` gives the width it takes
   at `Shrink`. Tabs do not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.

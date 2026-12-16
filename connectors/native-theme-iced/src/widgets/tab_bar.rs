@@ -371,8 +371,17 @@ fn reveal_start(
 ///
 /// More tabs than fit scroll sideways with no bar of their own: the strip
 /// shows whole tabs alone, keeps the selected one in view when it or the
-/// room changes, and scrolls a tab at a time under the wheel. Choosing a
-/// tab moves nothing (K57).
+/// room changes, and scrolls a tab at a time under a touchpad's sideways
+/// stroke. Choosing a tab moves nothing (K57).
+///
+/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
+/// under Breeze: each whole line, either way, chooses the tab before the
+/// selected one where it turns up or left and the one after it where it
+/// turns down or right, stopping at the ends, not swapped from right to
+/// left; a wheel turned up or down is kept by the bar even at an end, one
+/// turned sideways passes on where it chose nothing. A touchpad's pixels
+/// scroll the strip where they run sideways and it can move that way
+/// (swapped from right to left), and pass on otherwise.
 ///
 /// A press on a tab chooses it at the press, as `QTabBar` does
 /// (`SH_TabBar_SelectMouseType`). The bar is one Tab stop, which a press
@@ -466,16 +475,19 @@ where
 }
 
 /// The bar's own state: its focus, the tab the pointer holds pressed, the
-/// first tab the strip shows and the selection and room it was last
-/// revealed for, the pixels the wheel has moved since the last tab it
-/// scrolled, the strip's view in the bar's coordinates, and what was shown
-/// at the last redraw.
+/// first tab the strip shows, the last it can show first, and the
+/// selection and room it was last revealed for, the pixels a touchpad has
+/// moved the strip by since the last tab it scrolled, the wheel's lines
+/// since the last step it took, the strip's view in the bar's coordinates,
+/// and what was shown at the last redraw.
 struct State {
     focus: Focus,
     pressed: Option<usize>,
     start: usize,
+    last_start: usize,
     revealed: Option<(usize, f32)>,
     wheel: f32,
+    lines: Vector,
     view: Rectangle,
     shown: Option<Shown>,
 }
@@ -641,8 +653,10 @@ where
             focus: Focus::default(),
             pressed: None,
             start: 0,
+            last_start: 0,
             revealed: None,
             wheel: 0.0,
+            lines: Vector::ZERO,
             view: Rectangle::default(),
             shown: None,
         })
@@ -724,7 +738,8 @@ where
                     reveal_start(&widths, gap, room, available, self.selected, state.start);
                 state.revealed = Some((self.selected, available));
             }
-            state.start = state.start.min(last_start(&widths, gap, room, available));
+            state.last_start = last_start(&widths, gap, room, available);
+            state.start = state.start.min(state.last_start);
             start = state.start;
         }
         let offset = strip_offset(&widths, gap, room, start);
@@ -902,36 +917,69 @@ where
                     }
                     shell.capture_event();
                 }
-                Event::Mouse(mouse::Event::WheelScrolled { delta }) if over_view => {
-                    let back = match delta {
-                        mouse::ScrollDelta::Lines { x, y } => {
-                            state.wheel = 0.0;
-                            let along = if *y == 0.0 { *x } else { *y };
-                            (along != 0.0).then_some(along > 0.0)
-                        }
-                        mouse::ScrollDelta::Pixels { x, y } => {
-                            state.wheel += if *y == 0.0 { *x } else { *y };
-                            match first {
-                                Some(tab) if tab > 0.0 && state.wheel.abs() >= tab => {
-                                    let back = state.wheel > 0.0;
-                                    state.wheel = 0.0;
-                                    Some(back)
-                                }
-                                _ => None,
-                            }
-                        }
+                // A wheel's lines choose a tab, a touchpad's pixels scroll
+                // the strip, as `QTabBar::wheelEvent` does under Breeze
+                // (`SH_TabBar_AllowWheelScrolling`, QCommonStyle's true).
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x, y },
+                }) if over_view => {
+                    let across = y.abs() > x.abs();
+                    state.lines = state.lines + Vector::new(*x, *y);
+                    let (steps_x, steps_y) = (state.lines.x.trunc(), state.lines.y.trunc());
+                    let back = if steps_x > 0.0 || steps_y > 0.0 {
+                        Some(true)
+                    } else if steps_x < 0.0 || steps_y < 0.0 {
+                        Some(false)
+                    } else {
+                        None
                     };
-                    let moved = match back {
-                        Some(true) => state.start.checked_sub(1),
-                        Some(false) => state.start.checked_add(1).filter(|next| *next < count),
+                    let current = (self.selected < count).then_some(self.selected);
+                    let next = match back {
+                        Some(true) => current.and_then(|i| i.checked_sub(1)),
+                        Some(false) => current
+                            .map_or(Some(0), |i| i.checked_add(1))
+                            .filter(|next| *next < count),
                         None => None,
                     };
-                    if let Some(start) = moved {
-                        state.start = start;
-                        shell.invalidate_layout();
-                        shell.request_redraw();
+                    if back.is_some() {
+                        state.lines = Vector::ZERO;
                     }
-                    shell.capture_event();
+                    if let Some(next) = next {
+                        shell.publish((self.on_select)(next));
+                    }
+                    if across || next.is_some() {
+                        shell.capture_event();
+                    }
+                }
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x, y },
+                }) if over_view => {
+                    let along = match (y.abs() > x.abs(), self.look.rtl) {
+                        (true, _) => 0.0,
+                        (false, false) => *x,
+                        (false, true) => -*x,
+                    };
+                    let movable = (along > 0.0 && state.start > 0)
+                        || (along < 0.0 && state.start < state.last_start);
+                    if movable {
+                        state.wheel += along;
+                        if let Some(tab) = first
+                            && tab > 0.0
+                            && state.wheel.abs() >= tab
+                        {
+                            state.start = if state.wheel > 0.0 {
+                                state.start.saturating_sub(1)
+                            } else {
+                                state.start.saturating_add(1).min(state.last_start)
+                            };
+                            state.wheel = 0.0;
+                            shell.invalidate_layout();
+                            shell.request_redraw();
+                        }
+                        shell.capture_event();
+                    } else {
+                        state.wheel = 0.0;
+                    }
                 }
                 _ => {}
             }

@@ -490,17 +490,79 @@ fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
         at(beyond),
     );
     assert!(chosen.borrow().is_empty(), "past the view: {beyond:?}");
-    let _ = send(
-        &mut window,
+    let stroke = |x: f32, y: f32| {
         Event::Mouse(mouse::Event::WheelScrolled {
-            delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
-        }),
-        at(tab(4)?.center()),
-    );
+            delta: mouse::ScrollDelta::Pixels { x, y },
+        })
+    };
+    let handled = window.event(stroke(0.0, 200.0), at(tab(4)?.center()));
+    assert!(!handled.captured, "a stroke up or down passes on");
+    let handled = window.event(stroke(40.0, 0.0), at(tab(4)?.center()));
+    assert!(handled.captured, "half a tab is kept");
+    let handled = window.event(stroke(40.0, 0.0), at(tab(4)?.center()));
+    assert!(handled.captured && handled.layout_invalid, "a whole tab");
     window.relayout();
     let (_, nodes) = self::nodes(&window);
     let back = nodes.get(2).copied().ok_or("no tab 2")?;
-    assert_eq!(back.x, bar.x, "the wheel scrolls a tab back");
+    assert_eq!(back.x, bar.x, "the stroke scrolls a tab back");
+    assert!(chosen.borrow().is_empty(), "a stroke chooses nothing");
+    Ok(())
+}
+
+/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
+/// under Breeze: a whole line, up or left the tab before, down or right
+/// the one after, not swapped from right to left, stopping at the ends; a
+/// turn up or down is kept at an end, one sideways passes on, and lines
+/// add up to whole ones; a touchpad's stroke on a strip that cannot move
+/// passes on.
+#[test]
+fn the_wheel_chooses_tabs_as_qtabbar_does() -> TestResult {
+    let lines = |x: f32, y: f32| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x, y },
+        })
+    };
+    let kde = kde();
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for (r, selected, wheel, captured, want) in [
+        (&kde, 1, (0.0, -1.0), true, Some(2)),
+        (&kde, 1, (0.0, 1.0), true, Some(0)),
+        (&kde, 1, (-1.0, 0.0), true, Some(2)),
+        (&kde, 0, (0.0, 1.0), true, None),
+        (&kde, 2, (0.0, -3.0), true, None),
+        (&kde, 0, (1.0, 0.0), false, None),
+        (&kde, 3, (0.0, -1.0), true, Some(0)),
+        (&rtl, 1, (0.0, -1.0), true, Some(2)),
+    ] {
+        let (mut window, chosen) = three(r, selected)?;
+        let (_, tabs) = nodes(&window);
+        let over = tabs.first().ok_or("no tab")?.center();
+        let handled = window.event(lines(wheel.0, wheel.1), at(over));
+        assert_eq!(handled.captured, captured, "{wheel:?} from {selected}");
+        assert_eq!(
+            chosen.borrow().last().copied(),
+            want,
+            "{wheel:?} from {selected}"
+        );
+    }
+    let (mut window, chosen) = three(&kde, 1)?;
+    let (_, tabs) = nodes(&window);
+    let over = at(tabs.first().ok_or("no tab")?.center());
+    let handled = window.event(lines(0.0, -0.5), over);
+    assert!(
+        handled.captured && chosen.borrow().is_empty(),
+        "half a line"
+    );
+    let _ = window.event(lines(0.0, -0.5), over);
+    assert_eq!(*chosen.borrow(), vec![2], "two halves a line");
+    let handled = window.event(
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 90.0, y: 0.0 },
+        }),
+        over,
+    );
+    assert!(!handled.captured, "a strip that shows every tab");
     Ok(())
 }
 
