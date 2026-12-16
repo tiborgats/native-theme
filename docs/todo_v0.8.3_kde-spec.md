@@ -168,7 +168,7 @@ libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, o
 | `motion_tokens.fast` | 100 ms, linear: Breeze's controls | K49 |
 | `motion_tokens.standard` | 200 ms, ease-in-out quad: Kirigami's popover and dialog | K60, K62 |
 | `transition` of the parts Breeze fades | 100 ms, linear; for a part that also states `fades`, what a reader without fades uses | K50, K52, K53 |
-| the new `PartStyle::fades: Option<Arc<[FlagFade]>>` (`PartProp::Fades`, `PartStated::FADES`; stated at the part's base, a rule that requires a state may not state it): `FlagFade { flags, unless, properties: PartStated, drawn: FadeDrawn, transition }`, on while the state holds any of `flags` and none of `unless`; `FadeDrawn` `Both`, `Leaving`, `Entering` (non-exhaustive); each over 100 ms, linear | `button.body`: FILL on `PRESSED`, `Leaving`; STROKE on `HOVER`, `PRESSED`, `FOCUS_VISIBLE`, `Leaving`. `toolbar.button`: the same, its line on `HOVER`, `PRESSED` (the flags whose rules give the highlighted line). `input.field`, `text_area.field`, `list.container`: STROKE on `FOCUSED`, `Both`; STROKE on `HOVER` unless `FOCUSED`, `Both`. `slider.thumb`: STROKE on `HOVER`, `Both`; STROKE on `FOCUSED`, `Both`. `scrollbar.thumb`: FILL and STROKE on `HOVER`, `Both`; FILL and STROKE on `UNFOCUSED_VIEW`, `Both`; FILL on `HOVER_WITHIN`, `Both`. `list.header`: FILL on `HOVER`, `Leaving`. `tab.tab`: FILL on `HOVER` unless `SELECTED`, `Both`. `checkbox.indicator`, `radio.indicator`: STROKE on `HOVER`, `Entering` (the check stays the transition's). `combo_box.field`: none, its `transition` 0 ms. Every other preset leaves it unstated | K193 to K200, K50 |
+| the new `PartStyle::fades: Option<Arc<[FlagFade]>>` (`PartProp::Fades`, `PartStated::FADES`; stated at the part's base, a rule that requires a state may not state it: a theme file is refused for it and a patch built in code leaves it out; a reader reads it at `NONE` only): `FlagFade { flags, unless, properties: PartStated, drawn: FadeDrawn, transition }`, on while the state holds any of `flags` and none of `unless`; `properties` names none that no reader can mix (cursor, fades, transition, focus, ripple, `min_size`, `max_size`: refused); `FadeDrawn` `Both`, `Leaving`, `Entering` (non-exhaustive); each over 100 ms, linear | `button.body`: FILL on `PRESSED`, `Leaving`; STROKE on `HOVER`, `PRESSED`, `FOCUS_VISIBLE`, `Leaving`. `toolbar.button`: the same, its line on `HOVER`, `PRESSED` (the flags whose rules give the highlighted line). `input.field`, `text_area.field`, `list.container`: STROKE on `FOCUSED`, `Both`; STROKE on `HOVER` unless `FOCUSED`, `Both`. `slider.thumb`: STROKE on `HOVER`, `Both`; STROKE on `FOCUSED`, `Both`. `scrollbar.thumb`: FILL and STROKE on `HOVER`, `Both`; FILL and STROKE on `UNFOCUSED_VIEW`, `Both`; FILL on `HOVER_WITHIN`, `Both`. `list.header`: FILL on `HOVER`, `Both`. `tab.tab`: FILL on `HOVER` unless `SELECTED`, `Both`. `checkbox.indicator`, `radio.indicator`: STROKE on `HOVER`, `Entering` (the check stays the transition's). `combo_box.field`, `breadcrumb.container`: none, the `transition` 0 ms. Every other preset leaves it unstated | K193 to K200, K204, K50 |
 | `transition` of menu rows, menu bar titles, list rows, the progress bar's fill, a chosen tab | 0 ms | K51, K55, K57 |
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
@@ -190,19 +190,29 @@ flags changing at once are one change to one target.
   curve is made up. The connector reports it at the transition's home as it reports every value it cannot map; one
   that reports by notes changes the look at once.
 
-This rule holds for a part that states only a `transition`. A part that states `fades` is drawn by the next one in
-its place.
+This rule holds for a part whose `fades` are not stated. A part that states them, `fades = "none"` and `fades = []`
+included, is drawn by the next one in its place: the stated bit decides (`PartStyle::stated_fades` is `Some`), not
+whether the list is there.
 
-**How a part's `fades` are drawn** (K193 to K200; replaces the rule above for such a part).
+**How a part's `fades` are drawn** (K193 to K200, K204; replaces the rule above for such a part). A connector reads a
+part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs` and `FlagFade::ends`: it derives no state itself.
 
-- Each fade keeps a progress `o`: 1 if on, 0 if off when the widget is first drawn; then towards 1 while on and
-  towards 0 while off, over its `transition` (its delay first), turning round from where it stands. It **runs** while
-  `o` is not at its end. At 0 ms, or under less motion than `Full`, it never runs.
+- Each fade keeps a progress `o`: 1 if on (`is_on(S)`), 0 if off when the widget is first drawn; then towards 1 while
+  on and towards 0 while off, over its `transition` (its delay first), turning round from where it stands. It **runs**
+  (`runs(on, o)`) while `o` is not at its end, and only the way it is drawn: `Both` either way, `Leaving` only while it
+  goes off, `Entering` only while it comes on; the other way is at once. At 0 ms, or under less motion than `Full`, it
+  never runs.
 - The part is drawn in the look of its state now, `look(S)`. For each property, the **first** fade of the list that
-  runs and names it replaces the value by `mix(A, B, curve(o))`: `Both`: A `look(S - flags)`, B `look(S + flags)`;
-  `Leaving`: A `look(S)`, B `look(S + flags)`; `Entering`: A `look(S - flags)`, B `look(S)`.
+  runs and names it replaces the value by `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`: `Both`: A `S - flags`,
+  B `S + flags`; `Leaving`: A `S`, B `S + flags`; `Entering`: A `S - flags`, B `S`. S is first taken with `FOCUSED`
+  where it holds `FOCUS_VISIBLE` (before the part's exclusive groups, which its query applies); taking `FOCUSED` away
+  takes `FOCUS_VISIBLE` with it, and adding `FOCUS_VISIBLE` adds `FOCUSED`, so a keyboard focus fades from the
+  unfocused look.
+- A fade whose `Timing` the connector cannot map follows the rule above for such a curve, fade by fade: no curve is
+  made up, it is reported at the fade's home, and a connector that reports by notes draws that fade's changes at once.
 - Every change no running fade covers is at once (a button's `CHECKED`, its shadow, the box's pressed fill, a
-  change to or from `DISABLED`, K202).
+  change to or from `DISABLED`, K202), and so is every change of a part whose stated fades are none. The check box's
+  and the radio's `CHECKED` change is not such a change: it stays the indicator's `transition`'s, drawn as below.
 
 **How a stated indicator transition is drawn.** No field of its own; where the indicator states no transition,
 everything below is at once.
