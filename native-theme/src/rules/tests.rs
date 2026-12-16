@@ -1322,8 +1322,10 @@ fn a_state_rule_stating_fades_is_dead() {
 /// after the weight restates it.
 #[test]
 fn a_centre_baseline_prop_restates_the_offset_a_weight_clears() {
-    let mut text = TextStyle::default();
-    text.centre_baseline = Some(5.0);
+    let text = TextStyle {
+        centre_baseline: Some(5.0),
+        ..TextStyle::default()
+    };
     let rules: RuleSet<TextStyle, TextProp> = RuleBuilder::new(text)
         .rule(
             RuleSelector::on(WidgetState::HOVER),
