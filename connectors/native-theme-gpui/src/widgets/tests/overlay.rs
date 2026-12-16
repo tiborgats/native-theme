@@ -1024,6 +1024,97 @@ fn a_long_body_scrolls_between_two_area_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// A body higher than its room scrolls under bars that lie over it too.
+#[gpui::test]
+fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &adwaita());
+    open(&mut cx, |dialog| sample(dialog, 2000.));
+    settle(&mut cx);
+    let before = bounds(&mut cx, "body");
+    let position = bounds(&mut cx, "native-dialog-0").center();
+    cx.simulate_event(gpui::ScrollEvent {
+        position,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-100.))),
+        ..Default::default()
+    });
+    settle(&mut cx);
+    let by = before.top() - bounds(&mut cx, "body").top();
+    assert!(by > px(50.), "the wheel scrolled {by:?}");
+}
+
+/// Buttons without room beside one another stand in two rows, whole, at the
+/// trailing edge and the theme's gap apart, and each can be pressed; with
+/// room they stand side by side.
+#[gpui::test]
+fn the_dialogs_buttons_wrap_where_they_have_no_room(cx: &mut TestAppContext) {
+    use gpui_base::LayoutDirection;
+    let ctx = ThemeContext::light().with_text_scale(2.0);
+    let r = preset_resolved(Preset::KdeBreeze, &ctx);
+    let gap = px(r.dialog.button_gap);
+    install(cx, &r);
+    for direction in [LayoutDirection::Ltr, LayoutDirection::Rtl] {
+        cx.update(|cx| direction.set_global(cx));
+        let pressed: Rc<RefCell<Vec<&str>>> = Rc::default();
+        for (width, rows) in [(1000., 1), (420., 2)] {
+            let (mut cx, _) = root_window(cx, size(px(width), px(700.)));
+            let told = pressed.clone();
+            let opens = move |cx: &mut VisualTestContext| {
+                let (kept, left) = (told.clone(), told.clone());
+                open(cx, move |dialog| {
+                    let (kept, left) = (kept.clone(), left.clone());
+                    dialog.title("Title").child("Body").buttons(
+                        DialogButton::new("Keep the changes").on_click(move |_, _| {
+                            kept.borrow_mut().push("accept");
+                            true
+                        }),
+                        DialogButton::new("Leave them").on_click(move |_, _| {
+                            left.borrow_mut().push("reject");
+                            true
+                        }),
+                    )
+                });
+                settle(cx);
+            };
+            opens(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let footer = bounds(&mut cx, "native-dialog-footer");
+            let names = ["native-dialog-accept", "native-dialog-reject"];
+            let [accept, reject] = names.map(|name| bounds(&mut cx, name));
+            for b in [accept, reject] {
+                assert!(
+                    b.left() >= panel.left()
+                        && b.right() <= panel.right()
+                        && b.top() >= footer.top()
+                        && b.bottom() <= footer.bottom(),
+                    "{width}: {b:?} is cut by {footer:?} in {panel:?}"
+                );
+            }
+            let (first, second) = if accept.top() <= reject.top() {
+                (accept, reject)
+            } else {
+                (reject, accept)
+            };
+            if rows == 1 {
+                assert_eq!(first.top(), second.top(), "one row");
+            } else {
+                assert_eq!(second.top() - first.bottom(), gap, "two rows");
+                if direction.is_rtl() {
+                    assert_eq!(first.left(), second.left());
+                } else {
+                    assert_eq!(first.right(), second.right());
+                }
+            }
+            cx.simulate_click(accept.center(), Modifiers::default());
+            settle(&mut cx);
+            opens(&mut cx);
+            cx.simulate_click(reject.center(), Modifiers::default());
+            settle(&mut cx);
+            assert_eq!(*pressed.borrow(), ["accept", "reject"], "{width}");
+            pressed.borrow_mut().clear();
+        }
+    }
+}
+
 #[gpui::test]
 fn a_short_body_has_no_area_line(cx: &mut TestAppContext) {
     let (mut cx, _) = themed(cx, &kde());

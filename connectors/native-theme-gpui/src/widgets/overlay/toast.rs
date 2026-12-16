@@ -10,7 +10,6 @@ use gpui::{
     div, prelude::FluentBuilder as _, px, relative, rems,
 };
 use gpui_base::ToastTransitionStatus;
-use gpui_base::motion::Presence;
 use gpui_base::{
     LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY, ToastManager, ToastMotion,
     ToastOptions, ToastStack, ToastStackState, logical_anchor,
@@ -19,7 +18,9 @@ use gpui_component::notification::{Notification, NotificationDelivery, Notificat
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, StatusKind};
 
-use super::super::button::{BUTTON_ICON_SIZE, bands_inside};
+use super::super::button::BUTTON_ICON_SIZE;
+use super::super::frame::{Fade, padding_inside};
+use super::super::popup::Inert;
 use super::super::{ButtonIcon, LabelFont, PartFrame, ThemeSource};
 use super::{OverlayHost, Shown, close_button, host, upstream_takes};
 use crate::Mapped;
@@ -307,16 +308,9 @@ fn card(
         motion.duration
     };
     let key = gpui::ElementId::from(("native-toast", id));
-    let shown =
-        Presence::new(key.clone(), !leaving)
-            .transition(gpui_base::Transition::new(time).ease(
-                gpui_component::animation::cubic_bezier(0.25, 0.1, 0.25, 1.0),
-            ))
-            .sample(window, cx);
-    if !shown.should_render() {
-        return None;
-    }
-    let opacity = shown.progress.clamp(0.0, 1.0);
+    let curve = gpui_component::animation::cubic_bezier(0.25, 0.1, 0.25, 1.0);
+    let transition = gpui_base::Transition::new(time).ease(curve);
+    let opacity = Fade::kept(key.clone(), leaving, transition, window, cx)?.clamp(0.0, 1.0);
     let away = f32::from(TRAVEL) * (1.0 - opacity);
     let shift = px(match place {
         Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => -away,
@@ -352,23 +346,19 @@ fn card(
     // gpui-component's paddings and gap (`notification.rs`, `Render for
     // Notification`) where the panel states none, inside its line.
     let rem = window.rem_size();
-    let [top, right, bottom, left] = crate::padding_of(&look.panel);
-    let [t, r, b, l] = bands_inside(&look.panel, "popover.panel").map(Option::unwrap_or_default);
-    let side = |own: Option<f32>, band: f32, upstream: gpui::Rems| match own {
-        Some(own) => px(own + band),
-        None => px(f32::from(upstream.to_pixels(rem)) + band),
-    };
-    let (down, across) = (rems(0.875), rems(1.0));
+    let [down, across] = [rems(0.875), rems(1.0)].map(|v| f32::from(v.to_pixels(rem)));
+    let own = [down, across, down, across];
+    let [top, right, bottom, left] = padding_inside(&look.panel, own, "popover.panel").map(px);
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
         .flex()
         .flex_row_dir(cx)
         .items_start()
         .gap_3()
-        .pt(side(top, t, down))
-        .pr(side(right, r, across))
-        .pb(side(bottom, b, down))
-        .pl(side(left, l, across))
+        .pt(top)
+        .pr(right)
+        .pb(bottom)
+        .pl(left)
         .child(
             // As high as a line of text, the icon in its middle.
             div()
@@ -393,15 +383,19 @@ fn card(
                 )
                 .children(toast.body.map(|body| div().child(body))),
         );
+    let surface = gpui_base::Toast::new(key)
+        .transition_status(status)
+        .debug_selector(move || "native-toast".into())
+        .group(GROUP)
+        .relative()
+        .w_full()
+        .top(shift)
+        .opacity(opacity);
+    if leaving {
+        return Some(surface.child(Inert(frame.into_any_element())));
+    }
     Some(
-        gpui_base::Toast::new(key)
-            .transition_status(status)
-            .debug_selector(move || "native-toast".into())
-            .group(GROUP)
-            .relative()
-            .w_full()
-            .top(shift)
-            .opacity(opacity)
+        surface
             .occlude()
             .child(frame)
             .child(

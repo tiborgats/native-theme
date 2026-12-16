@@ -11,12 +11,12 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
     rems,
 };
-use gpui_base::motion::Presence;
 use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Placement};
 use gpui_component::sheet::Sheet as UpstreamSheet;
 use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
+use super::super::frame::Fade;
 use super::super::{PartFrame, ThemeSource, scroll_area};
 use super::{
     Act, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
@@ -279,10 +279,8 @@ impl SheetLayer {
         let edge = window_paddings(window);
         let view = within(window.viewport_size(), &edge);
         let key = gpui::ElementId::from(("native-sheet", open.id));
-        let slide = Presence::new(key.clone(), true)
-            .transition(gpui_base::Transition::new(SLIDE_TIME))
-            .sample(window, cx)
-            .progress;
+        let transition = gpui_base::Transition::new(SLIDE_TIME);
+        let slide = Fade::kept(key.clone(), false, transition, window, cx)?;
         let out = px(f32::from(SLIDE) * (slide.clamp(0.0, 1.0) - 1.0));
         let placement = match (open.placement, LayoutDirection::global(cx)) {
             (Placement::Left, LayoutDirection::Rtl) => Placement::Right,
