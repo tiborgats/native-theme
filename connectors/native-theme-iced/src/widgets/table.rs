@@ -20,7 +20,7 @@ use native_theme::{
 use super::button::IconPaint;
 use super::drop_down::Reveal;
 use super::list::{frame_room, row_states as cell_row_states, row_under};
-use super::mark::{MarkPaint, Turn, Written};
+use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{RowLook, paint_row};
 use super::rows::{
     Keys, RowPaint, STATES, frame_looks, frame_of, index_of, key_target, paint_ring, span_of,
@@ -85,6 +85,17 @@ pub(crate) fn cell_states() -> Vec<(WidgetState, bool, String)> {
     }
     states
 }
+
+/// The homes of `list.header` in the states of [`header_states`], in
+/// their order.
+const HEADER_HOMES: [&str; 6] = [
+    "list.header(NONE; table)",
+    "list.header(HOVER; table)",
+    "list.header(PRESSED|HOVER; table)",
+    "list.header(SELECTED; table)",
+    "list.header(SELECTED|HOVER; table)",
+    "list.header(SELECTED|PRESSED|HOVER; table)",
+];
 
 /// The states a column header is read in, in the order of
 /// [`TableLook::headers`], each with its flags and a name for the
@@ -207,15 +218,26 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
     let [rest, ..] = &frame;
     let (inset, inner_radius) = frame_room(rest, &l.container(q(WidgetState::NONE)));
     let [radius, _, _, _] = rest.radii();
+    let row_homes = super::rows::row_homes!("list.row", "; table")
+        .into_iter()
+        .chain(super::rows::row_homes!("list.row", "; table, alternate"));
+    let highlight_homes = super::rows::row_homes!("list.highlight", "; table")
+        .into_iter()
+        .chain(super::rows::row_homes!(
+            "list.highlight",
+            "; table, alternate"
+        ));
     let cells = cell_states()
         .into_iter()
-        .map(|(flags, alternate, _)| {
+        .zip(row_homes)
+        .zip(highlight_homes)
+        .map(|(((flags, alternate, _), row_home), highlight_home)| {
             let query = table_query(flags, alternate);
             Ok(RowPaint {
-                under: row_under(&l.row(query), "list.row(..; table)")?,
+                under: row_under(&l.row(query), row_home)?,
                 look: RowLook::of(
                     &l.highlight(query),
-                    "list.highlight(..; table)",
+                    highlight_home,
                     Some(&l.item_label(query)),
                 )?,
                 icon: IconPaint {
@@ -227,9 +249,10 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
         .collect::<Mapped<Vec<_>>>()?;
     let headers = header_states()
         .into_iter()
-        .map(|(flags, _)| {
+        .zip(HEADER_HOMES)
+        .map(|((flags, _), home)| {
             Ok(HeaderPaint {
-                look: Look::of(&l.header(q(flags)), "list.header(..)", None)?,
+                look: Look::of(&l.header(q(flags)), home, None)?,
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
             })
@@ -246,8 +269,10 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
             let shape = r.marks.arrow.as_ref().ok_or(Unmapped("marks.arrow"))?;
             let chevron = r.combo_box.chevron(WidgetState::NONE);
             let write = |turn: Turn| {
-                Written::of(shape, &chevron, turn)
-                    .map_err(|_| Unmapped("combo_box.chevron(NONE).size"))
+                Written::of(shape, &chevron, turn).map_err(|unwritten| match unwritten {
+                    Unwritten::Values => Unmapped("combo_box.chevron(NONE).size"),
+                    Unwritten::Shape => Unmapped("marks"),
+                })
             };
             let (ascending, descending) = if up {
                 (Turn::Up, Turn::Down)
@@ -359,7 +384,9 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 /// `list.header_separator(NONE)`'s fill, `separator.thickness` wide, stands
 /// on each header's last column but the last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
-/// padding. A press on a header sends [`Table::on_sort`]'s message.
+/// padding. A click on a header, pressed and released on the same section,
+/// sends [`Table::on_sort`]'s message (`QHeaderView::mouseReleaseEvent`
+/// flips the sort indicator only there).
 ///
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
@@ -435,7 +462,8 @@ where
         })
     }
 
-    /// The message a press on column `i`'s header sends.
+    /// The message a click on column `i`'s header sends, pressed and
+    /// released on it.
     #[must_use]
     pub fn on_sort(mut self, on_sort: impl Fn(usize) -> Message + 'a) -> Self {
         self.on_sort = Some(Box::new(on_sort));
@@ -498,7 +526,8 @@ fn read(cell: &Cell<Vec<f32>>) -> Vec<f32> {
 /// the width they leave free of `view` shared by the `Fill` and
 /// `FillPortion` columns by their portions, else given to the last; each
 /// column's edges rounded to whole logical pixels, so that the grid's
-/// lines stay sharp.
+/// lines stay sharp, but the last edge of columns that fit, which ends at
+/// the view.
 fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
     let mut widths: Vec<f32> = lengths
         .iter()
@@ -530,6 +559,13 @@ fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
         let next = sum.round();
         *width = next - edge;
         edge = next;
+    }
+    // Columns that fit end at the view's edge, which may lie inside a
+    // pixel: rounded past it they would overflow it and call for a bar.
+    if free >= 0.0
+        && let Some(last) = widths.last_mut()
+    {
+        *last += view - edge;
     }
     widths
 }
@@ -591,12 +627,13 @@ where
             sorts.push(column.sort);
         }
         let count = rows.len();
+        let grid = grid.unwrap_or(look.grid_shown).then_some(look.grid_width);
         let body = Body {
             rows,
             columns: headers.len(),
             selected,
             on_select: Rc::clone(&on_select),
-            grid: grid.unwrap_or(look.grid_shown).then_some(look.grid_width),
+            grid,
             stripes: stripes.unwrap_or(look.stripes),
             look: Arc::clone(&look),
             shared: Rc::clone(&shared),
@@ -610,6 +647,12 @@ where
             .width(Length::Fill)
             .height(tall)
             .following(unfocused, Rc::clone(&shared.focused));
+        // From right to left the first column stands at the right end.
+        let area = if look.rtl {
+            area.anchored_right()
+        } else {
+            area
+        };
         Element::new(Panel {
             headers,
             lengths,
@@ -623,6 +666,7 @@ where
             id,
             look,
             shared,
+            grid,
         })
     }
 }
@@ -642,6 +686,8 @@ struct Panel<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<TableLook>,
     shared: Rc<Shared>,
+    /// The grid line's width where the grid is shown.
+    grid: Option<f32>,
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
@@ -975,9 +1021,6 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(i) = hovered.filter(|_| !shell.is_event_captured()) {
                     state.pressed = Some(i);
-                    if let Some(on_sort) = &self.on_sort {
-                        shell.publish(on_sort(i));
-                    }
                     shell.capture_event();
                 } else if !over {
                     state.focus.unfocus();
@@ -990,6 +1033,15 @@ where
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
                 if state.pressed.is_some() =>
             {
+                // QHeaderView::mouseReleaseEvent flips the sort only where
+                // the release falls on the section pressed.
+                let released = !matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                if released
+                    && let Some(i) = state.pressed.filter(|i| hovered == Some(*i))
+                    && let Some(on_sort) = &self.on_sort
+                {
+                    shell.publish(on_sort(i));
+                }
                 state.pressed = None;
                 shell.capture_event();
             }
@@ -1004,7 +1056,8 @@ where
             let rows: Vec<Rectangle> = body(layout)
                 .map(|rows| rows.children().map(|row| row.bounds()).collect())
                 .unwrap_or_default();
-            if let Some(next) = key_target(named, Keys::List, self.selected, &rows, page) {
+            let grid = self.grid.unwrap_or_default();
+            if let Some(next) = key_target(named, Keys::Table, self.selected, &rows, page, grid) {
                 if Some(next) != self.selected {
                     shell.publish((self.on_select)(next));
                 }

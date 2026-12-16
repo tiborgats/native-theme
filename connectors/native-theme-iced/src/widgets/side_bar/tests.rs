@@ -411,6 +411,21 @@ fn rows_past_the_end_scroll() -> TestResult {
     Ok(())
 }
 
+/// The side bar's scroll bars take a view's look without the focus while
+/// it lacks the focus, as a list's do: it holds both looks, and kde-breeze's
+/// differ.
+#[test]
+fn the_bars_follow_the_side_bars_focus() -> TestResult {
+    let r = kde();
+    let bar: SideBar<'_, (), iced::Renderer> =
+        SideBar::new(&r, vec![ListRow::new(label("Row"))], 0, |_| ())?;
+    let [focused, unfocused] = &bar.scroll;
+    assert_eq!(*focused, scroll_look(&r, WidgetState::NONE)?);
+    assert_eq!(*unfocused, scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?);
+    assert_ne!(focused, unfocused, "kde-breeze's bars differ by the focus");
+    Ok(())
+}
+
 /// A section header lies between the rows it is put between, laid as a row
 /// without an icon, and a press on it chooses nothing.
 #[test]

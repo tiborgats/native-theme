@@ -95,12 +95,14 @@ pub(crate) fn list_look(r: &ResolvedTheme) -> Mapped<RowsLook> {
     let [radius, _, _, _] = rest.radii();
     let rows = row_states()
         .into_iter()
-        .map(|(flags, _)| {
+        .zip(super::rows::row_homes!("list.row", ""))
+        .zip(super::rows::row_homes!("list.highlight", ""))
+        .map(|(((flags, _), row_home), highlight_home)| {
             Ok(RowPaint {
-                under: row_under(&l.row(flags), "list.row(..)")?,
+                under: row_under(&l.row(flags), row_home)?,
                 look: RowLook::of(
                     &l.highlight(flags),
-                    "list.highlight(..)",
+                    highlight_home,
                     Some(&l.item_label(flags)),
                 )?,
                 icon: IconPaint {

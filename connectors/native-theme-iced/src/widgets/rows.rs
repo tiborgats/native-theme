@@ -24,6 +24,29 @@ use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::paint::{Look, paint_part};
 
+/// The homes of the row part `$part` in the states a row is read in, in
+/// their order (selected or not, then the pointer's, then the view's
+/// state: [`super::list::row_states`]), each `$part(<flags>$query)`.
+macro_rules! row_homes {
+    ($part:literal, $query:literal) => {
+        [
+            concat!($part, "(NONE", $query, ")"),
+            concat!($part, "(UNFOCUSED_VIEW", $query, ")"),
+            concat!($part, "(HOVER", $query, ")"),
+            concat!($part, "(HOVER|UNFOCUSED_VIEW", $query, ")"),
+            concat!($part, "(PRESSED", $query, ")"),
+            concat!($part, "(PRESSED|UNFOCUSED_VIEW", $query, ")"),
+            concat!($part, "(SELECTED", $query, ")"),
+            concat!($part, "(SELECTED|UNFOCUSED_VIEW", $query, ")"),
+            concat!($part, "(SELECTED|HOVER", $query, ")"),
+            concat!($part, "(SELECTED|HOVER|UNFOCUSED_VIEW", $query, ")"),
+            concat!($part, "(SELECTED|PRESSED", $query, ")"),
+            concat!($part, "(SELECTED|PRESSED|UNFOCUSED_VIEW", $query, ")"),
+        ]
+    };
+}
+pub(crate) use row_homes;
+
 /// The pointer's states a row is read in: at rest, hovered, pressed.
 pub(crate) const POINTER: [WidgetState; 3] =
     [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
@@ -134,6 +157,12 @@ pub(crate) enum Keys {
     /// Up, Down, Home, End, Page Up and Page Down; each chooses the first
     /// row where none is chosen (qtableview.cpp `moveCursor`).
     List,
+    /// A table's that selects rows, as `QTableView::moveCursor` moves its
+    /// current cell: Up, Down, Page Up and Page Down move the row; Control
+    /// with Home or End chooses the first or the last row; Home and End
+    /// alone move the column, which leaves the row as it is; each chooses
+    /// the first row where none is chosen.
+    Table,
 }
 
 /// What a view of rows draws and how it lays them out, read once from the
@@ -298,8 +327,8 @@ pub(crate) fn content(layout: Layout<'_>) -> Option<Layout<'_>> {
 }
 
 /// The key of `event` a view answers: a press of Up, Down, Home, End, Page
-/// Up or Page Down, repeats too.
-pub(crate) fn view_key(event: &Event) -> Option<keyboard::key::Named> {
+/// Up or Page Down, repeats too; and whether Control is held with it.
+pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     use keyboard::key::Named;
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
@@ -312,30 +341,40 @@ pub(crate) fn view_key(event: &Event) -> Option<keyboard::key::Named> {
                     | Named::PageUp
                     | Named::PageDown),
                 ),
+            modifiers,
             ..
-        }) => Some(*named),
+        }) => Some((*named, modifiers.control())),
         _ => None,
     }
 }
 
-/// The row `key` chooses from `selected` among the rows at `rows`, shown
-/// in a view `page` high, for a view answering `keys`: the one above,
-/// below, the first, the last, or a page up or down (the row that holds
-/// the point one view's height above the selected row's last pixel row,
-/// or below its top, else the first or the last: qtableview.cpp
-/// `moveCursor`, `MovePageUp` and `MovePageDown` at qtbase v6.12.1); with
-/// no row chosen, the first for the keys [`Keys`] says.
+/// The row `key`, with Control held where `control`, chooses from
+/// `selected` among the rows at `rows`, shown in a view `page` high whose
+/// rows end in a grid line `grid` wide, for a view answering `keys`: the
+/// one above, below, the first, the last, or a page up or down (the row
+/// that holds the point one view's height above the selected row's last
+/// pixel row, its visual rectangle less the grid line, or below its top,
+/// else the first or the last: qtableview.cpp `moveCursor`, `MovePageUp`,
+/// `MovePageDown` and `visualRect` at qtbase v6.12.1); with no row chosen,
+/// the first for the keys [`Keys`] says.
 pub(crate) fn key_target(
-    key: keyboard::key::Named,
+    (key, control): (keyboard::key::Named, bool),
     keys: Keys,
     selected: Option<usize>,
     rows: &[Rectangle],
     page: Option<f32>,
+    grid: f32,
 ) -> Option<usize> {
     use keyboard::key::Named;
     let last = rows.len().checked_sub(1)?;
     let chosen = selected.filter(|at| *at <= last);
-    let list = keys == Keys::List;
+    let list = keys != Keys::SideBar;
+    if keys == Keys::Table
+        && !control
+        && let (Named::Home | Named::End, Some(at)) = (key, chosen)
+    {
+        return Some(at);
+    }
     let paged = matches!(key, Named::PageUp | Named::PageDown);
     if paged && !list {
         return None;
@@ -357,7 +396,7 @@ pub(crate) fn key_target(
         Named::ArrowDown => Some(at.saturating_add(1).min(last)),
         Named::PageUp => page.and_then(|page| {
             rows.get(at)
-                .and_then(|row| holding(row.y + row.height - QT_RECT_BOTTOM - page))
+                .and_then(|row| holding(row.y + row.height - grid - QT_RECT_BOTTOM - page))
                 .or(Some(0))
         }),
         Named::PageDown => page.map(|page| {
@@ -552,7 +591,7 @@ where
                         .collect()
                 })
                 .unwrap_or_default();
-            if let Some(next) = key_target(named, self.look.keys, self.selected, &rows, page) {
+            if let Some(next) = key_target(named, self.look.keys, self.selected, &rows, page, 0.0) {
                 if Some(next) != self.selected {
                     shell.publish((self.on_select)(next));
                 }

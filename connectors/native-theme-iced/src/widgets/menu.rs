@@ -2164,6 +2164,42 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let release = self.release(event, cursor);
+        // A press of any button outside every open menu and the bar closes
+        // the menus, as `QMenu::mousePressEvent` hides them up to the bar
+        // (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`,
+        // `hideUpToMenuBar`); the press goes no further.
+        let pressed_outside = matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)))
+            && cursor.position().is_some_and(|point| {
+                let record = self.spots.borrow();
+                // Each open menu's panel as drawn, else, before a draw has
+                // recorded them, the box `iced_aw` lays its entries in.
+                let in_menu = record
+                    .menus
+                    .iter()
+                    .flatten()
+                    .any(|menu| menu.contains(point))
+                    || layout.children().nth(2).is_some_and(|menus| {
+                        menus.children().any(|menu| {
+                            menu.children()
+                                .nth(1)
+                                .is_some_and(|items| items.bounds().contains(point))
+                        })
+                    });
+                let on_bar = layout
+                    .children()
+                    .next()
+                    .is_some_and(|bar| bar.bounds().contains(point));
+                !in_menu && !on_bar
+            });
+        if pressed_outside {
+            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+            self.inner
+                .as_overlay_mut()
+                .update(&resized, layout, cursor, renderer, clipboard, shell);
+            self.wait.pressed = None;
+            shell.capture_event();
+            return;
+        }
         {
             let mut record = self.spots.borrow_mut();
             if matches!(

@@ -290,6 +290,14 @@ where
         self.unfocused = Some((unfocused, focused));
         self
     }
+
+    /// The area opening at the content's right end and keeping to it, as
+    /// iced's `Scrollable::anchor_right`: a view laid out from right to
+    /// left.
+    pub(crate) fn anchored_right(mut self) -> Self {
+        self.scrollable = self.scrollable.anchor_right();
+        self
+    }
 }
 
 /// The widget [`scroll`] returns.

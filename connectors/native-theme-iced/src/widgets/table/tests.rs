@@ -120,6 +120,10 @@ fn press() -> Event {
     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
 }
 
+fn release() -> Event {
+    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+}
+
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
 fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     use iced::advanced::renderer::Headless as _;
@@ -279,9 +283,17 @@ fn the_header_by_state() -> TestResult {
     let shot = shot_at(&mut window, at(header.center()));
     assert!(near(px(&window, &shot, corner.0, corner.1), hover, 2.0));
     let _ = send(&mut window, press(), at(header.center()));
-    assert_eq!(*log.borrow(), vec![Sent::Sort(0)]);
+    assert_eq!(*log.borrow(), vec![], "no sort at the press");
     let shot = shot_at(&mut window, at(header.center()));
     assert!(near(px(&window, &shot, corner.0, corner.1), pressed, 2.0));
+    let _ = send(&mut window, release(), at(header.center()));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
+    // Pressed on one section and released on another: no sort
+    // (`QHeaderView::mouseReleaseEvent`).
+    let other = *headers.get(1).ok_or("no second header")?;
+    let _ = send(&mut window, press(), at(header.center()));
+    let _ = send(&mut window, release(), at(other.center()));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "released elsewhere");
     let selected = fill(&l.header(q(WidgetState::SELECTED)))?;
     let spec = Spec {
         selected: Some(1),
@@ -401,7 +413,294 @@ fn the_header_follows_the_horizontal_scroll() -> TestResult {
     // Before the scroll, the first header's; after it, the second's.
     let point = Point::new(first.x + 150.0, first.center_y());
     let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
     assert_eq!(*log.borrow(), vec![Sent::Sort(1)]);
+    Ok(())
+}
+
+/// The keys as `QTableView::moveCursor` moves a table's current cell, rows
+/// selected: Home and End alone move the column and leave the row (taken,
+/// nothing sent); Control with Home or End the first or the last row; Page
+/// Up and Page Down by the view; with no row chosen each key chooses the
+/// first.
+#[test]
+fn the_tables_keys_follow_qtableview() -> TestResult {
+    let r = kde();
+    let control = |named| {
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(named),
+            None,
+            false,
+            keyboard::Modifiers::CTRL,
+        )
+    };
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let spec = || Spec {
+        rows: 12,
+        selected: Some(5),
+        height: Length::Fill,
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    for named in [key::Named::Home, key::Named::End] {
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+    }
+    assert_eq!(*log.borrow(), vec![], "Home and End leave the row");
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        control(key::Named::End),
+        mouse::Cursor::Unavailable,
+    );
+    let (mut window2, log2) = table_of(&r, spec())?;
+    window2.focus(ID);
+    let _ = send(
+        &mut window2,
+        control(key::Named::Home),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(*log.borrow(), vec![Sent::Row(11)], "Ctrl+End");
+    assert_eq!(*log2.borrow(), vec![Sent::Row(0)], "Ctrl+Home");
+    for (named, want) in [
+        (key::Named::PageDown, Some(Sent::Row(0))),
+        (key::Named::Home, Some(Sent::Row(0))),
+        (key::Named::ArrowUp, Some(Sent::Row(0))),
+    ] {
+        let (mut window, log) = table_of(
+            &r,
+            Spec {
+                selected: None,
+                ..spec()
+            },
+        )?;
+        window.focus(ID);
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+        assert_eq!(
+            log.borrow().first().copied(),
+            want,
+            "{named:?}, none chosen"
+        );
+    }
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        key(key::Named::PageDown),
+        mouse::Cursor::Unavailable,
+    );
+    let _ = send(
+        &mut window,
+        key(key::Named::PageUp),
+        mouse::Cursor::Unavailable,
+    );
+    let sent = log.borrow().clone();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(
+        matches!(sent.first(), Some(Sent::Row(down)) if *down > 5),
+        "{sent:?}"
+    );
+    Ok(())
+}
+
+/// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
+/// selected row's visual rectangle is a row less its grid line, so from
+/// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
+/// row with no line under it would land on row 11 (the I11 review's case).
+#[test]
+fn page_up_measures_from_the_row_above_its_grid_line() {
+    use super::super::rows::{Keys, key_target};
+    let rows: Vec<Rectangle> = (0..30)
+        .map(|i| Rectangle::new(Point::new(0.0, 30.0 * i as f32), Size::new(100.0, 30.0)))
+        .collect();
+    let page_up = |grid| {
+        key_target(
+            (key::Named::PageUp, false),
+            Keys::Table,
+            Some(20),
+            &rows,
+            Some(299.0),
+            grid,
+        )
+    };
+    assert_eq!(page_up(1.0), Some(10));
+    assert_eq!(page_up(0.0), Some(11));
+}
+
+/// The first and the last row keep inside the frame's rounded corners: no
+/// pixel whose centre lies outside the frame's inside, its line's inner
+/// edge rounded by `inner_radius`, takes the selection's fill, the last
+/// row selected (its foot at the frame's foot) or the first (under the
+/// header, which keeps inside the top corners the same way).
+#[test]
+fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
+    let r = kde();
+    let look = table_look(&r)?;
+    let radius = look.inner_radius;
+    assert!(radius > 0.0, "kde-breeze's frame is rounded");
+    let [top, right, bottom, left] = look.frame[0].line_sides();
+    let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+    for row in [0, 2] {
+        let spec = Spec {
+            selected: Some(row),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (table, _, _) = nodes(&window);
+        let inside = Rectangle {
+            x: table.x + left,
+            y: table.y + top,
+            width: table.width - left - right,
+            height: table.height - top - bottom,
+        };
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let corners = [
+            (inside.x + radius, inside.y + radius),
+            (inside.x + inside.width - radius, inside.y + radius),
+            (inside.x + radius, inside.y + inside.height - radius),
+            (
+                inside.x + inside.width - radius,
+                inside.y + inside.height - radius,
+            ),
+        ];
+        for (cx, cy) in corners {
+            let (x0, y0) = ((cx - radius).floor(), (cy - radius).floor());
+            for dy in 0..(2.0 * radius).ceil() as u32 {
+                for dx in 0..(2.0 * radius).ceil() as u32 {
+                    let (x, y) = (x0 + dx as f32, y0 + dy as f32);
+                    let (ox, oy) = (x + 0.5 - cx, y + 0.5 - cy);
+                    let outward = ox * (inside.center_x() - cx) <= 0.0
+                        && oy * (inside.center_y() - cy) <= 0.0;
+                    if !outward || (ox * ox + oy * oy).sqrt() <= radius + 0.5 {
+                        continue;
+                    }
+                    let got = px(&window, &shot, x, y);
+                    assert!(!near(got, selected, 2.0), "row {row}: ({x}, {y}) {got:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Columns that fit a view of a fractional width end at its edge: no
+/// column rounds past it and no horizontal bar shows (the I11 review).
+#[test]
+fn columns_end_at_a_fractional_views_edge() {
+    let view = 296.6;
+    for lengths in [
+        vec![Length::Shrink, Length::Shrink],
+        vec![Length::Fill, Length::FillPortion(2)],
+    ] {
+        let widths = widths(&lengths, &[40.2, 61.7], view);
+        let total: f32 = widths.iter().sum();
+        assert!((total - view).abs() < 1e-3, "{widths:?} in {view}");
+    }
+    let wide = widths(
+        &[Length::Fixed(200.0), Length::Fixed(200.0)],
+        &[0.0, 0.0],
+        view,
+    );
+    assert_eq!(
+        wide,
+        vec![200.0, 200.0],
+        "columns past the view keep theirs"
+    );
+}
+
+/// A table in a frame of a fractional width shows no horizontal bar: its
+/// columns fill the view and stop at its edge.
+#[test]
+fn a_fractional_table_shows_no_horizontal_bar() -> TestResult {
+    let r = kde();
+    let log: Log = Rc::default();
+    let select = Rc::clone(&log);
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table = Table::new(&r, columns, rows, None, move |i| {
+        select.borrow_mut().push(Sent::Row(i));
+    })?
+    .height(Length::Fill);
+    let element: El<'static> = iced_widget::container(Element::from(table))
+        .width(300.6)
+        .into();
+    let mut window = Window::new(element, SIZE)?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let table = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no table")?;
+    let last = body(table)
+        .and_then(|rows| rows.children().last())
+        .and_then(|row| row.children().last())
+        .map(|cell| cell.bounds())
+        .ok_or("no cell")?;
+    let view = view_of(table).ok_or("no view")?;
+    assert!(
+        last.x + last.width <= view.x + view.width + 1e-3,
+        "{last:?} past {view:?}"
+    );
+    // Below the last row, where a horizontal bar would stand, the frame's
+    // own fill.
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    let under = last.y + last.height + 4.0;
+    assert!(under < view.y + view.height, "room under the rows");
+    assert!(near(
+        px(&window, &shot, view.center_x(), view.y + view.height - 2.0),
+        inside,
+        2.0
+    ));
+    Ok(())
+}
+
+/// From right to left a table wider than its view opens on its first
+/// column, at the right end, its header over it; the wheel moves both
+/// towards the left.
+#[test]
+fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+        sorts: vec![Some(Sort::Ascending), None],
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    let (table, headers, rows) = nodes(&window);
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let scrolled = state_of::<State>(&window.tree)
+        .map(|state| state.scrolled)
+        .ok_or("no state")?;
+    let first = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let shown_first = first.x - scrolled;
+    assert!(
+        (shown_first + first.width - (view.x + view.width)).abs() < 1e-3,
+        "the first column's right edge {} at the view's {}",
+        shown_first + first.width,
+        view.x + view.width
+    );
+    let header = headers.first().ok_or("no header")?;
+    assert_eq!(header.x, first.x, "the header over its column");
+    // A click on the right end sorts by the first column.
+    let point = Point::new(view.x + view.width - 20.0, header.center_y());
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)]);
+    // The sort arrow stands at the header's leading padding from right to
+    // left: inside the shown part of the first header.
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let text = crate::to_color(r.list.header_label(q(WidgetState::NONE)).color);
+    let shown = Rectangle {
+        x: header.x - scrolled,
+        ..*header
+    };
+    let found = (shown.x as u32..(shown.x + shown.width) as u32)
+        .any(|x| near(px(&window, &shot, x as f32, shown.center_y()), text, 40.0));
+    assert!(found, "the header's title and arrow shown at {shown:?}");
+    assert!(table.width < 400.0, "wider than its view");
     Ok(())
 }
 
@@ -425,12 +724,16 @@ fn a_press_selects_and_keys_move() -> TestResult {
     };
     let (mut window, log) = table_of(&r, spec)?;
     window.focus(ID);
-    for named in [key::Named::End, key::Named::Home, key::Named::ArrowDown] {
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::ArrowUp,
+    ] {
         assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
     }
     assert_eq!(
         *log.borrow(),
-        vec![Sent::Row(2), Sent::Row(0), Sent::Row(2)]
+        vec![Sent::Row(2), Sent::Row(0), Sent::Row(0)]
     );
     Ok(())
 }

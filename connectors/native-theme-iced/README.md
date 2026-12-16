@@ -314,8 +314,12 @@ let controls: Column<'_, Message> = column![
   where `list.grid_shown` (iced's own 1 px grid where unstated), the stripes
   where `list.alternate_rows`; `grid` and `stripes` set both. The headers
   stay above the cells, which scroll both ways, and follow their horizontal
-  scroll; a press on a header sends `on_sort`. The width the columns leave
-  free goes to the `Fill` columns, else to the last.
+  scroll; a click on a header (pressed and released on it) sends
+  `on_sort`. From right to left a table wider than its view opens on its
+  first column, at the right. Home and End alone leave the row, Control
+  with them chooses the first or the last (`QTableView`'s keys). The width
+  the columns leave free goes to the `Fill` columns, else to the last, and
+  columns that fit end at the view's edge.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in

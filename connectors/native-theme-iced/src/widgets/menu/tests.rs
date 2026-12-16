@@ -1264,6 +1264,28 @@ fn a_click_on_a_row_closes_the_menu() -> TestResult {
     Ok(())
 }
 
+/// A press of any button outside every open menu and the bar closes the
+/// menus at the press, as `QMenu::mousePressEvent` hides them up to the
+/// bar (qtbase v6.12.1 `hideUpToMenuBar`).
+#[test]
+fn a_press_outside_the_menus_closes_them() -> TestResult {
+    let r = kde();
+    for button in [mouse::Button::Left, mouse::Button::Right] {
+        let (mut window, _, menu) = opened(&r)?;
+        let outside = Point::new(
+            menu.items.x + menu.items.width + 40.0,
+            menu.items.y + menu.items.height / 2.0,
+        );
+        let _ = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            at(outside),
+        );
+        assert_eq!(open(&mut window).len(), 0, "closed by a {button:?} press");
+    }
+    Ok(())
+}
+
 /// A click in an open menu on none of its items closes the menus without
 /// acting, as `QMenu::mouseReleaseEvent` (qtbase v6.12.1) does on a release
 /// over no action: in the panel's side padding beside a disabled row, a

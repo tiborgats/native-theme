@@ -524,6 +524,11 @@ pub struct Table<'a, M, R>;   // new(r, columns: Vec<Column<'a, M, R>>, rows: Ve
   text's, at the header's trailing padding; the title is aligned by `list.header_align` in the room `list.sort_arrow_gap`
   before it. Up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`, down where `Some(false)`; unstated,
   no arrow.
+  A click on a section sends `on_sort`: pressed and released on the same section (`QHeaderView::mouseReleaseEvent`).
+  The keys follow `QTableView::moveCursor`, rows selected: Home and End alone move the column and leave the row,
+  Control+Home and Control+End choose the first and the last row; Page Up and Page Down measure from the row less its grid
+  line. Columns that fit end at the view's edge, and from right to left a table wider than its view opens on its first
+  column, at the right.
 - `styles::aw::selection_list` stays for iced_aw's.
 
 *Decided:* a table of ours, since iced's `Table` has no `style` setter and no row state.

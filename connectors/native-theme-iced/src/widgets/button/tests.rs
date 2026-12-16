@@ -792,6 +792,28 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
+/// The expander's header toggles at a press of any button, as
+/// `KCollapsibleGroupBox::mousePressEvent`, which checks none.
+#[test]
+fn the_expander_header_toggles_at_any_buttons_press() -> TestResult {
+    let r = kde();
+    for button in [
+        mouse::Button::Right,
+        mouse::Button::Middle,
+        mouse::Button::Back,
+    ] {
+        let mut window = Window::new(framed(expander(&r)?), SIZE)?;
+        let b = bounds(&window).ok_or("no header")?;
+        let press = window.event(
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            mouse::Cursor::Available(b.center()),
+        );
+        assert_eq!(press.published, 1, "{button:?}");
+        assert_eq!(window.focused(), None, "no focus by {button:?}");
+    }
+    Ok(())
+}
+
 /// A press dragged off the button before its release sends nothing; one
 /// released on it sends its message.
 #[test]

@@ -1011,6 +1011,16 @@ where
         }
         if !shell.is_event_captured() {
             match event {
+                // `KCollapsibleGroupBox::mousePressEvent` toggles at a
+                // press of any button.
+                Event::Mouse(mouse::Event::ButtonPressed(_))
+                    if self.look.acts_at_press && cursor.is_over(bounds) =>
+                {
+                    if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
+                        shell.publish(message.clone());
+                        shell.capture_event();
+                    }
+                }
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {

@@ -81,15 +81,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
     let inner_radius = (radius - line_top.max(line_left)).max(0.0);
     let rows = row_states()
         .into_iter()
-        .map(|(flags, _)| {
+        .zip(super::rows::row_homes!("sidebar.item", ""))
+        .map(|((flags, _), home)| {
             let icon = s.item_icon(flags);
             Ok(RowPaint {
                 under: None,
-                look: RowLook::of(
-                    &s.item(flags),
-                    "sidebar.item(..)",
-                    Some(&s.item_label(flags)),
-                )?,
+                look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?,
                 icon: IconPaint {
                     color: icon
                         .stated
@@ -170,7 +167,9 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
 /// apart; all mirrored from right to left. The rows start at the panel's
 /// inside, its line and its padding where stated; rows past its end
 /// scroll in the crate's scroll area ([`super::scroll()`]) inside the
-/// panel's line and padding, as an item view's rows scroll in its frame.
+/// panel's line and padding, as an item view's rows scroll in its frame,
+/// whose bars are drawn as a view's without the focus while the side bar
+/// lacks it.
 ///
 /// The width is `width()` where set, else `sidebar.width` where the theme
 /// states one, else the widest row's; the height fills its room, as
@@ -197,7 +196,8 @@ pub struct SideBar<'a, Message, Renderer> {
     width: Length,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
-    scroll: ScrollLook,
+    /// The bars' look while the bar holds the focus and while it lacks it.
+    scroll: [ScrollLook; 2],
 }
 
 impl<'a, Message, Renderer> SideBar<'a, Message, Renderer>
@@ -230,7 +230,10 @@ where
             width: look.width.map_or(Length::Shrink, Length::Fixed),
             id: None,
             look: Arc::new(look.view),
-            scroll: scroll_look(r, WidgetState::NONE)?,
+            scroll: [
+                scroll_look(r, WidgetState::NONE)?,
+                scroll_look(r, WidgetState::UNFOCUSED_VIEW)?,
+            ],
         })
     }
 
@@ -269,6 +272,7 @@ where
     Renderer: svg::Renderer + text::Renderer + 'a,
 {
     fn from(bar: SideBar<'a, Message, Renderer>) -> Self {
+        let [focused, unfocused] = bar.scroll;
         RowsView {
             look: bar.look,
             rows: bar.rows,
@@ -278,8 +282,8 @@ where
             width: bar.width,
             height: Length::Fill,
             id: bar.id,
-            scroll: bar.scroll,
-            unfocused: None,
+            scroll: focused,
+            unfocused: Some(unfocused),
         }
         .into()
     }
