@@ -1199,6 +1199,21 @@ into_element!(CodeEditor);
 // The keys of the controls above, kept from what lies round them.
 mod keys;
 
+// The parts of a page that tell or sort (G17).
+mod badge;
+mod breadcrumb;
+mod message;
+mod sidebar;
+mod tag;
+
+pub use badge::Badge;
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
+pub use message::Message;
+pub use sidebar::{SIDEBAR_WIDTH, Sidebar, SidebarItem};
+pub use tag::Tag;
+
+into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
+
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
 /// homes, of those the widgets play themselves: a popup's, a dialog's, a

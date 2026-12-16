@@ -278,7 +278,9 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,
   `list_item`, `list_item_selected`, `table`, `data_table_size`,
-  `list_header_height`, `group_box_content`, `accordion`, `accordion_title`,
+  `list_header_height`, `group_box` (the frame, the title and the content of a
+  `Normal` `GroupBox`), `group_box_content` (a card's look), `sidebar` (its
+  width), `tag`, `status_tag`, `accordion`, `accordion_title`,
   `accordion_hover`, `scrollbar_gutter`.
 - **Overlays & layout:** `dialog`, `dialog_max_width`, `dialog_entrance`,
   `dialog_placement`, `dialog_footer`, `dialog_title`, `dialog_description`, `popover`, `tooltip`,
@@ -396,6 +398,11 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
+| `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, at `message.icon`'s size, where an `Alert` draws an icon in one colour; an optional title and close button |
+| `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
+| `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
+| `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop that Up, Down, Home, End, Enter and Space walk |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -674,6 +681,11 @@ if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(phy
 }
 # }
 ```
+
+`icons::themed_role_to_image_source(&resolved, role, size)` loads a role's
+icon for a theme in one step. It walks every name the role has in a
+freedesktop theme, as KDE's `emblem-information` before `dialog-information`,
+where `icons::themed_icon_to_image_source` takes one name.
 
 > On official GPUI 0.3.0 and GPUI Fast 0.1.23, gpui frees an image's
 > sprite-atlas tiles once its last handle is dropped and no frame paints it.

@@ -678,6 +678,16 @@ pub(crate) struct Showcase {
     /// Whether the Success Alert's close button was clicked, which hides the
     /// Alert until the Feedback page is shown again (`show_page`).
     pub(crate) success_alert_closed: bool,
+    /// Whether the filter's tag is chosen.
+    #[cfg(feature = "widgets")]
+    pub(crate) filter_tag_chosen: bool,
+    /// Whether the removable tag was taken away, until the Feedback page is
+    /// shown again (`show_page`).
+    #[cfg(feature = "widgets")]
+    pub(crate) filter_tag_removed: bool,
+    /// The item chosen in the Layout page's `widgets::Sidebar`.
+    #[cfg(feature = "widgets")]
+    pub(crate) sidebar_choice: usize,
 
     /// The theme settings' colour-mode Select (unstated-sizes spec §3.3): a row per
     /// `AppColorMode::ALL`, reading its `short_label`.
@@ -2228,6 +2238,12 @@ impl Showcase {
             alert_choice: None,
             live_count: 0,
             success_alert_closed: false,
+            #[cfg(feature = "widgets")]
+            filter_tag_chosen: true,
+            #[cfg(feature = "widgets")]
+            filter_tag_removed: false,
+            #[cfg(feature = "widgets")]
+            sidebar_choice: 0,
             color_mode_select,
             icon_theme_select,
             icon_theme_name: String::new(),
@@ -2787,6 +2803,10 @@ impl Showcase {
             self.active_page = page;
             if page == Page::Feedback {
                 self.success_alert_closed = false;
+                #[cfg(feature = "widgets")]
+                {
+                    self.filter_tag_removed = false;
+                }
             }
             self.info_ui.update(cx, |r, _| r.screen_changed());
             // Running on the Icons page alone, which draws its frames.

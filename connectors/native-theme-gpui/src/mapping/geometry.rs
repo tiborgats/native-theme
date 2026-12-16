@@ -94,7 +94,7 @@
 use gpui::{Hsla, Pixels, StyleRefinement};
 use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{ResolvedTheme, StatusKind, WidgetState};
 
 use super::{Mapped, builders};
 
@@ -535,8 +535,39 @@ builders! {
     /// token (`:145`), and on a Normal or Outline box, which paints none of
     /// its own (`:144`, `:146`). A card whose stroke or corners the theme
     /// leaves unstated gets no border or no radius from the refinement, and
-    /// the group box keeps gpui-component's own.
+    /// the group box keeps gpui-component's own. A group box, a frame with
+    /// its title inside, is [`group_box`].
     group_box_content -> StyleRefinement;
+    /// A group box on gpui-component's `GroupBox`, of the `Normal` variant,
+    /// which draws nothing of its own: [`GroupBoxStyles::root`] for the box,
+    /// [`GroupBoxStyles::title`] for `GroupBox::title_style`, and for
+    /// `GroupBox::content_style` [`GroupBoxStyles::content`] under a title,
+    /// [`GroupBoxStyles::content_untitled`] without one. gpui-component sets
+    /// each before the caller's (group_box.rs, `RenderOnce for GroupBox`).
+    ///
+    /// The frame is `group_box.container(NONE)`'s fill, line, corners and
+    /// shadows, round title and content both; the title stands inside it in
+    /// `group_box.title(NONE)`, aligned as `group_box.title_align` says in
+    /// the theme's reading direction, `group_box.title_padding` from the
+    /// line and from the content; the rest of the content's padding is the
+    /// container's. Whatever the theme leaves unstated stays the group
+    /// box's own, so for a theme that states none of it all four are empty.
+    group_box -> GroupBoxStyles;
+    /// `Tag` (tag.rs, `RenderOnce for Tag`, which sets the caller's style
+    /// last): `tag.container(NONE)`'s stated fill, line, corners, shadows
+    /// and padding sides, and `tag.label(NONE)`'s font, line and colour. A
+    /// tag that answers the pointer, is checked or is removed is
+    /// [`widgets::Tag`](crate::widgets::Tag); a tag that tells a status is
+    /// [`status_tag`]'s.
+    tag -> StyleRefinement;
+    /// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`): its width,
+    /// `sidebar.width`, in logical pixels, the one unit it unfolds to with
+    /// an animation (`sidebar_expanded_width`); empty where the theme states
+    /// none. Its fill, text and the line on the edge towards the content
+    /// come through the theme's tokens; its items' sizes are fixed inside
+    /// it, and [`widgets::Sidebar`](crate::widgets::Sidebar) draws the
+    /// theme's.
+    sidebar -> StyleRefinement;
     /// For `AccordionItem::title_style` (`accordion.rs`,
     /// `AccordionItem::title_style`, applied after the row's own `py` and
     /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
@@ -904,6 +935,31 @@ builders! {
     /// Space between major content sections, `layout.section_gap`, as
     /// [`widget_gap`] is read.
     section_gap -> Option<Pixels>;
+}
+
+/// What [`group_box`] gives a `GroupBox`, part by part.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct GroupBoxStyles {
+    /// The box itself: the frame, and no space of the box's own between the
+    /// title and the content where the theme states theirs.
+    pub root: StyleRefinement,
+    /// The title, for `GroupBox::title_style`.
+    pub title: StyleRefinement,
+    /// The content under a title, for `GroupBox::content_style`: at its top
+    /// the theme's distance from the title.
+    pub content: StyleRefinement,
+    /// The content of a box without a title, for `GroupBox::content_style`:
+    /// the container's padding on every side.
+    pub content_untitled: StyleRefinement,
+}
+
+/// A `Tag` that tells a status of `kind`: `badge.container`'s stated fill,
+/// line, corners, shadows and padding sides of the kind, and `badge.label`'s
+/// font, line and colour, as [`widgets::Badge`](crate::widgets::Badge) draws
+/// one; empty where the theme leaves the badge unstated.
+pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement> {
+    builders::status_tag(r, kind)
 }
 
 /// A `TitleBar` of a window that is not the active one: the title bar's
@@ -1671,10 +1727,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 53 entries of its
-    /// `builders!` invocation and its 11 explicit functions, so a scan that
+    /// The fewest builders this file declares: the 56 entries of its
+    /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 64;
+    const LEAST_BUILDERS: usize = 68;
 
     /// 5481: inline code is filled in the `Theme::muted` the connector
     /// installs, a code block's fill, in both schemes.
@@ -1730,6 +1786,14 @@ mod tests {
                     builders::combo_box_fill(&r, disabled)
                 );
             }
+            for kind in [
+                StatusKind::Information,
+                StatusKind::Success,
+                StatusKind::Warning,
+                StatusKind::Error,
+            ] {
+                assert_eq!(status_tag(&r, kind), builders::status_tag(&r, kind));
+            }
             for state in [
                 WidgetState::NONE,
                 WidgetState::HOVER,
@@ -1749,6 +1813,7 @@ mod tests {
             names = compared;
         }
         names.extend([
+            "status_tag",
             "title_bar_inactive",
             "button_checked",
             "toolbar_button_rest",

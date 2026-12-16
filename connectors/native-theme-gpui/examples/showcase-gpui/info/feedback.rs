@@ -5,16 +5,15 @@ use std::time::Duration;
 use gpui::{Pixels, px, transparent_white};
 use gpui_base::TooltipDefaults;
 use gpui_component::{Colorize as _, Size, theme::Theme};
-use native_theme::ResolvedTheme as NtTheme;
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
-use native_theme_gpui::{
-    fill_of, text_color_of,
-    widgets::{ProgressBarLook, SpinnerLook},
-};
+use native_theme_gpui::widgets::{ProgressBarLook, SpinnerLook};
+use native_theme_gpui::{fill_of, text_color_of};
 
-use super::{ColorClaim, WidgetInfo, claim, px_text, stated};
-#[cfg(feature = "widgets")]
-use super::{edge_claim, stated_claim, stroke_color_of, stroke_width_of};
+use super::{
+    ColorClaim, WidgetInfo, claim, edge_claim, px_text, stated, stated_claim, stroke_color_of,
+    stroke_width_of,
+};
 use crate::demo::{
     ButtonKind, CircleKind, MarkerKind, Severity, ShimmerKind, SpinnerKind, TagKind,
 };
@@ -121,9 +120,9 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
             .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
     };
     info.not_themeable("tints", "the variant colour mixed toward transparent white in Oklab: 4% of it for the fill and 30% for the edge -- one token at three strengths, the swatches showing what is painted (alert.rs, AlertVariant)")
-        .not_themeable("padding", "px literals per Size, but reachable: Alert is Styled and applies the caller's refinement after its own paddings (alert.rs, Alert::render). Its corner radius already comes from the theme (alert.rs, Alert::render radius). What is missing is a model -- native-theme states no alert widget, so there is nothing to carry. Our gap, not upstream's")
+        .not_themeable("padding", "px literals per Size, but reachable: Alert is Styled and applies the caller's refinement after its own paddings (alert.rs, Alert::render). Its corner radius already comes from the theme (alert.rs, Alert::render radius). No builder refines it: a theme's message has an icon and a text of its own, which an Alert's refinement does not reach, so where a theme states a message, widgets::Message draws it (native-theme-gpui/widgets/message.rs, Message)")
         .not_themeable("icon", format!("the {name} variant's default, not a fixed glyph: Alert::icon replaces it with any Icon (alert.rs, Alert::icon), and an Icon takes a path or raw SVG bytes (icon.rs, Icon::path, Icon::data), so a platform icon from this connector's loader can be handed to it"))
-        .not_themeable("icon size", "the Alert's text size: an Icon given no size takes the font size it inherits (icon.rs, Icon::into_svg), and the Alert sets text_sm (alert.rs, Alert::render) -- a rem, so it follows the platform font. icons.sizes is in absolute px and there is no alert in the model to hang it on")
+        .not_themeable("icon size", "the Alert's text size: an Icon given no size takes the font size it inherits (icon.rs, Icon::into_svg), and the Alert sets text_sm (alert.rs, Alert::render) -- a rem, so it follows the platform font; message.icon's size is widgets::Message's")
 }
 
 /// One of the Feedback page's Alerts, of `severity`, at the default Size,
@@ -834,7 +833,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
     });
     let (info, painted) = if outline {
         (
-            info.not_themeable("outlined fill", "transparent_white(), a literal: an outlined Tag drops its variant background entirely, keeping only the border and the text (tag.rs, Tag::render)"),
+            info.not_themeable("outlined fill", "transparent_white(), a literal: an outlined Tag drops its variant background entirely, keeping only the border and the text (gpui-component/tag.rs, Tag::render)"),
             vec![outlined_text, edge],
         )
     } else {
@@ -844,7 +843,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
         .into_iter()
         .fold(info, WidgetInfo::color)
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (tag.rs, Tag::render). native-theme states no tag widget. Our gap")
+        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags in the theme's look below, and this one shows the variant as upstream draws it")
         .instance("label", label.to_string())
 }
 
@@ -866,14 +865,14 @@ pub fn badge(
         Some(count) => info
             .variant("count")
             .color(claim("fill", "red", t.red, "gpui-component/badge.rs:126"))
-            .not_themeable("text", "white() whatever the fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white (badge.rs, Badge::render)")
-            .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (badge.rs, Badge::render)")
-            .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (badge.rs, Badge::render). native-theme states no badge widget either")
+            .not_themeable("text", "white() whatever the fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white (gpui-component/badge.rs, Badge::render)")
+            .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
+            .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),
         None => info
             .variant("dot")
             .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:126"))
-            .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (badge.rs, Badge::render). native-theme states no badge widget either"),
+            .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)"),
     };
     info.not_themeable("fill, overridden", "Badge::color replaces it; red is only the default")
         // The overhang's text is written in the call, so the prose gate
@@ -889,11 +888,11 @@ pub fn badge(
                         px_text(overhang.as_f32())
                     )
                 } else {
-                    "no overhang: its dot stands inside the Button (badge.rs, Badge::render)".to_string()
+                    "no overhang: its dot stands inside the Button (gpui-component/badge.rs, Badge::render)".to_string()
                 },
             ),
         )
-        .instance("badged element", format!("a Default Button reading {label}. The Badge is exactly as large as the Button -- its pill is an absolute child -- so the Button reports through the Badge (badge.rs, Badge::render). Its own colours are a Default Button's, which the Buttons page's Default Button states"))
+        .instance("badged element", format!("a Default Button reading {label}. The Badge is exactly as large as the Button -- its pill is an absolute child -- so the Button reports through the Badge (gpui-component/badge.rs, Badge::render). Its own colours are a Default Button's, which the Buttons page's Default Button states"))
 }
 
 /// The space a Badge keeps after it: `next` (`layout.widget_gap`) from its
@@ -1218,4 +1217,284 @@ pub fn drawn_toast(
         .not_themeable("motion and time", "gpui-component's: 400ms in, 200ms out, gone after 5s unless the pointer is on the stack; native-theme states none")
         .instance("trigger", format!("a Standard Button reading {label}: a click shows the toast"))
         .instance("message", message.to_string())
+}
+
+/// A theme-drawn `widgets::Message` of `severity` under `r`; `None` where
+/// the theme leaves the message without a value it needs, so that
+/// gpui-component's `Alert` stands in. The caller adds what it says.
+#[cfg(feature = "widgets")]
+pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
+    let kind = severity.status();
+    let label = r.message.label(kind);
+    let icon = r.message.icon(kind);
+    if !super::part_drawn(
+        &r.message.container(kind),
+        "message.container",
+        &label,
+        "message.label",
+    ) || !icon.stated.contains(native_theme::IconStated::SIZE)
+    {
+        return None;
+    }
+    let gap = r.message.icon_text_gap?;
+    Some(
+        WidgetInfo::new("Message")
+            .variant(severity.name())
+            .colors(stated_claim(
+                "fill",
+                "message.container(kind).fill",
+                fill_of(&r.message.container(kind), "message.container(kind).fill"),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "edge",
+                "message.container(kind).stroke.color",
+                stroke_color_of(&r.message.container(kind)),
+                stroke_width_of(&r.message.container(kind)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "message.label(kind).color",
+                text_color_of(&r.message.label(kind)),
+                "showcase",
+            ))
+            .config("drawn by", "native_theme_gpui::widgets::Message: message.container of the kind in a part frame, message.icon and message.label in it (native-theme-gpui/widgets/message.rs, Message)")
+            .config("font", format!("message.label(kind): {}, and the title semibold", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+            .config("icon", format!("IconRole::for_message of the kind, {}px, from the theme's own icon set in its own colours, message.icon(kind).size, message.icon_text_gap, {}px, before the text (native-theme-gpui/widgets/message.rs, Message)", px_text(icon.size), px_text(gap)))
+            .not_themeable("padding", "message.container(kind)'s inside its line, and gpui-component's Alert's on a side the theme leaves unstated (native-theme-gpui/widgets/message.rs, PADDING)"),
+    )
+}
+
+/// A filter's tag, drawn by the connector's `widgets::Tag` under `r`,
+/// `selected` or not, ending in a remove button where `removable`; where
+/// the theme leaves the tag without a value it needs, or no theme is
+/// installed, what gpui-component's own `Tag` draws in its place.
+#[cfg(feature = "widgets")]
+pub fn filter_tag(
+    t: &Theme,
+    r: Option<&NtTheme>,
+    selected: bool,
+    removable: bool,
+    label: &str,
+) -> WidgetInfo {
+    use native_theme_gpui::{state_fill_of, state_text_color_of};
+    let drawn = r.filter(|r| {
+        super::part_drawn(
+            &r.tag.container(WidgetState::NONE),
+            "tag.container",
+            &r.tag.label(WidgetState::NONE),
+            "tag.label",
+        )
+    });
+    let Some(r) = drawn else {
+        return tag(
+            t,
+            if selected {
+                TagKind::Primary
+            } else {
+                TagKind::Secondary
+            },
+            false,
+            label,
+        )
+        .config("drawn by", "gpui-component's own Tag: no native theme is installed, or it leaves tag.container or tag.label without a value gpui can take, so widgets::Tag draws upstream's in its place (native-theme-gpui/widgets/tag.rs, Tag::fallback)");
+    };
+    let text = r.tag.label(WidgetState::NONE);
+    let info = WidgetInfo::new("Tag")
+        .variant(match (selected, removable) {
+            (true, _) => "a filter, chosen",
+            (false, true) => "removable",
+            (false, false) => "a filter",
+        })
+        .colors(stated_claim(
+            "fill",
+            "tag.container(NONE).fill",
+            fill_of(
+                &r.tag.container(WidgetState::NONE),
+                "tag.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill on hover",
+            "tag.container(HOVER).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::HOVER),
+                "tag.container(HOVER).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill when pressed",
+            "tag.container(PRESSED).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::PRESSED),
+                "tag.container(PRESSED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill when chosen",
+            "tag.container(CHECKED).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::CHECKED),
+                "tag.container(CHECKED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "tag.container(NONE).stroke.color",
+            stroke_color_of(&r.tag.container(WidgetState::NONE)),
+            stroke_width_of(&r.tag.container(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "tag.label(NONE).color",
+            text_color_of(&r.tag.label(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text when chosen",
+            "tag.label(CHECKED).color",
+            state_text_color_of(&r.tag.label(WidgetState::CHECKED)),
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::Tag on gpui-base's Button: tag.container at the state in a part frame, its text in tag.label (native-theme-gpui/widgets/tag.rs, Tag)")
+        .config("font", format!("tag.label(NONE): {}", super::drawn_font(&text, &super::typography::line_box_text(&r.typography, &text))))
+        .instance("label", label.to_string());
+    if removable {
+        info.instance("remove", "a flat button with the theme's window-close at its end, which takes the tag away until the page is shown again and presses nothing but itself")
+    } else {
+        info.instance(
+            "keys",
+            "a Tab stop: Enter and a Space held down and let go choose it and let it go, as a click does",
+        )
+    }
+}
+
+/// A `Tag` of `severity`, or of none, in the theme's own look:
+/// `geometry::status_tag` of the kind, or `geometry::tag`, whose line the
+/// caller records. `stated` is the theme the builder refined it from, where
+/// that states the part; without it the Tag is the variant's alone.
+pub fn themed_tag(
+    t: &Theme,
+    stated: Option<&NtTheme>,
+    severity: Option<Severity>,
+    label: &str,
+) -> WidgetInfo {
+    let Some(r) = stated else {
+        return tag(t, TagKind::of(severity), false, label);
+    };
+    let info = match severity {
+        None => WidgetInfo::new("Tag")
+            .variant("the theme's")
+            .colors(stated_claim(
+                "bg",
+                "tag.container(NONE).fill",
+                fill_of(
+                    &r.tag.container(WidgetState::NONE),
+                    "tag.container(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "border",
+                "tag.container(NONE).stroke.color",
+                stroke_color_of(&r.tag.container(WidgetState::NONE)),
+                stroke_width_of(&r.tag.container(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "tag.label(NONE).color",
+                text_color_of(&r.tag.label(WidgetState::NONE)),
+                "showcase",
+            )),
+        Some(severity) => badge_colours(
+            WidgetInfo::new("Tag").variant(format!("the theme's, {}", severity.name())),
+            r,
+            severity,
+        ),
+    };
+    info.instance("label", label.to_string())
+}
+
+/// `info` with the colours of `badge.container` and `badge.label` at the
+/// status kind of `severity`.
+fn badge_colours(info: WidgetInfo, r: &NtTheme, severity: Severity) -> WidgetInfo {
+    let kind = severity.status();
+    info.colors(stated_claim(
+        "fill",
+        "badge.container(kind).fill",
+        fill_of(&r.badge.container(kind), "badge.container(kind).fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "badge.container(kind).stroke.color",
+        stroke_color_of(&r.badge.container(kind)),
+        stroke_width_of(&r.badge.container(kind)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "text",
+        "badge.label(kind).color",
+        text_color_of(&r.badge.label(kind)),
+        "showcase",
+    ))
+}
+
+/// The connector's `widgets::Badge` of `severity` under `r`, reading
+/// `text`, over a Button reading `on` where that is given; where the theme
+/// leaves the badge without a value it needs, or no theme is installed,
+/// gpui-component's own stands in.
+#[cfg(feature = "widgets")]
+pub fn native_badge(
+    t: &Theme,
+    r: Option<&NtTheme>,
+    severity: Severity,
+    text: &str,
+    on: Option<&str>,
+) -> WidgetInfo {
+    let drawn = r.filter(|r| {
+        super::part_drawn(
+            &r.badge.container(severity.status()),
+            "badge.container",
+            &r.typography
+                .over_body(Some(&r.badge.label(severity.status()))),
+            "badge.label",
+        )
+    });
+    let info = match drawn {
+        Some(r) => {
+            let label = r
+                .typography
+                .over_body(Some(&r.badge.label(severity.status())));
+            badge_colours(WidgetInfo::new("Badge"), r, severity)
+                .config("drawn by", "native_theme_gpui::widgets::Badge: badge.container of the kind in a part frame, its text in badge.label, no narrower than it is high (native-theme-gpui/widgets/badge.rs, Badge)")
+                .config("font", format!("badge.label(kind) over typography.body: {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+        }
+        None => {
+            let (name, colour) = match severity {
+                Severity::Info => ("info", t.info),
+                Severity::Success => ("success", t.success),
+                Severity::Warning => ("warning", t.warning),
+                Severity::Error => ("danger", t.danger),
+            };
+            WidgetInfo::new("Badge").config("drawn by", format!("gpui-component's own: no native theme is installed, or it leaves badge.container or badge.label without a value gpui can take, so widgets::Badge draws upstream's Badge for a count and its Tag for a label, in the theme's {name} colour, {} (native-theme-gpui/widgets/badge.rs, Badge::fallback)", super::as_rgba(colour)))
+        }
+    };
+    let info = info
+        .variant(match on {
+            Some(_) => format!("count, {}", severity.name()),
+            None => severity.name().to_string(),
+        })
+        .instance("text", text.to_string());
+    match on {
+        Some(on) => info.instance("badged element", format!("a Standard Button reading {on}, whose top end corner the count stands out over, as gpui-component's Badge does")),
+        None => info.instance("place", "by itself in the row: without children a Badge is a small label"),
+    }
 }

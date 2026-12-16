@@ -414,6 +414,22 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "the padding sides card.container(NONE) states, its corner radius and its stroke where it states them, and card.container(NONE).fill -- refined last, so the radius, the edge and the fill drawn are the card's, not upstream's radius or the Fill variant's group_box token (group_box.rs, GroupBox); where the theme states no corners or no stroke, the refinement sets none, and the GroupBox keeps upstream's",
     ),
     (
+        "group_box",
+        "a frame round the title and the content of a Normal GroupBox, which draws nothing of its own (gpui-component/group_box.rs, RenderOnce for GroupBox): group_box.container(NONE)'s fill, line, corners and shadows on the box; group_box.title(NONE)'s family, size, weight and style, its line and its colour on the title, aligned as group_box.title_align says, group_box.title_padding from the line and from the content; the container's padding round the content, its top side the title's where there is a title. What the theme leaves unstated stays the GroupBox's",
+    ),
+    (
+        "tag",
+        "tag.container(NONE)'s fill, line, corners, shadows and padding sides and tag.label(NONE)'s family, size, weight and style, its line and its colour, each where stated, over the variant's: the Tag refines the caller's style last (gpui-component/tag.rs, RenderOnce for Tag)",
+    ),
+    (
+        "status_tag",
+        "badge.container's fill, line, corners, shadows and padding sides of the status kind and badge.label's family, size, weight and style, its line and its colour, each where stated, over the variant's: the Tag refines the caller's style last (gpui-component/tag.rs, RenderOnce for Tag)",
+    ),
+    (
+        "sidebar",
+        "sidebar.width as the Sidebar's expanded width, in logical pixels; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
+    ),
+    (
         "accordion_title",
         "expander.header(NONE).min_size[1] as the title row's height, and expander.header_label(NONE).color over the foreground upstream sets on an open item's title row first; a closed one's sets none (gpui-component/accordion.rs, AccordionItem::render)",
     ),
@@ -832,6 +848,23 @@ pub fn icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(native_theme::IconStated::COLOR)
         .then(|| stated(icon.color))
+}
+
+/// Whether a theme-drawn widget draws `part`, read at `home`, with its text
+/// in `label`, read at `text`: the theme states the part, in a form gpui can
+/// draw, and the text's colour and font. Where it does not, gpui-component's
+/// own widget stands in.
+#[cfg(feature = "widgets")]
+pub fn part_drawn(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+    label: &native_theme::TextStyle,
+    text: &'static str,
+) -> bool {
+    !part.stated.is_empty()
+        && native_theme_gpui::widgets::PartFrame::new(part, home).is_ok()
+        && native_theme_gpui::text_color_of(label).is_some()
+        && native_theme_gpui::label_font_unmapped(label, text).is_none()
 }
 
 /// The line box of a font line where a theme-drawn widget's label draws the

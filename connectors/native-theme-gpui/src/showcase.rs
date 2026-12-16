@@ -2511,6 +2511,11 @@ fn is_home(field: &str) -> bool {
 /// value queries as `WindowState::default()`.
 const NORMAL_WINDOW: &str = "normal";
 
+/// The status kind of a part of a message or a badge as a home names it
+/// (`message.container(kind).fill`): the `StatusKind` a claim's value
+/// queries by a variable of that name, which the info's variant tells.
+const STATUS_KIND: &str = "kind";
+
 /// The widget, the part, the state's `WidgetState` bits and the property of
 /// a query home, `<widget>.<part>(<state>).<property>`, its state the bits
 /// joined by `|` (`NONE` at rest), or the window's part in a normal window,
@@ -2530,7 +2535,8 @@ fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     let bit = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_uppercase() || c == '_');
     let states: Vec<&str> = query.split('|').collect();
     let window = widget == "window" && states == [NORMAL_WINDOW];
-    (name(widget) && name(part) && (window || states.iter().all(|s| bit(s))))
+    let status = matches!(widget, "message" | "badge") && states == [STATUS_KIND];
+    (name(widget) && name(part) && (window || status || states.iter().all(|s| bit(s))))
         .then_some((widget, part, states, property))
 }
 
@@ -2631,6 +2637,8 @@ fn home_value_finding(value: &str, field: &str) -> Option<String> {
     }
     let mut wanted: Vec<String> = if states == [NORMAL_WINDOW] {
         vec!["WindowState::default()".to_string()]
+    } else if states == [STATUS_KIND] {
+        vec![STATUS_KIND.to_string()]
     } else {
         states.iter().map(|s| format!("WidgetState::{s}")).collect()
     };
@@ -5428,8 +5436,23 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
     );
     assert_eq!(query_home("button.body(normal).fill"), None);
     assert_eq!(query_home("window.title(normal|HOVER).color"), None);
+    // A message's and a badge's part at the status kind the info shows, and
+    // that on no other widget.
+    assert_eq!(
+        query_home("badge.container(kind).fill"),
+        Some(("badge", "container", vec!["kind"], "fill"))
+    );
+    assert_eq!(query_home("button.body(kind).fill"), None);
 
     let passes = [
+        (
+            "fill_of(&r.badge.container(kind), \"badge.container(kind).fill\")",
+            "badge.container(kind).fill",
+        ),
+        (
+            "text_color_of(&r.message.label(kind))",
+            "message.label(kind).color",
+        ),
         (
             "fill_of(&r.button.body(WidgetState::DEFAULT))",
             "button.body(DEFAULT).fill",

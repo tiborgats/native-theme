@@ -108,6 +108,38 @@ pub(crate) const TAGS: [(&str, TagKind, bool, &str); 8] = [
     ),
 ];
 
+/// The Tags refined by the theme's own tag and badge, as `(id, the status
+/// it tells, label)`.
+const THEMED_TAGS: [(&str, Option<Severity>, &str); 5] = [
+    ("feedback-themed-tag", None, "Plain"),
+    ("feedback-themed-tag-info", Some(Severity::Info), "Info"),
+    (
+        "feedback-themed-tag-success",
+        Some(Severity::Success),
+        "Success",
+    ),
+    (
+        "feedback-themed-tag-warning",
+        Some(Severity::Warning),
+        "Warning",
+    ),
+    ("feedback-themed-tag-error", Some(Severity::Error), "Error"),
+];
+
+/// The connector's Badges that stand by themselves, as `(id, the status it
+/// tells, label)`.
+#[cfg(feature = "widgets")]
+const STATUS_BADGES: [(&str, Severity, &str); 4] = [
+    ("feedback-native-badge-info", Severity::Info, "New"),
+    ("feedback-native-badge-success", Severity::Success, "Done"),
+    (
+        "feedback-native-badge-warning",
+        Severity::Warning,
+        "Outdated",
+    ),
+    ("feedback-native-badge-error", Severity::Error, "Failed"),
+];
+
 /// The Tags section's heading, counting the colours from [`TAGS`]: one
 /// filled Tag per colour, then the outlined ones.
 pub(crate) fn tags_heading() -> String {
@@ -212,6 +244,7 @@ impl Showcase {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
+        let native_samples = self.native_status_samples(cx);
         let ui = &self.info_ui;
         let spinner_icons = self.spinner_icons();
         let marker_icon = self.sample_icon(IconName::CircleCheck);
@@ -442,6 +475,20 @@ impl Showcase {
             .child(with_gap(h_flex(), widget_gap).flex_wrap().children(
                 TAGS.map(|(id, kind, outline, label)| demo::tag(ui, cx, id, kind, outline, label)),
             ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "feedback-heading-themed-tags",
+                "Tags in the theme's own look (plain, and of a status)",
+            ))
+            .child(
+                with_gap(h_flex(), widget_gap)
+                    .flex_wrap()
+                    .children(THEMED_TAGS.map(|(id, severity, label)| {
+                        demo::themed_tag(ui, cx, id, severity, label)
+                    })),
+            )
+            .children(native_samples)
             .child(demo::heading(ui, cx, "feedback-heading-badge", "Badge"))
             .child(
                 h_flex().children(BADGES.iter().enumerate().map(|(ix, &(id, count, label))| {
@@ -522,5 +569,87 @@ impl Showcase {
                 widget_gap,
                 on_count,
             ))
+    }
+
+    /// The connector's Tags that answer the pointer, a filter's and a
+    /// removable one, and its Badges, each under its heading; nothing
+    /// without the theme-drawn widgets.
+    #[cfg(feature = "widgets")]
+    fn native_status_samples(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        use gpui::ClickEvent;
+
+        let ui = &self.info_ui;
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let on_choose: demo::OnPress =
+            std::rc::Rc::new(cx.listener(|this, _: &ClickEvent, _w, cx| {
+                this.filter_tag_chosen = !this.filter_tag_chosen;
+                cx.notify();
+            }));
+        let on_remove: demo::OnPress =
+            std::rc::Rc::new(cx.listener(|this, _: &ClickEvent, _w, cx| {
+                this.filter_tag_removed = true;
+                cx.notify();
+            }));
+        vec![
+            demo::heading(
+                ui,
+                cx,
+                "feedback-heading-filter-tags",
+                "Tags that answer (widgets::Tag: a filter, and a removable one)",
+            )
+            .into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .child(demo::filter_tag(
+                    ui,
+                    cx,
+                    crate::FEEDBACK_FILTER_TAG,
+                    "Unread",
+                    self.filter_tag_chosen,
+                    Some(on_choose),
+                    None,
+                ))
+                .when(!self.filter_tag_removed, |row| {
+                    row.child(demo::filter_tag(
+                        ui,
+                        cx,
+                        crate::FEEDBACK_REMOVABLE_TAG,
+                        "From: Ada",
+                        false,
+                        None,
+                        Some(on_remove),
+                    ))
+                })
+                .into_any_element(),
+            demo::heading(
+                ui,
+                cx,
+                "feedback-heading-native-badge",
+                "Badge in the theme's look (widgets::Badge: 4 statuses, and a count)",
+            )
+            .into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .children(
+                    STATUS_BADGES.map(|(id, severity, label)| {
+                        demo::status_badge(ui, cx, id, severity, label)
+                    }),
+                )
+                .child(demo::count_badge(
+                    ui,
+                    cx,
+                    "feedback-native-badge-count",
+                    Severity::Error,
+                    12,
+                    "Alerts",
+                ))
+                .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there are none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn native_status_samples(&self, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
     }
 }

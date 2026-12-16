@@ -256,6 +256,9 @@ fn failures(
             button_checked,
             toolbar_button_rest,
             toolbar_button_checked,
+            group_box,
+            tag,
+            sidebar,
             default_button_rest,
             list_item_selected,
             link,
@@ -295,6 +298,19 @@ fn failures(
         "geometry::toolbar_button_disabled",
         super::geometry::toolbar_button_disabled(r)
     );
+    for kind in [
+        native_theme::StatusKind::Information,
+        native_theme::StatusKind::Success,
+        native_theme::StatusKind::Warning,
+        native_theme::StatusKind::Error,
+    ] {
+        succeeds!(
+            run,
+            label,
+            "geometry::status_tag",
+            super::geometry::status_tag(r, kind)
+        );
+    }
     for disabled in [false, true] {
         succeeds!(
             run,

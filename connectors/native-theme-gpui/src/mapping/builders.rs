@@ -1138,6 +1138,146 @@ pub(crate) fn dialog_placement(r: &ResolvedTheme) -> Mapped<Option<bool>> {
     }
 }
 
+/// `style` with what `part` states of a box gpui-component draws: its fill,
+/// its line where [`line_of`] gives one, its corners and its shadows; the
+/// rest stays the widget's own.
+fn boxed(
+    style: StyleRefinement,
+    part: &PartStyle,
+    fill: &'static str,
+    line: &'static str,
+) -> Mapped<StyleRefinement> {
+    let style = match fill_of(part, fill)? {
+        Some(fill) => style.bg(fill),
+        None => style,
+    };
+    let style = geometry::bordered(style, line_of(part, line));
+    let style = match radius_of(part) {
+        Some(radius) => style.rounded(px(radius)),
+        None => style,
+    };
+    Ok(geometry::with_shadows(style, shadows_of(part), None))
+}
+
+/// `style` lettered as `text`, its font, line and colour, where it states
+/// anything.
+fn lettered(
+    r: &ResolvedTheme,
+    style: StyleRefinement,
+    text: &native_theme::TextStyle,
+    home: &'static str,
+) -> Mapped<StyleRefinement> {
+    if text.stated.is_empty() {
+        return Ok(style);
+    }
+    Ok(geometry::coloured_text(
+        style,
+        &font(text, home)?,
+        line_height(r),
+    ))
+}
+
+/// [`super::geometry::group_box`].
+pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxStyles> {
+    use super::geometry::GroupBoxStyles;
+    use native_theme::{Direction, TitleAlign};
+    let g = &r.group_box;
+    let container = g.container(WidgetState::NONE);
+    let title = g.title(WidgetState::NONE);
+    let padding = padding_of(&container);
+    let root = boxed(
+        StyleRefinement::default(),
+        &container,
+        "group_box.container(NONE).fill",
+        "group_box.container(NONE).stroke.color",
+    )?;
+    let lettering = lettered(
+        r,
+        StyleRefinement::default(),
+        &title,
+        "group_box.title(NONE)",
+    )?;
+    let rtl = r.context.direction == Direction::Rtl;
+    let lettering = match g.title_align {
+        None => lettering,
+        Some(TitleAlign::Center) => lettering.text_center(),
+        Some(TitleAlign::Start) if rtl => lettering.text_right(),
+        Some(TitleAlign::Start) => lettering.text_left(),
+        Some(TitleAlign::End) if rtl => lettering.text_left(),
+        Some(TitleAlign::End) => lettering.text_right(),
+        Some(_) => return Err(Unmapped("group_box.title_align")),
+    };
+    let content_untitled = geometry::padding(StyleRefinement::default(), padding);
+    let Some(around) = g.title_padding else {
+        return Ok(GroupBoxStyles {
+            // The box's own space round its title stands for what the theme
+            // leaves unstated.
+            root,
+            title: lettering,
+            content: content_untitled.clone(),
+            content_untitled,
+        });
+    };
+    let [_, right, bottom, left] = padding;
+    Ok(GroupBoxStyles {
+        root: root.gap(px(0.0)),
+        title: lettering
+            .mt(px(around.top))
+            .mr(px(around.right))
+            .ml(px(around.left)),
+        content: geometry::padding(
+            StyleRefinement::default(),
+            [Some(around.bottom), right, bottom, left],
+        ),
+        content_untitled,
+    })
+}
+
+/// [`super::geometry::tag`].
+pub(crate) fn tag(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let container = r.tag.container(WidgetState::NONE);
+    let style = boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(&container)),
+        &container,
+        "tag.container(NONE).fill",
+        "tag.container(NONE).stroke.color",
+    )?;
+    lettered(r, style, &r.tag.label(WidgetState::NONE), "tag.label(NONE)")
+}
+
+/// [`super::geometry::status_tag`].
+pub(crate) fn status_tag(
+    r: &ResolvedTheme,
+    kind: native_theme::StatusKind,
+) -> Mapped<StyleRefinement> {
+    let container = r.badge.container(kind);
+    let style = boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(&container)),
+        &container,
+        "badge.container.fill",
+        "badge.container.stroke.color",
+    )?;
+    let label = r.badge.label(kind);
+    if label.stated.is_empty() {
+        return Ok(style);
+    }
+    // A caption states its size, weight and line; its family is the body's.
+    lettered(
+        r,
+        style,
+        &r.typography.over_body(Some(&label)),
+        "badge.label",
+    )
+}
+
+/// [`super::geometry::sidebar`].
+pub(crate) fn sidebar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    Ok(match r.sidebar.width {
+        Some(width) => StyleRefinement::default().w(px(width)),
+        None => StyleRefinement::default(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};

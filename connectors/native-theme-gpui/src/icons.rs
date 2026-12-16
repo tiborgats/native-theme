@@ -13,6 +13,7 @@
 //! | [`into_image_source`] | Consuming variant of [`to_image_source`] (an RGBA icon's buffer is not copied) |
 //! | [`custom_icon_to_image_source`] | Load + convert via [`IconProvider`] |
 //! | [`themed_icon_to_image_source`] | Load + convert via [`IconProvider`] as a resolved theme draws it, its icons' style sheets in the theme's colours |
+//! | [`themed_role_to_image_source`] | The same for an [`IconRole`], from a freedesktop theme the first it has of the role's names |
 //! | [`bundled_icon_to_image_source`] | Convert [`IconName`] + [`native_theme::icons::IconSet`] → [`ImageSource`] in one call |
 //! | [`bundled_svg_to_image_source`] | Convert raw SVG bytes → [`ImageSource`] with optional color/size |
 //! | [`animated_frames_to_image_sources`] | Convert animation frames → [`AnimatedImageSources`] |
@@ -123,8 +124,9 @@ use gpui::{
 use gpui_component::IconName;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, IconColors, IconData, IconProvider, IconRole, colorize_monochrome_svg,
-    fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme, load_icon,
+    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconProvider, IconRole,
+    colorize_monochrome_svg, fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
+    load_icon,
 };
 use std::borrow::Cow;
 use std::num::NonZeroU32;
@@ -175,7 +177,7 @@ impl std::fmt::Debug for AnimatedImageSources {
 ///
 /// # Coverage
 ///
-/// Maps 31 of the 42 `IconRole` variants to `IconName`. The 11 unmapped roles
+/// Maps 35 of the 46 `IconRole` variants to `IconName`. The 11 unmapped roles
 /// (Shield, ActionSave, ActionPaste, ActionCut, ActionEdit, ActionPrint,
 /// NavHome, TrashFull, DialogQuestion, Help, Lock) have no corresponding icon
 /// in gpui-component 1.0.0.
@@ -200,6 +202,12 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
         IconRole::DialogError => IconName::CircleX,
         IconRole::DialogInfo => IconName::Info,
         IconRole::DialogSuccess => IconName::CircleCheck,
+
+        // Message: what `Alert` draws for each kind
+        IconRole::MessageInfo => IconName::Info,
+        IconRole::MessageWarning => IconName::TriangleAlert,
+        IconRole::MessageError => IconName::CircleX,
+        IconRole::MessageSuccess => IconName::CircleCheck,
 
         // Window Controls
         IconRole::WindowClose => IconName::WindowClose,
@@ -913,6 +921,10 @@ pub fn custom_icon_to_image_source(
 /// `Some(IconColors::from_theme(r).selected())`, then convert it with
 /// [`into_image_source`].
 ///
+/// An [`IconRole`] is a provider too, which gives the first of its
+/// freedesktop names alone; [`themed_role_to_image_source`] goes on to the
+/// others.
+///
 /// Returns `None` where the set has no icon for the provider, or the
 /// conversion fails.
 #[must_use]
@@ -921,15 +933,74 @@ pub fn themed_icon_to_image_source(
     provider: &(impl IconProvider + ?Sized),
     size: Option<u32>,
 ) -> Option<ImageSource> {
-    let data = load_custom_icon_with_scheme(
+    into_image_source(themed_icon_data(r, provider, size)?, None, size)
+}
+
+/// `role`'s icon as a resolved theme draws it, as
+/// [`themed_icon_to_image_source`] draws a provider's, and from a
+/// freedesktop icon theme the first it has of the role's names
+/// ([`IconRole`]'s freedesktop names, in the core's order): an information
+/// message's `emblem-information`, else `dialog-information`.
+///
+/// Returns `None` where the set has no icon for the role, or the conversion
+/// fails.
+#[must_use]
+pub fn themed_role_to_image_source(
+    r: &native_theme::ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<ImageSource> {
+    into_image_source(themed_role_data(r, role, size)?, None, size)
+}
+
+/// [`themed_icon_to_image_source`]'s icon before its conversion.
+pub(crate) fn themed_icon_data(
+    r: &native_theme::ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    size: Option<u32>,
+) -> Option<IconData> {
+    load_custom_icon_with_scheme(
         provider,
         r.icons.set,
         r.icons.theme.as_deref(),
         Some(IconColors::from_theme(r)),
         r.colors.window.foreground,
         size,
-    )?;
-    into_image_source(data, None, size)
+    )
+}
+
+/// [`themed_role_to_image_source`]'s icon before its conversion.
+pub(crate) fn themed_role_data(
+    r: &native_theme::ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<IconData> {
+    if r.icons.set != IconSet::Freedesktop {
+        return themed_icon_data(r, &role, size);
+    }
+    let color = r.colors.window.foreground;
+    let loader = FreedesktopLoader::new(role)
+        .color_opt(color)
+        .scheme_colors(IconColors::from_theme(r));
+    let loader = match size {
+        Some(size) => loader.size(size),
+        None => loader,
+    };
+    let data = match r.icons.theme.as_deref() {
+        Some(theme) => loader.theme(theme),
+        None => loader,
+    }
+    .load()?;
+    Some(match (data, color) {
+        (IconData::Svg(svg), Some(color)) => {
+            let filled = match fill_current_color(&svg, color) {
+                Cow::Owned(filled) => Some(filled),
+                Cow::Borrowed(_) => None,
+            };
+            IconData::Svg(filled.map_or(svg, Cow::Owned))
+        }
+        (data, _) => data,
+    })
 }
 
 /// Load a gpui-component icon from a bundled icon set and convert to an [`ImageSource`].
@@ -1961,14 +2032,14 @@ mod tests {
     }
 
     #[test]
-    fn icon_name_maps_exactly_31_roles() {
+    fn icon_name_maps_exactly_35_roles() {
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r).is_some())
             .count();
         assert_eq!(
-            some_count, 31,
-            "Expected exactly 31 mappings, got {some_count}"
+            some_count, 35,
+            "Expected exactly 35 mappings, got {some_count}"
         );
     }
 
@@ -2046,7 +2117,7 @@ mod tests {
         );
     }
 
-    // Issue 45: data-driven icon mapping regression tests covering all 31 Some() mappings.
+    // Issue 45: data-driven icon mapping regression tests covering all 35 Some() mappings.
     // Uses matches!() since IconName doesn't implement PartialEq.
     #[test]
     fn icon_name_data_driven() {
@@ -2070,6 +2141,23 @@ mod tests {
         ));
         assert!(matches!(
             icon_name(IconRole::DialogSuccess),
+            Some(IconName::CircleCheck)
+        ));
+        // Message: `Alert`'s icon of each kind
+        assert!(matches!(
+            icon_name(IconRole::MessageInfo),
+            Some(IconName::Info)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageWarning),
+            Some(IconName::TriangleAlert)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageError),
+            Some(IconName::CircleX)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageSuccess),
             Some(IconName::CircleCheck)
         ));
         // Window Controls

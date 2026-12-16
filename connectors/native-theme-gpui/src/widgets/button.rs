@@ -115,7 +115,7 @@ impl ButtonIcon {
 
     /// The icon as gpui-component's button takes it, or the element its
     /// button shows as a child.
-    fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
+    pub(super) fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
         match self.source {
             IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
             IconSource::Icon(icon) => Ok(*icon),
@@ -274,6 +274,20 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
     let sides = super::stroke_sides_of(part, home).unwrap_or_default();
     sides.map(|side| side.map(|(_, width)| width.max(0.0)))
+}
+
+impl ButtonIcon {
+    /// The icon at `size`, on a selected row in the selection's colours
+    /// where the theme colours it.
+    pub(super) fn drawn_on(self, size: Pixels, selected: bool) -> AnyElement {
+        match self.source {
+            #[cfg(feature = "svg-rasterize")]
+            IconSource::Named(name) => crate::icons::WidgetIcons::icon(name, size)
+                .selected(selected)
+                .into_any_element(),
+            source => Self { source }.drawn(size),
+        }
+    }
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

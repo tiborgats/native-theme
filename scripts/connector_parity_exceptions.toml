@@ -237,6 +237,12 @@ reason = "gpui's hands back gpui's own `ImageSource`, loaded in the theme's icon
 
 [[exception]]
 connector = ["iced", "egui"]
+name = "icons::themed_role_to_image_source"
+kind = "absent"
+reason = "as `icons::themed_icon_to_image_source`, it hands back gpui's own `ImageSource` (connectors/native-theme-gpui/src/icons.rs, `themed_role_to_image_source`'s doc); an iced or egui application walks the same names with the core's `FreedesktopLoader::new(role)` and takes the icon through the connector's own conversion"
+
+[[exception]]
+connector = ["iced", "egui"]
 name = ["icons::icon_name","icons::lucide_name_for_gpui_icon", "icons::material_name_for_gpui_icon", "icons::freedesktop_name_for_gpui_icon", "icons::freedesktop_name_candidates", "icons::bundled_icon_to_image_source", "icons::load_gpui_icon", "icons::load_gpui_icon_with_scheme"]
 kind = "absent"
 reason = "they translate gpui-component's `IconName`, the icon vocabulary its widgets draw (`Icon::new`); iced and egui have no icon vocabulary of their own, so a bundled icon is an `IconData` like any other and takes the same call (the egui spec §4.7, mod `icons`)"

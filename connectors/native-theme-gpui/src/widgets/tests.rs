@@ -48,6 +48,7 @@ mod scroll_bars;
 mod segmented;
 mod sliders;
 mod splitter;
+mod status;
 mod tab_underline;
 mod tables;
 mod text_fields;

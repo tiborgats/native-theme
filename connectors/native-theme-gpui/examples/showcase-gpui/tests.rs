@@ -10194,10 +10194,12 @@ fn an_animations_info_follows_reduced_motion(cx: &mut TestAppContext) {
 /// An Alert's swatches are the tints upstream paints, not its variant's
 /// colour at full strength: the Info Alert fills with 4% info mixed toward
 /// transparent white (alert.rs:42), and that is the fill the frame holds
-/// inside it.
+/// inside it. Under adwaita, which states no message for
+/// `widgets::Message` to draw in its place.
 #[gpui::test]
 fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Feedback);
     let info = settle_on(&mut cx, &showcase, FEEDBACK_ALERT_INFO);
     let painted = cx.update(|_window, cx| {
@@ -10218,6 +10220,123 @@ fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
         Some(painted),
         "the fill painted inside the Info Alert is not its fill swatch"
     );
+}
+
+/// Under kde-breeze the Feedback page's messages, tags and badges are the
+/// connector's, painted in the fill their infos claim, and the closable
+/// message stays gpui-component's Alert.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // A look changes at once, not over the theme's transition.
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Feedback);
+    for (id, title, role) in [
+        (FEEDBACK_ALERT_INFO, "Message · Info", "fill"),
+        ("feedback-alert-warning", "Message · Warning", "fill"),
+        ("feedback-alert-error", "Message · Error", "fill"),
+        ("feedback-themed-tag", "Tag · the theme's", "bg"),
+        (
+            "feedback-themed-tag-error",
+            "Tag · the theme's, Error",
+            "fill",
+        ),
+        ("feedback-native-badge-warning", "Badge · Warning", "fill"),
+    ] {
+        let info = settle_on(&mut cx, &showcase, id);
+        assert_eq!(info.as_ref().map(WidgetInfo::title).as_deref(), Some(title));
+        let claimed = info
+            .as_ref()
+            .and_then(|info| info.colors.iter().find(|c| c.role == role))
+            .map(|c| c.value);
+        assert!(claimed.is_some(), "{id} claims no {role}: {info:?}");
+        assert_eq!(painted_fill(&mut cx, id), claimed, "{id}");
+    }
+    let closable = settle_on(&mut cx, &showcase, crate::FEEDBACK_ALERT_SUCCESS);
+    assert_eq!(closable.map(|info| info.kind), Some("Alert"));
+}
+
+/// The Feedback page's filter tag is chosen and let go by a click, and the
+/// removable one goes with a click on its button and comes back with the
+/// page.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_filter_tag_is_chosen_and_the_removable_one_goes(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Feedback);
+        let was = read(&mut cx, &showcase, |s, _| s.filter_tag_chosen);
+        click(&mut cx, crate::FEEDBACK_FILTER_TAG);
+        assert_eq!(
+            read(&mut cx, &showcase, |s, _| s.filter_tag_chosen),
+            !was,
+            "{preset}: a click left the filter's tag as it was"
+        );
+        let tag = bounds_of(&mut cx, crate::FEEDBACK_REMOVABLE_TAG);
+        click_at(&mut cx, point(tag.right() - px(14.), tag.center().y));
+        assert!(
+            cx.debug_bounds(crate::FEEDBACK_REMOVABLE_TAG).is_none(),
+            "{preset}: the removable tag is still shown"
+        );
+        show(&mut cx, &showcase, Page::Basic);
+        show(&mut cx, &showcase, Page::Feedback);
+        assert!(
+            cx.debug_bounds(crate::FEEDBACK_REMOVABLE_TAG).is_some(),
+            "{preset}: the removable tag did not come back with the page"
+        );
+    }
+}
+
+/// A click on an item of the Layout page's `widgets::Sidebar` chooses it,
+/// under a theme that states one and where gpui-component's stands in.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_native_sidebar_chooses_an_item(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let info = settle_on(&mut cx, &showcase, crate::LAYOUT_NATIVE_SIDEBAR);
+    let drawn_by = info
+        .as_ref()
+        .and_then(|info| info.config.iter().find(|n| n.what == "drawn by"))
+        .map(|n| n.text.clone());
+    assert!(
+        drawn_by.is_some_and(|by| by.starts_with("native_theme_gpui::widgets::Sidebar")),
+        "{info:?}"
+    );
+    click(&mut cx, "native-sidebar-item-1");
+    assert_eq!(read(&mut cx, &showcase, |s, _| s.sidebar_choice), 1);
+}
+
+/// Under kde-breeze the titled GroupBox in the theme's frame claims its
+/// line and its title's colour, and the one without a title no title's.
+#[gpui::test]
+fn the_themed_group_boxes_claim_the_frame(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    for (id, titled) in [
+        ("layout-group-box-themed", true),
+        ("layout-group-box-untitled", false),
+    ] {
+        let info = settle_on(&mut cx, &showcase, id);
+        let claims = |field: &str| {
+            info.as_ref()
+                .is_some_and(|info| info.colors.iter().any(|c| c.field == field))
+        };
+        assert!(
+            claims("group_box.container(NONE).stroke.color"),
+            "{id}: {info:?}"
+        );
+        assert_eq!(
+            claims("group_box.title(NONE).color"),
+            titled,
+            "{id}: {info:?}"
+        );
+    }
 }
 
 /// The Feedback page's Count button raises the showcase's count by one,

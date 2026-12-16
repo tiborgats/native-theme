@@ -33,9 +33,11 @@ pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
+/// A sidebar, whose items are one place for the focus.
+pub(super) const SIDEBAR: &str = "NativeSidebar";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 9] = [
+const CLAIMED: [(&str, &[&str]); 10] = [
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
@@ -59,6 +61,10 @@ const CLAIMED: [(&str, &[&str]); 9] = [
         ],
     ),
     ("NativeSearchPanel", &["escape"]),
+    (
+        "NativeSidebar",
+        &["enter", "space", "up", "down", "home", "end"],
+    ),
 ];
 
 struct Claimed;
