@@ -632,6 +632,33 @@ fn enter_on_the_open_list_chooses_and_reaches_the_parent(cx: &mut TestAppContext
     );
 }
 
+/// Under a theme that does not say `combo_box.list_enter_reaches_parent`,
+/// Enter on the open list chooses and closes alone.
+#[gpui::test]
+fn enter_on_the_open_list_stays_there_where_the_theme_says_no_more(cx: &mut TestAppContext) {
+    let (preset, ctx) = (Preset::Adwaita, ThemeContext::light());
+    let stated = preset_resolved(preset, &ctx)
+        .combo_box
+        .list_enter_reaches_parent;
+    assert_eq!(stated, None, "precondition: adwaita states nothing");
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            preset,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    press(cx, "space");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()), "closed");
+    assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
+    assert_eq!(opened.enters.get(), 0, "Enter reached the parent");
+}
+
 /// With no current row, a search matching nothing, Enter keeps the list
 /// open and reaches no parent (`QComboBoxPrivateContainer::eventFilter`).
 #[gpui::test]

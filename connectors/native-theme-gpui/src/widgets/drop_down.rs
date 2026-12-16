@@ -851,10 +851,11 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// Enter or Return on the open list (K185): the current row is chosen
-    /// and the list closes, as the list's own confirmation does, and the
-    /// key then goes on to the trigger's parent as a key the closed trigger
-    /// does not take: it is dispatched again once the focus is back on the
-    /// trigger. On a disabled row or none the list stays open and keeps the
+    /// and the list closes, as the list's own confirmation does. Where the
+    /// theme says so (`combo_box.list_enter_reaches_parent`), the key then
+    /// goes on to the trigger's parent as a key the closed trigger does not
+    /// take: it is dispatched again once the focus is back on the trigger.
+    /// On a disabled row or none the list stays open and keeps the
     /// key (qcombobox.cpp, `QComboBoxPrivateContainer::eventFilter`); a
     /// multiple choice turns the current row on or off, stays open and
     /// keeps the key. A key that asked the application for a colour has done
@@ -863,7 +864,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let current = self.current(cx);
         let enabled = current.filter(|ix| self.rows(cx).iter().any(|(row, on)| *on && row == ix));
         let asked = enabled.is_some_and(|ix| self.choose(ix, window, cx));
-        if asked || self.open {
+        let goes_on = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.combo_box.list_enter_reaches_parent == Some(true)
+        });
+        if asked || self.open || !goes_on {
             return;
         }
         // As a key event alone: `Window::dispatch_keystroke` would type a
