@@ -23,6 +23,10 @@ use crate::fade::outer_fade;
 use crate::indicator::{Outline, under_line};
 use crate::{look, marks, reads, scope, text};
 
+mod current;
+
+use current::Bar;
+
 const NONE: WidgetState = WidgetState::NONE;
 
 /// What a checkable item is.
@@ -76,7 +80,9 @@ impl<'a> Row<'a> {
 /// theme's two paddings, nor a check column the menu's items share. Its state is read from its
 /// response of the previous pass, as egui reads it: `HOVER` under the pointer and while it holds
 /// the focus without a press, `HOVER | PRESSED` while a pointer button is down on it, and
-/// `DISABLED` while disabled; a key never shows the pressed look. Each value the theme does not
+/// `DISABLED` while disabled; a key never shows the pressed look. The pointer and the keys share
+/// one highlight: while a row has the focus a resting pointer lights none, and a moving one takes
+/// the focus to the row it comes to, or away on no row. Each value the theme does not
 /// state is egui's own: no fill, `Spacing::button_padding`, `Spacing::interact_size`'s height,
 /// the text colour of the `Ui`.
 ///
@@ -423,6 +429,10 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
 /// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer. With
 /// no atlas installed it is egui's own `MenuButton`.
+///
+/// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
+/// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
+/// first row that can be chosen in focus, as a `QMenuBar`'s.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -455,7 +465,7 @@ impl<'a> BarTitle<'a> {
             let mut state = WidgetState::NONE;
             if !ui.is_enabled() {
                 state |= WidgetState::DISABLED;
-                if last.is_some_and(|last| last.contains_pointer()) {
+                if last.as_ref().is_some_and(|last| last.contains_pointer()) {
                     state |= WidgetState::HOVER;
                 }
             }
@@ -471,7 +481,19 @@ impl<'a> BarTitle<'a> {
                 (w.inactive, w.hovered, w.active) = (entry, entry, entry);
             }
             let words = r.menu_bar.item_label(state);
-            text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add))
+            let bar = Bar::of(ui);
+            let way = last
+                .map(|last| (last.id, egui::Popup::default_response_id(&last)))
+                .filter(|_| open)
+                .and_then(|(title, popup)| Bar::way(ui, title, popup));
+            let (response, inner) =
+                text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+            let popup = egui::Popup::default_response_id(&response);
+            bar.title(ui, popup, response.rect, response.enabled());
+            if let Some(way) = way {
+                bar.go(ui, popup, way);
+            }
+            (response, inner)
         })
         .inner
     }
@@ -1002,7 +1024,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
-    let q = row_state(enabled, look::pass_state(ui, id), open);
+    let pass = if enabled {
+        current::state(ui, id, arrow, look::pass_state(ui, id))
+    } else {
+        WidgetState::DISABLED
+    };
+    let q = row_state(enabled, pass, open);
     let menu = &r.menu;
     let part = menu.item(q);
     let rest = menu.item(WidgetState::NONE);

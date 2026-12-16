@@ -1,0 +1,241 @@
+//! The keys of the menus of a bar and the one highlighted row they share with the pointer
+//! (qtbase v6.12.1 `QMenu`, `QMenuBar`; kde-more.md K225).
+
+use super::*;
+
+use std::cell::{Cell, RefCell};
+
+use native_theme_egui::egui::Key;
+
+use crate::menu::{self, BarTitle, Item, SubMenu};
+
+/// Three menus in a bar, drawn pass by pass: "File" with a plain row, a submenu of two and a
+/// plain row after a separator; "Edit" of a disabled row and two plain ones; "View" of one.
+struct Bar {
+    ctx: egui::Context,
+    t: Cell<f64>,
+    titles: RefCell<Vec<egui::Response>>,
+    /// The rows a pass shows, by their words.
+    rows: RefCell<Vec<(&'static str, egui::Response)>>,
+    /// The rows clicked so far.
+    ran: RefCell<Vec<&'static str>>,
+    /// The words of the text field under the bar.
+    words: RefCell<String>,
+}
+
+const FIELD: &str = "field";
+
+impl Bar {
+    fn new(theme: &NtTheme) -> Self {
+        let bar = Self {
+            ctx: installed(theme),
+            t: Cell::new(0.0),
+            titles: RefCell::default(),
+            rows: RefCell::default(),
+            ran: RefCell::default(),
+            words: RefCell::default(),
+        };
+        let _ = bar.step(vec![]);
+        bar
+    }
+
+    fn row(&self, ui: &mut egui::Ui, words: &'static str, enabled: bool) {
+        let row = ui.add(Item::new(words).enabled(enabled));
+        if row.clicked() {
+            self.ran.borrow_mut().push(words);
+        }
+        self.rows.borrow_mut().push((words, row));
+    }
+
+    fn step(&self, events: Vec<egui::Event>) -> egui::FullOutput {
+        self.t.set(self.t.get() + 0.05);
+        self.titles.borrow_mut().clear();
+        let input = egui::RawInput {
+            time: Some(self.t.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        self.rows.borrow_mut().clear();
+        pass(&self.ctx, input, |ui| {
+            let _ = egui::MenuBar::new().ui(ui, |ui| {
+                let (file, _) = BarTitle::new("File").show(ui, |ui| {
+                    self.row(ui, "Open", true);
+                    let (recent, _) = SubMenu::new("Recent").show(ui, |ui| {
+                        self.row(ui, "One", true);
+                        self.row(ui, "Two", true);
+                    });
+                    self.rows.borrow_mut().push(("Recent", recent));
+                    let line = menu::separator(ui);
+                    self.rows.borrow_mut().push(("line", line));
+                    self.row(ui, "Quit", true);
+                });
+                let (edit, _) = BarTitle::new("Edit").show(ui, |ui| {
+                    self.row(ui, "Undo", false);
+                    self.row(ui, "Cut", true);
+                    self.row(ui, "Paste", true);
+                });
+                let (view, _) = BarTitle::new("View").show(ui, |ui| self.row(ui, "Zoom", true));
+                self.titles.replace(vec![file, edit, view]);
+            });
+            let mut words = self.words.borrow_mut();
+            ui.add(egui::TextEdit::singleline(&mut *words).id(egui::Id::unique(FIELD)));
+        })
+    }
+
+    /// A press of `key`, and the passes after it.
+    fn key(&self, key: Key) -> egui::FullOutput {
+        let _ = self.step(pressed(key).events);
+        for _ in 0..3 {
+            let _ = self.step(vec![]);
+        }
+        self.step(vec![])
+    }
+
+    fn to(&self, at: egui::Pos2) -> egui::FullOutput {
+        let _ = self.step(vec![egui::Event::PointerMoved(at)]);
+        self.step(vec![])
+    }
+
+    /// A click on the title `n`.
+    fn open(&self, n: usize) {
+        let at = self.titles.borrow()[n].rect.center();
+        let _ = self.to(at);
+        for pressed in [true, false] {
+            let _ = self.step(vec![egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        let _ = self.step(vec![]);
+        let _ = self.step(vec![]);
+    }
+
+    /// The rows that show.
+    fn shown(&self) -> Vec<&'static str> {
+        self.rows.borrow().iter().map(|(words, _)| *words).collect()
+    }
+
+    /// The rows that are filled, in the pass `out`.
+    fn lit(&self, out: &egui::FullOutput) -> Vec<&'static str> {
+        let filled = |rect: egui::Rect| {
+            rects(out)
+                .iter()
+                .any(|s| s.rect == rect && s.fill != egui::Color32::TRANSPARENT)
+        };
+        let rows = self.rows.borrow();
+        let lit = rows.iter().filter(|(_, row)| filled(row.rect));
+        lit.map(|(words, _)| *words).collect()
+    }
+
+    fn centre(&self, words: &str) -> Result<egui::Pos2, Box<dyn std::error::Error>> {
+        let rows = self.rows.borrow();
+        let row = rows.iter().find(|(own, _)| *own == words);
+        Ok(row.ok_or("not shown")?.1.rect.center())
+    }
+}
+
+const FILE: [&str; 4] = ["Open", "Recent", "line", "Quit"];
+const EDIT: [&str; 3] = ["Undo", "Cut", "Paste"];
+
+/// Right on a plain row, at any depth, opens the next menu of the bar with its first row that
+/// can be chosen highlighted, Left on a row of the menu itself the one before, round the ends;
+/// on the row of a submenu Right goes into it, and Left in it back to its row. The pointer rests
+/// on the first title all along and opens nothing again before it moves.
+#[test]
+fn right_and_left_go_from_menu_to_menu() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&NtTheme::preset(preset));
+        bar.open(0);
+        assert_eq!(bar.shown(), FILE, "{preset:?}");
+        let out = bar.key(Key::ArrowDown);
+        assert_eq!(bar.lit(&out), ["Open"]);
+        let out = bar.key(Key::ArrowRight);
+        assert_eq!(bar.shown(), EDIT, "{preset:?}: Right on a plain row");
+        assert_eq!(bar.lit(&out), ["Cut"]);
+        let out = bar.key(Key::ArrowLeft);
+        assert_eq!((bar.shown(), bar.lit(&out)), (FILE.to_vec(), vec!["Open"]));
+        let out = bar.key(Key::ArrowLeft);
+        assert_eq!((bar.shown(), bar.lit(&out)), (vec!["Zoom"], vec!["Zoom"]));
+        let out = bar.key(Key::ArrowRight);
+        assert_eq!((bar.shown(), bar.lit(&out)), (FILE.to_vec(), vec!["Open"]));
+
+        let _ = bar.key(Key::ArrowDown);
+        let _ = bar.key(Key::ArrowRight);
+        assert!(bar.shown().contains(&"One"), "Right opens the submenu");
+        let first = bar.rows.borrow()[1].1.has_focus();
+        assert!(first, "{preset:?}: its first row has the focus");
+        let _ = bar.key(Key::ArrowLeft);
+        assert!(bar.shown().contains(&"Quit"), "Left is back in the menu");
+        let _ = bar.key(Key::ArrowRight);
+        let _ = bar.key(Key::ArrowDown);
+        let _ = bar.key(Key::ArrowRight);
+        assert_eq!(bar.shown(), EDIT, "{preset:?}: from a submenu's plain row");
+
+        let title = bar.titles.borrow()[0].rect.center();
+        let _ = bar.to(title + egui::vec2(1.0, 0.0));
+        let _ = bar.step(vec![]);
+        assert_eq!(
+            bar.shown(),
+            FILE,
+            "{preset:?}: the pointer moves on a title"
+        );
+    }
+    Ok(())
+}
+
+/// A menu has one highlighted row, the pointer's or the keys', whichever moved last; where the
+/// keys were in the menu, Enter runs the one the pointer has come to, and nothing once it is on
+/// a separator or has left the menu.
+#[test]
+fn the_pointer_and_the_keys_share_one_highlight() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&NtTheme::preset(preset));
+        bar.open(1);
+        let out = bar.key(Key::ArrowDown);
+        assert_eq!(bar.lit(&out), ["Cut"]);
+        let out = bar.to(bar.centre("Paste")?);
+        assert_eq!(bar.lit(&out), ["Paste"], "{preset:?}: the pointer moved");
+        let out = bar.key(Key::ArrowUp);
+        assert_eq!(bar.lit(&out), ["Cut"], "{preset:?}: the pointer rests");
+        let _ = bar.to(bar.centre("Paste")? + egui::vec2(1.0, 0.0));
+        let _ = bar.key(Key::Enter);
+        assert_eq!(bar.ran.take(), ["Paste"], "{preset:?}");
+
+        for leaves in ["line", "out"] {
+            let bar = Bar::new(&NtTheme::preset(preset));
+            bar.open(0);
+            let _ = bar.key(Key::ArrowDown);
+            let _ = bar.to(bar.centre("Quit")?);
+            let at = match leaves {
+                "line" => bar.centre("line")?,
+                _ => egui::pos2(700.0, 500.0),
+            };
+            let out = bar.to(at);
+            assert_eq!(bar.lit(&out), [""; 0], "{preset:?}: {leaves}");
+            let _ = bar.key(Key::Enter);
+            assert_eq!(bar.ran.take(), [""; 0], "{preset:?}: {leaves}");
+        }
+    }
+    Ok(())
+}
+
+/// The pointer in a menu leaves the focus to the text field that has it, so that a row can act
+/// on the field.
+#[test]
+fn the_pointer_in_a_menu_takes_no_focus() -> TestResult {
+    let bar = Bar::new(&NtTheme::preset(Preset::KdeBreeze));
+    let field = egui::Id::unique(FIELD);
+    bar.ctx.memory_mut(|m| m.request_focus(field));
+    let _ = bar.step(vec![]);
+    bar.open(1);
+    let focus = bar.ctx.memory(|m| m.focused());
+    let out = bar.to(bar.centre("Cut")?);
+    assert_eq!(bar.lit(&out), ["Cut"]);
+    let out = bar.to(bar.centre("Paste")?);
+    assert_eq!(bar.lit(&out), ["Paste"]);
+    assert_eq!(bar.ctx.memory(|m| m.focused()), focus);
+    Ok(())
+}
