@@ -64,7 +64,9 @@ pub enum ButtonKind {
 ///
 /// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
 /// one that shows an icon alone, and a tool button, has no least width from the theme
-/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`).
+/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
+/// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
+/// button and a [`Self::small`] one.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
@@ -192,6 +194,63 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
+/// Gives each text of `atoms` a box of even width and height round all its lines
+/// (`button.even_label_box`, kde-more.md K180), in a button at least `min_width` wide; a text
+/// wrapped or cut to the room there is, as egui does it
+/// (`egui-0.38.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`), no wider than that
+/// room. A text given a size by the application keeps it.
+fn even_label(ui: &egui::Ui, atoms: &mut egui::Atoms<'_>, min_width: f32) {
+    let is_text = |atom: &egui::Atom<'_>| {
+        matches!(atom.kind, egui::AtomKind::Text(_))
+            && atom.size.is_none()
+            && atom.max_size.x.is_infinite()
+    };
+    let font = text::button_font(ui.style());
+    let mode = ui.wrap_mode();
+    let extend = egui::TextWrapMode::Extend;
+    let shrinks = if mode == extend {
+        None
+    } else {
+        let own = atoms.iter().position(|atom| atom.shrink);
+        own.or_else(|| atoms.iter().position(is_text))
+    };
+    let mut used = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive)
+        .sum()
+        .x;
+    for (at, atom) in atoms.iter().enumerate() {
+        if at > 0 {
+            used += ui.spacing().icon_spacing;
+        }
+        if shrinks.is_some() && shrinks != Some(at) {
+            let room = egui::Vec2::INFINITY;
+            let sized = atom
+                .clone()
+                .into_sized(ui, room, Some(extend), font.clone().into());
+            used += sized.size.x;
+        }
+    }
+    let room = ui.available_width().max(min_width) - used;
+    for (at, atom) in atoms.iter_mut().enumerate() {
+        if !is_text(atom) {
+            continue;
+        }
+        let egui::AtomKind::Text(words) = std::mem::take(&mut atom.kind) else {
+            continue;
+        };
+        let (mode, room) = if shrinks == Some(at) {
+            (mode, room)
+        } else {
+            (extend, f32::INFINITY)
+        };
+        let galley = words.into_galley(ui, Some(mode), room, font.clone());
+        let size = galley.size();
+        let even = |length: f32| (0.5 * length).ceil() + (0.5 * length).ceil();
+        let width = even(size.x).min(room.max(size.x));
+        atom.size = Some(egui::vec2(width, even(size.y)));
+        atom.kind = egui::AtomKind::Text(galley.into());
+    }
+}
+
 impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
@@ -309,6 +368,9 @@ impl egui::Widget for Button<'_> {
                     }
                     _ => min_size,
                 };
+                if r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small {
+                    even_label(ui, &mut atoms, min_size.x);
+                }
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                     .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
                 if skips_tab {

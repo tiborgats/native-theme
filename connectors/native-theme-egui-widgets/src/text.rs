@@ -24,6 +24,14 @@ pub(crate) fn font(ui: &egui::Ui, atlas: &ThemeAtlas, text: &TextStyle) -> egui:
     egui::FontId::new(size, atlas.font_family(text))
 }
 
+/// The font egui letters a button in: `ButtonStyle`'s
+/// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), the style's
+/// `override_font_id`, else its Body.
+pub(crate) fn button_font(style: &egui::Style) -> egui::FontId {
+    let own = style.override_font_id.clone();
+    own.unwrap_or_else(|| egui::TextStyle::Body.resolve(style))
+}
+
 /// `words` in `text`'s font, its line box where stated, and its colour where stated (else the
 /// text colour it is painted in).
 pub(crate) fn rich(

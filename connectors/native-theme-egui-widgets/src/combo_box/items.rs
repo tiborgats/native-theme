@@ -125,6 +125,7 @@ impl ComboBox {
         };
         let keyed = ThemeAtlas::from_ctx(ui.ctx()).is_some();
         let mut combo = self.selected_text(text(*selected));
+        combo.rows = items.iter().map(|item| item.text.clone()).collect();
         if of_colors(&items) {
             let own = combo.selected_color;
             let color = items.get(*selected).map_or(own, |item| item.color);

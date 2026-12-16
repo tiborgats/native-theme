@@ -20,6 +20,16 @@ pub(crate) struct Field {
     /// The room kept for a column of arrows, from the trailing edge of the frame; the field's
     /// own padding where less.
     pub(crate) trailing: f32,
+    /// What it stands in instead of `input.field`'s frame.
+    pub(crate) bare: Option<Bare>,
+}
+
+/// The ground of a field without a frame of its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bare {
+    pub(crate) frame: egui::Frame,
+    /// Its least height with the frame.
+    pub(crate) height: f32,
 }
 
 impl Field {
@@ -39,11 +49,15 @@ impl Field {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
         scope::open(ui, Role::Input, self.enabled, |ui| {
-            let own = r.and_then(|r| input_frame(ui, self.id, r).ok());
+            let bare = self.bare;
+            let own = r
+                .filter(|_| bare.is_none())
+                .and_then(|r| input_frame(ui, self.id, r).ok());
             let least = r
                 .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
                 .and_then(scope::length)
                 .unwrap_or(ui.spacing().interact_size.y);
+            let least = bare.map_or(least, |bare| bare.height);
             // the field's own line, where it states one beside the body's (K174)
             if let Some(line) = r.and_then(|r| text::line_height(&r.input.text(WidgetState::NONE)))
             {
@@ -51,7 +65,9 @@ impl Field {
                 let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
                 ui.spacing_mut().extra_text_line_spacing = line - row;
             }
-            let mut frame = own.unwrap_or_else(|| stock_frame(ui, self.id));
+            let mut frame = own
+                .or(bare.map(|bare| bare.frame))
+                .unwrap_or_else(|| stock_frame(ui, self.id));
             let total = frame.total_margin();
             // whole pixels as egui's margins are
             let column = self.trailing.ceil();
@@ -166,6 +182,7 @@ pub(crate) fn single_line(
         width: Some(width),
         enabled: true,
         trailing: 0.0,
+        bare: None,
     };
     field.show(ui, text, &[], |_, _, _| {})
 }

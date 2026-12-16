@@ -7,7 +7,7 @@ use native_theme_egui::{
 };
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
-use super::{ComboBox, Sides, popup_id, shown_height};
+use super::{ComboBox, Sides, popup_id, rows_width, shown_height};
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -29,7 +29,8 @@ pub struct Edited {
 impl ComboBox {
     /// Show the drop-down as a text field whose text the list's rows fill in, `len` rows of
     /// `get`: `text` may be any text, not a row's alone. It is `input.field`'s frame with
-    /// `combo_box.edit_chevron` in its arrow's column, and the list [`Self::show_index`] shows.
+    /// `combo_box.edit_chevron` in its arrow's column, and the list [`Self::show_index`] shows; as
+    /// wide as that drop-down ([`Self::width`]), without rows egui's `Spacing::text_edit_width`.
     ///
     /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
     /// F4 open the list, whose keys are [`Self::show_index`]'s. [`Self::selected_text`] and
@@ -87,11 +88,22 @@ impl ComboBox {
         take(picked, &mut chosen, text);
 
         let column = Column::of(ui, r);
+        let width = self.width.or_else(|| {
+            let mut style = (**ui.style()).clone();
+            if let Some(own) =
+                native_theme_egui::role_modifier(ui, Role::ComboBox, RoleVariant::Normal)
+            {
+                own.apply(&mut style);
+            }
+            let rows: Vec<String> = items.iter().map(|item| item.text.clone()).collect();
+            rows_width(ui, &style, r.and_then(Sides::of), &rows)
+        });
         let field = Field {
             id,
-            width: Some(self.width.unwrap_or(ui.spacing().combo_width)),
+            width: Some(width.unwrap_or(ui.spacing().text_edit_width)),
             enabled: self.enabled,
             trailing: column.distance + column.width,
+            bare: None,
         };
         let mut arrow = None;
         let mut show = || {

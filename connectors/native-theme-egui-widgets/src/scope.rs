@@ -84,6 +84,26 @@ pub(crate) fn open_faded_with<R>(
     .inner
 }
 
+/// The room the frame of an egui button in `style` takes in the look `look`: `ButtonStyle`'s frame
+/// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), `button_padding`
+/// with that look's stroke and expansion applied without a layout shift, whose total margin is
+/// not `button_padding` where the stroke's width is fractional; none where `button_frame` is off.
+pub(crate) fn button_margin(
+    style: &egui::Style,
+    look: &egui::style::WidgetVisuals,
+) -> egui::epaint::MarginF32 {
+    if style.visuals.button_frame {
+        egui::Frame {
+            inner_margin: egui::Margin::from(style.spacing.button_padding),
+            ..Default::default()
+        }
+        .apply_stroke_and_expansion_without_layout_shift(look.bg_stroke, look.expansion)
+    } else {
+        egui::Frame::new()
+    }
+    .total_margin()
+}
+
 /// A length a painted widget's geometry is built from: `None` where the theme's value is not
 /// finite, which sends the widget to egui's own counterpart, since no egui sink holds that
 /// geometry; else the value through `clamp_length`.

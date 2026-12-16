@@ -743,6 +743,81 @@ fn only_a_button_with_a_text_takes_the_least_width() -> TestResult {
     Ok(())
 }
 
+/// The label's whole box of a push button, all lines together, is even each way where the theme
+/// says so (`button.even_label_box`, K180): Breeze's heights of a `QPushButton` of one, two and
+/// three lines, also beside an icon; and the width at a text as wide as no whole number of
+/// points.
+#[test]
+fn a_push_buttons_label_box_is_even() -> TestResult {
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    for (points, want) in [
+        // the frame drawn, 1 inside Qt's box on each side
+        (9.0, [32.0, 48.0, 66.0]),
+        (10.0, [32.0, 50.0, 68.0]),
+        (11.0, [36.0, 56.0, 78.0]),
+        (13.5, [40.0, 64.0, 90.0]),
+    ] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        assert_eq!(r.button.even_label_box, Some(true));
+        let [_, right, _, left] = native_theme_egui::padding_of(&r.button.body(S::NONE));
+        let sides = left.ok_or("no padding")? + right.ok_or("no padding")?;
+        let ctx = installed(&theme);
+        let _ = pass(&ctx, idle(), |ui| {
+            for (words, want) in ["One", "One\ntwo", "One\ntwo\nthree"].into_iter().zip(want) {
+                for kind in [ButtonKind::Push, ButtonKind::Default, ButtonKind::Flat] {
+                    let alone = ui.add(Button::new(words).kind(kind)).rect;
+                    let beside = ui.add(Button::new((icon(), words)).kind(kind)).rect;
+                    let heights = (alone.height(), beside.height());
+                    assert_eq!(heights, (want, want), "{points} pt, {kind:?}: {words:?}");
+                }
+            }
+            for words in ["A longer text than that", "A longer text than those"] {
+                let inner = ui.add(Button::new(words)).rect.width() - sides - 2.0;
+                assert_eq!(inner % 2.0, 0.0, "{points} pt: {inner}");
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Where the theme does not say so the box is the text's own, and a label that fills its room is
+/// made no wider than that room.
+#[test]
+fn a_label_box_is_made_even_only_where_stated_and_in_its_room() -> TestResult {
+    let long = "A longer text than there is any room for in this place";
+    for (preset, even) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let theme = NtTheme::preset(preset);
+        assert_eq!(light(&theme).button.even_label_box == Some(true), even);
+        let ctx = installed(&theme);
+        let _ = pass(&ctx, idle(), |ui| {
+            if !even {
+                let (own, ours) = (
+                    ui.native_scope(Role::Button, RoleVariant::Normal, |ui| {
+                        ui.add(egui::Button::new("A longer text\nof two lines"))
+                    }),
+                    ui.add(Button::new("A longer text\nof two lines")),
+                );
+                assert_eq!(own.inner.rect.size(), ours.rect.size());
+            }
+            for mode in [egui::TextWrapMode::Wrap, egui::TextWrapMode::Truncate] {
+                for room in [100.0, 101.0, 102.5, 103.0] {
+                    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(room, 500.0));
+                    let width = ui
+                        .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                            ui.style_mut().wrap_mode = Some(mode);
+                            ui.add(Button::new(long)).rect.width()
+                        })
+                        .inner;
+                    assert!(width <= room, "{preset:?}, {mode:?}: {width} in {room}");
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
 /// Tab skips a tool button where the theme says it takes no focus
 /// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
 /// takes one.

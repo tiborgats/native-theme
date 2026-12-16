@@ -73,6 +73,8 @@ pub struct ComboBox {
     popup_style: Option<egui::style::StyleModifier>,
     enabled: bool,
     truncate: bool,
+    /// The texts of its rows, where it knows them.
+    rows: Vec<String>,
 }
 
 /// What a closed drop-down shows: the colour where there is one, else the text.
@@ -93,6 +95,7 @@ impl ComboBox {
             popup_style: None,
             enabled: true,
             truncate: false,
+            rows: Vec::new(),
         }
     }
 
@@ -113,7 +116,10 @@ impl ComboBox {
         self
     }
 
-    /// The drop-down's minimum width, as `egui::ComboBox::width`.
+    /// The drop-down's minimum width, as `egui::ComboBox::width`. Unless set, it is wide enough
+    /// for the widest of its rows where it knows them ([`Self::show_index`],
+    /// [`Self::show_editable`]), but no wider than the `Ui`, and at least egui's
+    /// `Spacing::combo_width`.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -172,6 +178,7 @@ impl ComboBox {
             popup_style,
             enabled,
             truncate,
+            rows,
         } = self;
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
             let mut combo = egui::ComboBox::from_id_salt(id_salt);
@@ -250,11 +257,7 @@ impl ComboBox {
             // `StyleProvider<ButtonStyle>`), which `AtomLayoutStyle::apply` puts in place of the
             // `TextStyle::Button` fallback `combo_box_dyn` sets
             // (`egui-0.37.0/src/widget_style/mod.rs`).
-            let font = ui
-                .style()
-                .override_font_id
-                .clone()
-                .unwrap_or_else(|| egui::TextStyle::Body.resolve(ui.style()));
+            let font = text::button_font(ui.style());
             let text_size = selected_text
                 .clone()
                 .into_galley(
@@ -267,15 +270,10 @@ impl ComboBox {
             let line = text_size.y;
             // The room the frame takes, as egui lays the button out by it
             // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
-            // `SizedContainerAtom::paint_at`): `ButtonStyle`'s frame
-            // (`egui-0.38.0/src/theme/default_style.rs:32-111`,`StyleProvider<ButtonStyle>`),
-            // in the look egui chooses for this pass, the open one while the popup is open, else
-            // that of the state the drop-down's last response left
-            // (`egui-0.38.0/src/containers/combo_box.rs:368-373`, `egui-0.38.0/src/theme/mod.rs:26-48`):
-            // `button_padding` with that look's stroke and expansion applied without a layout
-            // shift, whose total margin is not `button_padding` where the stroke's width is
-            // fractional; none where `button_frame` is off, as no class of this drop-down asks
-            // for a frame.
+            // `SizedContainerAtom::paint_at`), in the look egui chooses for this pass, the open
+            // one while the popup is open, else that of the state the drop-down's last response
+            // left (`egui-0.38.0/src/containers/combo_box.rs:368-373`,
+            // `egui-0.38.0/src/theme/mod.rs:26-48`); no class of this drop-down asks for a frame.
             let open = egui::ComboBox::is_open(ui.ctx(), button_id);
             let look = if open {
                 ui.visuals().widgets.open
@@ -284,16 +282,8 @@ impl ComboBox {
             } else {
                 ui.visuals().widgets.inactive
             };
-            let margin = if ui.visuals().button_frame {
-                egui::Frame {
-                    inner_margin: egui::Margin::from(ui.spacing().button_padding),
-                    ..Default::default()
-                }
-                .apply_stroke_and_expansion_without_layout_shift(look.bg_stroke, look.expansion)
-            } else {
-                egui::Frame::new()
-            }
-            .total_margin();
+            let margin = scope::button_margin(ui.style(), &look);
+            let width = width.or_else(|| rows_width(ui, ui.style(), sides, &rows));
             let arrow = ui.spacing().icon_width;
             let arrow_gap = ui.spacing().icon_spacing;
             let mut combo =
@@ -651,6 +641,43 @@ fn one_current_row(r: &NtResolvedTheme) -> bool {
 /// its rows are in.
 fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
+}
+
+/// The width a drop-down of `rows` in the role's `style` takes for the widest of them, as egui
+/// lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`): the text in the theme's
+/// left padding on both sides, and the arrow's box after it; no wider than `ui`. `None` without
+/// rows.
+fn rows_width(
+    ui: &egui::Ui,
+    style: &egui::Style,
+    sides: Option<Sides>,
+    rows: &[String],
+) -> Option<f32> {
+    let font = text::button_font(style);
+    let words = rows
+        .iter()
+        .map(|row| {
+            let color = egui::Color32::PLACEHOLDER;
+            ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.clone(), font.clone(), color))
+                .size()
+                .x
+        })
+        .reduce(f32::max)?;
+    let look = style.visuals.widgets.inactive;
+    let mut padded = style.clone();
+    if let Some(left) = sides.and_then(|s| s.left) {
+        let border = sides.and_then(|s| s.border);
+        padded.spacing.button_padding.x = left + border.unwrap_or(look.bg_stroke.width);
+    }
+    let margin = scope::button_margin(&padded, &look).sum().x;
+    let spacing = &style.spacing;
+    let width = words + margin + spacing.icon_spacing + spacing.icon_width;
+    let room = if ui.is_sizing_pass() {
+        f32::INFINITY
+    } else {
+        ui.max_rect().width()
+    };
+    Some(width.min(room).max(spacing.combo_width))
 }
 
 /// The open list's greatest height, `combo_box.max_rows` rows

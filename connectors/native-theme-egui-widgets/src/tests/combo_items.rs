@@ -514,6 +514,86 @@ fn the_arrow_of_an_editable_drop_down_has_its_own_states() -> TestResult {
     Ok(())
 }
 
+/// K133 and the sheet of Breeze's controls: a drop-down is as wide as its widest row and its
+/// arrow's column, the editable one, the plain one and the one of colours alike, under a theme
+/// whose field states no least width; a width of the application's wins.
+#[test]
+fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let combo = |salt: &str| ComboBox::from_id_salt(salt.to_owned());
+    let ctx = installed(&theme);
+    let mut text = String::from("Apple");
+    let mut selected = 0;
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let fruit = |row: usize| FRUITS[row];
+            let red = |row: usize| match row {
+                0 => Item::new("Custom"),
+                _ => Item::from(egui::Color32::RED),
+            };
+            let mut first = 0;
+            let plain = combo("plain").show_index(ui, &mut selected, 5, fruit);
+            let edit = combo("edit").show_editable(ui, &mut text, 5, fruit);
+            let colour = combo("colour").show_index(ui, &mut first, 5, red);
+            let own = combo("own").width(210.0);
+            let own = own.show_editable(ui, &mut text, 5, fruit);
+            let all = [plain, edit.response, colour, own.response];
+            shown = all.map(|response| response.rect.width()).to_vec();
+        });
+    }
+    let [plain, editable, colours, own] = shown[..] else {
+        return Err("four".into());
+    };
+    let words = |words: &str| {
+        let style = ctx.style_of(egui::Theme::Light);
+        let font = crate::text::button_font(&style);
+        let color = egui::Color32::BLACK;
+        ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words.to_owned(), font, color))
+            .size()
+            .x
+    };
+    let chrome = plain - words("Banana split");
+    assert!((editable - plain).abs() < 0.1, "{editable}, not {plain}");
+    assert!(
+        (colours - words("Custom") - chrome).abs() < 0.1,
+        "{colours}"
+    );
+    assert!((own - 210.0).abs() < 0.1, "{own}");
+    // the line of 1 and the padding of 5 on both sides, and the arrow's column of 20
+    assert!((chrome - 32.0).abs() < 0.1, "{chrome} round the words");
+    Ok(())
+}
+
+/// K160: the arrow's column, 20 wide, ends 2 from the edge of Qt's box in both forms: the field's
+/// frame fills that box, the plain drop-down's stands 1 inside it (the sheet of Breeze's
+/// controls).
+#[test]
+fn the_arrow_of_both_forms_is_in_the_same_column() -> TestResult {
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut middles = Vec::new();
+        for editable in [false, true] {
+            let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+            ctx.set_theme(scheme);
+            let combo = Combo::of(ctx, editable);
+            let right = combo.rect.right();
+            let arrow = flat(&combo.out.shapes)
+                .into_iter()
+                .filter(|shape| !matches!(shape, egui::Shape::Text(_) | egui::Shape::Rect(_)))
+                .map(|shape| shape.visual_bounding_rect())
+                .find(|at| at.is_finite() && at.left() > right - 24.0 && at.width() < 16.0)
+                .ok_or("no arrow")?;
+            middles.push(right - arrow.center().x);
+        }
+        let [plain, edit] = middles.as_slice() else {
+            return Err("two forms".into());
+        };
+        assert!((plain - 11.0).abs() < 0.6, "{plain} from the edge");
+        assert!((edit - 12.0).abs() < 0.6, "{edit} from the edge");
+    }
+    Ok(())
+}
+
 #[test]
 fn the_arrow_of_an_editable_drop_down_stands_left_from_right_to_left() -> TestResult {
     let breeze = NtTheme::preset(Preset::KdeBreeze);

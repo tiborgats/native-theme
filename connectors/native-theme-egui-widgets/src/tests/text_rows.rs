@@ -236,6 +236,7 @@ fn a_fields_text_is_on_its_row() -> TestResult {
             width: Some(120.0),
             enabled: true,
             trailing: 0.0,
+            bare: None,
         };
         let (response, _) = field.show(ui, text, &[], |_, _, _| {});
         response.request_focus();
