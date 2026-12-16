@@ -72,6 +72,7 @@ fn each_setting_reaches_its_slot() -> TestResult {
         style: Some(FontStyle::Normal),
         width: None,
         line_metrics: None,
+        bold_line_metrics: None,
     };
     assert_eq!(overrides.ui_font, Some(font("Cantarell", 11.0, 400)));
     assert_eq!(

@@ -253,7 +253,9 @@
     "fast": {
       "duration_ms": 100,
       "delay_ms": 0,
-      "timing": "linear"
+      "timing": {
+        "steps": 10
+      }
     },
     "standard": {
       "duration_ms": 200,
@@ -465,7 +467,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -480,7 +484,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -497,7 +503,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -884,7 +892,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -899,7 +909,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -916,7 +928,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -1024,7 +1038,29 @@
       "base": {
         "size": 10.0,
         "color": "#d9dada",
-        "stroke_width": 1.0
+        "stroke_width": 1.0,
+        "fades": [
+          {
+            "flags": [
+              "hover",
+              "pressed"
+            ],
+            "unless": [
+              "disabled"
+            ],
+            "properties": [
+              "color"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 100,
+              "delay_ms": 0,
+              "timing": {
+                "steps": 10
+              }
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -1083,7 +1119,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -1098,7 +1136,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -1115,7 +1155,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -1264,7 +1306,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -1279,7 +1323,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -1502,6 +1548,36 @@
         "min_size": [
           20.0,
           20.0
+        ],
+        "focus": {
+          "kind": "underline",
+          "stroke": {
+            "width": 1.0,
+            "color": "#3daee9"
+          },
+          "inner_stroke": "none",
+          "offset": 2.0,
+          "corners": null,
+          "trigger": "always"
+        },
+        "fades": [
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "focus"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 100,
+              "delay_ms": 0,
+              "timing": {
+                "steps": 10
+              }
+            }
+          }
         ]
       }
     }
@@ -1546,7 +1622,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -1561,7 +1639,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -1678,7 +1758,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         }
       },
       "rules": [
@@ -1735,6 +1817,36 @@
         "min_size": [
           20.0,
           20.0
+        ],
+        "focus": {
+          "kind": "underline",
+          "stroke": {
+            "width": 1.0,
+            "color": "#3daee9"
+          },
+          "inner_stroke": "none",
+          "offset": 2.0,
+          "corners": null,
+          "trigger": "always"
+        },
+        "fades": [
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "focus"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 100,
+              "delay_ms": 0,
+              "timing": {
+                "steps": 10
+              }
+            }
+          }
         ]
       }
     }
@@ -2107,7 +2219,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -2122,7 +2236,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -2137,7 +2253,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -2405,7 +2523,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -2421,7 +2541,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -2437,7 +2559,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -2452,8 +2576,11 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
-            }
+              "timing": {
+                "steps": 10
+              }
+            },
+            "layered": true
           }
         ]
       },
@@ -2557,17 +2684,7 @@
           80.0,
           30.0
         ],
-        "focus": {
-          "kind": "underline",
-          "stroke": {
-            "width": 1.0,
-            "color": "#3daee9"
-          },
-          "inner_stroke": "none",
-          "offset": 2.0,
-          "corners": null,
-          "trigger": "keyboard_only"
-        },
+        "focus": "none",
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
@@ -2590,6 +2707,22 @@
               "delay_ms": 0,
               "timing": "linear"
             }
+          },
+          {
+            "flags": [
+              "focus_visible"
+            ],
+            "unless": [],
+            "properties": [
+              "focus"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 100,
+              "delay_ms": 0,
+              "timing": "linear"
+            },
+            "restarts": true
           }
         ]
       },
@@ -2627,6 +2760,27 @@
               "duration_ms": 0,
               "delay_ms": 0,
               "timing": "linear"
+            }
+          }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "tab": {
+            "focus": {
+              "kind": "underline",
+              "stroke": {
+                "width": 1.0,
+                "color": "#3daee9"
+              },
+              "inner_stroke": "none",
+              "offset": 2.0,
+              "corners": null,
+              "trigger": "keyboard_only"
             }
           }
         }
@@ -3062,7 +3216,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -3077,7 +3233,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -3094,7 +3252,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -3461,7 +3621,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -3476,8 +3638,11 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
-            }
+              "timing": {
+                "steps": 10
+              }
+            },
+            "restarts": true
           }
         ]
       },
@@ -3878,7 +4043,9 @@
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
-          "timing": "linear"
+          "timing": {
+            "steps": 10
+          }
         },
         "fades": [
           {
@@ -3893,7 +4060,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           },
           {
@@ -3909,7 +4078,9 @@
             "transition": {
               "duration_ms": 100,
               "delay_ms": 0,
-              "timing": "linear"
+              "timing": {
+                "steps": 10
+              }
             }
           }
         ]
@@ -4394,7 +4565,28 @@
       "base": {
         "size": 10.0,
         "color": "#d3d4d6",
-        "stroke_width": 1.0
+        "stroke_width": 1.0,
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [
+              "disabled"
+            ],
+            "properties": [
+              "color"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 100,
+              "delay_ms": 0,
+              "timing": {
+                "steps": 10
+              }
+            }
+          }
+        ]
       },
       "rules": [
         {

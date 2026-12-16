@@ -271,8 +271,8 @@ use crate::rules::{
 };
 use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, IconRenderingMode, IconStyle, PartStated, PartStyle, TextDecoration, TextStated,
-    TextStyle,
+    FontStyle, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, TextDecoration,
+    TextStated, TextStyle,
 };
 use crate::typography::Typography;
 use crate::widgets::{
@@ -1950,13 +1950,31 @@ const DOUBLE_CLICK_MS: u32 = 400;
 // v6.8.4)
 const DRAG_THRESHOLD_PX: f32 = 10.0;
 
-/// Breeze's animation of its Qt Widgets controls: 100 ms, linear, under the
-/// user's `AnimationDurationFactor`.
-// `motion_tokens.fast` and the `transition` of the parts Breeze fades: kde-more.md K49, K50:
-// breezerc `AnimationsDuration` 100, linear, shown in 10 steps; backwards the same (breeze.kcfg,
-// breezeanimations.cpp `setupEngines`, breezeanimationdata.h `digitize` at breeze v6.8.4;
-// qvariantanimation.cpp's default curve, linear, at qtbase v6.12.1)
+/// The steps Breeze shows its control animations in.
+// kde-more.md K49: breeze.kcfg `AnimationSteps` 10, `AnimationData::digitize` (`floor(value *
+// steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
+// 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same)
+const ANIMATION_STEPS: u16 = 10;
+
+/// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
+/// 10 steps, under the user's `AnimationDurationFactor`.
+// `motion_tokens.fast`, the `transition` and the fades of the parts Breeze fades: kde-more.md K49,
+// K50: breezerc `AnimationsDuration` 100, linear, shown in 10 steps; backwards the same
+// (breeze.kcfg, breezeanimations.cpp `setupEngines`, breezeanimationdata.h `digitize` at breeze
+// v6.8.4; qvariantanimation.cpp's default curve, linear, at qtbase v6.12.1)
 const CONTROL_TRANSITION: Transition = Transition {
+    duration_ms: 100,
+    delay_ms: 0,
+    timing: Timing::Steps(ANIMATION_STEPS),
+};
+
+/// Breeze's animation of a tab bar's tabs: 100 ms, linear, not stepped,
+/// under the user's `AnimationDurationFactor`.
+// `tab.tab` transition and fades: kde-more.md K198, K203: `TabBarData` runs its animations at
+// `AnimationsDuration` 100 and does not digitize them (breezetabbardata.h, breezetabbardata.cpp at
+// breeze v6.8.4; measured, design run 8 `out_m2_*` `tab_enter`: the hover fill at 0.18, 0.31,
+// 0.51, 0.67, 0.85; design run 9 `out_q2b_*`: the focus line unstepped)
+const TAB_BAR_TRANSITION: Transition = Transition {
     duration_ms: 100,
     delay_ms: 0,
     timing: Timing::Linear,
@@ -2249,6 +2267,22 @@ const CHECKBOX_PADDING: Edges = Edges::new(2.0, 0.0, 2.0, 2.0);
 // cell (breezemetrics.h, breezestyle.cpp `checkBoxSizeFromContents` at breeze v6.8.4; measured,
 // `kde-measure/design-run-5/`: 20 x 20 without text, 20 high at a text line of 16 or less)
 const CHECKBOX_MIN_SIZE: f32 = 20.0;
+
+/// The thickness of the line under a focused check box's or radio button's
+/// label.
+// `checkbox.container`, `radio.container` focus stroke: kde-more.md K205 (measured, design run 9
+// `out_q8_*`: one device row at scale 2): `renderFocusLine`'s 1 px pen, as under a tab's label
+// (K164) (breezestyle.cpp `drawCheckBoxLabelControl`, breezehelper.cpp `Helper::renderFocusLine`
+// at breeze v6.8.4)
+const CHECK_FOCUS_LINE_WIDTH: f32 = 1.0;
+
+/// The distance from the lower edge of a check box's or radio button's
+/// label box to the focus line's centre line ([`FocusKind::Underline`]).
+// `checkbox.container`, `radio.container` focus offset: kde-more.md K205 (measured, design run 9
+// `out_q8_*`: at scale 2 logical y 21.5 to 22.0 under the text box y 2, 18 high):
+// `renderFocusLine` translates by (0, 2), as under a tab's label (K164) (breezehelper.cpp
+// `Helper::renderFocusLine` at breeze v6.8.4)
+const CHECK_FOCUS_LINE_OFFSET: f32 = 2.0;
 
 /// A row's highlight margin left and right in a framed view, counted from
 /// the viewport inside the frame's blank pixel (spec §5, `L4`: kde-breeze's
@@ -2838,7 +2872,7 @@ const TAB_INDICATOR_WIDTH: f32 = 3.0;
 // breeze v6.8.2; measured)
 const TAB_INDICATOR_SIDE: TabIndicatorSide = TabIndicatorSide::Top;
 
-/// The height of the line under a focused selected tab's label.
+/// The thickness of the line under a focused selected tab's label.
 // `tab.tab` focus stroke: kde-more.md K164: `renderFocusLine` draws with `QPen(color)`, 1 wide, not
 // antialiased (breezehelper.cpp `Helper::renderFocusLine`, breezestyle.cpp
 // `drawTabBarTabLabelControl` at breeze v6.8.4; measured, `kde-measure/design-run-3/`
@@ -2846,7 +2880,7 @@ const TAB_INDICATOR_SIDE: TabIndicatorSide = TabIndicatorSide::Top;
 const TAB_FOCUS_LINE_WIDTH: f32 = 1.0;
 
 /// The distance from the lower edge of a tab label's box to the focus
-/// line's upper edge.
+/// line's centre line ([`FocusKind::Underline`]).
 // `tab.tab` focus offset: kde-more.md K164: `renderFocusLine` translates by (0, 2) and draws along
 // the box's bottom edge, on the third row below the box (breezehelper.cpp `Helper::renderFocusLine`
 // at breeze v6.8.4; measured, `kde-measure/design-run-3/`: 96 readings of 96)
@@ -3254,7 +3288,7 @@ const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
 // breezemetrics.h:88 at breeze v6.8.2)
 const EXPANDER_HEADER_PADDING_VERTICAL: f32 = 2.0;
 
-/// The height of the line under a key-focused expander header's title.
+/// The thickness of the line under a key-focused expander header's title.
 // `expander.header` focus stroke: kde-more.md K201 (measured, design run 8): `renderFocusLine`'s 1
 // px line, as under a tab's label (K164), drawn by `drawCheckBoxLabelControl` for the title
 // (kcollapsiblegroupbox.cpp `paintEvent` at kwidgetsaddons v6.33.0; breezestyle.cpp
@@ -3262,7 +3296,7 @@ const EXPANDER_HEADER_PADDING_VERTICAL: f32 = 2.0;
 const EXPANDER_FOCUS_LINE_WIDTH: f32 = 1.0;
 
 /// The distance from the lower edge of an expander title's box to the focus
-/// line's upper edge.
+/// line's centre line ([`FocusKind::Underline`]).
 // `expander.header` focus offset: kde-more.md K201 (measured, design run 8): the line on row 22 of
 // a header 22 high whose title's box is rows 2 to 19, the third row below the box, as K164's
 const EXPANDER_FOCUS_LINE_OFFSET: f32 = 2.0;
@@ -5377,6 +5411,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 motion,
             ),
             c,
+            motion,
         ),
         text_area: input(
             c,
@@ -5414,7 +5449,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         message: message(c, &typography, &layout),
         tag: tag(c, &typography, &layout),
         badge: badge(c, &typography, &layout),
-        breadcrumb: breadcrumb(c, &colors, &typography, &layout, motion),
+        breadcrumb: breadcrumb(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            bold_face_of(system.and_then(|s| s.ui_font.as_ref()), ui_face),
+            motion,
+        ),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
         // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
         // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
@@ -5701,10 +5743,25 @@ fn even_up(line: f32) -> f32 {
 /// taken.
 fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics) -> FaceLineMetrics {
     os.and_then(|font| font.line_metrics)
-        .filter(|metrics| {
-            metrics.units_per_em > 0 && metrics.ascent.saturating_add(metrics.descent) > 0
-        })
+        .filter(usable_face)
         .unwrap_or(preset)
+}
+
+/// Whether line metrics can lay a line: units per em above 0, and an
+/// ascent and a descent that sum to more than 0.
+fn usable_face(metrics: &FaceLineMetrics) -> bool {
+    metrics.units_per_em > 0 && metrics.ascent.saturating_add(metrics.descent) > 0
+}
+
+/// The face of the UI font's bold: the bold face the reader read for the
+/// system's UI font `os` where it gives one ([`OsFont::bold_line_metrics`]),
+/// else `regular`, the face the UI font is laid in, whose ascent and descent
+/// in 1/64 px the bold face's equal at every font kde-more.md K184 measured
+/// (limits.md, the text line).
+fn bold_face_of(os: Option<&OsFont>, regular: FaceLineMetrics) -> FaceLineMetrics {
+    os.and_then(|font| font.bold_line_metrics)
+        .filter(usable_face)
+        .unwrap_or(regular)
 }
 
 /// The line height of a style of `size` in `face`, in logical pixels: Qt's
@@ -5952,24 +6009,42 @@ fn fade(t: Transition, motion: Motion) -> PartProp {
     PartProp::Transition(Some(transition(t, motion)))
 }
 
-/// One of Breeze's per-flag animations: on while the state holds any of
-/// `flags` and none of `unless`, drawing `properties` the way `drawn` says.
-type BreezeFade = (WidgetState, WidgetState, PartStated, FadeDrawn);
+/// One of Breeze's per-flag animations over its control animation
+/// ([`CONTROL_TRANSITION`]): on while the state holds any of `flags` and
+/// none of `unless`, drawing `properties` the way `drawn` says; one progress,
+/// 0 to 1 while its flag is set and back while it is not, turned round from
+/// where it stands (breezewidgetstatedata.cpp `updateState`,
+/// breezeanimationdata.h at breeze v6.8.4).
+const fn breeze_fade<P>(
+    flags: WidgetState,
+    unless: WidgetState,
+    properties: P,
+    drawn: FadeDrawn,
+) -> FlagFade<P> {
+    FlagFade::new(flags, unless, properties, drawn, CONTROL_TRANSITION)
+}
 
-/// A part's fades, in order, each over Breeze's control animation
-/// ([`CONTROL_TRANSITION`]) under `motion` (spec §6, resolution step 2): one
-/// progress per animation, 0 to 1 while its flag is set and back while it is
-/// not, turned round from where it stands (breezewidgetstatedata.cpp
-/// `updateState`, breezeanimationdata.h at breeze v6.8.4).
-fn flag_fades(motion: Motion, list: &[BreezeFade]) -> PartProp {
-    let t = transition(CONTROL_TRANSITION, motion);
-    PartProp::Fades(Some(
+/// `list`, each fade's transition under `motion` (spec §6, resolution step
+/// 2).
+fn under_motion<P: Copy>(motion: Motion, list: &[FlagFade<P>]) -> Option<Arc<[FlagFade<P>]>> {
+    Some(
         list.iter()
-            .map(|&(flags, unless, properties, drawn)| {
-                FlagFade::new(flags, unless, properties, drawn, t)
+            .map(|fade| FlagFade {
+                transition: transition(fade.transition, motion),
+                ..*fade
             })
             .collect(),
-    ))
+    )
+}
+
+/// A part's fades, in order, each under `motion`.
+fn flag_fades(motion: Motion, list: &[FlagFade]) -> PartProp {
+    PartProp::Fades(under_motion(motion, list))
+}
+
+/// An icon's fades, in order, each under `motion`.
+fn icon_fades(motion: Motion, list: &[FlagFade<IconStated>]) -> IconProp {
+    IconProp::Fades(under_motion(motion, list))
 }
 
 /// The fades of a push button's and a tool button's frame: the pressed fill
@@ -5982,14 +6057,14 @@ fn flag_fades(motion: Motion, list: &[BreezeFade]) -> PartProp {
 // `drawPanelButtonCommandPrimitive`, `drawPanelButtonToolPrimitive`; breezehelper.cpp
 // `renderButtonFrame` at breeze v6.8.4); the line's flags are those whose rules give the
 // highlighted line
-const BUTTON_FADES: [BreezeFade; 2] = [
-    (
+const BUTTON_FADES: [FlagFade; 2] = [
+    breeze_fade(
         WidgetState::PRESSED,
         WidgetState::NONE,
         PartStated::FILL,
         FadeDrawn::Leaving,
     ),
-    (
+    breeze_fade(
         WidgetState::HOVER
             .union(WidgetState::PRESSED)
             .union(WidgetState::FOCUS_VISIBLE),
@@ -6008,14 +6083,14 @@ const BUTTON_FADES: [BreezeFade; 2] = [
 // `hasFocus` and hover data on `mouseOver && !hasFocus`, drawn by `frameOutlineColor`, the focus
 // first (breezestyle.cpp `drawFrameLineEditPrimitive`, `drawFramePrimitive`; breezehelper.cpp
 // `frameOutlineColor` at breeze v6.8.4); the view's frame by the same calls (K172)
-const FIELD_FADES: [BreezeFade; 2] = [
-    (
+const FIELD_FADES: [FlagFade; 2] = [
+    breeze_fade(
         WidgetState::FOCUSED,
         WidgetState::NONE,
         PartStated::STROKE,
         FadeDrawn::Both,
     ),
-    (
+    breeze_fade(
         WidgetState::HOVER,
         WidgetState::FOCUSED,
         PartStated::STROKE,
@@ -6391,7 +6466,7 @@ fn indicator(
             // breeze v6.8.4); the check stays the transition's (S §2.5)
             flag_fades(
                 motion,
-                &[(
+                &[breeze_fade(
                     WidgetState::HOVER,
                     WidgetState::NONE,
                     PartStated::STROKE,
@@ -6460,12 +6535,42 @@ fn check_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, 
 
 /// The box of a whole check box or radio button: its indicator and label
 /// inside [`CHECKBOX_PADDING`] on the physical sides of `direction`, at
-/// least [`CHECKBOX_MIN_SIZE`] square (kde-more.md K183).
-fn check_container(direction: Direction) -> RuleSet<PartStyle, PartProp> {
+/// least [`CHECKBOX_MIN_SIZE`] square (kde-more.md K183); with the focus a
+/// line under the label, fading both ways (kde-more.md K205).
+fn check_container(
+    c: &SchemeColors,
+    direction: Direction,
+    motion: Motion,
+) -> RuleSet<PartStyle, PartProp> {
     RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Padding(physical_edges(CHECKBOX_PADDING, direction)),
             PartProp::MinSize([Some(CHECKBOX_MIN_SIZE); 2]),
+            // `checkbox.container`, `radio.container` focus: kde-more.md K205 (measured, design run
+            // 9 `out_q8_*`): any focus, a click's too, draws a 1 px line in `focusColor`, the View
+            // set's DecorationFocus, 2 below the label's text box, clipped to the control (at
+            // scale 1 it falls on the first row below the control and shows nothing)
+            // (breezestyle.cpp `drawCheckBoxLabelControl`: `hasFocus = enabled &&
+            // State_HasFocus`; breezehelper.cpp `Helper::renderFocusLine` at breeze v6.8.4)
+            PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+                FocusKind::Underline,
+                Stroke::uniform(CHECK_FOCUS_LINE_WIDTH, c.accent),
+                Stroke::None,
+                CHECK_FOCUS_LINE_OFFSET,
+                None,
+                Some(FocusTrigger::Always),
+            )))),
+            // kde-more.md K205: the line fades both ways in 100 ms in tenths, turned round
+            // (`widgetStateEngine`, `AnimationFocus`, `alphaColor(focusColor, opacity)`)
+            flag_fades(
+                motion,
+                &[breeze_fade(
+                    WidgetState::FOCUSED,
+                    WidgetState::NONE,
+                    PartStated::FOCUS,
+                    FadeDrawn::Both,
+                )],
+            ),
         ])
         .build()
 }
@@ -6557,7 +6662,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, typography),
-        check_container(direction),
+        check_container(c, direction, motion),
         CHECKBOX_LABEL_GAP,
         // `checkbox.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled
         // check box is drawn in the Disabled group's colours, not faded (breezehelper.cpp
@@ -6642,7 +6747,7 @@ fn radio(
         indicator,
         dot,
         check_label(c, typography),
-        check_container(direction),
+        check_container(c, direction, motion),
         CHECKBOX_LABEL_GAP,
         // `radio.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled radio
         // button is drawn in the Disabled group's colours, not faded (breezehelper.cpp
@@ -6914,15 +7019,19 @@ fn list(
             // section under the pointer fades in over 100 ms and the one it left fades out over
             // 100 ms, from outside the header or from another section; pressed at once
             // (breezestyle.cpp `drawHeaderSectionControl`, breezeheaderviewdata.cpp `updateState`
-            // at breeze v6.8.4). Breeze restarts each pass from its end (limits.md)
+            // at breeze v6.8.4). Each pass restarts from its end, and of the sections only the
+            // one left last fades out (`currentIndexAnimation`, `previousIndexAnimation`
+            // `restart()`ed; breezeanimation.h `restart` at breeze v6.8.4; measured, c7b
+            // `m5_header_nav.py`)
             flag_fades(
                 motion,
-                &[(
+                &[breeze_fade(
                     WidgetState::HOVER,
                     WidgetState::NONE,
                     PartStated::FILL,
                     FadeDrawn::Both,
-                )],
+                )
+                .restarting()],
             ),
         ])
         .rule(
@@ -7080,28 +7189,34 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
             // first (breezestyle.cpp `drawScrollBarSliderControl`, breezehelper.cpp
             // `scrollBarHandleColor` at breeze v6.8.4); the focus is the absence of
-            // `UNFOCUSED_VIEW`, which a fade drawn both ways reads the same
+            // `UNFOCUSED_VIEW`, which a fade drawn both ways reads the same. The bar's progress
+            // multiplies the fill's alpha by `0.7 + 0.3 * progress` over the colour the other two
+            // mix, so its fade is layered over theirs and reaches the fill alone (premultiplied
+            // `KColorUtils::mix`; the pen's alpha set absolutely by `transparentize`); measured,
+            // design run 9 `out_q1_*`: the bilinear product of the four corners within 1.2
+            // colour steps of every frame
             flag_fades(
                 motion,
                 &[
-                    (
+                    breeze_fade(
                         WidgetState::HOVER,
                         WidgetState::NONE,
                         PartStated::FILL.union(PartStated::STROKE),
                         FadeDrawn::Both,
                     ),
-                    (
+                    breeze_fade(
                         WidgetState::UNFOCUSED_VIEW,
                         WidgetState::NONE,
                         PartStated::FILL.union(PartStated::STROKE),
                         FadeDrawn::Both,
                     ),
-                    (
+                    breeze_fade(
                         WidgetState::HOVER_WITHIN,
                         WidgetState::NONE,
                         PartStated::FILL,
                         FadeDrawn::Both,
-                    ),
+                    )
+                    .layered(),
                 ],
             ),
         ]),
@@ -7356,8 +7471,9 @@ fn input(
 /// the trailing end, up above down (kde-more.md K161), their arrows in the
 /// view's arrow colour, DecorationHover with the pointer on that button,
 /// pressed as hovered, the Disabled group's arrow colour at the bound and in
-/// a disabled spin box, the pointer on it or not (K46, measured).
-fn step_buttons(mut input: InputWidget, c: &SchemeColors) -> InputWidget {
+/// a disabled spin box, the pointer on it or not (K46, measured); the hover
+/// colour fading both ways (K203).
+fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: Motion) -> InputWidget {
     // `input.step_arrow`: kde-more.md K46 (measured 2026-12-15, offscreen Breeze 6.8.4, Qt
     // 6.12.1): at rest #444749 / #d9dada; the pointer on an arrow that arrow alone in hoverColor(),
     // `[Colors:View]` DecorationHover, #3daee9; pressed the same, the focus without the pointer as
@@ -7369,6 +7485,21 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors) -> InputWidget {
             IconProp::Size(SPIN_BOX_ARROW_SIZE),
             IconProp::Color(c.spin_arrow),
             IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+            // kde-more.md K203 (measured, design run 9 `out_q2_*`): the hover colour of the arrow
+            // under the pointer fades both ways in 100 ms in tenths, turned round, the arrow left
+            // fading out as the other fades in; no change on Tab, press or release; at the bound
+            // the Disabled colour at once, and a bound left under the pointer fades from the rest
+            // colour to the hover (breezestyle.cpp `renderSpinBoxArrow`: `enabled &= !atLimit`,
+            // `spinBoxEngine` at breeze v6.8.4)
+            icon_fades(
+                motion,
+                &[breeze_fade(
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                    WidgetState::DISABLED,
+                    IconStated::COLOR,
+                    FadeDrawn::Both,
+                )],
+            ),
         ])
         .rules(
             [
@@ -7601,13 +7732,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             flag_fades(
                 motion,
                 &[
-                    (
+                    breeze_fade(
                         WidgetState::HOVER,
                         WidgetState::NONE,
                         PartStated::STROKE,
                         FadeDrawn::Both,
                     ),
-                    (
+                    breeze_fade(
                         WidgetState::FOCUSED,
                         WidgetState::NONE,
                         PartStated::STROKE,
@@ -8119,34 +8250,40 @@ fn tab(
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Breeze outlines
             // the selected tab only, an unselected one draws no outline
             PartProp::Stroke(Stroke::None),
-            // kde-more.md K50, K57: an unselected tab's hover fill fades in 100 ms, linear; a
-            // chosen tab changes at once.
-            fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K50, K57, K198: an unselected tab's hover fill fades in 100 ms, linear,
+            // not stepped; a chosen tab changes at once.
+            fade(TAB_BAR_TRANSITION, motion),
             // kde-more.md K198 (measured, design run 8): an unselected tab's hover fill both ways
             // in 100 ms, what the hover rule below changes (breezestyle.cpp
-            // `drawTabBarTabShapeControl`, breezetabbardata.cpp at breeze v6.8.4)
+            // `drawTabBarTabShapeControl`, breezetabbardata.cpp at breeze v6.8.4). kde-more.md
+            // K203 (measured, design run 9 `out_q2b_*`): the focus line under the selected tab's
+            // label both ways in 100 ms, not stepped, restarted from its end when turned
+            // (`TabBarData::updateState`'s `restart()`); a tab that stops being the selected one,
+            // or is disabled, loses it at once (`drawTabBarTabLabelControl`: `hasFocus = enabled &&
+            // selected && State_HasFocus`, `animated` the same gate) (breezetabbardata.cpp at
+            // breeze v6.8.4)
             flag_fades(
                 motion,
-                &[(
-                    WidgetState::HOVER,
-                    WidgetState::SELECTED,
-                    PartStated::FILL,
-                    FadeDrawn::Both,
-                )],
+                &[
+                    FlagFade::new(
+                        WidgetState::HOVER,
+                        WidgetState::SELECTED,
+                        PartStated::FILL,
+                        FadeDrawn::Both,
+                        TAB_BAR_TRANSITION,
+                    ),
+                    FlagFade::new(
+                        WidgetState::FOCUS_VISIBLE,
+                        WidgetState::NONE,
+                        PartStated::FOCUS,
+                        FadeDrawn::Both,
+                        TAB_BAR_TRANSITION,
+                    )
+                    .restarting(),
+                ],
             ),
-            // `tab.tab` focus: kde-more.md K164, K168: a line under the selected tab's label in
-            // `focusColor`, the View set's DecorationFocus (`_viewFocusBrush`), no ring; a
-            // `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`) (breezestyle.cpp
-            // `drawTabBarTabLabelControl`, breezehelper.cpp `Helper::renderFocusLine`,
-            // breezehelper.h `focusColor` at breeze v6.8.4; measured, `kde-measure/design-run-3/`)
-            PartProp::Focus(Some(Arc::new(FocusIndicator::new(
-                FocusKind::Underline,
-                Stroke::uniform(TAB_FOCUS_LINE_WIDTH, c.accent),
-                Stroke::None,
-                TAB_FOCUS_LINE_OFFSET,
-                None,
-                Some(FocusTrigger::KeyboardOnly),
-            )))),
+            // The focus is stated by the rule on `SELECTED` below: an unselected tab has none.
+            PartProp::Focus(None),
         ])
         // Pressed, the hovered tab's fill: renderTabBarTab reads `hovered` and `selected` only
         // (breezehelper.cpp:1438-1452, hover fill :1495-1500 at breeze f0b1d75), not the `down`
@@ -8169,6 +8306,23 @@ fn tab(
                 PartProp::Corners(Corners::uniform(TAB_CORNER_RADIUS)),
                 PartProp::Transition(Some(NO_TRANSITION)),
             ],
+        )
+        // `tab.tab` focus: kde-more.md K164, K168, K203: a line under the selected tab's label in
+        // `focusColor`, the View set's DecorationFocus (`_viewFocusBrush`), no ring, on an enabled
+        // selected tab alone; a `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`)
+        // (breezestyle.cpp `drawTabBarTabLabelControl`, breezehelper.cpp
+        // `Helper::renderFocusLine`, breezehelper.h `focusColor` at breeze v6.8.4; measured,
+        // `kde-measure/design-run-3/`, `kde-measure/c7-open/` `out_q2b_*`)
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED).except(WidgetState::DISABLED),
+            [PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+                FocusKind::Underline,
+                Stroke::uniform(TAB_FOCUS_LINE_WIDTH, c.accent),
+                Stroke::None,
+                TAB_FOCUS_LINE_OFFSET,
+                None,
+                Some(FocusTrigger::KeyboardOnly),
+            ))))],
         )
         .build();
     // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText. Its line:
@@ -8289,13 +8443,13 @@ fn toolbar(
             flag_fades(
                 motion,
                 &[
-                    (
+                    breeze_fade(
                         WidgetState::PRESSED,
                         WidgetState::NONE,
                         PartStated::FILL,
                         FadeDrawn::Leaving,
                     ),
-                    (
+                    breeze_fade(
                         WidgetState::HOVER | WidgetState::PRESSED,
                         WidgetState::NONE,
                         PartStated::STROKE,
@@ -9009,6 +9163,18 @@ fn combo_box(
             IconProp::Size(COMBO_BOX_ARROW_SIZE),
             IconProp::Color(c.arrow),
             IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+            // kde-more.md K203 (measured, design run 9 `out_q2_*`): the hover colour fades both
+            // ways in 100 ms in tenths, turned round; none while disabled or empty
+            // (breezestyle.cpp `drawComboBoxComplexControl`, `comboBoxEngine` at breeze v6.8.4)
+            icon_fades(
+                motion,
+                &[breeze_fade(
+                    WidgetState::HOVER,
+                    WidgetState::DISABLED,
+                    IconStated::COLOR,
+                    FadeDrawn::Both,
+                )],
+            ),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -9674,6 +9840,7 @@ fn breadcrumb(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    bold_face: FaceLineMetrics,
     motion: Motion,
 ) -> BreadcrumbWidget {
     let [min_width, min_height] = BREADCRUMB_MIN_SIZE;
@@ -9717,12 +9884,14 @@ fn breadcrumb(
         )
         .build();
     let text = label(&typography.body, Some(c.view_foreground));
-    // The last part bold, restating the regular face's baseline offset (K188), which the weight
-    // clears: the bold face's ascent and descent in 1/64 px are the regular's at all eleven fonts
-    // measured (kde-more.md K184, the bold metrics), as the menu's bold section label.
+    // The last part bold, restating the baseline offset (K188), which the weight clears, from the
+    // bold face's ascent and descent (`bold_face`) at the label's size.
     let bold = [TextProp::Weight(BREADCRUMB_LAST_WEIGHT)]
         .into_iter()
-        .chain(text.centre_baseline.map(TextProp::CentreBaseline));
+        .chain(
+            text.centre_baseline
+                .map(|_| TextProp::CentreBaseline(centre_baseline_px(bold_face, text.size_px))),
+        );
     let item_label = RuleBuilder::new(text)
         .rule(RuleSelector::on(WidgetState::SELECTED), bold)
         .build();

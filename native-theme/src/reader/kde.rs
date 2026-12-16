@@ -1047,17 +1047,33 @@ fn with_named_face(
 #[cfg(any(test, feature = "system-fonts"))]
 const QFONT_DEFAULT_WEIGHT: u16 = 400;
 
+/// The weight of a bold font: `QFont::Bold`, 700, which `QFont::setBold`
+/// sets (qfont.h, qtbase v6.12.0), as a breadcrumb's last part is drawn
+/// (kurlnavigatorbutton.cpp `setBold` at kio v6.33.0; kde-more.md K126).
+#[cfg(any(test, feature = "system-fonts"))]
+const QFONT_BOLD_WEIGHT: u16 = 700;
+
 /// The UI, monospace, caption, menu, toolbar and title bar fonts of
 /// `overrides`, each with the line metrics `metrics` gives for its family,
 /// weight and style (the weight `QFont::Normal` and the style normal where
 /// the font states none, as a `QFont` keeps them); a font without a family,
 /// or whose face `metrics` does not find, gets none (S §3.3, the system
-/// fonts' line metrics).
+/// fonts' line metrics). The UI font also gets the line metrics of its bold
+/// face, its family and style at [`QFONT_BOLD_WEIGHT`], the same way.
 #[cfg(any(test, feature = "system-fonts"))]
 fn measure_faces(
     overrides: &mut SystemOverrides,
     metrics: &impl Fn(&str, u16, FontStyle) -> Option<super::FaceLineMetrics>,
 ) {
+    if let Some(font) = &mut overrides.ui_font {
+        font.bold_line_metrics = font.family.as_deref().and_then(|family| {
+            metrics(
+                family,
+                QFONT_BOLD_WEIGHT,
+                font.style.unwrap_or(FontStyle::Normal),
+            )
+        });
+    }
     for font in [
         &mut overrides.ui_font,
         &mut overrides.monospace_font,
@@ -1210,6 +1226,7 @@ fn font_of(fields: &QtFontFields) -> Option<OsFont> {
         }),
         width: None,
         line_metrics: None,
+        bold_line_metrics: None,
     })
 }
 
