@@ -7,13 +7,13 @@ use native_theme::Preset;
 
 use crate::Note;
 
-/// kde-breeze's, in the atlas's order, as `(kind, path)` the note names them: the selected tab's
-/// focus line under its label (kde-more.md K164), an underline the plugin's ring cannot draw and
+/// kde-breeze's, in the atlas's order, as `(kind, path)` the note names them: the expander's
+/// focus line under its title (kde-more.md K201), an underline the plugin's ring cannot draw and
 /// no unit of the egui part draws yet; the radio's own focus ring (N4), which egui has no role
 /// for (E11 draws it).
 const KDE_BREEZE: &[(&str, &str)] = &[
-    ("Unmapped", "tab.tab(FOCUSED).focus.kind"),
-    ("Unmapped", "tab.tab(FOCUS_VISIBLE).focus.kind"),
+    ("Unmapped", "expander.header(FOCUSED).focus.kind"),
+    ("Unmapped", "expander.header(FOCUS_VISIBLE).focus.kind"),
     ("Unmapped", "radio.indicator(FOCUSED).focus"),
     ("Unmapped", "radio.indicator(FOCUS_VISIBLE).focus"),
 ];

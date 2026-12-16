@@ -10270,7 +10270,7 @@ fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect,
         .ok_or_else(|| format!("{kind}: not focused after its scroll"))
 }
 
-/// Under kde-breeze a tab reached by Tab shows the focus line under its label (K164,
+/// Under kde-breeze the selected tab reached by Tab shows the focus line under its label (K164,
 /// `FocusKind::Underline`): a fill in `tab.tab`'s focus colour, `focus.stroke`'s width thick, its
 /// centre line `focus.offset` below the label's box (the label's advance by its line box, each
 /// edge moved outward to a whole logical pixel), reaching half its width beyond the box's sides,
@@ -10288,18 +10288,30 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
-    let selected = harness
-        .query_all(By::new().predicate(move |n| n.locate().0 == focused.accesskit_id()))
-        .next()
-        .ok_or("no node for the focused tab")?
-        .accesskit_node()
-        .is_selected()
-        .unwrap_or(false);
-    let mut state = S::FOCUSED.union(S::FOCUS_VISIBLE);
-    if selected {
-        state = state.union(S::SELECTED);
+    let is_selected = |harness: &Harness<'static, App>| {
+        harness
+            .query_all(By::new().predicate(move |n| n.locate().0 == focused.accesskit_id()))
+            .next()
+            .is_some_and(|n| {
+                let node = n.accesskit_node();
+                node.is_selected() == Some(true)
+                    || node.toggled() == Some(egui::accesskit::Toggled::True)
+            })
+    };
+    let visible = S::FOCUSED.union(S::FOCUS_VISIBLE);
+    if !is_selected(&harness) {
+        // the line is the selected tab's alone (a rule on `SELECTED`, design run 9 C8.9c): Space
+        // selects the focused tab
+        assert_eq!(
+            native_theme_egui::focus_underline_of(&r.tab.tab(visible)),
+            None,
+            "an unselected tab states no line"
+        );
+        harness.key_press(egui::Key::Space);
+        harness.run_steps(SETTLE);
+        assert!(is_selected(&harness), "Space selects the focused tab");
     }
-    let line = native_theme_egui::focus_underline_of(&r.tab.tab(state))
+    let line = native_theme_egui::focus_underline_of(&r.tab.tab(visible.union(S::SELECTED)))
         .ok_or("kde-breeze states a focus line on a tab")?;
     assert!(line.keyboard_only, "K164: keyboard only");
     let shapes = flat_shapes(&harness);

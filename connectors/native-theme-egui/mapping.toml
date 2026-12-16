@@ -2220,6 +2220,7 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no checked pressed outline width; the checked box's active outline width (mapping::build::variant_source, style::variants::marked_box)"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its colour with its width, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
 ]
 
 ["checkbox.checkmark(DISABLED).color"]
