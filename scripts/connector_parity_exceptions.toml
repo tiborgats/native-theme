@@ -149,6 +149,12 @@ name = ["part_focus", "part_ring_look", "focus_rings_with"]
 kind = "absent"
 reason = "iced's crate root maps the ring a part states of its own (`PartStyle.focus`, FR4) for the field the application wraps, read at FOCUSED and at FOCUS_VISIBLE (`part_ring_look`), and wraps the field in the two (`focus_rings_with`; connectors/native-theme-iced/src/mapping.rs); gpui's theme-drawn controls pick a part's own ring themselves (its `widgets::part_focus`, outside `next`), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
+[[exception]]
+connector = ["gpui", "egui"]
+name = "table_theme"
+kind = "absent"
+reason = "iced's own `table` has a `Catalog` and a `Style` but no setter for either, and draws its lines in the theme's palette (iced_widget 0.14.2 src/table.rs, `default`), so iced's crate root gives an iced `Theme` for a `themer` round it that has them in `list.grid_color` (connectors/native-theme-iced/src/mapping.rs, `table_theme`'s doc); no gpui and no egui table is drawn in an iced `Theme`"
+
 # ── the `widgets` modules ───────────────────────────────────────────────────
 # iced and gpui each publish a `widgets` module, each of widgets its toolkit
 # draws otherwise or not at all; egui publishes none.

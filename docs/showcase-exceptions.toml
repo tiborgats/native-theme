@@ -89,7 +89,6 @@ pin = "positions a child at fixed coordinates inside its bounds; it paints nothi
 responsive = "builds its child from the size its parent gives it and draws that child alone; it paints nothing of its own (responsive.rs:13-16, `Responsive::draw`)"
 sensor = "emits messages when content pops in and out of view; it paints nothing of its own (sensor.rs:1)"
 shader = "a custom shader widget for wgpu applications: it needs a rendering pipeline the application supplies (shader.rs:1)"
-themer = "replaces the theme of a subtree; it paints nothing of its own (themer.rs)"
 
 # `iced_aw` widgets the showcase does not render. The connector's `iced_aw`
 # dependency enables none of these features, so they are not compiled either,
