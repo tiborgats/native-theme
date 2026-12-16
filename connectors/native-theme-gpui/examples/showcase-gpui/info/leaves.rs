@@ -3325,7 +3325,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["timings.tooltip_show_ms"],
-        "gpui: tooltip_show_delay on the element of gpui's own tooltip where stated, else gpui's 500ms (demo::built_tooltip_button)",
+        "gpui: tooltip_show_delay on the element of gpui's own tooltip where stated, else gpui's 500ms (demo::built_tooltip_button); with widgets, native_theme_gpui::widgets::hosted_tooltip on the Overlays page's tooltip.panel frame (frames::Tipped)",
     ),
     // --- window ---------------------------------------------------------------------------
     (

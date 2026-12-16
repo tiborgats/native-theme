@@ -1050,7 +1050,8 @@ mod tooltip;
 
 pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
-pub use tooltip::Tooltip;
+pub(crate) use tooltip::Tips;
+pub use tooltip::{Tooltip, hosted_tooltip};
 
 into_element!(Mark);
 
@@ -1198,6 +1199,21 @@ into_element!(CodeEditor);
 
 // The keys of the controls above, kept from what lies round them.
 mod keys;
+
+// The parts of a page that tell or sort (G17).
+mod badge;
+mod breadcrumb;
+mod message;
+mod sidebar;
+mod tag;
+
+pub use badge::Badge;
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
+pub use message::Message;
+pub use sidebar::{SIDEBAR_WIDTH, Sidebar, SidebarItem};
+pub use tag::Tag;
+
+into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
 
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their

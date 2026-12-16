@@ -1,0 +1,794 @@
+//! `Sidebar` (0.8.3 spec, the gpui part, G17): a panel of items at a
+//! window's side, drawn from `sidebar.*` (K167).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Bounds, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyboardButton, KeyboardClickEvent, ParentElement as _, Pixels,
+    RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
+};
+use gpui_base::{LayoutDirection, LogicalStyledExt as _};
+use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
+use native_theme::{IconStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
+
+use super::button::bands_inside;
+use super::frame::{FramePointer, padding_inside, pointer_area};
+use super::list_row::margin_of;
+use super::{
+    BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes,
+    ThemeSource, focus_seen, scroll_area,
+};
+use crate::{Mapped, Unmapped};
+
+/// The width where neither the theme nor the application gives one:
+/// gpui-component's `Sidebar`'s (`sidebar/mod.rs`, `DEFAULT_WIDTH`).
+pub const SIDEBAR_WIDTH: Pixels = px(255.);
+
+/// A section header's height and side padding, gpui-component's `h_8` and
+/// `px_2` (`sidebar/group.rs`, `SidebarItem for SidebarGroup`), which no
+/// theme states.
+const HEADER_HEIGHT: gpui::Rems = gpui::rems(2.);
+const HEADER_PADDING: gpui::Rems = gpui::rems(0.5);
+
+/// How strong a section header's text is where the theme states none:
+/// gpui-component's (`sidebar/group.rs`).
+const HEADER_OPACITY: f32 = 0.7;
+
+/// The space between an icon and its text where the theme leaves it
+/// unstated: gpui-component's `gap_x_2` (`sidebar/menu.rs`).
+const ICON_GAP: Pixels = px(8.);
+
+/// The group an item's text takes its hovered colour from.
+const GROUP: &str = "native-sidebar-item";
+
+/// The homes of `sidebar.container`'s own focus indicator.
+const RING: RingHomes = RingHomes {
+    kind: "sidebar.container(FOCUSED).focus.kind",
+    stroke: "sidebar.container(FOCUSED).focus.stroke.color",
+    inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke.color",
+    corners: "sidebar.container(FOCUSED).focus.corners",
+    offset: "sidebar.container(FOCUSED).focus.offset",
+};
+
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// One item of a [`Sidebar`].
+pub struct SidebarItem {
+    label: SharedString,
+    icon: Option<ButtonIcon>,
+    selected: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl SidebarItem {
+    /// An item saying `label`.
+    #[must_use]
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+            selected: false,
+            on_click: None,
+        }
+    }
+
+    /// An icon before the text. An element is not shown where
+    /// gpui-component's `Sidebar` stands in, which takes an `Icon` alone.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<ButtonIcon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Whether it is the chosen one.
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// What a click on it, Enter and Space do: choosing it is the
+    /// application's.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+/// The items under one header, or those before the first.
+struct Section {
+    label: Option<SharedString>,
+    items: Vec<SidebarItem>,
+}
+
+/// A panel of items at a window's side: `sidebar.container` in a
+/// [`PartFrame`], its line on the edge towards the content, `sidebar.width`
+/// wide unless the application sets a width, and as high as its place;
+/// items that pass its height scroll.
+///
+/// Each item is a row of `sidebar.item` at its state, inset by its margin:
+/// at rest, hovered, pressed, at SELECTED for the chosen one, and with
+/// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
+/// view's rows. Its text is `sidebar.item_label`'s; its icon stands
+/// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
+/// size. Every size is the resting item's, so no state moves anything. A
+/// section's header is `sidebar.section_header`, in gpui-component's look
+/// where the theme states none.
+///
+/// The whole sidebar is one Tab stop: Up, Down, Home and End move through
+/// the items of every section, Enter and Space do what a click on the
+/// current one does. After a key the current item has the theme's focus
+/// ring, or the hovered look where the theme says the sidebar has no ring,
+/// as a drop-down's list marks its current row; a click takes the mark away
+/// until the next key that moves it. It goes back to the chosen item when
+/// the application chooses another or changes how many there are.
+///
+/// gpui-component's `Sidebar` fixes its rows' sizes itself;
+/// `geometry::sidebar` gives it the theme's width. It stands in without a
+/// native theme, and where the theme states no item or no panel.
+pub struct Sidebar {
+    id: ElementId,
+    sections: Vec<Section>,
+    side: Side,
+    style: StyleRefinement,
+}
+
+impl Sidebar {
+    /// An empty sidebar named `id`, on the window's start side.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            sections: Vec::new(),
+            side: Side::Left,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Adds an item, to the last section if there is one.
+    #[must_use]
+    pub fn item(mut self, item: SidebarItem) -> Self {
+        match self.sections.last_mut() {
+            Some(section) => section.items.push(item),
+            None => self.sections.push(Section {
+                label: None,
+                items: vec![item],
+            }),
+        }
+        self
+    }
+
+    /// Starts a section with `label` as its header; the items added after
+    /// it are in it.
+    #[must_use]
+    pub fn section(mut self, label: impl Into<SharedString>) -> Self {
+        self.sections.push(Section {
+            label: Some(label.into()),
+            items: Vec::new(),
+        });
+        self
+    }
+
+    /// The window's side it stands at, by the reading direction as
+    /// gpui-component's is: `Left` is the start side, `Right` the end side.
+    /// Its line is on the edge away from it.
+    #[must_use]
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    fn fallback(self, cx: &App) -> AnyElement {
+        use gpui_component::sidebar::{
+            Sidebar as Upstream, SidebarGroup, SidebarMenu, SidebarMenuItem,
+        };
+        let sections = self.sections.into_iter().map(|section| {
+            let menu = SidebarMenu::new().children(section.items.into_iter().map(|item| {
+                SidebarMenuItem::new(item.label)
+                    .active(item.selected)
+                    .when_some(
+                        item.icon.and_then(|icon| icon.upstream().ok()),
+                        |row, icon| row.icon(icon),
+                    )
+                    .when_some(item.on_click, |row, f| {
+                        row.on_click(move |event, window, cx| f(event, window, cx))
+                    })
+            }));
+            match section.label {
+                None => UpstreamSection::Menu(Box::new(menu)),
+                Some(label) => UpstreamSection::Group(SidebarGroup::new(label).child(menu)),
+            }
+        });
+        let width = ThemeSource::of(cx)
+            .and_then(|t| t.look(crate::geometry::sidebar))
+            .unwrap_or_default();
+        Upstream::new(self.id)
+            .side(self.side)
+            .children(sections)
+            .refine_style(&width)
+            .refine_style(&self.style)
+            .into_any_element()
+    }
+}
+
+/// A section as gpui-component's sidebar takes it.
+#[derive(Clone)]
+enum UpstreamSection {
+    Menu(Box<gpui_component::sidebar::SidebarMenu>),
+    Group(gpui_component::sidebar::SidebarGroup<gpui_component::sidebar::SidebarMenu>),
+}
+
+impl Collapsible for UpstreamSection {
+    fn is_collapsed(&self) -> bool {
+        match self {
+            Self::Menu(menu) => menu.is_collapsed(),
+            Self::Group(group) => group.is_collapsed(),
+        }
+    }
+
+    fn collapsed(self, collapsed: bool) -> Self {
+        match self {
+            Self::Menu(menu) => Self::Menu(Box::new(menu.collapsed(collapsed))),
+            Self::Group(group) => Self::Group(group.collapsed(collapsed)),
+        }
+    }
+}
+
+impl gpui_component::sidebar::SidebarItem for UpstreamSection {
+    fn render(
+        self,
+        id: impl Into<ElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
+        use gpui_component::sidebar::SidebarItem as Upstream;
+        match self {
+            Self::Menu(menu) => Upstream::render(*menu, id, window, cx).into_any_element(),
+            Self::Group(group) => Upstream::render(group, id, window, cx).into_any_element(),
+        }
+    }
+}
+
+impl Styled for Sidebar {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+/// `part`, which a theme states for a panel at the start side in its own
+/// reading direction, with the lines of its left and right side changed
+/// over, for one at the end side.
+fn mirrored(mut part: PartStyle) -> PartStyle {
+    if let Stroke::Complex(sides) = &part.stroke {
+        part.stroke = Stroke::sides(
+            sides.top.clone(),
+            sides.left.clone(),
+            sides.bottom.clone(),
+            sides.right.clone(),
+            sides.align,
+        );
+    }
+    part
+}
+
+/// What a sidebar paints, from `SidebarWidget`.
+struct Look {
+    container: PartStyle,
+    width: Option<Pixels>,
+    gap: Pixels,
+    /// A header's font and colour, where the theme states them.
+    header: Option<(LabelFont, Hsla)>,
+    inset: Option<f32>,
+    icon_gap: Pixels,
+    icon_room: Pixels,
+    icon: Option<Pixels>,
+}
+
+impl Look {
+    /// The look of a panel at `side`.
+    fn of(r: &ResolvedTheme, side: Side) -> Mapped<Self> {
+        let s = &r.sidebar;
+        let container = s.container(WidgetState::NONE);
+        if container.stated.is_empty() {
+            return Err(Unmapped("sidebar.container"));
+        }
+        if s.item(WidgetState::NONE).stated.is_empty() {
+            return Err(Unmapped("sidebar.item"));
+        }
+        let container = match side {
+            Side::Left => container,
+            Side::Right => mirrored(container),
+        };
+        PartFrame::new(&container, "sidebar.container")?;
+        ItemLook::of(r, WidgetState::NONE)?;
+        let header = s.section_header(WidgetState::NONE);
+        let header = if header.stated.is_empty() {
+            None
+        } else {
+            Some((
+                LabelFont::of(
+                    &header,
+                    r.typography.line_height_multiplier,
+                    "sidebar.section_header",
+                )?,
+                crate::text_color(&header, "sidebar.section_header.color")?,
+            ))
+        };
+        let icon = s.item_icon(WidgetState::NONE);
+        Ok(Self {
+            container,
+            width: s.width.and_then(super::length),
+            gap: s.item_gap.and_then(super::length).unwrap_or_default(),
+            header,
+            inset: s.icon_inset.filter(|v| v.is_finite()),
+            icon_gap: s.icon_text_gap.and_then(super::length).unwrap_or(ICON_GAP),
+            icon_room: s.icon_room.and_then(super::length).unwrap_or_default(),
+            icon: icon
+                .stated
+                .contains(IconStated::SIZE)
+                .then(|| super::length(icon.size))
+                .flatten(),
+        })
+    }
+}
+
+/// What an item paints at a state.
+struct ItemLook {
+    parts: FrameParts,
+    /// The item at rest, whose sizes hold in every state.
+    rest: PartStyle,
+    colour: Hsla,
+    hovered: Hsla,
+    font: LabelFont,
+    /// The icon's own colour, where stated.
+    icon: Option<Hsla>,
+}
+
+impl ItemLook {
+    fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+        let s = &r.sidebar;
+        let parts = FrameParts::pointed(state, |at| s.item(at));
+        PartFrame::answering("look", &parts, "sidebar.item")?;
+        let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
+        let icon = s.item_icon(state);
+        Ok(Self {
+            parts,
+            rest: s.item(WidgetState::NONE),
+            colour: colour(state)?,
+            hovered: colour(state | WidgetState::HOVER)?,
+            font: LabelFont::of(
+                &s.item_label(WidgetState::NONE),
+                r.typography.line_height_multiplier,
+                "sidebar.item_label",
+            )?,
+            icon: icon
+                .stated
+                .contains(IconStated::COLOR)
+                .then(|| crate::icon_color(&icon)),
+        })
+    }
+}
+
+/// The item the keyboard is at, kept from one frame to the next while the
+/// chosen item and the number of items stay the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Walk {
+    /// Where a key or a click moved it; `None` at the chosen item.
+    current: Option<usize>,
+    /// Whether its mark is shown, where a key or a click said so since the
+    /// sidebar got the focus; else as that focus came ([`focus_seen`]).
+    shown: Option<bool>,
+    /// The chosen item and the number of items it was kept for.
+    among: (Option<usize>, usize),
+}
+
+/// Where each item was laid out in the last frame.
+type Places = Rc<RefCell<Vec<Bounds<Pixels>>>>;
+
+/// Scrolls `handle` by as much as brings `place` into its view.
+fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
+    let view = handle.bounds();
+    let at = handle.offset();
+    let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
+    let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
+    let down = if top < view_top {
+        view_top - top
+    } else if bottom > view_bottom {
+        view_bottom - bottom
+    } else {
+        return;
+    };
+    handle.set_offset(point(at.x, px(f32::from(at.y) + down)));
+}
+
+impl RenderOnce for Sidebar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side)))
+        else {
+            return self.fallback(cx);
+        };
+        let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
+            return self.fallback(cx);
+        };
+        super::keys::claim(cx);
+        let Self {
+            id,
+            sections,
+            style,
+            ..
+        } = self;
+        let focus = window
+            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let walk = window.use_keyed_state((id.clone(), "walk"), cx, |_, _| Walk::default());
+        let scroll = window
+            .use_keyed_state((id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let places = window
+            .use_keyed_state((id.clone(), "places"), cx, |_, _| Places::default())
+            .read(cx)
+            .clone();
+        let focused = focus.is_focused(window);
+        let by_key = focus_seen((id.clone(), "focus-visible"), focused, window, cx) == Some(true);
+        let items = || sections.iter().flat_map(|section| &section.items);
+        let handlers: Vec<Option<ClickHandler>> =
+            items().map(|item| item.on_click.clone()).collect();
+        let count = handlers.len();
+        places.borrow_mut().resize(count, Bounds::default());
+        let chosen = items().position(|item| item.selected);
+        let last = *walk.read(cx);
+        let mut at = last;
+        if at.among != (chosen, count) {
+            at.current = None;
+            at.among = (chosen, count);
+        }
+        if !focused {
+            at.shown = None;
+        }
+        if at != last {
+            walk.update(cx, |walk, _| *walk = at);
+        }
+        let current = at.current.or(chosen).unwrap_or_default();
+        let shown = focused && at.shown.unwrap_or(by_key);
+        let row = RowContext {
+            id: &id,
+            look: &look,
+            focus: &focus,
+            walk: &walk,
+            places: &places,
+            focused,
+            marked: shown.then_some(current),
+        };
+        let mut ix = 0;
+        let mut groups = Vec::new();
+        for section in sections {
+            let mut rows = Vec::new();
+            for item in section.items {
+                rows.push(row.drawn(ix, item, window, cx));
+                ix = ix.saturating_add(1);
+            }
+            let header = section
+                .label
+                .clone()
+                .map(|label| header(&look, label, window, cx));
+            groups.push(
+                div()
+                    .id(("section", groups.len()))
+                    .flex()
+                    .flex_col()
+                    .when_some(section.label, |group, name| {
+                        group.role(Role::Group).aria_label(name)
+                    })
+                    .children(header)
+                    .child(div().flex().flex_col().gap(look.gap).children(rows)),
+            );
+        }
+        let keys = {
+            let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if event.keystroke.modifiers.modified() || count == 0 {
+                    return;
+                }
+                let target = match event.keystroke.key.as_str() {
+                    "up" => current.saturating_sub(1),
+                    "down" => current.saturating_add(1).min(count.saturating_sub(1)),
+                    "home" => 0,
+                    "end" => count.saturating_sub(1),
+                    key @ ("enter" | "space") => {
+                        cx.stop_propagation();
+                        let handler = handlers.get(current).cloned().flatten();
+                        if let Some(f) = handler.filter(|_| !event.is_held) {
+                            let place = places.borrow().get(current).copied();
+                            let click = ClickEvent::Keyboard(KeyboardClickEvent {
+                                button: if key == "enter" {
+                                    KeyboardButton::Enter
+                                } else {
+                                    KeyboardButton::Space
+                                },
+                                bounds: place.unwrap_or_default(),
+                            });
+                            f(&click, window, cx);
+                        }
+                        return;
+                    }
+                    _ => return,
+                };
+                cx.stop_propagation();
+                walk.update(cx, |walk, _| {
+                    walk.current = Some(target);
+                    walk.shown = Some(true);
+                });
+                if let Some(place) = places.borrow().get(target) {
+                    reveal(&scroll, *place);
+                }
+                window.refresh();
+            }
+        };
+        let [top, right, bottom, left] =
+            padding_inside(&look.container, [0.0; 4], "sidebar.container").map(px);
+        let list = scroll_area(
+            (id.clone(), "items"),
+            &scroll,
+            div().flex().flex_col().w_full().children(groups),
+        )
+        .size_full();
+        let name = id.clone();
+        div()
+            .id(id)
+            .debug_selector(move || format!("{name}"))
+            .role(Role::Tree)
+            .track_focus(&focus.tab_stop(count > 0))
+            .key_context(super::keys::SIDEBAR)
+            .on_key_down(keys)
+            .flex()
+            .flex_none()
+            .h_full()
+            .w(look.width.unwrap_or(SIDEBAR_WIDTH))
+            .child(
+                panel
+                    .flex_1()
+                    .min_w_0()
+                    .pt(top)
+                    .pr(right)
+                    .pb(bottom)
+                    .pl(left)
+                    .child(list),
+            )
+            .refine_style(&style)
+            .into_any_element()
+    }
+}
+
+/// A section's header.
+fn header(look: &Look, label: SharedString, window: &Window, cx: &App) -> impl IntoElement + use<> {
+    let text = match &look.header {
+        Some((font, colour)) => font.text().text_color(*colour),
+        None => div()
+            .text_xs()
+            .text_color(cx.theme().sidebar_foreground.opacity(HEADER_OPACITY)),
+    };
+    let rem = window.rem_size();
+    div()
+        .flex()
+        .flex_none()
+        .flex_row_dir(cx)
+        .items_center()
+        .min_h(HEADER_HEIGHT.to_pixels(rem))
+        .px(HEADER_PADDING.to_pixels(rem))
+        .debug_selector(|| "native-sidebar-header".into())
+        .child(text.child(label))
+}
+
+/// What every row of a sidebar is drawn with.
+struct RowContext<'a> {
+    id: &'a ElementId,
+    look: &'a Look,
+    focus: &'a FocusHandle,
+    walk: &'a gpui::Entity<Walk>,
+    places: &'a Places,
+    /// Whether the sidebar has the focus.
+    focused: bool,
+    /// The item a key is at, while that is shown.
+    marked: Option<usize>,
+}
+
+impl RowContext<'_> {
+    /// The item `item`, the `ix`th of all.
+    fn drawn(&self, ix: usize, item: SidebarItem, window: &mut Window, cx: &mut App) -> AnyElement {
+        let marked = self.marked == Some(ix);
+        let mut state = WidgetState::NONE;
+        if item.selected {
+            state |= WidgetState::SELECTED;
+        }
+        if !self.focused {
+            state |= WidgetState::UNFOCUSED_VIEW;
+        }
+        let theme = ThemeSource::of(cx);
+        let ring = theme.filter(|_| marked).and_then(|t| {
+            t.ring(
+                true,
+                OwnTrigger::KeyboardOnly,
+                |r, s| r.sidebar.container(s),
+                RING,
+            )
+        });
+        if marked && ring.is_none() {
+            state |= WidgetState::HOVER;
+        }
+        // `Look::of` mapped the item at rest; a state it cannot draw shows
+        // the resting one.
+        let look = theme.and_then(|t| {
+            t.look(|r| ItemLook::of(r, state).or_else(|_| ItemLook::of(r, WidgetState::NONE)))
+        });
+        let Some(look) = look else {
+            return div().into_any_element();
+        };
+        let id = ElementId::from((self.id.clone(), format!("item-{ix}")));
+        let frame = PartFrame::answering((id.clone(), "fill"), &look.parts, "sidebar.item").ok();
+        let margin = margin_of(&look.rest);
+        let mut room = padding_inside(&look.rest, [0.0; 4], "sidebar.item");
+        for (side, margin) in room.iter_mut().zip(margin) {
+            *side += margin;
+        }
+        let [top, mut right, bottom, mut left] = room;
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let icon = item.icon.map(|icon| {
+            if let Some(inset) = self.look.inset {
+                let [_, band_right, _, band_left] =
+                    bands_inside(&look.rest, "sidebar.item").map(Option::unwrap_or_default);
+                let [_, margin_right, _, margin_left] = margin;
+                if rtl {
+                    right = margin_right + band_right + inset;
+                } else {
+                    left = margin_left + band_left + inset;
+                }
+            }
+            let size = self
+                .look
+                .icon
+                .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+            (size, icon)
+        });
+        let line = look
+            .font
+            .line_height
+            .to_pixels(look.font.size.into(), window.rem_size());
+        let high = match &icon {
+            Some((size, _)) => f32::from(line.max(*size)) + f32::from(self.look.icon_room),
+            None => f32::from(line),
+        };
+        // The focused view's chosen row is the one lettered in the
+        // selection's text colour, which the icon takes too.
+        let on_selection = item.selected && self.focused;
+        let hovered = look.hovered;
+        let icon_colour = look.icon.unwrap_or(look.colour);
+        let icon_hovered = look.icon.unwrap_or(look.hovered);
+        let pointer = FramePointer::default();
+        let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);
+        let frame = frame.map(|frame| {
+            let frame = frame
+                .sharing(&pointer)
+                .absolute()
+                .top(margin_top)
+                .right(margin_right)
+                .bottom(margin_bottom)
+                .left(margin_left)
+                .when_some(crate::radius_of(&look.rest), |frame, radius| {
+                    frame.rounded(px(radius.max(0.0)))
+                });
+            match ring {
+                Some(ring) => ring.draw(frame, window),
+                None => frame,
+            }
+        });
+        let places = self.places.clone();
+        let place = canvas(
+            move |bounds, _, _| {
+                if let Some(slot) = places.borrow_mut().get_mut(ix) {
+                    *slot = bounds;
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let (walk, focus) = (self.walk.clone(), self.focus.clone());
+        let handler = item.on_click;
+        div()
+            .id(id)
+            .debug_selector(move || format!("native-sidebar-item-{ix}"))
+            .role(Role::TreeItem)
+            .aria_label(item.label.clone())
+            .aria_selected(item.selected)
+            .when(marked, |row| row.aria_active_descendant())
+            .group(GROUP)
+            .relative()
+            .flex()
+            .w_full()
+            .flex_none()
+            .flex_row_dir(cx)
+            .items_center()
+            .h(px(high + top + bottom))
+            .pt(px(top))
+            .pr(px(right))
+            .pb(px(bottom))
+            .pl(px(left))
+            .gap(self.look.icon_gap)
+            .on_click(move |event, window, cx| {
+                walk.update(cx, |walk, _| {
+                    walk.current = Some(ix);
+                    walk.shown = Some(false);
+                });
+                window.focus(&focus, cx);
+                if let Some(f) = &handler {
+                    f(event, window, cx);
+                }
+                window.refresh();
+            })
+            .child(place)
+            .child(pointer_area(&pointer))
+            .children(frame)
+            .children(icon.map(|(size, icon)| {
+                div()
+                    .flex()
+                    .flex_none()
+                    .debug_selector(move || format!("native-sidebar-icon-{ix}"))
+                    .relative()
+                    .text_color(icon_colour)
+                    .group_hover(GROUP, move |s| s.text_color(icon_hovered))
+                    .child(icon.drawn_on(size, on_selection))
+            }))
+            .child(
+                look.font
+                    .text()
+                    .debug_selector(move || format!("native-sidebar-text-{ix}"))
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_start(cx)
+                    .text_color(look.colour)
+                    .group_hover(GROUP, move |s| s.text_color(hovered))
+                    .child(item.label),
+            )
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The line is on the edge away from the window's side, in both reading
+    /// directions.
+    #[test]
+    fn the_line_is_on_the_edge_towards_the_content() -> Mapped<()> {
+        use native_theme::{Direction, Preset, Theme, ThemeContext};
+        const ON_LEFT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+        const ON_RIGHT: [f32; 4] = [0.0, 1.0, 0.0, 0.0];
+        for (direction, side, want) in [
+            (Direction::Ltr, Side::Left, ON_RIGHT),
+            (Direction::Ltr, Side::Right, ON_LEFT),
+            (Direction::Rtl, Side::Left, ON_LEFT),
+            (Direction::Rtl, Side::Right, ON_RIGHT),
+        ] {
+            let ctx = ThemeContext::light().with_direction(direction);
+            let look = Look::of(&Theme::preset(Preset::KdeBreeze).resolve(&ctx), side)?;
+            let line = bands_inside(&look.container, "sidebar.container");
+            assert_eq!(
+                line.map(Option::unwrap_or_default),
+                want,
+                "{direction:?} {side:?}"
+            );
+        }
+        Ok(())
+    }
+}

@@ -2555,9 +2555,10 @@ pub(crate) struct SidebarSample {
 }
 
 /// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
-/// its icon rail where the sample says so. No width is given: upstream's own
-/// apply, its default expanded width and its fixed rail
-/// (sidebar/mod.rs:27-28).
+/// its icon rail where the sample says so. Its width expanded is
+/// `geometry::sidebar`'s, where the theme states one, else upstream's
+/// default, and collapsed upstream's fixed rail (sidebar/mod.rs,
+/// `DEFAULT_WIDTH` and `COLLAPSED_WIDTH`).
 pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample) -> Stateful<Div> {
     let SidebarSample {
         id,
@@ -2584,12 +2585,76 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
     // Plain text, not a Label: `Label::render` sets `foreground` on its own
     // element (label.rs:244), which would hide the sidebar_foreground the
     // Sidebar gives its content.
-    Sidebar::new(id)
-        .collapsed(collapsed)
-        .header(div().min_w_0().truncate().child(header))
-        .children(items)
-        .info(ui, id, info::layout::sidebar(cx.theme(), collapsed, header))
-        .h(height)
+    let mut sidebar_info = info::layout::sidebar(cx.theme(), collapsed, header);
+    native_info(
+        Sidebar::new(id)
+            .collapsed(collapsed)
+            .header(div().min_w_0().truncate().child(header))
+            .children(items),
+        cx,
+        native_theme_gpui::geometry::sidebar,
+        "sidebar",
+        &mut sidebar_info,
+    )
+    .info(ui, id, sidebar_info)
+    .h(height)
+    .debug_selector(move || id.into())
+}
+
+/// What a choice in [`native_sidebar`] runs, given the item's index.
+#[cfg(feature = "widgets")]
+pub(crate) type OnChoose = std::rc::Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The connector's `widgets::Sidebar`, as large as `size`, over
+/// `items`, `(label, icon, drawn)`, `drawn` being `icon` as the chosen icon
+/// theme gives it, the last of them under a section header, `chosen` the one
+/// chosen; a choice hands `on_choose` its index.
+#[cfg(feature = "widgets")]
+pub(crate) fn native_sidebar(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    items: [(&'static str, IconName, ChromeIcon); 3],
+    chosen: usize,
+    size: gpui::Size<gpui::Length>,
+    on_choose: OnChoose,
+) -> Stateful<Div> {
+    let labels = items
+        .iter()
+        .map(|(label, ..)| *label)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let last = items.len().saturating_sub(1);
+    items
+        .into_iter()
+        .enumerate()
+        .fold(
+            widgets::Sidebar::new(SharedString::from(format!("{id}-panel"))),
+            |sidebar, (ix, (label, icon, drawn))| {
+                let on_choose = on_choose.clone();
+                let item = widgets::SidebarItem::new(label)
+                    .selected(ix == chosen)
+                    .on_click(move |_, window, cx| on_choose(ix, window, cx));
+                let item = match chrome_icon(&drawn.svg_only(), &icon) {
+                    Some(icon) => item.icon(icon),
+                    None => item,
+                };
+                let sidebar = if ix == last {
+                    sidebar.section("More")
+                } else {
+                    sidebar
+                };
+                sidebar.item(item)
+            },
+        )
+        .w_full()
+        .info(
+            ui,
+            id,
+            info::layout::native_sidebar(cx.theme(), resolved(cx), &labels),
+        )
+        .w(size.width)
+        .h(size.height)
         .debug_selector(move || id.into())
 }
 
@@ -8113,13 +8178,24 @@ impl Severity {
             Self::Error => "CircleX",
         }
     }
+    /// The status kind the theme model states a message and a badge at.
+    pub(crate) fn status(self) -> native_theme::StatusKind {
+        match self {
+            Self::Info => native_theme::StatusKind::Information,
+            Self::Success => native_theme::StatusKind::Success,
+            Self::Warning => native_theme::StatusKind::Warning,
+            Self::Error => native_theme::StatusKind::Error,
+        }
+    }
 }
 
 /// What a click on an Alert's close button runs ([`severity_alert`]).
 pub(crate) type OnClose = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// An `Alert` of `severity` reading `message`, titled with the severity's
-/// name, with upstream's close button running `on_close` where given.
+/// A message of `severity` reading `message`, titled with the severity's
+/// name: the connector's `widgets::Message` where the theme states one, else
+/// an `Alert`. One with `on_close` is an `Alert` under every theme, with
+/// upstream's close button running it, so the page shows both.
 pub(crate) fn severity_alert(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8128,6 +8204,26 @@ pub(crate) fn severity_alert(
     message: &'static str,
     on_close: Option<OnClose>,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if on_close.is_none()
+        && let Some(message_info) =
+            value(cx, |r| info::feedback::native_message(r, severity)).flatten()
+    {
+        return widgets::Message::new(
+            SharedString::from(format!("{id}-message")),
+            severity.status(),
+            message,
+        )
+        .title(severity.name())
+        .info(
+            ui,
+            id,
+            message_info
+                .instance("title", severity.name())
+                .instance("message", message),
+        )
+        .debug_selector(move || id.into());
+    }
     let alert = match severity {
         Severity::Info => Alert::info(id, message),
         Severity::Success => Alert::success(id, message),
@@ -8488,6 +8584,16 @@ pub(crate) enum TagKind {
 }
 
 impl TagKind {
+    /// The variant nearest to a status, and to none.
+    pub(crate) fn of(severity: Option<Severity>) -> Self {
+        match severity {
+            None => Self::Secondary,
+            Some(Severity::Info) => Self::Info,
+            Some(Severity::Success) => Self::Success,
+            Some(Severity::Warning) => Self::Warning,
+            Some(Severity::Error) => Self::Danger,
+        }
+    }
     fn variant(self) -> TagVariant {
         match self {
             Self::Primary => TagVariant::Primary,
@@ -8517,6 +8623,131 @@ pub(crate) fn tag(
             id,
             info::feedback::tag(cx.theme(), kind, outline, label),
         )
+        .debug_selector(move || id.into())
+}
+
+/// A `Tag` reading `label` in the theme's own look: of `severity`, refined
+/// by `geometry::status_tag`, or of none, by `geometry::tag`, over the
+/// variant nearest to it, which stands where the theme states no such part.
+pub(crate) fn themed_tag(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    severity: Option<Severity>,
+    label: &'static str,
+) -> Stateful<Div> {
+    let stated = resolved(cx).filter(|r| match severity {
+        Some(severity) => !r.badge.container(severity.status()).stated.is_empty(),
+        None => !r.tag.container(WidgetState::NONE).stated.is_empty(),
+    });
+    let mut tag_info = info::feedback::themed_tag(cx.theme(), stated, severity, label);
+    let tag = Tag::new().with_variant(TagKind::of(severity).variant());
+    let tag = match severity {
+        None => native_info(
+            tag,
+            cx,
+            native_theme_gpui::geometry::tag,
+            "tag",
+            &mut tag_info,
+        ),
+        Some(severity) => {
+            match value(cx, |r| {
+                native_theme_gpui::geometry::status_tag(r, severity.status())
+            }) {
+                Some(Ok(style)) => {
+                    tag_info = tag_info.geometry("status_tag");
+                    refined(tag, Some(&style))
+                }
+                Some(Err(unmapped)) => {
+                    tag_info = tag_info.unmapped("status_tag", unmapped);
+                    tag
+                }
+                None => tag,
+            }
+        }
+    };
+    tag.child(label)
+        .info(ui, id, tag_info)
+        .debug_selector(move || id.into())
+}
+
+/// What a press on a filter's tag or on its remove button runs
+/// ([`filter_tag`]).
+#[cfg(feature = "widgets")]
+pub(crate) type OnPress = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// The connector's `widgets::Tag` reading `label`: a filter that is
+/// `selected` or not and that a press runs `on_click` of, or, with
+/// `on_remove`, one that ends in a button taking it away.
+#[cfg(feature = "widgets")]
+pub(crate) fn filter_tag(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    selected: bool,
+    on_click: Option<OnPress>,
+    on_remove: Option<OnPress>,
+) -> Stateful<Div> {
+    let tag_info = info::feedback::filter_tag(
+        cx.theme(),
+        resolved(cx),
+        selected,
+        on_remove.is_some(),
+        label,
+    );
+    widgets::Tag::new(SharedString::from(format!("{id}-tag")), label)
+        .selected(selected)
+        .map(|tag| match on_click {
+            Some(f) => tag.on_click(move |event, window, cx| f(event, window, cx)),
+            None => tag,
+        })
+        .map(|tag| match on_remove {
+            Some(f) => tag.on_remove(move |event, window, cx| f(event, window, cx)),
+            None => tag,
+        })
+        .info(ui, id, tag_info)
+        .debug_selector(move || id.into())
+}
+
+/// The connector's `widgets::Badge` of `severity`, by itself, reading
+/// `label`.
+#[cfg(feature = "widgets")]
+pub(crate) fn status_badge(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    severity: Severity,
+    label: &'static str,
+) -> Stateful<Div> {
+    widgets::Badge::new(severity.status())
+        .label(label)
+        .info(
+            ui,
+            id,
+            info::feedback::native_badge(cx.theme(), resolved(cx), severity, label, None),
+        )
+        .debug_selector(move || id.into())
+}
+
+/// The connector's `widgets::Badge` of `severity` counting `count` at the
+/// corner of a Button reading `label`.
+#[cfg(feature = "widgets")]
+pub(crate) fn count_badge(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    severity: Severity,
+    count: usize,
+    label: &'static str,
+) -> Stateful<Div> {
+    let text = count.to_string();
+    let badge_info =
+        info::feedback::native_badge(cx.theme(), resolved(cx), severity, &text, Some(label));
+    widgets::Badge::new(severity.status())
+        .count(count)
+        .child(widgets::Button::new(SharedString::from(format!("{id}-button"))).label(label))
+        .info(ui, id, badge_info)
         .debug_selector(move || id.into())
 }
 
@@ -8775,12 +9006,7 @@ fn show_message(
 ) {
     let toast = widgets::Toast::new(title)
         .body(message)
-        .kind(match severity {
-            Severity::Info => native_theme::StatusKind::Information,
-            Severity::Success => native_theme::StatusKind::Success,
-            Severity::Warning => native_theme::StatusKind::Warning,
-            Severity::Error => native_theme::StatusKind::Error,
-        });
+        .kind(severity.status());
     tell_unshown(widgets::show_toast(toast, window, cx));
 }
 
@@ -9841,6 +10067,44 @@ pub(crate) fn group_box(
         .debug_selector(move || id.into())
 }
 
+/// A Normal `GroupBox` around a line reading `content`, titled `title` or
+/// without a title, in the frame `native_theme_gpui::geometry::group_box`
+/// gives it: the theme's group box, with its title inside.
+pub(crate) fn themed_group_box(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    title: Option<&'static str>,
+    content: &'static str,
+) -> Stateful<Div> {
+    let mut box_info = info::layout::themed_group_box(cx.theme(), resolved(cx), title)
+        .instance("content", "a line of plain text");
+    let styles = info::native_value(
+        cx,
+        native_theme_gpui::geometry::group_box,
+        "group_box",
+        &mut box_info,
+    );
+    let frame = GroupBox::new().with_variant(GroupBoxVariant::Normal);
+    let frame = match styles {
+        Some(styles) => {
+            let content_style = match title {
+                Some(_) => styles.content,
+                None => styles.content_untitled,
+            };
+            refined(frame, Some(&styles.root))
+                .title_style(styles.title)
+                .content_style(content_style)
+        }
+        None => frame,
+    };
+    frame
+        .when_some(title, GroupBox::title)
+        .child(div().text_sm().child(content))
+        .info(ui, id, box_info)
+        .debug_selector(move || id.into())
+}
+
 /// A card: a Fill `GroupBox` with no title, `width` wide, around the text
 /// `text`, whose Label reports itself as `text_id`. Its content is refined
 /// by `native_theme_gpui::geometry::group_box_content`, which fills and edges it with
@@ -10391,7 +10655,8 @@ pub(crate) fn stepper(
 }
 
 /// A `Breadcrumb` through `pages`, each showing its page when clicked, to
-/// `current`, the last, which takes no click.
+/// `current`, the last, which takes no click: the connector's where the
+/// theme states one, else gpui-component's.
 pub(crate) fn breadcrumb(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -10399,6 +10664,21 @@ pub(crate) fn breadcrumb(
     pages: &[Page],
     current: Page,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(crumbs_info) =
+        value(cx, |r| info::layout::native_breadcrumb(r, pages, current)).flatten()
+    {
+        return widgets::Breadcrumb::new("layout-breadcrumb-native")
+            .children(pages.iter().map(|&page| {
+                widgets::BreadcrumbItem::new(page.label()).on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(ShowPage(page.index())), cx);
+                })
+            }))
+            .child(current.label())
+            .info(ui, id, crumbs_info)
+            .self_start()
+            .debug_selector(move || id.into());
+    }
     Breadcrumb::new()
         .children(pages.iter().map(|&page| {
             BreadcrumbItem::new(page.label()).on_click(move |_, window, cx| {

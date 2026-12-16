@@ -236,6 +236,56 @@ pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind
     }
 }
 
+/// A Normal `GroupBox`, titled `title` or without a title, in the frame of
+/// `r`'s group box (`geometry::group_box`, whose line the caller records);
+/// as [`group_box`] describes it where the theme states none.
+pub fn themed_group_box(t: &Theme, r: Option<&NtTheme>, title: Option<&str>) -> WidgetInfo {
+    let said = title.unwrap_or("none");
+    let drawn = r.filter(|r| !r.group_box.container(WidgetState::NONE).stated.is_empty());
+    let Some(r) = drawn else {
+        return group_box(t, GroupBoxKind::Normal, None, None, said);
+    };
+    let info = WidgetInfo::new("GroupBox")
+        .variant(if title.is_some() {
+            "the theme's, with a title"
+        } else {
+            "the theme's, without a title"
+        })
+        .colors(stated_claim(
+            "fill",
+            "group_box.container(NONE).fill",
+            fill_of(
+                &r.group_box.container(WidgetState::NONE),
+                "group_box.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "group_box.container(NONE).stroke.color",
+            stroke_color_of(&r.group_box.container(WidgetState::NONE)),
+            stroke_width_of(&r.group_box.container(WidgetState::NONE)),
+            "showcase",
+        ));
+    let info = if title.is_some() {
+        info.colors(stated_claim(
+            "title",
+            "group_box.title(NONE).color",
+            text_color_of(&r.group_box.title(WidgetState::NONE)),
+            "showcase",
+        ))
+    } else {
+        info
+    };
+    info.color(claim(
+        "content text",
+        "group_box_foreground",
+        t.group_box_foreground,
+        "gpui-component/group_box.rs:173",
+    ))
+    .instance("title", said.to_string())
+}
+
 /// A `GroupBox` of `kind` titled `title`, on the 0.8.0 model.
 /// `native` is the installed 0.8.0 theme `native_theme_gpui::geometry::group_box_content`
 /// refined its content from, where it did (`demo::group_box`), whose line
@@ -458,7 +508,7 @@ fn upstream_accordion(
             "per-Size literals, py_2 / px_3 on the title row and pb_2 / px_3 under the content at the default Size -- rems -- each followed by the caller's title_style or content_style (gpui-component/accordion.rs, AccordionItem::render), so both are reachable"
         })
         .not_themeable("chevron", "a ChevronDown built inline at XSmall in muted_foreground, with no setter (gpui-component/accordion.rs, AccordionItem::render), so expander.arrow(NONE)'s size and colour have no receiver -- Tier U")
-        .not_themeable("animation", "reads the theme's spring_control (gpui-component/accordion.rs, AccordionItem). Theme::motion is a writable field (theme/mod.rs, MotionTokens) the connector leaves at its default, because native-theme models no motion -- our model's gap, not upstream's")
+        .not_themeable("animation", "reads the theme's spring_control (gpui-component/accordion.rs, AccordionItem). Theme::motion is a writable field (theme/mod.rs, MotionTokens), whose springs the connector leaves at their defaults: gpui-component has one for many parts, where a theme states a transition for each part")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so an item's content opens and closes at once (gpui-base/motion.rs, spring)"
         } else {
@@ -812,7 +862,7 @@ pub fn native_expander(
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:396",
+            "native-theme-gpui/widgets/expander.rs:403",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
@@ -826,7 +876,7 @@ pub fn native_expander(
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:396",
+            "native-theme-gpui/widgets/expander.rs:403",
         ),
     };
     let title = stated_claim(
@@ -840,7 +890,7 @@ pub fn native_expander(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:398",
+            "native-theme-gpui/widgets/expander.rs:405",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -874,7 +924,7 @@ pub fn native_expander(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:397",
+                "native-theme-gpui/widgets/expander.rs:404",
             )
         }),
     );
@@ -1916,7 +1966,7 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config("focus_ring", format!("{}", t.focus_ring))
         .not_themeable("slide fill", "none: a Carousel paints no slide background. The one theme colour it draws is the focus ring, on an overlay the size of the frame while focus is visible (carousel/carousel.rs, Carousel)")
-        .not_themeable("snap motion", "Theme::motion's spring_move (carousel/carousel.rs, spring_move); ResolvedTheme has no motion field")
+        .not_themeable("snap motion", "Theme::motion's spring_move (carousel/carousel.rs, spring_move), which the connector leaves at its default: a theme states no carousel and no spring for every part")
         .not_themeable("reduced motion", "gpui's App::reduce_motion, which native_theme_gpui::apply switches on where the installed theme's motion is reduced (the showcase installs every theme through it) -- the spring jumps straight to its target (gpui-base/motion.rs, spring)")
         .not_themeable("slide controls", "outline Buttons the widget builds itself, disabled at the ends (carousel/carousel.rs, carousel_control)")
         .instance("animation", if reduce_motion {
@@ -2203,10 +2253,78 @@ pub fn breadcrumb(t: &Theme, pages: &[Page], current: Page) -> WidgetInfo {
             t.muted_foreground,
             "gpui-component/breadcrumb.rs:171",
         ))
-        .not_themeable("own icons", super::own_icons("the ChevronRight between its items, ChevronLeft in a right-to-left layout (breadcrumb.rs, BreadcrumbSeparator)"))
-        .not_themeable("separator icon", "a ChevronRight built inline with no setter to replace it, a ChevronLeft in a right-to-left layout (breadcrumb.rs, BreadcrumbSeparator) -- unlike an Alert's icon, which Alert::icon takes")
-        .not_themeable("spacing", "gap_1p5 (breadcrumb.rs, Breadcrumb) -- rems again -- and applied before the caller's refinement. native-theme states no breadcrumb widget. Our gap")
-        .instance("items", format!("{links} and {current}: a click on one of the first {} shows that page, and {current}, the last, is this page. Breadcrumb::child takes a BreadcrumbItem that the Breadcrumb renders itself (breadcrumb.rs, Breadcrumb::child), so an item cannot be wrapped: the Breadcrumb reports for its items", pages.len()))
+        .not_themeable("own icons", super::own_icons("the ChevronRight between its items, ChevronLeft in a right-to-left layout (gpui-component/breadcrumb.rs, BreadcrumbSeparator)"))
+        .not_themeable("separator icon", "a ChevronRight built inline with no setter to replace it, a ChevronLeft in a right-to-left layout (gpui-component/breadcrumb.rs, BreadcrumbSeparator) -- unlike an Alert's icon, which Alert::icon takes")
+        .not_themeable("spacing", "gap_1p5 (gpui-component/breadcrumb.rs, Breadcrumb) -- rems again -- and applied before the caller's refinement. Where a theme states a breadcrumb, widgets::Breadcrumb draws it (native-theme-gpui/widgets/breadcrumb.rs, Breadcrumb)")
+        .instance("items", format!("{links} and {current}: a click on one of the first {} shows that page, and {current}, the last, is this page. Breadcrumb::child takes a BreadcrumbItem that the Breadcrumb renders itself (gpui-component/breadcrumb.rs, Breadcrumb::child), so an item cannot be wrapped: the Breadcrumb reports for its items", pages.len()))
+}
+
+/// The connector's `widgets::Breadcrumb` under `r`, through `pages` to
+/// `current`; `None` where the theme leaves the breadcrumb without a value
+/// it needs, so that gpui-component's stands in.
+#[cfg(feature = "widgets")]
+pub fn native_breadcrumb(r: &NtTheme, pages: &[Page], current: Page) -> Option<WidgetInfo> {
+    let label = r.breadcrumb.item_label(WidgetState::NONE);
+    let room = r.breadcrumb.arrow_room?;
+    if !super::part_drawn(
+        &r.breadcrumb.container(WidgetState::NONE),
+        "breadcrumb.container",
+        &label,
+        "breadcrumb.item_label",
+    ) {
+        return None;
+    }
+    let links = pages
+        .iter()
+        .map(|page| page.label())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let current = current.label();
+    Some(
+        WidgetInfo::new("Breadcrumb")
+            .variant("native_theme_gpui::widgets::Breadcrumb")
+            .colors(stated_claim(
+                "bar",
+                "breadcrumb.container(NONE).fill",
+                fill_of(
+                    &r.breadcrumb.container(WidgetState::NONE),
+                    "breadcrumb.container(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "bar's edge",
+                "breadcrumb.container(NONE).stroke.color",
+                stroke_color_of(&r.breadcrumb.container(WidgetState::NONE)),
+                stroke_width_of(&r.breadcrumb.container(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "items and arrows",
+                "breadcrumb.item_label(NONE).color",
+                text_color_of(&r.breadcrumb.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "item's fill on hover",
+                "breadcrumb.item(HOVER).fill",
+                state_fill_of(
+                    &r.breadcrumb.item(WidgetState::HOVER),
+                    "breadcrumb.item(HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "last item",
+                "breadcrumb.item_label(SELECTED).color",
+                state_text_color_of(&r.breadcrumb.item_label(WidgetState::SELECTED)),
+                "showcase",
+            ))
+            .config("drawn by", "native_theme_gpui::widgets::Breadcrumb: breadcrumb.container in a part frame that answers the pointer as a whole, each item a link on gpui-base's Link in breadcrumb.item, marks.arrow between two, its size and stroke combo_box.chevron's (native-theme-gpui/widgets/breadcrumb.rs, Breadcrumb)")
+            .config("font", format!("breadcrumb.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+            .config("arrow room", format!("breadcrumb.arrow_room, {}px, between two items", px_text(room)))
+            .instance("items", format!("{links} and {current}: a click on one of the first {}, or Enter on it, shows that page, and {current}, the last, is this page and no Tab stop. The Breadcrumb draws its items itself, so it reports for them", pages.len())),
+    )
 }
 
 /// The horizontal `Form` of the Layout page, its labels `label_width` wide,
@@ -2524,7 +2642,7 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
     )
     .config("focus_ring", format!("{}", t.focus_ring))
     .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:617-619; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
-    .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66); ResolvedTheme has no motion field, and apply keeps the application's")
+    .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66): apply writes the duration from the theme's motion_tokens.standard where stated, the application's else, and leaves the curve")
     .not_themeable("dragged card", "shadow_lg, two black layers at 10%, gpui's literal (gpui-component/grid_layout.rs:67, dragging_item)")
     .not_themeable("rings", "both are the card's shadow, so the focus ring replaces the selection ring while the keyboard drives the grid, and a read-only grid shows no selection (gpui-component/grid_layout.rs:28-31, :68-73)")
     .not_themeable("placeholder", "a 1px dashed edge round the cells the dragged card will take (gpui-component/grid_layout.rs:74-84)")
@@ -2559,7 +2677,7 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
         ))
         .not_themeable(
             "width",
-            "sidebar.container(NONE).min_size[0] is read nowhere. The sample sets none, so upstream's own apply: its default width expanded (sidebar/mod.rs, DEFAULT_WIDTH) and its fixed icon rail collapsed (sidebar/mod.rs, COLLAPSED_WIDTH)",
+            "collapsed, its fixed icon rail (sidebar/mod.rs, COLLAPSED_WIDTH); expanded, its default width (sidebar/mod.rs, DEFAULT_WIDTH) where geometry::sidebar sets none. sidebar.container(NONE).min_size[0] is read nowhere",
         )
         .not_themeable(
             "padding",
@@ -2593,6 +2711,104 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
     } else {
         info
     }
+}
+
+/// The connector's `widgets::Sidebar` under `native`, whose items are
+/// `labels` in two sections; where no theme is installed, or it leaves the
+/// sidebar without a value the widget needs, gpui-component's own `Sidebar`
+/// stands in.
+#[cfg(feature = "widgets")]
+pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> WidgetInfo {
+    let drawn = native.filter(|r| {
+        let item = r.sidebar.item(WidgetState::NONE);
+        !r.sidebar.container(WidgetState::NONE).stated.is_empty()
+            && super::part_drawn(
+                &item,
+                "sidebar.item",
+                &r.sidebar.item_label(WidgetState::NONE),
+                "sidebar.item_label",
+            )
+    });
+    let info = WidgetInfo::new("Sidebar").variant("native_theme_gpui::widgets::Sidebar");
+    let info = match drawn {
+        Some(r) => {
+            let label = r.sidebar.item_label(WidgetState::NONE);
+            info.colors(stated_claim(
+                "fill",
+                "sidebar.container(NONE).fill",
+                fill_of(
+                    &r.sidebar.container(WidgetState::NONE),
+                    "sidebar.container(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "sidebar.item_label(NONE).color",
+                text_color_of(&r.sidebar.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "item fill on hover",
+                "sidebar.item(HOVER).fill",
+                state_fill_of(
+                    &r.sidebar.item(WidgetState::HOVER),
+                    "sidebar.item(HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's fill, the focus elsewhere",
+                "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+                state_fill_of(
+                    &r.sidebar
+                        .item(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                    "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's text, the focus elsewhere",
+                "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                state_text_color_of(
+                    &r.sidebar
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's fill, the sidebar focused",
+                "sidebar.item(SELECTED).fill",
+                state_fill_of(
+                    &r.sidebar.item(WidgetState::SELECTED),
+                    "sidebar.item(SELECTED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's text, the sidebar focused",
+                "sidebar.item_label(SELECTED).color",
+                state_text_color_of(&r.sidebar.item_label(WidgetState::SELECTED)),
+                "showcase",
+            ))
+            .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+        }
+        None => info
+            .color(claim(
+                "bg",
+                "sidebar",
+                t.sidebar,
+                "gpui-component/sidebar/mod.rs:451",
+            ))
+            .config("drawn by", "gpui-component's own Sidebar: no native theme is installed, or it leaves sidebar.container, sidebar.item or sidebar.item_label without a value gpui can take (native-theme-gpui/widgets/sidebar.rs, Sidebar::fallback)"),
+    };
+    info.config(
+        "keys",
+        "one Tab stop: Up, Down, Home and End move through the items, Enter and Space choose the current one",
+    )
+    .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
+    .instance("width", "the sample's own, which a caller's style sets over sidebar.width, and over SIDEBAR_WIDTH where the theme states none (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)")
 }
 
 /// A Sidebar sample's item labelled `label`, `active` or not, `collapsed`

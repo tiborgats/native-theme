@@ -973,19 +973,56 @@ fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
+/// kde-breeze's three values of `TooltipDefaults` (platform-facts, K82, K98
+/// and K97): shown after 700 ms, gone 300 ms after the pointer has left, and
+/// jumping to the next control.
+fn breezes_tooltip() -> gpui_base::TooltipDefaults {
+    gpui_base::TooltipDefaults::new()
+        .with_show_delay(ms(700))
+        .with_grace_period(ms(300))
+        .with_move_transition(false)
+}
+
 /// GPUI Kit 0.7.3 spec §7.4: the theme's delay becomes the application-wide
-/// `TooltipDefaults` show delay; the grace period stays gpui-base's.
+/// `TooltipDefaults` show delay; the grace period and the move transition,
+/// which Adwaita does not state, stay gpui-base's.
 #[gpui::test]
 fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {
-    let [breeze, _, _] = tooltip_delay_themes();
+    let [_, adwaita, _] = tooltip_delay_themes();
+    assert_eq!(adwaita.timings.tooltip_linger_ms, None, "precondition");
+    assert_eq!(adwaita.tooltip.glides, None, "precondition");
     let ran = cx.update(|cx| -> TestResult {
-        apply(&breeze, cx)?;
-        let defaults = gpui_base::TooltipDefaults::global(cx);
-        assert_eq!(defaults.show_delay(), ms(700));
+        gpui_base::TooltipDefaults::new()
+            .with_show_delay(ms(250))
+            .install(cx);
+        apply(&adwaita, cx)?;
         assert_eq!(
-            defaults.grace_period(),
-            gpui_base::TooltipDefaults::new().grace_period()
+            gpui_base::TooltipDefaults::global(cx),
+            gpui_base::TooltipDefaults::new().with_show_delay(ms(500))
         );
+        Ok(())
+    });
+    passes(ran);
+}
+
+/// G15: a theme that states how long a tooltip lingers and whether it glides
+/// installs both beside the delay, and the application's own three come back
+/// under a theme that states none of them.
+#[gpui::test]
+fn the_tooltip_defaults_follow_the_theme_and_come_back(cx: &mut TestAppContext) {
+    let [breeze, _, monterey] = tooltip_delay_themes();
+    assert_eq!(monterey.timings.tooltip_linger_ms, None, "precondition");
+    assert_eq!(monterey.tooltip.glides, None, "precondition");
+    let own = gpui_base::TooltipDefaults::new()
+        .with_show_delay(ms(250))
+        .with_grace_period(ms(80));
+    assert!(own.move_transition(), "precondition");
+    let ran = cx.update(|cx| -> TestResult {
+        own.install(cx);
+        apply(&breeze, cx)?;
+        assert_eq!(gpui_base::TooltipDefaults::global(cx), breezes_tooltip());
+        apply(&monterey, cx)?;
+        assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
         Ok(())
     });
     passes(ran);
@@ -1027,12 +1064,12 @@ fn a_switch_to_a_theme_without_a_delay_restores_the_default(cx: &mut TestAppCont
 }
 
 /// Review Focus 3 and 6: the delay and grace period the application
-/// installed before the first apply. A theme's delay replaces the
-/// application's delay and keeps its grace period; a theme without one
-/// brings the application's delay back.
+/// installed before the first apply. A theme that states only a delay
+/// replaces the application's delay and keeps its grace period; a theme
+/// without one brings the application's delay back.
 #[gpui::test]
 fn the_applications_defaults_installed_first_are_kept(cx: &mut TestAppContext) {
-    let [breeze, _, monterey] = tooltip_delay_themes();
+    let [_, adwaita, monterey] = tooltip_delay_themes();
     let own = gpui_base::TooltipDefaults::new()
         .with_show_delay(ms(250))
         .with_grace_period(ms(80));
@@ -1040,10 +1077,10 @@ fn the_applications_defaults_installed_first_are_kept(cx: &mut TestAppContext) {
         own.install(cx);
         apply(&monterey, cx)?;
         assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-        apply(&breeze, cx)?;
+        apply(&adwaita, cx)?;
         assert_eq!(
             gpui_base::TooltipDefaults::global(cx),
-            own.with_show_delay(ms(700))
+            own.with_show_delay(ms(500))
         );
         apply(&monterey, cx)?;
         assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
@@ -1059,11 +1096,15 @@ fn a_delay_the_application_sets_between_applies_is_kept(cx: &mut TestAppContext)
     let [breeze, adwaita, monterey] = tooltip_delay_themes();
     let ran = cx.update(|cx| -> TestResult {
         apply(&breeze, cx)?;
-        let own = gpui_base::TooltipDefaults::global(cx)
+        gpui_base::TooltipDefaults::global(cx)
+            .with_show_delay(ms(900))
+            .with_grace_period(ms(40))
+            .install(cx);
+        apply(&monterey, cx)?;
+        // The move transition was the theme's, so gpui-base's is back.
+        let own = gpui_base::TooltipDefaults::new()
             .with_show_delay(ms(900))
             .with_grace_period(ms(40));
-        own.install(cx);
-        apply(&monterey, cx)?;
         assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
         apply(&adwaita, cx)?;
         assert_eq!(
@@ -1135,6 +1176,8 @@ fn the_applications_delay_survives_a_mode_switch_to_a_variant_without_one(cx: &m
         let (dark, mut light) = breeze_pair();
         assert_eq!(dark.timings.tooltip_show_ms, Some(700), "precondition");
         light.timings.tooltip_show_ms = None;
+        light.timings.tooltip_linger_ms = None;
+        light.tooltip.glides = None;
         let [_, _, monterey] = tooltip_delay_themes();
         assert_ne!(monterey.name, dark.name, "precondition: another theme");
         let own = gpui_base::TooltipDefaults::new().with_show_delay(ms(250));
@@ -1147,7 +1190,7 @@ fn the_applications_delay_survives_a_mode_switch_to_a_variant_without_one(cx: &m
         })?;
         cx.update(|cx| GpuiTheme::change(ThemeMode::Dark, None, cx));
         cx.update(|cx| {
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(700));
+            assert_eq!(gpui_base::TooltipDefaults::global(cx), breezes_tooltip());
             GpuiTheme::change(ThemeMode::Light, None, cx);
         });
         cx.update(|cx| {
@@ -1175,10 +1218,163 @@ fn the_applications_delay_survives_a_mode_switch_to_a_variant_without_one(cx: &m
     }
 }
 
+/// The durations of the styled theme's motion the connector writes.
+fn durations(cx: &App) -> [Duration; 2] {
+    let motion = &GpuiTheme::global(cx).motion;
+    [motion.duration_fast, motion.duration_normal]
+}
+
+/// G15: `apply` writes two of gpui-component's motion tokens from
+/// `motion_tokens` (platform-facts, K49 and K60) and no other, an upstream
+/// mode switch installs the other variant's, and a theme that states none
+/// brings the application's own back.
+#[gpui::test]
+fn apply_writes_the_two_durations_and_keeps_components_curves(cx: &mut TestAppContext) {
+    passes(run(cx));
+    fn run(cx: &mut TestAppContext) -> TestResult {
+        let (dark, mut light) = breeze_pair();
+        let Some(fast) = light.motion_tokens.fast.as_mut() else {
+            return Err("precondition: kde-breeze states motion_tokens.fast".into());
+        };
+        fast.duration_ms = 60;
+        light.motion_tokens.standard = None;
+        let mut none = light.clone();
+        none.motion_tokens.fast = None;
+        let own = [ms(90), ms(170)];
+        // Everything of the tokens but the two, as their `Debug` writes it:
+        // the curves and springs have no equality of their own.
+        let others = |cx: &App| {
+            let mut motion = GpuiTheme::global(cx).motion.clone();
+            motion.duration_fast = Duration::ZERO;
+            motion.duration_normal = Duration::ZERO;
+            format!("{motion:?}")
+        };
+        let before = cx.update(|cx| -> TestResult<String> {
+            gpui_component::init(cx);
+            let motion = &mut GpuiTheme::global_mut(cx).motion;
+            [motion.duration_fast, motion.duration_normal] = own;
+            motion.duration_slow = ms(310);
+            let before = others(cx);
+            apply(&light, cx)?;
+            assert_eq!(durations(cx), [ms(60), own[1]], "standard is unstated");
+            apply(&dark, cx)?;
+            assert_eq!(durations(cx), [ms(100), ms(200)]);
+            assert_eq!(others(cx), before);
+            GpuiTheme::change(ThemeMode::Light, None, cx);
+            Ok(before)
+        })?;
+        cx.update(|cx| {
+            assert_eq!(durations(cx), [ms(60), own[1]], "the light variant's");
+            GpuiTheme::change(ThemeMode::Dark, None, cx);
+        });
+        cx.update(|cx| -> TestResult {
+            assert_eq!(durations(cx), [ms(100), ms(200)], "the dark variant's");
+            apply(&none, cx)?;
+            assert_eq!(durations(cx), own, "the application's own");
+            GpuiTheme::global_mut(cx).motion.duration_fast = ms(33);
+            apply(&dark, cx)?;
+            apply(&none, cx)?;
+            assert_eq!(durations(cx), [ms(33), own[1]], "set between two applies");
+            assert_eq!(others(cx), before);
+            Ok(())
+        })
+    }
+}
+
+/// The plot motion gpui-component projects onto gpui-base is made of
+/// `duration_fast`, so it follows the theme's after `apply` and after an
+/// upstream mode switch, which leaves gpui-base's overrides of the connector
+/// in place.
+#[gpui::test]
+fn the_durations_reach_gpui_base_after_a_mode_switch(cx: &mut TestAppContext) {
+    passes(run(cx));
+    fn run(cx: &mut TestAppContext) -> TestResult {
+        let (dark, mut light) = breeze_pair();
+        light.motion_tokens.fast = None;
+        let plot = |cx: &App| {
+            let base = gpui_base::Theme::global(cx);
+            format!("{:?}", base.plot.motion().pointer())
+        };
+        let (of_dark, of_light) = cx.update(|cx| -> TestResult<(String, String)> {
+            apply(&light, cx)?;
+            let of_light = plot(cx);
+            apply(&dark, cx)?;
+            Ok((plot(cx), of_light))
+        })?;
+        assert_ne!(of_dark, of_light, "the plot's motion reads the duration");
+        cx.update(|cx| GpuiTheme::change(ThemeMode::Light, None, cx));
+        cx.update(|cx| {
+            assert_eq!(plot(cx), of_light);
+            GpuiTheme::change(ThemeMode::Dark, None, cx);
+        });
+        cx.update(|cx| -> TestResult {
+            assert_eq!(plot(cx), of_dark);
+            let (handle, active) = handles(&dark)?;
+            let base = gpui_base::Theme::global(cx);
+            assert_eq!(
+                (base.resizable.handle, base.resizable.active_handle),
+                (Some(handle), Some(active))
+            );
+            Ok(())
+        })
+    }
+}
+
+/// Backlog 5034: the application's own choice of motion, made through the
+/// connector, wins over the theme's request, which is heeded again once the
+/// choice is handed back.
+#[gpui::test]
+fn set_motion_preference_allow_wins_over_a_reduce_request(cx: &mut TestAppContext) {
+    use gpui_base::ReduceMotionPreference::{Allow, Reduce, System};
+    cx.update(|cx| {
+        apply_accessibility(&reduced(true), cx);
+        assert!(cx.reduce_motion(), "precondition");
+        crate::set_motion_preference(Allow, cx);
+        assert!(!cx.reduce_motion(), "allowed over the standing request");
+        apply_accessibility(&reduced(true), cx);
+        assert!(!cx.reduce_motion(), "and over a later one");
+        crate::set_motion_preference(Reduce, cx);
+        assert!(cx.reduce_motion());
+        apply_accessibility(&reduced(false), cx);
+        assert!(cx.reduce_motion(), "kept without a request");
+        crate::set_motion_preference(Allow, cx);
+        assert!(!cx.reduce_motion());
+        crate::set_motion_preference(System, cx);
+        assert!(!cx.reduce_motion(), "nothing asks for less");
+        apply_accessibility(&reduced(true), cx);
+        assert!(cx.reduce_motion(), "the request is heeded again");
+        crate::set_motion_preference(System, cx);
+        apply_accessibility(&reduced(false), cx);
+        assert!(!cx.reduce_motion(), "and withdrawn");
+    });
+}
+
+/// A choice handed back while the theme's preferences ask for less motion:
+/// the request stands at once, with no further `apply`.
+#[gpui::test]
+fn a_choice_handed_back_leaves_the_themes_request(cx: &mut TestAppContext) {
+    use gpui_base::ReduceMotionPreference::{Allow, System};
+    let r = resolved(
+        Preset::KdeBreeze,
+        &ThemeContext::dark().with_motion(MotionPreference::Reduced),
+    );
+    let ran = cx.update(|cx| -> TestResult {
+        crate::set_motion_preference(Allow, cx);
+        apply(&r, cx)?;
+        assert!(!cx.reduce_motion(), "chosen before the first apply");
+        crate::set_motion_preference(System, cx);
+        assert!(cx.reduce_motion());
+        Ok(())
+    });
+    passes(ran);
+}
+
 /// M6-01: `notification`, `list`, `sheet` and `motion` are the
 /// application's settings, not theme data, so `apply` and
 /// `apply_accessibility` keep the values the application set, as
-/// upstream's own `Theme::change` does.
+/// upstream's own `Theme::change` does. Of `motion`, `duration_slow` stands
+/// for what the theme does not state
+/// ([`apply_writes_the_two_durations_and_keeps_components_curves`]).
 #[gpui::test]
 fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
     passes(run(cx));
@@ -1190,13 +1386,13 @@ fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
         assert_ne!(theme.sheet.margin_top, px(40.), "precondition");
         assert_ne!(theme.notification.max_items, 3, "precondition");
         assert!(theme.list.active_highlight, "precondition");
-        assert_ne!(theme.motion.duration_normal, Duration::ZERO, "precondition");
+        assert_ne!(theme.motion.duration_slow, Duration::ZERO, "precondition");
         let assert_kept = |cx: &App| {
             let styled = GpuiTheme::global(cx);
             assert_eq!(styled.sheet.margin_top, px(40.));
             assert_eq!(styled.notification.max_items, 3);
             assert!(!styled.list.active_highlight);
-            assert_eq!(styled.motion.duration_normal, Duration::ZERO);
+            assert_eq!(styled.motion.duration_slow, Duration::ZERO);
         };
         cx.update(|cx| -> TestResult {
             gpui_component::init(cx);
@@ -1204,7 +1400,7 @@ fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
             styled.sheet.margin_top = px(40.);
             styled.notification.max_items = 3;
             styled.list.active_highlight = false;
-            styled.motion.duration_normal = Duration::ZERO;
+            styled.motion.duration_slow = Duration::ZERO;
             apply(&r, cx)?;
             assert_kept(cx);
             let mut scaled = AccessibilityPreferences::default();

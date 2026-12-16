@@ -9,13 +9,12 @@ use gpui::{
     AnyElement, App, ElementId, ImageSource, InteractiveElement as _, IntoElement as _, Pixels,
     Styled as _, Window, img,
 };
-use native_theme::icons::{
-    IconColors, IconProvider, IconRole, IconSet, load_custom_icon_with_scheme,
-};
-use native_theme::{ButtonQuery, ResolvedTheme};
+use native_theme::ButtonQuery;
+use native_theme::icons::{IconProvider, IconRole, IconSet};
 
 use super::{BUTTON_ICON_SIZE, ButtonLook, ThemeSource};
 use crate::ActiveNativeTheme as _;
+use crate::icons::{into_image_source, themed_icon_data, themed_role_data};
 
 /// The icon file a freedesktop theme calls by this name; no other set has
 /// it, and no other icon is taken in its place.
@@ -55,7 +54,8 @@ struct Wanted {
 }
 
 /// `icon` at `size` as the installed theme's set draws it, in the theme's
-/// own colours ([`IconColors::from_theme`]): looked up at the logical size
+/// own colours ([`IconColors::from_theme`](native_theme::icons::IconColors::from_theme)),
+/// a role by the first of its names the theme has: looked up at the logical size
 /// and rasterized at the window's scale, once per theme and size. `None`
 /// without a theme and where the set has no such icon.
 pub(super) fn named_icon(
@@ -87,9 +87,10 @@ pub(super) fn named_icon(
         None => {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
             let source = match icon {
-                Named::File(file) => load(r, &file, &wanted),
-                Named::Role(role) => load(r, &role, &wanted),
-            };
+                Named::File(file) => themed_icon_data(r, &file, Some(wanted.logical)),
+                Named::Role(role) => themed_role_data(r, role, Some(wanted.logical)),
+            }
+            .and_then(|data| into_image_source(data, None, Some(wanted.device)));
             kept.update(cx, |kept, _| kept.0 = Some((wanted, source.clone())));
             source
         }
@@ -108,17 +109,4 @@ pub(super) fn icon_size(toolbar: bool, window: &Window, cx: &App) -> Pixels {
         .and_then(|t| t.look(|r| ButtonLook::of(r, ButtonQuery::default(), toolbar)))
         .and_then(|look| look.icon_size)
         .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()))
-}
-
-/// The drawing of `icon` in `r`'s icon set and theme.
-fn load(r: &ResolvedTheme, icon: &impl IconProvider, wanted: &Wanted) -> Option<ImageSource> {
-    let data = load_custom_icon_with_scheme(
-        icon,
-        r.icons.set,
-        r.icons.theme.as_deref(),
-        Some(IconColors::from_theme(r)),
-        r.colors.window.foreground,
-        Some(wanted.logical),
-    )?;
-    crate::icons::into_image_source(data, None, Some(wanted.device))
 }

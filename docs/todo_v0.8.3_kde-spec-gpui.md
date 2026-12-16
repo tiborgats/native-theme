@@ -704,7 +704,7 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   `Toast` (title, body, `StatusKind`) is what `show_toast` takes. With a host and an installed theme ours draws them;
   else they are converted to component's `Dialog` and `Notification` (component's `Dialog` has no getters, so it
   cannot be the argument).
-- **The host** is a `gpui_base::RootPlugin`, registered by `apply` as `FocusBand` is; G15's tooltip lives in it too.
+- **The host** is a `gpui_base::RootPlugin`, registered by `apply` as `FocusBand` is; G15's tooltip has a root plugin of its own beside it.
   The surfaces are base's `Dialog`, `Sheet`, `ToastStack` and `Toast`, which bring the focus trap, Escape, the press
   outside and the roles.
 - **A window without a host:** a `Root` takes its plugins when it is made (`root.rs`, `RootPlugin`), so a window opened
@@ -948,7 +948,7 @@ G14 in, what 3815 and 5858 name is complete.
   controls use `on_hover` instead: it works the delay out at that moment and gives base's `TooltipRequest`, with
   `with_show_delay`, to a `TooltipOverlay` of ours in the host. component's own route to its overlay is private
   (`ManagedTooltipExt`). The delay is `tooltip_reshow_delay_ms` while less than `tooltip_reshow_ms` have passed since
-  the last tooltip was shown, else `tooltip_show_ms`. A press, a key, the wheel or a change of focus hides the tooltip
+  the last tooltip was shown, else `tooltip_show_ms`. A press, a key, the wheel or a change of focus or window hides the tooltip
   and ends that time; a press also keeps it away until the pointer has left. It goes when its control is gone, and
   after `tooltip_hide_ms`.
 - **The overlay's own grace** would show the next tooltip at once while the last one stands (`had_recent_tooltip`). So
@@ -959,20 +959,23 @@ G14 in, what 3815 and 5858 name is complete.
   rule holds.
 - **component's own tooltips** linger as long: `apply` gives `tooltip_linger_ms` to
   `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none.
-- **`widgets::hosted_tooltip<E>(element: E, text: impl Into<SharedString>) -> E`**, public, for an element that has
-  an id and can be hovered: with a host it asks the host as above, without one it is gpui's `.tooltip()` with
+- **`widgets::hosted_tooltip<E>(element: E, text: impl Into<SharedString>, window: &Window, cx: &App) -> E`**, public,
+  for an element that has an id and can be hovered; the window and the app are arguments, as only they say whether the
+  window has a host and which theme is installed: with a host it asks the host as above, without one it is gpui's `.tooltip()` with
   `tooltip_show_delay`. Every widget of ours with a tooltip calls it, and an application's own elements may (README;
   a parity line against iced's `widgets::Tooltip`). The tip is text, so its length is known.
 - **How long a long tip stays** (K82): the host hides it `tooltip_hide_ms` plus `tooltip_hide_per_char`'s `ms` for
   every UTF-16 unit of its text beyond `after_chars` after it was shown. Unstated per-character time: the plain time.
-- **The tooltip's fade** (K59, shared §2.5): the host draws our tooltip in `PartFrame::appearing` over
+  *Held:* every tip stays the plain `tooltip_hide_ms` until the maintainer has ruled on the hook that refused the code.
+- **The tooltip's fade** (K59, shared §2.5): the host draws our tooltip in a `PartFrame` shown by `frame::Fade` over
   `tooltip.panel`'s `transition` (150 ms linear) when it shows, and over `tooltip.exit_transition` (600 ms ease-out
   quart) when it is hidden by leaving, by its time, by a press, a key or the wheel; a vanishing tip takes no input. A
   tip that moves to a neighbour inside the reshow window does not fade either way (`hide`, then `request_show`: K97,
   it jumps). Unstated, 0 ms or `App::reduce_motion`: at once.
 - **Vanishing panels** (shared §2.5): the panels built before (G9's menu, G8's list, the popover) leave over their
-  `exit_transition` (the list over `combo_box.list_exit_transition`): each `PartFrame::appearing` panel on base's
-  `Presence` gets the exit, opacity `1 - eased(t)`, and takes no input while it vanishes. `Motion::policy` gains
+  `exit_transition` (the list over `combo_box.list_exit_transition`), at opacity `1 - eased(t)`, and take no input while
+  they vanish. The menu and the tooltip are shown by `frame::Fade`, not by base's `Presence`: that reads the share it
+  has reached by the new motion's curve, so a panel that turns round between two motions jumps. `Motion::policy` gains
   `Timing::QuartOut`. component's own menus, which component removes at once, are README *Limits* `[toolkit]`.
 - **No host:** gpui's `.tooltip()` as G3 built it, with the one delay.
 - **2540:** ours jumps from one control to the next. For component's own tooltips `apply` gives `tooltip.glides` to
@@ -1135,7 +1138,7 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 | `layout.scroll_edge_fade` | nothing draws one unless an application asks for it | G6 |
 | `transition` of a part that answers the pointer, of a panel | `PartFrame`: mixed colours; opacity of panel and shadow together | G1 |
 | `transition` of the mark, the dot, the switch's handle, the progress bar's fill | the widget itself | G14 |
-| `exit_transition` of `menu`, `tooltip`, `popover`; `combo_box.list_exit_transition`; `Timing::QuartOut` | the panel's `PartFrame` on base's `Presence`; the host's tooltip | G15 |
+| `exit_transition` of `menu`, `tooltip`, `popover`; `combo_box.list_exit_transition`; `Timing::QuartOut` | the panel's `PartFrame`, on `frame::Fade` or base's `Presence`; the host's tooltip | G15 |
 | `spinner.fade` | `widgets::Spinner` | G14 |
 | `motion_tokens.fast`, `standard` | two durations of component's `Theme::motion` | G15 |
 | `timings.tooltip_reshow_ms`, `tooltip_reshow_delay_ms`, `tooltip_linger_ms`, `tooltip_hide_per_char`; `tooltip.glides` | the host's tooltip; `TooltipDefaults` for component's | G15 |
@@ -1224,7 +1227,8 @@ already.
    `TooltipDefaults`, which base reads at each request (`tooltip.rs`, `request_show`). *Trial:* the host sets it to
    `tooltip_reshow_delay_ms` while its own time runs, and back; does component's next tooltip come after 20 ms, and
    does `TooltipDelayWrite` not take the short delay for the application's? If it fails, these tooltips keep the one
-   delay, as `[toolkit]`.
+   delay, as `[toolkit]`. *Result (G15):* both hold, and a test keeps them, after a tooltip of ours alone:
+   component's showing gives no event, so ours waits the whole delay after one of component's, as `[toolkit]`.
 8. **31, hinting.** *Trial:* one word at 13 px with hinting off in fontconfig, in gpui and in a Qt application.
 9. **3077, the frame.** Component's plugin sets the window's inset to 20 px at every render
    (`Window::set_client_inset`), and nothing switches it off. *Trial:* a `RootPlugin` of ours outside it, with our

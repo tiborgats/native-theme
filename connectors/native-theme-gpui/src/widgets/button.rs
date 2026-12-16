@@ -4,11 +4,9 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
-use std::time::Duration;
-
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
     prelude::FluentBuilder as _, px, rems,
 };
@@ -115,7 +113,7 @@ impl ButtonIcon {
 
     /// The icon as gpui-component's button takes it, or the element its
     /// button shows as a child.
-    fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
+    pub(super) fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
         match self.source {
             IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
             IconSource::Icon(icon) => Ok(*icon),
@@ -276,6 +274,20 @@ pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>
     sides.map(|side| side.map(|(_, width)| width.max(0.0)))
 }
 
+impl ButtonIcon {
+    /// The icon at `size`, on a selected row in the selection's colours
+    /// where the theme colours it.
+    pub(super) fn drawn_on(self, size: Pixels, selected: bool) -> AnyElement {
+        match self.source {
+            #[cfg(feature = "svg-rasterize")]
+            IconSource::Named(name) => crate::icons::WidgetIcons::icon(name, size)
+                .selected(selected)
+                .into_any_element(),
+            source => Self { source }.drawn(size),
+        }
+    }
+}
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
@@ -294,7 +306,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// the theme says keyboard only. A loading button shows the theme's spinner
 /// in the icon's place, at rest and inert, faded to [`LOADING_OPACITY`] as
 /// gpui-component's. Its tooltip is the theme-drawn [`super::Tooltip`],
-/// after `timings.tooltip_show_ms` where stated, and its text the button's
+/// shown as [`super::hosted_tooltip`] says, and its text the button's
 /// description, or its name where the button has neither a label nor an
 /// accessibility label. While it has the focus, its body, label and icon are
 /// read with the flag its ring is read at, `FOCUS_VISIBLE` for a focus that
@@ -471,8 +483,10 @@ impl Button {
     /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
     /// [`on_click`](Self::on_click), which it then never runs. The button
     /// stays down while the menu is open, a press on it closes the menu, and
-    /// the focus comes back to it. `f` runs at each opening, so its rows'
-    /// checks follow the application's state.
+    /// the focus comes back to it. Where gpui-component's button stands in,
+    /// a press leaves the focus where it was, and it comes back there. `f`
+    /// runs at each opening, so its rows' checks follow the application's
+    /// state.
     #[must_use]
     pub fn menu(mut self, f: impl Fn(super::MenuBuilder) -> super::MenuBuilder + 'static) -> Self {
         self.menu = Some(std::rc::Rc::new(f));
@@ -697,7 +711,6 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
-        let delay = r.timings.tooltip_show_ms;
         let inert = self.disabled || self.loading;
         // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
         let held = !inert && (open || focused && held_now);
@@ -907,10 +920,7 @@ impl Button {
             .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {
-                base.tooltip(move |window, cx| super::Tooltip::new(text.clone()).build(window, cx))
-                    .when_some(delay, |base, ms| {
-                        base.tooltip_show_delay(Duration::from_millis(u64::from(ms)))
-                    })
+                super::hosted_tooltip(base, text, window, cx)
             })
             .when_some(menu, |base, menu| {
                 let base = base.aria_expanded(open);
@@ -922,7 +932,9 @@ impl Button {
                     .on_click(menu.clicked(focus))
             })
             .when(!inert, |base| base.key_context(keys::BUTTON))
-            .when(!inert && menu.is_none(), |base| space_held(base, &hold))
+            .when(!inert && menu.is_none(), |base| {
+                space_held(base, &hold, &focus)
+            })
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
                     if let ClickEvent::Keyboard(key) = event
@@ -983,15 +995,18 @@ pub(super) fn space_hold(
 /// lifted, or that no press of Space on it began, has its default
 /// prevented in the capture phase, so no click follows (gpui
 /// `elements/div.rs`, `Interactivity::paint`, clicks only where the
-/// event's default is not prevented).
+/// event's default is not prevented). Only while `focus`, the control's own
+/// handle, has the focus: Space on a button inside it is that button's.
 pub(super) fn space_held_row<E: gpui::InteractiveElement>(
     row: E,
     hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
 ) -> E {
     let gate = hold.clone();
-    space_held(row, hold).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+    let own = focus.clone();
+    space_held(row, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
         let stroke = &event.keystroke;
-        if stroke.key == "space" && !stroke.modifiers.modified() {
+        if stroke.key == "space" && !stroke.modifiers.modified() && own.is_focused(window) {
             let armed = gate.read(cx).armed;
             gate.update(cx, |hold, _| hold.armed = false);
             if !armed {
@@ -1002,12 +1017,17 @@ pub(super) fn space_held_row<E: gpui::InteractiveElement>(
 }
 
 /// `base` held down by Space and lifted by its release or by Escape
-/// ([`SpaceHold`]).
-fn space_held<E: gpui::InteractiveElement>(base: E, hold: &gpui::Entity<SpaceHold>) -> E {
+/// ([`SpaceHold`]) while `focus`, its own handle, has the focus.
+fn space_held<E: gpui::InteractiveElement>(
+    base: E,
+    hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
+) -> E {
     let (down, up) = (hold.clone(), hold.clone());
+    let own = focus.clone();
     base.on_key_down(move |event: &KeyDownEvent, window, cx| {
         let key = &event.keystroke;
-        if key.modifiers.modified() {
+        if key.modifiers.modified() || !own.is_focused(window) {
             return;
         }
         match key.key.as_str() {

@@ -75,7 +75,7 @@ fn faded(c: Hsla, by: f32) -> Hsla {
 }
 
 /// Whether `a` and `b` are the same colour within a step of 255.
-fn same(a: Hsla, b: Hsla) -> bool {
+pub(super) fn same(a: Hsla, b: Hsla) -> bool {
     let (a, b) = (a.to_rgb(), b.to_rgb());
     [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
         .iter()
@@ -83,7 +83,7 @@ fn same(a: Hsla, b: Hsla) -> bool {
 }
 
 /// The quads painted on the box `b` (logical), edge to edge within a pixel.
-fn quads_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
+pub(super) fn quads_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let b = b.scale(window.scale_factor());
         scene_quads(window)
@@ -101,7 +101,7 @@ fn quads_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
 
 /// The quads painted inside the box `b` (logical), within a pixel, as they
 /// were recorded: a side's band is not read as a piece of the fill.
-fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
+pub(super) fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let slack = 1.0;
         let b = b.scale(window.scale_factor());
@@ -147,7 +147,7 @@ fn fill_inset(part: &native_theme::PartStyle) -> f32 {
 }
 
 /// Checks the quads on `b` against `part`, faded by `whole`.
-fn check_body(
+pub(super) fn check_body(
     cx: &mut VisualTestContext,
     b: Bounds<Pixels>,
     part: &native_theme::PartStyle,
@@ -413,13 +413,13 @@ fn one_button_in(
 
 /// The pointer moved off every button, which the window's first pointer
 /// position, its top left, lies on, and the looks settled.
-fn away(cx: &mut VisualTestContext) {
+pub(super) fn away(cx: &mut VisualTestContext) {
     cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
     settle(cx);
 }
 
 /// Lets a look's transition end.
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     redraw(cx);
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(2000));

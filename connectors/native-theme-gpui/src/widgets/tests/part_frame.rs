@@ -944,6 +944,49 @@ fn a_side_s_line_is_one_width_at_every_place(cx: &mut TestAppContext) {
     assert_eq!(apart, [1.0, 2.0], "the two places round apart");
 }
 
+/// A fill's own corners (`MessageWidget::fill_corners`) are the radii of its
+/// own outline, where it ends under the line; the line keeps the part's.
+#[gpui::test]
+fn a_fills_own_corners_round_it_where_it_ends(cx: &mut TestAppContext) {
+    use native_theme::Corners;
+    let scale = 2.0_f32;
+    for (align, end) in [
+        (StrokeAlign::Inside, 0.0),
+        (StrokeAlign::Center, 1.0),
+        (StrokeAlign::Outside, 2.0),
+    ] {
+        let mut part = lined(1.0, 1.0, align, true);
+        part.corners = Corners::uniform(5.0);
+        part.stated |= native_theme::PartStated::CORNERS;
+        let cx = frame_window(cx, move || {
+            PartFrame::new(&part, "test")
+                .and_then(|frame| frame.fill_corners(Some(&Corners::uniform(3.0)), "test"))
+                .expect("maps")
+        });
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let outer = device_box(cx);
+        let quads = cx.update(|window, _| scene_quads(window));
+        let fill: Vec<_> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(crate::hsla(BLUE)))
+            .map(|q| {
+                (
+                    q.bounds.origin.x.0 - outer.origin.x.0,
+                    q.corner_radii.top_left.0,
+                )
+            })
+            .collect();
+        assert_eq!(fill, [(end, 3.0 * scale)], "{align:?}: the fill");
+        let line: Vec<_> = quads
+            .iter()
+            .filter(|q| q.border_widths.top.0 > 0.0)
+            .map(|q| q.corner_radii.top_left.0)
+            .collect();
+        assert_eq!(line, [5.0 * scale], "{align:?}: the line");
+    }
+}
+
 /// A line narrower than a device pixel is drawn one device pixel wide, its
 /// alpha times its share of that pixel (design run 13).
 #[gpui::test]
@@ -1202,4 +1245,40 @@ fn the_tooltip_draws_its_panel(cx: &mut TestAppContext) {
             .any(|q| q.background.as_solid() == Some(fill))
     });
     assert!(painted, "the panel's fill");
+}
+
+/// The tooltip's padding lies inside its panel's line: a `QTipLabel` under
+/// Breeze is 26 high round a text line of 18 (kde.md B7, U42), its text one
+/// line and one padding from the panel's corner.
+#[gpui::test]
+fn the_tooltips_padding_lies_inside_its_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let [top, _, _, left] = crate::padding_of(&r.tooltip.panel).map(Option::unwrap_or_default);
+    let [line, ..] = crate::widgets::button::bands_inside(&r.tooltip.panel, "tooltip.panel")
+        .map(Option::unwrap_or_default);
+    assert!(line > 0., "kde-breeze states the tooltip's line");
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, cx| {
+            div()
+                .flex()
+                .items_start()
+                .child(cx.new(|_| Tooltip::new("Saves the file")))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let panel = bounds(cx, "native-tooltip");
+    let text = bounds(cx, "native-tooltip-text");
+    assert_eq!(
+        text.origin - panel.origin,
+        point(px(left + line), px(top + line))
+    );
+    assert_eq!(
+        panel.size.height - text.size.height,
+        px(2. * (top + line)),
+        "the panel round its text"
+    );
+    assert_eq!(panel.size.height, px(26.));
 }

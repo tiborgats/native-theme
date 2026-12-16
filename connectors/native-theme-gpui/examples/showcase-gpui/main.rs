@@ -531,6 +531,13 @@ pub(crate) const FEEDBACK_TAG_DANGER: &str = "feedback-tag-danger";
 /// hovers.
 pub(crate) const FEEDBACK_BADGE_COUNT: &str = "feedback-badge-messages";
 pub(crate) const FEEDBACK_BADGE_DOT: &str = "feedback-badge-updates";
+/// The ids and debug selectors of the Feedback page's `widgets::Tag`s, a
+/// filter's and a removable one, which
+/// `the_filter_tag_is_chosen_and_the_removable_one_goes` presses.
+#[cfg(feature = "widgets")]
+pub(crate) const FEEDBACK_FILTER_TAG: &str = "feedback-filter-tag";
+#[cfg(feature = "widgets")]
+pub(crate) const FEEDBACK_REMOVABLE_TAG: &str = "feedback-removable-tag";
 /// The id and debug selector of the Feedback page's Info Alert, whose fill
 /// `an_alerts_fill_swatch_is_the_painted_tint` reads.
 pub(crate) const FEEDBACK_ALERT_INFO: &str = "feedback-alert-info";
@@ -567,6 +574,10 @@ pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";
 /// hovers.
 pub(crate) const LAYOUT_GROUP_BOX_NORMAL: &str = "layout-group-box-normal";
 pub(crate) const LAYOUT_GROUP_BOX_OUTLINE: &str = "layout-group-box-outline";
+/// The id and debug selector of the Layout page's `widgets::Sidebar`, whose
+/// second item `the_native_sidebar_chooses_an_item` clicks.
+#[cfg(feature = "widgets")]
+pub(crate) const LAYOUT_NATIVE_SIDEBAR: &str = "layout-native-sidebar";
 /// The ids and debug selectors of the Layout page's solid and dashed
 /// Separators, which `a_solid_separator_and_a_dashed_one_show_different_infos`
 /// hovers.

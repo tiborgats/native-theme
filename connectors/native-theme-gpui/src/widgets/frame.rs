@@ -28,8 +28,8 @@ use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
 
 use mesh::{DeviceBox, MeshLayer};
-pub(crate) use motion::Motion;
 use motion::mix;
+pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
@@ -80,6 +80,16 @@ impl FrameParts {
         }
     }
 
+    /// [`FrameParts::of`] with the press under the pointer that makes it: the
+    /// pressed look is the one at HOVER and PRESSED, as Breeze draws a pressed
+    /// part's hover line too.
+    pub(crate) fn pointed(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        Self {
+            pressed: part(state | WidgetState::HOVER | WidgetState::PRESSED),
+            ..Self::of(state, part)
+        }
+    }
+
     /// The looks of a part a key holds down, for an answering frame: at
     /// `state` with PRESSED and without HOVER while the pointer is away, as
     /// a key press sets no hover (Breeze draws its hover line on the
@@ -126,6 +136,8 @@ pub struct PartFrame {
     looks: Looks,
     told: Option<FrameLook>,
     appear: Option<ElementId>,
+    /// [`PartFrame::shown_by`]'s.
+    share: Option<f32>,
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
@@ -288,6 +300,15 @@ impl PartFrame {
         self
     }
 
+    /// Drawn at `share` of its opacity, its shadow and its content with it,
+    /// as [`appearing`](Self::appearing) draws it on its way: for a panel
+    /// whose owner samples both its ways, in and out.
+    #[must_use]
+    pub(super) fn shown_by(mut self, share: f32) -> Self {
+        self.share = Some(share.clamp(0.0, 1.0));
+        self
+    }
+
     /// Which of the three looks it shows in this frame: asked while
     /// painting; a frame of one look is always at [`FrameLook::Rest`].
     pub fn look(&self, window: &Window) -> FrameLook {
@@ -310,6 +331,41 @@ impl PartFrame {
     pub(crate) fn sharing(mut self, pointer: &FramePointer) -> Self {
         self.shared = Some(pointer.clone());
         self
+    }
+
+    /// Rounds the fill by `corners`, the radii of its own outline
+    /// (`MessageWidget::fill_corners`), where a theme states them; else they
+    /// are the part's less the line's share.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] for corners that cannot be drawn.
+    pub(super) fn fill_corners(
+        mut self,
+        corners: Option<&native_theme::Corners>,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        let Some(corners) = corners else {
+            return Ok(self);
+        };
+        let own = super::ring_corners(corners, home)?;
+        if !own.iter().all(|radius| radius.is_finite()) {
+            return Err(Unmapped(home));
+        }
+        match &mut self.looks {
+            Looks::One(look) => look.fill_radii = Some(own),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => {
+                for look in [rest, hovered, pressed] {
+                    look.fill_radii = Some(own);
+                }
+            }
+        }
+        Ok(self)
     }
 
     /// Draws the line of `other` at the look this frame shows (at rest,
@@ -337,6 +393,7 @@ impl PartFrame {
             looks,
             told: None,
             appear: None,
+            share: None,
             content: div(),
             hitbox: None,
             pressed: None,
@@ -360,6 +417,19 @@ impl PartFrame {
             Looks::Three { rest, .. } => rest,
         }
     }
+}
+
+/// The distance of a part's content from the edge of its box, top, right,
+/// bottom, left: its padding, `own` on a side it leaves unstated, inside its
+/// line, which a [`PartFrame`] draws inside the box.
+pub(super) fn padding_inside(part: &PartStyle, own: [f32; 4], home: &'static str) -> [f32; 4] {
+    let mut sides = [0.0; 4];
+    let stated = crate::padding_of(part);
+    let bands = super::button::bands_inside(part, home);
+    for (((side, stated), own), band) in sides.iter_mut().zip(stated).zip(own).zip(bands) {
+        *side = (stated.unwrap_or(own) + band.unwrap_or_default()).max(0.0);
+    }
+    sides
 }
 
 impl Styled for PartFrame {
@@ -421,15 +491,17 @@ impl Element for PartFrame {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut content = std::mem::replace(&mut self.content, div());
-        let shown = self.appear.clone().map(|id| {
-            let shown = Presence::new(id, true)
+        let appearing = self.appear.clone().map(|id| {
+            Presence::new(id, true)
                 .transition(Motion::policy(self.rest().motion))
                 .sample(window, cx)
-                .progress;
+                .progress
+        });
+        let shown = appearing.or(self.share);
+        if let Some(shown) = shown {
             let style = content.style();
             style.opacity = Some(style.opacity.map_or(shown, |own| own * shown));
-            shown
-        });
+        }
         let mut content = content.into_any_element();
         let layout = content.request_layout(window, cx);
         (layout, Laid { content, shown })
@@ -603,6 +675,9 @@ struct Look {
     align: StrokeAlign,
     /// Top left, top right, bottom right, bottom left.
     radii: [f32; 4],
+    /// The fill's own corner radii, in the same order, where they are not
+    /// the box's less the line's share ([`PartFrame::fill_corners`]).
+    fill_radii: Option<[f32; 4]>,
     /// The model's list, the front one first.
     shadows: Vec<ShadowLayer>,
     opacity: f32,
@@ -647,6 +722,7 @@ impl Look {
                 _ => StrokeAlign::Inside,
             },
             radii,
+            fill_radii: None,
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::drawn(part.transition),
@@ -723,17 +799,21 @@ impl Look {
         if let Some((colour, width)) = border {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
-            // quad's. A fill that ends under the line is a quad of its own.
-            // An opaque line of the fill's colour is the fill, drawn to the
-            // edge: of two quads the pixels a round corner's arc crosses
-            // would show the ground between them, and a line over the fill
-            // would be the darker of the two while the part fades.
+            // quad's. A fill that ends under the line is a quad of its own,
+            // and so is one with corners of its own. Else an opaque line of
+            // the fill's colour is the fill, drawn to the edge: of two quads
+            // the pixels a round corner's arc crosses would show the ground
+            // between them, and a line over the fill would be the darker of
+            // the two while the part fades.
             let ends_at_the_edge =
                 !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
-            let of_one_colour =
-                self.fill == Some(colour) && colour.a >= 1.0 && width * scale >= 1.0;
+            let of_its_corners = self.fill_radii.is_none();
+            let of_one_colour = of_its_corners
+                && self.fill == Some(colour)
+                && colour.a >= 1.0
+                && width * scale >= 1.0;
             let width = if of_one_colour { 0.0 } else { width };
-            let background = if ends_at_the_edge || of_one_colour {
+            let background = if of_its_corners && (ends_at_the_edge || of_one_colour) {
                 self.fill.map(faded).unwrap_or_default()
             } else {
                 self.paint_fill(bounds, radii, &faded, window);
@@ -866,6 +946,16 @@ impl Look {
         let scale = window.scale_factor();
         let edge = snapped(bounds, scale);
         let ends = self.fill_ends(scale);
+        // The fill's own radii are those where it ends, so grown out to the
+        // edge they come back to the stated ones there.
+        let radii = match self.fill_radii {
+            Some(own) => {
+                let ended = moved(edge, ends.map(|end| Some(-end / scale)));
+                let own = RoundBox::new(ended, own).radii;
+                adjusted(own, ends.map(|end| Some(end / scale)))
+            }
+            None => radii,
+        };
         let inward = |device: f32| (device > 0.0).then_some(-device / scale);
         let [end, ..] = ends;
         if self.fine && end.fract() > 0.0 && ends.iter().all(|other| *other == end) {

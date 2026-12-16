@@ -798,7 +798,8 @@ mod field_menu {
         Misspelling, NativeMenu, Paste, SelectAll, ToggleCodeActions,
     };
 
-    use super::super::{Menu, MenuBuilder, MenuItem, menu::popup_at};
+    use super::super::menu::{Leaving, popup_at, vanishing_at};
+    use super::super::{Menu, MenuBuilder, MenuItem};
     use super::{InputMenuLabels, MenuRows};
 
     /// The rows component's field menu holds, in its order and enabled as
@@ -888,6 +889,7 @@ mod field_menu {
     #[derive(Default)]
     pub(super) struct Open {
         menu: Option<(Entity<Menu>, Point<Pixels>, Subscription)>,
+        leaving: Leaving<Point<Pixels>>,
     }
 
     /// The handler that opens the menu, kept in `open`, with the misspelled
@@ -913,7 +915,9 @@ mod field_menu {
             let held = open.clone();
             let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
                 held.update(cx, |open, cx| {
-                    open.menu = None;
+                    if let Some((menu, at, _)) = open.menu.take() {
+                        open.leaving.add(menu, at, cx);
+                    }
                     cx.notify();
                 });
             });
@@ -924,10 +928,14 @@ mod field_menu {
         })
     }
 
-    /// The open menu's layer, where one is open.
-    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Option<gpui::AnyElement> {
-        let (menu, at, _) = open.read(cx).menu.as_ref()?;
-        Some(popup_at(menu.clone(), *at, cx))
+    /// The layers of the menus that vanish and of the open one.
+    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Vec<gpui::AnyElement> {
+        let open = open.read(cx);
+        let mut layers = vanishing_at(&open.leaving, cx);
+        if let Some((menu, at, _)) = &open.menu {
+            layers.push(popup_at(menu.clone(), *at, cx));
+        }
+        layers
     }
 }
 
@@ -964,7 +972,7 @@ fn layered<S: FieldState>(
         (handler, field_menu::drawn(&open, cx))
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let menu: Option<AnyElement> = None;
+    let menu: Vec<AnyElement> = Vec::new();
     let Some(theme) = ThemeSource::of(cx) else {
         return build(None);
     };
