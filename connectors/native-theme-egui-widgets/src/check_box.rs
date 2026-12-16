@@ -285,7 +285,7 @@ fn add_box(
             let part = checkbox.indicator(state);
             indicator::look_of(ui, &part, &own, painted.ground)
         };
-        let outline = Outline::Box(box_rect, style.checkbox_frame.corner_radius);
+        let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
         drawn.paint(ui.painter(), outline, look);
         on_its_way = drawn.check;
     }

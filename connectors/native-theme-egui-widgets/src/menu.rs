@@ -774,7 +774,8 @@ impl Indicator {
                 let radius = reads::radius_of(&part)
                     .map(|v| to_corner_radius(own.corner_radius, v))
                     .unwrap_or(own.corner_radius);
-                Outline::Box(rect, radius).paint(painter, Some(fill), stroke, under_line(&part));
+                let outline = Outline::stated_box(rect, &part, radius);
+                outline.paint(painter, Some(fill), stroke, under_line(&part));
                 if on {
                     self.mark(ui, r, rect);
                 }

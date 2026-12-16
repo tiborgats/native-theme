@@ -352,8 +352,10 @@ fn the_check_box_paints_the_themes_mark() {
     let ctx = installed(&theme);
     let visible_line = |shapes: &[egui::Shape]| {
         shapes.iter().any(|s| match s {
+            // a closed path is the box
             egui::Shape::Path(p) => {
-                p.stroke.width > 0.0
+                !p.closed
+                    && p.stroke.width > 0.0
                     && p.stroke.color != egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT)
             }
             egui::Shape::LineSegment { stroke, .. } => stroke.color.a() > 0,

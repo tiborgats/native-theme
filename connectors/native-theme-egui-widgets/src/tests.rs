@@ -342,11 +342,33 @@ fn pressed(key: egui::Key) -> egui::RawInput {
 fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
     flat(&out.shapes)
         .into_iter()
-        .filter_map(|s| match s {
-            egui::Shape::Rect(r) => Some(r),
-            _ => None,
-        })
+        .filter_map(|s| as_rect(&s))
         .collect()
+}
+
+/// A rectangle, or the outline of one whose corners' radius is no whole number of points
+/// ([`crate::indicator::Outline::Rounded`]): its own rectangle, the line's edge's, its corners
+/// left out.
+fn as_rect(shape: &egui::Shape) -> Option<egui::epaint::RectShape> {
+    let square = egui::CornerRadius::ZERO;
+    match shape {
+        egui::Shape::Rect(r) => Some(r.clone()),
+        egui::Shape::Path(p) if p.closed => {
+            let bounds = egui::Rect::from_points(&p.points);
+            let egui::epaint::ColorMode::Solid(color) = p.stroke.color else {
+                return None;
+            };
+            let width = p.stroke.width;
+            Some(egui::epaint::RectShape::new(
+                bounds.expand(0.5 * width),
+                square,
+                p.fill,
+                egui::Stroke::new(width, color),
+                egui::StrokeKind::Inside,
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// [`rects`], a fill and the line drawn over it as one rectangle, the line's with that fill.

@@ -227,6 +227,10 @@ egui_extras' own `TableBuilder::striped`.
   model carries no fin geometry).
 - `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
   its cells out left to right whatever the `Ui`'s layout.
+- `CheckBox` and a `menu` row's box draw corners of any stated radius
+  (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
+  epaint covers a corner's pixels by the distance of their centre from the edge
+  and not by area, up to 15 of 255 from Breeze's pixels.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour; there are none where the theme states
   `segmented_control.segment_gap`.
