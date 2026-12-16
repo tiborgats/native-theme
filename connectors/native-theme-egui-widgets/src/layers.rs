@@ -115,6 +115,21 @@ pub(crate) fn paint_outer(ui: &egui::Ui, part: &PartStyle, drawn: Drawn) {
     }
 }
 
+/// `part`'s outer layers round the box `drawn` once more, cut to each of `clips` (a table's
+/// corners, laid over in what lies behind it): painted now; nothing where the part states no
+/// layers.
+pub(crate) fn paint_outer_in(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, clips: &[egui::Rect]) {
+    if clips.is_empty() {
+        return;
+    }
+    if let Some(shape) = shape(ui, part, drawn, false) {
+        for clip in clips {
+            let clip = clip.intersect(ui.clip_rect());
+            ui.painter().with_clip_rect(clip).add(shape.clone());
+        }
+    }
+}
+
 /// `part`'s inner layers over the box `drawn`, which the widget has painted: painted now, over
 /// it.
 pub(crate) fn paint_inner(ui: &egui::Ui, part: &PartStyle, drawn: Drawn) {

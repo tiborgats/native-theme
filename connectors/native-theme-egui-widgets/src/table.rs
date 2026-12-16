@@ -93,7 +93,7 @@ impl<'a> Table<'a> {
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
         let Some(atlas) = atlas else {
             let look = Look::egui(ui, striped);
-            return add(TableBuilder::new(ui), &look);
+            return add(own_builder(ui, striped), &look);
         };
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
@@ -133,10 +133,19 @@ fn show_themed<R>(
     }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
-        return add(TableBuilder::new(ui), &look);
+        return add(own_builder(ui, striped), &look);
     };
     let part = r.list.container(query(state, false));
-    let (frame, inner) = frame_of(&part);
+    let (painted, inner) = frame_of(&part);
+    // the frame's line takes its room in the frame but is drawn once, after the table and the
+    // corners laid over it ([`corners`]), so a translucent line is not drawn twice
+    let frame = painted.stroke(egui::Stroke::new(
+        painted.stroke.width,
+        egui::Color32::TRANSPARENT,
+    ));
+    let header_before = ctx
+        .data(|d| d.get_temp::<Option<egui::Rect>>(id.with("header")))
+        .flatten();
     let slot = layers::Slot::take(ui);
     let shown = frame.show(ui, |ui| {
         let own = ui.visuals().clone();
@@ -160,6 +169,15 @@ fn show_themed<R>(
         widgets.active.fg_stroke = splitter[1];
         let strip = ui.painter().add(egui::Shape::Noop);
         let look = Look {
+            measure: ui.painter().clone(),
+            own_font: egui::FontSelection::Default.resolve(ui.style()),
+            width: ui.available_rect_before_wrap().width(),
+            inside: ui.available_rect_before_wrap(),
+            header_before,
+            pending: RefCell::new(Vec::new()),
+            body_painter: RefCell::new(None),
+            #[cfg(test)]
+            title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, atlas, r)),
             row_height: row_height(ui, r),
             header_height: header_height(ui, r),
@@ -196,28 +214,34 @@ fn show_themed<R>(
         for (rect, colour) in look.lines.take() {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
         }
-        (out, look.selected.get())
+        // the rows' fills, now that the table's own rectangle is known: with
+        // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
+        look.finish_rows(r, ui.min_rect());
+        (out, look.selected.get(), look.header.get())
     });
-    let (out, selected) = shown.inner;
+    let (out, selected, header) = shown.inner;
     let rect = shown.response.rect;
-    slot.fill(ui, &part, layers::Drawn::framed(rect, &frame));
-    if !has_layers(&part) {
-        lower_corners(ui.painter(), rect, &frame, backdrop);
-    }
+    let drawn = layers::Drawn::framed(rect, &painted);
+    slot.fill(ui, &part, drawn);
+    corners(ui, rect, &painted, backdrop, (&part, drawn));
     ctx.data_mut(|d| {
         d.insert_temp(id, rect);
         d.insert_temp(id.with("selected"), selected);
+        d.insert_temp(id.with("header"), header);
     });
-    if selected != selected_before {
+    if selected != selected_before || header != header_before {
         ctx.request_repaint();
     }
     out
 }
 
-/// Whether `part` states shadow layers, which the frame's lower corners are left to.
-fn has_layers(part: &PartStyle) -> bool {
-    part.stated.contains(PartStated::SHADOWS)
-        && part.shadows.as_ref().is_some_and(|l| !l.is_empty())
+/// egui_extras' own builder in `ui`, striped where `striped` says so.
+fn own_builder(ui: &mut egui::Ui, striped: Option<bool>) -> TableBuilder<'_> {
+    let builder = TableBuilder::new(ui);
+    match striped {
+        Some(striped) => builder.striped(striped),
+        None => builder,
+    }
 }
 
 /// The frame of `list.container` `part`: its fill, line, corners and padding where stated, else
@@ -246,34 +270,49 @@ fn frame_of(part: &PartStyle) -> (egui::Frame, f32) {
     (frame, inner.max(0.0))
 }
 
-/// The frame's two lower corners after the table: outside each arc `backdrop`, then the
-/// frame's line once more, so a row fill scrolled to the edge, square, does not stick out of
-/// the arc (`TableStyle::corner_radius`: egui_extras rounds the fills of the top row and of the
-/// last row of `rows` alone).
-fn lower_corners(
-    painter: &egui::Painter,
+/// The frame's four corners after the table: outside each arc `backdrop`, over it the part's
+/// outer layers again where it states some (`layers`, the slot's, cut to the corner's square),
+/// then the frame's line, drawn this once, so a fill reaching a corner square (a row scrolled to
+/// the edge, a header of a table that states its own) does not stick out of the arc
+/// (`TableStyle::corner_radius`: egui_extras rounds the fills of the top row and of the last row
+/// of `rows` alone).
+fn corners(
+    ui: &egui::Ui,
     rect: egui::Rect,
     frame: &egui::Frame,
     backdrop: egui::Color32,
+    (part, drawn): (&PartStyle, layers::Drawn),
 ) {
     use egui::epaint::tessellator::path::add_circle_quadrant;
+    let painter = ui.painter();
     let radius = frame.corner_radius;
-    let (sw, se) = (f32::from(radius.sw), f32::from(radius.se));
-    // quadrant 1 is the left bottom one, 0 the right bottom (`add_circle_quadrant`)
-    for (corner, r, centre, quadrant) in [
-        (
-            rect.left_bottom(),
-            sw,
-            egui::pos2(rect.left() + sw, rect.bottom() - sw),
-            1.0,
-        ),
+    let [nw, ne, sw, se] = [radius.nw, radius.ne, radius.sw, radius.se].map(f32::from);
+    // in the order of `add_circle_quadrant`'s quadrants: right bottom, left bottom, left top,
+    // right top
+    let mut squares = Vec::new();
+    for (quadrant, (corner, r, centre)) in (u8::MIN..).zip([
         (
             rect.right_bottom(),
             se,
             egui::pos2(rect.right() - se, rect.bottom() - se),
-            0.0,
         ),
-    ] {
+        (
+            rect.left_bottom(),
+            sw,
+            egui::pos2(rect.left() + sw, rect.bottom() - sw),
+        ),
+        (
+            rect.left_top(),
+            nw,
+            egui::pos2(rect.left() + nw, rect.top() + nw),
+        ),
+        (
+            rect.right_top(),
+            ne,
+            egui::pos2(rect.right() - ne, rect.top() + ne),
+        ),
+    ]) {
+        let quadrant = f32::from(quadrant);
         if r <= 0.0 {
             continue;
         }
@@ -290,7 +329,9 @@ fn lower_corners(
             next = next.saturating_add(1);
         }
         painter.add(mesh);
+        squares.push(egui::Rect::from_two_pos(corner, centre));
     }
+    layers::paint_outer_in(ui, part, drawn, &squares);
     if frame.stroke.width > 0.0 {
         painter.rect_stroke(rect, radius, frame.stroke, egui::StrokeKind::Inside);
     }
@@ -379,6 +420,10 @@ struct Themed {
     arrow: marks::Arrow,
     /// The arrow's box, `combo_box.chevron(NONE)`'s size where stated.
     arrow_size: Option<f32>,
+    /// The arrow's box where the chevron states no size: egui's own icon, `spacing.icon_width`
+    /// (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's collapsing and combo
+    /// box arrows are drawn in).
+    icon_width: f32,
     /// A line's pen where the chevron states none: the scope's own.
     pen: f32,
 }
@@ -404,6 +449,7 @@ impl Themed {
                 .contains(IconStated::SIZE)
                 .then_some(chevron.size)
                 .and_then(scope::length),
+            icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
         }
     }
@@ -430,6 +476,36 @@ pub struct Look {
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
     lines: RefCell<Vec<(egui::Rect, egui::Color32)>>,
+    /// The table `Ui`'s painter, which lays out a title to measure it.
+    measure: egui::Painter,
+    /// The font of a label in the table's `Ui`: a title's without an atlas.
+    own_font: egui::FontId,
+    /// The table `Ui`'s available width: inside the frame, before the scroll bar.
+    width: f32,
+    /// The room inside the frame, its line and its padding, as the table began: its left, right
+    /// and top cut the titles (`TableBuilder::edge_margin` off lets the edge cells' margins stick
+    /// out of it).
+    inside: egui::Rect,
+    /// The header's rectangle the table's last pass drew: its right edge is the last title's.
+    header_before: Option<egui::Rect>,
+    /// The rows drawn this pass, filled once the table's rectangle is known.
+    pending: RefCell<Vec<Pending>>,
+    /// The body's painter, which the rows' fills are set in.
+    body_painter: RefCell<Option<egui::Painter>>,
+    /// The hovered and active strokes each title's cell was given, for the tests.
+    #[cfg(test)]
+    pub(crate) title_strokes: RefCell<Vec<(egui::Stroke, egui::Stroke)>>,
+}
+
+/// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
+/// rectangle, the query of its parts, and whether it is striped, selected and hovered.
+struct Pending {
+    slot: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    query: ListQuery,
+    striped: bool,
+    selected: bool,
+    hovered: bool,
 }
 
 impl Look {
@@ -438,6 +514,15 @@ impl Look {
         let v = ui.visuals();
         let own = ui.spacing().interact_size.y;
         Self {
+            measure: ui.painter().clone(),
+            own_font: egui::FontSelection::Default.resolve(ui.style()),
+            width: ui.available_rect_before_wrap().width(),
+            inside: ui.available_rect_before_wrap(),
+            header_before: None,
+            pending: RefCell::new(Vec::new()),
+            body_painter: RefCell::new(None),
+            #[cfg(test)]
+            title_strokes: RefCell::new(Vec::new()),
             themed: None,
             row_height: own,
             header_height: own,
@@ -453,7 +538,15 @@ impl Look {
         }
     }
 
-    /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
+    /// The width the table's columns share with their cell margins, the lines between them and
+    /// the vertical scroll bar: the room inside the frame and its padding, which a
+    /// `TableBuilder` lays its columns in (egui_extras' `available_width`).
+    #[must_use]
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
+    /// The inner height of a body row, for `TableBody::row` and `rows`:`list.row`'s least
     /// height in a table less the cell margin above and below and the row line (K152: 30, of
     /// which the line is 1), else the item's line box with the row's padding less the margin;
     /// grown above a text scale of 1 to hold its line. Without an atlas, `interact_size.y`.
@@ -470,7 +563,39 @@ impl Look {
         self.header_height
     }
 
-    /// A title in its own cell of the header `row`: `list.header_label`'s font and colour,
+    /// The inner width [`Look::title`] takes for `text` in its column, for `Column::at_least`:
+    /// the label in its font, the arrow's room where `sorted` draws one, and what
+    /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
+    /// short of it), at least 0. Without an atlas, egui's own label's width.
+    #[must_use]
+    pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
+        let font = self
+            .themed
+            .as_ref()
+            .map_or_else(|| self.own_font.clone(), |themed| themed.font.clone());
+        let size = self
+            .measure
+            .layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
+            .size();
+        let Some((themed, r)) = self
+            .themed
+            .as_ref()
+            .and_then(|themed| themed.theme().map(|r| (themed, r)))
+        else {
+            return size.x;
+        };
+        let m = themed.margin;
+        let [_, right, _, left] =
+            native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
+        let side = |v: Option<f32>, own: i8| {
+            v.and_then(scope::length).unwrap_or(f32::from(own)) - f32::from(own)
+        };
+        let width =
+            side(left, m.left) + size.x + arrow_room(r, themed, sorted) + side(right, m.right);
+        width.max(0.0)
+    }
+
+    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour,
     /// laid by `list.header`'s padding from the cell's outer edge on all four sides and aligned
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
     /// pressed or selected section's `list.header` fill (selected while the table's last pass
@@ -497,51 +622,33 @@ impl Look {
             return response;
         };
         let first = row.col_index() == 0;
-        let slot = themed.painter.add(egui::Shape::Noop);
         let caller = self.caller;
         let theme = themed.theme();
+        let width = self.title_width(text, sorted);
         let (_, response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
-            let mut width = 0.0;
-            if let Some(r) = theme {
-                let size = ui
-                    .painter()
-                    .layout_no_wrap(
-                        text.to_string(),
-                        themed.font.clone(),
-                        egui::Color32::PLACEHOLDER,
-                    )
-                    .size();
-                let m = themed.margin;
-                let [_, right, _, left] =
-                    native_theme_egui::padding_of(&r.list.header(query(WidgetState::NONE, false)));
-                let side = |v: Option<f32>, own: i8| {
-                    v.and_then(scope::length).unwrap_or(f32::from(own)) - f32::from(own)
-                };
-                width = side(left, m.left)
-                    + size.x
-                    + arrow_room(r, themed, size.y, sorted)
-                    + side(right, m.right);
-            }
+            #[cfg(test)]
+            self.title_strokes
+                .borrow_mut()
+                .push((widgets.hovered.fg_stroke, widgets.active.fg_stroke));
             let height = ui.available_height();
-            let _ =
-                ui.allocate_exact_size(egui::vec2(width.max(0.0), height), egui::Sense::hover());
+            let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         });
         if let Some(r) = theme {
-            self.paint_title(r, themed, (&response, slot, first), text, sorted);
+            self.paint_title(r, themed, (&response, first), text, sorted);
         }
         speak_title(&response, text, sorted);
         response
     }
 
-    /// The title's section, label and arrow in `slot`, and its line, once its cell answered
-    /// with `response`.
+    /// The title's section, label and arrow, painted once its cell answered with `response`,
+    /// over the header's fill egui_extras paints as it adds the cell; and its line.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
-        (response, slot, first): (&egui::Response, egui::layers::ShapeIdx, bool),
+        (response, first): (&egui::Response, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
@@ -572,8 +679,11 @@ impl Look {
                 .flatten()
         {
             // the table's own corners where the section meets them (egui_extras rounds the
-            // header's fill so, `StripLayout::add`)
-            let last = themed.painter.clip_rect().right() <= outer.right();
+            // header's fill so, `StripLayout::add`): the last title ends where the header the
+            // table's last pass drew ended
+            let last = self
+                .header_before
+                .is_some_and(|h| outer.right() >= h.right() - 0.5);
             let corners = egui::CornerRadius {
                 nw: if first { themed.corners.nw } else { 0 },
                 ne: if last { themed.corners.ne } else { 0 },
@@ -602,7 +712,7 @@ impl Look {
         let mut room = content.x_range();
         let mut over = Vec::new();
         if let Some(turn) = sorted.and_then(|s| turn_of(r, s)) {
-            let side = themed.arrow_size.unwrap_or(size.y);
+            let side = themed.arrow_size.unwrap_or(themed.icon_width);
             let arrow = egui::Rect::from_center_size(
                 egui::pos2(content.right() - 0.5 * side, content.center().y),
                 egui::Vec2::splat(side),
@@ -624,12 +734,16 @@ impl Look {
         };
         let at = egui::pos2(x.max(room.min), content.center().y - 0.5 * size.y);
         over.push(egui::Shape::galley(at, galley, colour));
-        // cut to the cell, as a cell's own painter would be (`StripLayout::cell`): the section
-        // under the cell's content, the label and the arrow over it
-        let clip = outer.intersect(themed.painter.clip_rect());
+        // cut to the cell, as a cell's own painter would be (`StripLayout::cell`), and to the
+        // room inside the frame across and above: the section over the header's fill, the label
+        // and the arrow over it
+        let inside =
+            egui::Rect::from_x_y_ranges(self.inside.x_range(), self.inside.top()..=f32::INFINITY);
+        let clip = outer
+            .intersect(themed.painter.clip_rect())
+            .intersect(inside);
         let painter = themed.painter.with_clip_rect(clip);
-        painter.set(slot, egui::Shape::Vec(shapes));
-        for shape in over {
+        for shape in shapes.into_iter().chain(over) {
             painter.add(shape);
         }
         if !first
@@ -651,6 +765,7 @@ impl Look {
     /// hovered and active strokes back, and in a view without the focus letters a selected row
     /// in `list.item_label(SELECTED | UNFOCUSED_VIEW)`'s colour.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
+        let columns = body.widths().len();
         let ui = body.ui_mut();
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
@@ -664,130 +779,55 @@ impl Look {
         {
             ui.visuals_mut().selection.stroke.color = colour;
         }
+        self.body_painter.replace(Some(ui.painter().clone()));
+        let at = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
         Rows {
             look: self,
             painter: ui.painter().clone(),
             disabled: !ui.is_enabled(),
+            columns,
+            no_cell: ui.interact(
+                at,
+                ui.scope_id().with("native_theme_no_cell"),
+                egui::Sense::hover(),
+            ),
         }
     }
-}
 
-/// The room a sorted title's arrow takes before the trailing padding: its box and
-/// `list.sort_arrow_gap`; none without an arrow.
-fn arrow_room(r: &ResolvedTheme, themed: &Themed, line: f32, sorted: Option<Sort>) -> f32 {
-    if sorted.and_then(|s| turn_of(r, s)).is_none() {
-        return 0.0;
-    }
-    let side = themed.arrow_size.unwrap_or(line);
-    match r.list.sort_arrow_gap.and_then(scope::length) {
-        Some(gap) => side + gap,
-        None => side,
-    }
-}
-
-/// Which way a sorted title's arrow turns, in radians clockwise from pointing down; `None`
-/// where the theme states no `list.ascending_arrow_up`.
-fn turn_of(r: &ResolvedTheme, sort: Sort) -> Option<f32> {
-    let up = r.list.ascending_arrow_up?;
-    let up = match sort {
-        Sort::Ascending => up,
-        Sort::Descending => !up,
-    };
-    Some(if up { std::f32::consts::PI } else { 0.0 })
-}
-
-/// A title's AccessKit node: a column header with its sort.
-fn speak_title(response: &egui::Response, text: &str, sorted: Option<Sort>) {
-    use egui::accesskit::{Role as Ak, SortDirection};
-    let _ = response.ctx.accesskit_node_builder(response.id, |node| {
-        node.set_role(Ak::ColumnHeader);
-        node.set_label(text);
-        match sorted {
-            Some(Sort::Ascending) => node.set_sort_direction(SortDirection::Ascending),
-            Some(Sort::Descending) => node.set_sort_direction(SortDirection::Descending),
-            None => node.clear_sort_direction(),
-        }
-    });
-}
-
-/// The body of a [`Table`]: its rows, each filled as the theme states ([`Rows::row`]).
-pub struct Rows<'l> {
-    look: &'l Look,
-    /// The body's painter, under the scroll area's clip.
-    painter: egui::Painter,
-    disabled: bool,
-}
-
-impl Rows<'_> {
-    /// A body row: `add` lays its cells (`TableRow::col`); under them the row's fills, set once
-    /// its cells answered: `list.row`'s fill of its state where stated (an alternate row's
-    /// `list.row(NONE; alternate)`), else in a striped table the scope's stripe
-    /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
-    /// `TableRow::index`, as Qt's views alternate, with a header or without); then
-    /// `list.highlight` of its state, `HOVER` under the pointer in a table that senses clicks,
-    /// `PRESSED`, `SELECTED` where `selected` and `UNFOCUSED_VIEW` in a view without the focus,
-    /// with its margin, corners and line; where the theme states no highlight fill, egui's own
-    /// hovered or selected row fill. A row given no cell gets one empty cell, as egui_extras
-    /// answers for a row only through its cells. Reported to AccessKit as a row with its
-    /// selection, on the first cell's node, the only one egui_extras lets it reach.
-    pub fn row(
-        &self,
-        mut row: TableRow<'_, '_>,
-        selected: bool,
-        add: impl FnOnce(&mut TableRow<'_, '_>),
-    ) -> egui::Response {
-        let slot = self.painter.add(egui::Shape::Noop);
-        // the odd rows: the second, the fourth and so on
-        let striped = self.look.striped && row.index() & 1 == 1;
-        row.set_selected(selected);
-        add(&mut row);
-        if row.col_index() == 0 {
-            let _ = row.col(|_| {});
-        }
-        let response = row.response();
-        if selected {
-            self.look.selected.set(true);
-        }
-        speak_row(&response, selected, self.disabled);
-        let Some(r) = self.look.themed.as_ref().and_then(Themed::theme) else {
-            return response;
+    /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
+    /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
+    /// `TableBuilder::edge_margin` off (`StripLayout::add`).
+    fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect) {
+        let Some(painter) = self.body_painter.take() else {
+            return;
         };
-        let hovered = response.sense.interactive() && response.contains_pointer();
-        let mut state = WidgetState::NONE;
-        if self.disabled {
-            state = WidgetState::DISABLED;
+        for row in self.pending.take() {
+            let shapes = self.row_shapes(r, &row, row.rect.intersect(table));
+            painter.set(row.slot, egui::Shape::Vec(shapes));
         }
-        if hovered {
-            state = state.union(WidgetState::HOVER);
-        }
-        if response.is_pointer_button_down_on() {
-            state = state.union(WidgetState::PRESSED);
-        }
-        if selected {
-            state = state.union(WidgetState::SELECTED);
-            if !self.look.focused {
-                state = state.union(WidgetState::UNFOCUSED_VIEW);
-            }
-        }
-        let q = query(state, striped);
-        let rect = response.rect;
+    }
+
+    /// The fills of the body row `row` across `rect`: `list.row`'s fill of its state where
+    /// stated, else the stripe; then `list.highlight` of its state with its margin, corners
+    /// and line, else egui's own hovered or selected row fill.
+    fn row_shapes(&self, r: &ResolvedTheme, row: &Pending, rect: egui::Rect) -> Vec<egui::Shape> {
         let square = egui::CornerRadius::ZERO;
         let mut shapes = Vec::new();
-        match reads::fill_of(&r.list.row(q), "list.row(NONE).fill")
+        match reads::fill_of(&r.list.row(row.query), "list.row(NONE).fill")
             .ok()
             .flatten()
         {
             Some(fill) => shapes.push(egui::Shape::rect_filled(rect, square, fill)),
-            None if striped => {
-                shapes.push(egui::Shape::rect_filled(rect, square, self.look.stripe));
+            None if row.striped => {
+                shapes.push(egui::Shape::rect_filled(rect, square, self.stripe));
             }
             None => {}
         }
-        let highlight = r.list.highlight(q);
-        let (hover, select) = self.look.own_fills;
-        let own = if selected {
+        let highlight = r.list.highlight(row.query);
+        let (hover, select) = self.own_fills;
+        let own = if row.selected {
             Some(select)
-        } else if hovered {
+        } else if row.hovered {
             Some(hover)
         } else {
             None
@@ -813,7 +853,129 @@ impl Rows<'_> {
                 egui::StrokeKind::Inside,
             )));
         }
-        self.painter.set(slot, egui::Shape::Vec(shapes));
+        shapes
+    }
+}
+
+/// The room a sorted title's arrow takes before the trailing padding: its box and
+/// `list.sort_arrow_gap`; none without an arrow.
+fn arrow_room(r: &ResolvedTheme, themed: &Themed, sorted: Option<Sort>) -> f32 {
+    if sorted.and_then(|s| turn_of(r, s)).is_none() {
+        return 0.0;
+    }
+    let side = themed.arrow_size.unwrap_or(themed.icon_width);
+    match r.list.sort_arrow_gap.and_then(scope::length) {
+        Some(gap) => side + gap,
+        None => side,
+    }
+}
+
+/// Which way a sorted title's arrow turns, in radians clockwise from pointing down; `None`
+/// where the theme states no `list.ascending_arrow_up`.
+fn turn_of(r: &ResolvedTheme, sort: Sort) -> Option<f32> {
+    let up = r.list.ascending_arrow_up?;
+    let up = match sort {
+        Sort::Ascending => up,
+        Sort::Descending => !up,
+    };
+    Some(if up { std::f32::consts::PI } else { 0.0 })
+}
+
+/// A title's AccessKit node: a column header with its sort, disabled where its cell is.
+fn speak_title(response: &egui::Response, text: &str, sorted: Option<Sort>) {
+    use egui::accesskit::{Role as Ak, SortDirection};
+    let disabled = !response.enabled();
+    let _ = response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(Ak::ColumnHeader);
+        node.set_label(text);
+        if disabled {
+            node.set_disabled();
+        }
+        match sorted {
+            Some(Sort::Ascending) => node.set_sort_direction(SortDirection::Ascending),
+            Some(Sort::Descending) => node.set_sort_direction(SortDirection::Descending),
+            None => node.clear_sort_direction(),
+        }
+    });
+}
+
+/// The body of a [`Table`]: its rows, each filled as the theme states ([`Rows::row`]).
+pub struct Rows<'l> {
+    look: &'l Look,
+    /// The body's painter, under the scroll area's clip.
+    painter: egui::Painter,
+    disabled: bool,
+    /// The table's columns (`TableBody::widths`).
+    columns: usize,
+    /// What a row of a table without columns answers: an empty place at the body's start.
+    no_cell: egui::Response,
+}
+
+impl Rows<'_> {
+    /// A body row: `add` lays its cells (`TableRow::col`); under them the row's fills, set once
+    /// its cells answered: `list.row`'s fill of its state where stated (an alternate row's
+    /// `list.row(NONE; alternate)`), else in a striped table the scope's stripe
+    /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
+    /// `TableRow::index`, as Qt's views alternate, with a header or without); then
+    /// `list.highlight` of its state, `HOVER` under the pointer in a table that senses clicks,
+    /// `PRESSED`, `SELECTED` where `selected` and `UNFOCUSED_VIEW` in a view without the focus,
+    /// with its margin, corners and line; where the theme states no highlight fill, egui's own
+    /// hovered or selected row fill; the fills cut to the table's rectangle, as egui_extras cuts
+    /// its own. A row given no cell gets one empty cell, as egui_extras answers for a row only
+    /// through its cells; in a table without columns it is no row, and answers with an empty
+    /// place at the body's start. Reported to AccessKit as a row with its
+    /// selection, on the first cell's node, the only one egui_extras lets it reach.
+    pub fn row(
+        &self,
+        mut row: TableRow<'_, '_>,
+        selected: bool,
+        add: impl FnOnce(&mut TableRow<'_, '_>),
+    ) -> egui::Response {
+        let slot = self.painter.add(egui::Shape::Noop);
+        // the odd rows: the second, the fourth and so on
+        let striped = self.look.striped && row.index() & 1 == 1;
+        row.set_selected(selected);
+        add(&mut row);
+        if row.col_index() == 0 {
+            // a table of no column has no cell to answer for its rows
+            if self.columns == 0 {
+                return self.no_cell.clone();
+            }
+            let _ = row.col(|_| {});
+        }
+        let response = row.response();
+        if selected {
+            self.look.selected.set(true);
+        }
+        speak_row(&response, selected, self.disabled);
+        if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
+            return response;
+        }
+        let hovered = response.sense.interactive() && response.contains_pointer();
+        let mut state = WidgetState::NONE;
+        if self.disabled {
+            state = WidgetState::DISABLED;
+        }
+        if hovered {
+            state = state.union(WidgetState::HOVER);
+        }
+        if response.is_pointer_button_down_on() {
+            state = state.union(WidgetState::PRESSED);
+        }
+        if selected {
+            state = state.union(WidgetState::SELECTED);
+            if !self.look.focused {
+                state = state.union(WidgetState::UNFOCUSED_VIEW);
+            }
+        }
+        self.look.pending.borrow_mut().push(Pending {
+            slot,
+            rect: response.rect,
+            query: query(state, striped),
+            striped,
+            selected,
+            hovered,
+        });
         response
     }
 }

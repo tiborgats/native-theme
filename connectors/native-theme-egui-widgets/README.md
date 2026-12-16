@@ -191,10 +191,18 @@ body row; `TableRow::index` restarts with each `rows` call, so a body filled by
 `splitter.handle`'s colours; a header cell an application fills without
 `title` keeps those colours for a widget under the pointer. A row speaks to
 AccessKit on its first cell's node, the only one egui_extras lets it reach.
-The frame's two lower corners are filled outside their arcs with the backdrop
-(`Table::backdrop`, else the calling `Ui`'s background) and the frame's line is
-drawn again, so a row fill scrolled to the edge does not stick out; a frame
-whose `list.container` states shadow layers is left to them.
+The frame's four corners are filled outside their arcs with the backdrop
+(`Table::backdrop`, else the calling `Ui`'s background), the outer shadow
+layers `list.container` states are drawn again in each corner's square, and
+the frame's line is drawn once over them, so a row fill scrolled to the edge
+does not stick out. The row fills are laid once the table is drawn and cut to
+the frame's inside, so a table built with `TableBuilder::edge_margin(false)`
+keeps them inside the line too. A title's section fill lies over
+egui_extras' `header_fill`; the title meeting the frame's top right corner is
+the one whose cell reaches the header's right edge as the last pass laid it.
+Where the theme states no arrow size, the arrow is egui's
+`Spacing::icon_width` square. Without an atlas, `Table::striped` is passed to
+egui_extras' own `TableBuilder::striped`.
 
 ## Limits
 
@@ -205,6 +213,8 @@ whose `list.container` states shadow layers is left to them.
   egui always underlines links on hover or focus.
 - On macOS, `Spinner` renders an arc rather than discrete radial fins (the theme
   model carries no fin geometry).
+- `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
+  its cells out left to right whatever the `Ui`'s layout.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,

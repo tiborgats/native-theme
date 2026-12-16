@@ -302,7 +302,7 @@ fn hostile_layers(v: f32, blur: f32) -> NtTheme {
 /// time and space, as `a_hostile_theme_allocates_finite_space` asks of the lengths: the button and
 /// the slider, whose box is the corner's; every mesh drawn lies at finite points.
 #[test]
-fn a_huge_blurred_corner_is_cut_by_the_clip() {
+fn a_huge_blurred_corner_is_drawn_at_finite_points() {
     for v in [1.0e4, 1.0e6, 1.0e30, f32::MAX] {
         for blur in [4.0, v] {
             let ctx = installed(&hostile_layers(v, blur));

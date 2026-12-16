@@ -21,7 +21,7 @@ struct Drawn {
     titles: Vec<egui::Response>,
     rows: Vec<egui::Response>,
     heights: (f32, f32),
-    /// A cell's and a title cell's hovered and active strokes.
+    /// The body cells' hovered and active strokes, then the title cells'.
     cell_strokes: Vec<[egui::Stroke; 2]>,
 }
 
@@ -61,6 +61,7 @@ fn table(t: Table<'_>, sort: Option<Sort>, selected: Option<usize>, drawn: &mut 
                     });
                 }
             });
+        cell_strokes.extend(look.title_strokes.borrow().iter().map(|&(h, a)| [h, a]));
     });
 }
 
@@ -335,7 +336,7 @@ fn the_cells_keep_the_callers_strokes() -> TestResult {
     });
     let own = own.ok_or("the list scope")?;
     let (_, d) = drawn_at(&ctx, idle(), true, None);
-    assert!(!d.cell_strokes.is_empty());
+    assert_eq!(d.cell_strokes.len(), 6, "four body cells and two titles");
     assert!(
         d.cell_strokes.iter().all(|s| *s == own),
         "{:?}",
@@ -344,40 +345,617 @@ fn the_cells_keep_the_callers_strokes() -> TestResult {
     Ok(())
 }
 
-/// The frame's two lower corners are filled outside their arcs in the backdrop given, under
-/// the frame's line stroked once more.
-#[test]
-fn the_lower_corners_are_the_backdrop_under_the_line() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let ctx = installed(&theme);
-    let backdrop = egui::Color32::from_rgb(1, 2, 3);
-    let mut out = None;
-    for _ in 0..3 {
-        let mut d = Drawn::default();
-        out = Some(pass(&ctx, idle(), |ui| {
-            table(Table::new(ui).backdrop(backdrop), None, None, &mut d)
-        }));
+/// The colour the last filled shape of `out` over `p` paints there, in paint order, each cut to
+/// its clip rectangle: a rectangle's fill (its rounded corners kept), the colour of a mesh's
+/// opaque single-colour triangle (feathering triangles are skipped). Lines are not read.
+fn top_at(out: &egui::FullOutput, p: egui::Pos2) -> Option<egui::Color32> {
+    fn inside_rounded(r: &egui::epaint::RectShape, p: egui::Pos2) -> bool {
+        if !r.rect.contains(p) {
+            return false;
+        }
+        let c = r.corner_radius;
+        for (radius, corner) in [
+            (c.nw, r.rect.left_top()),
+            (c.ne, r.rect.right_top()),
+            (c.sw, r.rect.left_bottom()),
+            (c.se, r.rect.right_bottom()),
+        ] {
+            let radius = f32::from(radius);
+            let inward = r.rect.center() - corner;
+            let inward = egui::vec2(inward.x.signum(), inward.y.signum());
+            let centre = corner + inward * radius;
+            let in_square = egui::Rect::from_two_pos(corner, centre).contains(p);
+            if radius > 0.0 && in_square && p.distance(centre) > radius {
+                return false;
+            }
+        }
+        true
     }
-    let shapes = flat(&out.ok_or("a pass")?.shapes);
-    let corners: Vec<usize> = shapes
+    fn in_triangle(a: egui::Pos2, b: egui::Pos2, c: egui::Pos2, p: egui::Pos2) -> bool {
+        let side = |u: egui::Pos2, v: egui::Pos2| (v - u).x * (p - u).y - (v - u).y * (p - u).x;
+        let (d1, d2, d3) = (side(a, b), side(b, c), side(c, a));
+        let neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+        let pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+        !(neg && pos)
+    }
+    let mut top = None;
+    for clipped in &out.shapes {
+        if !clipped.clip_rect.contains(p) {
+            continue;
+        }
+        for shape in flat_shape(clipped.shape.clone()) {
+            match shape {
+                egui::Shape::Rect(r) if r.fill.a() > 0 && inside_rounded(&r, p) => {
+                    top = Some(r.fill);
+                }
+                egui::Shape::Mesh(m) => {
+                    for t in m.indices.chunks(3) {
+                        let v = |i: Option<&u32>| {
+                            i.and_then(|i| m.vertices.get(usize::try_from(*i).ok()?))
+                        };
+                        if let (Some(a), Some(b), Some(c)) =
+                            (v(t.first()), v(t.get(1)), v(t.get(2)))
+                            && a.color == b.color
+                            && a.color == c.color
+                            && a.color.a() > 0
+                            && in_triangle(a.pos, b.pos, c.pos, p)
+                        {
+                            top = Some(a.color);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    top
+}
+
+/// 20 rows of `look.row_height()`, every one selected and across the whole frame, in a table
+/// whose body shows five, scrolled
+/// to `offset`, its frame's rectangle in `frame`.
+fn scrolled(ui: &mut egui::Ui, backdrop: egui::Color32, offset: f32, frame: &mut egui::Rect) {
+    *frame = ui
+        .scope(|ui| {
+            Table::new(ui)
+                .focused(true)
+                .backdrop(backdrop)
+                .show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .column(Column::remainder())
+                        .max_scroll_height(5.0 * look.row_height())
+                        .vertical_scroll_offset(offset)
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.rows(look.row_height(), 20, |row| {
+                                let _ = rows.row(row, true, |row| {
+                                    row.col(|ui| {
+                                        ui.label("a");
+                                    });
+                                    row.col(|ui| {
+                                        ui.label("b");
+                                    });
+                                });
+                            });
+                        });
+                });
+        })
+        .response
+        .rect;
+}
+
+/// The frame's four corners, at rest and half scrolled, are the backdrop given outside their
+/// arcs, so no row fill shows past them, and the row's fill inside the lower left one (the
+/// lower right one has the scroll bar's room inside it); the frame's line is drawn once.
+#[test]
+fn the_four_corners_at_rest_and_half_scrolled() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let radius = reads::radius_of(&r.list.container(q(S::NONE, false))).ok_or("a radius")?;
+    assert!(radius >= 2.0, "kde-breeze's frame is rounded: {radius}");
+    let lit = reads::fill_of(&r.list.highlight(q(S::SELECTED, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a selected row's fill")?;
+    let backdrop = egui::Color32::from_rgb(1, 2, 3);
+    for offset in [0.0, 225.0] {
+        let ctx = installed(&theme);
+        let mut frame = egui::Rect::NOTHING;
+        let mut out = None;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                scrolled(ui, backdrop, offset, &mut frame);
+            }));
+        }
+        let out = out.ok_or("a pass")?;
+        let half = egui::vec2(0.5, 0.5);
+        for (corner, inward) in [
+            (frame.left_top(), egui::vec2(1.0, 1.0)),
+            (frame.right_top(), egui::vec2(-1.0, 1.0)),
+            (frame.left_bottom(), egui::vec2(1.0, -1.0)),
+            (frame.right_bottom(), egui::vec2(-1.0, -1.0)),
+        ] {
+            let outside = corner + inward * half;
+            assert_eq!(
+                top_at(&out, outside),
+                Some(backdrop),
+                "offset {offset}: the corner {corner:?} outside its arc"
+            );
+            let within = corner + inward * egui::vec2(radius + 1.5, radius + 1.5);
+            let bottom_left = corner.y > frame.center().y && corner.x < frame.center().x;
+            if bottom_left {
+                assert_eq!(
+                    top_at(&out, within),
+                    Some(lit),
+                    "offset {offset}: a row's fill inside the arc at {corner:?}"
+                );
+            }
+        }
+        let line = flat(&out.shapes)
+            .into_iter()
+            .filter(|s| {
+                matches!(s, egui::Shape::Rect(r)
+                    if r.stroke.width > 0.0
+                        && r.stroke.color != egui::Color32::TRANSPARENT
+                        && r.rect == frame)
+            })
+            .count();
+        assert_eq!(line, 1, "offset {offset}: the frame's line once");
+    }
+    Ok(())
+}
+
+/// A translucent frame line is drawn once, over the table and its corners, not twice.
+#[test]
+fn a_translucent_frame_line_is_drawn_once() -> TestResult {
+    let line = egui::Color32::from_rgba_unmultiplied(255, 0, 0, 128);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.list.rules]]\nstates = []\n\
+         container.stroke = { width = 1.0, color = \"#ff000080\" }\n",
+    );
+    let ctx = installed(&theme);
+    let (out, _) = drawn_at(&ctx, idle(), true, None);
+    let shapes = flat(&out.shapes);
+    let lines: Vec<usize> = shapes
         .iter()
         .enumerate()
-        .filter(|(_, s)| match s {
-            egui::Shape::Mesh(m) => {
-                !m.vertices.is_empty() && m.vertices.iter().all(|v| v.color == backdrop)
-            }
-            _ => false,
-        })
+        .filter(|(_, s)| matches!(s, egui::Shape::Rect(r) if r.stroke.color == line && r.stroke.width > 0.0))
         .map(|(at, _)| at)
         .collect();
-    assert_eq!(corners.len(), 2, "two corners");
-    let last = corners.last().copied().ok_or("a corner")?;
-    let stroked = shapes.iter().skip(last).any(|s| match s {
-        egui::Shape::Rect(r) => r.stroke.width > 0.0 && r.fill.a() == 0,
-        _ => false,
-    });
-    assert!(stroked, "the line over the corners");
+    assert_eq!(lines.len(), 1, "one line: {lines:?}");
+    let corner = shapes
+        .iter()
+        .rposition(|s| matches!(s, egui::Shape::Mesh(m) if !m.vertices.is_empty()));
+    assert!(
+        corner.is_some_and(|c| lines.first().is_some_and(|l| *l > c)),
+        "the line over the corners"
+    );
     Ok(())
+}
+
+/// A title's hovered, pressed and selected section lies over the header's fill egui_extras
+/// paints in its cell.
+#[test]
+fn a_titles_section_lies_over_the_header_fill() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let section = |state: S| {
+        reads::fill_of(&r.list.header(q(state, false)), "test")
+            .ok()
+            .flatten()
+    };
+    let ctx = installed(&theme);
+    let (_, d) = drawn_at(&ctx, idle(), true, None);
+    let name = d.titles.first().ok_or("a title")?.rect;
+    let mut header = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+            header = Some(ui.visuals().table.header_fill);
+        });
+    });
+    let header = header.ok_or("the list scope")?;
+    let order = |out: &egui::FullOutput, fill: egui::Color32| -> Option<(usize, usize)> {
+        let shapes = flat(&out.shapes);
+        let at = |f: &dyn Fn(&egui::epaint::RectShape) -> bool| {
+            shapes
+                .iter()
+                .position(|s| matches!(s, egui::Shape::Rect(r) if f(r)))
+        };
+        let under = at(&|r| r.fill == header && r.rect.contains(name.center()))?;
+        let over = at(&|r| r.fill == fill && r.rect == name)?;
+        Some((under, over))
+    };
+    let hover = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(name.center())],
+        focused: true,
+        ..Default::default()
+    };
+    let (out, _) = drawn_at(&ctx, hover, true, None);
+    let hovered = section(S::HOVER).ok_or("a hovered section's fill")?;
+    let (under, over) = order(&out, hovered).ok_or("hovered: both fills")?;
+    assert!(over > under, "hovered: the section over the header");
+    let (out, _) = drawn_at(&ctx, pointer(name.center(), true), true, None);
+    let pressed = section(S::HOVER.union(S::PRESSED)).ok_or("a pressed section's fill")?;
+    let (under, over) = order(&out, pressed).ok_or("pressed: both fills")?;
+    assert!(over > under, "pressed: the section over the header");
+    let _ = pass(&ctx, pointer(name.center(), false), |_| {});
+    let ctx = installed(&theme);
+    let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
+    let selected = section(S::SELECTED).ok_or("a selected section's fill")?;
+    let (under, over) = order(&out, selected).ok_or("selected: both fills")?;
+    assert!(over > under, "selected: the section over the header");
+    Ok(())
+}
+
+/// The last title alone meets the frame's top right corner, its section rounded there: in a
+/// table narrower than its panel the last title is rounded and the first not; in one cut by a
+/// horizontal scroll area to less than its width, the first title, which reaches the cut, is
+/// not rounded either.
+#[test]
+fn the_last_title_alone_is_rounded_at_the_top_right() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a hovered section's fill")?;
+    let ne_of = |cut: bool, which: usize| -> Result<u8, String> {
+        let ctx = installed(&theme);
+        let draw = |ui: &mut egui::Ui, d: &mut Drawn| {
+            if cut {
+                let _ = egui::ScrollArea::horizontal()
+                    .max_width(100.0)
+                    .show(ui, |ui| table(Table::new(ui), None, None, d));
+            } else {
+                table(Table::new(ui), None, None, d);
+            }
+        };
+        let mut d = Drawn::default();
+        for _ in 0..3 {
+            d = Drawn::default();
+            let _ = pass(&ctx, idle(), |ui| draw(ui, &mut d));
+        }
+        let title = d.titles.get(which).ok_or("a title")?.rect;
+        let at = title
+            .center()
+            .clamp(title.min, egui::pos2(title.min.x + 10.0, title.max.y));
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at)],
+            focused: true,
+            ..Default::default()
+        };
+        let mut out = None;
+        for _ in 0..2 {
+            d = Drawn::default();
+            out = Some(pass(&ctx, hover.clone(), |ui| draw(ui, &mut d)));
+        }
+        let out = out.ok_or("a pass")?;
+        rects(&out)
+            .into_iter()
+            .find(|s| s.fill == hovered && s.rect == title)
+            .map(|s| s.corner_radius.ne)
+            .ok_or_else(|| format!("no hovered section on title {which}"))
+    };
+    let ne = ne_of(false, 1)?;
+    assert!(ne > 0, "the last title of a narrow table is rounded");
+    assert_eq!(ne_of(false, 0)?, 0, "the first title of a narrow table");
+    assert_eq!(
+        ne_of(true, 0)?,
+        0,
+        "the first title, cut by the scroll area"
+    );
+    Ok(())
+}
+
+/// A container stating shadow layers keeps them at its corners: after the backdrop laid over
+/// each corner, the layers are drawn again cut to each corner's square, under the frame's line.
+#[test]
+fn a_frame_with_layers_keeps_them_at_the_corners() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.list.rules]]\nstates = []\n\
+         container.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#000000\" }]\n",
+    );
+    let r = light(&theme);
+    let radius = reads::radius_of(&r.list.container(q(S::NONE, false))).ok_or("a radius")?;
+    let ctx = installed(&theme);
+    let backdrop = egui::Color32::from_rgb(1, 2, 3);
+    let mut frame = egui::Rect::NOTHING;
+    let mut out = None;
+    for _ in 0..3 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            scrolled(ui, backdrop, 0.0, &mut frame);
+        }));
+    }
+    let out = out.ok_or("a pass")?;
+    let squares: Vec<egui::Rect> = [
+        frame.left_top(),
+        frame.right_top(),
+        frame.left_bottom(),
+        frame.right_bottom(),
+    ]
+    .into_iter()
+    .map(|c| {
+        let towards = frame.center() - c;
+        let inward = egui::vec2(towards.x.signum(), towards.y.signum());
+        egui::Rect::from_two_pos(c, c + inward * radius)
+    })
+    .collect();
+    let last_backdrop = out
+        .shapes
+        .iter()
+        .rposition(|s| {
+            matches!(&s.shape, egui::Shape::Mesh(m)
+                if m.vertices.iter().all(|v| v.color == backdrop) && !m.vertices.is_empty())
+        })
+        .ok_or("the backdrop's corners")?;
+    for square in &squares {
+        let again = out.shapes.iter().skip(last_backdrop).any(|s| {
+            matches!(&s.shape, egui::Shape::Mesh(m) if !m.vertices.is_empty())
+                && (s.clip_rect.min - square.min).length() < 0.01
+                && (s.clip_rect.max - square.max).length() < 0.01
+        });
+        assert!(again, "the layers again in the corner {square:?}");
+    }
+    Ok(())
+}
+
+/// With `TableBuilder::edge_margin` off the edge cells' margins stick out of the table: no row
+/// fill reaches past the frame's line.
+#[test]
+fn with_the_edge_margin_off_no_fill_sticks_out() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let lit = reads::fill_of(&r.list.highlight(q(S::SELECTED, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a selected row's fill")?;
+    let width = reads::stroke_width_of(&r.list.container(q(S::NONE, false))).unwrap_or(0.0);
+    let ctx = installed(&theme);
+    let mut frame = egui::Rect::NOTHING;
+    let mut out = None;
+    for _ in 0..3 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            frame = ui
+                .scope(|ui| {
+                    Table::new(ui).focused(true).show(|builder, look| {
+                        builder
+                            .edge_margin(false)
+                            .column(Column::exact(80.0))
+                            .body(|mut body| {
+                                let rows = look.body(&mut body);
+                                for _ in 0..3 {
+                                    body.row(look.row_height(), |row| {
+                                        let _ = rows.row(row, true, |row| {
+                                            row.col(|ui| {
+                                                ui.label("a");
+                                            });
+                                        });
+                                    });
+                                }
+                            });
+                    });
+                })
+                .response
+                .rect;
+        }));
+    }
+    let inside = frame.shrink(width);
+    let fills: Vec<egui::Rect> = rects(&out.ok_or("a pass")?)
+        .into_iter()
+        .filter(|s| s.fill == lit)
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(fills.len(), 3, "three rows");
+    for fill in fills {
+        assert!(
+            inside.expand(1e-3).contains_rect(fill),
+            "{fill:?} sticks out of {inside:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Without an atlas `Table::striped` stripes egui_extras' own table.
+#[test]
+fn without_an_atlas_striped_is_egui_extras_own() {
+    let draw = |ours: bool| {
+        let ctx = bare();
+        let mut out = None;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                let add = |builder: egui_extras::TableBuilder<'_>, height: f32| {
+                    builder.column(Column::exact(80.0)).body(|mut body| {
+                        for i in 0..4 {
+                            body.row(height, |mut row| {
+                                row.col(|ui| {
+                                    ui.label(format!("row {i}"));
+                                });
+                            });
+                        }
+                    });
+                };
+                if ours {
+                    Table::new(ui)
+                        .striped(true)
+                        .show(|builder, look| add(builder, look.row_height()));
+                } else {
+                    let height = ui.spacing().interact_size.y;
+                    add(egui_extras::TableBuilder::new(ui).striped(true), height);
+                }
+            }));
+        }
+        out.map(|o| flat(&o.shapes)).unwrap_or_default()
+    };
+    let (ours, own) = (draw(true), draw(false));
+    assert_eq!(ours, own);
+    assert!(
+        own.iter()
+            .any(|s| matches!(s, egui::Shape::Rect(r) if r.fill != egui::Color32::TRANSPARENT)),
+        "egui_extras' stripes"
+    );
+}
+
+/// A selected row across two clipped columns is one highlight, whole across both cells.
+#[test]
+fn a_highlight_across_clipped_columns_is_whole() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let lit = reads::fill_of(&r.list.highlight(q(S::SELECTED, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a selected row's fill")?;
+    let ctx = installed(&theme);
+    let mut cells = Vec::new();
+    let mut out = None;
+    for _ in 0..3 {
+        cells.clear();
+        out = Some(pass(&ctx, idle(), |ui| {
+            Table::new(ui).focused(true).show(|builder, look| {
+                builder
+                    .column(Column::exact(40.0).clip(true))
+                    .column(Column::exact(40.0).clip(true))
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, true, |row| {
+                                for text in ["a long text cut short", "another long one"] {
+                                    cells.push(
+                                        row.col(|ui| {
+                                            ui.label(text);
+                                        })
+                                        .1
+                                        .rect,
+                                    );
+                                }
+                            });
+                        });
+                    });
+            });
+        }));
+    }
+    let fills: Vec<egui::Rect> = rects(&out.ok_or("a pass")?)
+        .into_iter()
+        .filter(|s| s.fill == lit)
+        .map(|s| s.rect)
+        .collect();
+    let (first, second) = (
+        cells.first().ok_or("a cell")?,
+        cells.get(1).ok_or("a cell")?,
+    );
+    assert_eq!(fills.len(), 1, "one highlight: {fills:?}");
+    let fill = fills.first().ok_or("a fill")?;
+    assert_eq!((fill.left(), fill.right()), (first.left(), second.right()));
+    Ok(())
+}
+
+/// A hovered button in a cell has the list scope's hovered text colour, and a dragged resize
+/// line the splitter's pressed colour (`splitter.handle(PRESSED)`).
+#[test]
+fn a_hovered_button_keeps_the_callers_colour_and_the_resize_line_the_splitters() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let mut own = None;
+    let mut splitter = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+            own = Some(ui.visuals().widgets.hovered.fg_stroke.color);
+        });
+        ui.native_scope(Role::Splitter, RoleVariant::Normal, |ui| {
+            splitter = Some(ui.visuals().widgets.active.fg_stroke);
+        });
+    });
+    let (own, splitter) = (
+        own.ok_or("the list scope")?,
+        splitter.ok_or("the splitter")?,
+    );
+    let button = std::cell::Cell::new(egui::Rect::NOTHING);
+    let edge = std::cell::Cell::new(0.0_f32);
+    let draw = |ctx: &egui::Context, input: egui::RawInput| {
+        pass(ctx, input, |ui| {
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .resizable(true)
+                    .column(Column::initial(80.0))
+                    .column(Column::initial(80.0))
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                let (_, cell) = row.col(|ui| {
+                                    button.set(ui.button("Press").rect);
+                                });
+                                edge.set(cell.rect.right());
+                                row.col(|ui| {
+                                    ui.label("b");
+                                });
+                            });
+                        });
+                    });
+            });
+        })
+    };
+    for _ in 0..3 {
+        let _ = draw(&ctx, idle());
+    }
+    let hover = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(button.get().center())],
+        focused: true,
+        ..Default::default()
+    };
+    let _ = draw(&ctx, hover.clone());
+    let out = draw(&ctx, hover);
+    let text = flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == "Press" => {
+            Some(t.override_text_color.unwrap_or(t.fallback_color))
+        }
+        _ => None,
+    });
+    assert_eq!(text, Some(own), "the hovered button's text");
+    let line = egui::pos2(edge.get() + 1.0, button.get().center().y);
+    let _ = draw(&ctx, pointer(line, true));
+    let mut out = draw(
+        &ctx,
+        egui::RawInput {
+            events: vec![egui::Event::PointerMoved(line + egui::vec2(1.0, 0.0))],
+            focused: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..2 {
+        out = draw(&ctx, idle());
+    }
+    let dragged = flat(&out.shapes)
+        .into_iter()
+        .any(|s| matches!(s, egui::Shape::LineSegment { stroke, .. } if stroke == splitter));
+    assert!(
+        dragged,
+        "the dragged resize line in the splitter's pressed colour"
+    );
+    Ok(())
+}
+
+/// A table without columns answers each row with an empty place, adding no cell (egui_extras
+/// would log or panic at a cell past its columns).
+#[test]
+fn a_table_without_columns_adds_no_cell() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let mut answered = Vec::new();
+    let _ = pass(&ctx, idle(), |ui| {
+        Table::new(ui).show(|builder, look| {
+            builder.body(|mut body| {
+                let rows = look.body(&mut body);
+                body.row(look.row_height(), |row| {
+                    answered.push(rows.row(row, false, |_| {}).rect);
+                });
+            });
+        });
+    });
+    assert_eq!(answered.len(), 1);
+    assert!(answered.iter().all(|r| r.area() == 0.0));
 }
 
 /// With no atlas the table is egui_extras' own: the same shapes as a plain `TableBuilder`.
