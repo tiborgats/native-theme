@@ -429,7 +429,7 @@ sinks   = [
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
 ]
-note    = "a home of the 0.8.0 model alone (0.7.2 had the multiplier only): the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text, so the body's line is every text's"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text, so the body's line is every text's"
 
 ["typography.body.size_px"]
 leaf    = "defaults.font.size"
@@ -1579,7 +1579,7 @@ tested_by = "T6(f)"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: a line box per text style beside Spacing::extra_text_line_spacing, which is every text's"
-note     = "a home of the 0.8.0 model alone, which no 0.7.2 field has"
+note     = "a home of the 0.8.0 model alone: 0.7.2 had no line box of the title's own"
 
 ["window.title(normal).size_px"]
 leaf    = "window.title_bar_font.size"
@@ -3833,7 +3833,27 @@ sinks   = [
   { path = "visuals.table.column_stroke.color", scope = "list" },
   { path = "visuals.table.resize_stroke.color", scope = "list" },
   { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
+  { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
+
+["list.grid_shown"]
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.table.row_stroke.width", scope = "list", when = "Some(true): the column line's width, separator.thickness (0.8.3, E7)" },
+  { path = "visuals.table.row_stroke.color", scope = "list", when = "Some(true): list.grid_color" },
+  { path = "visuals.table.column_stroke.width", scope = "list", when = "Some(false): none, and so the resize line at rest" },
+  { path = "visuals.table.column_stroke.color", scope = "list", when = "Some(false)" },
+  { path = "visuals.table.resize_stroke.width", scope = "list", when = "Some(false)" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "Some(false)" },
+]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui's own row line and the column line as list.grid_color and separator.thickness write it"
+probe   = false
+
+["list.alternate_rows"]
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.striped", scope = "list" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no stripes switch (kde-more.md K76); unstated, egui's own; native-theme-egui-widgets' table::Table stripes the body's second, fourth and following rows, as Qt's views alternate, where egui_extras counts its header as row 0"
+probe   = true
 
 ["list.header(HOVER).fill"]
 leaf    = "list.header_hover_background"
@@ -4460,6 +4480,7 @@ sinks   = [
   { path = "visuals.table.header_stroke.width", scope = "list" },
   { path = "visuals.table.column_stroke.width", scope = "list" },
   { path = "visuals.table.resize_stroke.width", scope = "list" },
+  { path = "visuals.table.row_stroke.width", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
 
 ["slider.active_track(DISABLED).fill"]
@@ -5736,12 +5757,9 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "visuals.code.text_color" = "unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525)"
 "visuals.grid.striped" = "striping is the caller's (`Grid::striped`)"
 "visuals.grid.stripe_fill" = "unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill"
-"visuals.table.striped" = "native-theme has no are-tables-striped boolean; striping is the caller's (`TableBuilder::striped`)"
-"visuals.table.row_stroke.width" = "the list states no line between body rows"
-"visuals.table.row_stroke.color" = "as visuals.table.row_stroke.width"
-"visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is the application's, drawn per call from list.container(NONE)"
+"visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is drawn per table from list.container(NONE): by native-theme-egui-widgets' table::Table (0.8.3, E7), else by the application"
 "visuals.table.outer_stroke.color" = "as visuals.table.outer_stroke.width"
-"visuals.table.corner_radius" = "as visuals.table.outer_stroke.width: the application sets the corner radius of the corners its table touches"
+"visuals.table.corner_radius" = "as visuals.table.outer_stroke.width: set per table to the frame's inside, by table::Table or the application"
 "visuals.window_highlight_topmost"  = "no consumer (§5.10)"
 "visuals.resize_corner_size"        = "native-theme states no resize-grip size (§5.10)"
 "visuals.text_cursor.preview"       = "caret preview is input behaviour with no native leaf (§5.9)"

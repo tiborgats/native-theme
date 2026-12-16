@@ -7029,10 +7029,12 @@ fn table_row(
     } else {
         drawn * r.typography.line_height_multiplier
     };
+    // the header's line, and a body row's grid line, which its stated height holds (kde-more.md
+    // K152) and egui_extras lays in a gap of its own below it (`TableStyle::row_stroke`)
     let line = if header {
         table.header_stroke.width
     } else {
-        egui::Stroke::NONE.width
+        table.row_stroke.width
     };
     let height = match stated {
         Some(h) => rule(r, h, &style, padding + line),
@@ -7904,9 +7906,11 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             let px = harness.ctx.pixels_per_point();
             let header = egui::Rangef::new(inside.top(), inside.top() + header_tall - line);
             let body_top = ((header.max + line) * px).round() / px;
+            // a row's fill stops at its grid line, which egui_extras lays below it in a gap of
+            // its own (`TableStyle::row_stroke`, 0.8.3 E7)
             let row = |i: usize| {
                 let top = body_top + i as f32 * row_tall;
-                egui::Rangef::new(top, top + row_tall)
+                egui::Rangef::new(top, top + row_tall - table.row_stroke.width)
             };
             let cells: Vec<egui::Rect> = records
                 .iter()
@@ -8532,7 +8536,8 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
         harness.state_mut().demo_state.theme_map_filter = Some(shortest);
         harness.run_steps(8);
         let usual = crate::WINDOW_SIZE;
-        let needed = header + count as f32 * row;
+        // no grid line after the last row (`TableBody::rows`)
+        let needed = header + count as f32 * row - style.visuals.table.row_stroke.width;
         let over = needed - table(&harness, width)?.height();
         assert!(over > 0.0, "{preset}: the rows fit in the usual window");
         let tall = egui::vec2(usual.x, usual.y + over + 0.5 * inner.ceil());

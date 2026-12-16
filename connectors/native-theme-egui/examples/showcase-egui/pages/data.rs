@@ -371,8 +371,10 @@ impl TableRows {
             );
             ((height - margin_top - margin_bottom - rule).max(line), line)
         };
-        let none = egui::Stroke::NONE.width;
-        let (body, body_line) = metrics(false, &body_font, none);
+        // a body row's stated height holds its grid line, the row line egui_extras lays below
+        // it (kde-more.md K152: 30, of which the line is 1)
+        let row_line = ui.visuals().table.row_stroke.width;
+        let (body, body_line) = metrics(false, &body_font, row_line);
         let (header, header_line) =
             metrics(true, header_font, ui.visuals().table.header_stroke.width);
         let q = super::basic::list_query(ListVariant::Table, WidgetState::NONE);

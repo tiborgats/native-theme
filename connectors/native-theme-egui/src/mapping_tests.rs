@@ -70,8 +70,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 190, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 842, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 194, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 846, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -390,10 +390,10 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 44, 18],
-        [8, 65, 46, 36],
+        [19, 3, 45, 18],
+        [8, 65, 46, 37],
         [17, 101, 42, 75],
-        [3, 76, 45, 23],
+        [3, 78, 45, 23],
         [5, 19, 15, 45],
         [0, 84, 38, 15],
     ];
@@ -408,7 +408,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(130));
-    assert_eq!(tags.get("egui-limited").copied(), Some(80));
+    assert_eq!(tags.get("egui-limited").copied(), Some(81));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1595,4 +1595,10 @@ const MODEL_ONLY: &[&str] = &[
     "progress_bar.indeterminate_period_ms",
     "progress_bar.indeterminate_stripes.color",
     "progress_bar.indeterminate_stripes.width",
+    // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
+    "typography.body.line_height",
+    "window.title(normal).line_height",
+    // E7: a table's grid and stripes
+    "list.grid_shown",
+    "list.alternate_rows",
 ];

@@ -250,6 +250,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
             Val::OptF32(v.table.resize_stroke.map(|s| s.width))
         }
         ["visuals", "table", "cell_margin", side] => margin_side(v.table.cell_margin, side)?,
+        ["visuals", "table", "row_stroke", "color"] => Val::Color(v.table.row_stroke.color),
+        ["visuals", "table", "row_stroke", "width"] => Val::F32(v.table.row_stroke.width),
+        ["visuals", "table", "striped"] => Val::Bool(v.table.striped),
         ["visuals", "slider_trailing_fill"] => Val::Bool(v.slider_trailing_fill),
         ["visuals", "collapsing_header_frame"] => Val::Bool(v.collapsing_header_frame),
         ["visuals", "handle_shape"] => Val::Handle(v.handle_shape),
@@ -2165,6 +2168,19 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             }))
         }
         // ---- §6.15: the line spacing, from the row height the build measured ----
+        // 0.8.3 (S §3.1): a body that states its line box gets it as it is
+        (None, _, None, "spacing.extra_text_line_spacing")
+            if r.typography
+                .body
+                .stated
+                .contains(native_theme::TextStated::LINE_HEIGHT) =>
+        {
+            let line = r.typography.body.line_height;
+            Some(Val::F32(match c.row_height() {
+                Some(row) if line.is_finite() => convert::clamp_length(line - row),
+                _ => 0.0,
+            }))
+        }
         (None, _, None, "spacing.extra_text_line_spacing") => {
             let size = c
                 .styles()
@@ -2213,6 +2229,38 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None => colour_at(c, "list.grid_color")?.map(c32),
             }
         }
+        // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
+        // the column lines; hidden, neither is drawn; unstated, as inherited ----
+        (Some("list"), _, None, "visuals.table.striped") => r.list.alternate_rows.map(Val::Bool),
+        (Some("list"), _, None, "visuals.table.row_stroke.width") => match r.list.grid_shown {
+            Some(true) => {
+                number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w)))
+            }
+            Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
+            None => None,
+        },
+        (Some("list"), _, None, "visuals.table.row_stroke.color") => match r.list.grid_shown {
+            Some(true) => colour_at(c, "list.grid_color")?.map(c32),
+            Some(false) => Some(c32(egui::Stroke::NONE.color)),
+            None => None,
+        },
+        (Some("list"), _, None, "visuals.table.column_stroke.width") => match r.list.grid_shown {
+            Some(false) => Some(Val::F32(egui::Stroke::NONE.width)),
+            _ => number_at(c, "separator.thickness")?.map(|w| Val::F32(convert::clamp_length(w))),
+        },
+        (Some("list"), _, None, "visuals.table.column_stroke.color") => match r.list.grid_shown {
+            Some(false) => Some(c32(egui::Stroke::NONE.color)),
+            _ => colour_at(c, "list.grid_color")?.map(c32),
+        },
+        (Some("list"), _, None, "visuals.table.resize_stroke.width") => match r.list.grid_shown {
+            Some(false) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
+            _ => number_at(c, "separator.thickness")?
+                .map(|w| Val::OptF32(Some(convert::clamp_length(w)))),
+        },
+        (Some("list"), _, None, "visuals.table.resize_stroke.color") => match r.list.grid_shown {
+            Some(false) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
+            _ => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
+        },
         // ---- §6.16: the layout gap ----
         (None, _, None, "spacing.item_spacing.x" | "spacing.item_spacing.y") => {
             match r.layout.widget_gap {

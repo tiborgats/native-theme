@@ -237,6 +237,10 @@ pub(crate) struct ListCell {
     pub table_stripe: Option<Rgba>,
     /// The padding of the table's body rows.
     pub table_padding: Sides,
+    /// `list.grid_shown`: whether a table draws its row and column lines.
+    pub grid_shown: Option<bool>,
+    /// `list.alternate_rows`: whether a table stripes its rows.
+    pub alternate_rows: Option<bool>,
 }
 
 pub(crate) struct SeparatorCell {

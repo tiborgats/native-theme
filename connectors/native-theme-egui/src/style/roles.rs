@@ -1101,6 +1101,19 @@ fn list(
         set_color(&mut line.color, color);
         set_length(&mut line.width, src.separator.width, own_line.width, notes);
     }
+    // the grid (0.8.3, E7): shown, the row lines are the column lines; hidden, neither is drawn;
+    // unstated, egui's own row line and the column line as written above
+    match l.grid_shown {
+        Some(true) => table.row_stroke = table.column_stroke,
+        Some(false) => {
+            table.row_stroke = egui::Stroke::NONE;
+            table.column_stroke = egui::Stroke::NONE;
+        }
+        None => {}
+    }
+    if let Some(striped) = l.alternate_rows {
+        table.striped = striped;
+    }
     table.resize_stroke = Some(table.column_stroke);
     // a row's fill is written as given (§6.1)
     let [hovered, selected] = l.table_row;
@@ -3924,5 +3937,54 @@ mod tests {
             assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
             assert_eq!(c.visuals.widgets, base.visuals.widgets, "{at}");
         }
+    }
+
+    /// 0.8.3 (E7): the list cell's table takes `list.grid_shown` and `list.alternate_rows`:
+    /// a shown grid draws its row lines as its column lines, `grid_color` one width; a hidden
+    /// one neither; unstated, the row line egui's own and the column line as before; the stripes
+    /// as stated, egui's own where unstated.
+    #[test]
+    fn stripes_and_grid_for_some_true_some_false_none() {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let scheme = egui::Theme::Light;
+        let mut notes = Vec::new();
+        let base = base_of(scheme, &r, &mut notes);
+        let own = scheme.default_style().visuals.table;
+        let mut table = |grid: Option<bool>, stripes: Option<bool>| {
+            let mut src = cell_source(&r, &mut notes);
+            src.list.grid_shown = grid;
+            src.list.alternate_rows = stripes;
+            cell_from(scheme, Role::List, &base, &src, None, &mut notes)
+                .visuals
+                .table
+        };
+        let unstated = table(None, None);
+        assert_eq!(unstated.row_stroke, own.row_stroke, "no grid stated");
+        assert_eq!(unstated.striped, own.striped, "no stripes stated");
+        let grid = r.list.grid_color;
+        assert_eq!(
+            unstated.column_stroke.color,
+            crate::mapping::to_color32(grid)
+        );
+        let shown = table(Some(true), Some(true));
+        assert_eq!(shown.row_stroke, unstated.column_stroke, "a shown grid");
+        assert_eq!(shown.column_stroke, unstated.column_stroke);
+        assert_eq!(shown.resize_stroke, Some(shown.column_stroke));
+        assert!(shown.striped);
+        let hidden = table(Some(false), Some(false));
+        assert_eq!(hidden.row_stroke, egui::Stroke::NONE, "a hidden grid");
+        assert_eq!(hidden.column_stroke, egui::Stroke::NONE);
+        assert!(!hidden.striped);
+        // kde-breeze states a shown grid and no stripes (K75, K76)
+        let kde = cell_from(
+            scheme,
+            Role::List,
+            &base,
+            &cell_source(&r, &mut notes),
+            None,
+            &mut notes,
+        );
+        assert_eq!(kde.visuals.table.row_stroke, shown.row_stroke);
+        assert!(!kde.visuals.table.striped);
     }
 }

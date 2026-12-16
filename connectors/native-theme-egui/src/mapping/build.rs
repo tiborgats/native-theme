@@ -1371,6 +1371,8 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "list.row(NONE).padding.left",
                 ],
             ),
+            grid_shown: l.grid_shown,
+            alternate_rows: l.alternate_rows,
         },
         separator: SeparatorCell {
             color: Some(rgba(r.separator.color)),
