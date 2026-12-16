@@ -336,7 +336,8 @@ fn a_segment_fades_over_its_transition() -> TestResult {
                 week.expand(2.0).contains_rect(s.rect) && s.rect.width() > 0.5 * week.width()
             })
             .map(|s| s.fill)
-            .next_back()
+            // the line is a shape of its own over the fill
+            .rfind(|fill| *fill != egui::Color32::TRANSPARENT)
             .unwrap_or(egui::Color32::TRANSPARENT)
     };
     let rest = fill(0.0);
@@ -614,13 +615,14 @@ fn an_undrawable_transition_is_noted_and_at_once() {
 
 /// A transition or a fade is noted at the state and the part whose widget goes by it and draws
 /// it not: the check's transition beside an indicator's fades, a segment's chosen, a fade of a
-/// property the widget changes at once; what it draws is not.
+/// property the widget changes at once, as a segment's line where the control is one frame; what
+/// it draws is not.
 #[test]
 fn each_state_and_property_a_widget_does_not_draw_is_noted() {
-    let of = |widget: &str, rule: &str| {
+    let of = |preset: Preset, widget: &str, rule: &str| {
         let rule = format!("[[widgets.{widget}.rules]]\n{rule}\n");
         let mut notes = Vec::new();
-        let theme = patched_theme(Preset::KdeBreeze, &rule);
+        let theme = patched_theme(preset, &rule);
         crate::motion::noted(&light(&theme), &mut notes);
         notes
     };
@@ -646,7 +648,7 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         (
             "segmented_control",
             format!("states = []\nsegment.fades = {}", fade("stroke")),
-            Some("segmented_control.segment(NONE).fades"),
+            None,
         ),
         (
             "segmented_control",
@@ -673,6 +675,14 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
             .map(native_theme_egui::Note::unmapped)
             .into_iter()
             .collect();
-        assert_eq!(of(widget, &rule), expected, "{widget}: {rule}");
+        let got = of(Preset::KdeBreeze, widget, &rule);
+        assert_eq!(got, expected, "{widget}: {rule}");
     }
+    let framed = of(
+        Preset::Adwaita,
+        "segmented_control",
+        &format!("states = []\nsegment.fades = {}", fade("stroke")),
+    );
+    let home = "segmented_control.segment(NONE).fades";
+    assert_eq!(framed, vec![native_theme_egui::Note::unmapped(home)]);
 }

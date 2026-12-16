@@ -411,6 +411,7 @@ impl ComboBox {
             if closed_focus && items::opening(&ctx) {
                 egui::Popup::open_id(&ctx, popup_id(button_id));
             }
+            let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
             let mut list_bars = None;
             let contents = |ui: &mut egui::Ui| {
                 register_popup(ui, Role::ComboBoxList);
@@ -432,7 +433,9 @@ impl ComboBox {
                 slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
             }
             if !egui::ComboBox::is_open(ui.ctx(), button_id) {
-                if open && items::enter_passes(&ctx) {
+                // with the focus still on the drop-down Enter is egui's click on it, which shuts
+                // the list with nothing chosen
+                if on_a_row && items::enter_passes(&ctx) {
                     keys::let_enter_pass(&ctx);
                 }
                 // a list opened again starts at the chosen row ([`row`])

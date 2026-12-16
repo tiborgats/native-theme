@@ -7,6 +7,7 @@ use super::motion::{enter, press};
 use super::*;
 
 use crate::check_box::CheckBox;
+use crate::combo_box;
 use crate::dialog::{Choice, Dialog, buttons};
 
 /// A press of `key`, with its release, or held on.
@@ -973,6 +974,97 @@ fn open_list_in_a_dialog(preset: Preset, accepted: &[Choice]) -> TestResult {
     assert_eq!(closed.get(), 0, "and not the dialog");
     step(strike(egui::Key::Escape, true));
     assert_eq!(closed.get(), 1, "the next one does");
+    Ok(())
+}
+
+/// The Enter that closes an open list of rows the application adds (`combo_box::row`) passes on
+/// to the dialog only where a row with the keyboard's focus took it: with the focus still on the
+/// drop-down, the pointer over another row or not, it is the drop-down's, which shuts the list
+/// with nothing chosen, and the dialog does not take the old value.
+#[test]
+fn an_enter_no_row_took_does_not_accept_the_dialog() -> TestResult {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum By {
+        Nothing,
+        Pointer,
+        Arrows,
+    }
+    for by in [By::Nothing, By::Pointer, By::Arrows] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let choices = RefCell::new(Vec::new());
+        let fruit = Cell::new(0);
+        let field = Cell::new(egui::Id::NULL);
+        let pear = Cell::new(None);
+        let show = |ui: &mut egui::Ui| {
+            let dialog = Dialog::new(egui::Id::unique("list")).default_button(Choice::Accept);
+            let _ = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    let shown = ComboBox::from_id_salt("fruit")
+                        .selected_text(["Apple", "Pear"][fruit.get()])
+                        .show_ui(ui, |ui| {
+                            for (i, name) in ["Apple", "Pear"].into_iter().enumerate() {
+                                let row = combo_box::row(ui, i == fruit.get(), name);
+                                if i == 1 {
+                                    pear.set(Some((row.id, row.rect)));
+                                }
+                                if row.clicked() {
+                                    fruit.set(i);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    field.set(shown.response.id);
+                },
+                |ui| choices.borrow_mut().extend(buttons(ui, "Yes", "No")),
+            );
+        };
+        let ms = Cell::new(0.0);
+        let step = |events: Vec<egui::Event>| {
+            ms.set(ms.get() + 100.0);
+            let _ = run(&ctx, ms.get(), events, show);
+        };
+        let focused = || ctx.memory(|m| m.focused());
+        (0..3).for_each(|_| step(vec![]));
+        for _ in 0..6 {
+            if focused() != Some(field.get()) {
+                step(strike(egui::Key::Tab, true));
+            }
+        }
+        assert_eq!(focused(), Some(field.get()), "{by:?}: the premise");
+        step(strike(egui::Key::Space, true));
+        (0..5).for_each(|_| step(vec![]));
+        assert!(egui::Popup::is_any_open(&ctx), "{by:?}: the list is open");
+        let (id, rect) = pear.get().ok_or("no row")?;
+        match by {
+            By::Nothing => {}
+            By::Pointer => step(enter(rect.center())),
+            By::Arrows => {
+                for _ in 0..3 {
+                    if focused() != Some(id) {
+                        step(strike(egui::Key::ArrowDown, true));
+                        step(vec![]);
+                    }
+                }
+                assert_eq!(focused(), Some(id), "the arrows reach the row");
+            }
+        }
+        step(vec![]);
+        step(strike(ENTER, true));
+        (0..3).for_each(|_| step(vec![]));
+        assert!(!egui::Popup::is_any_open(&ctx), "{by:?}: the list closes");
+        let (row, accepted) = if by == By::Arrows {
+            (1, vec![Choice::Accept])
+        } else {
+            (0, vec![])
+        };
+        assert_eq!(fruit.get(), row, "{by:?}: the row");
+        assert_eq!(*choices.borrow(), accepted, "{by:?}: the dialog");
+        step(strike(ENTER, true));
+        step(vec![]);
+        let again = [Choice::Accept].repeat(accepted.len() + 1);
+        assert_eq!(*choices.borrow(), again, "{by:?}: an Enter after it");
+    }
     Ok(())
 }
 

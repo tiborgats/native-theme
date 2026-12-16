@@ -283,6 +283,18 @@ name = ["icons::uri", "icons::forget_icons"]
 kind = "absent"
 reason = "egui caches an icon by URI in the `Context`, the loader caches and the stored textures, which `forget_icons` releases (the egui spec §9.2; connectors/native-theme-egui/src/icons.rs, `forget_icons`' doc); iced's handles and gpui's `ImageSource`s are values the application holds and drops, and neither connector keeps an icon cache"
 
+[[exception]]
+connector = ["gpui", "iced"]
+name = "icons::custom_icon_to_gray_image"
+kind = "absent"
+reason = "egui's widgets take an `egui::Image`, whose source is loaded and cached by then and which a tint, as it multiplies, cannot grey, so the application loads the disabled picture from the icon's key (the egui connector's `custom_icon_to_gray_image`'s doc). iced's and gpui's conversions take the icon's data, which `native_theme::icons::gray_icon` greys before them"
+
+[[exception]]
+connector = ["gpui", "iced"]
+name = ["icons::keep", "icons::kept"]
+kind = "absent"
+reason = "egui's immediate mode: what the widgets crate loaded for its spinner, kept in the `Context` beside the connector's own icons so that `forget_icons` drops it with them (the egui connector's `keep`'s doc). iced's and gpui's widgets hold what they loaded themselves, and neither connector keeps an icon cache"
+
 # ── icons: animation, in each toolkit's idiom ───────────────────────────────
 
 [[exception]]
@@ -377,9 +389,9 @@ reason = "how far in from each side of its box a part's fill ends under its line
 
 [[exception]]
 connector = ["gpui", "iced"]
-name = "fade"
+name = ["fade", "fade_from"]
 kind = "absent"
-reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"
+reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay; `fade_from` is the same for a part that appears, from the look it is given. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"
 
 [[exception]]
 connector = ["gpui", "iced"]

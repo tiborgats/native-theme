@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 269, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 921, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 299, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 951, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -383,14 +383,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 269 rows of [`MODEL_ONLY`] (Foundation 6 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
-/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
+/// the 299 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
+/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 27 UNMAPPABLE, Inputs 32 SCOPED, 6
 /// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
-/// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
+/// and 26 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (124 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (151 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
 /// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
@@ -423,11 +423,11 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 49, 18],
+        [20, 3, 51, 18],
         [8, 73, 47, 60],
-        [17, 136, 46, 54],
+        [17, 136, 46, 76],
         [3, 78, 45, 32],
-        [5, 20, 27, 44],
+        [5, 20, 27, 49],
         [0, 84, 38, 15],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -440,7 +440,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(124));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(151));
     assert_eq!(tags.get("egui-limited").copied(), Some(97));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1492,6 +1492,28 @@ const MODEL_ONLY: &[&str] = &[
     "scrollbar.track(NONE; orientation=Horizontal).stroke.width",
     "scrollbar.track(NONE; orientation=Vertical).stroke.color",
     "scrollbar.track(NONE; orientation=Vertical).stroke.width",
+    "segmented_control.label(DISABLED).color",
+    "segmented_control.label(DISABLED|SELECTED).color",
+    "segmented_control.segment(DISABLED).fill",
+    "segmented_control.segment(DISABLED).stroke.color",
+    "segmented_control.segment(DISABLED|SELECTED).fill",
+    "segmented_control.segment(DISABLED|SELECTED).stroke.color",
+    "segmented_control.segment(FOCUS_VISIBLE).stroke.color",
+    "segmented_control.segment(NONE).fill",
+    "segmented_control.segment(NONE).shadows",
+    "segmented_control.segment(NONE).stroke.color",
+    "segmented_control.segment(NONE).stroke.width",
+    "segmented_control.segment(SELECTED).stroke.color",
+    "segmented_control.segment_at_least_square",
+    "segmented_control.segment_gap",
+    "segmented_control.separator(DISABLED).fill",
+    "segmented_control.track(DISABLED).fill",
+    "segmented_control.track(DISABLED).stroke.color",
+    "switch.thumb(DISABLED).stroke.color",
+    "switch.thumb(FOCUS_VISIBLE).stroke.color",
+    "switch.thumb(HOVER).stroke.color",
+    "switch.track(FOCUS_VISIBLE).stroke.color",
+    "switch.track(HOVER).stroke.color",
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
@@ -1677,6 +1699,11 @@ const MODEL_ONLY: &[&str] = &[
     "progress_bar.indeterminate_period_ms",
     "progress_bar.indeterminate_stripes.color",
     "progress_bar.indeterminate_stripes.width",
+    "spinner.fade",
+    "spinner.icon_sizes",
+    "spinner.kind",
+    "spinner.period_ms",
+    "spinner.room",
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
@@ -1722,4 +1749,8 @@ const MODEL_ONLY: &[&str] = &[
     "group_box.title(NONE).weight",
     "group_box.title_align",
     "group_box.title_padding",
+    // E15: the caret's width, the hinting and the line under composed text
+    "caret.width",
+    "typography.composition_underline",
+    "typography.rendering.hinting",
 ];

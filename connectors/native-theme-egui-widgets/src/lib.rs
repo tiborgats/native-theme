@@ -19,7 +19,8 @@
 //!   theme's tick marks where asked for, which egui does not draw.
 //! * [`slider::RangeSlider`]: the same slider with two knobs, each a focus stop
 //!   of its own, the fill between them.
-//! * [`spinner::Spinner`]: the icon set's animated indicator where it has one, else
+//! * [`spinner::Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is
+//!   one; else the icon set's animated indicator where it has one, else
 //!   an arc at the theme's stroke width, which `egui::Spinner` hardcodes.
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
 //! * [`links::link`] and [`links::hyperlink`]: egui's links in their hover,
@@ -221,7 +222,8 @@ pub use native_theme_egui as connector;
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
-/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still. A part's
+/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still; a
+/// [`spinner::Spinner`] that is an icon a `spinner.period_ms` of 0, where it stands still. A part's
 /// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
@@ -241,6 +243,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     combo_box::noted(r, &mut unmapped);
     menu::noted(r, &mut unmapped);
     progress_bar::noted(r, &mut unmapped);
+    spinner::noted(r, &mut unmapped);
     motion::noted(r, &mut unmapped);
     group_box::noted(r, &mut unmapped);
     spin_box::noted(r, &mut unmapped);

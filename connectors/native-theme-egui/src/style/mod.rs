@@ -100,6 +100,7 @@ pub(crate) fn compile_from(
     let mut carriers = Carriers::new(src.carriers.theme);
     let mut base = base::base_style_from(input.scheme, input.row_height, &src.base, notes);
     base::name_slots(&mut base, &src.base, input.families);
+    base::compose_lines(&mut base, &src.base, (input.defs, input.families), notes);
     // no style of the atlas holds `Shadow::NONE`: a carrier in each (the 0.8.3 spec, E10)
     let v = &mut base.visuals;
     let window = (v.window_fill, v.window_stroke);

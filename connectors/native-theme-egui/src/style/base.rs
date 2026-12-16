@@ -4,6 +4,7 @@
 //! The five `WidgetVisuals` entries are `states::write_states`'s.
 
 use egui::TextStyle;
+use native_theme::FontHinting;
 
 use super::line::LineAlign;
 use super::states::{
@@ -175,6 +176,15 @@ pub(crate) struct BaseSource {
     pub input_fill: Option<Rgba>,
     pub alternate_row: Option<Rgba>,
     pub caret: Option<Rgba>,
+    pub caret_width: Read<f32>,
+    /// The font hinting (the 0.8.3 spec, E15): `None` turns egui's off, the others leave it on
+    /// (`fonts::face_data` has `Slight`'s part).
+    pub hinting: Option<FontHinting>,
+    /// The line under composed text ([`compose_lines`]), and the colour and size of the field's
+    /// text it takes.
+    pub composition: Option<CompositionLine>,
+    pub input_text: Option<Rgba>,
+    pub input_size: Read<f32>,
     pub blink_on_ms: Option<u32>,
     pub blink_off_ms: Option<u32>,
     pub window_radius: Read<f32>,
@@ -210,6 +220,13 @@ pub(crate) struct BaseSource {
     /// states none, and egui's geometry stays.
     pub window_drop: Option<DropShadow>,
     pub popup_drop: Option<DropShadow>,
+}
+
+/// The line `typography.composition_underline` states under composed text.
+pub(crate) struct CompositionLine {
+    pub kind: native_theme::DecorationKind,
+    pub color: Option<Rgba>,
+    pub thickness: Option<f32>,
 }
 
 /// The one outset shadow egui draws (`epaint-0.37.0/src/shadow.rs`, `Shadow`: an offset, a blur
@@ -280,6 +297,68 @@ pub(crate) fn name_slots(
         if let (Some(font), Some((_, path))) = (s.text_styles.get_mut(&slot), read) {
             font.family = crate::fonts::FontFamilies::of(families, path, &font.family);
         }
+    }
+}
+
+/// The two lines egui draws under text an input method is composing, where the theme states
+/// its line (the 0.8.3 spec, E15; K92 to K94): both the decoration's colour, else the field's
+/// text colour, and its thickness, else that of the underline of the face the field's text is
+/// drawn in, at the text's size; egui's own where neither is known. `None` draws no line; a kind
+/// egui has no line for keeps egui's two and is reported.
+pub(crate) fn compose_lines(
+    s: &mut egui::Style,
+    src: &BaseSource,
+    (defs, families): (
+        Option<&egui::FontDefinitions>,
+        Option<&crate::fonts::FontFamilies>,
+    ),
+    notes: &mut Vec<Note>,
+) {
+    use native_theme::DecorationKind;
+    let Some(line) = &src.composition else {
+        return;
+    };
+    let body = s.text_styles.get(&TextStyle::Body).cloned();
+    let ime = &mut s.visuals.ime_composition;
+    let strokes = [
+        &mut ime.active_underline_stroke,
+        &mut ime.inactive_underline_stroke,
+    ];
+    match line.kind {
+        DecorationKind::None => {
+            for stroke in strokes {
+                *stroke = egui::Stroke::NONE;
+            }
+        }
+        DecorationKind::Underline => {
+            // the font `Role::Input`'s cell gives the field's text (`roles::role_cell_from`)
+            let font = body.map(|body| match src.input_size {
+                Some((size, path)) => egui::FontId::new(
+                    sanitised_size(path, size, body.size, &mut Vec::new()),
+                    crate::fonts::FontFamilies::of(families, path, &body.family),
+                ),
+                None => body,
+            });
+            let face = defs.zip(font).and_then(|(defs, font)| {
+                crate::fonts::FontFamilies::underline_thickness(families, defs, &font)
+            });
+            let path = "typography.composition_underline.thickness";
+            for stroke in strokes {
+                if let Some(color) = line.color.or(src.input_text) {
+                    stroke.color = to_color32(color);
+                }
+                stroke.width = match line.thickness {
+                    Some(stated) => length(path, stated, stroke.width, notes),
+                    None => face.unwrap_or(stroke.width),
+                };
+            }
+        }
+        _ => push_note(
+            notes,
+            Note::Unmapped {
+                path: "typography.composition_underline.kind",
+            },
+        ),
     }
 }
 
@@ -377,7 +456,16 @@ pub(crate) fn base_style_from(
     if let Some(c) = src.input_fill {
         v.text_edit_bg_color = Some(to_color32(c));
     }
-    color(&mut v.text_cursor.stroke.color, src.caret); // width stays egui's (§5.4)
+    color(&mut v.text_cursor.stroke.color, src.caret);
+    // a caret of no width would not be seen: a width not above 0 is none
+    if let Some((width, path)) = src.caret_width {
+        let cursor = &mut v.text_cursor.stroke;
+        cursor.width = sanitised_size(path, width, cursor.width, notes);
+    }
+    // one `Context` has one setting for every face (`egui-0.38.0/src/context.rs`, `text_options`)
+    if src.hinting == Some(FontHinting::None) {
+        v.text_options.font_hinting = false;
+    }
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
     // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
@@ -829,7 +917,9 @@ mod tests {
             assert_eq!(v.text_cursor.stroke.color, to_color32(c.caret));
             assert_eq!(
                 v.text_cursor.stroke.width,
-                own.visuals.text_cursor.stroke.width
+                r.caret
+                    .width
+                    .unwrap_or(own.visuals.text_cursor.stroke.width)
             );
             let oc = &own.visuals.text_cursor;
             let blink = match (r.caret.blink_on_ms, r.caret.blink_off_ms) {

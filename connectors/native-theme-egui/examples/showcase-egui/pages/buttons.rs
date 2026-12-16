@@ -108,6 +108,30 @@ pub(crate) fn show(
             "button (disabled)",
             |ui| ui.add_enabled(false, Button::new("Button").min_size(min)),
         );
+        // The companion crate's, its icon's greys where the theme draws a disabled one so.
+        let image = size.and_then(|size| {
+            demo::role_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size)
+        });
+        if let (Some(image), Some(size)) = (image, size) {
+            let grey =
+                demo::gray_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size);
+            demo::widget(
+                reg,
+                ui,
+                Role::Button,
+                RoleVariant::Disabled,
+                "button (disabled, icon and text)",
+                |ui| {
+                    let mut button = ThemedButton::new((image, "Save"))
+                        .enabled(false)
+                        .min_size(min);
+                    if let Some(grey) = grey {
+                        button = button.image_disabled(grey);
+                    }
+                    ui.add(button)
+                },
+            );
+        }
     });
     ui.horizontal_wrapped(|ui| {
         // egui's own kinds, at egui's own size: `Ui::button`, `Ui::small_button` and

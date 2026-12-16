@@ -182,7 +182,7 @@ impl ThemeWatcher {
                 .with_scheme(Scheme::Dark)
                 .with_window_active(false),
         ]
-        .map(|ctx| theme.resolve(&ctx));
+        .map(|ctx| Box::new(theme.resolve(&ctx)));
         let builder =
             ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).os_mode(os.scheme);
         #[cfg(feature = "system-fonts")]

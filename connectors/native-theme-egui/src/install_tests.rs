@@ -13,6 +13,8 @@ use native_theme::{
     Preset, ResolvedTheme as NtResolved, Scheme, Theme as NtTheme, ThemeContext, ThemePatch,
 };
 
+mod text;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// A 0.8.0 theme resolved for each scheme, for an active and an inactive window: light, light
@@ -3914,8 +3916,9 @@ mod t13_accessibility {
     /// `button_padding`, which a stated row or header height narrows at a text scale of 1 or
     /// less and leaves the theme's above it (`style::roles::fit_row_padding`), the
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
-    /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), and
-    /// nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
+    /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
+    /// width of the lines under composed text, which is the field's text's underline
+    /// (`style::base::compose_lines`), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -3945,6 +3948,8 @@ mod t13_accessibility {
                             || path == "spacing.scroll.kinetic.decay_time"
                             || path == "spacing.scroll.kinetic.rubber_band"
                             || path == "spacing.extra_text_line_spacing"
+                            || (path.starts_with("visuals.ime_composition.")
+                                && path.ends_with("_underline_stroke.width"))
                             || (is_slider
                                 && path.starts_with("visuals.widgets.")
                                 && path.ends_with(".expansion"))

@@ -14,7 +14,7 @@ use native_theme::{
     Timing, Transition, WidgetState,
 };
 
-use super::{Blend, Curve, FlagFades, Motion, fade};
+use super::{Blend, Curve, FlagFades, Motion, fade, fade_from};
 
 /// kde-breeze light, resolved for `motion`.
 fn kde(motion: MotionPreference) -> ResolvedTheme {
@@ -265,6 +265,29 @@ fn a_part_first_drawn_or_drawn_again_is_not_faded() {
     assert_eq!(at(&ctx, 10.0, |ctx| ask(ctx, 1.0)), (1.0, false));
     at(&ctx, 20.0, |_| ());
     assert_eq!(at(&ctx, 30.0, |ctx| ask(ctx, 0.0)), (0.0, false));
+}
+
+/// A part that appears by its motion stands at its first look where it is first drawn, or drawn
+/// again after a pass without it, goes on from there, and back; with no motion it is at its
+/// look at once.
+#[test]
+fn a_part_that_appears_sets_off_from_its_first_look() {
+    let ctx = context();
+    let linear = motion(100, 0, Timing::Linear);
+    let ask = |ms: f64, look: f32, motion| {
+        at(&ctx, ms, |ctx| {
+            fade_from(ctx, Id::unique("appears"), 0.0, look, motion)
+        })
+        .0
+    };
+    let got =
+        [(10.0, 1.0), (60.0, 1.0), (110.0, 1.0), (120.0, 0.0)].map(|(ms, l)| ask(ms, l, linear));
+    assert_close(got, [0.0, 0.5, 1.0, 1.0]);
+    assert_close([ask(170.0, 0.0, linear)], [0.5]);
+    at(&ctx, 180.0, |_| ());
+    assert_close([190.0, 240.0].map(|ms| ask(ms, 1.0, linear)), [0.0, 0.5]);
+    at(&ctx, 250.0, |_| ());
+    assert_close([ask(260.0, 1.0, None)], [1.0]);
 }
 
 /// The next frame is asked for while the look changes, and not after; with no motion the new

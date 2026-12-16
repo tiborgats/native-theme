@@ -45,7 +45,7 @@
 //!         ThemeContext::dark(),
 //!         ThemeContext::dark().with_window_active(false),
 //!     ]
-//!     .map(|context| theme.resolve(&context));
+//!     .map(|context| Box::new(theme.resolve(&context)));
 //!     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
 //!         .install(ctx);
 //!     ctx.set_theme(ThemePreference::Dark);
@@ -115,7 +115,7 @@ pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
-pub use fades::{Blend, FlagFades, Motion, fade};
+pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
 pub use popups::{draw_layer_at, register_popup};

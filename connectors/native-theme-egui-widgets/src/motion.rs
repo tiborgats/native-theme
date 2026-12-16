@@ -80,6 +80,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     for (transition, home) in [
         (r.dialog.entrance_transition, "dialog.entrance_transition"),
         (r.dialog.exit_transition, "dialog.exit_transition"),
+        (r.spinner.fade, "spinner.fade"),
     ] {
         if Motion::of(r, transition, home).is_err() {
             note(home);
@@ -97,7 +98,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             transitions: homes!(
                 "switch.thumb",
                 "",
-                [HOVER, PRESSED, FOCUSED, CHECKED, DISABLED]
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
             ),
             fades: "switch.thumb(NONE).fades",
             drawn: PartStated::default(),
@@ -163,7 +164,12 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
                 [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, SELECTED, DISABLED]
             ),
             fades: "segmented_control.segment(NONE).fades",
-            drawn: fill,
+            // a segment in one frame has no line of its own
+            drawn: if crate::segmented_control::boxes::stated(r) {
+                fill | line
+            } else {
+                fill
+            },
             with_fades: false,
         },
         Part {

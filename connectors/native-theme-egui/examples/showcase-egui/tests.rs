@@ -2976,6 +2976,48 @@ fn the_completion_popup_completes_a_presets_key() {
     assert_eq!(harness.state().demo_state.completion, "adwaita");
 }
 
+/// K224: under kde-breeze the disabled button with an icon and the disabled menu item with one
+/// draw the greys of the icon's colours (`icons::custom_icon_to_gray_image`): egui loads those
+/// bytes only where the picture is painted.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_disabled_icon_is_drawn_in_its_greys() {
+    use native_theme::icons::{IconRole, IconSet};
+    use native_theme_egui::icons::{
+        IconContext, IconKey, custom_icon_to_gray_image, custom_icon_to_image,
+    };
+    for page in [Page::Buttons, Page::Overlays] {
+        let mut harness = open_page_under(page, egui::Theme::Light, "kde-breeze");
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let r = harness.state().atlas.shown(&harness.ctx).expect("a theme");
+        let size = match page {
+            Page::Buttons => native_theme_egui::icon_size(r, IconContext::Small).ok(),
+            _ => crate::pages::overlays::menu_icon_size(Some(r)),
+        };
+        let key = IconKey::role(IconRole::ActionSave, IconSet::Material)
+            .size(size.expect("a stated size"))
+            .tint(harness.ctx.global_style().visuals.text_color());
+        let uri = |image: Option<egui::Image<'static>>| {
+            let image = image.expect("the set's Save icon");
+            image.uri().expect("a URI").to_owned()
+        };
+        let role = IconRole::ActionSave;
+        let grey = uri(custom_icon_to_gray_image(&harness.ctx, &role, &key));
+        let own = uri(custom_icon_to_image(&harness.ctx, &role, &key));
+        assert_ne!(grey, own, "the premise");
+        if page == Page::Overlays {
+            assert!(
+                harness.ctx.try_load_bytes(&grey).is_err(),
+                "before the menu"
+            );
+            harness.get_by_label("With icon").click();
+            harness.run_steps(SETTLE);
+        }
+        assert!(harness.ctx.try_load_bytes(&grey).is_ok(), "{page:?}");
+    }
+}
+
 #[test]
 fn no_id_is_recorded_twice() {
     for page in Page::ALL {
@@ -18576,8 +18618,8 @@ fn icon_load_counts(
 /// eight steps under a fixture freedesktop theme whose indicator is a three-frame sprite sheet
 /// load it once (before the cache, once a pass: 14) and build no frame twice; an install and
 /// eight steps load it once more, since the install forgets what the cache keeps; a mode switch
-/// and eight steps load no indicator and build only the new scheme's frames. The theme is a
-/// fixture in a child process.
+/// and eight steps load it once in the new scheme's colours and build only that scheme's frames.
+/// The theme is a fixture in a child process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_icons_page_loads_its_indicator_once() -> std::io::Result<()> {
@@ -18612,8 +18654,7 @@ fn the_icons_page_loads_its_indicator_once() -> std::io::Result<()> {
                 .iter()
                 .filter(|load| matches!(load, IconLoad::Indicator(..)))
                 .collect::<Vec<_>>();
-            let expected = usize::from(phase != "a mode switch");
-            assert_eq!(indicators.len(), expected, "{phase}: {indicators:?}");
+            assert_eq!(indicators.len(), 1, "{phase}: {indicators:?}");
             let frames = loads
                 .iter()
                 .filter(|load| matches!(load, IconLoad::Frame(..)))
@@ -18709,6 +18750,102 @@ fn the_chromes_named_icons_load_once_per_key() -> std::io::Result<()> {
             ],
         )
     })
+}
+
+/// The freedesktop icons the showcase loads itself, the chrome's named ones and the Icons page's
+/// loading indicator, take the colours of the theme drawn, as the connector's own do, in an icon
+/// theme that follows the colour scheme: in each scheme the window's text in place of the
+/// sheet's, in colours no icon theme ships, and from one cache, with one tint, so the colours key
+/// what it keeps. The same icons of a theme that does not follow the scheme keep their own. The
+/// themes are fixtures in a child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_showcases_own_icons_take_the_schemes_colours() -> std::io::Result<()> {
+    const NAME: &str = "tests::the_showcases_own_icons_take_the_schemes_colours";
+    if native_theme_test_fixtures::in_child() {
+        return own_icons_in_the_schemes_colours().map_err(std::io::Error::other);
+    }
+    const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
+    native_theme_test_fixtures::run(
+        NAME,
+        native_theme_test_fixtures::Child::kde("schemed"),
+        |icons| {
+            for (theme, turning) in [("schemed", "schemed-busy"), ("plain", "plain-busy")] {
+                let files = [("sidebar-show", STYLED)];
+                native_theme_test_fixtures::write_scalable_theme(icons, theme, &files)?;
+                native_theme_test_fixtures::write_indicator_theme(icons, turning, STYLED)?;
+            }
+            native_theme_test_fixtures::follow_color_scheme(icons, "schemed")?;
+            native_theme_test_fixtures::follow_color_scheme(icons, "schemed-busy")
+        },
+    )
+}
+
+/// The child's part of [`the_showcases_own_icons_take_the_schemes_colours`].
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn own_icons_in_the_schemes_colours() -> Result<(), String> {
+    use native_theme::icons::IconSet;
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
+    let resolved = |context: ThemeContext, text: &str| {
+        let patch = format!("[colors.window]\nforeground = \"{text}\"\n");
+        let patch = ThemePatch::from_toml(&patch).map_err(|e| e.to_string())?;
+        Ok::<_, String>(
+            Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch)
+                .resolve(&context),
+        )
+    };
+    let schemes = [
+        (egui::Theme::Light, "#13579b"),
+        (egui::Theme::Dark, "#e8c9a1"),
+    ];
+    let light = resolved(ThemeContext::light(), "#13579b")?;
+    let dark = resolved(ThemeContext::dark(), "#e8c9a1")?;
+    let atlas = native_theme_egui::ThemeAtlas::builder(&light, &light, &dark, &dark)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    let svg = |image: Option<egui::Image<'static>>| {
+        let image = image.ok_or("no image")?;
+        match image.source(&ctx) {
+            egui::ImageSource::Bytes { bytes, .. } => {
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            }
+            other => Err(format!("no SVG: {other:?}")),
+        }
+    };
+    let mut cache = crate::demo::IconCache::default();
+    for (scheme, text) in schemes {
+        ctx.set_theme(scheme);
+        for (theme, turning, want) in [
+            ("schemed", "schemed-busy", text),
+            ("plain", "plain-busy", "#232629"),
+        ] {
+            let what = format!("{scheme:?} {theme}");
+            let mut drawn = Vec::new();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.visuals_mut().override_text_color = Some(egui::Color32::RED);
+                let set = IconSet::Freedesktop;
+                let icon = crate::demo::ChromeIcon::PanelLeft;
+                let named = crate::demo::named_image(&mut cache, ui, icon, set, Some(theme), 16.0);
+                let key =
+                    native_theme_egui::icons::IconKey::name("indicator", set).icon_theme(turning);
+                let frame = cache
+                    .indicator(ui.ctx(), &key, (set, Some(turning)), true)
+                    .and_then(|(_, frame)| frame);
+                drawn = vec![("named", named), ("indicator", frame)];
+            });
+            // The font atlas's upload, which no renderer takes here.
+            out.textures_delta.clear();
+            assert_eq!(drawn.len(), 2, "{what}");
+            for (part, image) in drawn {
+                let svg = svg(image).map_err(|e| format!("{what} {part}: {e}"))?;
+                assert!(svg.contains(want), "{what} {part}: no {want} in {svg}");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A named freedesktop icon drawn at two sizes that `IconKey::size` rounds to one key, 16 and

@@ -235,8 +235,8 @@ pub(crate) fn show(
         demo::scoped(reg, ui, Role::Spinner, normal, "ui.spinner", |ui| {
             ui.spinner()
         });
-        // The companion crate's spinner (docs/archive/todo_egui-widgets-spec.md §4.3): the icon set's
-        // indicator at `spinner.diameter`, or an arc at `spinner.stroke_width`.
+        // The companion crate's spinner: the icon set's busy icon, turned, where `spinner.kind` is
+        // an icon, its indicator, or an arc at `spinner.stroke_width`.
         demo::widget(
             reg,
             ui,

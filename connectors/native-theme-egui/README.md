@@ -46,7 +46,9 @@ or the API reference on docs.rs):
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
-| `input.field`, `colors.caret`, `caret.blink_*` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `input.field`, `colors.caret`, `caret.{width,blink_*}` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`; the others are egui's one way of it, see [Limits](#limits)) |
+| `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
 | `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
 | `layout.widget_gap`, slider/checkbox/combo metrics | `spacing.{item_spacing,slider_rail_height,icon_width,icon_spacing,combo_width}` |
@@ -129,7 +131,7 @@ fn install(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
         os.clone().with_scheme(Scheme::Dark),
         os.clone().with_scheme(Scheme::Dark).with_window_active(false),
     ]
-    .map(|context| theme.resolve(&context));
+    .map(|context| Box::new(theme.resolve(&context)));
     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?.install(ctx);
     ctx.set_theme(if os.scheme == Scheme::Dark {
         egui::ThemePreference::Dark
@@ -152,6 +154,11 @@ fn main() -> eframe::Result {
     )
 }
 ```
+
+The themes are boxed for the stack's sake. A resolved theme is 32 kB: with the
+four on the stack the recipe needs 1117 KiB of it in an unoptimised build, more
+than the 1 MiB of a Windows program's main thread; with the four boxed, 566 KiB
+(measured on Linux x86_64 under kde-breeze).
 
 The atlas `to_theme` builds carries no OS colour mode, so the recipe pins the
 scheme the OS was in when it was read. To have egui follow the OS with
@@ -178,7 +185,7 @@ fn install_preset(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>>
         ThemeContext::dark(),
         ThemeContext::dark().with_window_active(false),
     ]
-    .map(|context| theme.resolve(&context));
+    .map(|context| Box::new(theme.resolve(&context)));
     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
         .install(ctx);
     ctx.set_theme(ThemePreference::Dark);
@@ -488,7 +495,7 @@ fn install_customised(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Err
         os.clone().with_scheme(Scheme::Dark),
         os.with_scheme(Scheme::Dark).with_window_active(false),
     ]
-    .map(|context| theme.resolve(&context));
+    .map(|context| Box::new(theme.resolve(&context)));
     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?.install(ctx);
     Ok(())
 }
@@ -514,7 +521,7 @@ fn rebuild() -> native_theme_egui::native_theme::Result<ThemeAtlas> {
         os.clone().with_scheme(Scheme::Dark),
         os.with_scheme(Scheme::Dark).with_window_active(false),
     ]
-    .map(|context| theme.resolve(&context));
+    .map(|context| Box::new(theme.resolve(&context)));
     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive).map_err(|unmapped| {
         native_theme_egui::native_theme::Error::InvalidTheme {
             path: unmapped.home().to_owned(),
@@ -592,20 +599,58 @@ is also the alt text. `icon_size` is `Unmapped` where the theme states no size
 for the context; the recipe then draws no icon. `icons::to_image` takes icon
 data the application loaded itself.
 
+An icon of a theme that follows the colour scheme, as Breeze does
+(`FollowsColorScheme` in its `index.theme`), is drawn in the installed theme's
+own colours (`native_theme::icons::IconColors`), as KDE draws it. For a picture
+on a selected row add `IconKey::selected(true)`: KDE's selected colours, which
+the widgets crate's `menu::Item::icon_selected` draws over the highlight. An
+icon theme that does not follow the scheme keeps its own colours.
+
+A disabled control's icon is the greys of its colours where the theme says so
+(`IconRenderingMode::Grayscale`), as KDE draws it, and egui's tint, which
+multiplies, makes no greys. `icons::custom_icon_to_gray_image` loads that
+picture from the same key, for the widgets crate's `menu::Item::icon_disabled`
+and `button::Button::image_disabled`, which draw it where the theme states it
+and add the stated opacity themselves:
+
+```rust,no_run
+use native_theme_egui::egui;
+use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
+use native_theme_egui::{IconRole, ThemeAtlas};
+
+/// The picture of an enabled control and of a disabled one.
+fn save_icons(ui: &egui::Ui, atlas: &ThemeAtlas, side: f32) -> [Option<egui::Image<'static>>; 2] {
+    let role = IconRole::ActionSave;
+    let key = IconKey::role(role, atlas.icon_set()).size(side);
+    [
+        custom_icon_to_image(ui.ctx(), &role, &key),
+        custom_icon_to_gray_image(ui.ctx(), &role, &key),
+    ]
+}
+```
+
+An SVG that cannot be greyed as an SVG (`native_theme::icons::gray_icon` says
+which) is rasterised with the `svg-rasterize` feature and is `None` without it.
+
 ### Animated spinners
 
-`native_theme_egui_widgets::spinner::Spinner` plays animated indicators
-automatically. To drive one manually with `animated_frame_index` and
+`native_theme_egui_widgets::spinner::Spinner` draws the theme's spinner: KDE's
+turning cog, an icon set's animated indicator or an arc, faded in and, with
+`Spinner::running(false)`, out again as the theme states. To drive an indicator
+manually with `animated_frame_index` and
 `spin_angle` (both respect reduced motion and schedule repaints):
 
 ```rust,no_run
 use native_theme_egui::egui;
 use native_theme_egui::icons::{IconKey, animated_frame_index, spin_angle, to_image};
-use native_theme_egui::native_theme::icons::load_icon_indicator;
+use native_theme_egui::native_theme::icons::{IconColors, load_icon_indicator_with_scheme};
 use native_theme_egui::{AnimatedIcon, ThemeAtlas};
 
+/// Loads the indicator in the theme's own colours, which Breeze's follows; load it again where
+/// the scheme or the installed atlas changes.
 fn load_indicator(atlas: &ThemeAtlas, scheme: egui::Theme) -> Option<AnimatedIcon> {
-    load_icon_indicator(atlas.icon_set(), atlas.icon_theme(scheme))
+    let colors = atlas.resolved_for(scheme).map(IconColors::from_theme);
+    load_icon_indicator_with_scheme(atlas.icon_set(), atlas.icon_theme(scheme), colors)
 }
 
 fn spinner(ui: &mut egui::Ui, anim: &AnimatedIcon) {
@@ -691,7 +736,26 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a
-  container, keep egui's own and are reported as a `Note::Unmapped`.
+  container, keep egui's own and are reported as a `Note::Unmapped`; the
+  segments of `native-theme-egui-widgets`' `SegmentedControl` that are boxes of
+  their own draw radii that differ per corner.
+- **Text rendering:** egui smooths every glyph in shades of grey: a theme that
+  states no antialiasing (`typography.rendering.antialiasing`), or colour
+  fringes for a display's subpixels, is drawn so too, as egui's renderers
+  blend a pixel with one alpha. Hinting is one switch for every face and
+  has one style: a theme's `Slight` (KDE's default), `Medium` and `Full` are
+  drawn alike, and the letters stand by their unfitted widths under each, up
+  to 3.4 px in a word of 15 letters from the fitted ones (measured with Hack
+  and Ubuntu Light at 9, 10 and 13.5 pt).
+- **Composed text:** the line under text an input method is composing
+  (`typography.composition_underline`) is one solid line at the row's foot,
+  where egui draws it, not at the font's underline position. Its thickness,
+  where the theme states none, is that of the underline of the face the
+  field's text is drawn in, rounded to a whole point, so at a fractional scale
+  it can differ from Qt's by part of a pixel. egui has no wave, no line
+  through and no bold there: another kind keeps egui's two lines and is
+  reported as a `Note::Unmapped`. On Windows egui shows composed text as a
+  selection (`ImeComposition::legacy_visuals`), without a line.
 - **Fills & shadows:** egui paints one solid colour per fill: a layered or
   gradient fill is drawn in its fallback colour, and one of gradients only
   keeps egui's own and is reported as a `Note::Unmapped`. A frame's shadows

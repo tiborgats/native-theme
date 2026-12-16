@@ -337,10 +337,38 @@ impl FontFamilies {
         defs: &FontDefinitions,
         font: &egui::FontId,
     ) -> Option<f32> {
-        let named = families.and_then(|f| f.0.values().find(|n| n.family == font.family));
-        match named {
-            Some(named) => row_height_of(&named.head, font.size),
-            None => body_row_height(defs, font.size),
+        row_height_of(Self::head(families, defs, font)?, font.size)
+    }
+
+    /// The thickness of the underline of `font`, as Qt Widgets draws it (K94): what the `post`
+    /// table of the face [`Self::row_height`] measures gives at the font's size, rounded, at
+    /// least 1, in points. `None` for a face that does not parse or states none.
+    pub(crate) fn underline_thickness(
+        families: Option<&Self>,
+        defs: &FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<f32> {
+        use skrifa::MetadataProvider as _;
+        let data = Self::head(families, defs, font)?;
+        let face = skrifa::FontRef::from_index(data.bytes(), data.index).ok()?;
+        let size = skrifa::instance::Size::new(font.size * data.tweak.scale);
+        let underline = face
+            .metrics(size, &drawn_location(&face, data))
+            .underline?
+            .thickness;
+        underline.is_finite().then(|| underline.round().max(1.0))
+    }
+
+    /// The face `font` is drawn in: the head of its family where that is one of these names,
+    /// of `defs`' `Proportional` chain otherwise.
+    fn head<'a>(
+        families: Option<&'a Self>,
+        defs: &'a FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<&'a FontData> {
+        match families.and_then(|f| f.0.values().find(|n| n.family == font.family)) {
+            Some(named) => Some(&named.head),
+            None => proportional_head(defs),
         }
     }
 }
@@ -702,11 +730,16 @@ pub fn weight_coords(css_weight: u16) -> VariationCoords {
 /// empty chain, a face epaint cannot parse, or a row that is not finite and positive (a zero
 /// `units_per_em`, which spec §8.2 drops before it gets here; kept for totality).
 pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option<f32> {
+    row_height_of(proportional_head(defs)?, size)
+}
+
+/// The head face of `defs`' `Proportional` chain.
+fn proportional_head(defs: &egui::FontDefinitions) -> Option<&FontData> {
     let name = defs
         .families
         .get(&egui::FontFamily::Proportional)?
         .first()?;
-    row_height_of(defs.font_data.get(name)?, size)
+    defs.font_data.get(name).map(|data| &**data)
 }
 
 /// [`body_row_height`] of the face `data` at `size` points.

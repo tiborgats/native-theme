@@ -54,7 +54,9 @@ mod marks;
 mod menu;
 mod motion;
 mod pixels;
+mod segments;
 mod spin_box;
+mod spinner;
 #[cfg(feature = "tables")]
 mod table;
 mod ticks;
@@ -574,15 +576,9 @@ fn every_widget_reports_its_role() {
             .map(|(_, node)| node.clone())
             .unwrap()
     };
-    // The control is the outline; the row inside it, its child, is the radio group.
-    let groups: Vec<accesskit::Node> = node(&out, ids[3])
-        .children()
-        .iter()
-        .map(by_id)
-        .filter(|n| n.role() == accesskit::Role::RadioGroup)
-        .collect();
-    assert_eq!(groups.len(), 1);
-    let buttons: Vec<accesskit::Node> = groups[0].children().iter().map(by_id).collect();
+    let group = node(&out, ids[3]);
+    assert_eq!(group.role(), accesskit::Role::RadioGroup);
+    let buttons: Vec<accesskit::Node> = group.children().iter().map(by_id).collect();
     assert_eq!(buttons.len(), 2);
     assert!(
         buttons
@@ -732,7 +728,7 @@ fn the_switch_draws_the_stated_outlines() {
                     "{state}: drawn unfaded"
                 );
                 assert!(
-                    s.unchecked_track_border_color.is_some() && g.track_border.is_some(),
+                    s.lines.at(false).0.is_some() && g.track_border.is_some(),
                     "{state}: {preset:?} no longer states the off track's outline \
                      (docs/platform-facts.md §2.21)"
                 );
@@ -746,16 +742,8 @@ fn the_switch_draws_the_stated_outlines() {
                 let (out, _) = response(&ctx, at(0.0), |ui| {
                     ui.add(Switch::new(&mut on).enabled(enabled))
                 });
-                let rest = if checked {
-                    s.checked_track_border_color
-                } else {
-                    s.unchecked_track_border_color
-                };
-                let colour = match (checked, enabled) {
-                    (_, true) => rest,
-                    (true, false) => s.disabled_checked_track_border_color.or(rest),
-                    (false, false) => s.disabled_unchecked_track_border_color.or(rest),
-                };
+                let lines = if enabled { s.lines } else { s.disabled_lines };
+                let (colour, thumb_colour) = lines.at(checked);
                 let stated = |colour: Option<egui::Color32>, width: Option<f32>| {
                     colour
                         .zip(width)
@@ -774,12 +762,9 @@ fn the_switch_draws_the_stated_outlines() {
                 });
                 assert_eq!(edge, stated(colour, g.track_border), "{state}: the track");
                 let (diameter, thumb_edge) = if checked {
-                    (
-                        g.thumb,
-                        (s.checked_thumb_border_color, g.checked_thumb_border),
-                    )
+                    (g.thumb, (thumb_colour, g.checked_thumb_border))
                 } else {
-                    (g.unchecked_thumb, (s.thumb_border_color, g.thumb_border))
+                    (g.unchecked_thumb, (thumb_colour, g.thumb_border))
                 };
                 let thumb = circles(&out)
                     .into_iter()
@@ -1731,10 +1716,11 @@ fn reduced_motion_holds_still() -> TestResult {
     Ok(())
 }
 
-/// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`.
+/// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`, where the
+/// theme states it.
 #[test]
 fn the_painted_arc_is_the_themes() -> TestResult {
-    let theme = arc_theme(Preset::KdeBreeze);
+    let theme = arc_theme(Preset::Adwaita);
     let s = light(&theme).spinner;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
@@ -1761,7 +1747,7 @@ fn the_painted_arc_is_the_themes() -> TestResult {
 /// `240° · sin(time)` is nothing at time 0, which a still frame catches as a dot.
 #[test]
 fn the_painted_arc_keeps_its_sweep() -> TestResult {
-    let ctx = installed(&arc_theme(Preset::KdeBreeze));
+    let ctx = installed(&arc_theme(Preset::Adwaita));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)
@@ -1914,7 +1900,7 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> TestResult {
         Geometry::of(&r).ok_or("no geometry")?,
     );
     let edge = egui::Color32::from_rgba_unmultiplied(0, 0, 0, 0x37);
-    assert_eq!(sw.unchecked_track_border_color, Some(edge));
+    assert_eq!(sw.lines.at(false).0, Some(edge));
     let ctx = installed(&theme);
     let ground = sw.background.ok_or("no window background")?;
     let track = sw
@@ -2894,13 +2880,16 @@ fn segment_lines(r: &Resolved, idle: &egui::style::WidgetVisuals) -> egui::Color
 
 /// The segments are `segmented_control.separator_width` apart, each
 /// `segmented_control.segment(NONE)`'s minimum height tall where the theme states no segment
-/// padding: kde-breeze (no gap, no padding) and material-3 (a gap).
+/// padding: every preset that keeps its segments in one frame.
 #[test]
 fn the_segments_are_separator_width_apart() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
     let (mut gapped, mut fitted) = (0, 0);
-    for preset in [Preset::KdeBreeze, Preset::Material3] {
+    for &preset in Preset::ALL {
         let theme = NtTheme::preset(preset);
+        if crate::segmented_control::boxes::stated(&light(&theme)) {
+            continue;
+        }
         let r = light(&theme);
         let sc = &r.segmented_control;
         let ctx = installed(&theme);
@@ -4339,8 +4328,8 @@ fn nested_immediate_viewports_keep_their_parts_in_the_first_pass() -> TestResult
 
 // ---- M7-25: the spinner's frame sources ------------------------------------------------------------
 
-/// `preset` drawing `set`'s indicator in a spinner, with no icon theme named, so the spinner
-/// asks for the system's.
+/// `preset` drawing `set`'s indicator in a spinner, whatever kind the preset states, with no icon
+/// theme named, so the spinner asks for the system's.
 #[cfg(any(
     feature = "material-icons",
     all(target_os = "linux", feature = "system-icons")
@@ -4352,6 +4341,7 @@ fn indicator_theme(
     NtTheme::preset(preset).with_transform(move |r| {
         r.icons.set = set;
         r.icons.theme = None;
+        r.spinner.kind = None;
     })
 }
 
@@ -4424,7 +4414,7 @@ fn a_kept_spinner_frame_is_drawn_again() -> TestResult {
         });
     };
     draw();
-    let first = crate::spinner::kept_frames(&ctx, IconSet::Material);
+    let first = crate::spinner::kept_frames(&ctx);
     let [first] = first.as_slice() else {
         return Err(format!(
             "{} frames, not the first one alone, under reduced motion",
@@ -4434,7 +4424,7 @@ fn a_kept_spinner_frame_is_drawn_again() -> TestResult {
     };
     draw();
     draw();
-    let later = crate::spinner::kept_frames(&ctx, IconSet::Material);
+    let later = crate::spinner::kept_frames(&ctx);
     let [later] = later.as_slice() else {
         return Err(format!("{} frames, not one", later.len()).into());
     };
@@ -4465,7 +4455,7 @@ fn a_symbolic_freedesktop_indicator_is_drawn_in_the_text_colour() -> TestResult 
         let _ = pass(&ctx, idle(), |ui| {
             ui.add(Spinner::new());
         });
-        let frames = crate::spinner::kept_frames(&ctx, IconSet::Freedesktop);
+        let frames = crate::spinner::kept_frames(&ctx);
         let [frame] = frames.as_slice() else {
             return Err(format!(
                 "{} frames, not the indicator's one, drawn still",
@@ -4575,10 +4565,27 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
             "RadioButton",
             format!("{:?}", crate::radio_button::Look::of(r)),
         ),
-        (
-            "SegmentedControl",
-            format!("{:?}", crate::segmented_control::Look::of(r)),
-        ),
+        ("SegmentedControl", {
+            use crate::segmented_control::{Look, boxes};
+            use native_theme_egui::native_theme::{GroupPosition as P, WidgetState as S};
+            // its boxes, where it is drawn in some
+            let states = [
+                S::NONE,
+                S::HOVER,
+                S::PRESSED,
+                S::SELECTED,
+                S::FOCUS_VISIBLE,
+                S::DISABLED,
+                S::DISABLED | S::SELECTED,
+            ];
+            let drawn = boxes::stated(r).then(|| {
+                states.map(|state| {
+                    [P::Single, P::First, P::Middle, P::Last]
+                        .map(|place| boxes::SegmentLook::of(r, state, place))
+                })
+            });
+            format!("{:?}{drawn:?}", Look::of(r))
+        }),
         ("Expander", {
             let rest = native_theme_egui::native_theme::WidgetState::NONE;
             let arrow = crate::reads::icon(&r.expander.arrow(rest));
@@ -4655,6 +4662,12 @@ fn spliced(
         "colors.window.background" => r.colors.window.background = Some(colour),
         "colors.window.foreground" => r.colors.window.foreground = Some(colour),
         "colors.disabled_text" => r.colors.disabled_text = colour,
+        "colors.selection.background" => r.colors.selection.background = colour,
+        "colors.selection.foreground" => r.colors.selection.foreground = colour,
+        "colors.accent.fill" => r.colors.accent.fill = colour,
+        "colors.success.standalone" => r.colors.success.standalone = Some(colour),
+        "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
+        "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
@@ -4723,7 +4736,20 @@ fn spliced(
 /// `of` reads (a home of two states is read in the state the widget draws). `ComboBox`
 /// reads no colour of the theme's: its colours are its cell's.
 const WIDGET_READS: &[(&str, &[&str])] = &[
-    ("Spinner", &["spinner.color", "colors.window.foreground"]),
+    (
+        "Spinner",
+        &[
+            "spinner.color",
+            "colors.window.foreground",
+            "colors.window.background",
+            "colors.selection.background",
+            "colors.selection.foreground",
+            "colors.accent.fill",
+            "colors.success.standalone",
+            "colors.warning.standalone",
+            "colors.error.standalone",
+        ],
+    ),
     (
         "Switch",
         &[
@@ -4743,6 +4769,15 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "switch.track(DISABLED|CHECKED).stroke.color",
             "switch.thumb(NONE).stroke.color",
             "switch.thumb(CHECKED).stroke.color",
+            "switch.track(HOVER).stroke.color",
+            "switch.track(HOVER|CHECKED).stroke.color",
+            "switch.track(HOVER|DISABLED).stroke.color",
+            "switch.thumb(DISABLED|CHECKED).stroke.color",
+            "switch.thumb(HOVER|DISABLED).stroke.color",
+            "switch.track(FOCUS_VISIBLE).stroke.color",
+            "switch.thumb(HOVER).stroke.color",
+            "switch.thumb(FOCUS_VISIBLE).stroke.color",
+            "switch.thumb(DISABLED).stroke.color",
             "switch.label(NONE).color",
             "switch.label(HOVER).color",
             "switch.label(PRESSED).color",
@@ -4792,8 +4827,31 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "SegmentedControl",
         &[
             "colors.window.background",
+            "segmented_control.segment(NONE).fill",
             "segmented_control.segment(HOVER).fill",
+            "segmented_control.segment(PRESSED).fill",
+            "segmented_control.segment(SELECTED).fill",
+            "segmented_control.segment(FOCUS_VISIBLE).fill",
+            "segmented_control.segment(DISABLED).fill",
+            "segmented_control.segment(DISABLED|SELECTED).fill",
+            "segmented_control.segment(NONE).stroke.color",
+            "segmented_control.segment(HOVER).stroke.color",
+            "segmented_control.segment(PRESSED).stroke.color",
+            "segmented_control.segment(SELECTED).stroke.color",
+            "segmented_control.segment(FOCUS_VISIBLE).stroke.color",
+            "segmented_control.segment(DISABLED).stroke.color",
+            "segmented_control.segment(DISABLED|SELECTED).stroke.color",
+            "segmented_control.label(NONE).color",
+            "segmented_control.label(HOVER).color",
+            "segmented_control.label(PRESSED).color",
+            "segmented_control.label(SELECTED).color",
+            "segmented_control.label(FOCUS_VISIBLE).color",
+            "segmented_control.label(DISABLED).color",
+            "segmented_control.label(DISABLED|SELECTED).color",
             "segmented_control.separator(NONE).fill",
+            "segmented_control.separator(DISABLED).fill",
+            "segmented_control.track(DISABLED).fill",
+            "segmented_control.track(DISABLED).stroke.color",
         ],
     ),
     (
