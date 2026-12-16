@@ -57,18 +57,51 @@ pub(crate) fn add<R>(
         ctx.input_mut(|i| i.events.push(click.clone()));
     }
     let out = add(ui, press);
-    ctx.input_mut(|i| {
-        if let Some(click) = &click
-            && let Some(at) = i.events.iter().position(|e| e == click)
-        {
-            i.events.remove(at);
+    if let Some(click) = &click {
+        ctx.input_mut(|i| {
+            if let Some(at) = i.events.iter().position(|e| e == click) {
+                i.events.remove(at);
+            }
+        });
+    }
+    put_back(&ctx, kept);
+    out
+}
+
+/// Runs `add` with this pass's presses of Enter out of the input of `ctx`, put back after it
+/// where they stood: the focused widget `add` adds, which egui would click on Enter
+/// (`Context::create_widget`), is not clicked, and the widgets after it still see the key.
+pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
+    let kept = ctx.input_mut(|i| {
+        let mut kept = Vec::new();
+        let mut out = Vec::with_capacity(i.events.len());
+        for event in std::mem::take(&mut i.events) {
+            match event {
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    ..
+                } => kept.push((out.len(), event)),
+                other => out.push(other),
+            }
         }
+        i.events = out;
+        kept
+    });
+    let out = add();
+    put_back(ctx, kept);
+    out
+}
+
+/// Puts `kept`, events taken out of the input with the place each stood at among those left,
+/// back at those places.
+fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
+    ctx.input_mut(|i| {
         for (n, (at, event)) in kept.into_iter().enumerate() {
             let at = at.saturating_add(n).min(i.events.len());
             i.events.insert(at, event);
         }
     });
-    out
 }
 
 /// The look a box of a check box or radio button is drawn in this pass, written into each of

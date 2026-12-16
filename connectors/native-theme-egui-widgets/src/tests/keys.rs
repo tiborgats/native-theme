@@ -251,3 +251,52 @@ fn a_segment_is_chosen_on_spaces_release_and_not_by_enter() -> TestResult {
     assert_eq!(selected, 1, "the second segment");
     Ok(())
 }
+
+/// A pass in which `key` is pressed with `modifiers`.
+fn chord(key: egui::Key, modifiers: egui::Modifiers) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+        focused: true,
+        ..Default::default()
+    }
+}
+
+/// A focused, closed drop-down opens on Space, Alt+Down and F4, and not on Enter, which passes
+/// on (QComboBox, kde-more.md K185); Alt+F4 is left to the window.
+#[test]
+fn a_drop_down_opens_on_space_alt_down_and_f4_not_on_enter() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut add = |ui: &mut egui::Ui| {
+        crate::combo_box::ComboBox::from_id_salt("fruit")
+            .selected_text("Apple")
+            .show_ui(ui, |ui| ui.label("Banana"))
+            .response
+    };
+    let open = |ctx: &egui::Context, id: egui::Id| egui::ComboBox::is_open(ctx, id);
+    for (opener, modifiers) in [
+        (egui::Key::Space, egui::Modifiers::NONE),
+        (egui::Key::ArrowDown, egui::Modifiers::ALT),
+        (egui::Key::F4, egui::Modifiers::NONE),
+    ] {
+        let ctx = installed(&theme);
+        focused(&ctx, &mut add);
+        let enter = run(&ctx, key(egui::Key::Enter, true), &mut add);
+        let id = enter.response.id;
+        assert!(enter.enter, "Enter passes on");
+        let _ = run(&ctx, idle(), &mut add);
+        assert!(!open(&ctx, id), "Enter opens nothing");
+        let alt_f4 = run(&ctx, chord(egui::Key::F4, egui::Modifiers::ALT), &mut add);
+        let _ = run(&ctx, idle(), &mut add);
+        assert!(!open(&ctx, alt_f4.response.id), "Alt+F4 opens nothing");
+        let _ = run(&ctx, chord(opener, modifiers), &mut add);
+        let _ = run(&ctx, idle(), &mut add);
+        assert!(open(&ctx, id), "{opener:?} with {modifiers:?} opens it");
+    }
+    Ok(())
+}

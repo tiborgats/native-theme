@@ -9,7 +9,7 @@ use native_theme_egui::{padding_of, stroke_width_of};
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{layers, look as pass, reads, scope};
+use crate::{keys, layers, look as pass, reads, scope};
 
 /// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
 /// its text and theme padding (`combo_box`).
@@ -288,7 +288,24 @@ impl ComboBox {
             }
             let field = atlas.resolved(ui.ctx()).map(|r| r.combo_box.field(state));
             let slot = layers::Slot::take(ui);
-            let out = combo.show_ui(ui, contents);
+            // the keys of a focused, closed drop-down (kde-more.md K185, QComboBox): Space opens
+            // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on
+            let ctx = ui.ctx().clone();
+            if !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id)) {
+                let opening = |event: &egui::Event| {
+                    matches!(event, egui::Event::Key { key: egui::Key::ArrowDown, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::ALT)
+                        || matches!(event, egui::Event::Key { key: egui::Key::F4, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::NONE)
+                };
+                let opens = ctx.input_mut(|i| {
+                    let before = i.events.len();
+                    i.events.retain(|event| !opening(event));
+                    i.events.len() < before
+                });
+                if opens {
+                    egui::Popup::open_id(&ctx, popup_id(button_id));
+                }
+            }
+            let out = keys::passing_enter(&ctx, || combo.show_ui(ui, contents));
             if let Some(field) = &field {
                 let rect = out.response.rect.expand(look.expansion);
                 slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
