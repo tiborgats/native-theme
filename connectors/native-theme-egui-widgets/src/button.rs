@@ -62,6 +62,10 @@ pub enum ButtonKind {
 /// once and leave over 100 ms), else over the part's `transition`; its label, its icon and
 /// whatever no fade names change at once.
 ///
+/// Its contents stand together in the middle of a button wider than they are, in every layout,
+/// unless one of them grows (`egui::AtomExt::atom_grow`); egui has them in the middle of a row's
+/// button only.
+///
 /// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
 /// one that shows an icon alone, and a tool button, has no least width from the theme
 /// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
@@ -207,6 +211,31 @@ pub(crate) fn from_right(atoms: &mut egui::Atoms<'_>) {
         }
     }
     atoms.reverse();
+}
+
+/// `atoms` so that they stand together in the middle of a button wider than they are, and whether
+/// they are for a button without a gap of its own: egui has them at the side the layout of `ui`
+/// begins at (`egui-0.38.0/src/atomics/container_atom.rs`,
+/// `SizedContainerAtom::paint_at_with_selection`), the platform in the middle in every layout
+/// (kde-more.md K246). They then stand between two atoms that grow, egui's gaps atoms among them.
+/// Left as they are where the layout centres them, and where one of them grows.
+fn in_the_middle<'a>(ui: &egui::Ui, atoms: egui::Atoms<'a>) -> (egui::Atoms<'a>, bool) {
+    let centred = ui.layout().horizontal_align() == egui::Align::Center;
+    if centred || atoms.iter().any(|atom| atom.grow) {
+        return (atoms, false);
+    }
+    let mut middle = egui::Atoms::new(egui::Atom::grow());
+    for (at, atom) in atoms.into_iter().enumerate() {
+        if at > 0 {
+            middle.push_right(egui::Atom {
+                size: Some(egui::vec2(ui.spacing().icon_spacing, 0.0)),
+                ..Default::default()
+            });
+        }
+        middle.push_right(atom);
+    }
+    middle.push_right(egui::Atom::grow());
+    (middle, true)
 }
 
 /// Lays each text of `atoms`, a label in the style `label`, with the style's gap between its
@@ -400,8 +429,12 @@ impl egui::Widget for Button<'_> {
                 if even || text::line_gap(Some(&words)).is_some() {
                     own_label(ui, &mut atoms, min_size.x, (&words, even));
                 }
+                let (atoms, gapless) = in_the_middle(ui, atoms);
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                     .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
+                if gapless {
+                    button = button.gap(0.0);
+                }
                 if skips_tab {
                     button = button.sense(egui::Sense::CLICK);
                 }

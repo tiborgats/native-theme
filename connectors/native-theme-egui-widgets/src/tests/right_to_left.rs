@@ -74,16 +74,20 @@ fn places(widget: egui::Rect, place: egui::Rect, mirrored: bool) -> [f32; 4] {
 }
 
 /// Whether all of `from_left` is in `from_right` at its place from the other edge, and nothing
-/// else is there; and whether any of it stands elsewhere than its own mirror image. Each edge may
-/// be two pixels off: a text's width is no whole number, and what stands beside it is drawn on
-/// whole pixels.
+/// else is there; and whether any of it stands elsewhere than its own mirror image. A left or
+/// right edge may be two pixels off: a text's width is no whole number, and what stands beside it
+/// is drawn on whole pixels. Nothing moves up or down.
 fn is_mirrored(from_left: &Drawn, from_right: &Drawn) -> Result<bool, String> {
     let ((own, parts), (other, left)) = (from_left, from_right);
     if (own.size() - other.size()).abs().max_elem() > 0.01 {
         return Err(format!("{own:?} and {other:?}"));
     }
     let mut left = left.clone();
-    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2.01);
+    let near = |a: [f32; 4], b: [f32; 4]| {
+        let most = [2.01, 2.01, 0.01, 0.01];
+        let off = a.iter().zip(b).map(|(a, b)| (a - b).abs());
+        off.zip(most).all(|(off, most)| off < most)
+    };
     let mut moved = false;
     for (name, place) in parts {
         let wanted = places(*own, *place, false);
@@ -120,18 +124,18 @@ fn each() -> Vec<(&'static str, Add)> {
         (name, Box::new(add))
     }
     vec![
-        // in a row, where egui centres a button's contents in a wider one
-        row("push button", |ui| {
-            ui.horizontal(|ui| ui.add(Button::new((icon(), "Open"))))
-                .inner
-        }),
+        row("push button", |ui| ui.add(Button::new((icon(), "Open")))),
         row("wide push button", |ui| {
             let wide = egui::vec2(140.0, 0.0);
-            let button = Button::new((icon(), "Open")).min_size(wide);
-            ui.horizontal(|ui| ui.add(button)).inner
+            ui.add(Button::new((icon(), "Open")).min_size(wide))
         }),
         row("tool button", |ui| {
             ui.add(Button::new((icon(), "Open")).kind(ButtonKind::Tool))
+        }),
+        row("wide tool button", |ui| {
+            let wide = egui::vec2(140.0, 0.0);
+            let button = Button::new((icon(), "Open")).kind(ButtonKind::Tool);
+            ui.add(button.min_size(wide))
         }),
         row("switch, off", |ui| {
             ui.add(Switch::new(&mut false).label("Wi-Fi"))
@@ -144,6 +148,16 @@ fn each() -> Vec<(&'static str, Add)> {
             let mut value = 25.0;
             let slider = Slider::new(&mut value, 0.0..=100.0).label("Volume");
             ui.add(slider.ticks([0.0, 10.0, 60.0], TickSide::Both))
+        }),
+        row("upright slider with a label", |ui| {
+            let mut value = 25.0;
+            let slider = Slider::new(&mut value, 0.0..=100.0).label("Volume");
+            ui.add(slider.vertical())
+        }),
+        row("upright range slider with a label", |ui| {
+            let (mut low, mut high) = (10.0, 30.0);
+            let slider = RangeSlider::new(&mut low, &mut high, 0.0..=100.0).label("Between");
+            ui.add(slider.vertical())
         }),
         row("range slider", |ui| {
             ui.add(RangeSlider::new(&mut 10.0, &mut 30.0, 0.0..=100.0).label("Between"))
@@ -210,6 +224,41 @@ fn every_widget_is_mirrored_from_right_to_left() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// K246: an icon and its text stand together in the middle of a button wider than they are, in
+/// both directions, in a `Ui` that lays its widgets one under the other as in a row of them.
+#[test]
+fn a_wide_buttons_contents_stand_in_its_middle() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for kind in [ButtonKind::Push, ButtonKind::Tool] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let button = move || {
+                let button = Button::new((icon(), "Open")).kind(kind);
+                button.min_size(egui::vec2(140.0, 0.0))
+            };
+            let under: Add = Box::new(move |ui| ui.add(button()));
+            let beside: Add = Box::new(move |ui| ui.horizontal(|ui| ui.add(button())).inner);
+            let mut seen = Vec::new();
+            for add in [under, beside] {
+                let (widget, parts) = drawn(&theme, direction, &*add);
+                let content = |name: &str| name == "picture" || name == "text Open";
+                let contents: Vec<_> = parts.iter().filter(|(name, _)| content(name)).collect();
+                assert_eq!(contents.len(), 2, "{kind:?}, {direction:?}: {parts:?}");
+                let whole = contents
+                    .iter()
+                    .fold(egui::Rect::NOTHING, |whole, (_, at)| whole | *at);
+                let off = whole.center().x - widget.center().x;
+                assert!(off.abs() < 1.01, "{kind:?}, {direction:?}: {off}");
+                seen.push((widget.width(), whole.width()));
+            }
+            let (one, other) = (seen.first(), seen.last());
+            let (one, other) = one.zip(other).ok_or("nothing drawn")?;
+            assert!((one.0 - other.0).abs() < 0.01, "{kind:?}: {seen:?}");
+            assert!((one.1 - other.1).abs() < 0.05, "{kind:?}: {seen:?}");
+        }
+    }
+    Ok(())
 }
 
 /// A Latin text stays at the left of its field in both directions, right of the arrows from right

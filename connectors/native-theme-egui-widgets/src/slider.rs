@@ -841,11 +841,13 @@ fn rtl(ui: &egui::Ui) -> bool {
     r.is_some_and(|r| r.context.direction == Direction::Rtl)
 }
 
-/// A slider's body followed by its label, a body text on its row, the row's response unioned with
-/// the body's; from right to left the label is at its left.
+/// A slider's body, `height` high, followed by its label, a body text on its row in the middle of
+/// that height, the row's response unioned with the body's; from right to left the label is at its
+/// left.
 fn labelled(
     ui: &mut egui::Ui,
     label: Option<egui::WidgetText>,
+    height: f32,
     body: impl FnOnce(&mut egui::Ui, Option<&str>) -> egui::Response,
 ) -> egui::Response {
     match label {
@@ -862,6 +864,8 @@ fn labelled(
                 };
                 // an application's own layout from the right lays the row so already
                 if rtl(ui) && !ui.layout().prefer_right_to_left() {
+                    // egui centres a label in the height the row has when it is added
+                    ui.set_min_height(height);
                     text(ui);
                     return body(ui, Some(&name));
                 }
@@ -921,16 +925,16 @@ impl egui::Widget for Slider<'_> {
             return ui.add_enabled(enabled, slider);
         };
         show_scoped(ui, enabled, ground, under, |ui, fade| {
-            labelled(ui, label, |ui, text| {
-                let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
-                let parts = SliderParts {
-                    g: geometry,
-                    sl: &sl,
-                    fade,
-                    ticks: &ticks,
-                    marks,
-                    axis,
-                };
+            let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
+            let parts = SliderParts {
+                g: geometry,
+                sl: &sl,
+                fade,
+                ticks: &ticks,
+                marks,
+                axis,
+            };
+            labelled(ui, label, parts.height(ui), |ui, text| {
                 slider_ui(ui, value, &range, text, &parts)
             })
         })
@@ -945,6 +949,14 @@ struct SliderParts<'p> {
     ticks: &'p Ticks,
     marks: Option<(TickSide, TickGeometry)>,
     axis: Axis,
+}
+
+impl SliderParts<'_> {
+    /// How high the slider is in `ui`.
+    fn height(&self, ui: &egui::Ui) -> f32 {
+        let sizes = Sizes::of(ui, self.g, self.marks, self.axis);
+        sizes.size(self.g.width).y
+    }
 }
 
 /// `range`'s ends, the lower first.
@@ -1433,16 +1445,16 @@ impl egui::Widget for RangeSlider<'_> {
             return ui.add_enabled(enabled, slider);
         };
         show_scoped(ui, enabled, ground, under, |ui, fade| {
-            labelled(ui, label, |ui, text| {
-                let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
-                let parts = SliderParts {
-                    g: geometry,
-                    sl: &sl,
-                    fade,
-                    ticks: &ticks,
-                    marks,
-                    axis,
-                };
+            let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
+            let parts = SliderParts {
+                g: geometry,
+                sl: &sl,
+                fade,
+                ticks: &ticks,
+                marks,
+                axis,
+            };
+            labelled(ui, label, parts.height(ui), |ui, text| {
                 let ends = Ends {
                     low,
                     high,
