@@ -635,11 +635,20 @@ pub fn markdown(t: &Theme, inline_code: bool) -> WidgetInfo {
 }
 
 /// The `Diff` over the showcase's one-file patch, its hovered line and line
-/// number highlighted.
-pub fn diff(t: &Theme) -> WidgetInfo {
+/// number highlighted, in the connector's `widgets::diff_sized` where
+/// `sized`.
+pub fn diff(t: &Theme, sized: bool) -> WidgetInfo {
     let rem = t.font_size.as_f32();
     let mono = t.mono_font_size.as_f32();
-    WidgetInfo::new("Diff")
+    let (rem, at) = if sized {
+        (
+            16.0,
+            ", which widgets::diff_sized lays the Diff out at (native-theme-gpui/widgets/diff.rs, DIFF_REM)",
+        )
+    } else {
+        (rem, "")
+    };
+    let info = WidgetInfo::new("Diff")
         .variant("unified")
         .color(claim(
             "bg",
@@ -782,13 +791,12 @@ pub fn diff(t: &Theme) -> WidgetInfo {
         .config(
             "code size",
             format!(
-                "{}px: rem × mono_font_size / 16, at a rem of {}px and a mono_font_size of {}px",
+                "{}px: rem × mono_font_size / 16 (gpui-component/diff/mod.rs, render_diff), its rows 1.6 times that, at a mono_font_size of {}px and a rem of {}px{at}",
                 px_text(rem * mono / 16.0),
-                px_text(rem),
-                px_text(mono)
+                px_text(mono),
+                px_text(rem)
             ),
         )
-        .not_themeable("code size", "the code is sized rem × mono_font_size / 16 and its rows 1.6 times that (diff/mod.rs, render_diff), so it is mono_font_size only where the rem is 16px: a smaller platform font makes the code smaller than the platform's monospace size. No builder reaches it without changing every other monospace text; an upstream item")
         .not_themeable("alphas", "the 12% of a changed line's fill, in code_line (gpui-component 1.0.0 diff/mod.rs:2248, status), the 30% of its changed words, in line_highlights (gpui-component 1.0.0 diff/mod.rs:1911, status), the 35% of the hunk separator, in render_hunk_separator (gpui-component 1.0.0 diff/mod.rs:1222, muted), the 20% of a decorated line's default background, in code_line (gpui-component 1.0.0 diff/mod.rs:2149, warning), and the 50% of a highlighted span's default fill, in line_highlights (gpui-component 1.0.0 diff/mod.rs:1940, warning), are upstream literals over the theme's colours")
         .not_themeable("syntax colors", "highlight_theme: default_light / default_dark per color mode (diff/mod.rs, line_highlights)")
         .not_themeable("collapse button", "the icon, hover and pressed swatches are the file header's ghost collapse Button, which the widget builds, in the list and on the pinned copy alike, and no refinement reaches (gpui-component/diff/mod.rs, file_header_bar)")
@@ -798,5 +806,10 @@ pub fn diff(t: &Theme) -> WidgetInfo {
         .instance("span highlight", format!("the showcase highlights bytes {}..{} of the modified side's line {DIFF_SPAN_LINE}, the function's name, install, with a DiffSpanHighlight of upstream's default fill; it is painted above the syntax colours, the changed words' emphasis and a DiffDecoration, and below a text selection (gpui-component/diff/decoration.rs, DiffSpanHighlight)", DIFF_SPAN_RANGE.start, DIFF_SPAN_RANGE.end))
         .instance("pinned header", "as soon as a file's header row is scrolled at all, a copy of its header bar, with the header's rule, counts and collapse button, is pinned at the top of the list, filled with the Diff's background, until the next file's header pushes it out (gpui-component/diff/mod.rs, pinned_file); Diff::sticky_header(false) turns it off (gpui-component/diff/mod.rs, render_pinned_header)")
         .instance("add-annotation button", "none: add_annotation_button shows it only when on_add_annotation is set (gpui-component 1.0.0 diff/mod.rs:1965, on_add_annotation), and this one is not. It would paint primary, primary_foreground and radius (gpui-component 1.0.0 diff/mod.rs:1995-1997, primary_foreground)")
-        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (gpui-component 0.12.0 diff/conflict.rs:294, Conflicted), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info, by conflict_tint (gpui-component 1.0.0 diff/mod.rs:1387-1388, ConflictPart)")
+        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (gpui-component 0.12.0 diff/conflict.rs:294, Conflicted), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info, by conflict_tint (gpui-component 1.0.0 diff/mod.rs:1387-1388, ConflictPart)");
+    if sized {
+        info
+    } else {
+        info.not_themeable("code size", "it is mono_font_size only where the rem is 16px: a smaller platform font makes the code smaller than the platform's monospace size. No builder of gpui-component reaches it; this build lacks the connector's widgets feature, whose widgets::diff_sized does")
+    }
 }

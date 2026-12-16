@@ -9776,8 +9776,9 @@ pub(crate) fn markdown(
 
 /// A `Diff` over `state`, `height` tall, its hovered line and line number
 /// highlighted, one line decorated and one span highlighted, both in
-/// upstream's default background. `Diff` is `Styled` and refines its frame
-/// last, so the height stands.
+/// upstream's default background, its code at the theme's monospace size
+/// (`widgets::diff_sized`). `Diff` is `Styled` and refines its frame last,
+/// so the height stands.
 pub(crate) fn diff(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -9785,7 +9786,7 @@ pub(crate) fn diff(
     state: &Entity<DiffState>,
     height: Pixels,
 ) -> Stateful<Div> {
-    Diff::new(state)
+    let diff = Diff::new(state)
         .hover_highlight(DiffHoverHighlight::Both)
         .decorations([DiffDecoration::new(DiffLineRange::new(
             DIFF_DECORATED_PATH,
@@ -9797,8 +9798,11 @@ pub(crate) fn diff(
             DiffLinePosition::new(DIFF_DECORATED_PATH, DiffSide::Modified, DIFF_SPAN_LINE),
             DIFF_SPAN_RANGE,
         )])
-        .h(height)
-        .info(ui, id, info::typography::diff(cx.theme()))
+        .h(height);
+    #[cfg(feature = "widgets")]
+    let diff = native_theme_gpui::widgets::diff_sized(diff).into_any_element();
+    let sized = cfg!(feature = "widgets");
+    diff.info(ui, id, info::typography::diff(cx.theme(), sized))
         .debug_selector(move || id.into())
 }
 

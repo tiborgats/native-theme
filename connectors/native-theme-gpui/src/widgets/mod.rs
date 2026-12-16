@@ -1165,6 +1165,11 @@ pub use text_field::{InputMenuLabels, TextField};
 
 into_element!(TextField);
 
+// The diff's code size (0.8.3 spec, the gpui part, L171).
+mod diff;
+
+pub use diff::diff_sized;
+
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod list_row;
 mod table;

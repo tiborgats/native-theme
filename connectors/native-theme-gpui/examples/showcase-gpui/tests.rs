@@ -13250,7 +13250,7 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
         ),
         ("Sheet", overlays::sheet(&t, SheetSide::Right, false)),
         ("Editor", typography::editor(&t)),
-        ("Diff", typography::diff(&t)),
+        ("Diff", typography::diff(&t, true)),
         ("DataTable", data::data_table(&t, 5, 3, false, false, None)),
         (
             "failed Attachment",
