@@ -567,6 +567,22 @@ impl RingHomes {
         corners: "link.container(FOCUSED).focus.corners",
         offset: "link.container(FOCUSED).focus.offset",
     };
+    /// The theme-drawn button's body's own, `button.body`.
+    pub const BUTTON: Self = Self {
+        kind: "button.body(FOCUSED).focus.kind",
+        stroke: "button.body(FOCUSED).focus.stroke.color",
+        inner_stroke: "button.body(FOCUSED).focus.inner_stroke.color",
+        corners: "button.body(FOCUSED).focus.corners",
+        offset: "button.body(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn toolbar button's own, `toolbar.button`.
+    pub const TOOLBAR_BUTTON: Self = Self {
+        kind: "toolbar.button(FOCUSED).focus.kind",
+        stroke: "toolbar.button(FOCUSED).focus.stroke.color",
+        inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke.color",
+        corners: "toolbar.button(FOCUSED).focus.corners",
+        offset: "toolbar.button(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
@@ -1039,3 +1055,13 @@ mod link;
 pub use link::{LINK_UNDERLINE_THICKNESS, Link, LinkLook, LinkText};
 
 into_element!(Link);
+
+// The button (0.8.3 spec, the gpui part, G3).
+mod button;
+
+pub use button::{
+    BUTTON_HEIGHT, BUTTON_ICON_SIZE, BUTTON_PADDING_X, Button, ButtonColors, ButtonIcon,
+    ButtonLook, LOADING_OPACITY,
+};
+
+into_element!(Button);

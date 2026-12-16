@@ -24,6 +24,7 @@ use super::*;
 mod scene_read;
 use scene_read::scene_quads;
 
+mod button;
 mod diff_rem;
 mod expander;
 mod input_token;

@@ -1,0 +1,678 @@
+//! `Button`: a push button, a toggle button that stays down while checked,
+//! and a toolbar's button, its body drawn as `button.body` (or
+//! `toolbar.button`) states it in each state, on gpui-base's headless
+//! `Button`, which brings the activation, the focus and the role and draws
+//! nothing.
+
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement, Pixels, Rems, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, rems,
+};
+use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
+use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
+
+use super::{FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen};
+use crate::{Mapped, text_color};
+
+/// A button's icon where `button.icon(state).size` states none:
+/// gpui-component's medium icon, 1 rem (`icon.rs`, `RenderOnce for Icon`,
+/// `Size::Medium => size_4`).
+pub const BUTTON_ICON_SIZE: Rems = rems(1.);
+
+/// A button's height where `button.body(state).min_size` states none and
+/// no top or bottom padding is stated: gpui-component's medium button's,
+/// 2 rem (`button/button.rs`, `RenderOnce for Button`, `Size::Medium =>
+/// h_8`), the side of its icon-only button too (`size_8`).
+pub const BUTTON_HEIGHT: Rems = rems(2.);
+
+/// A labelled button's side padding where `button.body(state).padding`
+/// states none: gpui-component's medium button's, 0.625 rem
+/// (`button/button.rs`, `RenderOnce for Button`, `px_2p5`).
+pub const BUTTON_PADDING_X: Rems = rems(0.625);
+
+/// The whole of a loading button: gpui-component fades a loading button to
+/// 0.8 (`button/button.rs`, `RenderOnce for Button`, `loading &&
+/// !disabled`), a state the theme has no look for (0.8.0 spec §10, rule 0a).
+pub const LOADING_OPACITY: f32 = 0.8;
+
+/// The group the label's and the icon's colours follow the button's
+/// pointer state by.
+const GROUP: &str = "native-button";
+
+/// What a button shows before its label: a named icon, drawn as the theme's
+/// icons draw it (`WidgetIcons::icon`), a mask in
+/// `button.icon(state)`'s colour or, where the theme draws the name in
+/// several colours, in its own; gpui-component's `Icon`, sized and tinted
+/// the same way; or any element, drawn as it is in a square of the icon's
+/// size.
+pub struct ButtonIcon {
+    source: IconSource,
+}
+
+/// Where a [`ButtonIcon`] comes from.
+enum IconSource {
+    Named(IconName),
+    Icon(gpui_component::Icon),
+    Element(AnyElement),
+}
+
+impl From<IconName> for ButtonIcon {
+    fn from(name: IconName) -> Self {
+        Self {
+            source: IconSource::Named(name),
+        }
+    }
+}
+
+impl From<gpui_component::Icon> for ButtonIcon {
+    fn from(icon: gpui_component::Icon) -> Self {
+        Self {
+            source: IconSource::Icon(icon),
+        }
+    }
+}
+
+impl From<AnyElement> for ButtonIcon {
+    fn from(element: AnyElement) -> Self {
+        Self {
+            source: IconSource::Element(element),
+        }
+    }
+}
+
+impl ButtonIcon {
+    /// The icon at `size`.
+    fn drawn(self, size: Pixels) -> AnyElement {
+        match self.source {
+            #[cfg(feature = "svg-rasterize")]
+            IconSource::Named(name) => {
+                crate::icons::WidgetIcons::icon(name, size).into_any_element()
+            }
+            #[cfg(not(feature = "svg-rasterize"))]
+            IconSource::Named(name) => gpui_component::Icon::new(name)
+                .with_size(size)
+                .flex_shrink_0()
+                .into_any_element(),
+            IconSource::Icon(icon) => icon.with_size(size).flex_shrink_0().into_any_element(),
+            IconSource::Element(element) => div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(size)
+                .child(element)
+                .into_any_element(),
+        }
+    }
+
+    /// The icon as gpui-component's button takes it, or the element its
+    /// button shows as a child.
+    fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
+        match self.source {
+            IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
+            IconSource::Icon(icon) => Ok(icon),
+            IconSource::Element(element) => Err(element),
+        }
+    }
+}
+
+/// The colours of a label or an icon at rest, under the pointer and
+/// pressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ButtonColors {
+    /// At rest.
+    pub rest: Hsla,
+    /// Under the pointer.
+    pub hovered: Hsla,
+    /// Pressed.
+    pub pressed: Hsla,
+}
+
+/// What a button paints in one state, from `ButtonWidget` (or the
+/// toolbar's button, `ToolbarWidget`).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ButtonLook {
+    /// `button.body` at the state, and with HOVER and PRESSED added.
+    pub body: FrameParts,
+    /// `button.label(state).color`, with HOVER and PRESSED added.
+    pub label: ButtonColors,
+    /// `button.icon(state).color`, with HOVER and PRESSED added; where the
+    /// icon states none, the label's.
+    pub icon: ButtonColors,
+    /// `button.icon(state).size`; `None` where unstated, for
+    /// [`BUTTON_ICON_SIZE`].
+    pub icon_size: Option<Pixels>,
+    /// `button.icon_text_gap`.
+    pub gap: Pixels,
+    /// `button.disabled_opacity`, the whole disabled button's; `None` where
+    /// unstated: gpui-component dims a disabled button by its colours alone.
+    pub disabled_opacity: Option<f32>,
+    font: LabelFont,
+}
+
+/// The homes of a button's parts.
+struct Homes {
+    body: &'static str,
+    label: &'static str,
+}
+
+impl ButtonLook {
+    /// The look of a button of the 0.8.0 theme `r` at `query`; a toolbar's
+    /// button (`toolbar`) reads `toolbar.button`, `toolbar.button_label` and
+    /// `toolbar.button_icon` at the query's state, and the gap and the
+    /// disabled opacity from `button`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) where the label leaves its colour,
+    /// family, size, weight or slant unstated in a state, or the body states
+    /// what a [`PartFrame`] cannot draw.
+    pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
+        let homes = if toolbar {
+            Homes {
+                body: "toolbar.button",
+                label: "toolbar.button_label",
+            }
+        } else {
+            Homes {
+                body: "button.body",
+                label: "button.label",
+            }
+        };
+        let at = |extra: WidgetState| query.state(query.state | extra);
+        let body = FrameParts::of(query.state, |s| body_at(r, query.state(s), toolbar));
+        PartFrame::answering("look", &body, homes.body)?;
+        let label = |extra| label_at(r, at(extra), toolbar);
+        let label_colors = ButtonColors {
+            rest: text_color(&label(WidgetState::NONE), homes.label)?,
+            hovered: text_color(&label(WidgetState::HOVER), homes.label)?,
+            pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
+        };
+        let icon = |extra| icon_at(r, at(extra), toolbar);
+        let icon_colour = |extra, label: Hsla| {
+            let icon = icon(extra);
+            if icon.stated.contains(IconStated::COLOR) {
+                crate::hsla(icon.color)
+            } else {
+                label
+            }
+        };
+        let rest_icon = icon(WidgetState::NONE);
+        let icon_size = (rest_icon.stated.contains(IconStated::SIZE)
+            && rest_icon.size.is_finite()
+            && rest_icon.size > 0.0)
+            .then(|| px(rest_icon.size));
+        let font = LabelFont::of(
+            &label(WidgetState::NONE),
+            r.typography.line_height_multiplier,
+            homes.label,
+        )?;
+        Ok(Self {
+            body,
+            label: label_colors,
+            icon: ButtonColors {
+                rest: icon_colour(WidgetState::NONE, label_colors.rest),
+                hovered: icon_colour(WidgetState::HOVER, label_colors.hovered),
+                pressed: icon_colour(WidgetState::PRESSED, label_colors.pressed),
+            },
+            icon_size,
+            gap: px(r.button.icon_text_gap),
+            disabled_opacity: r
+                .button
+                .disabled_opacity
+                .filter(|opacity| opacity.is_finite()),
+            font,
+        })
+    }
+}
+
+/// The body at `query`: `toolbar.button` at its state for a toolbar's
+/// button, else `button.body`.
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
+    if toolbar {
+        r.toolbar.button(query.state)
+    } else {
+        r.button.body(query)
+    }
+}
+
+/// The label at `query`, as [`body_at`].
+fn label_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::TextStyle {
+    if toolbar {
+        r.toolbar.button_label(query.state)
+    } else {
+        r.button.label(query)
+    }
+}
+
+/// The icon at `query`, as [`body_at`].
+fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::IconStyle {
+    if toolbar {
+        r.toolbar.button_icon(query.state)
+    } else {
+        r.button.icon(query)
+    }
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A button whose body, label and icon are `ButtonWidget`'s in each state,
+/// a variant's own where the theme states one (`ButtonQuery`), on
+/// gpui-base's headless `Button`: a click, Enter and Space press it, and a
+/// disabled or loading one is inert. A toggled button is drawn in the
+/// CHECKED state and still answers the pointer, hovered and pressed over its
+/// checked look, and tells a screen reader its toggled state. A toolbar's
+/// button reads `toolbar.button*` and, where the theme says a toolbar's
+/// button takes no focus (`toolbar.button_takes_focus`), is no Tab stop and
+/// takes no focus at a press. While it has the focus it draws the theme's
+/// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
+/// focus's start until it moves, for a focus that followed a key only where
+/// the theme says keyboard only. A loading button shows the theme's spinner
+/// in the icon's place, at rest and inert, faded to [`LOADING_OPACITY`] as
+/// gpui-component's. Its tooltip is the theme-drawn [`super::Tooltip`],
+/// after `timings.tooltip_show_ms` where stated, and its text the button's
+/// description, or its name where the button has neither a label nor an
+/// accessibility label. Without a native theme, or where the theme states
+/// what it cannot draw, it renders gpui-component's `Button`.
+pub struct Button {
+    id: ElementId,
+    label: Option<SharedString>,
+    icon: Option<ButtonIcon>,
+    variant: ButtonVariant,
+    default: bool,
+    toggled: Option<bool>,
+    toolbar: bool,
+    disabled: bool,
+    loading: bool,
+    tooltip: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
+    on_click: Option<ClickHandler>,
+    tab_stop: bool,
+    style: StyleRefinement,
+}
+
+impl Button {
+    /// A new button.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            label: None,
+            icon: None,
+            variant: ButtonVariant::Standard,
+            default: false,
+            toggled: None,
+            toolbar: false,
+            disabled: false,
+            loading: false,
+            tooltip: None,
+            accessibility_label: None,
+            on_click: None,
+            tab_stop: true,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// The text on the button.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// An icon before the label, at `button.icon`'s size; any element, so a
+    /// many-coloured icon too.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<ButtonIcon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// native-theme's variant: primary, flat, link, …
+    #[must_use]
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Whether it is its dialog's default button (`WidgetState::DEFAULT`).
+    #[must_use]
+    pub fn default_button(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+
+    /// A toggle button, down while `on`; in place of gpui-component's
+    /// `Toggle`.
+    #[must_use]
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
+        self
+    }
+
+    /// A toolbar's button: `toolbar.button*` in place of `button.*`.
+    #[must_use]
+    pub fn toolbar(mut self) -> Self {
+        self.toolbar = true;
+        self
+    }
+
+    /// Whether it ignores the pointer and the keyboard.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Whether it shows a spinner, at rest and inert.
+    #[must_use]
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// The tooltip shown while the pointer rests on it.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// The name a screen reader gives it; a button with an icon alone has no
+    /// other but its tooltip.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// What a press does.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+
+    /// Whether it is a Tab stop; it is by default.
+    #[must_use]
+    pub fn tab_stop(mut self, stop: bool) -> Self {
+        self.tab_stop = stop;
+        self
+    }
+
+    /// The query of its state `state`: its variant, CHECKED while toggled
+    /// on, DEFAULT as its dialog's default and DISABLED.
+    fn query(&self, state: WidgetState) -> ButtonQuery {
+        let on = |set: bool, flag: WidgetState| if set { flag } else { WidgetState::NONE };
+        ButtonQuery::from(self.variant).state(
+            state
+                | on(self.toggled == Some(true), WidgetState::CHECKED)
+                | on(self.default, WidgetState::DEFAULT)
+                | on(self.disabled, WidgetState::DISABLED),
+        )
+    }
+
+    /// The name and the description a screen reader gives it: its
+    /// accessibility label, else its label, with the tooltip as the
+    /// description; else the tooltip as its name, as gpui-component's
+    /// button names an icon-only button (`button/button.rs`, `RenderOnce for
+    /// Button`).
+    fn names(&self) -> (Option<SharedString>, Option<SharedString>) {
+        match self
+            .accessibility_label
+            .clone()
+            .or_else(|| self.label.clone())
+        {
+            Some(name) => (Some(name), self.tooltip.clone()),
+            None => (self.tooltip.clone(), None),
+        }
+    }
+
+    /// gpui-base's button with what it tells a screen reader and its focus:
+    /// a Tab stop unless `no_focus`, which also leaves the focus where it is
+    /// at a press.
+    pub(crate) fn base(&self, focus: &gpui::FocusHandle, no_focus: bool) -> gpui_base::Button {
+        let (name, description) = self.names();
+        gpui_base::Button::new(self.id.clone())
+            .track_focus(focus)
+            .tab_stop(self.tab_stop && !no_focus)
+            .focusable(!no_focus)
+            .disabled(self.disabled)
+            .when_some(name, |base, name| base.accessibility_label(name))
+            .when_some(description, |base, text| base.aria_description(text))
+            .when_some(self.toggled, |base, on| {
+                base.aria_toggled(if on {
+                    accesskit::Toggled::True
+                } else {
+                    accesskit::Toggled::False
+                })
+            })
+    }
+
+    /// gpui-component's button of the same parts.
+    fn fallback(self) -> AnyElement {
+        use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+        let button = Upstream::new(self.id)
+            .when_some(self.label, |button, label| button.label(label))
+            .when_some(self.accessibility_label, |button, label| {
+                button.accessibility_label(label)
+            })
+            .when_some(self.tooltip, |button, text| button.tooltip(text))
+            .when_some(self.toggled, |button, on| button.toggled(on).selected(on))
+            .disabled(self.disabled)
+            .loading(self.loading)
+            .tab_stop(self.tab_stop)
+            .when_some(self.on_click, |button, f| button.on_click(f));
+        let button = match self.variant {
+            ButtonVariant::Primary => button.primary(),
+            ButtonVariant::Secondary => button.secondary(),
+            ButtonVariant::Destructive => button.danger(),
+            ButtonVariant::Outlined => button.outline(),
+            ButtonVariant::Flat => button.ghost(),
+            ButtonVariant::Link => button.link(),
+            _ => button,
+        };
+        let button = match self.icon.map(ButtonIcon::upstream) {
+            Some(Ok(icon)) => button.icon(icon),
+            Some(Err(element)) => button.child(element),
+            None => button,
+        };
+        button.refine_style(&self.style).into_any_element()
+    }
+}
+
+impl Styled for Button {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Some(source) = ThemeSource::of(cx) else {
+            return self.fallback();
+        };
+        let query = self.query(WidgetState::NONE);
+        let toolbar = self.toolbar;
+        let Some(look) = source.look(|r| ButtonLook::of(r, query, toolbar)) else {
+            return self.fallback();
+        };
+        let ThemeSource::Next(r) = source;
+        let rest = body_at(r, query, toolbar);
+        let no_focus = toolbar && r.toolbar.button_takes_focus == Some(false);
+        let delay = r.timings.tooltip_show_ms;
+        let inert = self.disabled || self.loading;
+        let frame = if inert {
+            PartFrame::new(
+                &rest,
+                if toolbar {
+                    "toolbar.button"
+                } else {
+                    "button.body"
+                },
+            )
+        } else {
+            PartFrame::answering(
+                (self.id.clone(), "body"),
+                &look.body,
+                if toolbar {
+                    "toolbar.button"
+                } else {
+                    "button.body"
+                },
+            )
+        };
+        let Ok(frame) = frame else {
+            return self.fallback();
+        };
+        let focus = window
+            .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let focused = !no_focus && focus.is_focused(window);
+        let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let at = query.state;
+        let homes = if toolbar {
+            RingHomes::TOOLBAR_BUTTON
+        } else {
+            RingHomes::BUTTON
+        };
+        let variant = self.variant;
+        let ring = seen.and_then(|by_key| {
+            ThemeSource::of(cx)?.ring(
+                by_key,
+                OwnTrigger::KeyboardOnly,
+                move |r, s| body_at(r, ButtonQuery::from(variant).state(s | at), toolbar),
+                homes,
+            )
+        });
+        let icon_size = look
+            .icon_size
+            .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+        let labelled = self.label.is_some();
+        let base = self.base(&focus, no_focus);
+        let Self {
+            id,
+            label,
+            icon,
+            loading,
+            disabled,
+            tooltip,
+            on_click,
+            style,
+            ..
+        } = self;
+        let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
+            element.text_color(colours.rest).when(!inert, |element| {
+                element
+                    .group_hover(GROUP, |s| s.text_color(colours.hovered))
+                    .group_active(GROUP, |s| s.text_color(colours.pressed))
+            })
+        };
+        let icon = if loading {
+            Some(
+                super::Spinner::new((id.clone(), "loading"))
+                    .with_size(gpui_component::Size::Size(icon_size))
+                    .into_any_element(),
+            )
+        } else {
+            icon.map(|icon| icon.drawn(icon_size))
+        };
+        let icon = icon.map(|icon| {
+            colours(
+                look.icon,
+                div()
+                    .id((id.clone(), "icon"))
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-icon")
+                    })
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(icon_size),
+            )
+            .child(icon)
+        });
+        let label = label.map(|label| {
+            colours(
+                look.label,
+                look.font
+                    .text()
+                    .id((id.clone(), "label"))
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-label")
+                    })
+                    .whitespace_nowrap(),
+            )
+            .child(label)
+        });
+        let [top, right, bottom, left] = crate::padding_of(&rest);
+        let side = |v: Option<f32>| match v {
+            Some(v) => gpui::DefiniteLength::from(px(v)),
+            None if labelled => BUTTON_PADDING_X.into(),
+            None => px(0.).into(),
+        };
+        let frame = frame
+            .flex_grow(1.)
+            .self_stretch()
+            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
+            .items_center()
+            .justify_center()
+            .gap(look.gap)
+            .when_some(top, |frame, v| frame.pt(px(v)))
+            .when_some(bottom, |frame, v| frame.pb(px(v)))
+            .pr(side(right))
+            .pl(side(left))
+            .when_some(crate::radius_of(&rest), |frame, radius| {
+                frame.rounded(px(radius.max(0.0)))
+            })
+            .children(icon)
+            .children(label);
+        let frame = match ring {
+            Some(ring) => ring.draw(frame, window),
+            None => frame,
+        };
+        let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
+        let opacity = if disabled {
+            look.disabled_opacity
+        } else if loading {
+            Some(LOADING_OPACITY)
+        } else {
+            None
+        };
+        base.group(GROUP)
+            .items_stretch()
+            .line_height(gpui::relative(1.))
+            .when(!height_stated, |base| base.h(BUTTON_HEIGHT))
+            .when(!height_stated && !labelled, |base| {
+                base.min_w(BUTTON_HEIGHT)
+            })
+            .when_some(rest.min_size[1], |base, h| base.min_h(px(h)))
+            .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
+            .when_some(opacity, |base, opacity| base.opacity(opacity))
+            .when_some(tooltip, |base, text| {
+                base.tooltip(move |window, cx| super::Tooltip::new(text.clone()).build(window, cx))
+                    .when_some(delay, |base, ms| {
+                        base.tooltip_show_delay(Duration::from_millis(u64::from(ms)))
+                    })
+            })
+            .when_some((!inert).then_some(on_click).flatten(), |base, f| {
+                base.on_click(move |event, window, cx| f(event, window, cx))
+            })
+            .debug_selector({
+                let id = id.clone();
+                move || format!("{id}")
+            })
+            .child(frame)
+            .refine_style(&style)
+            .into_any_element()
+    }
+}
