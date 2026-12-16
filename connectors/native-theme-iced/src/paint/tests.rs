@@ -942,6 +942,9 @@ fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::
 /// line at the layer's alpha times `(1 - c) c` (K208), and one it does not
 /// reach the line alone: both of the line's pixels are reached where it is
 /// aligned inside, the inner one where it is centred, none where outside.
+/// So on the left side of a line 2 wide there and 1 wide elsewhere, in one
+/// colour; one whose sides have two colours has none to lay as the checked
+/// fill, and shows its own alone.
 #[test]
 fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
     use native_theme::indicator_passes;
@@ -960,15 +963,32 @@ fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
     );
     let mixed = 1.0 - c * (1.0 - c) * layer;
     // Whether the fill reaches the line's outer and its inner pixel.
-    for (align, tinted) in [
-        (StrokeAlign::Inside, [true, true]),
-        (StrokeAlign::Center, [false, true]),
-        (StrokeAlign::Outside, [false, false]),
+    let side = |width: f32, color: ModelColor| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let uneven = |top: ModelColor, line: ModelColor, align: StrokeAlign| {
+        let thin = side(1.0, line);
+        Stroke::sides(side(1.0, top), thin.clone(), thin, side(2.0, line), align)
+    };
+    type LineOf<'a> = &'a dyn Fn(ModelColor, StrokeAlign) -> Stroke;
+    let even: LineOf<'_> = &|line, align| Stroke::uniform_aligned(2.0, line, align);
+    let one_color: LineOf<'_> = &|line, align| uneven(line, line, align);
+    let two_colors: LineOf<'_> = &|line, align| uneven(ModelColor::BLACK, line, align);
+    let none = [false, false];
+    for (align, tinted, stroke) in [
+        (StrokeAlign::Inside, [true, true], even),
+        (StrokeAlign::Center, [false, true], even),
+        (StrokeAlign::Outside, none, even),
+        (StrokeAlign::Inside, [true, true], one_color),
+        (StrokeAlign::Center, [false, true], one_color),
+        (StrokeAlign::Outside, none, one_color),
+        (StrokeAlign::Inside, none, two_colors),
     ] {
         let look = |line: ModelColor| {
             let mut part = PartStyle::default();
             part.fill = Paint::Solid(ModelColor::WHITE);
-            part.stroke = Stroke::uniform_aligned(2.0, line, align);
+            part.stroke = stroke(line, align);
             part.stated = PartStated::FILL | PartStated::STROKE;
             Look::of(&part, "checkbox.indicator", None)
         };

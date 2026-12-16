@@ -419,6 +419,14 @@ fn sides_of(line: &Lines) -> ([f32; 4], [Option<Color>; 4], LineAlign) {
     }
 }
 
+/// The colour of every side `line` draws; `None` where two differ.
+fn one_color(line: &Lines) -> Option<Color> {
+    let (_, colors, _) = sides_of(line);
+    let mut drawn = colors.into_iter().flatten();
+    let first = drawn.next()?;
+    drawn.all(|color| color == first).then_some(first)
+}
+
 /// The lines of `looks` summed side by side, each by its weight
 /// ([`Look::mixed`]): `Some(None)` where no look draws a line, `None` where
 /// two drawn lines differ in alignment.
@@ -778,13 +786,9 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         let drawn = mixed(pass);
         let fill = match &pass.fill {
             Some(IndicatorFill::LineColor { states, alpha }) => {
-                // A line whose sides differ has no one colour to lay.
                 let colors: Vec<_> = looks(states, &look)
                     .into_iter()
-                    .map(|(look, w)| match look.line {
-                        Some(Lines::Uniform { color, .. }) => (Some(color), w),
-                        Some(Lines::Sides { .. }) | None => (None, w),
-                    })
+                    .map(|(look, w)| (look.line.as_ref().and_then(one_color), w))
                     .collect();
                 mix_colors(&colors).map(|color| color.scale_alpha(*alpha))
             }
