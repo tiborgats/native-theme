@@ -409,18 +409,32 @@ fn scrollbar_of(
 
 /// How far the installed theme's view lies inside its frame, top, right,
 /// bottom, left: `list.container`'s line, and with the `widgets` feature,
-/// whose `ViewFrame` keeps it, its padding.
+/// whose `ViewFrame` keeps it, its padding; and on official GPUI, which
+/// cannot cut a view by round corners, the way `ViewFrame` moves it in from
+/// uniform ones until its corners touch the line's inner arc, to a pixel of
+/// the window.
 fn view_insets(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [Pixels; 4] {
     let part = theme(cx, showcase).map(|r| r.list.container(native_theme::WidgetState::NONE));
     let line = part
         .as_ref()
         .and_then(native_theme_gpui::stroke_width_of)
         .unwrap_or_default();
+    let part = part.filter(|_| cfg!(feature = "widgets"));
     let padding = part
-        .filter(|_| cfg!(feature = "widgets"))
-        .map(|part| native_theme_gpui::padding_of(&part))
+        .as_ref()
+        .map(native_theme_gpui::padding_of)
         .unwrap_or_default();
-    padding.map(|side| px(line + side.unwrap_or_default()))
+    let radius = match part.map(|part| part.corners.radius) {
+        Some(native_theme::CornerRadius::Uniform(radius)) if !cfg!(feature = "gpui-fast") => radius,
+        _ => 0.,
+    };
+    let scale = cx.update(|window, _| window.scale_factor());
+    padding.map(|side| {
+        let inset = line + side.unwrap_or_default();
+        let arc = (radius - line).max(0.) * std::f32::consts::FRAC_1_SQRT_2;
+        let moved = (radius - inset - arc).max(0.);
+        px(inset + (moved * scale).round() / scale)
+    })
 }
 
 /// A scrollbar that is not an overlay keeps off the content.
