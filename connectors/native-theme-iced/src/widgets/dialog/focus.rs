@@ -102,6 +102,77 @@ impl Owed {
     }
 }
 
+/// The two ends of a dialog's controls, which an operation meets as a control
+/// of their own beside the first or the last one while that has the focus:
+/// iced's `focus_next` gives the focus of the last to what follows it and
+/// `focus_previous` that of the first to what goes before it, none where
+/// nothing does, and no operation says which it is. An end that is given the
+/// focus hands it to the control at the other.
+pub(super) struct Ends {
+    /// Where the end before the first control is shown: the last one's place.
+    before: Option<usize>,
+    /// Whether the end after the last control is shown.
+    after: bool,
+    to: Option<usize>,
+}
+
+/// What an end asks an operation first: whether it meets the ends, which the
+/// operations here do not, as they count the controls.
+struct MeetsEnds(bool);
+
+/// Answers where `state` is an end's question: whether it is.
+fn meet_no_ends(state: &mut dyn Any) -> bool {
+    match state.downcast_mut::<MeetsEnds>() {
+        Some(meets) => {
+            meets.0 = false;
+            true
+        }
+        None => false,
+    }
+}
+
+impl Ends {
+    pub(super) fn of(stops: &[Stop]) -> Self {
+        let held = |stop: Option<&Stop>| stop.is_some_and(|stop| stop.focused);
+        Self {
+            before: (stops.len().checked_sub(1)).filter(|_| held(stops.first())),
+            after: held(stops.last()),
+            to: None,
+        }
+    }
+
+    /// `operation` on the controls `run` takes it to and on the ends shown,
+    /// in a dialog at `bounds`.
+    pub(super) fn run(
+        &mut self,
+        operation: &mut dyn Operation,
+        bounds: Rectangle,
+        run: impl FnOnce(&mut dyn Operation),
+    ) {
+        let mut meets = MeetsEnds(true);
+        operation.custom(None, bounds, &mut meets);
+        let is_given = |operation: &mut dyn Operation, shown: bool| {
+            let mut end = Promise(false);
+            if shown && meets.0 {
+                operation.focusable(None, bounds, &mut end);
+            }
+            end.0
+        };
+        if is_given(operation, self.before.is_some()) {
+            self.to = self.before;
+        }
+        run(operation);
+        if is_given(operation, self.after) {
+            self.to = Some(0);
+        }
+    }
+
+    /// The control an end was given the focus for.
+    pub(super) fn given(self) -> Option<Place> {
+        self.to.map(|at| Place { at, caret: None })
+    }
+}
+
 /// Collects the [`Stop`]s.
 struct Stops(Vec<Stop>);
 
@@ -124,6 +195,7 @@ impl Operation for Stops {
         {
             stop.caret = Some(place.now);
         }
+        meet_no_ends(state);
     }
 }
 
@@ -155,6 +227,7 @@ impl Operation for FocusAt {
         {
             place.set = to.caret;
         }
+        meet_no_ends(state);
     }
 }
 
@@ -212,7 +285,8 @@ impl Covered<'_> {
     }
 }
 
-/// Whether a covered control will have the focus.
+/// Whether a covered control will have the focus, or an [`Ends`]' end was
+/// given it.
 struct Promise(bool);
 
 impl Focusable for Promise {
@@ -289,7 +363,7 @@ impl Operation for Covered<'_> {
         // A push button's word is about the focus that would follow, a
         // field's of its caret about the one before it.
         let is_kept = state.is::<PushButton>() || self.owed.is_none() && state.is::<CaretPlace>();
-        if !is_kept {
+        if !is_kept && !meet_no_ends(state) {
             self.operation.custom(id, bounds, state);
         }
     }

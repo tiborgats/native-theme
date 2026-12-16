@@ -491,7 +491,8 @@ let controls: Column<'_, Message> = column![
   own padding, and `dialog.area_line` parts them while the content scrolls.
   It comes in by `dialog.entrance` and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
-  window behind takes no input and Tab stays in the dialog; the control that
+  window behind takes no input and Tab stays in the dialog, going from its
+  last control to the first and Shift+Tab back; the control that
   had the focus gets it back, a `TextField` with its caret or selection.
   Buttons that do not fit beside the others go to a further row. Enter that no control takes presses the button
   of `ButtonKind::Default`; Escape, a press and release outside the panel and
@@ -967,9 +968,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
-  states the size it starts from. After the last control in a dialog Tab
-  leaves none focused, as iced's `focus_next` does at the end of a window,
-  and the next Tab starts anew inside the dialog.
+  states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own
   `text_input` that gets the focus back has its caret there; a

@@ -32,7 +32,7 @@ mod inside;
 #[cfg(test)]
 mod tests;
 
-use focus::{Covered, Owed};
+use focus::{Covered, Ends, Owed};
 use footer::Footer;
 use inside::{Measured, Within};
 
@@ -199,7 +199,9 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// While the dialog is there, `base` gets no pointer, touch or key and no
 /// keyboard focus; the control that had the focus gets it back when the
 /// dialog is gone. Tab stays in the dialog: the content, the buttons, the
-/// close button. Enter that no control takes presses the button of
+/// close button, and from the last control to the first, Shift+Tab the other
+/// way round, as the application sends iced's `focus_next` and
+/// `focus_previous`. Enter that no control takes presses the button of
 /// [`super::ButtonKind::Default`]; Escape and a press and release outside the
 /// panel send [`Self::on_dismiss`]'s message.
 ///
@@ -772,7 +774,16 @@ where
         if self.open {
             Covered::run(operation, |op| base.operate(base_tree, at, renderer, op));
             operation.container(self.id.as_ref(), panel.bounds());
-            operation.traverse(&mut |op| visit(parts, trees, panel, renderer, op));
+            let stops = focus::stops(|op| visit(parts, trees, panel, renderer, op));
+            let mut ends = Ends::of(&stops);
+            operation.traverse(&mut |op| {
+                ends.run(op, panel.bounds(), |op| {
+                    visit(parts, trees, panel, renderer, op);
+                });
+            });
+            if let Some(to) = ends.given() {
+                focus::focus(Some(to), |op| visit(parts, trees, panel, renderer, op));
+            }
         } else {
             Covered::run_owed(operation, &mut state.owed, |op| {
                 base.operate(base_tree, at, renderer, op);
