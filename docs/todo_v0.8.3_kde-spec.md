@@ -196,8 +196,8 @@ whether the list is there.
 
 **How a part's `fades` are drawn** (K193 to K200, K204; replaces the rule above for such a part). A connector reads a
 part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade::ends`, `FlagFade::start` and
-`fade_states` (for a check box's or radio button's indicator line `indicator_line_states`, for a scroll bar handle's
-line `scrollbar_thumb_line_states`, in its place, below): it derives no state itself.
+`fade_states` (for the fill and the line of a check box's or radio button's indicator `indicator_passes`, for a scroll
+bar handle's line `scrollbar_thumb_line_states`, in its place, below): it derives no state itself.
 
 - Each fade keeps a progress `o`: 1 if on (`is_on(S)`), 0 if off when the widget is first drawn; then towards 1 while
   on and towards 0 while off, over its `transition` (its delay first), turning round from where it stands. A fade that
@@ -210,15 +210,15 @@ line `scrollbar_thumb_line_states`, in its place, below): it derives no state it
   (`runs(on, o)`) while `o` is not at its end, and only the way it is drawn: `Both` either way, `Leaving` only while it
   goes off, `Entering` only while it comes on; the other way is at once. At 0 ms, or under less motion than `Full`, it
   never runs. The progress runs on the connector's own clock from the moment the state changed. Qt's shared animation
-  timer, which shows a fade started while another animation runs up to one 16 ms tick ahead (K207), is the toolkit's
-  frame clock: no connector reproduces its phase.
+  timer makes every state change that arrives while an animation runs act on the fades as from its last tick, up to
+  16 ms earlier (K207); it is the toolkit's frame clock: no connector reproduces its phase.
 - The part is drawn in the look of its state now, `look(S)`. For each property the drawn value is the weighted sum over
   the states `fade_states` gives: the **first** fade of the list that is not `layered`, runs and names the property
   gives `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`; then each `layered` fade that runs and names it, in list
   order, replaces every look `look(X)` so read by `mix(look(A), look(B), curve(o))`, `(A, B) = ends(X)`. A connector
   selects no fade and forms no weight itself. `fade_states` takes one property bit per call and returns `None` for
   none or more than one; on `None` a connector draws the part's look at its state, at weight 1, as
-  `indicator_line_states` and `scrollbar_thumb_line_states` fall back. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
+  `indicator_passes` and `scrollbar_thumb_line_states` fall back. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
   `Entering`: A `S - flags`, B `S`. S is first taken with `FOCUSED` where it holds `FOCUS_VISIBLE` (before the part's
   exclusive groups, which its query applies); taking `FOCUSED` away takes `FOCUS_VISIBLE` with it, and adding
   `FOCUS_VISIBLE` adds `FOCUSED`, so a keyboard focus fades from the unfocused look.
@@ -251,9 +251,14 @@ absolutely, so the opaque end weighs `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 
 focus `o`; measured on the edge pixel the pen covers whole (design run 10 M2: RMS 0.006 to 0.022, at most 1.4 colour
 steps, where the pens mixed by `o` miss by 6.3 to 8.1). The fill is mixed by R13 as it stands.
 
-**How a stated indicator transition is drawn.** One field of its own, `checked_fill_alpha` (§2.6); where the
-indicator states no transition, everything below is at once. The frame's line is drawn from `indicator_line_states`,
-which a connector calls in place of `fade_states` for the indicator's line.
+**How a stated indicator transition is drawn.** Two fields of their own, `checked_fill_alpha` and `hover_line_over`
+(§2.6); where the indicator states no transition, everything below is at once. The indicator's fill and line are drawn
+from `indicator_passes`, at rest too, which a connector calls in place of `fade_states` for them: for each pass in
+order, its fill and then its line, each laid over what is drawn at its own alpha times the pass's opacity, in
+gamma-encoded sRGB, the two not grouped at that opacity. A `Looks` fill is the indicator's fill at those states; a
+`LineColor` fill is the line's colour at those states times `alpha`, in the indicator's shape up to the line's centre
+line and no further out; every line lies on the one path at its width (K211). The mark or the dot comes after the last
+pass.
 
 - **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
   whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
@@ -262,20 +267,21 @@ which a connector calls in place of `fade_states` for the indicator's line.
   Qt counts a dash pattern in units of the pen's width, qpen.cpp), so it is whole from `c` = 0.4995, at opacity `c`
   (K178). From unchecked to partially checked the squares appear only at the end (K178).
 - **Removal.** From checked or partially checked to unchecked the mark is gone at once while the fill fades out over
-  the transition. While the check fade runs at `c`, where `checked_fill_alpha` is stated, the half of the line's width
-  from its centre line inward is the line mixed towards the checked line by `(1 - c) * c * checked_fill_alpha`
-  (`IndicatorLine::inner`; K208: Breeze lays the checked layer over the line up to the pen's centre and the line again
-  over it, both at opacity `c`); a 1 px line at scale 1 shows the mean of its halves. The frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
-  the end on checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both
-  ways (K179).
+  the transition. While the check fade runs, where `checked_fill_alpha` is stated, the checked layer and the line again
+  lie over the unchecked box at opacity `c`: a pixel the line covers whole shows the line on its outer half and the line
+  mixed towards the checked line by `(1 - c) * c * checked_fill_alpha` on its inner half (K208); a 1 px line at scale 1
+  shows the mean of its halves. Where it is not stated, the fill is the unchecked and the checked fill mixed by `c`.
+  The frame's line turns to the unchecked line at once on unchecking, and to the checked line only at the end on
+  checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both ways (K179).
 - **The hover line** (K186, K196). The pointer enters: the line fades from the resting line to the hovered line over the
   transition. The pointer leaves: the resting line in the first frame, no fade. These two are the indicator's
   `Entering` fade on `HOVER` (above), so a pointer that comes back finds the line where the hidden progress stands. While the
   check fade runs, the line under the hover line is the unchecked line, whatever the state now, and the hover line lies
   over it at the weight of its own fade while that still runs, else at `c`; without the pointer, or disabled, there is
-  none. When the check fade has ended, the line under it is the state's own, so a hover fade still running goes on
-  over the checked line (K186, measured where the three colours differ). So checking by a click shows the unchecked
-  line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the end; unchecking, the
+  none. Where `hover_line_over` is stated the hover line is the last pass, over the line at the weight said here; else
+  the line is recoloured by that weight. When the check fade has ended, the line under it is the state's own, so a hover
+  fade still running goes on over the checked line (K186, measured where the three colours differ). So checking by a
+  click shows the unchecked line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the end; unchecking, the
   same with `c` falling, then the hovered line whole in the next frame. The radio button the same.
 
 **The switch** (K190). `switch.thumb`'s `transition` moves the thumb, nothing else. The track's checked fill reaches
@@ -359,7 +365,8 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `OsFont::bold_line_metrics` | `Option<FaceLineMetrics>`: the same of the face the font's bold is drawn in, its family and style at `QFont::Bold` (700) | the KDE reader, with `system-fonts`: the UI font's and the menu font's bold face (§3.3); `None` for every other font and from every other reader | a bold label's line and baseline offset (the breadcrumb's last part, the badge, the menu's section; K184, K188); `None`, the regular face's |
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 | `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
-| `CheckboxWidget::checked_fill_alpha`, `RadioWidget::checked_fill_alpha` | `Option<f32>`, 0 to 1: the alpha at which the platform lays the checked line's colour over the unchecked fill to make the checked fill, where it paints the checked fill as such a layer; `None` where no source states it. Read for one thing: while the indicator's check transition runs, the layer shows on the inner half of the indicator's line (`indicator_line_states`). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.3, `highlightBackgroundAlpha` (K208; `renderCheckBoxBackground`, `renderRadioButtonBackground`) | unstated: no layer shows on the line while the check fades |
+| `CheckboxWidget::checked_fill_alpha`, `RadioWidget::checked_fill_alpha` | `Option<f32>`, 0 to 1: the alpha at which the platform lays the checked line's colour over the unchecked fill to make the checked fill, where it paints the checked state as that layer with the line stroked again over it; `None` where no source states it. Stated only where that layer over the unchecked fill gives the stated checked fill. Read by `indicator_passes` (§2.5). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.3, `highlightBackgroundAlpha` (K208, K211; `renderCheckBoxBackground`, `renderRadioButtonBackground`) | unstated: the checked fill and line are drawn once, and the two fills mixed while the check fades |
+| `CheckboxWidget::hover_line_over`, `RadioWidget::hover_line_over` | `Option<bool>`: `Some(true)` where the platform strokes the hover line over the indicator's line instead of recolouring the line; `None` where no source states it. Read by `indicator_passes` (§2.5) | `Some(true)` (K211; `renderCheckBox`, `renderRadioButton`) | unstated or `Some(false)`: the line is recoloured |
 | `ScrollbarWidget::idle_line_weight` | `Option<f32>`, 0 to 1: the weight of the handle's line in a view without the focus, neither hovered nor pressed, against an opaque line it fades with, where the platform mixes the two colours premultiplied before it sets the line's alpha; `None` where no source states it. Read for one thing: while a fade of the handle's line runs, that line's share in the mix (`scrollbar_thumb_line_states`, §2.5). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.5, the alpha of `scrollBarHandleColor`'s idle colour, WindowText at 0.5 (K199; `scrollBarHandleColor`, `renderScrollBarHandle`; design run 10 M2, `kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`) | unstated: the idle line weighs its share of the fade, as any look |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
