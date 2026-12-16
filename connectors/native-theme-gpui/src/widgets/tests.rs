@@ -25,6 +25,7 @@ mod scene_read;
 use scene_read::scene_quads;
 
 mod button;
+mod code_editor;
 mod diff_rem;
 mod drop_down;
 mod expander;

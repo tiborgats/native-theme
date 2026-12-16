@@ -137,6 +137,35 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
+/// Home moves the focus to a tab that is not selected, for which kde-breeze
+/// states no indicator (`drawTabBarTabLabelControl` draws the line under the
+/// selected tab alone, K164, K203): neither the line nor a ring is drawn.
+#[gpui::test]
+fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let cx = underline_tab_window(cx, ctx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some(),
+            "the line under the selected tab"
+        );
+        cx.simulate_keystrokes("home");
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "no line under a tab that is not selected"
+        );
+        // The scene's shadows are read in the GPUI Fast form alone.
+        #[cfg(feature = "gpui-fast")]
+        {
+            let bar = bounds(cx, "native-tab-bar");
+            assert!(shadows_over(cx, bar).is_empty(), "no ring");
+        }
+    }
+}
+
 /// kde-breeze's line on the boxes of K164's measured bar, at its scale 2:
 /// "First", 26 wide by the 18 of the default font's text line (K173),
 /// centred in the tab 255 by 30, its line on device rows 51 and 52, columns

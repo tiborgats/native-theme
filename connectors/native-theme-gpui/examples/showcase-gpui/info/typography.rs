@@ -484,7 +484,22 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
         .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
         .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
-        .instance("search", "Ctrl+F (Cmd+F on macOS) opens the search panel over the text, the editor being searchable (gpui-base/input/base/state.rs, Search key bindings and EditorState::new; gpui-component/input/search.rs, SearchPanel)")
+        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer)"))
+        .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
+}
+
+/// The search panel `widgets::CodeEditor` opens over the editor.
+#[cfg(feature = "widgets")]
+pub fn drawn_search(info: WidgetInfo) -> WidgetInfo {
+    info.instance("search", "Ctrl+F (Cmd+F on macOS) opens the connector's search panel over the text, Ctrl+H (Cmd+Shift+F) with its replacing row, before gpui-component's own panel would open (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("search panel drawn by", "native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("between the search panel's parts", "layout.widget_gap (native-theme-gpui/widgets/code_editor.rs, drawn)")
+        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
+}
+
+/// The search panel gpui-component opens over the editor.
+pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+    info.instance("search","Ctrl+F (Cmd+F on macOS) opens the search panel over the text, the editor being searchable (gpui-base/input/base/state.rs, Search key bindings and EditorState::new; gpui-component/input/search.rs, SearchPanel)")
         .color(claim(
             "whole-word toggle's icon at rest, foreground at 90%",
             "foreground",
@@ -510,8 +525,7 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             "gpui-component/button/button.rs:1430",
         ))
         .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
-        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer), and the icons of the search panel it opens (input/search.rs, SearchPanel)"))
-        .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
+        .not_themeable("search panel's icons", super::own_icons("the icons of the search panel it opens (input/search.rs, SearchPanel)"))
 }
 
 /// The Markdown `TextView`; `inline_code` where its inline code is refined

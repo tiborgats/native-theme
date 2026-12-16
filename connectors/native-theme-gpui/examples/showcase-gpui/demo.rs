@@ -3254,7 +3254,8 @@ pub(crate) fn splitter_handle(
             // line lies, from the boundary back over the panel before it,
             // `splitter.divider_width` wide; the handle's own pixel for
             // gpui-component's hairline.
-            let width = HANDLE_SIZE + splitter_reserve(cx).unwrap_or_default();
+            let width =
+                px(HANDLE_SIZE.as_f32() + splitter_reserve(cx).unwrap_or_default().as_f32());
             let recorded = div()
                 .absolute()
                 .top_0()
@@ -9278,16 +9279,26 @@ pub(crate) fn editor(
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
     let mut editor_info = info::typography::editor(cx.theme());
-    native_info(
+    let editor = native_info(
         Editor::new(state),
         cx,
         native_theme_gpui::geometry::editor,
         "editor",
         &mut editor_info,
-    )
-    .h(height)
-    .info(ui, id, editor_info)
-    .debug_selector(move || id.into())
+    );
+    // Under a native theme, its search panel is the connector's too.
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some_and(widgets::CodeEditor::draws_search) {
+        return widgets::CodeEditor::new(state, editor)
+            .height(height)
+            .info(ui, id, info::typography::drawn_search(editor_info))
+            .debug_selector(move || id.into());
+    }
+    let editor_info = info::typography::own_search(editor_info, cx.theme());
+    editor
+        .h(height)
+        .info(ui, id, editor_info)
+        .debug_selector(move || id.into())
 }
 
 /// A Markdown `TextView` of `source`, selectable, its inline code refined

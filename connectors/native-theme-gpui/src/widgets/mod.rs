@@ -1179,6 +1179,13 @@ pub use pagination::Pagination;
 
 into_element!(Pagination);
 
+// The editor's search panel (0.8.3 spec, the gpui part, G12, Open 5).
+mod code_editor;
+
+pub use code_editor::{CodeEditor, SearchWords};
+
+into_element!(CodeEditor);
+
 impl LabelFont {
     /// The room the widest of `texts` takes at `weight`: an element that
     /// wide, with no height, that shows nothing.
