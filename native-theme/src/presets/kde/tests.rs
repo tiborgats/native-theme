@@ -5066,7 +5066,7 @@ struct DisabledRow {
 }
 
 /// A disabled row of a combo box's list is lettered in the Disabled Text in every state; a plain
-/// one draws no highlight in any, and a colour combo box's, a list's row, draws under the pointer
+/// one draws no highlight in any, which it states, and a colour combo box's, a list's row, draws under the pointer
 /// the hovered row's highlight in the Disabled group's Highlight, held the same, in a view with or
 /// without the focus, each pixel the measured one within a step (kde-more.md K219).
 #[test]
@@ -5111,6 +5111,9 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             let row = combo_box.item(state);
             assert_eq!(row.fill, Paint::None, "{scheme:?} {state:?}");
             assert_eq!(row.stroke, Stroke::None, "{scheme:?} {state:?}");
+            assert_eq!(row.shadows, None, "{scheme:?} {state:?}");
+            let nothing = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+            assert!(row.from_state.contains(nothing), "{scheme:?} {state:?}");
         }
         assert_eq!(theme.list.highlight(disabled).fill, Paint::None);
         assert_eq!(theme.list.highlight(disabled).stroke, Stroke::None);

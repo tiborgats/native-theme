@@ -9690,12 +9690,21 @@ fn combo_box(
             // plain list's hovered row has its line at 0.8; the delegate draws it on
             // `State_Selected`, so the current row the keyboard moves looks the same; a press
             // changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
-            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); a disabled row draws none
-            // (K219, measured)
+            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
             [
                 fill(translucent(c.selection_background, BLEND_VALUE)),
                 outline(layout, c.selection_background),
                 PartProp::Corners(Corners::uniform(COMBO_ROW_RADIUS)),
+            ],
+        )
+        // `combo_box.item` DISABLED: kde-more.md K219 (measured): a disabled row draws nothing in any
+        // state, which the theme states, so a toolkit's own hover is not left in its place
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                PartProp::Fill(Paint::None),
+                PartProp::Stroke(Stroke::None),
+                PartProp::Shadows(None),
             ],
         )
         .build();

@@ -5108,6 +5108,16 @@
             },
             "corners": 5.0
           }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item": {
+            "fill": "none",
+            "stroke": "none",
+            "shadows": "none"
+          }
         }
       ]
     },
