@@ -77,7 +77,7 @@ pub fn framed_field(info: WidgetInfo, r: &NtTheme, disabled: bool) -> WidgetInfo
             Some(fade) => format!("input.disabled_opacity, {}", percent_text(fade)),
             None => "nothing more: the theme states no input.disabled_opacity".to_string(),
         };
-        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, the whole field faded by {fade}, each colour on its own: gpui has no group opacity, so the text is faded over the faded fill, not the field as one (native-theme-gpui/widgets/text_field.rs, faded_part, Letters::of); the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled); a prefix or suffix takes that doubled colour too, opaque where the alpha is half or more"))
+        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, the whole field faded once by {fade}, an element opacity on the box round it that gpui multiplies into every quad, glyph and path inside: gpui has no group opacity, so the text is faded over the faded fill, not the field as one (native-theme-gpui/widgets/text_field.rs, layered); the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), and gpui-component a prefix's and a suffix's by half in their own boxes (gpui-component/input/input.rs, RenderOnce for Input), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled)"))
     } else {
         info.colors(stated_claim(
             "fill",

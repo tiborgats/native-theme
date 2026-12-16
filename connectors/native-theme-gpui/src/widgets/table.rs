@@ -18,8 +18,11 @@ use gpui::{
 /// component lays over the cell after its content (`table/state.rs`,
 /// `TableState::render_cell`), while what is painted after the table, a bar
 /// floating over it or a sheet, lies above the whole of it. Within the
-/// table the fills and lines keep the order they are painted in; a text is
-/// clipped where its cell is, at the header and at a fixed column.
+/// table the fills and lines keep the order they are painted in, and every
+/// path and icon of the table (a mark, a sort arrow, an SVG or a picture)
+/// lies above every fill of it too, as each kind is drawn after the quads;
+/// a text is clipped where its cell is, at the header and at a fixed
+/// column.
 pub struct TableLayer {
     child: AnyElement,
 }

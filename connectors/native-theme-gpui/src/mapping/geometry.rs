@@ -177,19 +177,9 @@ builders! {
     /// and `input.text(NONE)`'s font, its colour included.
     ///
     /// Height by the control-height rule (module doc), through `h`, from
-    /// `input.field(NONE).min_size[1]`. The rule is for a single-line field:
-    /// a multi-line `Input` sets its own height before this refinement
-    /// (`input/input.rs:942-945`), which the rule's `h` would replace, so a
-    /// caller that wants a multi-line height sets it after this builder,
-    /// fully qualified as `Styled::h(input, height)`. Method syntax reaches
-    /// `Input::h` instead (`input/input.rs:439-443`, "Multi-line only"),
-    /// which shadows `Styled::h` and only records the height that upstream
-    /// applies at `:944`, before the caller's refinement at `:958`, so the
-    /// rule's `h` would still replace it. The padding is a single-line
-    /// field's too: upstream pads only a single-line root
-    /// (`input/input.rs:936-938`), so a caller that refines a multi-line
-    /// `Input` or a `Textarea` uses [`text_area`] instead, or clears this
-    /// refinement's padding as well.
+    /// `input.field(NONE).min_size[1]`. The rule and the padding are a
+    /// single-line field's: gpui-component 1.0.0's `Input` is single-line,
+    /// its several lines are a `Textarea`, which takes [`text_area`].
     ///
     /// The stated padding sides reach the root: upstream pads a single-line
     /// field (`input_px`/`input_py`, `input/input.rs:937`) before the

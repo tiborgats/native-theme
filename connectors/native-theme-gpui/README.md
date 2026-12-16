@@ -417,8 +417,9 @@ makes every enabled segment a Tab stop of its own, in order, as Kirigami's
 segments are; Space chooses the focused one, at its release, and the arrow
 keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
-its release, goes on to the window. The `Slider`
-takes an `accessibility_label`, the name a screen reader announces.
+its release, goes on to the window. The `Slider` and the number field
+(`TextField::number`, which draws no text of its own to be named by) take
+an `accessibility_label`, the name a screen reader announces.
 
 ## Widget icons
 
@@ -747,9 +748,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   selection on (`cell_selectable`) it paints `table_active` *over* a selected
   cell, which hides the text where the theme's row selection is opaque (every
   bundled preset but `windows-11`): wrap the table in `widgets::TableLayer`,
-  which paints it in one of gpui's layers, so every text of the table is
-  drawn above its fills while what is painted after the table (a bar laid
-  over it, a sheet) stays above the whole of it.
+  which paints it in one of gpui's layers, so every text, path and icon of
+  the table is drawn above all of its fills while what is painted after the
+  table (a bar laid over it, a sheet) stays above the whole of it.
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width
@@ -801,16 +802,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
   keeps it under the pointer and pressed; an untinted one takes the button's
   text colour, so under the pointer it follows the hovered label.
-- **Text fields:** `widgets::TextField` fades a disabled field's frame,
-  letters and step arrows by `disabled_opacity` each on its own, as gpui has
-  no group opacity: the text is faded over the faded fill, not the field as
-  one. gpui-base halves the alpha of a disabled field's text and placeholder,
-  so they are handed to it at twice their alpha; a prefix or suffix takes that
-  doubled colour too, opaque where the alpha is half or more. A masked
-  (password) field draws no decoration: its whole text takes the selected
-  text's colour while all of it is selected, and keeps the text's colour with
-  a part of it selected. The number field's step column is not mirrored right
-  to left (gpui-base places it with private API).
+- **Text fields:** `widgets::TextField` fades a disabled field once, by
+  `disabled_opacity` on the box round it, which gpui multiplies into every
+  quad, glyph and path inside; gpui has no group opacity, so the text is
+  faded over the faded fill, not the field as one. gpui-base halves the alpha
+  of a disabled field's text and placeholder, and gpui-component fades a
+  prefix and a suffix by half in their own boxes, so they are handed the
+  colours at twice their alpha and are drawn in exactly the stated ones. A
+  masked (password) field draws no decoration: its whole text takes the
+  selected text's colour while all of it is selected, and so do a prefix and
+  a suffix that take the field's text colour; with a part of it selected it
+  keeps the text's colour. The number field's step column is placed by
+  `TextField` itself, at the trailing end, so it is mirrored right to left
+  (gpui-base lays its own column in a row it does not mirror).
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor

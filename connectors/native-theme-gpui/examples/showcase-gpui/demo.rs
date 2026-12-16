@@ -4897,33 +4897,18 @@ pub(crate) enum FramedField {
 }
 
 /// Whether `widgets::TextField` frames `field` under `r`: its geometry
-/// builder applies (`geometry::input`, `geometry::text_area`), and its
-/// part states every look the field can be in -- at rest, focused and
-/// disabled, each hovered and pressed too -- in a form gpui can take
-/// (`widgets::PartFrame::answering`, as the field asks it).
+/// builder applies (`geometry::input`, `geometry::text_area`), and the
+/// field's own predicate holds (`widgets::TextField::frames`).
 #[cfg(feature = "widgets")]
 pub(crate) fn framed(r: &native_theme::ResolvedTheme, field: FramedField) -> bool {
-    let (builder, home) = match field {
-        FramedField::Line => (native_theme_gpui::geometry::input(r).is_ok(), "input.field"),
-        FramedField::Area => (
-            native_theme_gpui::geometry::text_area(r).is_ok(),
-            "text_area.field",
-        ),
-    };
-    let part = |state| match field {
-        FramedField::Line => r.input.field(state),
-        FramedField::Area => r.text_area.field(state),
-    };
-    builder
-        && [
-            WidgetState::NONE,
-            WidgetState::FOCUSED,
-            WidgetState::DISABLED,
-        ]
-        .into_iter()
-        .all(|state| {
-            widgets::PartFrame::answering(home, &widgets::FrameParts::of(state, part), home).is_ok()
-        })
+    match field {
+        FramedField::Line => {
+            native_theme_gpui::geometry::input(r).is_ok() && widgets::TextField::frames(r, false)
+        }
+        FramedField::Area => {
+            native_theme_gpui::geometry::text_area(r).is_ok() && widgets::TextField::frames(r, true)
+        }
+    }
 }
 
 /// Without the `widgets` feature no field is framed by the connector.

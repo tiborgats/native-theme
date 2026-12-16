@@ -288,6 +288,8 @@ impl TextField {
     pub fn number(state: &Entity<InputState>) -> Self;      // with `.min`, `.max` of the state
     pub fn decorations(self, decorations: Vec<TextDecoration>) -> Self;
     pub fn disabled(self, disabled: bool) -> Self;      // also read from the field's own state
+    pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self;   // the number field's name
+    pub fn frames(r: &ResolvedTheme, area: bool) -> bool;   // whether the theme's part frames the field
 }
 ```
 
@@ -303,14 +305,17 @@ impl TextField {
   of text. The layer observes the state and keeps one decoration over `selected_range()`, in
   `colors.text_selection.foreground`. An application's own decorations go through `TextField::decorations`, since the state
   holds one list.
-- **Disabled text:** base halves the text's alpha (`element.rs`, `TextElement::prepaint`). The layer hands it twice
-  the stated alpha; `Hsla::opacity` multiplies without a limit, so exactly the stated one is left. No colour has to be
-  solved for the ground, and none can fall out of range.
+- **Disabled text:** base halves the text's alpha (`element.rs`, `TextElement::prepaint`), and component fades a
+  prefix and a suffix by half in their own boxes. The layer hands them twice the stated alpha; `Hsla::opacity`
+  multiplies without a limit, so exactly the stated one is left. No colour has to be solved for the ground, and none
+  can fall out of range. A stated `disabled_opacity` fades the whole field once, an element opacity on the box round
+  it, which reaches every quad, glyph and path inside, component's buttons too.
 - **Text area:** `with_size(Size::XSmall)` pads the editor by 4 and 0 (component `sizing.rs`); `text_area_from` counts
   from these and adds the rest outside: KDE's 5 is exact. GNOME's 0 would need less than 4 and is 0.8.4's.
 - **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, with `controls_right()`, the
   two buttons in a column at the trailing end, up above down, as Breeze lays them (`spinBoxSubControlRect`) and as the
-  showcase does today. We letter them: G1's `Mark` with `marks.arrow` (K46), in `input.step_arrow`'s colour at the
+  showcase does today; `TextField` places the two buttons itself, out of base's flow at the trailing end, as base
+  lays its column in a row it does not mirror, so right to left the column stands at the left. We letter them: G1's `Mark` with `marks.arrow` (K46), in `input.step_arrow`'s colour at the
   button's state (hovered, pressed, and `DISABLED` at a bound; the field's text colour where it states none), at its
   size and stroke (`combo_box.chevron`'s where unstated), through `Mark::in_text_colour`: base sets a button's
   `disabled` after the decorator, and the button's own disabled style picks the colour. The column stands where

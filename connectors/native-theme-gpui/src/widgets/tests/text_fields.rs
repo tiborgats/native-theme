@@ -21,6 +21,9 @@ use super::*;
 /// The field's wrapper's debug selector.
 const FIELD: &str = "field";
 
+/// The box a number field's value is laid in.
+const NUMBER_TEXT: &str = "native-number-value";
+
 #[cfg(feature = "gpui-fast")]
 use scene_read::PaintedGlyphs;
 
@@ -270,11 +273,19 @@ fn the_field_ring_after_a_click_and_a_key(cx: &mut TestAppContext) {
 
 /// K162: kde-breeze shows a focused field by its line, in DecorationFocus
 /// (`input.field(FOCUSED)`'s stroke, #3daee9 in light, platform-facts.md
-/// §2.4), after a click and after a key. Whether a ring goes round it
-/// follows what the theme states (`the_field_ring_after_a_click_and_a_key`).
+/// §2.4), after a click and after a key, and draws no ring round it:
+/// `input.field`'s focus is stated as none.
 #[gpui::test]
 fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for state in [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE] {
+        let field = r.input.field(state);
+        assert!(
+            field.stated.contains(native_theme::PartStated::FOCUS) && field.focus.is_none(),
+            "precondition: K162, input.field({state:?}) states no ring: {:?}",
+            field.focus
+        );
+    }
     let line = crate::stroke_color_of(&r.input.field(WidgetState::FOCUSED));
     let rest = crate::stroke_color_of(&r.input.field(WidgetState::NONE));
     assert!(
@@ -314,6 +325,10 @@ fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
         assert!(
             edged,
             "by key {by_key}: the focused field's line is not {line:?}"
+        );
+        assert!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+            "by key {by_key}: a ring round the focused field"
         );
     }
 }
@@ -443,9 +458,10 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
         redraw(cx);
         redraw(cx);
         let field = bounds(cx, FIELD);
-        let (left, top) = cx.update(|window, _| {
+        let (left, top, (scale, oy)) = cx.update(|window, _| {
             let scale = window.scale_factor();
             let b = field.scale(scale);
+            let at = (scale, b.origin.y.0);
             scene_read::scene_glyphs(window)
                 .into_iter()
                 .filter(|(g, _)| b.contains(&g.center()))
@@ -455,8 +471,8 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
                         (g.origin.y.0 - b.origin.y.0) / scale,
                     )
                 })
-                .fold((f32::MAX, f32::MAX), |(x, y), (gx, gy)| {
-                    (x.min(gx), y.min(gy))
+                .fold((f32::MAX, f32::MAX, at), |(x, y, at), (gx, gy)| {
+                    (x.min(gx), y.min(gy), at)
                 })
         });
         let what = if layered {
@@ -468,10 +484,15 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
             left, 6.0,
             "{what}: the first glyph from the frame's outer edge"
         );
-        let want = 6.0 + baseline;
-        assert!(
-            (top - want).abs() <= 1.0,
-            "{what}: the first line's baseline {top} from the frame's top, want {want}"
+        // A glyph's baseline is put on the nearest device pixel, a half
+        // toward zero (gpui-fast `fast/glyphs.rs`, `quantize_origin`, with
+        // `SUBPIXEL_VARIANTS_Y` 1).
+        let exact = oy + (6.0 + baseline) * scale;
+        let snapped = exact.floor() + if exact.fract() > 0.5 { 1.0 } else { 0.0 };
+        let want = (snapped - oy) / scale;
+        assert_eq!(
+            top, want,
+            "{what}: the first line's baseline from the frame's top"
         );
     }
 }
@@ -483,6 +504,22 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
 /// `input.field(NONE).min_size[1]` high.
 #[gpui::test]
 fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppContext) {
+    step_column_at_the_trailing_end(cx, false);
+}
+
+/// Right to left the step column stands at the field's left, its left edge
+/// 2 from the field's outer edge, as Breeze mirrors a spin box's
+/// sub-controls (`spinBoxSubControlRect` gives `visualRect`), and the text
+/// keeps clear of it.
+#[gpui::test]
+fn right_to_left_the_step_column_stands_at_the_left(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    step_column_at_the_trailing_end(cx, true);
+}
+
+/// The step column's place under kde-breeze, at the trailing end: the
+/// right, or the left where `rtl`.
+fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(r.input.step_column, Some([2.0, 20.0, 20.0]), "K161");
     let cx = window_with(
@@ -519,17 +556,33 @@ fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppCont
     for (b, what) in [(up, "up"), (down, "down")] {
         assert_eq!(b.size.width, px(20.), "{what}: 20 wide: {b:?}");
         assert_eq!(b.size.height, px(10.), "{what}: 10 high: {b:?}");
+        let from_edge = if rtl {
+            b.left() - field.left()
+        } else {
+            field.right() - b.right()
+        };
         assert_eq!(
-            field.right() - b.right(),
+            from_edge,
             px(2.),
-            "{what}: 2 from the outer edge: {b:?} in {field:?}"
+            "{what}: 2 from the outer edge, rtl {rtl}: {b:?} in {field:?}"
         );
     }
     assert_eq!(up.bottom(), down.top(), "up above down");
+    assert_eq!(up.left(), down.left(), "one column");
     assert_eq!(
         up.top() - field.top(),
         field.bottom() - down.bottom(),
         "centred down the field: {up:?} {down:?} in {field:?}"
+    );
+    let text = bounds(cx, NUMBER_TEXT);
+    let clear = if rtl {
+        text.left() >= up.right()
+    } else {
+        text.right() <= up.left()
+    };
+    assert!(
+        clear,
+        "the value clear of the column, rtl {rtl}: {text:?} {up:?}"
     );
 }
 
@@ -552,6 +605,51 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
                 .is_some_and(|(step, small)| step < small),
         "macos-tahoe now states an arrow mark or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
     );
+    step_glyphs_fit(cx, step, |_| {});
+}
+
+/// M9-002 under the connector's number field: with a chosen icon set served
+/// by an installed `WidgetIcons` handle, the step buttons draw the set's
+/// chevrons (Material's, a mask), each a step tall inside its step, as
+/// `a_step_glyph_fits_its_step` draws component's. A set that gives a
+/// chevron as a picture (M9-163) is drawn by the same `WidgetIcons::icon`
+/// element as an image at the same side
+/// (`icons::widget::tests::freedesktop::an_icon_of_several_colours_is_an_image`).
+#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
+#[gpui::test]
+fn a_chosen_sets_step_glyph_fits_its_step(cx: &mut TestAppContext) {
+    use crate::icons::{ThemeIcons, WidgetIcons};
+    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let field = r.input.field(WidgetState::NONE);
+    let step = field.min_size[1]
+        .zip(crate::stroke_width_of(&field))
+        .map(|(height, line)| (height - line - line) / 2.0);
+    let icons = WidgetIcons::new();
+    let _assets = icons.assets(());
+    step_glyphs_fit(cx, step, move |cx| {
+        cx.update(|_, cx| {
+            icons.install(cx);
+            icons.fix(
+                ThemeIcons::new(native_theme::icons::IconSet::Material, None, None),
+                cx,
+            );
+        });
+        let served = matches!(
+            icons.report(),
+            crate::icons::WidgetIconsReport::Loaded(set)
+                if set.served() && set.set == native_theme::icons::IconSet::Material
+        );
+        assert!(served, "Material is served: {:?}", icons.report());
+    });
+}
+
+/// A number field 120 wide under macos-tahoe, after `install` ran on its
+/// window: each step glyph inside its step and the field, `step` tall.
+fn step_glyphs_fit(
+    cx: &mut TestAppContext,
+    step: Option<f32>,
+    install: impl FnOnce(&mut VisualTestContext),
+) {
     let cx = window_with(
         cx,
         Some((Preset::MacosTahoe, ThemeContext::light())),
@@ -566,6 +664,8 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
+    install(cx);
+    redraw(cx);
     redraw(cx);
     let field = bounds(cx, FIELD);
     for (button, glyph) in [
@@ -720,54 +820,121 @@ fn the_selection_is_one_decoration_beside_the_applications(cx: &mut TestAppConte
     );
 }
 
-/// A disabled field's prefix takes the colour the `Input`'s root hands
-/// down, which the layer doubles for gpui-base's halving of the editor's
-/// text alone; kde-breeze's disabled text is opaque, so the prefix is drawn
-/// in it exactly. A translucent one reaches a prefix at twice its alpha, a
-/// limit the README names. GPUI Fast only.
+/// A disabled field's prefix and suffix are faded once: they take the
+/// colour the `Input`'s root hands down, which the layer doubles for
+/// gpui-base's halving of the editor's text, and component fades each by
+/// half in its own box (`input/input.rs`, `RenderOnce for Input`), so they
+/// are drawn in `input.text(DISABLED)`'s colour, faded by
+/// `input.disabled_opacity` where stated, exactly: kde-breeze's opaque
+/// colour and material-3's translucent one alike. GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
-fn a_disabled_fields_prefix_takes_the_roots_colour(base: &mut TestAppContext) {
+fn a_disabled_fields_prefix_and_suffix_are_faded_once(base: &mut TestAppContext) {
     let mut app = TestAppContext::build_with_text_system(
         base.dispatcher.clone(),
         None,
         std::sync::Arc::new(PaintedGlyphs),
     );
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let off = stated(
+    let mut alphas = Vec::new();
+    for preset in [Preset::KdeBreeze, Preset::Material3] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let off = stated(
+            &r.input.text(WidgetState::DISABLED),
+            "input.text(DISABLED).color",
+        );
+        let want = r
+            .input
+            .disabled_opacity
+            .map_or(off, |fade| off.opacity(fade));
+        alphas.push(want.a);
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("prefixed-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Text")
+                });
+                TextField::input(
+                    &state,
+                    Input::new(&state)
+                        .prefix(div().debug_selector(|| "prefix".into()).child("P"))
+                        .suffix(div().debug_selector(|| "suffix".into()).child("S")),
+                )
+                .disabled(true)
+                .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        for part in ["prefix", "suffix"] {
+            let b = bounds(cx, part);
+            let painted: Vec<Hsla> = cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, _)| b.contains(&g.center()))
+                    .map(|(_, colour)| colour)
+                    .collect()
+            });
+            assert!(
+                !painted.is_empty() && painted.iter().all(|&c| same(c, want)),
+                "{preset:?}: the {part} in {want:?}: {painted:?}"
+            );
+        }
+    }
+    assert!(
+        alphas.contains(&1.0) && alphas.iter().any(|&a| a < 0.5),
+        "precondition: one opaque disabled text and one below half: {alphas:?}"
+    );
+}
+
+/// Under adwaita, whose disabled field is its enabled self at
+/// `input.disabled_opacity`, the whole field is faded once by it: the text
+/// in `input.text(DISABLED)`'s colour at that opacity, the frame's fill in
+/// `input.field(DISABLED)`'s. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_field_is_faded_once_as_a_whole(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let ctx = ThemeContext::light();
+    let r = preset_resolved(Preset::Adwaita, &ctx);
+    let fade = r.input.disabled_opacity.filter(|fade| *fade < 1.0);
+    assert!(
+        fade.is_some(),
+        "precondition: adwaita fades a disabled field"
+    );
+    let fade = fade.unwrap_or(1.0);
+    let text = stated(
         &r.input.text(WidgetState::DISABLED),
         "input.text(DISABLED).color",
-    );
-    let cx = window_with(
-        &mut app,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(|window, cx| {
-            let state = window.use_keyed_state("prefixed-state", cx, |window, cx| {
-                InputState::new(window, cx).default_value("Text")
-            });
-            TextField::input(
-                &state,
-                Input::new(&state).prefix(div().debug_selector(|| "prefix".into()).child("P")),
-            )
-            .disabled(true)
-            .into_any_element()
-        }),
-    );
-    redraw(cx);
-    redraw(cx);
-    let prefix = bounds(cx, "prefix");
-    let painted: Vec<Hsla> = cx.update(|window, _| {
-        let b = prefix.scale(window.scale_factor());
-        scene_read::scene_glyphs(window)
-            .into_iter()
-            .filter(|(g, _)| b.contains(&g.center()))
-            .map(|(_, colour)| colour)
-            .collect()
-    });
-    assert_eq!(off.a, 1.0, "kde-breeze's disabled text is opaque");
-    let want = off;
+    )
+    .opacity(fade);
+    let fill = crate::fill_of(&r.input.field(WidgetState::DISABLED), "input.field");
     assert!(
-        !painted.is_empty() && painted.iter().all(|&c| same(c, want)),
-        "the prefix in {want:?}: {painted:?}"
+        matches!(fill, Ok(Some(_))),
+        "precondition: adwaita fills a disabled field: {fill:?}"
     );
+    let fill = fill.ok().flatten().unwrap_or_default().opacity(fade);
+    let (cx, _) = field_window(&mut app, Preset::Adwaita, ctx, Some("Text"), true);
+    redraw(cx);
+    redraw(cx);
+    let painted = glyph_colours(cx);
+    assert!(
+        !painted.is_empty() && painted.iter().all(|&c| same(c, text)),
+        "the text in {text:?}: {painted:?}"
+    );
+    let field = bounds(cx, FIELD);
+    let filled = cx.update(|window, _| {
+        let b = field.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.intersects(&b))
+            .filter_map(|q| q.background.as_solid())
+            .any(|c| same(c, fill))
+    });
+    assert!(filled, "the frame's fill in {fill:?}");
 }
