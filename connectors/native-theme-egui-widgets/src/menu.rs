@@ -45,6 +45,7 @@ struct Row<'a> {
     atoms: egui::Atoms<'a>,
     icon: Option<egui::Image<'a>>,
     icon_selected: Option<egui::Image<'a>>,
+    icon_disabled: Option<egui::Image<'a>>,
     shortcut: Option<String>,
     check: Option<Check>,
     enabled: bool,
@@ -56,6 +57,7 @@ impl<'a> Row<'a> {
             atoms: atoms.into_atoms(),
             icon: None,
             icon_selected: None,
+            icon_disabled: None,
             shortcut: None,
             check: None,
             enabled: true,
@@ -80,7 +82,7 @@ impl<'a> Row<'a> {
 ///   moves nothing (egui's `ButtonStyle`); as high as `menu.item(NONE).min_size[1]`; the rows
 ///   `menu.item(NONE).margin`'s top and bottom apart where both are stated (kde-breeze's touch),
 ///   egui's `Spacing::item_spacing` otherwise.
-/// - *Contents:* the icon (`menu.icon(q)`'s size), the text in `menu.item_label(q)`'s colour and
+/// - *Contents:* the icon (`menu.icon(q)`'s size and opacity), the text in `menu.item_label(q)`'s colour and
 ///   `menu.item_label(NONE)`'s size, in the family of the `Ui`'s `Body` slot (in a menu, the
 ///   `Role::Menu` cell's, whose size is the label's too), `menu.icon_text_gap` between them, and
 ///   the shortcut (`menu.shortcut(q)`'s colour) at the trailing edge. From right to left
@@ -130,6 +132,15 @@ impl<'a> Item<'a> {
         self
     }
 
+    /// The picture drawn in place of [`Item::icon`] while the item is disabled, where the theme
+    /// draws the icon in the greys of its colours (`IconRenderingMode::Grayscale`):
+    /// `native_theme::icons::gray_icon` of the icon's data, which egui's tint cannot make. The
+    /// opacity the theme states is the item's to add, with it and without it.
+    pub fn icon_disabled(mut self, icon: egui::Image<'a>) -> Self {
+        self.row.icon_disabled = Some(icon);
+        self
+    }
+
     /// The keyboard shortcut shown at the trailing edge.
     pub fn shortcut(mut self, text: impl Into<String>) -> Self {
         self.row.shortcut = Some(text.into());
@@ -173,10 +184,13 @@ impl egui::Widget for Item<'_> {
 /// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
+/// egui closes it as soon as the pointer is on another row and does not move towards it; this one
+/// stays open `timings.menu_hover_close_ms` from there, wherever the pointer moves, until another
+/// submenu opens in its place.
 /// The submenu stands `menu.submenu_offset[0]` from its menu's edge (`MenuConfig::submenu_gap`,
 /// which egui counts from the menu's frame) and its panel `menu.submenu_offset[1]` below the
 /// item's top: egui lifts it by half its frame's margins, so the response handed over is moved
-/// by the difference. Unstated, egui's own: its 2-point gap, no wait.
+/// by the difference. Unstated, egui's own: its 2-point gap, no waits.
 #[must_use = "You should show this submenu with `SubMenu::show`"]
 pub struct SubMenu<'a> {
     row: Row<'a>,
@@ -212,21 +226,111 @@ impl<'a> SubMenu<'a> {
             let lift = 0.5 * egui::Frame::menu(ui.style()).total_margin().sum().y;
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
-        let call = open
+        let mut call = open
             || response.clicked()
             || response.has_focus()
             || hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
+        let sub = EguiSubMenu::id_from_widget_id(id);
+        if !open {
+            ui.data_mut(|d| d.remove::<f64>(left_key(sub)));
+            if call && response.enabled() && on_row(ui, &response) && close_left(ui) {
+                // in the next pass, as the other may be drawn in this one
+                call = false;
+                ui.ctx().request_repaint();
+            }
+        }
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
         } else {
             None
         };
+        if let Some(ms) = r.timings.menu_hover_close_ms.filter(|_| open) {
+            keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
+        }
         (response, inner)
     }
 }
 
-/// Whether the pointer has rested on the row of `response` for `ms` milliseconds, on the row's
-/// rectangle grown by half the item spacing, where egui's `SubMenu::show` tests it; `true`
+/// Where the time the pointer left the row of the open submenu `sub` at is kept.
+fn left_key(sub: egui::Id) -> egui::Id {
+    sub.with("native_theme_egui_widgets::menu::left_since")
+}
+
+/// Closes the submenu open in the menu of `ui` where [`keep_open`] alone keeps it, for another to
+/// open in its place; whether there was one.
+fn close_left(ui: &egui::Ui) -> bool {
+    let left = MenuState::from_ui(ui, |state, _| state.open_item)
+        .is_some_and(|open| ui.data(|d| d.get_temp::<f64>(left_key(open))).is_some());
+    if left {
+        MenuState::from_ui(ui, |state, _| state.open_item = None);
+    }
+    left
+}
+
+/// Keeps the submenu `sub`, shown in this pass as `popup`, open until `ms` milliseconds after
+/// the pointer left its `row` for another place of the row's menu, unless it comes to the submenu
+/// or back to the row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K225): egui closes it
+/// there at once, or as soon as the pointer does not move towards it. A click, a key and the end
+/// of the menu close it as egui says.
+fn keep_open(
+    ui: &egui::Ui,
+    row: &egui::Response,
+    sub: egui::Id,
+    popup: Option<&egui::Response>,
+    ms: u32,
+) {
+    let key = left_key(sub);
+    let open_item = MenuState::from_ui(ui, |state, _| state.open_item);
+    let popup = popup.filter(|_| {
+        open_item.is_none_or(|open| open == sub)
+            && !ui.will_parent_close()
+            && !ui.input(|i| i.pointer.any_click())
+    });
+    let Some(popup) = popup else {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        return;
+    };
+    if on_row(ui, row) || popup.contains_pointer() {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        return;
+    }
+    let over_menu = ui
+        .ctx()
+        .pointer_hover_pos()
+        .is_some_and(|p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
+    let towards = over_menu
+        && ui.input(|i| {
+            let pointer = &i.pointer;
+            pointer.is_moving_towards_rect(&popup.rect)
+        });
+    if open_item.is_some() && !towards {
+        return;
+    }
+    let now = ui.input(|i| i.time);
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || now));
+    let due = since + Duration::from_millis(u64::from(ms)).as_secs_f64();
+    let stays = now < due;
+    MenuState::from_ui(ui, |state, _| state.open_item = stays.then_some(sub));
+    if stays {
+        ui.ctx().request_repaint_after_secs((due - now) as f32);
+    } else {
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Whether the pointer is on the row of `response`, its rectangle grown by half the item
+/// spacing, where egui's `SubMenu::show` tests it.
+fn on_row(ui: &egui::Ui, response: &egui::Response) -> bool {
+    let spacing = ui.spacing().item_spacing;
+    let area = response
+        .rect
+        .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
+    ui.ctx()
+        .pointer_hover_pos()
+        .is_some_and(|p| area.contains(p))
+}
+
+/// Whether the pointer has rested on the row of `response` ([`on_row`]) for `ms` milliseconds; `true`
 /// where it is not on it (egui opens nothing then) or `ms` is unstated. A wait asks egui for a
 /// pass at its end.
 fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>) -> bool {
@@ -234,14 +338,7 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
         return true;
     };
     let wait = Duration::from_millis(u64::from(ms)).as_secs_f64();
-    let spacing = ui.spacing().item_spacing;
-    let area = response
-        .rect
-        .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
-    let on = ui
-        .ctx()
-        .pointer_hover_pos()
-        .is_some_and(|p| area.contains(p));
+    let on = on_row(ui, response);
     let key = response
         .id
         .with("native_theme_egui_widgets::menu::hovered_since");
@@ -267,7 +364,8 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// before it is drawn (`Popup::is_id_open` for the id `Popup::default_response_id` gives the last
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
-/// none. With no atlas installed it is egui's own `MenuButton`.
+/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer. With
+/// no atlas installed it is egui's own `MenuButton`.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -293,16 +391,26 @@ impl<'a> BarTitle<'a> {
         };
         let atoms = self.atoms;
         ui.scope(|ui| {
-            let id = ui.next_auto_id();
-            let open = ui.ctx().read_response(id).is_some_and(|last| {
-                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&last))
+            let last = ui.ctx().read_response(ui.next_auto_id());
+            let open = last.as_ref().is_some_and(|last| {
+                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
+            let mut state = WidgetState::NONE;
+            if !ui.is_enabled() {
+                state |= WidgetState::DISABLED;
+                if last.is_some_and(|last| last.contains_pointer()) {
+                    state |= WidgetState::HOVER;
+                }
+            }
             if open {
-                let part = r.menu_bar.item(WidgetState::OPEN);
-                let label = reads::text_color_of(&r.menu_bar.item_label(WidgetState::OPEN));
-                let mut entry = ui.visuals().widgets.open;
-                lay(&mut entry, &part, label);
+                state |= WidgetState::OPEN;
+            }
+            if !state.is_empty() {
+                let part = r.menu_bar.item(state);
+                let label = reads::text_color_of(&r.menu_bar.item_label(state));
                 let w = &mut ui.visuals_mut().widgets;
+                let mut entry = if open { w.open } else { w.inactive };
+                lay(&mut entry, &part, label);
                 (w.inactive, w.hovered, w.active) = (entry, entry, entry);
             }
             MenuButton::new(atoms).ui(ui, add)
@@ -345,7 +453,8 @@ pub fn separator(ui: &mut egui::Ui) -> egui::Response {
 
 /// [`separator`] under the theme `r`.
 fn separator_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>) -> egui::Response {
-    let Some(line) = r.and_then(Line::of) else {
+    let enabled = ui.is_enabled();
+    let Some(line) = r.and_then(|r| Line::of(r, enabled)) else {
         return ui.separator();
     };
     let height = line.top + line.width + line.bottom;
@@ -388,13 +497,18 @@ struct Line {
 }
 
 impl Line {
-    /// `menu.separator(NONE)`'s line, where the theme states its fill and height; each side of
+    /// `menu.separator(NONE)`'s line, `(DISABLED)`'s in a menu disabled as a whole, not `enabled`,
+    /// where the theme states its fill and height; each side of
     /// its margin as stated, and a side it leaves unstated egui's own `Separator`'s for that
     /// side alone: above and below half of its room less half the line
     /// ([`EGUI_SEPARATOR_SPACING`], none where the line is wider), at the ends its line's reach
     /// past the room ([`EGUI_SEPARATOR_GROW`]).
-    fn of(r: &ResolvedTheme) -> Option<Self> {
-        let part = r.menu.separator(WidgetState::NONE);
+    fn of(r: &ResolvedTheme, enabled: bool) -> Option<Self> {
+        let part = r.menu.separator(if enabled {
+            WidgetState::NONE
+        } else {
+            WidgetState::DISABLED
+        });
         let mut unmapped = Vec::new();
         let color = reads::fill(&part, "menu.separator.fill", &mut unmapped)?;
         let [_, height] = part.min_size;
@@ -454,7 +568,8 @@ fn section_in(
     r: Option<&ResolvedTheme>,
     text: &str,
 ) -> egui::Response {
-    let line = r.and_then(Line::of);
+    let enabled = ui.is_enabled();
+    let line = r.and_then(|r| Line::of(r, enabled));
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
     if let Some((atlas, label)) = atlas.zip(label) {
@@ -810,6 +925,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         atoms,
         icon,
         icon_selected,
+        icon_disabled,
         shortcut,
         check,
         enabled,
@@ -908,7 +1024,9 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         (icon, _) => icon,
     };
     if let Some(picture) = picture {
-        let picture = match icon_size(&menu.icon(q)) {
+        let icon = menu.icon(q);
+        let picture = reads::picture(picture, icon_disabled.filter(|_| !enabled), &icon);
+        let picture = match icon_size(&icon) {
             Some(side) => picture.fit_to_exact_size(egui::Vec2::splat(side)),
             None => picture,
         };

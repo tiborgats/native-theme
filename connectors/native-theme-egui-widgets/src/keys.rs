@@ -62,12 +62,16 @@ impl Passed {
 /// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
 /// given the focus up by then.
 pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
+    // reading the focused widget's response at a click beside it takes its focus
+    if !ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+        return false;
+    }
     let now = Passed::now(ctx);
     let used = now
         .id
         .and_then(|id| ctx.read_response(id))
         .is_some_and(|response| response.sense.senses_click())
-        && ctx.data(|d| d.get_temp::<Passed>(Passed::key())) != Some(now);
+        && !lets_enter_pass(ctx);
     if used {
         return false;
     }
@@ -213,11 +217,21 @@ pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> 
         i.events = out;
         kept
     });
-    let passed = Passed::now(ctx);
-    ctx.data_mut(|d| d.insert_temp(Passed::key(), passed));
+    let_enter_pass(ctx);
     let out = add();
     put_back(ctx, kept);
     out
+}
+
+/// Says of the widget of `ctx` that has the focus that it lets this pass's Enter pass on.
+pub(crate) fn let_enter_pass(ctx: &egui::Context) {
+    let passed = Passed::now(ctx);
+    ctx.data_mut(|d| d.insert_temp(Passed::key(), passed));
+}
+
+/// Whether the widget of `ctx` that has the focus lets this pass's Enter pass on.
+pub(crate) fn lets_enter_pass(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Passed>(Passed::key())) == Some(Passed::now(ctx))
 }
 
 /// Puts `kept`, events taken out of the input with the place each stood at among those left,

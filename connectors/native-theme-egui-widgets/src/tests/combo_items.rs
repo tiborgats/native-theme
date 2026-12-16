@@ -292,6 +292,29 @@ fn the_keys_of_an_open_list_move_its_highlight_and_enter_chooses() -> TestResult
     Ok(())
 }
 
+/// The Enter that chose a row passes on where `combo_box.list_enter_reaches_parent` says so, from
+/// a field too, which does not take it for its own; F4 and Escape never do.
+#[test]
+fn the_enter_of_an_open_list_passes_on_where_stated() {
+    for (preset, reaches) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        for editable in [false, true] {
+            let ctx = installed(&NtTheme::preset(preset));
+            let mut combo = Combo::of(ctx, editable).focused();
+            let passed: &[egui::Key] = if reaches { &[egui::Key::Enter] } else { &[] };
+            for (key, passed) in [
+                (egui::Key::Enter, passed),
+                (egui::Key::F4, &[]),
+                (egui::Key::Escape, &[]),
+            ] {
+                combo.open();
+                combo.press(key);
+                assert!(!combo.is_open() && !combo.activated, "{key:?}");
+                assert_eq!(combo.passed, passed, "{preset:?}, {editable}: {key:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_key_that_comes_before_the_lists_first_pass_is_not_lost() -> TestResult {
     let mut combo = Combo::breeze(false).focused();

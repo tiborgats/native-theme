@@ -555,7 +555,9 @@ impl<'a> Dialog<'a> {
                     ctx.request_repaint();
                 }
             }
-            let alone = response.is_top_modal && !response.any_popup_open;
+            // a list that closed in this pass may let its Enter pass on
+            let closed_on_enter = || keys::lets_enter_pass(ctx) && !popups::any_open(ctx);
+            let alone = response.is_top_modal && (!response.any_popup_open || closed_on_enter());
             if let Some(button) = default.filter(|_| within.keys && alone)
                 && keys::take_enter(ctx)
             {
@@ -879,7 +881,7 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
             Some(size) => size,
             None => icon_size(r, IconContext::Toolbar).unwrap_or(ui.spacing().icon_width),
         };
-        let color = reads::icon(&r.toolbar.button_icon(state));
+        let color = reads::icon_ink(&r.toolbar.button_icon(state));
         let look = (size, color.unwrap_or_else(|| ui.visuals().text_color()));
         let (role, set) = (IconRole::WindowClose, atlas.icon_set());
         load(ui, atlas, &named, IconKey::name(named.0, set), look)
@@ -971,7 +973,7 @@ pub fn buttons(
         let r = r.filter(|r| r.dialog.button_icons == Some(true))?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = stated_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let color = reads::icon(&icon).unwrap_or_else(|| ui.visuals().text_color());
+        let color = reads::icon_ink(&icon).unwrap_or_else(|| ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
         load(ui, atlas, &Named(name), key, (size, color))
     };
@@ -984,10 +986,6 @@ pub fn buttons(
         r.is_some_and(|r| r.dialog.button_order == Some(DialogButtonOrder::PrimaryRight));
     if accept_last != rtl {
         row.reverse();
-    }
-    let mut least = egui::Vec2::ZERO;
-    if let Some([Some(width), _]) = r.map(|r| r.button.body(WidgetState::NONE).min_size) {
-        least.x = clamp_length(width);
     }
     let key = ui.unique_id().with("native-theme-dialog-buttons");
     let before = ui.ctx().data(|d| d.get_temp::<f32>(key));
@@ -1015,7 +1013,7 @@ pub fn buttons(
                 Some(default) if default == this => ButtonKind::Default,
                 _ => ButtonKind::Push,
             };
-            if ui.add(button.kind(kind).min_size(least)).clicked() {
+            if ui.add(button.kind(kind)).clicked() {
                 choice = Some(this);
             }
         }

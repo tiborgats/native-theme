@@ -138,6 +138,74 @@ fn menu_item_states_take_each_look() -> TestResult {
     Ok(())
 }
 
+/// The texture and tint of the one image of 16 points painted in a pass.
+fn picture(out: &egui::FullOutput) -> Option<(egui::TextureId, egui::Color32)> {
+    rects(out).into_iter().find_map(|s| {
+        let texture = s.brush.as_ref()?.fill_texture_id;
+        (texture != egui::TextureId::default()).then_some((texture, s.fill))
+    })
+}
+
+/// A disabled item's icon is at `menu.icon(DISABLED).opacity`, in the grey picture the caller
+/// gives where the theme states `Grayscale`, else in its own (kde-more.md K224); an item whose
+/// label changes its colour takes the selected picture, and neither of the two at rest. A row of
+/// a drop-down's list has its image at `list.item_icon(DISABLED).opacity`.
+#[test]
+fn an_item_draws_the_picture_of_its_state() -> TestResult {
+    let image = |id: u64| {
+        let texture = egui::TextureId::User(id);
+        egui::Image::from_texture(egui::load::SizedTexture::new(texture, [16.0, 16.0]))
+    };
+    let white = egui::Color32::WHITE;
+    let half = white.gamma_multiply(0.5);
+    let plain =
+        "[[widgets.menu.rules]]\nstates = [\"disabled\"]\nicon.rendering_mode = \"multicolor\"\n";
+    for (theme, grey) in [
+        (NtTheme::preset(Preset::KdeBreeze), 3),
+        (patched_theme(Preset::KdeBreeze, plain), 1),
+    ] {
+        let r = light(&theme);
+        assert_eq!(r.menu.icon(WidgetState::DISABLED).opacity, 0.5);
+        let label = |q| native_theme_egui::text_color_of(&r.menu.item_label(q));
+        let pressed = WidgetState::HOVER | WidgetState::PRESSED;
+        assert_ne!(label(pressed), label(WidgetState::NONE));
+        for (enabled, press, want) in [
+            (true, false, (1, white)),
+            (true, true, (2, white)),
+            (false, false, (grey, half)),
+        ] {
+            let ctx = installed(&theme);
+            let add = |ui: &mut egui::Ui| {
+                let item = Item::new("Open").icon(image(1)).icon_selected(image(2));
+                ui.add(item.icon_disabled(image(3)).enabled(enabled))
+            };
+            let (_, first) = response(&ctx, at(0.0), add);
+            if press {
+                let _ = response(&ctx, at_with(0.1, button(first.rect.center(), true)), add);
+            }
+            let (out, _) = response(&ctx, at(0.2), add);
+            let (texture, tint) = picture(&out).ok_or("no picture")?;
+            assert_eq!((texture, tint), (egui::TextureId::User(want.0), want.1));
+        }
+    }
+
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let opacity = light(&theme).list.item_icon(WidgetState::DISABLED).opacity;
+    assert_eq!(opacity, 0.5);
+    for (enabled, want) in [(true, white), (false, half)] {
+        let ctx = installed(&theme);
+        let (out, _) = response(&ctx, at(0.0), |ui| {
+            if !enabled {
+                ui.disable();
+            }
+            crate::combo_box::row(ui, false, (image(1), "Apple"))
+        });
+        let (_, tint) = picture(&out).ok_or("no picture")?;
+        assert_eq!(tint, want, "a row, {enabled}");
+    }
+    Ok(())
+}
+
 /// The theme's two paddings are the item's two sides: with 8 and 20 the shortcut ends 20 from
 /// the item's right edge, and the text starts 8 from its left, in a menu with an icon, where
 /// kde-breeze's `menu.label_inset` does not stand in for the leading padding.
@@ -308,6 +376,44 @@ fn a_separator_leaves_the_menu_as_wide_as_its_items() {
     );
 }
 
+/// In a disabled bar a title is lettered and filled as `menu_bar.item(DISABLED)` states, the
+/// pointer on it or off, and in a disabled menu a separator is `menu.separator(DISABLED)`'s line.
+#[test]
+fn a_disabled_bar_and_menu_take_the_disabled_parts() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.menu_bar.rules]]\nstates = [\"disabled\"]\nitem.fill = \"#00ffff\"\n\
+         item_label.color = \"#0000ff\"\n\
+         [[widgets.menu.rules]]\nstates = [\"disabled\"]\nseparator.fill = \"#ff00ff\"\n",
+    );
+    for enabled in [true, false] {
+        let ctx = installed(&theme);
+        let add = |ui: &mut egui::Ui| {
+            ui.add_enabled_ui(enabled, |ui| {
+                let _ = menu::separator(ui);
+                BarTitle::new("File").show(ui, |_| ()).0
+            })
+            .inner
+        };
+        let (_, title) = response(&ctx, at(0.0), add);
+        for input in [at(1.0), at_with(2.0, moved(title.rect.center()))] {
+            let _ = response(&ctx, input, add);
+            let (out, _) = response(&ctx, at(3.0), add);
+            let all = rects(&out);
+            let has = |color: egui::Color32| all.iter().any(|s| s.fill == color);
+            let text = painted_text(&out, "File")?;
+            let color = text.override_text_color.unwrap_or(text.fallback_color);
+            let blue = color == egui::Color32::BLUE;
+            assert_eq!(blue, !enabled, "enabled {enabled}: the title {color:?}");
+            let cyan = has(egui::Color32::from_rgb(0, 255, 255));
+            assert_eq!(cyan, !enabled, "enabled {enabled}: the title's fill");
+            let magenta = has(egui::Color32::from_rgb(255, 0, 255));
+            assert_eq!(magenta, !enabled, "enabled {enabled}: the separator");
+        }
+    }
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {
@@ -407,6 +513,75 @@ fn a_submenu_waits_its_hover_delay() {
     assert!(!shown.get(), "before the delay");
     let _ = bar(&ctx, at(start + delay), &mut content);
     assert!(shown.get(), "at the delay");
+}
+
+/// An open submenu stays `timings.menu_hover_close_ms` from where the pointer left its row for
+/// another one; coming back to the row or into the submenu stops the time; another submenu opens
+/// in its place after `menu_hover_open_ms`; a click beside it ends it at once (K225).
+#[test]
+fn a_submenu_waits_before_it_closes() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ms = |ms: Option<u32>| ms.map(|ms| f64::from(ms) / 1000.0);
+    let opens = ms(r.timings.menu_hover_open_ms).ok_or("no opening time")?;
+    let closes = ms(r.timings.menu_hover_close_ms).ok_or("no closing time")?;
+    let ctx = installed(&theme);
+    // the rows above, of the submenu, of the other submenu and below, and what shows
+    let rows = Cell::new([egui::Rect::NOTHING; 4]);
+    let (shown, inside) = (Cell::new([false; 2]), Cell::new(egui::Rect::NOTHING));
+    let mut content = |ui: &mut egui::Ui| {
+        let above = ui.add(Item::new("Above"));
+        let (recent, first) = SubMenu::new("Recent").show(ui, |ui| {
+            ui.add(Item::new("One"));
+            ui.add(Item::new("Two"));
+        });
+        let (other, second) = SubMenu::new("Other").show(ui, |ui| ui.add(Item::new("Three")));
+        let below = ui.add(Item::new("Below"));
+        rows.set([above.rect, recent.rect, other.rect, below.rect]);
+        shown.set([first.is_some(), second.is_some()]);
+        if let Some(first) = first {
+            inside.set(first.response.rect);
+        }
+    };
+    let clock = Cell::new(0.0);
+    let _ = opened(&ctx, &clock, &mut content);
+    let [above, recent, other, below] = rows.get();
+    let mut t = clock.get() + 1.0;
+    let mut step = |after: f64, events: Vec<egui::Event>| {
+        t += after;
+        let _ = bar(&ctx, at_with(t, events), &mut content);
+        shown.get()
+    };
+    let (open, closed) = ([true, false], [false, false]);
+    let _ = step(0.0, moved(recent.center()));
+    assert_eq!(step(opens, vec![]), open);
+    let _ = step(0.1, vec![]);
+    for row in [below, above] {
+        assert_eq!(step(0.1, moved(row.center())), open, "{row:?}");
+        assert_eq!(step(closes - 0.01, vec![]), open, "{row:?}");
+        // back on its row: the time starts again
+        assert_eq!(step(0.005, moved(recent.center())), open);
+        assert_eq!(step(closes, vec![]), open);
+        // and through the menu into the submenu
+        assert_eq!(step(0.01, moved(row.center())), open);
+        assert_eq!(step(0.01, moved(inside.get().center())), open);
+        assert_eq!(step(2.0 * closes, vec![]), open, "in the submenu");
+        assert_eq!(step(0.01, moved(recent.center())), open);
+    }
+    // moving towards the submenu for the whole time closes it too
+    assert_eq!(step(0.01, moved(below.left_center())), open);
+    let _ = step(closes - 0.02, moved(below.center()));
+    let _ = step(0.03, moved(below.center() + egui::vec2(4.0, -2.0)));
+    assert_eq!(step(0.01, vec![]), closed, "the time is over");
+
+    let _ = step(1.0, moved(recent.center()));
+    assert_eq!(step(opens, vec![]), open);
+    let _ = step(0.1, vec![]);
+    assert_eq!(step(0.01, moved(other.center())), open);
+    assert_eq!(step(opens - 0.01, vec![]), open);
+    assert_eq!(step(0.015, vec![]), open, "the last pass it is drawn in");
+    assert_eq!(step(0.0, vec![]), [false, true], "the other in its place");
+    Ok(())
 }
 
 /// In a menu of three items, the last checkable, all three texts start in one column.

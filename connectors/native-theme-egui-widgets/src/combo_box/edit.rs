@@ -9,6 +9,7 @@ use native_theme_egui::{
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{ComboBox, Sides, popup_id, shown_height};
 use crate::field::{Field, cursor_at_end};
+use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::scope;
@@ -58,12 +59,14 @@ impl ComboBox {
         let before = text.clone();
         let was_open = egui::Popup::is_id_open(&ctx, popup);
         let mut picked = None;
+        let mut passed = false;
         if was_open && !enabled {
             egui::Popup::close_id(&ctx, popup);
         } else if was_open {
             hold_focus(&ctx, id);
             let done = open_keys(&ctx, popup, &items, chosen);
-            grab(&ctx);
+            grab(&ctx, done.passed);
+            passed = done.passed;
             picked = done.chosen;
             if done.closed {
                 egui::Popup::close_id(&ctx, popup);
@@ -91,14 +94,22 @@ impl ComboBox {
             trailing: column.distance + column.width,
         };
         let mut arrow = None;
-        let (mut response, _) = field.show(ui, text, &[], |ui, field, words| {
-            let column = column.place(field.rect, r);
-            let mut parts = Parts::default();
-            parts.push("text", words);
-            parts.push("arrow", column);
-            parts.store(ui.ctx(), id);
-            arrow = Some(draw_arrow(ui, r, id, column, items.is_empty()));
-        });
+        let mut show = || {
+            field.show(ui, text, &[], |ui, field, words| {
+                let column = column.place(field.rect, r);
+                let mut parts = Parts::default();
+                parts.push("text", words);
+                parts.push("arrow", column);
+                parts.store(ui.ctx(), id);
+                arrow = Some(draw_arrow(ui, r, id, column, items.is_empty()));
+            })
+        };
+        // the Enter that chose a row in the list is not the field's
+        let (mut response, _) = if passed {
+            keys::passing_enter(&ctx, show)
+        } else {
+            show()
+        };
         if egui::Popup::is_id_open(&ctx, popup) {
             hold_focus(&ctx, id);
         }

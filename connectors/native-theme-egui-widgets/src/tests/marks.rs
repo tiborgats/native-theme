@@ -737,6 +737,30 @@ fn line_vertices(points: Vec<egui::Pos2>, width: f32) -> usize {
     mesh.vertices.len()
 }
 
+/// An icon the theme states as `Grayscale` is drawn in the grey of its stated colour, its opacity
+/// laid on once, also as an arrow on its way between two states (`marks::color`).
+#[test]
+fn a_grayscale_icon_is_the_grey_of_its_colour() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState as S;
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.combo_box.rules]]\nstates = [\"disabled\"]\n\
+         chevron = { color = \"#d42235\", opacity = 0.5, rendering_mode = \"grayscale\" }\n",
+    );
+    let r = light(&theme);
+    let want = egui::Color32::from_gray(98).gamma_multiply(0.5);
+    let chevron = |state: S| r.combo_box.chevron(state);
+    assert_eq!(crate::reads::icon(&chevron(S::DISABLED)), Some(want));
+    let ctx = installed(&theme);
+    let mut drawn = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        let (id, own) = (egui::Id::unique("arrow"), egui::Color32::RED);
+        drawn = Some(marks::color(ui.ctx(), id, &r, S::DISABLED, chevron, own));
+    });
+    assert_eq!(drawn, Some(want));
+    Ok(())
+}
+
 /// O7: whether epaint mitres K42's and K36's corners, both right angles, at every turn. epaint
 /// cuts a corner whose mitre normal's squared length is below 0.5 (`tessellator.rs`,
 /// `Path::add_open_points`, "sharper_than_a_right_angle"), a right angle's exactly, so the

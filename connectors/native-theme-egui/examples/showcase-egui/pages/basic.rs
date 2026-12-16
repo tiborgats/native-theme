@@ -1898,20 +1898,33 @@ pub(crate) fn list_query(variant: ListVariant, state: NtState) -> ListQuery {
     })
 }
 
+/// `NONE`, `DISABLED` in a disabled `Ui`: the state a list's frame and bar are asked at.
+fn view_state(ui: &egui::Ui) -> NtState {
+    if ui.is_enabled() {
+        NtState::NONE
+    } else {
+        NtState::DISABLED
+    }
+}
+
 /// The frame a list of `variant` draws, of the installed 0.8.0 theme `r`:
-/// `list.container(NONE)`'s fill, stroke and corners, each where the theme states it, else
+/// `list.container(view)`'s fill, stroke and corners, each where the theme states it, else
 /// egui's own, a frame with none (`Frame::NONE`), and all of them without an installed 0.8.0
 /// theme; no padding of its own (a row pads its text). With it, the radius of its inside, its
 /// corners' radius less its stroke's width (egui lays a frame's content inside its stroke, and
 /// the frame has no margin), none where that is not a positive length; a pill's inside is a
 /// pill, the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
-pub(crate) fn list_frame(r: Option<&ResolvedTheme>, variant: ListVariant) -> (egui::Frame, f32) {
+pub(crate) fn list_frame(
+    r: Option<&ResolvedTheme>,
+    variant: ListVariant,
+    view: NtState,
+) -> (egui::Frame, f32) {
     let mut frame = egui::Frame::NONE;
     let own = f32::from(frame.corner_radius.nw);
     let Some(r) = r else {
         return (frame, own);
     };
-    let part = r.list.container(list_query(variant, NtState::NONE));
+    let part = r.list.container(list_query(variant, view));
     if let Some(fill) = demo::drawn_fill(&part) {
         frame = frame.fill(fill);
     }
@@ -2064,7 +2077,8 @@ impl RowLook {
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
-    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus),
+    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus,
+    /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
     /// the highlight in that state. Without an installed 0.8.0 theme, egui's own row.
@@ -2094,8 +2108,11 @@ impl RowLook {
         } else {
             NtState::UNFOCUSED_VIEW
         };
+        let view = view.union(view_state(ui));
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
-        let hovered = response.is_some_and(egui::Response::hovered);
+        let hovered = response.is_some_and(|response| {
+            response.hovered() || !response.enabled() && response.contains_pointer()
+        });
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
@@ -2221,7 +2238,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                 [padding.y, padding.x, padding.y, padding.x],
                 0.0,
             );
-            let (frame, inner_radius) = list_frame(r, ListVariant::Plain);
+            let (frame, inner_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
             let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
             let visible = row_height * LIST_VISIBLE as f32;
             frame
@@ -2237,7 +2254,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     // radius to half its sides.
                     let arc = inner_radius.min(0.5 * edges.width().min(edges.height()));
                     let clear = r
-                        .and_then(|r| demo::drawn_fill(&vertical_track(r)))
+                        .and_then(|r| demo::drawn_fill(&vertical_track(r, view_state(ui))))
                         .is_some_and(|fill| fill == egui::Color32::TRANSPARENT);
                     let scroll = ui.spacing().scroll;
                     let off = if clear || scroll.floating {
@@ -2330,11 +2347,11 @@ fn arc_inset(inner: f32, off: f32) -> f32 {
     (inner - along).max(0.0)
 }
 
-/// `scrollbar.track` of a vertical bar.
-fn vertical_track(r: &ResolvedTheme) -> native_theme::PartStyle {
+/// `scrollbar.track` of a vertical bar in `state`.
+fn vertical_track(r: &ResolvedTheme, state: NtState) -> native_theme::PartStyle {
     let vertical = native_theme::Orientation::Vertical;
     r.scrollbar
-        .track(native_theme::StyleQuery::new(NtState::NONE).orientation(vertical))
+        .track(native_theme::StyleQuery::new(state).orientation(vertical))
 }
 
 /// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, its bar on
@@ -2371,7 +2388,7 @@ fn scroll_bar(
     );
     let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
     let [_, right, _, left] = r
-        .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r)))
+        .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r, view_state(ui))))
         .unwrap_or_default()
         .map(|line| line.map(|line| line.width).unwrap_or_default());
     let mut thumb = thumb;

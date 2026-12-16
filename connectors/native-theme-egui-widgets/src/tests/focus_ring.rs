@@ -346,13 +346,38 @@ fn a_slider_without_a_knobs_ring_is_ringed_whole() -> TestResult {
     };
     let colour = native_theme_egui::focus_ring_color(&r);
     let offset = r.focus_ring.offset;
-    let mut value = 30.0;
-    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
-        ui.add(Slider::new(&mut value, 0.0..=100.0))
-    });
-    let (out, widget) = scene.at(0.0, tab_events());
-    let at = rings(&out, (width, colour, offset));
-    let at: Vec<_> = at.into_iter().map(|(at, _)| at).collect();
-    assert_eq!(at, [widget.rect.expand(offset)]);
+    let (mut value, mut low, mut high) = (30.0, 20.0, 70.0);
+    let sliders: [(Add<'_>, usize); 3] = [
+        (
+            Box::new(|ui| ui.add(Slider::new(&mut value, 0.0..=100.0))),
+            1,
+        ),
+        (
+            Box::new(|ui| ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0))),
+            1,
+        ),
+        (
+            Box::new(|ui| ui.add(RangeSlider::new(&mut 20.0, &mut 70.0, 0.0..=100.0))),
+            2,
+        ),
+    ];
+    let mut radii = Vec::new();
+    for (n, (add, tabs)) in sliders.into_iter().enumerate() {
+        let mut scene = Scene::new(&theme, add);
+        let mut shown = scene.at(0.0, vec![]);
+        for i in 0..tabs {
+            shown = scene.at(f64::from(u8::try_from(i)?), tab_events());
+        }
+        let moved = scene.at(10.0, pressed(egui::Key::ArrowRight).events);
+        for (out, widget) in [&shown, &moved] {
+            let at = rings(out, (width, colour, offset));
+            let [(at, radius)] = at[..] else {
+                return Err(format!("slider {n}: {at:?}").into());
+            };
+            assert_eq!(at, widget.rect.expand(offset), "slider {n}");
+            radii.push(radius);
+        }
+    }
+    assert!(radii.iter().all(|r| Some(r) == radii.first()), "{radii:?}");
     Ok(())
 }

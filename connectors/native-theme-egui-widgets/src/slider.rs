@@ -1026,6 +1026,7 @@ fn slider_ui(
                 .is_some_and(|p| p.distance(centre) <= knob_radius);
         let knob = Knob {
             id: response.id,
+            slider: rect,
             centre,
             radius: knob_radius,
             own: *ui.style().interact(&response),
@@ -1146,6 +1147,8 @@ fn paint_ticks(
 struct Knob {
     /// What its fades are kept under.
     id: egui::Id,
+    /// The slider it is a knob of.
+    slider: egui::Rect,
     centre: egui::Pos2,
     radius: f32,
     /// The visuals egui would draw the knob in: its fill and outline where the theme states
@@ -1182,7 +1185,8 @@ impl Knob {
 }
 
 /// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
-/// the slider is; the focus ring goes round it where `slider.thumb` states a ring of its own.
+/// the slider is; the focus ring goes round it where `slider.thumb` states a ring of its own, else
+/// round the whole slider.
 fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let (sl, g, fade) = (p.sl, p.g, p.fade);
     let place =
@@ -1221,15 +1225,19 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let state = knob.state(enabled);
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
-    if knob.focused
-        && resolved.is_some_and(|r| {
+    if knob.focused {
+        let ringed = resolved.is_some_and(|r| {
             [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE]
                 .into_iter()
                 .any(|state| r.slider.thumb(state).stated.contains(PartStated::FOCUS))
-        })
-    {
-        let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
-        register_focus_shape(ui.ctx(), knob.id, place, round);
+        });
+        let (rect, round) = if ringed {
+            let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
+            (place, round)
+        } else {
+            (knob.slider, ui.visuals().widgets.active.corner_radius)
+        };
+        register_focus_shape(ui.ctx(), knob.id, rect, round);
     }
     let part = resolved.map(|r| r.slider.thumb(state));
     let (thumb, mut outline) = match resolved.zip(part.as_ref()) {
@@ -1619,6 +1627,7 @@ fn range_ui(
             };
             let knob = Knob {
                 id: handle_response.id,
+                slider: rect,
                 centre,
                 radius: knob_radius,
                 own,

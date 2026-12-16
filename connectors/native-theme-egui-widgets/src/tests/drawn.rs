@@ -1471,7 +1471,8 @@ fn the_expander_header_grows_by_its_stated_line_height() -> TestResult {
 /// arrow's box.
 #[test]
 fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
-    use crate::expander::{Layout, Look};
+    use crate::expander::Layout;
+    use native_theme_egui::native_theme::WidgetState;
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let patch = "[[widgets.expander.rules]]\nstates = []\narrow.color = \"#ff00ff\"\n\
                  arrow.size = 23.0\n";
@@ -1479,7 +1480,7 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     for &preset in Preset::ALL {
         let stock = patched(preset, "")?;
         assert_ne!(
-            Look::of(&stock).arrow_color,
+            crate::reads::icon(&stock.expander.arrow(WidgetState::NONE)),
             Some(magenta),
             "{preset:?}: the stated colour is the preset's: the test proves nothing"
         );
@@ -1505,6 +1506,69 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
         painted > 0,
         "no preset paints its header: the test proves nothing"
     );
+    Ok(())
+}
+
+/// The expander's frame, header, title and arrow are drawn as the theme states them for the
+/// header's state: disabled, with the pointer on it and off, on the painted header and on egui's
+/// own, and the arrow under the pointer of an enabled one.
+#[test]
+fn an_expander_is_drawn_in_its_headers_state() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    let patch = "[widgets.expander]\nframe_enabled = true\n\
+                 [[widgets.expander.rules]]\nstates = [\"hover\"]\narrow.color = \"#00ff00\"\n\
+                 [[widgets.expander.rules]]\nstates = [\"disabled\"]\narrow.color = \"#ff00ff\"\n\
+                 header_label.color = \"#0000ff\"\nheader.fill = \"#ffff00\"\n\
+                 container.fill = \"#00ffff\"\n";
+    let own = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    let painted = patched_theme(Preset::KdeBreeze, patch);
+    let arrow = |state| crate::reads::icon(&light(&own).expander.arrow(state));
+    let (hover, disabled) = (arrow(WidgetState::HOVER), arrow(WidgetState::DISABLED));
+    let of = egui::Color32::from_rgb;
+    for (theme, [lit, off], laid) in [
+        (&painted, [Some(of(0, 255, 0)), Some(of(255, 0, 255))], true),
+        (&own, [hover, disabled], false),
+    ] {
+        for (enabled, over, want) in [(true, true, lit), (false, false, off), (false, true, off)] {
+            let ctx = installed(theme);
+            let mut add = |ui: &mut egui::Ui| {
+                let expander = Expander::new("Details").enabled(enabled);
+                expander.show(ui, |_| ()).header_response
+            };
+            let (_, header) = response(&ctx, at(0.0), &mut add);
+            let mut input = at(1.0);
+            if over {
+                let centre = header.rect.center();
+                input.events.push(egui::Event::PointerMoved(centre));
+            }
+            let _ = response(&ctx, input, &mut add);
+            let (out, header) = response(&ctx, at(2.0), &mut add);
+            let case = format!("painted {laid}, enabled {enabled}, over {over}");
+            let arrow = flat(&out.shapes).into_iter().find_map(|s| match s {
+                egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(|c| c.a()),
+                _ => None,
+            });
+            assert_eq!(arrow, want, "{case}");
+            if !laid || enabled {
+                continue;
+            }
+            let title = painted_text(&out, "Details")?;
+            let color = title.override_text_color.unwrap_or(title.fallback_color);
+            assert_eq!(color, of(0, 0, 255), "{case}");
+            let frame = Parts::of(&header).and_then(|p| p.get("frame"));
+            let frame = frame.ok_or("no frame")?;
+            let filled = |rect: egui::Rect, fill| {
+                rects(&out).iter().any(|s| s.rect == rect && s.fill == fill)
+            };
+            assert!(filled(frame, of(0, 255, 255)), "{case}: the frame");
+            assert!(filled(header.rect, of(255, 255, 0)), "{case}: the header");
+        }
+    }
     Ok(())
 }
 
@@ -1571,7 +1635,8 @@ fn a_framed_expander_with_no_stated_fill_keeps_egui_s_own() -> TestResult {
     let framed = "[widgets.expander]\nframe_enabled = true\n";
     let mut unfilled = 0;
     for &preset in Preset::ALL {
-        let stated = crate::expander::Look::of(&patched(preset, framed)?).fill;
+        let rest = native_theme_egui::native_theme::WidgetState::NONE;
+        let stated = crate::expander::Look::of(&patched(preset, framed)?, rest).fill;
         let (out, _, parts) = drawn_expander(&patched_installed(preset, framed)?);
         let frame = parts.get("frame").ok_or("no frame")?;
         let fill = rects(&out)

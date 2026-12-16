@@ -73,7 +73,9 @@ impl ComboBox {
     /// Closed, with the focus: Down and Page Down choose the next row, Up and Page Up the one
     /// before, Home and End the first and the last, a letter the next that starts with it; Space,
     /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
-    /// Enter, Alt+Down and F4 choose its row, Escape closes the list as it was; Space and Tab do
+    /// Enter, Alt+Down and F4 choose its row (the Enter then passes on, to a dialog's default
+    /// button, where `combo_box.list_enter_reaches_parent` is stated true), Escape closes the list
+    /// as it was; Space and Tab do
     /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row. Without
     /// rows no list opens.
     ///
@@ -210,6 +212,19 @@ impl Move {
 pub(super) struct Done {
     pub(super) chosen: Option<usize>,
     pub(super) closed: bool,
+    /// The Enter that chose the row is not used.
+    pub(super) passed: bool,
+}
+
+/// Whether the Enter that chose a row of an open list and closed it passes on to the window
+/// (`combo_box.list_enter_reaches_parent`).
+pub(super) fn enter_passes(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx)
+        .and_then(|atlas| {
+            let r = atlas.resolved(ctx)?;
+            r.combo_box.list_enter_reaches_parent
+        })
+        .unwrap_or(false)
 }
 
 /// Takes the events `take` answers `true` for out of this pass's input.
@@ -281,7 +296,8 @@ pub(super) fn closed_keys(
 
 /// What the keys of this pass do to the open list `popup` of `items`, whose chosen row is
 /// `selected`: Up, Down, Home, End and a letter move the highlight; Enter, Alt+Down and F4 choose
-/// its row and close; Escape closes; Space and Tab do nothing. All of them are used.
+/// its row and close; Escape closes; Space and Tab do nothing. All of them are used, but for the
+/// Enter that chose a row where it passes on ([`enter_passes`]).
 pub(super) fn open_keys(
     ctx: &egui::Context,
     popup: egui::Id,
@@ -294,6 +310,7 @@ pub(super) fn open_keys(
         .unwrap_or_else(Current::opened);
     let mut row = current.row.or(selected);
     let (mut moved, mut done) = (false, Done::default());
+    let passes = enter_passes(ctx);
     taken(ctx, |event| {
         if done.closed {
             // the list is closed: what follows is not its
@@ -315,8 +332,10 @@ pub(super) fn open_keys(
                     done = Done {
                         chosen: row.filter(|row| items.get(*row).is_some_and(|item| item.enabled)),
                         closed: true,
+                        passed: false,
                     };
-                    return true;
+                    done.passed = passes && *key == egui::Key::Enter && done.chosen.is_some();
+                    return !done.passed;
                 }
                 match key {
                     egui::Key::ArrowDown => Move::Next,
@@ -351,18 +370,27 @@ pub(super) fn open_keys(
     done
 }
 
-/// Takes what is left of this pass's keys and text away from the field an open list belongs to.
-pub(super) fn grab(ctx: &egui::Context) {
+/// Takes what is left of this pass's keys and text away from the field an open list belongs to,
+/// but for an Enter that passes on (`enter`).
+pub(super) fn grab(ctx: &egui::Context, enter: bool) {
     taken(ctx, |event| {
-        matches!(
+        let passes = matches!(
             event,
-            egui::Event::Key { pressed: true, .. }
-                | egui::Event::Text(_)
-                | egui::Event::Paste(_)
-                | egui::Event::Cut
-                | egui::Event::Copy
-                | egui::Event::Ime(_)
-        )
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                ..
+            }
+        ) && enter;
+        !passes
+            && matches!(
+                event,
+                egui::Event::Key { pressed: true, .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::Paste(_)
+                    | egui::Event::Cut
+                    | egui::Event::Copy
+                    | egui::Event::Ime(_)
+            )
     });
 }
 

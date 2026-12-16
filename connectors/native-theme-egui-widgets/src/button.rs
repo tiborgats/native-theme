@@ -62,6 +62,10 @@ pub enum ButtonKind {
 /// once and leave over 100 ms), else over the part's `transition`; its label, its icon and
 /// whatever no fade names change at once.
 ///
+/// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
+/// one that shows an icon alone, and a tool button, has no least width from the theme
+/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`).
+///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
 ///
@@ -74,6 +78,7 @@ pub struct Button<'a> {
     enabled: bool,
     small: bool,
     min_size: egui::Vec2,
+    image_disabled: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
 }
@@ -89,6 +94,7 @@ impl<'a> Button<'a> {
             enabled: true,
             small: false,
             min_size: egui::Vec2::ZERO,
+            image_disabled: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
         }
@@ -126,9 +132,18 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// The least size, as `egui::Button::min_size`.
+    /// The least size, as `egui::Button::min_size`, beside the theme's own least width.
     pub fn min_size(mut self, min_size: egui::Vec2) -> Self {
         self.min_size = min_size;
+        self
+    }
+
+    /// The picture drawn in place of the button's first image while the button is disabled, where
+    /// the theme draws the icon in the greys of its colours (`IconRenderingMode::Grayscale`):
+    /// `native_theme::icons::gray_icon` of the icon's data, which egui's tint cannot make. For
+    /// an icon in its own colours, without [`Self::image_tint_follows_icon_color`].
+    pub fn image_disabled(mut self, image: egui::Image<'a>) -> Self {
+        self.image_disabled = Some(image);
         self
     }
 
@@ -138,7 +153,8 @@ impl<'a> Button<'a> {
     /// `Button::image_tint_follows_text_color`). Off by default, as egui's: egui's tint
     /// multiplies, so switch it on only for an image of one colour loaded white
     /// (`icons::IconKey::tint(Color32::WHITE)` in the connector). An image with a tint of its
-    /// own, not `Color32::WHITE`, keeps it.
+    /// own, not `Color32::WHITE`, keeps it. Either way the image is drawn at the opacity the
+    /// theme states for the icon at the state.
     pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {
         self.image_tint_follows_icon_color = follows;
         self
@@ -171,6 +187,11 @@ fn egui_button<'a>(
     button
 }
 
+/// Whether there is a text in `atoms`, not an icon alone.
+fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
+    atoms.iter_texts().any(|text| !text.is_empty())
+}
+
 impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
@@ -180,6 +201,7 @@ impl egui::Widget for Button<'_> {
             enabled,
             small,
             min_size,
+            image_disabled,
             image_tint_follows_icon_color,
             tab_stop,
         } = self;
@@ -263,20 +285,32 @@ impl egui::Widget for Button<'_> {
                     };
                     lay_frame(ui.visuals_mut(), on, (fill, line));
                 }
-                if image_tint_follows_icon_color && let Some(icon) = look.icon {
-                    atoms.map_images(|image| {
-                        if image.image_options().tint == egui::Color32::WHITE {
-                            image.tint(icon)
-                        } else {
-                            image
-                        }
-                    });
-                }
+                let (_, _, icon) = Look::parts(r, kind, state, WidgetState::NONE);
+                let white = egui::Color32::WHITE;
+                let ink = look.icon.or_else(|| {
+                    let faded = reads::at_icon_opacity(white, &icon) != white;
+                    let label = look.label.filter(|_| faded)?;
+                    Some(reads::at_icon_opacity(label, &icon))
+                });
+                let mut grey = image_disabled.filter(|_| state.contains(WidgetState::DISABLED));
+                atoms.map_images(|image| {
+                    let follows =
+                        image_tint_follows_icon_color && image.image_options().tint == white;
+                    match ink {
+                        Some(ink) if follows => image.tint(ink),
+                        None if follows => image,
+                        _ => reads::picture(image, grey.take(), &icon),
+                    }
+                });
                 let framed = filled_at_rest || changing;
+                let min_size = match rest.min_size[0].and_then(scope::length) {
+                    Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
+                        min_size.max(egui::vec2(width, 0.0))
+                    }
+                    _ => min_size,
+                };
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
-                    .image_tint_follows_text_color(
-                        image_tint_follows_icon_color && look.icon.is_none(),
-                    );
+                    .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
                 if skips_tab {
                     button = button.sense(egui::Sense::CLICK);
                 }

@@ -136,16 +136,7 @@ pub(crate) fn color(
     look: impl Fn(WidgetState) -> IconStyle,
     own: egui::Color32,
 ) -> egui::Color32 {
-    let of = |state: WidgetState| {
-        let icon = look(state);
-        let color = reads::icon(&icon)?;
-        let faded = icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite();
-        Some(if faded {
-            color.gamma_multiply(icon.opacity.clamp(0.0, 1.0))
-        } else {
-            color
-        })
-    };
+    let of = |state: WidgetState| reads::icon(&look(state));
     let rest = look(WidgetState::NONE);
     match rest.stated_fades() {
         Some(fades) => FlagFades::of(ctx, (id, None), r, fades, state).color(IconStated::COLOR, of),

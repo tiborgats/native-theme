@@ -237,7 +237,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     slider::Look::noted(r, &mut unmapped);
     links::Look::noted(r, &mut unmapped);
     segmented_control::Look::noted(r, &mut unmapped);
-    expander::Look::noted(r, &mut unmapped);
+    expander::noted(r, &mut unmapped);
     button::Look::noted(r, &mut unmapped);
     marks::noted(r, &mut unmapped);
     combo_box::noted(r, &mut unmapped);

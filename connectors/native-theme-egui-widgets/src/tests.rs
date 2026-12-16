@@ -3582,7 +3582,8 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
         (egui::Theme::Dark, ThemeContext::dark()),
     ] {
         let r = theme.resolve(&ctx_of);
-        let look = crate::expander::Look::of(&r);
+        let rest = native_theme_egui::native_theme::WidgetState::NONE;
+        let look = crate::expander::Look::of(&r, rest);
         let fill = look.fill.ok_or("adwaita states no expander fill")?;
         let container = r
             .expander
@@ -4584,7 +4585,11 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
             });
             format!("{:?}{drawn:?}", Look::of(r))
         }),
-        ("Expander", format!("{:?}", crate::expander::Look::of(r))),
+        ("Expander", {
+            let rest = native_theme_egui::native_theme::WidgetState::NONE;
+            let arrow = crate::reads::icon(&r.expander.arrow(rest));
+            format!("{:?} {arrow:?}", crate::expander::Look::of(r, rest))
+        }),
         ("Button", {
             use crate::button::{ButtonKind, Look};
             use native_theme_egui::native_theme::WidgetState as S;

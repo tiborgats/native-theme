@@ -677,6 +677,72 @@ fn a_tool_button_takes_the_toolbars_stated_padding() -> TestResult {
     Ok(())
 }
 
+/// An image in its own colours in a disabled button is the grey picture the caller gives, at the
+/// opacity the theme states for the icon, else its own picture at that opacity; with a tint of
+/// its own it keeps it, at the opacity too; enabled it is as it is.
+#[test]
+fn a_disabled_buttons_own_picture_is_at_the_stated_opacity() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let image = |id: u64, tint: egui::Color32| {
+        let texture = egui::TextureId::User(id);
+        let sized = egui::load::SizedTexture::new(texture, [16.0, 16.0]);
+        egui::Image::from_texture(sized).tint(tint)
+    };
+    let white = egui::Color32::WHITE;
+    // test data: a tint of the application's own
+    let own = egui::Color32::from_rgb(200, 30, 60);
+    for kind in [ButtonKind::Push, ButtonKind::Flat, ButtonKind::Tool] {
+        for (enabled, grey, tint, want) in [
+            (true, true, white, (1, white)),
+            (false, true, white, (2, white.gamma_multiply(0.5))),
+            (false, false, white, (1, white.gamma_multiply(0.5))),
+            (false, false, own, (1, own.gamma_multiply(0.5))),
+        ] {
+            let ctx = installed(&theme);
+            let out = pass(&ctx, idle(), |ui| {
+                let mut button = Button::new((image(1, tint), "Bold")).kind(kind);
+                if grey {
+                    button = button.image_disabled(image(2, tint));
+                }
+                ui.add(button.enabled(enabled));
+            });
+            let painted = rects(&out).into_iter().find_map(|r| {
+                let texture = r.brush.as_ref()?.fill_texture_id;
+                matches!(texture, egui::TextureId::User(_)).then_some((texture, r.fill))
+            });
+            let want = (egui::TextureId::User(want.0), want.1);
+            assert_eq!(painted, Some(want), "{kind:?}, {enabled}");
+        }
+    }
+    Ok(())
+}
+
+/// A push button that shows a text is at least `button.body(NONE).min_size[0]` wide, 82 under
+/// kde-breeze; one with an icon alone is as wide as its icon and its sides, as is a tool button.
+#[test]
+fn only_a_button_with_a_text_takes_the_least_width() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let least = light(&theme).button.body(S::NONE).min_size[0].ok_or("no least width")?;
+    assert_eq!(least, 82.0);
+    let ctx = installed(&theme);
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    let _ = pass(&ctx, idle(), |ui| {
+        let mut width = |button: Button<'_>| ui.add(button).rect.width();
+        for kind in [ButtonKind::Push, ButtonKind::Default, ButtonKind::Flat] {
+            assert_eq!(width(Button::new("A").kind(kind)), least, "{kind:?}");
+            assert_eq!(width(Button::new((icon(), "A")).kind(kind)), least);
+            let alone = width(Button::new(icon()).kind(kind));
+            assert!(alone > 16.0 && alone < least, "{kind:?}: {alone}");
+        }
+        assert!(width(Button::new("A").kind(ButtonKind::Tool)) < least);
+        let wide = Button::new("A").min_size(egui::vec2(120.0, 0.0));
+        assert_eq!(width(wide), 120.0);
+        assert!(width(Button::new("A longer text than that")) > least);
+    });
+    Ok(())
+}
+
 /// Tab skips a tool button where the theme says it takes no focus
 /// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
 /// takes one.
