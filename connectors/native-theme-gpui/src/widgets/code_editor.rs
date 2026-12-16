@@ -391,6 +391,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
     div()
         .id("native-search-panel")
         .debug_selector(|| "native-search-panel".into())
+        .key_context(super::keys::SEARCH)
         .occlude()
         .v_flex()
         .flex_none()
@@ -510,6 +511,7 @@ impl RenderOnce for CodeEditor {
                 .when_some(height, |editor, height| editor.h(height))
                 .into_any_element();
         }
+        super::keys::claim(cx);
         let key = ElementId::from(("native-search", state.entity_id()));
         let panel =
             window.use_keyed_state(key, cx, |window, cx| SearchPanel::new(&state, window, cx));

@@ -12,7 +12,6 @@ use gpui::{
     Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
     Styled, Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
-use gpui_base::actions::Confirm;
 use gpui_base::{
     CalendarState, DeferredPopover, FocusTrapElement as _, GlobalState, LayoutDirection,
     LogicalStyledExt as _, Placement,
@@ -200,7 +199,7 @@ fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
     };
     (0..42i8)
         .map(|day| {
-            let from = i64::from(day) - i64::from(before);
+            let from = i64::from(day).saturating_sub(i64::from(before));
             start.checked_add(Span::new().days(from)).ok()
         })
         .collect()
@@ -792,6 +791,7 @@ impl RenderOnce for DateField {
             disabled,
             style,
         } = self;
+        super::keys::claim(cx);
         state.update(cx, |s, cx| {
             s.disabled = disabled;
             if disabled {
@@ -818,6 +818,7 @@ impl RenderOnce for DateField {
         let trigger = div()
             .id(id.clone())
             .debug_selector(move || format!("{name}"))
+            .key_context(super::keys::DATE_FIELD)
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))
@@ -895,21 +896,9 @@ fn calendar(
     let grid = grid(state, &look, window, cx).into_any_element();
     let bottom = bottom(state, window, cx).into_any_element();
     let inside = state.read(cx).inside.clone();
-    let enter = state.clone();
     div()
         .flex()
         .flex_col()
-        // Inside a dialog Enter is its accepting button's otherwise.
-        .on_action(move |_: &Confirm, window, cx| {
-            enter.update(cx, |s, cx| {
-                if s.grid.is_focused(window) {
-                    let date = s.shown(cx);
-                    s.accept(date, window, cx);
-                } else if !s.inside.contains_focused(window, cx) {
-                    cx.propagate();
-                }
-            });
-        })
         .child(navigation)
         .child(grid)
         .child(bottom)
@@ -1110,7 +1099,7 @@ fn grid(
         .to_pixels(look.font.size.into(), window.rem_size());
     let height = match look.row {
         Some(row) => px(row).max(line),
-        None => line + px(look.room),
+        None => px(f32::from(line) + look.room),
     };
     let names: Vec<(SharedString, bool)> = (0..7i64)
         .map(|column| {

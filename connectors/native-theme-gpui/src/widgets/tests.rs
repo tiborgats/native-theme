@@ -30,6 +30,7 @@ mod diff_rem;
 mod drop_down;
 mod expander;
 mod input_token;
+mod keys;
 mod line_height;
 mod link;
 mod lists;

@@ -1186,6 +1186,9 @@ pub use code_editor::{CodeEditor, SearchWords};
 
 into_element!(CodeEditor);
 
+// The keys of the controls above, kept from what lies round them.
+mod keys;
+
 impl LabelFont {
     /// The room the widest of `texts` takes at `weight`: an element that
     /// wide, with no height, that shows nothing.

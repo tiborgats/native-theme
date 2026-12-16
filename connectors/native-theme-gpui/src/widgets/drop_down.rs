@@ -31,7 +31,7 @@ use native_theme::{
 
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
-    ThemeSource, focus_seen,
+    ThemeSource, focus_seen, keys,
 };
 use crate::{Mapped, Unmapped};
 
@@ -1335,6 +1335,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             swatch,
         } = self;
         let colours = swatch.is_some();
+        keys::claim(cx);
         state.update(cx, |s, cx| {
             s.multiple = multiple;
             s.disabled = disabled;
@@ -1386,7 +1387,11 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             .aria_expanded(open)
             .when_some(title.clone(), |t, title| t.aria_value(title))
             .when_some(accessibility_label, |t, label| t.aria_label(label))
-            .key_context("NativeDropDown")
+            .key_context(if multiple {
+                keys::MULTIPLE
+            } else {
+                keys::DROP_DOWN
+            })
             .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
             .on_prepaint({
                 let state = state.clone();
@@ -1521,6 +1526,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             id,
         } = self;
         let handle = input.read(cx).focus_handle(cx);
+        keys::claim(cx);
         state.update(cx, |s, cx| {
             s.multiple = false;
             s.disabled = disabled;
@@ -1632,6 +1638,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 let id = id.clone();
                 move || format!("{id}")
             })
+            .key_context(keys::EDITABLE)
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))
@@ -2263,6 +2270,7 @@ fn panel<D: SearchableListDelegate>(
     let surface = div()
         .id((id.clone(), "popup"))
         .debug_selector(|| "native-drop-down-panel".into())
+        .key_context(keys::LIST)
         .occlude()
         .capture_any_mouse_down(|_, window, _| window.prevent_default())
         .on_mouse_down_out(move |_, window, cx| {
@@ -2304,9 +2312,9 @@ fn panel<D: SearchableListDelegate>(
                     return;
                 }
                 let key = event.keystroke.key.as_str();
-                if matches!(key, "home" | "end")
-                    && state.update(cx, |s, cx| s.list_key(key, window, cx))
-                {
+                let taken = matches!(key, "home" | "end")
+                    && state.update(cx, |s, cx| s.list_key(key, window, cx));
+                if taken || key == "tab" || keys::stays(key) {
                     cx.stop_propagation();
                 }
             }

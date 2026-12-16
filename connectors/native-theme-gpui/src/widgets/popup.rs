@@ -11,7 +11,6 @@ use gpui::{
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, deferred,
     div, point, prelude::FluentBuilder as _, px,
 };
-use gpui_base::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use gpui_base::motion::Presence;
 use gpui_base::{
     Align, DeferredPopover, GlobalState, LogicalStyledExt as _, Placement, Positioner,
@@ -116,7 +115,7 @@ impl Popup {
             }
             None => div().popover_style(cx).child(content).into_any_element(),
         };
-        let (outside, escape, key) = (self.close.clone(), self.close.clone(), self.close);
+        let (outside, escape) = (self.close.clone(), self.close);
         let name = self.id.clone();
         let surface = div()
             .id(self.id)
@@ -127,11 +126,14 @@ impl Popup {
         let surface = if self.open {
             surface
                 .on_mouse_down_out(move |_, window, cx| outside(window, cx))
-                .on_action(move |_: &Cancel, window, cx| escape(window, cx))
+                .key_context(super::keys::POPUP)
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
+                    let name = event.keystroke.key.as_str();
+                    if name == "escape" {
                         cx.stop_propagation();
-                        key(window, cx);
+                        escape(window, cx);
+                    } else if super::keys::stays(name) && !event.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
                     }
                 })
         } else {
@@ -151,7 +153,7 @@ impl Popup {
                 .placement(Placement::Bottom)
                 .align(Align::Start),
             Place::Over(control, up) => {
-                let top = control.origin.y - up;
+                let top = px(f32::from(control.origin.y) - f32::from(up));
                 if gpui_base::LayoutDirection::global(cx).is_rtl() {
                     Positioner::corner(gpui::Anchor::TopRight, point(control.right(), top))
                 } else {
@@ -291,15 +293,16 @@ impl ChoiceMenu {
             (_, true) => 0,
             (_, false) => last,
         };
-        let height = self.row_height.get();
-        let (top, view) = (height * next as f32, self.scroll.bounds().size.height);
-        let mut shown = -self.scroll.offset().y;
+        let height = f32::from(self.row_height.get());
+        let view = f32::from(self.scroll.bounds().size.height);
+        let top = height * next as f32;
+        let mut shown = -f32::from(self.scroll.offset().y);
         if top < shown {
             shown = top;
         } else if top + height > shown + view {
             shown = top + height - view;
         }
-        self.scroll.set_offset(point(px(0.0), -shown));
+        self.scroll.set_offset(point(px(0.0), px(-shown)));
         self.point(next, cx);
     }
 
@@ -338,7 +341,7 @@ pub(super) fn choice_menu(
         Some(l) => {
             let [above, _, below, _] = l.padding;
             let line = l.font.line_height.to_pixels(l.font.size.into(), rem);
-            let content = line + px(above + below);
+            let content = px(f32::from(line) + above + below);
             match l.height {
                 Some(least) => content.max(px(least)),
                 None => content,
@@ -350,7 +353,7 @@ pub(super) fn choice_menu(
     kept_height.set(row_height);
     let place = if covers {
         let above = current.unwrap_or_default() as f32;
-        Place::Over(control, px(top) + row_height * above)
+        Place::Over(control, px(top + f32::from(row_height) * above))
     } else {
         Place::Under(control)
     };
@@ -410,28 +413,22 @@ fn keys(
     current: Option<usize>,
     choose: Choose,
 ) -> AnyElement {
-    let (up, down, key) = (menu.clone(), menu.clone(), menu.clone());
-    let accept = choose.clone();
+    let menu = menu.clone();
     content
         .id("menu")
+        .key_context(super::keys::LIST)
         .track_focus(focus)
         .role(Role::Menu)
-        .on_action(move |_: &SelectUp, _, cx| up.update(cx, |menu, cx| menu.step(false, cx)))
-        .on_action(move |_: &SelectDown, _, cx| down.update(cx, |menu, cx| menu.step(true, cx)))
-        .on_action(move |_: &Confirm, window, cx| {
-            if let Some(row) = current {
-                accept(row, window, cx);
-            }
-        })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             match event.keystroke.key.as_str() {
-                "up" => key.update(cx, |menu, cx| menu.step(false, cx)),
-                "down" => key.update(cx, |menu, cx| menu.step(true, cx)),
+                "up" => menu.update(cx, |menu, cx| menu.step(false, cx)),
+                "down" => menu.update(cx, |menu, cx| menu.step(true, cx)),
                 "enter" | "space" => {
                     if let Some(row) = current {
                         choose(row, window, cx);
                     }
                 }
+                "tab" => {}
                 _ => return,
             }
             cx.stop_propagation();

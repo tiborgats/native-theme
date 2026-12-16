@@ -41,6 +41,9 @@ fn window(
             div()
                 .w(px(800.))
                 .debug_selector(|| "whole".into())
+                // Escape is bound round it, as in a dialog.
+                .key_context("Dialog")
+                .on_action(|_: &gpui_base::actions::Cancel, _, _| {})
                 .child(CodeEditor::new(&state, Editor::new(&state)).height(px(300.)))
                 .into_any_element()
         }),
@@ -71,6 +74,29 @@ fn count(cx: &VisualTestContext, state: &Entity<EditorState>) -> String {
 
 fn breeze() -> Option<(Preset, ThemeContext)> {
     Some((Preset::KdeBreeze, ThemeContext::light()))
+}
+
+/// Escape on a button of the panel closes it, not the dialog round it.
+#[gpui::test]
+fn escape_on_a_button_closes_the_panel(cx: &mut TestAppContext) {
+    let (cx, _) = window(cx, breeze(), true);
+    keys(cx, KEYS[1]);
+    cx.simulate_input("foo");
+    settle(cx);
+    let field = cx.update(|window, cx| window.focused(cx));
+    cx.simulate_keystrokes("tab");
+    settle(cx);
+    let other = cx.update(|window, cx| window.focused(cx));
+    assert!(
+        other.is_some() && other != field,
+        "Tab goes to the other field"
+    );
+    focus_next(cx);
+    let button = cx.update(|window, cx| window.focused(cx));
+    assert!(button != other && button != field, "a button has the focus");
+    assert!(shown(cx, PANEL));
+    keys(cx, "escape");
+    assert!(!shown(cx, PANEL));
 }
 
 /// The key opens our panel and never gpui-component's; what is typed is
