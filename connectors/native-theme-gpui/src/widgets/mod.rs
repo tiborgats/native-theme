@@ -1063,6 +1063,12 @@ pub use text_field::TextField;
 into_element!(TextField);
 
 // List rows and tables (0.8.3 spec, the gpui part, G7).
+mod list_row;
 mod table;
+mod table_parts;
 
+pub use list_row::{ListRow, ListRowLook};
 pub use table::TableLayer;
+pub use table_parts::{HeadCell, TableParts};
+
+into_element!(ListRow, HeadCell);
