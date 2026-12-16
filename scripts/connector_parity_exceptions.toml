@@ -377,9 +377,9 @@ reason = "how far in from each side of its box a part's fill ends under its line
 
 [[exception]]
 connector = ["gpui", "iced"]
-name = "fade"
+name = ["fade", "fade_from"]
 kind = "absent"
-reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"
+reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay; `fade_from` is the same for a part that appears, from the look it is given. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"
 
 [[exception]]
 connector = ["gpui", "iced"]
