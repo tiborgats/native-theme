@@ -18,7 +18,7 @@ use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTh
 
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
-    focus_seen, menu::ButtonMenu,
+    focus_seen, keys, menu::ButtonMenu,
 };
 use crate::{Mapped, text_color};
 
@@ -326,6 +326,7 @@ pub struct Button {
     lettering: Option<(LabelFont, Vec<SharedString>)>,
     icon_size: Option<Pixels>,
     icon_last: bool,
+    takes_focus: bool,
     menu: Option<super::menu::Build>,
 }
 
@@ -353,8 +354,16 @@ impl Button {
             lettering: None,
             icon_size: None,
             icon_last: false,
+            takes_focus: false,
             menu: None,
         }
+    }
+
+    /// A toolbar's button that is a Tab stop and takes the focus whatever
+    /// the theme says of a toolbar's: a dialog's close button (K234).
+    pub(super) fn takes_focus(mut self, takes: bool) -> Self {
+        self.takes_focus = takes;
+        self
     }
 
     /// Its label in `font`, with room for the widest of `labels`: a date
@@ -555,7 +564,14 @@ impl Button {
     /// popover's trigger.
     fn fallback(self, menu: Option<&ButtonMenu>) -> AnyElement {
         use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+        let id = self.id.clone();
+        // A loading one's spinner stands in its icon's place.
+        let last = self.icon_last && self.label.is_some() && !self.loading;
         let button = Upstream::new(self.id)
+            .debug_selector({
+                let id = id.clone();
+                move || format!("{id}")
+            })
             .when_some(self.label, |button, label| button.label(label))
             .when_some(self.accessibility_label, |button, label| {
                 button.accessibility_label(label)
@@ -565,6 +581,9 @@ impl Button {
             .disabled(self.disabled)
             .loading(self.loading)
             .tab_stop(self.tab_stop)
+            .when(!self.disabled && !self.loading, |button| {
+                button.key_context(keys::BUTTON)
+            })
             .map(|button| match menu {
                 None => button.when_some(self.on_click, |button, f| button.on_click(f)),
                 Some(menu) => button
@@ -585,6 +604,13 @@ impl Button {
             _ => button,
         };
         let button = match self.icon.map(ButtonIcon::upstream) {
+            // gpui-component's button lays its children after its label.
+            Some(Ok(icon)) if last => button.child(
+                div()
+                    .debug_selector(move || format!("{id}-icon"))
+                    .flex_none()
+                    .child(icon.with_size(gpui_component::Size::default())),
+            ),
             Some(Ok(icon)) => button.icon(icon),
             Some(Err(element)) => button.child(element),
             None => button,
@@ -626,9 +652,11 @@ impl Button {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<gpui_base::Button, AnyElement> {
+        keys::claim(cx);
         let toolbar = self.toolbar;
+        let refuses = toolbar && !self.takes_focus;
         let Some(no_focus) = ThemeSource::of(cx)
-            .map(|ThemeSource::Next(r)| toolbar && r.toolbar.button_takes_focus == Some(false))
+            .map(|ThemeSource::Next(r)| refuses && r.toolbar.button_takes_focus == Some(false))
         else {
             return Err(self.fallback(menu));
         };
@@ -893,6 +921,7 @@ impl Button {
                 menu.pressed(base, focus.clone())
                     .on_click(menu.clicked(focus))
             })
+            .when(!inert, |base| base.key_context(keys::BUTTON))
             .when(!inert && menu.is_none(), |base| space_held(base, &hold))
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {

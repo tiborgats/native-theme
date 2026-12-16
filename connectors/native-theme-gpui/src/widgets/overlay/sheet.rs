@@ -302,6 +302,7 @@ impl SheetLayer {
         let close_button = close_button(
             "native-sheet-close",
             sheet.close_label,
+            false,
             act.clone(),
             window,
             cx,

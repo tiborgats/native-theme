@@ -11,16 +11,18 @@ use native_theme::{ResolvedTheme, StatusKind};
 
 use super::*;
 
-/// The page under the overlays: a focusable square that counts its clicks.
+/// The page under the overlays: a focusable square that counts its clicks,
+/// in a container that takes the focus from the application alone.
 struct Page {
     focus: FocusHandle,
+    around: FocusHandle,
     clicks: Rc<Cell<usize>>,
 }
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let clicks = self.clicks.clone();
-        div().size_full().child(
+        div().size_full().track_focus(&self.around).child(
             gpui_base::Button::new("under")
                 .track_focus(&self.focus)
                 .debug_selector(|| "under".into())
@@ -33,15 +35,17 @@ impl Render for Page {
 /// A window with a `Root`, its page focused.
 struct Opened {
     focus: FocusHandle,
+    around: FocusHandle,
     clicks: Rc<Cell<usize>>,
 }
 
 /// Opens [`Page`] in a `Root` of `area`; `gpui_component::init` has run.
 fn root_window(cx: &mut TestAppContext, area: Size<Pixels>) -> (VisualTestContext, Opened) {
     let clicks = Rc::new(Cell::new(0));
-    let focus = cx.update(|cx| cx.focus_handle());
+    let (focus, around) = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
     let page = Page {
         focus: focus.clone(),
+        around: around.clone(),
         clicks: clicks.clone(),
     };
     let handle = cx.add_window(|window, cx| {
@@ -52,7 +56,12 @@ fn root_window(cx: &mut TestAppContext, area: Size<Pixels>) -> (VisualTestContex
     cx.simulate_resize(area);
     cx.update(|window, cx| focus.focus(window, cx));
     redraw(&mut cx);
-    (cx, Opened { focus, clicks })
+    let opened = Opened {
+        focus,
+        around,
+        clicks,
+    };
+    (cx, opened)
 }
 
 /// A 1000 by 800 window under `r`, opened after `apply`.
@@ -460,13 +469,258 @@ fn enter_accepts_unless_another_button_has_the_focus(cx: &mut TestAppContext) {
     press(&mut cx, "enter");
     assert_eq!(*log.borrow(), ["ok"], "the handler keeps it open");
     assert!(shown(&mut cx, "native-dialog-0"));
-    // OK, Cancel; a toolbar's button, the close button, takes no focus.
-    for _ in 0..2 {
-        press(&mut cx, "tab");
-    }
+    press(&mut cx, "tab");
     press(&mut cx, "enter");
     assert_eq!(*log.borrow(), ["ok", "cancel", "closed"]);
     assert!(!shown(&mut cx, "native-dialog-0"));
+}
+
+/// What has the focus: the dialog itself, its close button, its accepting
+/// button, another push button, or another control.
+fn place(cx: &mut VisualTestContext) -> &'static str {
+    use crate::widgets::keys;
+    cx.update(|window, cx| {
+        if window.focused(cx) == gpui_base::active_focus_trap(window, cx) {
+            "dialog"
+        } else if keys::within(keys::CLOSE, window) {
+            "close"
+        } else if keys::within(keys::ACCEPT, window) {
+            "accept"
+        } else if keys::on_button(window) {
+            "button"
+        } else {
+            "control"
+        }
+    })
+}
+
+/// K234: a dialog's focus starts on its first control, on its accepting
+/// button where that control is a push button, and stays on the dialog where
+/// it has none but the close button; a control the application focuses as it
+/// opens keeps it.
+#[gpui::test]
+fn the_focus_starts_on_the_first_control_or_the_accepting_button(cx: &mut TestAppContext) {
+    type Build = fn(Dialog) -> Dialog;
+    let (mut cx, page) = themed(cx, &kde());
+    let cases: [(Build, &str); 6] = [
+        (|dialog| sample(dialog, 40.), "accept"),
+        (
+            |dialog| sample(dialog, 40.).child(Button::new("b").label("B")),
+            "accept",
+        ),
+        (
+            |dialog| {
+                sample(dialog, 40.)
+                    .child(Checkbox::new("c").label("C"))
+                    .child(Button::new("b").label("B"))
+            },
+            "control",
+        ),
+        (
+            |dialog| dialog.title("Title").child(Button::new("b").label("B")),
+            "button",
+        ),
+        (|dialog| dialog.title("Title").child(body(40.)), "dialog"),
+        (|dialog| dialog.child(body(40.)), "dialog"),
+    ];
+    for (at, (build, want)) in cases.into_iter().enumerate() {
+        open(&mut cx, build);
+        settle(&mut cx);
+        assert_eq!(place(&mut cx), want, "case {at}");
+        press(&mut cx, "escape");
+        assert!(!shown(&mut cx, "native-dialog-0"), "case {at}");
+        assert!(cx.update(|window, _| page.focus.is_focused(window)));
+    }
+
+    let (focus, there) = focused_square(&mut cx);
+    let held = focus.clone();
+    cx.update(|window, cx| {
+        let shown = open_dialog(window, cx, move |dialog, _, _| {
+            sample(dialog, 40.).children(square(&held, &there))
+        });
+        assert_eq!(shown, Shown::Ours);
+        focus.focus(window, cx);
+    });
+    settle(&mut cx);
+    assert!(cx.update(|window, _| focus.is_focused(window)));
+}
+
+/// K234: Enter presses a push button and follows a link in the dialog's
+/// body, and on a check box, a text field and a drop-down accepts; Tab goes
+/// through the body, the dialog's buttons and its close button, and round; an
+/// open list keeps it.
+#[gpui::test]
+fn enter_presses_what_has_the_focus_in_a_dialogs_body(cx: &mut TestAppContext) {
+    use crate::widgets::{DropDown, DropDownState, Link, MenuItem, TextField};
+    use gpui_component::input::{Input, InputState};
+    use gpui_component::searchable_list::SearchableVec;
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let (text, list) = cx.update(|window, cx| {
+        let rows = SearchableVec::new(vec!["Adwaita", "Breeze"]);
+        (
+            cx.new(|cx| InputState::new(window, cx)),
+            cx.new(|cx| DropDownState::new(rows, Vec::new(), window, cx)),
+        )
+    });
+    let (said, rows) = (log.clone(), list.clone());
+    open(cx, move |dialog| {
+        let say = |word: &'static str, closes: bool| {
+            let log = said.clone();
+            move |_: &mut Window, _: &mut App| {
+                log.borrow_mut().push(word);
+                closes
+            }
+        };
+        let (button, link) = (say("button", false), say("link", false));
+        dialog
+            .title("Title")
+            .child(Checkbox::new("c").label("C"))
+            .child(TextField::input(&text, Input::new(&text)))
+            .child(DropDown::new(&rows).id("dd"))
+            .child(Button::new("b").label("B").on_click(move |_, window, cx| {
+                button(window, cx);
+            }))
+            .child(Link::new("l").child("L").on_click(move |_, window, cx| {
+                link(window, cx);
+            }))
+            .child(
+                Button::new("m")
+                    .label("M")
+                    .menu(|rows| rows.item(MenuItem::new("First"))),
+            )
+            .buttons(
+                DialogButton::new("OK").on_click(say("ok", false)),
+                DialogButton::new("Cancel").on_click(say("cancel", false)),
+            )
+    });
+    settle(cx);
+    let said = |cx: &mut VisualTestContext, at: &str, word: &str| {
+        press(cx, "enter");
+        let words = std::mem::take(&mut *log.borrow_mut());
+        assert_eq!(words, [word], "{at}");
+    };
+    said(cx, "the check box", "ok");
+    press(cx, "tab");
+    said(cx, "the text field", "ok");
+    press(cx, "tab");
+    said(cx, "the drop-down", "ok");
+    press(cx, "space");
+    let inside = cx.update(|window, cx| window.focused(cx));
+    for key in ["tab", "shift-tab"] {
+        press(cx, key);
+        assert!(shown(cx, "native-drop-row-0-1"), "{key} leaves it open");
+        assert!(cx.update(|window, cx| window.focused(cx)) == inside);
+    }
+    press(cx, "escape");
+    assert!(!shown(cx, "native-drop-row-0-1"));
+    press(cx, "tab");
+    assert_eq!(place(cx), "button");
+    said(cx, "the button", "button");
+    press(cx, "tab");
+    said(cx, "the link", "link");
+    press(cx, "tab");
+    press(cx, "enter");
+    assert!(shown(cx, "native-menu-panel-0"), "the button's menu");
+    press(cx, "escape");
+    assert!(!shown(cx, "native-menu-panel-0"));
+    assert!(shown(cx, "native-dialog-0"), "Escape closes the menu alone");
+    assert!(log.borrow().is_empty());
+    press(cx, "tab");
+    assert_eq!(place(cx), "accept");
+    said(cx, "the accepting button", "ok");
+    press(cx, "tab");
+    said(cx, "the rejecting button", "cancel");
+    press(cx, "tab");
+    assert_eq!(place(cx), "close");
+    said(cx, "the close button", "cancel");
+    press(cx, "tab");
+    assert_eq!(place(cx), "control", "round to the check box");
+    press(cx, "shift-tab");
+    assert_eq!(place(cx), "close");
+}
+
+/// A button of ours in gpui-component's dialog takes Enter from the
+/// dialog's own, with a theme and without one.
+#[gpui::test]
+fn enter_presses_a_button_of_ours_in_components_dialog(cx: &mut TestAppContext) {
+    for themed in [false, true] {
+        if themed {
+            install(cx, &kde());
+        } else {
+            cx.update(gpui_component::init);
+        }
+        let (mut cx, _) = root_window(cx, size(px(1000.), px(800.)));
+        let (pressed, accepted) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let (focus, _) = focused_square(&mut cx);
+        let (count, count_ok, held) = (pressed.clone(), accepted.clone(), focus.clone());
+        cx.update(|window, cx| {
+            window.open_dialog(cx, move |dialog, _, _| {
+                let (count, count_ok) = (count.clone(), count_ok.clone());
+                dialog
+                    .title("Component's")
+                    .on_ok(move |_, _, _| {
+                        count_ok.set(count_ok.get() + 1);
+                        false
+                    })
+                    .child(
+                        Button::new("b")
+                            .label("B")
+                            .on_click(move |_, _, _| count.set(count.get() + 1)),
+                    )
+                    .child(div().track_focus(&held))
+            });
+        });
+        settle(&mut cx);
+        cx.update(|window, cx| focus.focus(window, cx));
+        press(&mut cx, "enter");
+        assert_eq!(accepted.get(), 1, "themed: {themed}");
+        let mut tabs = 0;
+        while place(&mut cx) != "button" && tabs < 4 {
+            press(&mut cx, "tab");
+            tabs += 1;
+        }
+        press(&mut cx, "enter");
+        assert_eq!((pressed.get(), accepted.get()), (1, 1), "themed: {themed}");
+    }
+}
+
+/// A dialog without an accepting button leaves Enter to what lies round it.
+#[gpui::test]
+fn enter_goes_through_a_dialog_with_nothing_to_accept(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let seen = Rc::new(Cell::new(0));
+    open(&mut cx, |dialog| dialog.title("Title").child(body(40.)));
+    settle(&mut cx);
+    let count = seen.clone();
+    let _watch = cx.update(|_, cx| {
+        cx.observe_keystrokes(move |event, _, _| {
+            if event.action.is_none() && event.keystroke.key == "enter" {
+                count.set(count.get() + 1);
+            }
+        })
+    });
+    press(&mut cx, "enter");
+    assert!(shown(&mut cx, "native-dialog-0"));
+    assert_eq!(seen.get(), 1, "no action took it");
+}
+
+/// Where what closes a dialog gives the focus to the page's container,
+/// which holds the button that opened it, that keeps it.
+#[gpui::test]
+fn the_focus_on_close_gives_is_kept(cx: &mut TestAppContext) {
+    let (mut cx, page) = themed(cx, &kde());
+    let around = page.around.clone();
+    open(&mut cx, move |dialog| {
+        let around = around.clone();
+        sample(dialog, 40.).on_close(move |window, cx| around.focus(window, cx))
+    });
+    settle(&mut cx);
+    press(&mut cx, "escape");
+    assert!(!shown(&mut cx, "native-dialog-0"));
+    assert!(cx.update(|window, _| page.around.is_focused(window)));
 }
 
 /// Ours stands over component's dialog, one opened after it too: the click

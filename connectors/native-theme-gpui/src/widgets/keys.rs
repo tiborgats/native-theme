@@ -33,9 +33,18 @@ pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
+/// A push button, which Enter presses in a dialog too (kde-more.md K234).
+pub(super) const BUTTON: &str = "NativePresses NativeButton";
+/// A link, which Enter follows in a dialog too.
+pub(super) const LINK: &str = "NativePresses";
+/// What holds a dialog's accepting button, and what holds its title's close
+/// button; they claim no key.
+pub(super) const ACCEPT: &str = "NativeDialogAccept";
+pub(super) const CLOSE: &str = "NativeDialogClose";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 9] = [
+const CLAIMED: [(&str, &[&str]); 10] = [
+    ("NativePresses", &["enter"]),
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
@@ -97,11 +106,25 @@ pub(super) fn claim(cx: &mut App) {
 /// (`Window::dispatch_keystroke`).
 pub(super) fn stays(key: &str, window: &Window) -> bool {
     // gpui-component's text field (`input/base/state.rs`, `CONTEXT`).
-    let types = || window.context_stack().iter().any(|c| c.contains("Input"));
+    let types = || within("Input", window);
     CLAIMED
         .iter()
         .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
         && !(key == "space" && types())
+}
+
+/// Whether what has the focus lies in a context of the name `context`.
+pub(super) fn within(context: &str, window: &Window) -> bool {
+    window.context_stack().iter().any(|c| c.contains(context))
+}
+
+/// Whether a push button has the focus, ours or gpui-component's that ours
+/// draws in its place.
+pub(super) fn on_button(window: &Window) -> bool {
+    window
+        .context_stack()
+        .last()
+        .is_some_and(|own| own.contains("NativeButton"))
 }
 
 #[cfg(test)]

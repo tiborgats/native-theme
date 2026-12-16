@@ -787,10 +787,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   says, the system's notification centre through gpui-component. A dialog
   opened with gpui-component's own `open_dialog` keeps its close button, a
   ghost button no style reaches; its panel takes `geometry::dialog` and its
-  place `geometry::dialog_placement`. An entrance stated as `ScaleFade` is
-  drawn as a fade: gpui scales no element. How far a sheet reaches into the
-  window is the application's to say, as no field of the model states it, and
-  gpui-component's own extent where it does not.
+  place `geometry::dialog_placement`. Enter in a dialog presses the button
+  that has the focus where that is a `widgets::Button`; on gpui-component's
+  own `Button` it accepts the dialog, as gpui-component binds it. An entrance
+  stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
+  sheet reaches into the window is the application's to say, as no field of
+  the model states it, and gpui-component's own extent where it does not.
 - **Date field:** its calendar follows KDE's date picker, measured left to
   right at scale 1; right to left it is mirrored and at other scales laid out
   alike, neither measured against KDE. The language is the application's

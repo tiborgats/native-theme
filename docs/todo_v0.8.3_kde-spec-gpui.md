@@ -735,6 +735,13 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
 - **Focus:** an overlay gives it back to what had it, or, where that is gone, to the topmost overlay still open; one
   opened while another leaves gives it to what the first would have. Where the focused control in an overlay is drawn
   no more, its nearest ancestor there takes it.
+- **First focus and keys of a dialog** (K234): the focus starts on the first control of the Tab order, on the accepting
+  button where that control is a push button, and stays on the dialog where its only control is the title's close
+  button; a control the application focuses as it opens keeps it. Tab goes through the body, the dialog's buttons and
+  the close button, a Tab stop though `toolbar.button_takes_focus` is `Some(false)`, and round. Enter presses a
+  `widgets::Button`, opens its menu and follows a `widgets::Link`, in gpui-component's dialog too; on anything that
+  takes no Enter itself it accepts, and without an accepting button it goes on to what lies round the dialog. Space
+  presses at its release (K177).
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's

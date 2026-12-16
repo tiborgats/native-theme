@@ -343,6 +343,7 @@ fn card(
     let close = close_button(
         "native-toast-close",
         toast.close_label,
+        false,
         std::rc::Rc::new(move |_, cx| by_button(cx)),
         window,
         cx,
