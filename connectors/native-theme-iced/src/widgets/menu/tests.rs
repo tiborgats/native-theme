@@ -1341,3 +1341,116 @@ fn a_click_on_no_item_closes_the_menu() -> TestResult {
     );
     Ok(())
 }
+
+/// The left button pressed at `down` and released at `up`, the pointer
+/// moved between; how many messages the release published.
+fn drag(window: &mut Window<'_>, down: Point, up: Point) -> usize {
+    hover(window, down);
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(down),
+    );
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::CursorMoved { position: up }),
+        at(up),
+    );
+    send_told(
+        window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(up),
+    )
+    .1
+}
+
+/// A press released elsewhere does as `QMenu::mouseReleaseEvent` and
+/// `QMenuPrivate::mouseEventTaken` (qtbase v6.12.1) do: in the press's
+/// menu over another row that publishes, that row acts and the menus
+/// close; over a separator or a disabled row nothing happens; from a
+/// submenu to its parent menu the menus close without acting; from the
+/// parent into its open submenu nothing happens, and the row pressed then
+/// acts on no later release alone.
+#[test]
+fn a_press_released_elsewhere_acts_as_qt_does() -> TestResult {
+    let r = kde();
+    let entries = || {
+        let mut rows = file_rows(&r);
+        rows.push(
+            Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        );
+        rows
+    };
+    let opened =
+        |with_sub: bool| -> Result<(Window<'static>, Vec<Open>), Box<dyn std::error::Error>> {
+            let mut window = bar_of(&r, entries())?;
+            let file = *titles(&window).first().ok_or("no title")?;
+            let _ = click(&mut window, file.center());
+            if with_sub {
+                let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+                let recent = *menu.rows.get(5).ok_or("no row")?;
+                let _ = shot(&mut window, mouse::Cursor::Unavailable);
+                let _ = click(&mut window, recent.center());
+            }
+            let _ = shot(&mut window, mouse::Cursor::Unavailable);
+            let menus = open(&mut window);
+            Ok((window, menus))
+        };
+    let row = |menus: &[Open], menu: usize, row: usize| -> Result<Point, String> {
+        menus
+            .get(menu)
+            .and_then(|menu| menu.rows.get(row))
+            .map(|row| row.center())
+            .ok_or_else(|| format!("no row {row} in menu {menu}"))
+    };
+
+    let (mut window, menus) = opened(false)?;
+    let (open_row, quit) = (row(&menus, 0, 0)?, row(&menus, 0, 3)?);
+    assert_eq!(drag(&mut window, open_row, quit), 1, "Quit acts");
+    assert_eq!(open(&mut window).len(), 0, "closed by Quit");
+
+    for (to, what) in [(2, "the separator"), (4, "the disabled row")] {
+        let (mut window, menus) = opened(false)?;
+        let (from, to) = (row(&menus, 0, 0)?, row(&menus, 0, to)?);
+        assert_eq!(drag(&mut window, from, to), 0, "{what}");
+        assert_eq!(open(&mut window).len(), 1, "open after {what}");
+    }
+
+    let (mut window, menus) = opened(true)?;
+    assert_eq!(menus.len(), 2, "the submenu open");
+    let (one, open_row) = (row(&menus, 1, 0)?, row(&menus, 0, 0)?);
+    assert_eq!(drag(&mut window, one, open_row), 0, "from the submenu");
+    assert_eq!(open(&mut window).len(), 0, "closed from the submenu");
+
+    let (mut window, menus) = opened(true)?;
+    let (open_row, one) = (row(&menus, 0, 0)?, row(&menus, 1, 0)?);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(open_row),
+    );
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: one }),
+        at(one),
+    );
+    let (_, released) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(one),
+    );
+    assert_eq!(released, 0, "into the submenu");
+    assert_eq!(
+        open(&mut window).len(),
+        2,
+        "both open after the release in the submenu"
+    );
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let (_, alone) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(open_row),
+    );
+    assert_eq!(alone, 0, "a release alone over the row pressed before");
+    Ok(())
+}

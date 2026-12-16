@@ -591,25 +591,33 @@ struct Shared {
 /// open menu's entries' box as `iced_aw` laid it out, by depth, which the
 /// first of its entries drawn takes to paint the panel's shadow, each open
 /// menu's panel, by depth, and each entry's item box with its menu's
-/// depth.
+/// depth; and what the bar's overlay tells the rows of a press and a
+/// release ([`Delayed`]): which press is the last, whether the button is
+/// still down, the depth of the menu whose row under the pointer acts on
+/// the release being handed on, and whether a row acted on it.
 #[derive(Debug, Default)]
 struct Record {
     rows: Vec<Spot>,
     panels: Vec<Option<Rectangle>>,
     menus: Vec<Option<Rectangle>>,
     items: Vec<(Rectangle, usize)>,
+    press: u64,
+    down: bool,
+    release: Option<usize>,
+    acted: bool,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
-/// A row as drawn: its bounds, the depth of its menu and whether it opens
-/// a submenu.
+/// A row as drawn: its bounds, the depth of its menu, whether it opens
+/// a submenu and whether it publishes a message.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spot {
     bounds: Rectangle,
     depth: usize,
     submenu: bool,
+    acts: bool,
 }
 
 /// Where a row's parts stand, from the item's leading edge.
@@ -798,10 +806,11 @@ struct EntryWidget<Message> {
     shared: Rc<RefCell<Shared>>,
 }
 
-/// A row's own state.
+/// A row's own state; in a bar's menu, the press it was pressed by.
 #[derive(Default)]
 struct RowState {
     pressed: bool,
+    press: Option<u64>,
     /// The pointer was over the row at the last redraw request, as
     /// `iced_aw` hands the row of an open submenu one at its centre.
     hovered: bool,
@@ -837,12 +846,23 @@ impl<Message> EntryWidget<Message> {
         }
     }
 
+    /// Whether the row is held pressed: pressed and, in a bar's menu, by
+    /// the press still down, as the row of one menu sees no release in
+    /// another.
+    fn held(&self, state: &RowState) -> bool {
+        state.pressed
+            && self.shared.borrow().spots.as_ref().is_none_or(|spots| {
+                let record = spots.borrow();
+                record.down && Some(record.press) == state.press
+            })
+    }
+
     /// The state's index into [`STATES`]: hovered where the pointer `draw`
     /// gets is on the row or was at the last redraw request.
     fn state(&self, state: &RowState, over: bool) -> usize {
         if !self.enabled() {
             3
-        } else if over && state.pressed {
+        } else if over && self.held(state) {
             2
         } else if over || state.hovered {
             1
@@ -1221,6 +1241,10 @@ where
         let Drawn::Row { on_press, .. } = &self.drawn else {
             return;
         };
+        let (spots, depth) = {
+            let shared = self.shared.borrow();
+            (shared.spots.clone(), shared.depth)
+        };
         let Some(state) = state_mut::<RowState>(tree) else {
             return;
         };
@@ -1231,6 +1255,26 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if over && enabled && on_press.is_some() {
                     state.pressed = true;
+                    state.press = spots.as_ref().map(|spots| spots.borrow().press);
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                if let Some(spots) = &spots =>
+            {
+                let (chosen, held) = {
+                    let record = spots.borrow();
+                    let held = state.pressed && record.down && Some(record.press) == state.press;
+                    (record.release == Some(depth), held)
+                };
+                state.pressed = false;
+                let acts = over && enabled && (chosen || held);
+                if acts && let Some(message) = on_press {
+                    shell.publish(message.clone());
+                    spots.borrow_mut().acted = true;
+                }
+                if held || acts {
                     shell.capture_event();
                     shell.request_redraw();
                 }
@@ -1275,11 +1319,15 @@ where
             }
             if let Some(spots) = &shared.spots {
                 let mut record = spots.borrow_mut();
-                if let Drawn::Row { submenu, .. } = &self.drawn {
+                if let Drawn::Row {
+                    submenu, on_press, ..
+                } = &self.drawn
+                {
                     record.rows.push(Spot {
                         bounds: self.own(layout.bounds()),
                         depth: shared.depth,
                         submenu: *submenu,
+                        acts: on_press.is_some() && !*submenu,
                     });
                 }
                 record.items.push((item, shared.depth));
@@ -1450,15 +1498,17 @@ where
                 Kind::Section(label) => (Drawn::Section(label), None),
             };
             // A click closes the menu on a row that publishes a message
-            // and opens no menu, as Breeze's does, and on nothing else.
-            let closes = matches!(
-                drawn,
-                Drawn::Row {
-                    on_press: Some(_),
-                    submenu: false,
-                    ..
-                }
-            );
+            // and opens no menu, as Breeze's does, and on nothing else; in
+            // a bar's menus the bar's overlay closes them ([`Delayed`]).
+            let closes = spots.is_none()
+                && matches!(
+                    drawn,
+                    Drawn::Row {
+                        on_press: Some(_),
+                        submenu: false,
+                        ..
+                    }
+                );
             let widget = Element::new(EntryWidget {
                 index,
                 lead: if index == 0 { lead } else { 0.0 },
@@ -1869,6 +1919,20 @@ where
     }
 }
 
+/// What a release of the left button does to a bar's open menus
+/// ([`Delayed::release`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Release {
+    /// Nothing: the menus stay open, no row acts.
+    Keep,
+    /// The menus close, no row acts.
+    Close,
+    /// The row under the pointer in the menu at this depth acts, and the
+    /// menus close once a row has acted. A row pressed and released over
+    /// itself acts too, where no draw has recorded the menus yet.
+    Act(usize),
+}
+
 /// A bar's open menus, held back from a submenu row: while the pointer
 /// rests on a row that opens a submenu not yet let open, for less than
 /// `delay`, every event but a press reaches the menus with no pointer
@@ -1877,13 +1941,14 @@ where
 /// open. The wait starts at the first redraw after the pointer got there
 /// and ends at a redraw `delay` later, which reaches the menus with the
 /// pointer and opens the submenu; a press opens it at once. With no
-/// `delay` nothing is held. A click that goes down and comes up in one
-/// open menu on none of its items (beside them in the panel's side padding
-/// or line, above a submenu's first row, in the panel's top or bottom
-/// padding) closes the menus without acting, as Qt's does
-/// ([`Delayed::misses`]). Each draw starts the bar's [`Record`] anew:
-/// the rows drawn, each open menu's entries' box from the overlay's
-/// layout, and the panels and items its entries record.
+/// `delay` nothing is held. A release of the left button acts and closes
+/// the menus as Qt's does ([`Delayed::release`]): a click on none of a
+/// menu's items (beside them in the panel's side padding or line, above a
+/// submenu's first row, in the panel's top or bottom padding) closes them
+/// without acting, and a press in one menu released in another does
+/// nothing. Each draw starts the bar's [`Record`] anew: the rows drawn,
+/// each open menu's entries' box from the overlay's layout, and the panels
+/// and items its entries record.
 struct Delayed<'b, Message, Renderer> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
     spots: Spots,
@@ -1892,44 +1957,71 @@ struct Delayed<'b, Message, Renderer> {
 }
 
 impl<Message, Renderer> Delayed<'_, Message, Renderer> {
-    /// Whether `event` ends a click that went down and comes up in one open
-    /// menu, the topmost under the pointer, on none of its items. Qt's menu
-    /// closes on it: `QMenu::mouseReleaseEvent` (qtbase v6.12.1
-    /// `src/widgets/widgets/qmenu.cpp`) hides the menus on a release over
-    /// no action after a press in the menu, and keeps them open over a
-    /// separator, a disabled action or one that opens a submenu.
-    /// `iced_aw` decides on the press and on an entry's whole box, its side
-    /// padding and a submenu's room above its first row included, and on
-    /// the panel's padding not at all.
-    fn misses(&mut self, event: &Event, cursor: mouse::Cursor) -> bool {
-        let under = |point: Point| {
-            let record = self.spots.borrow();
-            let depth = record
+    /// What `event` does as the release of the left button, as
+    /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
+    /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it. The press
+    /// went down in the deepest open menu under the pointer. The release
+    /// goes to the deepest open menu, or to the one the press went down in
+    /// where the pointer is over that one and not over the deepest. A
+    /// release in another menu than the press's does nothing; in the
+    /// press's menu, over an item that publishes a message it acts on that
+    /// item, whichever the press went down on, and closes the menus; over
+    /// no item (the panel's padding and line, outside the menu) it closes
+    /// them without acting; over a separator, a disabled row or a
+    /// submenu's row it does nothing. A release no press in a menu came
+    /// before does nothing. `iced_aw` would close the menus at the release
+    /// after any press on a row that publishes, wherever the release is,
+    /// and on the panel's padding not at all.
+    fn release(&mut self, event: &Event, cursor: mouse::Cursor) -> Release {
+        let record = self.spots.borrow();
+        let inside = |depth: usize, point: Point| {
+            record
                 .menus
-                .iter()
-                .enumerate()
-                .rev()
-                .find(|(_, panel)| panel.is_some_and(|panel| panel.contains(point)))
-                .map(|(depth, _)| depth)?;
-            let on_item = record
-                .items
-                .iter()
-                .any(|(item, at)| *at == depth && item.contains(point));
-            Some((depth, on_item))
+                .get(depth)
+                .copied()
+                .flatten()
+                .is_some_and(|panel| panel.contains(point))
         };
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                self.wait.pressed = cursor.position().and_then(under).map(|(depth, _)| depth);
-                false
+                self.wait.pressed = cursor.position().and_then(|point| {
+                    (0..record.menus.len())
+                        .rev()
+                        .find(|depth| inside(*depth, point))
+                });
+                Release::Keep
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                let pressed = self.wait.pressed.take();
-                matches!(
-                    (pressed, cursor.position().and_then(under)),
-                    (Some(down), Some((up, false))) if down == up
-                )
+                let (Some(down), Some(point), Some(deepest)) = (
+                    self.wait.pressed.take(),
+                    cursor.position(),
+                    record.menus.iter().rposition(Option::is_some),
+                ) else {
+                    return Release::Keep;
+                };
+                let menu = if !inside(deepest, point) && inside(down, point) {
+                    down
+                } else {
+                    deepest
+                };
+                if menu != down {
+                    return Release::Keep;
+                }
+                let on_item = record
+                    .items
+                    .iter()
+                    .any(|(item, at)| *at == menu && item.contains(point));
+                let acts = record
+                    .rows
+                    .iter()
+                    .any(|spot| spot.depth == menu && spot.acts && spot.bounds.contains(point));
+                match (on_item, acts) {
+                    (false, _) => Release::Close,
+                    (true, true) => Release::Act(menu),
+                    (true, false) => Release::Keep,
+                }
             }
-            _ => false,
+            _ => Release::Keep,
         }
     }
 
@@ -2071,7 +2163,22 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        let misses = self.misses(event, cursor);
+        let release = self.release(event, cursor);
+        {
+            let mut record = self.spots.borrow_mut();
+            if matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            ) {
+                record.press = record.press.wrapping_add(1);
+                record.down = true;
+            }
+            record.release = match release {
+                Release::Act(depth) => Some(depth),
+                Release::Keep | Release::Close => None,
+            };
+        }
         let cursor = if self.holds(event, cursor, shell) {
             mouse::Cursor::Unavailable
         } else {
@@ -2080,7 +2187,21 @@ where
         self.inner
             .as_overlay_mut()
             .update(event, layout, cursor, renderer, clipboard, shell);
-        if misses {
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.release = None;
+            if matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            ) {
+                record.down = false;
+            }
+            std::mem::take(&mut record.acted)
+        };
+        if acted || release == Release::Close {
             // `iced_aw` closes its menus on a resize, once the button is up
             // (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
             // `update`; `menu_bar.rs`, `close`), the one way to close them

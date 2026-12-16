@@ -870,7 +870,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   on no item (beside the items in the panel's side padding, in its top or
   bottom padding, above a submenu's first row), as Qt's menu does, where a
   `panel` in an application's own bar closes them only beside a row that
-  publishes a message (`iced_aw` decides on an entry's whole box); a bar title at rest takes
+  publishes a message (`iced_aw` decides on an entry's whole box); `bar`
+  acts on the release as Qt's menu does: a press dragged to another row
+  of its menu acts on that row, one released in another menu does nothing
+  (released outside the deepest open menu after a press in it, it closes
+  them, as over no item), where a `panel` in
+  an application's own bar acts only on the row pressed and closes the
+  menus at any release after a press on a row that publishes; a bar title at rest takes
   `menu.item_label(NONE)`'s colour where `menu_bar.item_label(NONE)` states
   none;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
