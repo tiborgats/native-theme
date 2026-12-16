@@ -1844,6 +1844,174 @@ fn a_colour_combo_box_s_swatch_fills_the_label_s_room_and_a_pixel_more() -> Test
     Ok(())
 }
 
+/// Core C11 (design run 12): kde-more.md K213, K214 (measured 2026-12-16): a colour combo box's
+/// highlight lies 1 above and below and 2 at the sides inside its row, the same right to left; its
+/// text 1 inside the box's room; black above the value 128 of 255; 13 rows, where a text list
+/// keeps 10 (K131). No other preset states a swatch.
+#[test]
+fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for theme in both_schemes().into_iter().chain([rtl]) {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        assert_eq!(swatch.highlight_margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+        assert_eq!(swatch.text_inset, 1.0);
+        assert_eq!(swatch.dark_text_above, 128.0 / 255.0);
+        assert_eq!(swatch.max_rows, 13);
+        assert_eq!(theme.combo_box.max_rows, Some(10));
+    }
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            assert_eq!(
+                theme.combo_box.swatch.is_some(),
+                *preset == Preset::KdeBreeze,
+                "{preset:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Core C11 (design run 12, ruling 1; kde-more.md K213, `kde-measure/kcolorcombo/` `out_kc_*`,
+/// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
+/// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
+/// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
+/// over the list's panel each within one step of the measured pixel.
+#[test]
+fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
+    let (hover, pressed, selected) = (
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    );
+    for (theme, (panel, hovered_fill, hovered_line)) in both_schemes().into_iter().zip([
+        (0xf4f5f5, 0xbcdff1, 0x57b8ea),
+        (0x1c1f22, 0x264a5e, 0x399acd),
+    ]) {
+        let scheme = theme.context.scheme;
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!(solid(&list.fill), Some(hex(panel)), "{scheme:?}");
+        let look = |state| theme.list.highlight(ListQuery::new(state));
+        let rest = look(WidgetState::NONE);
+        assert_eq!((rest.fill, rest.stroke), (Paint::None, Stroke::None));
+        for state in [hover, pressed, hover | pressed] {
+            let row = look(state);
+            let fill = solid(&row.fill).ok_or("no fill")?;
+            let line = outline_color(&row.stroke).ok_or("no line")?;
+            assert_eq!(fill.to_srgb8(), srgb8(0x3dae_e94d).to_srgb8(), "{state:?}");
+            assert_eq!(line.to_srgb8(), srgb8(0x3dae_e9cc).to_srgb8(), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+            let filled = fill.composite_over(hex(panel));
+            assert!(near_pixel(filled, hovered_fill), "{scheme:?} {filled:?}");
+            let lined = line.composite_over(filled);
+            assert!(near_pixel(lined, hovered_line), "{scheme:?} {lined:?}");
+        }
+        for (state, color) in [
+            (selected, 0x3daee9),
+            (selected | hover, 0x44bfff),
+            (selected | hover | pressed, 0x44bfff),
+        ] {
+            let row = look(state);
+            assert_eq!(solid(&row.fill), Some(hex(color)), "{scheme:?} {state:?}");
+            assert_eq!(
+                outline_color(&row.stroke),
+                Some(hex(color)),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(uniform_width(&row.stroke), Some(1.0), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Core C11 (kde-more.md K214, `out_kc_*`, `out_kp_*`): the text of a colour combo box's text row
+/// is the list's: Text at rest and under the pointer, HighlightedText on the current row, hovered
+/// or not.
+#[test]
+fn a_colour_combo_box_s_row_text_is_the_list_s() {
+    let (hover, selected) = (WidgetState::HOVER, WidgetState::SELECTED);
+    for (theme, text, highlighted) in both_schemes()
+        .into_iter()
+        .zip([(0x232629, 0xffffff), (0xfcfcfc, 0xfcfcfc)])
+        .map(|(theme, (text, highlighted))| (theme, text, highlighted))
+    {
+        for (state, color) in [
+            (WidgetState::NONE, text),
+            (hover, text),
+            (selected, highlighted),
+            (selected | hover, highlighted),
+        ] {
+            assert_eq!(
+                theme.list.item_label(ListQuery::new(state)).color,
+                hex(color),
+                "{:?} {state:?}",
+                theme.context.scheme
+            );
+        }
+    }
+}
+
+/// Core C11 (kde-more.md K133, K213): in a row (0, 0, 129, 24) the highlight is (2, 1, 125, 22),
+/// the box over it (3, 3, 123, 18), so the highlight shows as a ring, 1 px at the sides and 2
+/// above and below; 13 rows of the body's line and twice the row inset are the measured 312.
+#[test]
+fn a_colour_combo_box_s_highlight_is_a_ring_round_the_box() -> TestResult {
+    const ROW: [f32; 2] = [129.0, 24.0];
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        let inside = |m: Edges| {
+            (
+                m.left,
+                m.top,
+                ROW[0] - m.left - m.right,
+                ROW[1] - m.top - m.bottom,
+            )
+        };
+        let margin = swatch.highlight_margin;
+        assert_eq!(inside(margin), (2.0, 1.0, 125.0, 22.0));
+        assert_eq!(
+            inside(Edges::all(swatch.row_inset)),
+            (3.0, 3.0, 123.0, 18.0)
+        );
+        let ring = |side: f32| swatch.row_inset - side;
+        assert_eq!(
+            [margin.top, margin.right, margin.bottom, margin.left].map(ring),
+            [2.0, 1.0, 2.0, 1.0]
+        );
+        let row = theme.typography.body.line_height + 2.0 * swatch.row_inset;
+        assert_eq!(row, ROW[1]);
+        let rows = u16::try_from(swatch.max_rows)?;
+        assert_eq!(f32::from(rows) * row, 312.0);
+    }
+    Ok(())
+}
+
+/// Core C11 (kde-more.md K214, `kc_custom.py`, `out_kcu_*`): the text over a custom colour is
+/// black where the colour's HSV value is above 128, white otherwise, in both schemes; the
+/// colour's alpha is not read.
+#[test]
+fn the_text_over_a_swatch_is_black_above_the_value_128() -> TestResult {
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        for (color, text) in [
+            (0x123456, Color::WHITE),
+            (0x800a0a, Color::WHITE),
+            (0x810a0a, Color::BLACK),
+            (0x008100, Color::BLACK),
+            (0xc86432, Color::BLACK),
+            (0xfafafa, Color::BLACK),
+            (0x050505, Color::WHITE),
+        ] {
+            assert_eq!(swatch.text_on(hex(color)), text, "{color:06x}");
+            let translucent = hex(color).with_alpha(0.25);
+            assert_eq!(swatch.text_on(translucent), text, "{color:06x}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn an_open_combo_box_ignores_the_pointer_and_a_disabled_one_both() {
     for theme in both_schemes() {

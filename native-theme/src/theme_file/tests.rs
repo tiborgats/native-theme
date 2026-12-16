@@ -675,6 +675,98 @@ fn an_idle_line_weight_is_read_written_and_checked() -> TestResult {
     Ok(())
 }
 
+/// Core C11 (spec §2.6): a colour combo box's swatch is read, written and laid over its base whole;
+/// each of its numbers is checked, only the field inset may be negative, and a table without one of
+/// the keys is refused, naming it.
+#[test]
+fn a_swatch_is_read_written_and_checked() -> TestResult {
+    const KEYS: [(&str, &str); 7] = [
+        (
+            "field_inset",
+            "{ top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }",
+        ),
+        ("row_inset", "3.0"),
+        ("radius", "2.0"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 }",
+        ),
+        ("text_inset", "1.0"),
+        ("dark_text_above", "0.5"),
+        ("max_rows", "13"),
+    ];
+    // the file with `key`'s value replaced, or without the key where there is none
+    let file = |key: &str, value: Option<&str>| {
+        let keys: Vec<String> = KEYS
+            .iter()
+            .filter_map(|&(name, usual)| {
+                let value = if name == key { value? } else { usual };
+                Some(format!("{name} = {value}"))
+            })
+            .collect();
+        format!("[widgets.combo_box]\nswatch = {{ {} }}\n", keys.join(", "))
+    };
+    let text = file("max_rows", Some("12"));
+    let patch = ThemePatch::from_toml(&text)?;
+    let written = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let swatch = ColorSwatch::new(
+        Edges::new(0.0, -1.0, 0.0, 0.0),
+        3.0,
+        2.0,
+        Edges::new(1.0, 2.0, 1.0, 2.0),
+        1.0,
+        0.5,
+        12,
+    );
+    for base in ["material-3", "kde-breeze"] {
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{text}"))?
+            .resolve(&ThemeContext::light());
+        assert_eq!(theme.combo_box.swatch, Some(swatch), "{base}");
+    }
+    for (key, value, path) in [
+        (
+            "field_inset",
+            "{ top = 0.0, right = nan, bottom = 0.0, left = 0.0 }",
+            "field_inset.right",
+        ),
+        ("row_inset", "-3.0", "row_inset"),
+        ("radius", "inf", "radius"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = -1.0, left = 2.0 }",
+            "highlight_margin.bottom",
+        ),
+        (
+            "highlight_margin",
+            "{ top = nan, right = 2.0, bottom = 1.0, left = 2.0 }",
+            "highlight_margin.top",
+        ),
+        ("text_inset", "-1.0", "text_inset"),
+        ("text_inset", "nan", "text_inset"),
+        ("dark_text_above", "1.5", "dark_text_above"),
+        ("dark_text_above", "-0.1", "dark_text_above"),
+        ("dark_text_above", "nan", "dark_text_above"),
+        ("max_rows", "0", "max_rows"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file(key, Some(value))))?,
+            format!("widgets.combo_box.swatch.{path}"),
+            "{key} = {value}"
+        );
+    }
+    for (key, _) in KEYS {
+        match ThemePatch::from_toml(&file(key, None)) {
+            Ok(_) => return Err(format!("read without {key}").into()),
+            Err(error) => assert!(
+                error.to_string().contains(&format!("`{key}`")),
+                "{key}: {error}"
+            ),
+        }
+    }
+    Ok(())
+}
+
 /// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
 /// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
 /// hovered line with that pressed line, but it does not run, so the hovered line shows at once.
@@ -1101,7 +1193,7 @@ button_takes_focus = true
 [widgets.combo_box]
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
-swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0 }
+swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [[widgets.combo_box.rules]]
@@ -1290,7 +1382,15 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(
         resolved.combo_box.swatch,
-        Some(ColorSwatch::new(Edges::new(1.0, -2.0, 1.0, 0.0), 4.0, 1.0))
+        Some(ColorSwatch::new(
+            Edges::new(1.0, -2.0, 1.0, 0.0),
+            4.0,
+            1.0,
+            Edges::new(2.0, 3.0, 2.0, 3.0),
+            2.0,
+            0.25,
+            5
+        ))
     );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
@@ -1541,14 +1641,6 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.sidebar]\nicon_inset = -1.0",
             "widgets.sidebar.icon_inset",
-        ),
-        (
-            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = nan, bottom = 0.0, left = 0.0 }, row_inset = 3.0, radius = 2.0 }",
-            "widgets.combo_box.swatch.field_inset.right",
-        ),
-        (
-            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, row_inset = -3.0, radius = 2.0 }",
-            "widgets.combo_box.swatch.row_inset",
         ),
         (
             "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
