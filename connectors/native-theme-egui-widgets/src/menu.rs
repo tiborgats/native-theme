@@ -470,7 +470,8 @@ impl<'a> BarTitle<'a> {
                 lay(&mut entry, &part, label);
                 (w.inactive, w.hovered, w.active) = (entry, entry, entry);
             }
-            MenuButton::new(atoms).ui(ui, add)
+            let words = r.menu_bar.item_label(state);
+            text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add))
         })
         .inner
     }

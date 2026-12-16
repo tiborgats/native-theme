@@ -18,7 +18,7 @@ use native_theme_egui::{
 };
 
 use crate::button::{Button, ButtonKind};
-use crate::{keys, popups, reads, scope};
+use crate::{keys, popups, reads, scope, text};
 
 mod stack;
 mod width;
@@ -948,7 +948,10 @@ fn title_line(
     ui.allocate_ui_with_layout(row, from_end, |ui| {
         let close = close.map(|(hot, name)| close_button(ui, hot, name));
         let title = title.map(|title| {
-            let shown = ui.with_layout(from_start, |ui| ui.add(title)).inner;
+            let add = |ui: &mut egui::Ui| ui.with_layout(from_start, |ui| ui.add(title)).inner;
+            let atlas = ThemeAtlas::from_ctx(ui.ctx());
+            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+            let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);
             shown.intrinsic_size().unwrap_or(shown.rect.size()).x
         });
         let button = close.as_ref().map(|close| close.rect.width());

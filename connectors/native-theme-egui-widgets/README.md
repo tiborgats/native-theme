@@ -155,9 +155,9 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   editable drop-down's stands in `input.text_box_height` in the field's
   middle, its line `input.text`'s. Elsewhere, and in a text lettered in a size
   other than the style's (`ThemeAtlas::text_size_cap`), nothing moves. Texts
-  that are egui's `Label`, `Link` or menu bar button keep egui's row: a
-  slider's label, a dialog's title and message, a link, a menu bar's title, the
-  cells an application fills in a table (see
+  that are egui's own `Label` or `Link` keep egui's row: a slider's label, what
+  an application puts in a dialog (its message too), a link, the cells it fills
+  in a table (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
 - **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
   size in the family the atlas draws that text style in

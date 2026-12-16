@@ -191,18 +191,80 @@ fn a_menu_headings_text_is_on_its_row() -> TestResult {
     rows::on_the_row(|r| r.menu.section_label.clone(), "Files", add, middle)
 }
 
+/// kde-breeze states no baseline for a menu bar's titles; one stated here, at the size they are
+/// drawn in, is the row they stand on.
+#[test]
+fn a_menu_bars_title_is_on_its_row() -> TestResult {
+    let mut add = |ui: &mut egui::Ui| {
+        egui::MenuBar::new()
+            .ui(ui, |ui| menu::BarTitle::new("File").show(ui, |_| ()).0)
+            .inner
+    };
+    let plain = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&plain).menu_bar.item_label(REST).centre_baseline,
+        None
+    );
+    let (out, r) = rows::settled(&plain, 1.0, &mut add);
+    let own = rows::row_of(&painted_text(&out, "File")?, 1.0) - r.rect.center().y;
+    for below in [own - 2.0, own + 2.0] {
+        let patch = format!(
+            "[[widgets.menu_bar.rules]]\nstates = []\n\
+             item_label = {{ size_px = {:?}, centre_baseline = {below:?} }}\n",
+            light(&plain).typography.body.size_px,
+        );
+        let theme = patched_theme(Preset::KdeBreeze, &patch);
+        let (out, r) = rows::settled(&theme, 1.0, &mut add);
+        let row = rows::row_of(&painted_text(&out, "File")?, 1.0);
+        let want = (r.rect.center().y + below + 0.5).floor();
+        assert_eq!(row, want, "{below} below the middle");
+    }
+    Ok(())
+}
+
 /// A group box's title, whose box is its own line, the label a screen reader is told of.
 #[test]
 fn a_group_boxs_title_is_on_its_row() -> TestResult {
+    titled(
+        |r| r.group_box.title(REST).centre_baseline,
+        |ui| group_box(ui, Some("Network"), |ui| ui.label("x")).response,
+    )
+}
+
+/// A dialog's title, whose box is its own line, in the row the close button makes higher, and
+/// without one.
+#[test]
+fn a_dialogs_title_is_on_its_row() -> TestResult {
+    for closing in [false, true] {
+        titled(
+            |r| r.dialog.title.centre_baseline,
+            |ui| {
+                let dialog = crate::dialog::Dialog::new(egui::Id::unique("rows")).title("Network");
+                let dialog = if closing {
+                    dialog.on_close(|| ())
+                } else {
+                    dialog
+                };
+                let _ = dialog.show(ui.ctx(), |ui| ui.label("x"), |_| ());
+                ui.label("y")
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The title "Network" of what `add` shows is, at 9, 10 and 13.5 pt and every scale, on the row
+/// `below` states from the middle of its line.
+fn titled(
+    below: impl Fn(&Resolved) -> Option<f32>,
+    mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
+) -> TestResult {
     let mut moved = 0;
     for points in [9.0, 10.0, 13.5] {
         let theme = rows::breeze(points);
-        let below = light(&theme).group_box.title(REST).centre_baseline;
-        let below = below.ok_or("no baseline stated")?;
+        let below = below(&light(&theme)).ok_or("no baseline stated")?;
         for ppp in [1.0, 1.25, 1.5, 2.0] {
-            let (out, _) = rows::settled(&theme, ppp, |ui| {
-                group_box(ui, Some("Network"), |ui| ui.label("x")).response
-            });
+            let (out, _) = rows::settled(&theme, ppp, &mut add);
             let update = out.platform_output.accesskit_update.as_ref();
             let bounds = update
                 .ok_or("no nodes")?
