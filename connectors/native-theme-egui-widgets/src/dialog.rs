@@ -555,7 +555,9 @@ impl<'a> Dialog<'a> {
                     ctx.request_repaint();
                 }
             }
-            let alone = response.is_top_modal && !response.any_popup_open;
+            // a list that closed in this pass may let its Enter pass on
+            let closed_on_enter = || keys::lets_enter_pass(ctx) && !popups::any_open(ctx);
+            let alone = response.is_top_modal && (!response.any_popup_open || closed_on_enter());
             if let Some(button) = default.filter(|_| within.keys && alone)
                 && keys::take_enter(ctx)
             {
@@ -985,10 +987,6 @@ pub fn buttons(
     if accept_last != rtl {
         row.reverse();
     }
-    let mut least = egui::Vec2::ZERO;
-    if let Some([Some(width), _]) = r.map(|r| r.button.body(WidgetState::NONE).min_size) {
-        least.x = clamp_length(width);
-    }
     let key = ui.unique_id().with("native-theme-dialog-buttons");
     let before = ui.ctx().data(|d| d.get_temp::<f32>(key));
     let sizing = ui.is_sizing_pass();
@@ -1015,7 +1013,7 @@ pub fn buttons(
                 Some(default) if default == this => ButtonKind::Default,
                 _ => ButtonKind::Push,
             };
-            if ui.add(button.kind(kind).min_size(least)).clicked() {
+            if ui.add(button.kind(kind)).clicked() {
                 choice = Some(this);
             }
         }

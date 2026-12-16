@@ -432,6 +432,9 @@ impl ComboBox {
                 slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
             }
             if !egui::ComboBox::is_open(ui.ctx(), button_id) {
+                if open && items::enter_passes(&ctx) {
+                    keys::let_enter_pass(&ctx);
+                }
                 // a list opened again starts at the chosen row ([`row`])
                 ui.ctx()
                     .data_mut(|d| d.remove::<Current>(current_key(popup_id(button_id))));

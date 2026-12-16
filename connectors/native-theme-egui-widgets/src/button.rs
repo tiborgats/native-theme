@@ -62,6 +62,10 @@ pub enum ButtonKind {
 /// once and leave over 100 ms), else over the part's `transition`; its label, its icon and
 /// whatever no fade names change at once.
 ///
+/// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
+/// one that shows an icon alone, and a tool button, has no least width from the theme
+/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`).
+///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
 ///
@@ -126,7 +130,7 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// The least size, as `egui::Button::min_size`.
+    /// The least size, as `egui::Button::min_size`, beside the theme's own least width.
     pub fn min_size(mut self, min_size: egui::Vec2) -> Self {
         self.min_size = min_size;
         self
@@ -169,6 +173,11 @@ fn egui_button<'a>(
         button = button.frame_when_inactive(false);
     }
     button
+}
+
+/// Whether there is a text in `atoms`, not an icon alone.
+fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
+    atoms.iter_texts().any(|text| !text.is_empty())
 }
 
 impl egui::Widget for Button<'_> {
@@ -273,6 +282,12 @@ impl egui::Widget for Button<'_> {
                     });
                 }
                 let framed = filled_at_rest || changing;
+                let min_size = match rest.min_size[0].and_then(scope::length) {
+                    Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
+                        min_size.max(egui::vec2(width, 0.0))
+                    }
+                    _ => min_size,
+                };
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                     .image_tint_follows_text_color(
                         image_tint_follows_icon_color && look.icon.is_none(),

@@ -677,6 +677,32 @@ fn a_tool_button_takes_the_toolbars_stated_padding() -> TestResult {
     Ok(())
 }
 
+/// A push button that shows a text is at least `button.body(NONE).min_size[0]` wide, 82 under
+/// kde-breeze; one with an icon alone is as wide as its icon and its sides, as is a tool button.
+#[test]
+fn only_a_button_with_a_text_takes_the_least_width() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let least = light(&theme).button.body(S::NONE).min_size[0].ok_or("no least width")?;
+    assert_eq!(least, 82.0);
+    let ctx = installed(&theme);
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    let _ = pass(&ctx, idle(), |ui| {
+        let mut width = |button: Button<'_>| ui.add(button).rect.width();
+        for kind in [ButtonKind::Push, ButtonKind::Default, ButtonKind::Flat] {
+            assert_eq!(width(Button::new("A").kind(kind)), least, "{kind:?}");
+            assert_eq!(width(Button::new((icon(), "A")).kind(kind)), least);
+            let alone = width(Button::new(icon()).kind(kind));
+            assert!(alone > 16.0 && alone < least, "{kind:?}: {alone}");
+        }
+        assert!(width(Button::new("A").kind(ButtonKind::Tool)) < least);
+        let wide = Button::new("A").min_size(egui::vec2(120.0, 0.0));
+        assert_eq!(width(wide), 120.0);
+        assert!(width(Button::new("A longer text than that")) > least);
+    });
+    Ok(())
+}
+
 /// Tab skips a tool button where the theme says it takes no focus
 /// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
 /// takes one.

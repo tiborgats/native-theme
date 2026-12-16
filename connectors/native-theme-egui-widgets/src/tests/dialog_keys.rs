@@ -847,11 +847,17 @@ fn an_enter_that_opens_a_leaving_dialog_again_accepts_nothing() -> TestResult {
     Ok(())
 }
 
-/// While a drop-down is open in a dialog with a default button, Enter chooses its row and
-/// Escape closes the list alone; after it the dialog has both keys again.
+/// While a drop-down is open in a dialog with a default button, Enter chooses its row, and
+/// presses the button too where `combo_box.list_enter_reaches_parent` says so; Escape closes the
+/// list alone; after it the dialog has both keys again.
 #[test]
 fn an_open_list_takes_enter_and_escape_from_the_dialog() -> TestResult {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    open_list_in_a_dialog(Preset::KdeBreeze, &[Choice::Accept])?;
+    open_list_in_a_dialog(Preset::Adwaita, &[])
+}
+
+fn open_list_in_a_dialog(preset: Preset, accepted: &[Choice]) -> TestResult {
+    let ctx = installed(&NtTheme::preset(preset));
     let (closed, picked) = (Cell::new(0), Cell::new(0));
     let choices = RefCell::new(Vec::new());
     let field = Cell::new(egui::Rect::NOTHING);
@@ -902,7 +908,7 @@ fn an_open_list_takes_enter_and_escape_from_the_dialog() -> TestResult {
     step(strike(ENTER, true));
     settle();
     assert_eq!(picked.get(), 1, "the row is chosen");
-    assert_eq!(*choices.borrow(), [], "and the dialog not accepted");
+    assert_eq!(*choices.borrow(), accepted, "{preset:?}: the dialog");
     assert!(!egui::Popup::is_any_open(&ctx));
 
     open();
@@ -913,6 +919,57 @@ fn an_open_list_takes_enter_and_escape_from_the_dialog() -> TestResult {
     step(strike(egui::Key::Escape, true));
     assert_eq!(closed.get(), 1, "the next one does");
     Ok(())
+}
+
+/// The Enter that chooses a row of a drop-down that knows its rows, a field's or not, presses
+/// the dialog's default button where `combo_box.list_enter_reaches_parent` says so.
+#[test]
+fn the_enter_of_a_list_presses_the_default_button_where_stated() {
+    for (preset, editable) in [
+        (Preset::KdeBreeze, false),
+        (Preset::KdeBreeze, true),
+        (Preset::Adwaita, false),
+        (Preset::Adwaita, true),
+    ] {
+        let ctx = installed(&NtTheme::preset(preset));
+        let choices = RefCell::new(Vec::new());
+        let fruit = RefCell::new((0, "Apple".to_owned()));
+        let field = Cell::new(egui::Id::NULL);
+        let show = |ui: &mut egui::Ui| {
+            let dialog = Dialog::new(egui::Id::unique("list")).default_button(Choice::Accept);
+            let _ = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    let combo = ComboBox::from_id_salt("fruit");
+                    let (row, text) = &mut *fruit.borrow_mut();
+                    let get = |row: usize| ["Apple", "Pear"][row];
+                    let shown = if editable {
+                        combo.show_editable(ui, text, 2, get).response
+                    } else {
+                        combo.show_index(ui, row, 2, get)
+                    };
+                    field.set(shown.id);
+                },
+                |ui| choices.borrow_mut().extend(buttons(ui, "Yes", "No")),
+            );
+        };
+        let mut ms = 0.0;
+        let mut step = |events: Vec<egui::Event>| {
+            ms += 100.0;
+            let _ = run(&ctx, ms, events, show);
+        };
+        (0..5).for_each(|_| step(vec![]));
+        ctx.memory_mut(|m| m.request_focus(field.get()));
+        step(vec![]);
+        for key in [egui::Key::F4, egui::Key::ArrowDown, ENTER] {
+            step(strike(key, true));
+            step(vec![]);
+        }
+        let (row, text) = fruit.borrow().clone();
+        assert!(row == 1 || text == "Pear", "{preset:?}, {editable}");
+        let accepted = choices.borrow().contains(&Choice::Accept);
+        assert_eq!(accepted, preset == Preset::KdeBreeze, "{editable}");
+    }
 }
 
 /// Of two dialogs, one over the other, Escape closes the upper one, and the next Escape the

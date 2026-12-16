@@ -808,7 +808,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   the push button's disabled outline. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset
-  states such a width).
+  states such a width). egui's style has no least width for a button: give
+  egui's own `button.body(NONE).min_size[0]` by `Button::min_size` where it
+  shows a text, not an icon alone; `native-theme-egui-widgets`' `Button` takes
+  it itself.
 - **Widgets:** egui's `Slider` strokes its handle in the text colour, so the
   knob's outline is drawn by `native-theme-egui-widgets`' `Slider`, which with
   its `Switch` and `SegmentedControl` covers what egui's own widgets cannot
