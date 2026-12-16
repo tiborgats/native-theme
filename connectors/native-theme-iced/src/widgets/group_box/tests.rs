@@ -2,6 +2,7 @@ use iced_widget::Space;
 use native_theme::{Edges, Preset, ThemeContext};
 
 use super::*;
+use crate::widgets::drop_down::tests::{near, over};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
 /// The box of `group_box(r, title, ..)` round a content 100 x 18, the
@@ -30,6 +31,45 @@ fn group_box_vector_60() -> TestResult {
     assert_eq!(outer.height, 60.0);
     assert_eq!((content.x, content.y), (8.0, 34.0));
     assert_eq!((title.y, title.height), (6.0, 18.0));
+    Ok(())
+}
+
+/// A disabled group box is kde-breeze's with `DISABLED` (K222): its fill, its
+/// line and its title's colour, its parts where the enabled one's are.
+#[test]
+fn a_disabled_group_box_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let state = WidgetState::DISABLED;
+    let space = || Space::new().width(100.0).height(18.0);
+    let element: El<'_> = group_box(&r, state, Some("HHHH"), space())?;
+    let mut window = Window::new(element, Size::new(400.0, 200.0))?;
+    let bounds = window.node.bounds();
+    let title = Layout::new(&window.node)
+        .children()
+        .nth(1)
+        .ok_or("no title laid")?
+        .bounds();
+    assert_eq!((bounds, Some(title)), {
+        let enabled: El<'_> = group_box(&r, WidgetState::NONE, Some("HHHH"), space())?;
+        let enabled = Window::new(enabled, Size::new(400.0, 200.0))?;
+        let outer = Layout::new(&enabled.node);
+        (outer.bounds(), outer.children().nth(1).map(|n| n.bounds()))
+    });
+    let part = r.group_box.container(state);
+    let fill = crate::fill_of(&part, "fill")?.ok_or("no fill")?;
+    let line = crate::stroke_color_of(&part).ok_or("no line")?;
+    let ink = crate::text_color_of(&r.group_box.title(state)).ok_or("no title colour")?;
+    let pixels = window.shot(1.0);
+    let at = |x: f32, y: f32| window.pixel(&pixels, 1.0, x as u32, y as u32);
+    let inside = over(iced_core::Color::WHITE, fill);
+    assert!(near(at(4.0, bounds.center_y()), inside, 1.0), "the fill");
+    let edge = at(0.0, bounds.center_y());
+    assert!(near(edge, over(inside, line), 2.0), "the line: {edge:?}");
+    let ink = over(inside, ink);
+    let covered = (title.x as u32..(title.x + title.width) as u32)
+        .flat_map(|x| (title.y as u32..(title.y + title.height) as u32).map(move |y| (x, y)))
+        .any(|(x, y)| near(window.pixel(&pixels, 1.0, x, y), ink, 8.0));
+    assert!(covered, "no pixel of the title in {ink:?}");
     Ok(())
 }
 

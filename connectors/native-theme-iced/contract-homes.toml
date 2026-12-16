@@ -2270,8 +2270,8 @@ moves = [
 leaves = ["menu.disabled_text_color"]
 moves = [
   { row = "crate::widgets::menu (label, disabled)" },
-  { row = "crate::widgets::menu (title, disabled)" },
-  { row = "crate::widgets::menu (title, disabled, its menu open)" },
+  { row = "crate::widgets::menu (title, disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, disabled, under the pointer)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."menu.item_label(HOVER).color"]
@@ -2344,6 +2344,7 @@ moves = [
 [homes."menu_bar.item(HOVER).fill"]
 leaves = ["menu.bar_hover_background"]
 moves = [
+  { row = "crate::widgets::menu (title, disabled, under the pointer)" },
   { row = "crate::widgets::menu (title, hovered)" },
   { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
@@ -2363,6 +2364,7 @@ moves = [
 [homes."menu_bar.item_label(HOVER).color"]
 leaves = ["menu.bar_hover_text_color"]
 moves = [
+  { row = "crate::widgets::menu (title, disabled, under the pointer)" },
   { row = "crate::widgets::menu (title, hovered)" },
 ]
 
@@ -5002,8 +5004,8 @@ homes = ["menu.shortcut(NONE).color"]
 [rows."crate::widgets::menu (title, disabled)"]
 homes = ["menu.item_label(DISABLED).color"]
 
-[rows."crate::widgets::menu (title, disabled, its menu open)"]
-homes = ["menu.item_label(DISABLED).color"]
+[rows."crate::widgets::menu (title, disabled, under the pointer)"]
+homes = ["menu.item_label(DISABLED).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 
 [rows."crate::widgets::menu (title, hovered)"]
 homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
