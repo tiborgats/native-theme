@@ -5150,8 +5150,8 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(
         *activated.borrow(),
-        [1, 2],
-        "Right selected tab 1 (QTabBar makes the next tab current), the click tab 2"
+        [2],
+        "Right moved the focus alone, as an unselected tab shows it; the click selected tab 2"
     );
     let painted = shadows_over(cx, bar);
     assert!(

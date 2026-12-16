@@ -147,33 +147,88 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
-/// Home moves the focus to a tab that is not selected, for which kde-breeze
-/// states no indicator (`drawTabBarTabLabelControl` draws the line under the
-/// selected tab alone, K164, K203): neither the line nor a ring is drawn.
+/// kde-breeze states no indicator for a tab that is not selected
+/// (`drawTabBarTabLabelControl` draws the line under the selected tab alone,
+/// K164, K203), so its keys select the tab they go to, Home and End too, and
+/// each frame with a focused tab draws the line under it, the first after
+/// the key included; a ring is never drawn.
 #[gpui::test]
-fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) {
+fn no_frame_shows_a_focused_tab_without_its_line(cx: &mut TestAppContext) {
+    let last = TAB_NAMES.len() - 1;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let cx = underline_tab_window(cx, ctx);
+        cx.simulate_keystrokes("tab");
         focus_next(cx);
-        cx.simulate_keystrokes("right");
-        redraw(cx);
-        assert!(
-            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some(),
-            "the line under the selected tab"
-        );
-        cx.simulate_keystrokes("home");
-        redraw(cx);
-        settle(cx);
-        assert!(
-            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
-            "no line under a tab that is not selected"
-        );
-        // The scene's shadows are read in the GPUI Fast form alone.
-        #[cfg(feature = "gpui-fast")]
-        {
-            let bar = bounds(cx, "native-tab-bar");
-            assert!(shadows_over(cx, bar).is_empty(), "no ring");
+        for (key, ix) in [
+            ("right", 1),
+            ("end", last),
+            ("right", last),
+            ("home", 0),
+            ("left", 0),
+            ("right", 1),
+        ] {
+            cx.simulate_keystrokes(key);
+            for frame in ["the first frame", "the fade's end"] {
+                redraw(cx);
+                let line = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
+                let tab = bounds(cx, TAB_NAMES[ix]);
+                assert!(
+                    tab.contains(&line.center()),
+                    "{key}, {frame}: the line is not under tab {ix}"
+                );
+                settle(cx);
+            }
+            // The scene's shadows are read in the GPUI Fast form alone.
+            #[cfg(feature = "gpui-fast")]
+            {
+                let bar = bounds(cx, "native-tab-bar");
+                assert!(shadows_over(cx, bar).is_empty(), "no ring");
+            }
         }
+    }
+}
+
+/// Under a theme that states a focus indicator for an unselected tab too,
+/// the keys are gpui-base's: they move the focus, round the ends, and
+/// select nothing.
+#[gpui::test]
+fn the_keys_move_the_focus_alone_where_an_unselected_tab_shows_it(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let told = activated.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| {
+            let ring = std::sync::Arc::new(r.focus_ring.clone());
+            let tab = TabRule::new().tab(PartPatch::new().focus(Some(ring)));
+            r.apply_patch(&ThemePatch::new().tab(tab));
+        },
+        Box::new(move |_, _| {
+            let told = told.clone();
+            TabBar::new("t")
+                .children(TAB_NAMES.map(Tab::new))
+                .on_click(move |ix, _, _| told.borrow_mut().push(*ix))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    focus_next(cx);
+    let last = TAB_NAMES.len() - 1;
+    for (key, ix) in [
+        ("right", 1),
+        ("left", 0),
+        ("left", last),
+        ("right", 0),
+        ("end", last),
+        ("home", 0),
+    ] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert!(activated.borrow().is_empty(), "{key} selects nothing");
+        assert_eq!(focused_tab(cx, &activated), Some(ix), "{key}");
     }
 }
 
