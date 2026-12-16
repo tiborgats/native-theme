@@ -878,8 +878,9 @@ fn an_empty_bitmap_table_is_no_embedded_bitmap() {
 
 /// S §3.3: each font the reader reads gets the line metrics of the face found
 /// for its family, weight and style; a font whose face is not found gets none.
-/// The UI font also gets its bold face's, found at weight 700 (core C8, extras
-/// item 1); no other font does.
+/// The UI and the menu font also get their bold face's, found at weight 700
+/// (core C8, extras items 1 and 3), a menu font whose regular face is not
+/// found too; no other font does.
 #[test]
 fn each_font_gets_its_face_s_line_metrics() {
     let ini = parsed(
@@ -890,13 +891,15 @@ fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0
     let noto = FaceLineMetrics::new(1000, 1069, 293);
     let noto_bold = FaceLineMetrics::new(1000, 1100, 300);
     let hack = FaceLineMetrics::new(2048, 1901, 483);
+    let unknown_bold = FaceLineMetrics::new(1000, 900, 250);
     measure_faces(&mut overrides, &|family: &str, weight, style| {
         assert_eq!(style, FontStyle::Normal, "{family}");
         match (family, weight) {
             ("Noto Sans", 400) => Some(noto),
             ("Noto Sans", 700) => Some(noto_bold),
-            ("Hack", 400) => Some(hack),
-            ("Hack" | "Unknown", 700) => panic!("{family}: only the UI font's bold face is read"),
+            // Found at every weight: the monospace font's bold is not asked for.
+            ("Hack", _) => Some(hack),
+            ("Unknown", 700) => Some(unknown_bold),
             _ => None,
         }
     });
@@ -907,6 +910,7 @@ fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0
     assert_eq!(metrics(&overrides.monospace_font), Some(Some(hack)));
     assert_eq!(bold(&overrides.monospace_font), Some(None));
     assert_eq!(metrics(&overrides.menu_font), Some(None));
+    assert_eq!(bold(&overrides.menu_font), Some(Some(unknown_bold)));
     assert_eq!(metrics(&overrides.toolbar_font), None);
 }
 

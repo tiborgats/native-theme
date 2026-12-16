@@ -724,10 +724,10 @@ pub struct OsFont {
     pub line_metrics: Option<FaceLineMetrics>,
     /// The line metrics of the face the font's bold is drawn in, its family
     /// and style at `QFont::Bold`, 700: the KDE reader reports them for the
-    /// UI font with `system-fonts`, found and read as `line_metrics` are;
-    /// `None` from every other reader, for every other font and where the
-    /// face cannot be read. The KDE preset centres a bold label of the UI
-    /// font by them; where `None`, by the regular face's.
+    /// UI and the menu font with `system-fonts`, found and read as
+    /// `line_metrics` are; `None` from every other reader, for every other
+    /// font and where the face cannot be read. The KDE preset centres a bold
+    /// label of that font by them; where `None`, by the regular face's.
     pub bold_line_metrics: Option<FaceLineMetrics>,
 }
 

@@ -354,6 +354,11 @@ struct SchemeColors {
     scrollbar_track: Color,
     scrollbar_thumb: Color,
     scrollbar_thumb_hover: Color,
+    /// The handle with the pointer on it at the bar's factor 0.7, the end of
+    /// the bar's fade a hovered handle fades from or to: the window overlaid
+    /// with `[Colors:View]` DecorationHover at
+    /// [`SCROLLBAR_FOCUSED_HANDLE_ALPHA`], derived as `scrollbar_thumb_hover` is.
+    scrollbar_thumb_hover_bar_out: Color,
     tooltip_background: Color,
     tooltip_foreground: Color,
     selection_unfocused_foreground: Color,
@@ -812,6 +817,13 @@ const LIGHT: SchemeColors = SchemeColors {
     // `scrollbar.thumb_active_color`: platform-facts.md (§2.8): no pressed colour of its own, the
     // hovered one
     scrollbar_thumb_hover: srgb8(0x96cf_edff),
+    // `scrollbar.thumb` hovered at the bar's factor 0.7: kde-more.md K199, Window overlaid with
+    // hoverColor(), `[Colors:View]` DecorationHover, at 0.5 x 0.7 (breezehelper.cpp
+    // `scrollBarHandleColor`, `renderScrollBarHandle`; breezestyle.cpp
+    // `drawScrollBarSliderControl` at breeze v6.8.4), #b1d9ef as the focused handle on Breeze's
+    // colours; the View set's measured (core C8b `kde-measure/c8b/out_m3_sets.txt`: 549 of 551
+    // readings against 497 for the Button set's)
+    scrollbar_thumb_hover_bar_out: srgb8(0xb1d9_efff),
     // `tooltip.background_color`: kde.md U14: `palette.color(QPalette::ToolTipBase)`,
     // [Colors:Tooltip] BackgroundNormal 247,247,247 (breezestyle.cpp:4737, BreezeLight.colors:101
     // at breeze v6.8.2; measured)
@@ -1410,6 +1422,9 @@ const DARK: SchemeColors = SchemeColors {
     // `scrollbar.thumb_active_color`: platform-facts.md (§2.8): no pressed colour of its own, the
     // hovered one
     scrollbar_thumb_hover: srgb8(0x2f68_88ff),
+    // `scrollbar.thumb` hovered at the bar's factor 0.7: as in the light scheme, #2a546b as the
+    // focused handle on Breeze Dark's colours (kde-more.md K199)
+    scrollbar_thumb_hover_bar_out: srgb8(0x2a54_6bff),
     // `tooltip.background_color`: platform-facts.md (§2.7): [Colors:Tooltip] BackgroundNormal
     // 41,44,48 (BreezeDark.colors:102)
     tooltip_background: srgb8(0x292c_30ff),
@@ -3633,7 +3648,9 @@ const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 /// `kcu_overlay` it gives the measured #b1d9ef / #2a546b on Breeze's colours
 /// and #eaa3a3 on a scheme of its own
 /// (`docs/evidence/breeze-offscreen/2026-12-01/`). With the pointer on the bar
-/// the factor is 1, [`SCROLLBAR_HANDLE_ALPHA`].
+/// the factor is 1, [`SCROLLBAR_HANDLE_ALPHA`]. The hovered handle at the
+/// factor 0.7, the bar's fade's other end, takes View's `DecorationHover` at
+/// the same alpha (kde-more.md K199).
 const SCROLLBAR_FOCUSED_HANDLE_ALPHA: f32 = 0.35;
 
 /// The alpha of the button text a checked flat Breeze button is filled
@@ -4598,6 +4615,11 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
             .map(|[bg, hv]| overlay(bg, hv, SCROLLBAR_HANDLE_ALPHA)),
     );
     replace(
+        &mut c.scrollbar_thumb_hover_bar_out,
+        rule.given([s.window_bg, s.hover])
+            .map(|[bg, hv]| overlay(bg, hv, SCROLLBAR_FOCUSED_HANDLE_ALPHA)),
+    );
+    replace(
         &mut c.scrollbar_thumb,
         rule.given([s.window_bg, s.window_fg])
             .map(|[bg, fg]| overlay(bg, fg, SCROLLBAR_IDLE_HANDLE_ALPHA)),
@@ -5197,6 +5219,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         text_scale: ctx.text_scale,
     };
     let ui_face = face_of(system.and_then(|s| s.ui_font.as_ref()), FONT_FACE);
+    let ui_bold_face = bold_face_of(system.and_then(|s| s.ui_font.as_ref()), ui_face);
     let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, ui_face, os, units);
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
     let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
@@ -5372,6 +5395,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 laid_face(ui_face, system.and_then(|s| s.menu_font.as_ref())),
                 menu_font.size_px,
             ),
+            bold_laid_face(ui_bold_face, system.and_then(|s| s.menu_font.as_ref())),
             &layout,
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
@@ -5448,15 +5472,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         group_box: group_box(c, &typography, &layout),
         message: message(c, &typography, &layout),
         tag: tag(c, &typography, &layout),
-        badge: badge(c, &typography, &layout),
-        breadcrumb: breadcrumb(
-            c,
-            &colors,
-            &typography,
-            &layout,
-            bold_face_of(system.and_then(|s| s.ui_font.as_ref()), ui_face),
-            motion,
-        ),
+        badge: badge(c, &typography, &layout, ui_bold_face),
+        breadcrumb: breadcrumb(c, &colors, &typography, &layout, ui_bold_face, motion),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
         // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
         // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
@@ -5762,6 +5779,17 @@ fn bold_face_of(os: Option<&OsFont>, regular: FaceLineMetrics) -> FaceLineMetric
     os.and_then(|font| font.bold_line_metrics)
         .filter(usable_face)
         .unwrap_or(regular)
+}
+
+/// The bold face of a widget's font, as [`laid_face`] gives its regular
+/// face: of the system's font `os` for the widget where it names a family
+/// ([`bold_face_of`] over that font's regular face), else `base_bold`, the
+/// UI font's bold face.
+fn bold_laid_face(base_bold: FaceLineMetrics, os: Option<&OsFont>) -> FaceLineMetrics {
+    match os {
+        Some(os) if os.family.is_some() => bold_face_of(Some(os), face_of(Some(os), FONT_FACE)),
+        _ => base_bold,
+    }
 }
 
 /// The line height of a style of `size` in `face`, in logical pixels: Qt's
@@ -7242,12 +7270,25 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
         }),
         c.scrollbar_thumb_bar_hover.map(fill),
     )
+    // The hovered and the pressed handle: DecorationHover, the hover drawn before the focus; at the
+    // bar's factor 0.7 without `HOVER_WITHIN`, the end the bar's layered fade mixes from
+    // (kde-more.md K199; design run 9, ruling 1), at the factor 1 with it.
     .rules(
         [
             RuleSelector::on(WidgetState::HOVER),
             RuleSelector::on(WidgetState::PRESSED),
         ],
-        [fill(c.scrollbar_thumb_hover), pen(c.decoration_hover)],
+        [
+            fill(c.scrollbar_thumb_hover_bar_out),
+            pen(c.decoration_hover),
+        ],
+    )
+    .rules(
+        [
+            RuleSelector::on(WidgetState::HOVER | WidgetState::HOVER_WITHIN),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::HOVER_WITHIN),
+        ],
+        [fill(c.scrollbar_thumb_hover)],
     )
     .build();
     ScrollbarWidget::new(
@@ -7476,7 +7517,8 @@ fn input(
 fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: Motion) -> InputWidget {
     // `input.step_arrow`: kde-more.md K46 (measured 2026-12-15, offscreen Breeze 6.8.4, Qt
     // 6.12.1): at rest #444749 / #d9dada; the pointer on an arrow that arrow alone in hoverColor(),
-    // `[Colors:View]` DecorationHover, #3daee9; pressed the same, the focus without the pointer as
+    // `[Colors:View]` DecorationHover, #3daee9 (the View set's measured where View, Button and
+    // Window differ: core C8b `kde-measure/c8b/out_q2_sets_x1.txt`); pressed the same, the focus without the pointer as
     // at rest; at the bound arrowColor() of the Disabled group, #b5b6b7 / #555658, kept under the
     // pointer, as the hover needs the step enabled (breezestyle.cpp `renderSpinBoxArrow` at breeze
     // v6.8.4); K42's pen
@@ -7992,17 +8034,20 @@ fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
 /// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
-/// menu font's height (K184). Items change at once (kde-more.md K51). The
-/// item's padding is on the physical sides of `direction`.
+/// menu font's height (K184), and centred by `section_face`, the menu font's
+/// bold face (K188). Items change at once (kde-more.md K51). The item's
+/// padding is on the physical sides of `direction`.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the section's line is the menu font's height, which the font's style does not hold"
+    reason = "the section's line is the menu font's height and its face the bold one, which the \
+              font's style does not hold"
 )]
 fn menu(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
     section_line: f32,
+    section_face: FaceLineMetrics,
     layout: &LayoutMetrics,
     icon_size: f32,
     direction: Direction,
@@ -8149,9 +8194,12 @@ fn menu(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
     );
-    // Bold keeps the menu font's baseline offset (K188): the bold face's ascent and descent in
-    // 1/64 px are the regular's at all eleven fonts measured (kde-more.md K184, the bold metrics).
+    // Bold, the baseline offset (K188) of the bold face's ascent and descent (`section_face`) at
+    // the menu font's size.
     section_label.weight = MENU_SECTION_WEIGHT;
+    section_label.centre_baseline = section_label
+        .centre_baseline
+        .map(|_| centre_baseline_px(section_face, section_label.size_px));
     section_label.line_height = section_line;
     section_label.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
     menu.section_label = section_label;
@@ -8254,8 +8302,10 @@ fn tab(
             // not stepped; a chosen tab changes at once.
             fade(TAB_BAR_TRANSITION, motion),
             // kde-more.md K198 (measured, design run 8): an unselected tab's hover fill both ways
-            // in 100 ms, what the hover rule below changes (breezestyle.cpp
-            // `drawTabBarTabShapeControl`, breezetabbardata.cpp at breeze v6.8.4). kde-more.md
+            // in 100 ms, what the hover rule below changes; restarted from its end when turned,
+            // and of the tabs only the one left last fading out (measured, design run 9
+            // `out_q2b_*` `hv_*`) (breezestyle.cpp `drawTabBarTabShapeControl`,
+            // breezetabbardata.cpp `TabBarData::updateState` at breeze v6.8.4). kde-more.md
             // K203 (measured, design run 9 `out_q2b_*`): the focus line under the selected tab's
             // label both ways in 100 ms, not stepped, restarted from its end when turned
             // (`TabBarData::updateState`'s `restart()`); a tab that stops being the selected one,
@@ -8271,7 +8321,8 @@ fn tab(
                         PartStated::FILL,
                         FadeDrawn::Both,
                         TAB_BAR_TRANSITION,
-                    ),
+                    )
+                    .restarting(),
                     FlagFade::new(
                         WidgetState::FOCUS_VISIBLE,
                         WidgetState::NONE,
@@ -9155,9 +9206,11 @@ fn combo_box(
         .build();
     // `combo_box.edit_chevron`: kde-more.md K160 (measured 2026-12-15): the editable box's arrow,
     // the same arrow in the same column, WindowText mixed 15 % towards Window at rest and with the
-    // focus, Highlight with the pointer on the arrow, the Disabled group's Text unmixed where the box
-    // is disabled; pressed not measured (breezestyle.cpp `drawComboBoxComplexControl` at breeze
-    // v6.8.4)
+    // focus, hoverColor(), `[Colors:View]` DecorationHover, with the pointer on the arrow (design
+    // run 9 M3 and core C8b `kde-measure/c8b/out_q2_sets_x1.txt`: #00ff00, the View set's, where
+    // View, Button and Window differ, and Highlight #0000ff), the Disabled group's Text unmixed
+    // where the box is disabled; pressed not measured (breezestyle.cpp
+    // `drawComboBoxComplexControl`: `_helper->hoverColor` at breeze v6.8.4)
     let edit_chevron = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(COMBO_BOX_ARROW_SIZE),
@@ -9178,7 +9231,7 @@ fn combo_box(
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
-            [IconProp::Color(c.selection_background)],
+            [IconProp::Color(c.decoration_hover)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -9740,9 +9793,14 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
 /// Kirigami's `Badge`: a pill (radius half the height, for one line) in the message's line and fill
 /// of its kind, padding 3 and 7 inside the line; the smallest readable font, bold, WindowText moved
 /// 0.17 towards the fill (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami
-/// v6.33.0). Not in the model: corners 5 for a badge of more lines, and a badge never narrower than
-/// high.
-fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> BadgeWidget {
+/// v6.33.0), centred by `bold_face`, the bold face of the UI font the caption is drawn in (K188).
+/// Not in the model: corners 5 for a badge of more lines, and a badge never narrower than high.
+fn badge(
+    c: &SchemeColors,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+    bold_face: FaceLineMetrics,
+) -> BadgeWidget {
     let container = STATUS_KINDS
         .into_iter()
         .fold(
@@ -9767,11 +9825,13 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
         .caption
         .as_ref()
         .map_or_else(TextStyle::default, |caption| label(caption, None));
-    // The caption bold, with the regular face's metrics and baseline offset (K188) as the menu's
-    // bold section label: the bold face's ascent and descent in 1/64 px, its text line and its
-    // font height are the regular's at all eleven fonts measured, and a centred bold "H" stands
-    // on the regular's row in every box 20 to 40 high (kde-more.md K184, the bold metrics).
+    // The caption bold, with the regular face's text line, which the bold face's equals at all
+    // eleven fonts measured (kde-more.md K184, the bold metrics), and the baseline offset (K188)
+    // of the bold face's ascent and descent (`bold_face`) at the caption's size.
     text.weight = BADGE_TEXT_WEIGHT;
+    text.centre_baseline = text
+        .centre_baseline
+        .map(|_| centre_baseline_px(bold_face, text.size_px));
     text.stated |= TextStated::WEIGHT;
     let label = STATUS_KINDS
         .into_iter()

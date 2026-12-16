@@ -2648,7 +2648,7 @@
             "hover"
           ],
           "thumb": {
-            "fill": "#276897",
+            "fill": "#2a597b",
             "stroke": {
               "width": 1.001,
               "color": "#1d99f333"
@@ -2660,11 +2660,29 @@
             "pressed"
           ],
           "thumb": {
-            "fill": "#276897",
+            "fill": "#2a597b",
             "stroke": {
               "width": 1.001,
               "color": "#1d99f333"
             }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "hover_within"
+          ],
+          "thumb": {
+            "fill": "#276897"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "hover_within"
+          ],
+          "thumb": {
+            "fill": "#276897"
           }
         }
       ]
@@ -2717,7 +2735,8 @@
               "duration_ms": 0,
               "delay_ms": 0,
               "timing": "linear"
-            }
+            },
+            "restarts": true
           },
           {
             "flags": [
@@ -4605,7 +4624,7 @@
             "hover"
           ],
           "edit_chevron": {
-            "color": "#3daee9"
+            "color": "#1d99f3"
           }
         },
         {

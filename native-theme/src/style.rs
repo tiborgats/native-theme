@@ -81,10 +81,13 @@ pub enum FocusKind {
     /// The line lies under a box: it is `stroke.width` thick, its centre
     /// line `offset` below the box's lower edge, and it reaches
     /// `stroke.width / 2` beyond the box's left and right edges, in both
-    /// directions of writing. Each of its four edges is multiplied by the
+    /// directions of writing. Each of its four edges, in the window's
+    /// coordinates (the box's place in the window), is multiplied by the
     /// scale and rounded to a whole device pixel, halves up; the rectangle
-    /// between them is filled, then clipped to the widget's box in device
-    /// pixels.
+    /// between them is filled, then clipped to the widget's rectangle in the
+    /// window, each of its edges multiplied by the scale and rounded the same
+    /// way. Rounded in the widget's own coordinates instead, the line can
+    /// fall a device row or column off at a fractional scale.
     ///
     /// On `tab.tab` the line lies under the selected tab's label. The label's
     /// box is the label's advance by its line height, centred in the label's

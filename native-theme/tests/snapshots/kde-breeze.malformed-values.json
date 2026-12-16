@@ -2639,7 +2639,7 @@
             "hover"
           ],
           "thumb": {
-            "fill": "#2f6888",
+            "fill": "#2a546b",
             "stroke": {
               "width": 1.001,
               "color": "#3daee933"
@@ -2651,11 +2651,29 @@
             "pressed"
           ],
           "thumb": {
-            "fill": "#2f6888",
+            "fill": "#2a546b",
             "stroke": {
               "width": 1.001,
               "color": "#3daee933"
             }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "hover_within"
+          ],
+          "thumb": {
+            "fill": "#2f6888"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "hover_within"
+          ],
+          "thumb": {
+            "fill": "#2f6888"
           }
         }
       ]
@@ -2708,7 +2726,8 @@
               "duration_ms": 100,
               "delay_ms": 0,
               "timing": "linear"
-            }
+            },
+            "restarts": true
           },
           {
             "flags": [

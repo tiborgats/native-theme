@@ -935,6 +935,70 @@ fn a_bold_breadcrumb_part_is_centred_by_the_bold_face() {
     );
 }
 
+/// Core C8, extras item 3: the badge's bold label, in the caption's size of the UI font, and the
+/// menu's bold section label take their baseline offset from the UI font's bold face where it
+/// differs from the regular face's; a menu font that names a family, from that font's own bold
+/// face.
+#[test]
+fn the_badge_and_the_menu_section_are_centred_by_the_bold_face() -> TestResult {
+    let regular = FaceLineMetrics::new(1000, 1069, 293);
+    let bold = FaceLineMetrics::new(1000, 1150, 250);
+    let menu_bold = FaceLineMetrics::new(1000, 1200, 200);
+    let ui_font = || {
+        let mut font = OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Px(13.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(regular);
+        font.bold_line_metrics = Some(bold);
+        font
+    };
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(ui_font()),
+        ..SystemOverrides::default()
+    });
+    let caption = theme.typography.caption.as_ref().ok_or("no caption")?;
+    let badge = theme.badge.label(StatusQuery::default());
+    assert_eq!(
+        badge.centre_baseline,
+        Some(centre_baseline_px(bold, caption.size_px))
+    );
+    assert_ne!(badge.centre_baseline, caption.centre_baseline);
+    let section = &theme.menu.section_label;
+    assert_eq!(
+        section.centre_baseline,
+        Some(centre_baseline_px(bold, section.size_px))
+    );
+    assert_ne!(
+        section.centre_baseline,
+        theme.menu.item_label(WidgetState::NONE).centre_baseline
+    );
+    let mut menu_font = OsFont::new(
+        Some(Arc::from(FONT_FAMILY)),
+        Some(FontSize::Px(15.0)),
+        None,
+        None,
+        None,
+    )
+    .with_line_metrics(regular);
+    menu_font.bold_line_metrics = Some(menu_bold);
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(ui_font()),
+        menu_font: Some(menu_font),
+        ..SystemOverrides::default()
+    });
+    let section = &theme.menu.section_label;
+    assert_eq!(section.size_px, 15.0);
+    assert_eq!(
+        section.centre_baseline,
+        Some(centre_baseline_px(menu_bold, 15.0))
+    );
+    Ok(())
+}
+
 /// kde-more.md K188: every text style of the typography and every widget text part that states a
 /// line states the baseline offset of its face, in both schemes and at text scale 2; a prop of the
 /// face or the size clears it, a colour keeps it.
@@ -2141,7 +2205,8 @@ const BAR_HOVER_UNFOCUSED: WidgetState =
 /// the view that has the focus the focus colour's, #96cfed / #2f6888
 /// (measured, `docs/evidence/breeze-offscreen/2026-12-01/`), with the focus
 /// colour's outline of the handle at rest. The hovered and the pressed handle
-/// are over both.
+/// are over both; without `HOVER_WITHIN`, the bar's fade's other end, only
+/// their fill differs (kde-more.md K199).
 #[test]
 fn the_handle_with_the_pointer_on_the_bar_but_off_the_handle() {
     let [light, dark] = both_schemes();
@@ -2167,13 +2232,15 @@ fn the_handle_with_the_pointer_on_the_bar_but_off_the_handle() {
             "{scheme:?}"
         );
         for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            for bar in [WidgetState::HOVER_WITHIN, BAR_HOVER_UNFOCUSED] {
-                assert_eq!(
-                    thumb(state.union(bar)),
-                    thumb(state),
-                    "{scheme:?} {state:?} {bar:?}"
-                );
-            }
+            let on_bar = thumb(state.union(WidgetState::HOVER_WITHIN));
+            assert_eq!(
+                thumb(state.union(BAR_HOVER_UNFOCUSED)),
+                on_bar,
+                "{scheme:?} {state:?}"
+            );
+            let off_bar = thumb(state);
+            assert_eq!(off_bar.stroke, on_bar.stroke, "{scheme:?} {state:?}");
+            assert_ne!(off_bar.fill, on_bar.fill, "{scheme:?} {state:?}");
         }
     }
 }
@@ -2305,11 +2372,6 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
         (WidgetState::UNFOCUSED_VIEW, 0xcbcdcd, pen(text)),
         (BAR_HOVER_UNFOCUSED, 0xbcbebf, pen(text)),
         (
-            WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW),
-            0x77f878,
-            pen(hover),
-        ),
-        (
             WidgetState::HOVER
                 .union(WidgetState::HOVER_WITHIN)
                 .union(WidgetState::UNFOCUSED_VIEW),
@@ -2346,8 +2408,9 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
 /// the handle the hover colour at 0.5 with the hover pen; in a view without
 /// the focus with the pointer on the bar the window text at 0.25 with its
 /// pen. Each fill is the measured pixel of that scheme
-/// (`docs/evidence/breeze-offscreen/2026-12-01/scrollbar_custom.txt`). No rule
-/// is dead.
+/// (`docs/evidence/breeze-offscreen/2026-12-01/scrollbar_custom.txt`). The
+/// hovered handle without `HOVER_WITHIN`, the bar's fade's other end, the
+/// hover colour at 0.35 (kde-more.md K199). No rule is dead.
 #[test]
 fn the_handle_s_states_under_a_system_with_distinct_decorations() {
     let theme = light_with(custom_system());
@@ -2374,12 +2437,6 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
             pen(focus),
         ),
         (
-            WidgetState::HOVER,
-            overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
-            0x88c888,
-            pen(hover),
-        ),
-        (
             WidgetState::HOVER.union(WidgetState::HOVER_WITHIN),
             overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
             0x88c888,
@@ -2397,6 +2454,12 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         assert_eq!(fill, hex(measured), "{state:?}");
         assert_eq!(thumb.stroke, stroke, "{state:?}");
     }
+    let off_bar = theme.scrollbar.thumb(WidgetState::HOVER);
+    assert_eq!(
+        solid(&off_bar.fill),
+        Some(overlay(window, hover, SCROLLBAR_FOCUSED_HANDLE_ALPHA))
+    );
+    assert_eq!(off_bar.stroke, pen(hover));
     let dead: Vec<_> = theme
         .dead_rules()
         .into_iter()
@@ -3994,6 +4057,9 @@ fn derivations_on_breeze_s_own_settings() {
         ("list_header_pressed", |c| c.list_header_pressed),
         ("list_header_separator", |c| c.list_header_separator),
         ("scrollbar_thumb_hover", |c| c.scrollbar_thumb_hover),
+        ("scrollbar_thumb_hover_bar_out", |c| {
+            c.scrollbar_thumb_hover_bar_out
+        }),
         ("scrollbar_thumb", |c| c.scrollbar_thumb),
         ("progress_fill", |c| c.progress_fill),
         ("tab_hover", |c| c.tab_hover),
@@ -6917,7 +6983,8 @@ fn the_parts_breeze_fades_state_their_per_flag_fades() {
                     FILL,
                     Both,
                     TAB_BAR_TRANSITION
-                ),
+                )
+                .restarting(),
                 FlagFade::new(
                     WidgetState::FOCUS_VISIBLE,
                     NONE,
@@ -7082,6 +7149,105 @@ fn the_view_frame_s_fades_give_the_measured_lines() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// Design run 9, ruling 1 (kde-more.md K199): with the handle's hover fade at `h` and the bar's
+/// layered fade at `g`, `fade_states` gives the fill as the bilinear product of the four corners,
+/// rest, bar, the hovered handle at the bar's factor 0.7 and the hovered one, which are Breeze's
+/// (design run 9 `out_q1_*`); at `h = g = 0.3` the light handle is within 2 steps of the pixel
+/// measured 43 ms after the pointer came onto the handle (`A_out_to_handle`). The line takes no
+/// weight from the bar's fade.
+#[test]
+fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
+    const U: WidgetState = WidgetState::UNFOCUSED_VIEW;
+    let (hover, bar) = (WidgetState::HOVER, WidgetState::HOVER_WITHIN);
+    let rgb = |color: Color| {
+        let [r, g, b, _] = color.to_srgb8();
+        [f32::from(r), f32::from(g), f32::from(b)]
+    };
+    for (theme, corners) in both_schemes().into_iter().zip([
+        [0xcbcdcd, 0xbcbebf, 0xb1d9ef, 0x96cfed],
+        [0x46494b, 0x57595b, 0x2a546b, 0x2f6888],
+    ]) {
+        let fill = |state| {
+            solid(&theme.scrollbar.thumb(state).fill)
+                .map(rgb)
+                .ok_or("no solid fill")
+        };
+        let [rest, on_bar, hovered_off, hovered] =
+            [U, bar | U, hover | U, hover | bar | U].map(fill);
+        let [rest, on_bar, hovered_off, hovered] = [rest?, on_bar?, hovered_off?, hovered?];
+        assert_eq!(
+            [rest, on_bar, hovered_off, hovered],
+            corners.map(|corner| rgb(hex(corner)))
+        );
+        let thumb = theme.scrollbar.thumb(WidgetState::NONE);
+        let fades = thumb.stated_fades().ok_or("no fades")?;
+        let state = hover | bar | U;
+        for h in [0.0, 0.3, 0.5, 1.0] {
+            for g in [0.0, 0.3, 0.5, 1.0] {
+                let drawn = [Some(h), None, Some(g)];
+                let mut sum = [0.0_f32; 3];
+                for (x, w) in fade_states(fades, state, PartStated::FILL, &drawn) {
+                    let look = fill(x)?;
+                    for (s, l) in sum.iter_mut().zip(look) {
+                        *s += w * l;
+                    }
+                }
+                for channel in 0..3 {
+                    let at = |corner: [f32; 3]| corner.get(channel).copied().unwrap_or(f32::NAN);
+                    let product = at(rest) * (1.0 - h) * (1.0 - g)
+                        + at(on_bar) * (1.0 - h) * g
+                        + at(hovered_off) * h * (1.0 - g)
+                        + at(hovered) * h * g;
+                    let got = sum.get(channel).copied().unwrap_or(f32::NAN);
+                    assert!((got - product).abs() < 1e-3, "{h} {g}: {got} {product}");
+                }
+                let stroke = fade_states(fades, state, PartStated::STROKE, &drawn);
+                assert_eq!(stroke.len(), 2, "{h} {g}: {stroke:?}");
+                if (h, g) == (0.3, 0.3) && corners[0] == 0xcbcdcd {
+                    let measured = rgb(hex(0xbecdd5));
+                    assert!(
+                        sum.iter().zip(measured).all(|(s, m)| (s - m).abs() <= 2.0),
+                        "{sum:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Core C8b (kde-measure/c8b, `cfg-sets`: DecorationHover #00ff00 in the View set, #ff00ff in the
+/// Button set, #ffa000 in the Window set): the spin box's arrows, the editable combo box's arrow
+/// and the scroll bar's handle hover in the View set's DecorationHover, Breeze's hoverColor():
+/// the arrows #00ff00, the hovered handle #77f878, at the bar's factor 0.7 the corner that
+/// explains 549 of 551 readings, #9bf59d.
+#[test]
+fn the_arrows_and_the_handle_hover_in_the_view_set_s_colour() {
+    let mut system = hover_roles_system();
+    for (_, os) in &mut system.color_schemes {
+        os.kde_button_decoration_hover = Some(hex(0xff00ff));
+        os.kde_window_decoration_hover = Some(hex(0xffa000));
+    }
+    let theme = light_with(system);
+    let view_hover = hex(0x00ff00);
+    assert_eq!(theme.input.step_arrow(WidgetState::HOVER).color, view_hover);
+    assert_eq!(
+        theme.combo_box.edit_chevron(WidgetState::HOVER).color,
+        view_hover
+    );
+    let u = WidgetState::UNFOCUSED_VIEW;
+    for (state, measured) in [
+        (WidgetState::HOVER | WidgetState::HOVER_WITHIN | u, 0x77f878),
+        (WidgetState::HOVER | u, 0x9bf59d),
+    ] {
+        let fill = solid(&theme.scrollbar.thumb(state).fill);
+        assert!(
+            fill.is_some_and(|fill| near_pixel(fill, measured)),
+            "{state:?} {fill:?}"
+        );
+    }
 }
 
 /// Design run 9, ruling 2 (kde-more.md K203): a spin box's arrow at the bound under the pointer

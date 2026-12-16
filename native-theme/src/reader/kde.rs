@@ -1058,14 +1058,19 @@ const QFONT_BOLD_WEIGHT: u16 = 700;
 /// weight and style (the weight `QFont::Normal` and the style normal where
 /// the font states none, as a `QFont` keeps them); a font without a family,
 /// or whose face `metrics` does not find, gets none (S §3.3, the system
-/// fonts' line metrics). The UI font also gets the line metrics of its bold
-/// face, its family and style at [`QFONT_BOLD_WEIGHT`], the same way.
+/// fonts' line metrics). The UI and the menu font also get the line metrics
+/// of their bold face, their family and style at [`QFONT_BOLD_WEIGHT`], the
+/// same way: a breadcrumb's last part, a badge and a menu's section draw
+/// them bold.
 #[cfg(any(test, feature = "system-fonts"))]
 fn measure_faces(
     overrides: &mut SystemOverrides,
     metrics: &impl Fn(&str, u16, FontStyle) -> Option<super::FaceLineMetrics>,
 ) {
-    if let Some(font) = &mut overrides.ui_font {
+    for font in [&mut overrides.ui_font, &mut overrides.menu_font]
+        .into_iter()
+        .flatten()
+    {
         font.bold_line_metrics = font.family.as_deref().and_then(|family| {
             metrics(
                 family,
