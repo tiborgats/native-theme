@@ -70,6 +70,7 @@ pub struct TextField {
     field: Field,
     decorations: Vec<TextDecoration>,
     disabled: bool,
+    trailing: Option<AnyElement>,
 }
 
 enum Field {
@@ -111,7 +112,16 @@ impl TextField {
             field,
             decorations: Vec::new(),
             disabled: false,
+            trailing: None,
         }
+    }
+
+    /// `element` inside the frame after the text, faded with the field
+    /// alone; dropped where the field is component's own
+    /// ([`Self::frames`]).
+    pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
+        self.trailing = Some(element.into_any_element());
+        self
     }
 
     /// The application's own decorations of the text, kept beside the
@@ -521,6 +531,7 @@ impl RenderOnce for TextField {
             field,
             decorations,
             disabled,
+            trailing,
         } = self;
         match field {
             Field::Input(state, input) => {
@@ -528,6 +539,7 @@ impl RenderOnce for TextField {
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
+                let rtl = LayoutDirection::global(cx).is_rtl();
                 layered(
                     &state,
                     Kind::Line,
@@ -536,13 +548,22 @@ impl RenderOnce for TextField {
                     window,
                     cx,
                     |letters| {
-                        input
+                        let input = input
                             .bg(gpui::transparent_black())
                             .border_color(gpui::transparent_black())
                             .when_some(letters.and_then(|l| l.text), |input, colour| {
                                 input.text_color(colour)
-                            })
-                            .into_any_element()
+                            });
+                        match trailing.filter(|_| letters.is_some()) {
+                            Some(trailing) => div()
+                                .flex()
+                                .when(rtl, |row| row.flex_row_reverse())
+                                .w_full()
+                                .child(div().flex_1().min_w_0().child(input))
+                                .child(trailing)
+                                .into_any_element(),
+                            None => input.into_any_element(),
+                        }
                     },
                 )
             }

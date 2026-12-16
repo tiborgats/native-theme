@@ -1151,4 +1151,7 @@ into_element!(ListRow, HeadCell);
 // Drop-down lists (0.8.3 spec, the gpui part, G8).
 mod drop_down;
 
-pub use drop_down::{DropDown, DropDownLook, DropDownState, match_highlighted};
+pub use drop_down::{
+    ColorChoice, ColorField, ColorFieldState, DropDown, DropDownLook, DropDownState,
+    EditableDropDown, match_highlighted,
+};

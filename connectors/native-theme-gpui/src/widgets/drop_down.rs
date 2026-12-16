@@ -15,17 +15,18 @@ use gpui::{
     deferred, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
+use gpui_component::input::{Input, InputState, MoveDown, MoveUp};
 use gpui_component::list::{List, ListDelegate, ListState};
 use gpui_component::searchable_list::{
-    SearchableListChange, SearchableListDelegate, SearchableListItem,
+    SearchableListChange, SearchableListDelegate, SearchableListItem, SearchableVec,
 };
 use gpui_component::{
     ActiveTheme as _, ElementExt as _, Icon, IconName, IndexPath, Selectable, Sizable as _, Size,
     StyleSized as _, StyledExt as _, ThemeStyled as _,
 };
 use native_theme::{
-    IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle, ResolvedTheme, TextStyle,
-    WidgetState,
+    Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle, ResolvedTheme,
+    TextStyle, WidgetState,
 };
 
 use super::{
@@ -177,14 +178,35 @@ fn row_text(r: &ResolvedTheme, state: WidgetState) -> (TextStyle, &'static str) 
 /// The height of a row drawn from `combo_box.item`: its text's line and
 /// `combo_box.row_padding` above and below; `None` where either is
 /// unstated.
-fn row_height(r: &ResolvedTheme) -> Option<f32> {
-    let padding = r.combo_box.row_padding?;
+fn row_height(r: &ResolvedTheme, swatch: bool) -> Option<f32> {
+    let padding = row_padding(r, swatch)?;
     let (text, home) = row_text(r, WidgetState::NONE);
-    let font = crate::uncoloured_font(&text, home).ok()?;
-    let line = font
-        .line
-        .unwrap_or(font.size * r.typography.line_height_multiplier);
-    Some(line + padding.top + padding.bottom)
+    Some(text_line(r, &text, home)? + padding.top + padding.bottom)
+}
+
+/// The height of `text`'s line: its stated line, else its size at the
+/// theme's line height.
+fn text_line(r: &ResolvedTheme, text: &TextStyle, home: &'static str) -> Option<f32> {
+    let font = crate::uncoloured_font(text, home).ok()?;
+    Some(
+        font.line
+            .unwrap_or(font.size * r.typography.line_height_multiplier),
+    )
+}
+
+/// A row's padding: `combo_box.row_padding`, or a colour's row (`swatch`)
+/// `combo_box.swatch.row_inset` on every side where stated (a colour's row
+/// is the line high and twice the inset, kcolorcombo.cpp).
+fn row_padding(r: &ResolvedTheme, swatch: bool) -> Option<Edges> {
+    match r.combo_box.swatch.as_ref().filter(|_| swatch) {
+        Some(s) => Some(Edges::new(
+            s.row_inset,
+            s.row_inset,
+            s.row_inset,
+            s.row_inset,
+        )),
+        None => r.combo_box.row_padding,
+    }
 }
 
 /// The open list's panel: `combo_box.list` where the theme states anything
@@ -220,6 +242,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// The focus handles whose loss closes the list.
     watched: Vec<FocusHandle>,
     subscriptions: Vec<Subscription>,
+    /// An editable combo box's text ([`EditableDropDown`]), which a choice
+    /// sets to its title.
+    edit: Option<Entity<InputState>>,
 }
 
 impl<D: SearchableListDelegate> DropDownState<D> {
@@ -244,6 +269,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             query: String::new(),
             multiple: false,
             highlight: false,
+            swatch: false,
         };
         let list = cx.new(|cx| {
             let mut list = ListState::new(rows, window, cx);
@@ -264,6 +290,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             popover: None,
             watched: Vec::new(),
             subscriptions: Vec::new(),
+            edit: None,
         };
         state.watch(window, cx);
         state
@@ -484,6 +511,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             }
             self.sync(Some(at), window, cx);
             self.set_open(false, window, cx);
+            if let Some(input) = self.edit.clone() {
+                let title = item.title();
+                input.update(cx, |input, cx| input.set_value(title, window, cx));
+            }
             self.focus.focus(window, cx);
         }
         let chosen = self.selection.clone();
@@ -537,14 +568,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             .first()
             .and_then(|(ix, _)| rows.iter().position(|row| row == ix));
         let target = match key {
-            "down" | "pagedown" => match current {
-                Some(at) => rows.get(at + 1).copied(),
-                None => rows.first().copied(),
-            },
-            "up" | "pageup" => match current {
-                Some(at) => at.checked_sub(1).and_then(|at| rows.get(at).copied()),
-                None => rows.first().copied(),
-            },
+            "down" | "pagedown" => Self::neighbour(&rows, current, true),
+            "up" | "pageup" => Self::neighbour(&rows, current, false),
             "home" => rows.first().copied(),
             "end" => rows.last().copied(),
             _ => {
@@ -569,12 +594,65 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                     })
             }
         };
+        self.choose_other(target, window, cx);
+        true
+    }
+
+    /// The enabled row after (`forward`) or before the one at `current` in
+    /// `rows`, the first where none is current.
+    fn neighbour(rows: &[IndexPath], current: Option<usize>, forward: bool) -> Option<IndexPath> {
+        match current {
+            Some(at) if forward => rows.get(at + 1).copied(),
+            Some(at) => at.checked_sub(1).and_then(|at| rows.get(at).copied()),
+            None => rows.first().copied(),
+        }
+    }
+
+    /// Chooses `target` where it is a row and not the one chosen.
+    fn choose_other(
+        &mut self,
+        target: Option<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(ix) = target
             && Some(ix) != self.selection.first().map(|(ix, _)| *ix)
         {
             self.choose(ix, window, cx);
         }
-        true
+    }
+
+    /// Up or Down on an editable combo box's closed field: the row before
+    /// or after the chosen one is chosen, and its title is the text
+    /// (kde-more.md K185).
+    fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.enabled_rows(cx);
+        let current = self
+            .selection
+            .first()
+            .and_then(|(ix, _)| rows.iter().position(|row| row == ix));
+        let target = Self::neighbour(&rows, current, forward);
+        self.choose_other(target, window, cx);
+    }
+
+    /// A key on an editable combo box's closed field (kde-more.md K185):
+    /// Alt+Down and F4 open the list; whether it took the key. Up and Down
+    /// are the field's actions ([`Self::step`]); Space, Home, End, Enter and
+    /// Return are the text's.
+    fn edit_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let m = event.keystroke.modifiers;
+        let plain = !(m.control || m.alt || m.platform || m.function);
+        let key = event.keystroke.key.as_str();
+        if (key == "down" && m.alt && !(m.control || m.platform)) || (key == "f4" && plain) {
+            self.set_open(true, window, cx);
+            return true;
+        }
+        false
     }
 
     /// Home and End on the open list: its current row to the first or the
@@ -629,6 +707,8 @@ struct Rows<D: SearchableListDelegate> {
     query: String,
     multiple: bool,
     highlight: bool,
+    /// Rows of colours ([`ColorField`]).
+    swatch: bool,
 }
 
 impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
@@ -685,6 +765,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             checked,
             multiple: self.multiple,
             disabled: !enabled,
+            swatch: self.swatch,
             content,
             hover,
         })
@@ -749,6 +830,8 @@ struct DropRow {
     checked: bool,
     multiple: bool,
     disabled: bool,
+    /// A colour's row, its content the colour's box.
+    swatch: bool,
     content: AnyElement,
     hover: Option<OnHover>,
 }
@@ -805,7 +888,7 @@ impl RenderOnce for DropRow {
             let check = check_mark(r, self.checked);
             return ListRow::new(self.id)
                 .selected(self.selected)
-                .when_some(r.and_then(|r| r.combo_box.row_padding), |row, p| {
+                .when_some(r.and_then(|r| row_padding(r, self.swatch)), |row, p| {
                     row.pt(px(p.top))
                         .pr(px(p.right))
                         .pb(px(p.bottom))
@@ -818,7 +901,13 @@ impl RenderOnce for DropRow {
                         .min_w_0()
                         .items_center()
                         .justify_between()
-                        .child(div().min_w_0().truncate().child(self.content))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .when(self.swatch, |c| c.flex_1())
+                                .truncate()
+                                .child(self.content),
+                        )
                         .child(check),
                 )
                 .into_any_element();
@@ -853,14 +942,20 @@ impl RenderOnce for DropRow {
             .flex()
             .items_center()
             .justify_between()
-            .when_some(r.combo_box.row_padding, |row, p| {
+            .when_some(row_padding(r, self.swatch), |row, p| {
                 row.pt(px(p.top))
                     .pr(px(p.right))
                     .pb(px(p.bottom))
                     .pl(px(p.left))
             })
             .when_some(colour, |row, c| row.text_color(c))
-            .child(label.min_w_0().truncate().child(self.content))
+            .child(
+                label
+                    .min_w_0()
+                    .when(self.swatch, |l| l.flex_1())
+                    .truncate()
+                    .child(self.content),
+            )
             .children(check);
         let selector = self.id.to_string();
         div()
@@ -994,6 +1089,9 @@ pub struct DropDown<D: SearchableListDelegate> {
     on_change: Option<ChangeHandler<D>>,
     style: StyleRefinement,
     id: Option<ElementId>,
+    /// A colour's box in the label's room, and rows of colours
+    /// ([`ColorField`]).
+    swatch: Option<AnyElement>,
 }
 
 impl<D: SearchableListDelegate> DropDown<D> {
@@ -1012,7 +1110,14 @@ impl<D: SearchableListDelegate> DropDown<D> {
             on_change: None,
             style: StyleRefinement::default(),
             id: None,
+            swatch: None,
         }
+    }
+
+    /// `swatch` in the label's place, and the rows drawn as colours' rows.
+    fn swatch(mut self, swatch: AnyElement) -> Self {
+        self.swatch = Some(swatch);
+        self
     }
 
     /// The trigger's id, which its parts' debug selectors start with
@@ -1110,7 +1215,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             on_change,
             style,
             id,
+            swatch,
         } = self;
+        let colours = swatch.is_some();
         state.update(cx, |s, cx| {
             s.multiple = multiple;
             s.disabled = disabled;
@@ -1123,6 +1230,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 let rows = list.delegate_mut();
                 rows.multiple = multiple;
                 rows.highlight = highlight;
+                rows.swatch = colours;
             });
             s.watch(window, cx);
         });
@@ -1149,10 +1257,15 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .flex_1()
             .min_w_0()
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .truncate()
-            .child(title.clone().or(placeholder).unwrap_or_default());
+            // A colour's box may lie outside the label's room (a negative
+            // `combo_box.swatch.field_inset`): no clip for it.
+            .when(!colours, |label| {
+                label.overflow_hidden().whitespace_nowrap().truncate()
+            })
+            .map(|label| match swatch {
+                Some(swatch) => label.child(swatch),
+                None => label.child(title.clone().or(placeholder).unwrap_or_default()),
+            });
         let trigger = div()
             .id(id.clone())
             .debug_selector({
@@ -1216,6 +1329,503 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             .child(trigger)
             .children(panel)
     }
+}
+
+/// An editable combo box (0.8.3 spec, the gpui part, G8; design run 9,
+/// ruling 12): a text field over an `InputState` with the arrow of a
+/// [`DropDownState`]'s list at its end.
+///
+/// * **Field:** [`TextField::input`](super::TextField::input), so
+///   `input.field`'s frame, letters and ring, the component's `Input` taking
+///   `geometry::input`'s refinement; where `combo_box.arrow_area_width` is
+///   stated, the arrow's column lies at the line's inner edge, the field's
+///   trailing padding between it and the text (K45).
+/// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
+///   the pointer on the column alone; its colour, where unstated, the
+///   field's text's (K160). `marks.arrow` at its size and stroke, else
+///   component's chevron. A press on the column opens or closes the list.
+/// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
+///   the row's title and gives the field the focus back.
+/// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
+///   before or after; Alt+Down and F4 open the list; Space, Home, End,
+///   Enter and Return are the text's, Enter reaching the parent as the
+///   field's `InputEvent::PressEnter`, which hands the typed text to the
+///   application. On the open list, as [`DropDown`]'s.
+#[derive(IntoElement)]
+pub struct EditableDropDown<D: SearchableListDelegate> {
+    state: Entity<DropDownState<D>>,
+    input: Entity<InputState>,
+    disabled: bool,
+    on_change: Option<ChangeHandler<D>>,
+    style: StyleRefinement,
+    id: Option<ElementId>,
+}
+
+impl<D: SearchableListDelegate> EditableDropDown<D> {
+    /// The editable combo box over `state`'s rows and `input`'s text.
+    pub fn new(state: &Entity<DropDownState<D>>, input: &Entity<InputState>) -> Self {
+        Self {
+            state: state.clone(),
+            input: input.clone(),
+            disabled: false,
+            on_change: None,
+            style: StyleRefinement::default(),
+            id: None,
+        }
+    }
+
+    /// The field's id, which its parts' debug selectors start with (`{id}`,
+    /// `{id}-arrow`); else one of the state's.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// Disabled or not: drawn disabled, no list opens.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Runs with the value of each row chosen, by the list or by Up and
+    /// Down; not for typed text, which the field's events carry.
+    #[must_use]
+    pub fn on_change(mut self, f: impl Fn(&[Value<D>], &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+}
+
+impl<D: SearchableListDelegate> Styled for EditableDropDown<D> {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            state,
+            input,
+            disabled,
+            on_change,
+            style,
+            id,
+        } = self;
+        let handle = input.read(cx).focus_handle(cx);
+        state.update(cx, |s, cx| {
+            s.multiple = false;
+            s.disabled = disabled;
+            s.on_change = on_change;
+            s.edit = Some(input.clone());
+            if s.focus != handle {
+                s.focus = handle.clone();
+            }
+            if disabled && s.open {
+                s.close(window, cx);
+            }
+            s.list.update(cx, |list, cx| {
+                list.set_searchable(false, cx);
+                let rows = list.delegate_mut();
+                rows.multiple = false;
+                rows.highlight = false;
+            });
+            s.watch(window, cx);
+        });
+        let id = id.unwrap_or_else(|| {
+            ElementId::from(("native-editable-drop-down", state.entity_id().as_u64()))
+        });
+        let (open, bounds, title) = {
+            let s = state.read(cx);
+            (s.open, s.trigger, s.title())
+        };
+        let focused = !disabled && handle.contains_focused(window, cx);
+        let mut at = WidgetState::NONE;
+        if disabled {
+            at |= WidgetState::DISABLED;
+        } else if focused {
+            at |= WidgetState::FOCUSED;
+        }
+        if open {
+            at |= WidgetState::OPEN;
+        }
+        let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let arrow = edit_arrow(theme, at, &id, cx);
+        let column = theme.and_then(|r| {
+            r.combo_box
+                .arrow_area_width
+                .filter(|w| w.is_finite() && *w >= 0.0)
+        });
+        // The trailing padding, and the line's part inside the field on the
+        // trailing side, which the frame lays out no room for.
+        let (trail, band) = theme
+            .map(|r| {
+                let rest = r.input.field(WidgetState::NONE);
+                let padding = crate::padding_of(&rest);
+                let bands = inside(&rest, "input.field");
+                if rtl {
+                    (padding[3].unwrap_or_default(), bands[3])
+                } else {
+                    (padding[1].unwrap_or_default(), bands[1])
+                }
+            })
+            .unwrap_or_default();
+        let toggle = state.clone();
+        let arrow = arrow
+            .when_some(column, |a, w| a.w(px(w)).h_full())
+            .when(!disabled, |a| {
+                a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    toggle.update(cx, |s, cx| s.toggle(window, cx));
+                })
+            });
+        let suffix = div()
+            .flex()
+            .h_full()
+            .items_center()
+            .when(column.is_some(), |s| {
+                s.child(div().flex_none().w(px(trail)))
+            })
+            .child(arrow)
+            .map(|s| if rtl { s.pl(px(band)) } else { s.pr(px(band)) });
+        let refinement = theme.and_then(|r| crate::geometry::input(r).ok());
+        let field = Input::new(&input).when_some(refinement.as_ref(), |mut input, style| {
+            gpui::Refineable::refine(input.style(), style);
+            input
+        });
+        // Inside a theme's frame the arrow follows the text in the frame:
+        // component's suffix keeps its own end padding and fades a second
+        // time where the field is disabled (input.rs, `Input::render`).
+        let field = if theme.is_some_and(|r| super::TextField::frames(r, false)) {
+            let field = field.when(column.is_some(), |input| {
+                if rtl {
+                    input.pl(px(0.))
+                } else {
+                    input.pr(px(0.))
+                }
+            });
+            super::TextField::input(&input, field).trailing(suffix)
+        } else {
+            super::TextField::input(&input, field.suffix(suffix))
+        }
+        .disabled(disabled);
+        let (up, down, keys) = (state.clone(), state.clone(), state.clone());
+        let trigger = div()
+            .id(id.clone())
+            .debug_selector({
+                let id = id.clone();
+                move || format!("{id}")
+            })
+            .role(Role::ComboBox)
+            .aria_expanded(open)
+            .when_some(title, |t, title| t.aria_value(title))
+            .on_prepaint({
+                let state = state.clone();
+                move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)
+            })
+            .when(!disabled && !open, |t| {
+                t.capture_action(move |_: &MoveUp, window, cx| {
+                    cx.stop_propagation();
+                    up.update(cx, |s, cx| s.step(false, window, cx));
+                })
+                .capture_action(move |_: &MoveDown, window, cx| {
+                    cx.stop_propagation();
+                    down.update(cx, |s, cx| s.step(true, window, cx));
+                })
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if keys.update(cx, |s, cx| s.edit_key(event, window, cx)) {
+                        cx.stop_propagation();
+                    }
+                })
+            })
+            .child(field);
+        let panel = open.then(|| panel(&state, &id, theme, None, bounds, cx));
+        div()
+            .relative()
+            .refine_style(&style)
+            .child(trigger)
+            .children(panel)
+    }
+}
+
+/// An editable combo box's arrow (K160): `combo_box.edit_chevron` at `at`,
+/// under the pointer at `at | HOVER`, each colour where unstated the
+/// field's text's; `marks.arrow` at its size and stroke, else component's
+/// chevron in the toolkit's colour.
+fn edit_arrow(
+    theme: Option<&ResolvedTheme>,
+    at: WidgetState,
+    id: &ElementId,
+    cx: &App,
+) -> gpui::Stateful<Div> {
+    let column = div()
+        .id((id.clone(), "arrow"))
+        .debug_selector({
+            let id = id.clone();
+            move || format!("{id}-arrow")
+        })
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center();
+    let Some(r) = theme else {
+        return column
+            .text_color(cx.theme().muted_foreground)
+            .child(Icon::new(IconName::ChevronDown));
+    };
+    let text = |s: WidgetState| crate::text_color_of(&r.input.text(s));
+    let colour = |s: WidgetState| {
+        let icon = r.combo_box.edit_chevron(s);
+        icon.stated
+            .contains(IconStated::COLOR)
+            .then(|| crate::hsla(icon.color))
+            .or_else(|| text(s))
+    };
+    let chevron = r.combo_box.edit_chevron(at);
+    let size = (chevron.stated.contains(IconStated::SIZE)
+        && chevron.size.is_finite()
+        && chevron.size > 0.0)
+        .then_some(chevron.size);
+    let stroke = chevron
+        .stated
+        .contains(IconStated::STROKE_WIDTH)
+        .then_some(chevron.stroke_width)
+        .flatten()
+        .filter(|w| w.is_finite() && *w > 0.0);
+    let glyph = match (r.marks.arrow.as_ref(), size, stroke) {
+        (Some(mark), Some(size), Some(stroke)) => {
+            Mark::in_text_colour(mark, px(size), px(stroke)).into_any_element()
+        }
+        _ => Icon::new(IconName::ChevronDown)
+            .when_some(size, |icon, size| icon.with_size(Size::Size(px(size))))
+            .into_any_element(),
+    };
+    let disabled = at.contains(WidgetState::DISABLED);
+    column
+        .text_color(colour(at).unwrap_or(cx.theme().muted_foreground))
+        .when(!disabled, |c| {
+            c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
+                c.hover(move |s| s.text_color(hover))
+            })
+        })
+        .child(glyph)
+}
+
+/// A colour a [`ColorField`] offers: its name, which a screen reader
+/// reads, and the colour.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColorChoice {
+    name: SharedString,
+    color: Hsla,
+}
+
+impl ColorChoice {
+    /// The colour `color` named `name`.
+    #[must_use]
+    pub fn new(name: impl Into<SharedString>, color: Hsla) -> Self {
+        Self {
+            name: name.into(),
+            color,
+        }
+    }
+
+    /// The colour.
+    #[must_use]
+    pub fn color(&self) -> Hsla {
+        self.color
+    }
+}
+
+impl SearchableListItem for ColorChoice {
+    type Value = Hsla;
+
+    fn title(&self) -> SharedString {
+        self.name.clone()
+    }
+
+    fn value(&self) -> &Hsla {
+        &self.color
+    }
+
+    fn render(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        colour_box(self.color, false, window, cx)
+    }
+}
+
+/// What runs with each colour a [`ColorField`] chooses.
+type ColourHandler = Rc<dyn Fn(Hsla, &mut Window, &mut App)>;
+
+/// The state of a [`ColorField`].
+pub type ColorFieldState = DropDownState<SearchableVec<ColorChoice>>;
+
+impl DropDownState<SearchableVec<ColorChoice>> {
+    /// A colour field's state over `choices`, the one of colour `selected`
+    /// chosen.
+    pub fn colors(
+        choices: Vec<ColorChoice>,
+        selected: Option<Hsla>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let at = selected
+            .and_then(|colour| choices.iter().position(|c| c.color == colour))
+            .map(|row| IndexPath::default().row(row));
+        Self::new(
+            SearchableVec::new(choices),
+            at.into_iter().collect(),
+            window,
+            cx,
+        )
+    }
+}
+
+/// A colour field, KDE's `KColorCombo` (0.8.3 spec, the gpui part, G8;
+/// kde-more.md K133): a [`DropDown`] whose trigger shows the chosen colour
+/// as a box in the label's room and whose rows are the colours the
+/// application gives, each a box in its row.
+///
+/// The box's insets and corners are `combo_box.swatch`'s: inset from the
+/// label's room by `field_inset`, a row the text's line high and
+/// `row_inset` round the box (kcolorcombo.cpp). Unstated, the box fills
+/// the label's room and the row's content room, with square corners. It
+/// offers no free choice: component's `ColorSelect` stays the kit's for
+/// that.
+#[derive(IntoElement)]
+pub struct ColorField {
+    state: Entity<ColorFieldState>,
+    disabled: bool,
+    accessibility_label: Option<SharedString>,
+    on_change: Option<ColourHandler>,
+    style: StyleRefinement,
+    id: Option<ElementId>,
+}
+
+impl ColorField {
+    /// The colour field over `state`.
+    #[must_use]
+    pub fn new(state: &Entity<ColorFieldState>) -> Self {
+        Self {
+            state: state.clone(),
+            disabled: false,
+            accessibility_label: None,
+            on_change: None,
+            style: StyleRefinement::default(),
+            id: None,
+        }
+    }
+
+    /// The trigger's id, as [`DropDown::id`]'s.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// Disabled or not.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The name a screen reader gives the field.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Runs with each colour chosen.
+    #[must_use]
+    pub fn on_change(mut self, f: impl Fn(Hsla, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+}
+
+impl Styled for ColorField {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for ColorField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            state,
+            disabled,
+            accessibility_label,
+            on_change,
+            style,
+            id,
+        } = self;
+        let chosen = state.read(cx).selected_value().copied();
+        let swatch = match chosen {
+            Some(colour) => colour_box(colour, true, window, cx).into_any_element(),
+            None => div().into_any_element(),
+        };
+        let mut field = DropDown::new(&state)
+            .disabled(disabled)
+            .when_some(id, DropDown::id)
+            .when_some(accessibility_label, DropDown::accessibility_label)
+            .when_some(on_change, |field, f| {
+                field.on_change(move |values, window, cx| {
+                    if let Some(colour) = values.first() {
+                        f(*colour, window, cx);
+                    }
+                })
+            })
+            .swatch(swatch);
+        field.style = style;
+        field
+    }
+}
+
+/// A colour's box, `field`: in the trigger's label room, else in a row's
+/// content room; the room the line of the label's or the row's text high.
+/// In the field it lies `combo_box.swatch.field_inset` inside the room; in
+/// a row the room is the box, the row's padding the swatch's inset
+/// ([`row_padding`]). Corners `combo_box.swatch.radius`; unstated, the box
+/// fills the room with square corners.
+fn colour_box(colour: Hsla, field: bool, window: &Window, cx: &App) -> Div {
+    let r = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
+    let line = r
+        .and_then(|r| {
+            if field {
+                text_line(r, &r.combo_box.label(WidgetState::NONE), "combo_box.label")
+            } else {
+                let (text, home) = row_text(r, WidgetState::NONE);
+                text_line(r, &text, home)
+            }
+        })
+        .map(px)
+        .unwrap_or_else(|| window.line_height());
+    let swatch = r.and_then(|r| r.combo_box.swatch);
+    let inset = swatch
+        .as_ref()
+        .filter(|_| field)
+        .map(|s| s.field_inset)
+        .unwrap_or_default();
+    let swatch_box = div()
+        .debug_selector(move || {
+            if field {
+                "native-colour-box-field".into()
+            } else {
+                "native-colour-box-row".into()
+            }
+        })
+        .absolute()
+        .top(px(inset.top))
+        .right(px(inset.right))
+        .bottom(px(inset.bottom))
+        .left(px(inset.left))
+        .bg(colour)
+        .when_some(swatch, |b, s| b.rounded(px(s.radius.max(0.0))));
+    div().relative().w_full().h(line).child(swatch_box)
 }
 
 /// The trigger drawn by `r` at `at`, its label `label` the title where
@@ -1409,6 +2019,7 @@ fn panel<D: SearchableListDelegate>(
 ) -> AnyElement {
     let s = state.read(cx);
     let (list, side, held) = (s.list.clone(), s.side.clone(), s.held.clone());
+    let swatch = list.read(cx).delegate().swatch;
     let part = theme.map(panel_part);
     let frame = part
         .as_ref()
@@ -1445,7 +2056,7 @@ fn panel<D: SearchableListDelegate>(
     anchor.size.width = width;
     let max_h: gpui::Length = match theme
         .filter(|r| item_stated(r))
-        .and_then(|r| Some((r.combo_box.max_rows?, row_height(r)?)))
+        .and_then(|r| Some((r.combo_box.max_rows?, row_height(r, swatch)?)))
     {
         Some((rows, height)) => px(rows.max(1) as f32 * height).into(),
         // component's greatest height (searchable_list/state.rs,

@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui::{Hsla, SharedString};
+use gpui::{Focusable as _, Hsla, SharedString};
 use gpui_component::IndexPath;
 use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
 use native_theme::WidgetState;
@@ -751,4 +751,301 @@ fn search_filters_and_highlights(cx: &mut TestAppContext) {
             .count()
     });
     assert_eq!(marks, 1, "one match, one mark");
+}
+
+/// What an editable combo box's window keeps.
+struct Edited {
+    opened: Opened,
+    input: Rc<RefCell<Option<Entity<gpui_component::input::InputState>>>>,
+}
+
+impl Edited {
+    fn input(&self) -> Entity<gpui_component::input::InputState> {
+        self.input.borrow().clone().expect("the input was made")
+    }
+}
+
+/// A kde-breeze window drawing an editable combo box "ec" 150 wide over
+/// [`NAMES`], "Adwaita" chosen and its text.
+fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
+    let edited = Edited {
+        opened: Opened {
+            state: Rc::new(RefCell::new(None)),
+            log: Rc::new(RefCell::new(Vec::new())),
+            enters: Rc::new(Cell::new(0)),
+        },
+        input: Rc::new(RefCell::new(None)),
+    };
+    let (slot, input_slot, log, enters) = (
+        edited.opened.state.clone(),
+        edited.input.clone(),
+        edited.opened.log.clone(),
+        edited.opened.enters.clone(),
+    );
+    let items: Vec<Item> = NAMES
+        .iter()
+        .map(|title| Item {
+            title: (*title).into(),
+            off: false,
+        })
+        .collect();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let items = items.clone();
+            let state = window.use_keyed_state("ec-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(items),
+                    vec![IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let input = window.use_keyed_state("ec-input", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx).default_value("Adwaita")
+            });
+            *slot.borrow_mut() = Some(state.clone());
+            *input_slot.borrow_mut() = Some(input.clone());
+            let (log, enters) = (log.clone(), enters.clone());
+            div()
+                .size_full()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    if event.keystroke.key == "enter" {
+                        enters.set(enters.get() + 1);
+                    }
+                })
+                .child(
+                    div().p(px(20.)).w(px(190.)).child(
+                        EditableDropDown::new(&state, &input)
+                            .id("ec")
+                            .on_change(move |values, _, _| log.borrow_mut().push(values.to_vec())),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, edited)
+}
+
+/// The editable field is `input.field`'s frame with the arrow's column,
+/// `arrow_area_width` wide, at the line's inner edge (K45, K160).
+#[gpui::test]
+fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, _) = edit_window(cx);
+    settle(cx);
+    let field = bounds(cx, "ec");
+    let quad = framed(cx, field).expect("the field is painted with its line");
+    let rest = r.input.field(WidgetState::NONE);
+    assert!(
+        quad.background
+            .as_solid()
+            .is_some_and(|c| same(c, fill_of(&rest))),
+        "the field's fill"
+    );
+    assert!(same(quad.border_color, line_of(&rest)), "the field's line");
+    let arrow = bounds(cx, "ec-arrow");
+    assert_eq!(
+        Some(f32::from(arrow.size.width)),
+        r.combo_box.arrow_area_width
+    );
+    let band = crate::widgets::button::bands_inside(&rest, "input.field")[1].unwrap_or_default();
+    assert_eq!(
+        arrow.origin.x + arrow.size.width,
+        field.origin.x + field.size.width - px(band),
+        "the column at the line's inner edge"
+    );
+}
+
+/// K185, editable: Up and Down choose and set the text without opening;
+/// Space types; Enter reaches the parent; Alt+Down and F4 open; a row
+/// chosen sets the text; a press on the arrow opens.
+#[gpui::test]
+fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
+    let (cx, edited) = edit_window(cx);
+    settle(cx);
+    let (state, input) = (edited.opened.state(), edited.input());
+    cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+    settle(cx);
+    let text = |cx: &mut VisualTestContext| cx.update(|_, cx| input.read(cx).value().to_string());
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    press(cx, "down");
+    assert_eq!(text(cx), "Breeze");
+    assert!(!is_open(cx), "Down opens nothing");
+    press(cx, "down");
+    press(cx, "up");
+    assert_eq!(text(cx), "Breeze");
+    assert_eq!(edited.opened.log.borrow().len(), 3, "one change per key");
+    cx.simulate_input(" x");
+    settle(cx);
+    assert!(text(cx).ends_with(" x"), "Space types: {}", text(cx));
+    press(cx, "enter");
+    assert_eq!(edited.opened.enters.get(), 1, "Enter reaches the parent");
+    assert!(!is_open(cx));
+    for key in ["alt-down", "f4"] {
+        press(cx, key);
+        assert!(is_open(cx), "{key} opens");
+        press(cx, "escape");
+        assert!(!is_open(cx), "Escape closes");
+    }
+    let arrow = bounds(cx, "ec-arrow");
+    cx.simulate_click(centre(arrow), Modifiers::default());
+    settle(cx);
+    assert!(is_open(cx), "a press on the arrow opens");
+    let row = bounds(cx, "native-drop-row-0-4");
+    cx.simulate_click(centre(row), Modifiers::default());
+    settle(cx);
+    assert!(!is_open(cx));
+    assert_eq!(text(cx), "Elementary", "a row chosen is the text");
+    assert!(
+        cx.update(|window, cx| input.read(cx).focus_handle(cx).is_focused(window)),
+        "the field has the focus back"
+    );
+}
+
+/// Three colours a colour field offers.
+fn colours() -> Vec<ColorChoice> {
+    vec![
+        ColorChoice::new("Red", gpui::red()),
+        ColorChoice::new("Green", gpui::green()),
+        ColorChoice::new("Blue", gpui::blue()),
+    ]
+}
+
+/// Where a colour field's window keeps its state.
+type ColourSlot = Rc<RefCell<Option<Entity<ColorFieldState>>>>;
+
+/// A window under `preset` drawing a colour field "cf" 150 wide, red
+/// chosen; its state and the colours each `on_change` was handed.
+fn colour_window(
+    cx: &mut TestAppContext,
+    preset: Preset,
+) -> (&mut VisualTestContext, ColourSlot, Rc<RefCell<Vec<Hsla>>>) {
+    let slot = Rc::new(RefCell::new(None));
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let (s, l) = (slot.clone(), log.clone());
+    let cx = window_with(
+        cx,
+        Some((preset, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("cf-state", cx, |window, cx| {
+                DropDownState::colors(colours(), Some(gpui::red()), window, cx)
+            });
+            *s.borrow_mut() = Some(state.clone());
+            let l = l.clone();
+            div()
+                .p(px(20.))
+                .w(px(190.))
+                .child(
+                    ColorField::new(&state)
+                        .id("cf")
+                        .on_change(move |colour, _, _| l.borrow_mut().push(colour)),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, slot, log)
+}
+
+/// The last quad filled with `colour` inside `room` (logical), as logical
+/// bounds, with its top left corner's radius.
+fn colour_quad(
+    cx: &mut VisualTestContext,
+    room: Bounds<Pixels>,
+    colour: Hsla,
+) -> Option<(Bounds<Pixels>, f32)> {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let b = room.scale(scale);
+        scene_quads(window)
+            .into_iter()
+            .rfind(|q| {
+                b.contains(&q.bounds.center())
+                    && q.background.as_solid().is_some_and(|c| same(c, colour))
+            })
+            .map(|q| {
+                let o = q.bounds.origin;
+                let s = q.bounds.size;
+                (
+                    Bounds::new(
+                        point(px(o.x.0 / scale), px(o.y.0 / scale)),
+                        gpui::size(px(s.width.0 / scale), px(s.height.0 / scale)),
+                    ),
+                    q.corner_radii.top_left.0 / scale,
+                )
+            })
+    })
+}
+
+/// K133: under kde-breeze the chosen colour is a box 1 inside the label's
+/// room with corners 2; a colour's row is the text's line and 3 above and
+/// below high, its box 3 inside it; a choice reports the colour once and
+/// shows it.
+#[gpui::test]
+fn the_colour_field_shows_the_colour_and_its_rows(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let swatch = r.combo_box.swatch.expect("kde-breeze states the swatch");
+    let (cx, state, log) = colour_window(cx, Preset::KdeBreeze);
+    settle(cx);
+    let room = bounds(cx, "cf-label");
+    let (b, radius) = colour_quad(cx, room, gpui::red()).expect("the chosen colour's box");
+    let inset = swatch.field_inset;
+    assert_eq!(b.origin.x, room.origin.x + px(inset.left), "left inset");
+    assert_eq!(b.origin.y, room.origin.y + px(inset.top), "top inset");
+    assert_eq!(
+        b.size.width,
+        room.size.width - px(inset.left + inset.right),
+        "the room's width less the insets"
+    );
+    assert_eq!(
+        b.size.height,
+        room.size.height - px(inset.top + inset.bottom),
+        "the room's height less the insets"
+    );
+    assert_eq!(radius, swatch.radius, "the box's corners");
+    let field = bounds(cx, "cf");
+    cx.simulate_click(centre(field), Modifiers::default());
+    settle(cx);
+    let row = bounds(cx, "native-drop-row-0-1");
+    let (b, _) = colour_quad(cx, row, gpui::green()).expect("the row's box");
+    let i = px(swatch.row_inset);
+    assert_eq!(b.origin.x, row.origin.x + i, "the row's box 3 inside, left");
+    assert_eq!(b.origin.y, row.origin.y + i, "top");
+    assert_eq!(b.size.width, row.size.width - i - i, "width");
+    assert_eq!(
+        row.size.height,
+        b.size.height + i + i,
+        "the row its line and twice the inset"
+    );
+    cx.simulate_click(centre(row), Modifiers::default());
+    settle(cx);
+    assert_eq!(*log.borrow(), [gpui::green()]);
+    let chosen = cx.update(|_, cx| {
+        state
+            .borrow()
+            .as_ref()
+            .and_then(|s| s.read(cx).selected_value().copied())
+    });
+    assert_eq!(chosen, Some(gpui::green()));
+    let room = bounds(cx, "cf-label");
+    assert!(
+        colour_quad(cx, room, gpui::green()).is_some(),
+        "the field shows it"
+    );
+}
+
+/// Where the theme states no swatch, the box fills the label's room with
+/// square corners.
+#[gpui::test]
+fn an_unstated_swatch_fills_its_room(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.combo_box.swatch.is_none());
+    let (cx, _, _) = colour_window(cx, Preset::Adwaita);
+    settle(cx);
+    let room = bounds(cx, "cf-label");
+    let (b, radius) = colour_quad(cx, room, gpui::red()).expect("the chosen colour's box");
+    assert_eq!(b.origin, room.origin);
+    assert_eq!(b.size.width, room.size.width);
+    assert_eq!(radius, 0.0);
 }
