@@ -98,6 +98,11 @@ name = "window-scale"
 required-features = ["widgets"]
 
 [[example]]
+# Text lines, hinting and a thin ring on iced's renderers (spec I20).
+name = "trial-text"
+required-features = ["system-fonts"]
+
+[[example]]
 name = "showcase-iced"
 # `iced_aw`: the window's menus are the connector's `widgets::menu`, which
 # opens, closes and places them with `iced_aw`'s `MenuBar`. The showcase's

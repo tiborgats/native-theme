@@ -1034,6 +1034,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   application builds from two `NumberInput`s
   (`widgets::number_arrows`). `SlideBar` has no style and no status: it looks
   the same at rest, under the pointer and held.
+- **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
+  to a whole device pixel where KDE rounds it, so a centred text stands one
+  pixel higher than Breeze's at some sizes (kde-breeze at scale 1: at 9 and
+  13.5 pt, not at 7 and 10). Its texts are always hinted, whatever
+  `typography.rendering.hinting` states.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

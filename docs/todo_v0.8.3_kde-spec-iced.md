@@ -818,6 +818,19 @@ settles is the plan's D1 (shared part, §6).
   moved by whole pixels onto that row, button and tab labels first, each with a test; for a text iced's own widgets place the
   report gives the difference per size, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scales 1.25 and 2 are
   recorded, not asserted (K188 was measured at scale 1).
+- **Results** (`examples/trial-text.rs`, 2026-12-16, kde-breeze with Noto Sans; the texts alike on wgpu and tiny-skia):
+  - *O9, the line:* iced keeps an absolute line. At 10 pt the "H"s of three lines stand 18 px apart at scale 1, 36 at 2, and 22 and
+    23 at 1.25 for the stated 22.5. Nothing to round.
+  - *O9, the baseline* (the row under "H"'s last ink row, as K188 was read), scale 1, boxes 30, 32 and 34: on Qt's row at 7 pt
+    (18, 19, 20) and at 10 pt (20, 21, 22), one px above it at 9 pt (19, 20, 21) and at 13.5 pt (21, 22, 23). cosmic-text cuts a
+    glyph's device y to a whole pixel where Qt rounds it (`LayoutGlyph::physical`, cosmic-text 0.15.0 `src/layout.rs`). So a
+    text a widget of ours draws would take Qt's row by half a device pixel more in y, which needs `window_scale`; not built.
+  - *O11, hinting:* cosmic-text's `CacheKeyFlags::DISABLE_HINTING` reaches the glyphs through `fill_raw` (at scale 1, 564 pixels differ
+    of a text of 685), so for a text a widget of ours draws itself only; iced's own build their attributes without it.
+  - *698, a ring of 1 px:* its sides are one whole pixel line at scales 1 and 2 on both; its corners of radius 5 differ between the
+    two by up to 98 of 255 at scale 1 and 48 at 2; at 1.25 the sides differ too. Each renderer's own.
+  - *O12:* not run on a desktop. L119 stays `[toolkit]` by KWin's source: the bar is drawn from a colour scheme file named per
+    window, through a window property (X11) or a protocol object made from the surface's raw pointer (Wayland, `unsafe`).
 
 *Waits for:* I13; the core's `TextStyle::centre_baseline` for the baseline alone. **M**
 
