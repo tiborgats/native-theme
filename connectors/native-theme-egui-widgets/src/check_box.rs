@@ -29,6 +29,10 @@ use crate::{focus_line, keys, look, marks, reads, scope};
 /// drawn along and fades in as the box is checked, the half-checked squares stand at the change's
 /// end, and an unchecked box has no mark while its fill leaves.
 ///
+/// Where `checkbox.container` states a padding or a least size, the box and the label stand in
+/// it, as high as the label's stated line and the padding at least, the box a whole number of
+/// points below the top; else they are laid out by egui's `Checkbox`, which has no such room.
+///
 /// Where `checkbox.container` states its focus as a line under the label
 /// (`FocusKind::Underline`), the line is painted here, cut to the widget's rectangle, and comes
 /// and goes by the fades the part states.
@@ -222,24 +226,40 @@ fn add_box(
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
     let label = style.atom_layout.text_style.color;
-    if own_box {
-        indicator::hide(ui, label);
-    } else if mark.is_some() {
-        indicator::hide_mark(ui, label);
-    }
-    let response = ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+    let words = checkbox.label(WidgetState::NONE);
+    let room = Room::of(painted.r, &checkbox.container(WidgetState::NONE), &words);
+    let mut margin = style.atom_layout.frame.total_margin();
+    let response = if let Some(room) = room {
+        margin += room.margin();
+        let layout = style.atom_layout.clone();
+        let mut response = room.add(ui, atoms, style.checkbox_size, layout);
+        if response.clicked() {
+            *checked = !*checked;
+            response.mark_changed();
+        }
+        response
+    } else {
+        if own_box {
+            indicator::hide(ui, label);
+        } else if mark.is_some() {
+            indicator::hide_mark(ui, label);
+        }
+        ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
+    };
     // where egui placed the box: its icon atom first in the row, inside the layout's
     // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`)
-    let margin = style.atom_layout.frame.total_margin();
     let inner = crate::parts::inside(response.rect, margin);
     let contents = crate::parts::block(ui, &response, style.atom_layout.align2, margin);
-    let box_rect = egui::Rect::from_center_size(
+    let mut box_rect = egui::Rect::from_center_size(
         egui::pos2(
             contents.left() + 0.5 * style.checkbox_size,
             contents.center().y,
         ),
         egui::Vec2::splat(style.checkbox_size),
     );
+    if room.is_some() {
+        box_rect = contained::on_points(box_rect, response.rect);
+    }
     let mut parts = Parts::default();
     parts.push("indicator", box_rect);
     let shown = *checked || indeterminate;
@@ -265,6 +285,16 @@ fn add_box(
         let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
         drawn.paint(ui.painter(), outline, look);
         on_its_way = drawn.check;
+    } else if room.is_some() {
+        // the box egui paints (`egui/src/widgets/checkbox.rs`)
+        let frame = style.checkbox_frame;
+        ui.painter().rect(
+            box_rect.expand(frame.inner_margin.left.into()),
+            frame.corner_radius,
+            frame.fill,
+            frame.stroke,
+            egui::StrokeKind::Inside,
+        );
     }
     let mut pen = style.check_stroke;
     if let Some(c) = on_its_way {
@@ -289,9 +319,9 @@ fn add_box(
     } else if shown {
         let square =
             egui::Rect::from_center_size(box_rect.center(), egui::Vec2::splat(style.check_size));
-        if own_box {
-            // egui's own mark lies under the box painted here: the same one over it
-            // (`egui/src/widgets/checkbox.rs`)
+        if own_box || room.is_some() {
+            // egui's own mark is not there, or lies under the box painted here: the same one over
+            // it (`egui/src/widgets/checkbox.rs`)
             ui.painter().add(if indeterminate {
                 egui::Shape::hline(square.x_range(), square.center().y, pen)
             } else {
@@ -325,8 +355,7 @@ fn add_box(
     if text.is_positive() {
         let text = focus_line::text_box(&checkbox.label(WidgetState::NONE), text, one_row);
         let part = |state| checkbox.container(state);
-        let held = focus_line::control_box(&part(WidgetState::NONE), text, response.rect);
-        let at = (text, held);
+        let at = (text, response.rect.union(text));
         if let Some(line) = focus_line::shape(ui, id, painted.r, part, painted.state, at) {
             ui.painter().add(line);
         }

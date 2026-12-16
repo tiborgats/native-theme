@@ -187,6 +187,7 @@ pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
+mod contained;
 mod field;
 mod focus_line;
 mod highlight;
