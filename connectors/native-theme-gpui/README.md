@@ -790,10 +790,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   place `geometry::dialog_placement`. Enter in a dialog presses the button
   that has the focus where that is a `widgets::Button`; on gpui-component's
   own `Button` it accepts the dialog, as gpui-component binds it. The Enter
-  that opened a dialog, held on, presses and accepts nothing there until it is
-  let go; under X11 gpui does not tell a held key's repeats from new presses,
-  so they do there, and in a text area with the focus they break lines
-  everywhere. An entrance
+  that opened a dialog, held on, does nothing there until it is let go; in
+  gpui-component's dialog, which opens where the theme's cannot, it accepts as
+  gpui-component binds it. An entrance
   stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.

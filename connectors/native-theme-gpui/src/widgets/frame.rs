@@ -717,14 +717,16 @@ impl Look {
         if let Some((colour, width)) = border {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
-            // quad's. A fill that ends under the line is a quad of its own,
-            // unless an opaque line has its colour: where the fill ends then
-            // shows nowhere, but the pixels a round corner's arc crosses
-            // would show the ground between the two quads.
+            // quad's. A fill that ends under the line is a quad of its own.
+            // An opaque line of the fill's colour is the fill, drawn to the
+            // edge: of two quads the pixels a round corner's arc crosses
+            // would show the ground between them, and a line over the fill
+            // would be the darker of the two while the part fades.
             let ends_at_the_edge =
                 !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
             let of_one_colour =
                 self.fill == Some(colour) && colour.a >= 1.0 && width * scale >= 1.0;
+            let width = if of_one_colour { 0.0 } else { width };
             let background = if ends_at_the_edge || of_one_colour {
                 self.fill.map(faded).unwrap_or_default()
             } else {

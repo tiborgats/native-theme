@@ -747,8 +747,10 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   the close button, a Tab stop though `toolbar.button_takes_focus` is `Some(false)`, and round. Enter presses a
   `widgets::Button`, opens its menu and follows a `widgets::Link`, in gpui-component's dialog too; on anything that
   takes no Enter itself it accepts, and without an accepting button it goes on to what lies round the dialog. Space
-  presses at its release (K177). The Enter that opened the dialog never accepts it: while it is held its repeats
-  (`KeyDownEvent::is_held`, which gpui's X11 does not tell) reach nothing in the dialog.
+  presses at its release (K177). The Enter that opened the dialog never accepts it: until it is let go its repeats reach
+  nothing in the dialog. A repeat is a press of Enter with no release since the last one, as gpui's X11 client sets no
+  `KeyDownEvent::is_held`; `App::intercept_keystrokes` hears each press before any binding. Another key, the pointer
+  pressed or another window made active end it, so a dialog the pointer opens takes its first Enter.
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's

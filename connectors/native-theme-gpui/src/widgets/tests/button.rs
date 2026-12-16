@@ -172,6 +172,9 @@ fn check_body_ringed(
         .filter(|q| ring.is_none_or(|ring| !same(q.border_color, ring)))
         .collect();
     let (fill, line) = wanted(part, whole);
+    // An opaque line of the fill's colour is the fill, drawn to the edge.
+    let opaque = crate::line_of(part, "button.body").is_some_and(|(_, line)| line.a >= 1.0);
+    let line = line.filter(|line| !(opaque && fill == Some(*line)));
     if let Some(fill) = fill.filter(|f| f.a > 0.0) {
         let filled = quads_on(cx, b.inset(px(fill_inset(part))));
         assert!(
