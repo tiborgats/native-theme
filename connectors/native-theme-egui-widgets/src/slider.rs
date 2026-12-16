@@ -856,13 +856,7 @@ fn labelled(
                     let atlas = ThemeAtlas::from_ctx(ui.ctx());
                     let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                     let body = r.map(|r| &r.typography.body);
-                    // egui's `Label` lays a plain text in its face's row, not in the theme's line
-                    let label = match (label, body.and_then(text::line_height)) {
-                        (egui::WidgetText::Text(words), Some(line)) => {
-                            egui::RichText::new(words).line_height(Some(line)).into()
-                        }
-                        (label, _) => label,
-                    };
+                    let label = text::lined(ui, label, body);
                     let label = text::several(ui, label, body, None, egui::FontSelection::Default);
                     text::settled(ui, body, |ui| ui.label(label));
                 };

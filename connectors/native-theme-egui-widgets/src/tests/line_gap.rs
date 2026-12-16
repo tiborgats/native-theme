@@ -141,6 +141,38 @@ fn a_links_lines_have_the_gap() -> TestResult {
     spaced(Preset::KdeBreeze, ("link", "label"), add, true)
 }
 
+/// Without a gap the lines of a slider's label and of a link are the theme's line apart, where
+/// egui's own label and link have their face's row.
+#[test]
+fn a_plain_labels_lines_are_the_themes_line_apart() -> TestResult {
+    let words = "Agree\nor not";
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let resolved = light(&theme);
+    let line = resolved.typography.body.line_height;
+    let rest = native_theme_egui::native_theme::WidgetState::NONE;
+    assert_eq!(resolved.link.label(rest).line_height, line);
+    let slider = |ui: &mut egui::Ui| ui.add(Slider::new(&mut 2.0, 0.0..=9.0).label(words));
+    let link = |ui: &mut egui::Ui| ui.add(crate::links::link(ui, words));
+    let own = |ui: &mut egui::Ui| ui.label(words);
+    let second = |add: &dyn Fn(&mut egui::Ui) -> egui::Response| -> Result<f32, String> {
+        let (out, _) = rows::settled(&theme, 1.0, add);
+        let (tops, _) = lines(&painted_text(&out, words)?);
+        tops.get(1).copied().ok_or(format!("one line: {tops:?}"))
+    };
+    for (name, add) in [
+        (
+            "slider",
+            &slider as &dyn Fn(&mut egui::Ui) -> egui::Response,
+        ),
+        ("link", &link),
+    ] {
+        let top = second(add)?;
+        assert!((top - line).abs() < 1.0, "{name}: {top}, not {line}");
+    }
+    assert!(line - second(&own)? > 1.0, "egui's own is as far apart");
+    Ok(())
+}
+
 /// In both of its forms, each segment in a box of its own and all in one frame.
 #[test]
 fn a_segments_lines_have_the_gap() -> TestResult {

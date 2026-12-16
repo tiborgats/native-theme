@@ -186,7 +186,10 @@ fn themed(
             .as_ref()
             .is_some_and(egui::Response::is_pointer_button_down_on);
         let enabled = ui.is_enabled();
-        let mut words = words;
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        let label = r.map(|r| r.link.label(WidgetState::NONE));
+        let mut words = text::lined(ui, words, label.as_ref());
         if let Some(colour) = l.text(enabled, pressed, hovered, visited) {
             ui.visuals_mut().hyperlink_color = colour;
             words = words.color(colour);
@@ -199,9 +202,6 @@ fn themed(
         if l.underline_enabled == Some(true) {
             words = words.underline();
         }
-        let atlas = ThemeAtlas::from_ctx(ui.ctx());
-        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
-        let label = r.map(|r| r.link.label(WidgetState::NONE));
         if text::line_gap(label.as_ref()).is_some() {
             // egui's `Label` lines a text of several lines up as its `Ui` does, a galley as laid
             let font = egui::FontSelection::Default;

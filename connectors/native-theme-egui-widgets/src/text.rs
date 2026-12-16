@@ -57,6 +57,27 @@ pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
         .and_then(scope::length)
 }
 
+/// `words` for egui's `Label` or `Link` in `ui`, which lays a plain text in its face's row: in
+/// `text`'s line box where it states one; as they are where the application has formatted them, and
+/// in a row that wraps, beside the labels of which a link stands.
+pub(crate) fn lined(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+) -> egui::WidgetText {
+    match (words, text.and_then(line_height)) {
+        (egui::WidgetText::Text(words), Some(line)) if !wraps(ui) => {
+            egui::RichText::new(words).line_height(Some(line)).into()
+        }
+        (words, _) => words,
+    }
+}
+
+/// Whether `ui` is a row that wraps.
+fn wraps(ui: &egui::Ui) -> bool {
+    ui.layout().main_wrap() && ui.layout().is_horizontal()
+}
+
 /// What `text` states between two lines of a paragraph, where that is not nothing.
 pub(crate) fn line_gap(text: Option<&TextStyle>) -> Option<f32> {
     let gap = text.and_then(|text| text.line_gap);
@@ -97,7 +118,7 @@ pub(crate) fn several(
     mode: Option<egui::TextWrapMode>,
     font: impl Into<egui::FontSelection>,
 ) -> egui::WidgetText {
-    if line_gap(text).is_none() || (ui.layout().main_wrap() && ui.layout().is_horizontal()) {
+    if line_gap(text).is_none() || wraps(ui) {
         return words;
     }
     let galley = words
