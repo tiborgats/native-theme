@@ -26,6 +26,7 @@ use scene_read::scene_quads;
 
 mod button;
 mod diff_rem;
+mod drop_down;
 mod expander;
 mod input_token;
 mod line_height;

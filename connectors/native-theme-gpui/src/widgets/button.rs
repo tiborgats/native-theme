@@ -271,7 +271,7 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 /// inside its edge: the whole width of a line inside it, half of one centred
 /// on it, none of one outside it; `None` on a side that draws no line, and on
 /// every side where the stroke is one gpui cannot paint (`home`).
-fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
+pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
     use native_theme::{Stroke, StrokeAlign};
     let align = match &part.stroke {
         Stroke::Uniform { align, .. } => *align,

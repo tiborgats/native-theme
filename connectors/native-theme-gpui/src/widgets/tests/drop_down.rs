@@ -1,0 +1,754 @@
+//! G8's tests for the drop-down (0.8.3 spec, the gpui part, G8, Tests):
+//! the trigger's field and arrow column, the open list's panel, its place
+//! and rows, the keys of `QComboBox` (K185), a disabled row, the choices
+//! reported, the pointer moving the current row (K132), and the matched
+//! text's mark.
+
+use std::time::Duration;
+
+use gpui::{Hsla, SharedString};
+use gpui_component::IndexPath;
+use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
+use native_theme::WidgetState;
+
+use super::*;
+
+/// A row of the tests' lists, disabled where `off`.
+#[derive(Clone)]
+struct Item {
+    title: SharedString,
+    off: bool,
+}
+
+impl SearchableListItem for Item {
+    type Value = SharedString;
+
+    fn title(&self) -> SharedString {
+        self.title.clone()
+    }
+
+    fn value(&self) -> &SharedString {
+        &self.title
+    }
+
+    fn disabled(&self) -> bool {
+        self.off
+    }
+}
+
+/// Eleven titles: one more than kde-breeze's `combo_box.max_rows`.
+const NAMES: [&str; 11] = [
+    "Adwaita",
+    "Breeze",
+    "Cinnamon",
+    "Dracula",
+    "Elementary",
+    "Fluent",
+    "Gruvbox",
+    "Moka",
+    "Nord",
+    "Oxygen",
+    "Papirus",
+];
+
+type State = Entity<DropDownState<SearchableVec<Item>>>;
+
+/// What a drop-down's window keeps: its state, the values handed to each
+/// `on_change`, and how many Enter presses reached the parent.
+struct Opened {
+    state: Rc<RefCell<Option<State>>>,
+    log: Rc<RefCell<Vec<Vec<SharedString>>>>,
+    enters: Rc<Cell<usize>>,
+}
+
+impl Opened {
+    fn state(&self) -> State {
+        self.state.borrow().clone().expect("the state was made")
+    }
+}
+
+/// How a test's drop-down is set up.
+#[derive(Clone)]
+struct Setup {
+    preset: Preset,
+    ctx: ThemeContext,
+    /// The rows, the first `count` of [`NAMES`].
+    count: usize,
+    /// The disabled row.
+    off: Option<usize>,
+    /// The row chosen at the start.
+    chosen: Option<usize>,
+    multiple: bool,
+    disabled: bool,
+    /// Searchable, with the matches marked.
+    searched: bool,
+    /// The trigger's top, in the window.
+    top: f32,
+}
+
+impl Setup {
+    fn kde() -> Self {
+        Self {
+            preset: Preset::KdeBreeze,
+            ctx: ThemeContext::light(),
+            count: NAMES.len(),
+            off: None,
+            chosen: Some(0),
+            multiple: false,
+            disabled: false,
+            searched: false,
+            top: 20.0,
+        }
+    }
+}
+
+/// A window drawing a drop-down "dd" 150 wide as `setup` says.
+fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext, Opened) {
+    let opened = Opened {
+        state: Rc::new(RefCell::new(None)),
+        log: Rc::new(RefCell::new(Vec::new())),
+        enters: Rc::new(Cell::new(0)),
+    };
+    let (slot, log, enters) = (
+        opened.state.clone(),
+        opened.log.clone(),
+        opened.enters.clone(),
+    );
+    let items: Vec<Item> = NAMES
+        .iter()
+        .take(setup.count)
+        .enumerate()
+        .map(|(ix, title)| Item {
+            title: (*title).into(),
+            off: Some(ix) == setup.off,
+        })
+        .collect();
+    let cx = window_with(
+        cx,
+        Some((setup.preset, setup.ctx.clone())),
+        Box::new(move |window, cx| {
+            let items = items.clone();
+            let state = window.use_keyed_state("dd-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(items),
+                    setup
+                        .chosen
+                        .map(|row| IndexPath::default().row(row))
+                        .into_iter()
+                        .collect(),
+                    window,
+                    cx,
+                )
+            });
+            *slot.borrow_mut() = Some(state.clone());
+            let (log, enters) = (log.clone(), enters.clone());
+            div()
+                .size_full()
+                .relative()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    if event.keystroke.key == "enter" {
+                        enters.set(enters.get() + 1);
+                    }
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(setup.top))
+                        .left(px(20.))
+                        .w(px(150.))
+                        .child(
+                            DropDown::new(&state)
+                                .id("dd")
+                                .placeholder("Pick one")
+                                .multiple(setup.multiple)
+                                .disabled(setup.disabled)
+                                .searchable(setup.searched)
+                                .highlight_matches(setup.searched)
+                                .on_change(move |values, _, _| {
+                                    log.borrow_mut().push(values.to_vec())
+                                }),
+                        ),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, opened)
+}
+
+/// Draws, lets every fade end, and draws again.
+fn settle(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    redraw(cx);
+    cx.executor().advance_clock(Duration::from_millis(1000));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// A key pressed and released on the focused element, then everything it
+/// set off run and the window drawn again.
+fn press(cx: &mut VisualTestContext, key: &str) {
+    activate_key(cx, key);
+    settle(cx);
+}
+
+/// The last quad painted exactly over `b` (logical) with a line.
+fn framed(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Quad> {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        let near = |x: f32, y: f32| (x - y).abs() < 0.01;
+        scene_quads(window).into_iter().rfind(|q| {
+            near(q.bounds.origin.x.0, b.origin.x.0)
+                && near(q.bounds.origin.y.0, b.origin.y.0)
+                && near(q.bounds.size.width.0, b.size.width.0)
+                && near(q.bounds.size.height.0, b.size.height.0)
+                && q.border_widths.top.0 > 0.0
+        })
+    })
+}
+
+/// The last quad painted exactly over `b` (logical).
+fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Quad> {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        let near = |x: f32, y: f32| (x - y).abs() < 0.01;
+        scene_quads(window).into_iter().rfind(|q| {
+            near(q.bounds.origin.x.0, b.origin.x.0)
+                && near(q.bounds.origin.y.0, b.origin.y.0)
+                && near(q.bounds.size.width.0, b.size.width.0)
+                && near(q.bounds.size.height.0, b.size.height.0)
+        })
+    })
+}
+
+fn same(a: Hsla, b: Hsla) -> bool {
+    let bits = |c: Hsla| {
+        let c = c.to_rgb();
+        [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+    };
+    bits(a) == bits(b)
+}
+
+fn fill_of(part: &native_theme::PartStyle) -> Hsla {
+    crate::fill(part, "fill").expect("a stated fill")
+}
+
+fn line_of(part: &native_theme::PartStyle) -> Hsla {
+    crate::stroke_color_of(part).expect("a stated line")
+}
+
+/// Opens the list by a click on the trigger.
+fn open(cx: &mut VisualTestContext) {
+    let trigger = bounds(cx, "dd");
+    cx.simulate_click(centre(trigger), Modifiers::default());
+    settle(cx);
+}
+
+/// The field is `combo_box.field` at rest, disabled and open, as tall as
+/// its least height; the arrow's column is `arrow_area_width` wide at the
+/// line's inner edge (K45).
+#[gpui::test]
+fn the_trigger_is_the_field_part_with_its_arrow_column(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let field = |s: WidgetState| r.combo_box.field(s);
+    for (disabled, opened, state) in [
+        (false, false, WidgetState::NONE),
+        (true, false, WidgetState::DISABLED),
+        (false, true, WidgetState::OPEN),
+    ] {
+        let (cx, _) = drop_window(
+            cx,
+            Setup {
+                disabled,
+                ..Setup::kde()
+            },
+        );
+        cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
+        settle(cx);
+        if opened {
+            open(cx);
+            cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
+            settle(cx);
+        }
+        let trigger = bounds(cx, "dd");
+        let quad = framed(cx, trigger).expect("the field is painted with its line");
+        let want = field(state);
+        assert!(
+            quad.background
+                .as_solid()
+                .is_some_and(|c| same(c, fill_of(&want))),
+            "{state:?}: the field's fill"
+        );
+        assert!(
+            same(quad.border_color, line_of(&want)),
+            "{state:?}: the field's line"
+        );
+        assert_eq!(
+            Some(f32::from(trigger.size.height)),
+            field(WidgetState::NONE).min_size[1],
+            "{state:?}: the least height"
+        );
+        let arrow = bounds(cx, "dd-arrow");
+        let band =
+            crate::widgets::button::bands_inside(&field(WidgetState::NONE), "combo_box.field")[1]
+                .unwrap_or_default();
+        assert_eq!(
+            Some(f32::from(arrow.size.width)),
+            r.combo_box.arrow_area_width,
+            "the arrow's column"
+        );
+        assert_eq!(
+            arrow.origin.x + arrow.size.width,
+            trigger.origin.x + trigger.size.width - px(band),
+            "the column at the line's inner edge"
+        );
+    }
+}
+
+/// windows-11 states a column of its own (38) and no `marks.arrow`.
+#[gpui::test]
+fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            preset: Preset::Windows11,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let arrow = bounds(cx, "dd-arrow");
+    assert_eq!(
+        Some(f32::from(arrow.size.width)),
+        r.combo_box.arrow_area_width
+    );
+}
+
+/// The open list is `combo_box.list` (K131, K2, K132): its fill and line,
+/// touching the field's lower edge and 1 px wider at each side (its side
+/// margins), ten rows of eleven 30 high from the panel's outer edge;
+/// `popover.panel` where a theme states no list.
+#[gpui::test]
+fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (v, _) = drop_window(cx, Setup::kde());
+    settle(v);
+    open(v);
+    let trigger = bounds(v, "dd");
+    let panel = bounds(v, "native-drop-down-panel");
+    let list = r.combo_box.list(WidgetState::NONE);
+    let quad = framed(v, panel).expect("the panel is painted with its line");
+    assert!(
+        quad.background
+            .as_solid()
+            .is_some_and(|c| same(c, fill_of(&list))),
+        "the panel's fill"
+    );
+    assert!(same(quad.border_color, line_of(&list)), "the panel's line");
+    assert_eq!(
+        panel.origin.y,
+        trigger.origin.y + trigger.size.height,
+        "touching"
+    );
+    assert_eq!(
+        panel.origin.x,
+        trigger.origin.x + px(list.margin.left),
+        "the left margin"
+    );
+    assert_eq!(
+        panel.size.width,
+        trigger.size.width - px(list.margin.left + list.margin.right),
+        "the side margins"
+    );
+    let row = bounds(v, "native-drop-row-0-0");
+    assert_eq!(f32::from(row.size.height), 30.0, "K132: rows 30 high");
+    assert_eq!(row.origin.x, panel.origin.x, "rows from the outer edge");
+    assert_eq!(f32::from(panel.size.height), 300.0, "ten rows of eleven");
+
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.combo_box.list(WidgetState::NONE).stated.is_empty());
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            preset: Preset::Adwaita,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    let panel = bounds(cx, "native-drop-down-panel");
+    let quad = filled(cx, panel).expect("the panel is painted");
+    assert!(
+        quad.background
+            .as_solid()
+            .is_some_and(|c| same(c, fill_of(&r.popover.panel))),
+        "adwaita: the popover's panel"
+    );
+}
+
+/// At the window's lower edge the list opens above, touching the field's
+/// upper edge.
+#[gpui::test]
+fn the_list_opens_above_at_the_lower_edge(cx: &mut TestAppContext) {
+    let height = {
+        let (v, _) = drop_window(cx, Setup::kde());
+        v.update(|window, _| f32::from(window.viewport_size().height))
+    };
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            top: height - 40.0,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    let trigger = bounds(cx, "dd");
+    let panel = bounds(cx, "native-drop-down-panel");
+    assert_eq!(panel.origin.y + panel.size.height, trigger.origin.y);
+}
+
+/// K185, closed: Down, Up, End, Home and a letter choose without opening;
+/// Enter reaches the parent; Space, Alt+Down and F4 open.
+#[gpui::test]
+fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    let state = opened.state();
+    let chosen =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).selected_value().cloned());
+    for (key, want) in [
+        ("down", "Breeze"),
+        ("pagedown", "Cinnamon"),
+        ("up", "Breeze"),
+        ("end", "Papirus"),
+        ("home", "Adwaita"),
+        ("n", "Nord"),
+        ("pageup", "Moka"),
+    ] {
+        press(cx, key);
+        assert_eq!(chosen(cx).as_deref(), Some(want), "{key}");
+        assert!(
+            !cx.update(|_, cx| state.read(cx).is_open()),
+            "{key} opens nothing"
+        );
+    }
+    assert_eq!(opened.log.borrow().len(), 7, "one change per key");
+    press(cx, "enter");
+    assert_eq!(opened.enters.get(), 1, "Enter reaches the parent");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    for key in ["space", "alt-down", "f4"] {
+        press(cx, key);
+        assert!(cx.update(|_, cx| state.read(cx).is_open()), "{key} opens");
+        press(cx, "escape");
+        assert!(
+            !cx.update(|_, cx| state.read(cx).is_open()),
+            "Escape closes"
+        );
+    }
+    assert_eq!(
+        opened.log.borrow().len(),
+        7,
+        "opening and closing chose nothing"
+    );
+}
+
+/// K185, open: Down, Up, End and Home move the current row; Enter chooses
+/// it and closes; Escape closes with the choice unchanged.
+#[gpui::test]
+fn the_open_keys_move_choose_and_close(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    let current = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).current(cx));
+    press(cx, "space");
+    assert_eq!(current(cx), Some(IndexPath::default().row(0)));
+    press(cx, "down");
+    press(cx, "down");
+    assert_eq!(current(cx), Some(IndexPath::default().row(2)));
+    press(cx, "end");
+    assert_eq!(current(cx), Some(IndexPath::default().row(10)));
+    press(cx, "home");
+    assert_eq!(current(cx), Some(IndexPath::default().row(0)));
+    press(cx, "down");
+    press(cx, "escape");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selected_value().cloned())
+            .as_deref(),
+        Some("Adwaita"),
+        "Escape chose nothing"
+    );
+    assert_eq!(
+        current(cx),
+        Some(IndexPath::default().row(0)),
+        "back on the choice"
+    );
+    assert!(opened.log.borrow().is_empty());
+    press(cx, "space");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()), "Enter closes");
+    assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
+}
+
+/// A disabled row: neither Enter nor a click chooses it, and the keys of
+/// the closed trigger pass over it.
+#[gpui::test]
+fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            off: Some(1),
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    press(cx, "space");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(cx.update(|_, cx| state.read(cx).is_open()), "still open");
+    let row = bounds(cx, "native-drop-row-0-1");
+    cx.simulate_click(centre(row), Modifiers::default());
+    settle(cx);
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+    press(cx, "escape");
+    press(cx, "down");
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selected_value().cloned())
+            .as_deref(),
+        Some("Cinnamon"),
+        "Down passes over the disabled row"
+    );
+}
+
+/// A click chooses once and closes; a multiple choice turns each row on or
+/// off and stays open.
+#[gpui::test]
+fn on_change_runs_once_per_choice(cx: &mut TestAppContext) {
+    {
+        let (v, opened) = drop_window(cx, Setup::kde());
+        settle(v);
+        open(v);
+        let row = bounds(v, "native-drop-row-0-3");
+        v.simulate_click(centre(row), Modifiers::default());
+        settle(v);
+        assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Dracula")]]);
+        assert!(!v.update(|_, cx| opened.state().read(cx).is_open()));
+    }
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            multiple: true,
+            chosen: None,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    for row in [
+        "native-drop-row-0-1",
+        "native-drop-row-0-2",
+        "native-drop-row-0-1",
+    ] {
+        let b = bounds(cx, row);
+        cx.simulate_click(centre(b), Modifiers::default());
+        settle(cx);
+    }
+    let log = opened.log.borrow();
+    let values: Vec<Vec<&str>> = log
+        .iter()
+        .map(|v| v.iter().map(SharedString::as_str).collect())
+        .collect();
+    assert_eq!(
+        values,
+        [vec!["Breeze"], vec!["Breeze", "Cinnamon"], vec!["Cinnamon"]]
+    );
+    assert!(
+        cx.update(|_, cx| opened.state().read(cx).is_open()),
+        "stays open"
+    );
+}
+
+/// K132: the pointer moves the current row, drawn as
+/// `combo_box.item(SELECTED)`.
+#[gpui::test]
+fn the_pointer_moves_the_current_row(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    open(cx);
+    let row = bounds(cx, "native-drop-row-0-4");
+    cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+    settle(cx);
+    assert_eq!(
+        cx.update(|_, cx| opened.state().read(cx).current(cx)),
+        Some(IndexPath::default().row(4))
+    );
+    let quad = framed(cx, row).expect("the current row's frame");
+    let item = r.combo_box.item(WidgetState::SELECTED);
+    assert!(
+        quad.background
+            .as_solid()
+            .is_some_and(|c| same(c, fill_of(&item))),
+        "the current row's fill"
+    );
+    assert!(
+        same(quad.border_color, line_of(&item)),
+        "the current row's line"
+    );
+}
+
+/// `match_highlighted` marks each case-insensitive match on the theme's
+/// `find_highlight`, on character boundaries.
+#[test]
+fn matches_are_found_on_character_boundaries() {
+    use crate::widgets::drop_down::match_ranges;
+    assert_eq!(match_ranges("Breeze Dark", "e"), [2..3, 3..4, 5..6]);
+    assert_eq!(match_ranges("Breeze Dark", "DARK"), vec![7..11]);
+    assert_eq!(match_ranges("Ärger ärger", "är"), [0..3, 7..10]);
+    assert!(match_ranges("Breeze", "").is_empty());
+}
+
+/// The trigger rings on a focus by key, round the field.
+#[gpui::test]
+fn the_ring_is_the_themes(cx: &mut TestAppContext) {
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    assert!(
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .is_none()
+    );
+    focus_next(cx);
+    settle(cx);
+    assert!(
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .is_none(),
+        "kde-breeze rings on a key alone"
+    );
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    // The harness binds no Tab: the key is pressed, and the focus moved as
+    // the key would move it.
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    let ring = bounds(cx, crate::widgets::FOCUS_RING_SELECTOR);
+    let trigger = bounds(cx, "dd");
+    assert!(ring.contains(&trigger.center()), "round the field");
+    assert!(ring.size.width >= trigger.size.width);
+}
+
+/// K44: focused, the arrow is `combo_box.chevron(FOCUSED)`'s colour (the
+/// window's text under kde-breeze) and turns to the hovered one under the
+/// pointer; at rest it is the resting one.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_focused_arrow_turns_with_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let colour = |s: WidgetState| crate::hsla(r.combo_box.chevron(s).color);
+    let (rest, focused, hovered) = (
+        colour(WidgetState::NONE),
+        colour(WidgetState::FOCUSED),
+        colour(WidgetState::FOCUSED | WidgetState::HOVER),
+    );
+    assert!(!same(focused, hovered), "kde-breeze tells them apart");
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    let arrow = bounds(cx, "dd-arrow");
+    let painted = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let b = arrow.scale(window.scale_factor());
+            scene_read::scene_paths(window)
+                .into_iter()
+                .filter(|(p, _)| b.contains(&p.center()))
+                .filter_map(|(_, c)| c)
+                .collect::<Vec<_>>()
+        })
+    };
+    let only = |cx: &mut VisualTestContext, want: Hsla, what: &str| {
+        let colours = painted(cx);
+        assert!(!colours.is_empty(), "{what}: the arrow is painted");
+        assert!(
+            colours.iter().all(|c| same(*c, want)),
+            "{what}: {colours:?}"
+        );
+    };
+    only(cx, rest, "at rest");
+    // Focused by no key: the arrow turns on any focus, unlike the ring.
+    focus_next(cx);
+    settle(cx);
+    only(cx, focused, "focused");
+    cx.simulate_mouse_move(centre(arrow), None, Modifiers::default());
+    settle(cx);
+    only(cx, hovered, "focused and hovered");
+}
+
+/// K132: a row's text keeps `combo_box.item_label`'s colour on the current
+/// row.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_current_rows_text_keeps_its_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let cx = &mut app;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let want = crate::text_color_of(&r.combo_box.item_label(WidgetState::SELECTED))
+        .expect("kde-breeze states the row's text");
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    open(cx);
+    let row = bounds(cx, "native-drop-row-0-0");
+    let glyphs = cx.update(|window, _| {
+        let b = row.scale(window.scale_factor());
+        scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(g, _)| b.contains(&g.center()))
+            .map(|(_, c)| c)
+            .collect::<Vec<_>>()
+    });
+    assert!(!glyphs.is_empty(), "the row's title is painted");
+    assert!(glyphs.iter().all(|c| same(*c, want)), "{glyphs:?}");
+}
+
+/// A search filters the rows and marks each match on
+/// `colors.find_highlight` (K71).
+#[gpui::test]
+fn search_filters_and_highlights(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mark = crate::hsla(r.colors.find_highlight.expect("kde-breeze states it"));
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    cx.simulate_input("ee");
+    settle(cx);
+    assert!(
+        cx.debug_bounds("native-drop-row-0-0").is_some(),
+        "Breeze is the one row"
+    );
+    assert!(
+        cx.debug_bounds("native-drop-row-0-1").is_none(),
+        "the rest are filtered out"
+    );
+    let marks = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid().is_some_and(|c| same(c, mark)))
+            .count()
+    });
+    assert_eq!(marks, 1, "one match, one mark");
+}

@@ -603,6 +603,14 @@ impl RingHomes {
         corners: "toolbar.button(FOCUSED).focus.corners",
         offset: "toolbar.button(FOCUSED).focus.offset",
     };
+    /// The theme-drawn drop-down's field's own, `combo_box.field`.
+    pub const COMBO_BOX: Self = Self {
+        kind: "combo_box.field(FOCUSED).focus.kind",
+        stroke: "combo_box.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke.color",
+        corners: "combo_box.field(FOCUSED).focus.corners",
+        offset: "combo_box.field(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
@@ -1139,3 +1147,8 @@ pub use table::TableLayer;
 pub use table_parts::{HeadCell, TableParts};
 
 into_element!(ListRow, HeadCell);
+
+// Drop-down lists (0.8.3 spec, the gpui part, G8).
+mod drop_down;
+
+pub use drop_down::{DropDown, DropDownLook, DropDownState, match_highlighted};
