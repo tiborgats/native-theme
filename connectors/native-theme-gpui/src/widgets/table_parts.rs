@@ -607,7 +607,7 @@ impl RenderOnce for HeadCell {
             .items_center()
             .size_full()
             .children(back_parts)
-            .child(content)
+            .child(Layered::new(content))
             .children(arrow)
             .when_some(on_sort, |cell, on_sort| {
                 cell.child(whole(div()).id(("native-head-cell-sort", col_ix)).on_click(

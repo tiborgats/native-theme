@@ -590,3 +590,458 @@ fn the_menu_bar_title_keeps_open_under_the_pointer(cx: &mut TestAppContext) {
         "the open title under the pointer"
     );
 }
+
+/// The pointer moved to `at`, and the clock on by `ms`, the frame drawn
+/// after each.
+fn move_and_wait(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, ms: u64) {
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    redraw(cx);
+    redraw(cx);
+}
+
+/// G9 review, must 2: Breeze's sloppy submenus (`SH_Menu_SloppySubMenus`,
+/// close timeout 300 ms): the pointer crossing another row on its way into
+/// a submenu leaves it open, and inside it the submenu's row is highlighted
+/// again; resting on the other row longer than the timeout closes it.
+#[gpui::test]
+fn a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, |b| {
+        b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+            .item(MenuItem::new("After"))
+    });
+    let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+    let (more, after) = (row(cx, 0, 0), row(cx, 0, 1));
+    move_and_wait(cx, centre(more), 200);
+    assert!(is_open(cx), "the submenu did not open on its row");
+    move_and_wait(cx, centre(after), 200);
+    assert!(is_open(cx), "crossing a row closed the submenu at once");
+    let inner = row(cx, 1, 0);
+    move_and_wait(cx, centre(inner), 400);
+    assert!(is_open(cx), "the submenu closed under the pointer");
+    assert_eq!(
+        menu.read_with(cx, |m, _| m.highlighted()),
+        Some(0),
+        "the submenu's row is not highlighted again"
+    );
+    move_and_wait(cx, centre(after), 400);
+    assert!(
+        !is_open(cx),
+        "resting on another row past the timeout left the submenu open"
+    );
+}
+
+/// G9 review, must 3: Right (Left right to left) on a row without a
+/// submenu asks for the next menu of the bar, Left (Right) for the one
+/// before, as `QMenuBar` reads the keys its menu passes on.
+#[gpui::test]
+fn the_neighbour_keys_follow_the_reading_direction(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let r = kde();
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        cx.update(|cx| direction.set_global(cx));
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, rows(stage.pinged.clone()));
+        let seen: Rc<RefCell<Vec<MenuEvent>>> = Rc::default();
+        let heard = seen.clone();
+        cx.update(|window, cx| {
+            window
+                .subscribe(&menu, cx, move |_, e: &MenuEvent, _, _| {
+                    heard.borrow_mut().push(*e)
+                })
+                .detach();
+        });
+        activate_key(cx, "down");
+        let (forward, back) = if rtl {
+            ("left", "right")
+        } else {
+            ("right", "left")
+        };
+        activate_key(cx, forward);
+        activate_key(cx, back);
+        assert_eq!(
+            *seen.borrow(),
+            vec![MenuEvent::Neighbour(true), MenuEvent::Neighbour(false)],
+            "right to left {rtl}"
+        );
+    }
+}
+
+/// G9 review, must 4: a checked row's box is the check box's own
+/// indicator: the same box and the same mark, at `checkbox.checkmark`'s
+/// size (K36, K37), as a `widgets::Checkbox` draws them.
+#[gpui::test]
+fn a_checked_rows_box_is_the_check_boxs_indicator(cx: &mut TestAppContext) {
+    let r = kde();
+    assert_eq!(
+        r.menu.check_style,
+        Some(native_theme::MenuCheckStyle::Indicator)
+    );
+    let (menu_box, menu_mark) = {
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, |b| b.item(MenuItem::new("Wrap").checked(true)));
+        (
+            bounds(cx, "native-menu-indicator"),
+            bounds(cx, "native-checkbox-mark"),
+        )
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            Checkbox::new("c")
+                .label("Wrap")
+                .checked(true)
+                .into_any_element()
+        }),
+    );
+    let (own_box, own_mark) = (
+        bounds(cx, "native-checkbox-indicator"),
+        bounds(cx, "native-checkbox-mark"),
+    );
+    assert_eq!(menu_box.size, own_box.size, "the box");
+    assert_eq!(menu_mark.size, own_mark.size, "the mark");
+    assert_eq!(
+        menu_mark.origin - menu_box.origin,
+        own_mark.origin - own_box.origin,
+        "the mark's place in the box"
+    );
+}
+
+/// Three rows built at one line of code, each with its context menu.
+fn context_rows(handles: Rc<Vec<FocusHandle>>) -> Build {
+    Box::new(move |_, _| {
+        let rows = handles.iter().enumerate().map(|(ix, handle)| {
+            div()
+                .id(("context-row", ix))
+                .track_focus(handle)
+                .h(px(24.))
+                .w(px(200.))
+                .debug_selector(move || format!("context-row-{ix}"))
+                .child(format!("Row {ix}"))
+                .native_context_menu(|b| b.item(MenuItem::new("Cut")))
+        });
+        div()
+            .size_full()
+            .relative()
+            .child(div().absolute().top(px(40.)).left(px(300.)).children(rows))
+            .into_any_element()
+    })
+}
+
+/// The frame drawn once a menu just opened has faded in whole.
+fn faded_in(cx: &mut VisualTestContext) {
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(PANEL_FADE_MS));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    redraw(cx);
+}
+
+/// How many panels of the menu are drawn at `b`.
+fn panels_at(cx: &mut VisualTestContext, r: &ResolvedTheme, b: Bounds<Pixels>) -> usize {
+    let Some(edge) = crate::stroke_color_of(&r.menu.panel(WidgetState::NONE)) else {
+        panic!("kde-breeze states the menu panel's line");
+    };
+    let scaled = b.scale(cx.update(|window, _| window.scale_factor()));
+    quads_in(cx, b)
+        .iter()
+        .filter(|q| q.border_color == edge && q.border_widths.top.0 > 0. && q.bounds == scaled)
+        .count()
+}
+
+/// G9 review, should 5: of rows built at one line of code, only the one
+/// pressed draws the menu, once; Shift+F10 (`ShowContextMenu`) opens it at
+/// the focused row's top start corner.
+#[gpui::test]
+fn a_context_menu_opens_once_on_its_own_row(cx: &mut TestAppContext) {
+    let r = kde();
+    let handles: Rc<Vec<FocusHandle>> =
+        Rc::new(cx.update(|cx| (0..3).map(|_| cx.focus_handle()).collect()));
+    let cx = window_with_preset_resolved(cx, &r, context_rows(handles.clone()));
+    let second = bounds(cx, "context-row-1");
+    let at = centre(second);
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("the context menu did not open");
+    };
+    assert_eq!(
+        panels_at(cx, &r, drawn),
+        1,
+        "the menu is drawn more than once"
+    );
+    assert!(
+        near(drawn.left(), f32::from(at.x)) && near(drawn.top(), f32::from(at.y)),
+        "the menu {drawn:?} not at the pointer {at:?}"
+    );
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert!(panel(cx, 0).is_none(), "Escape left the menu open");
+
+    let third = bounds(cx, "context-row-2");
+    let focus = handles[2].clone();
+    cx.update(|window, cx| focus.focus(window, cx));
+    redraw(cx);
+    cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+    faded_in(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("Shift+F10 did not open the menu");
+    };
+    assert_eq!(
+        panels_at(cx, &r, drawn),
+        1,
+        "the menu is drawn more than once"
+    );
+    assert!(
+        near(drawn.left(), f32::from(third.left())) && near(drawn.top(), f32::from(third.top())),
+        "the menu {drawn:?} not at the focused row {third:?}"
+    );
+}
+
+/// G9 review, should 7: right to left the menu's top right corner lies at
+/// the pointer, as `QMenu::popup` moves it left by its width.
+#[gpui::test]
+fn right_to_left_a_context_menu_opens_left_of_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(
+        Preset::KdeBreeze,
+        &ThemeContext::light().with_direction(Direction::Rtl),
+    );
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let handles: Rc<Vec<FocusHandle>> =
+        Rc::new(cx.update(|cx| (0..3).map(|_| cx.focus_handle()).collect()));
+    let cx = window_with_preset_resolved(cx, &r, context_rows(handles));
+    let at = centre(bounds(cx, "context-row-0"));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    redraw(cx);
+    redraw(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("the context menu did not open");
+    };
+    assert!(
+        near(drawn.right(), f32::from(at.x)) && near(drawn.top(), f32::from(at.y)),
+        "the menu {drawn:?} not left of the pointer {at:?}"
+    );
+}
+
+/// G9 review, should 6: a key moving the highlight in a menu higher than
+/// the window scrolls the row into view.
+#[gpui::test]
+fn keys_scroll_the_highlighted_row_into_view(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, |b| {
+        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+    });
+    let shown = |cx: &mut VisualTestContext, ix: usize| {
+        redraw(cx);
+        redraw(cx);
+        let Some(view) = panel(cx, 0) else {
+            panic!("the panel was not laid out");
+        };
+        let at = row(cx, 0, ix);
+        at.top() >= view.top() - px(0.01) && at.bottom() <= view.bottom() + px(0.01)
+    };
+    activate_key(cx, "up");
+    assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(199));
+    assert!(shown(cx, 199), "Up to the last row did not scroll to it");
+    activate_key(cx, "down");
+    assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(0));
+    assert!(
+        shown(cx, 0),
+        "Down round to the first row did not scroll back"
+    );
+}
+
+/// G9 review, should 9 (`QMenu::mouseReleaseEvent`): the row the button
+/// comes up on runs, wherever it went down; a release off the menu leaves
+/// no row pressed and runs nothing.
+#[gpui::test]
+fn the_row_under_the_release_runs(cx: &mut TestAppContext) {
+    let r = kde();
+    let pressed = fill(
+        &r.menu.item(WidgetState::HOVER | WidgetState::PRESSED),
+        "menu.item(HOVER | PRESSED)",
+    );
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let ran: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    let built = |ran: Rc<RefCell<Vec<&'static str>>>| {
+        move |b: MenuBuilder| {
+            let (a, c) = (ran.clone(), ran);
+            b.item(MenuItem::new("First").on_click(move |_, _| a.borrow_mut().push("first")))
+                .item(MenuItem::new("Second").on_click(move |_, _| c.borrow_mut().push("second")))
+        }
+    };
+    open(cx, &stage, built(ran.clone()));
+    let (first, second) = (row(cx, 0, 0), row(cx, 0, 1));
+    cx.simulate_mouse_move(centre(first), None, Modifiers::default());
+    cx.simulate_mouse_down(centre(first), gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        centre(second),
+        Some(gpui::MouseButton::Left),
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_up(
+        centre(second),
+        gpui::MouseButton::Left,
+        Modifiers::default(),
+    );
+    redraw(cx);
+    assert_eq!(*ran.borrow(), vec!["second"], "the row under the release");
+
+    open(cx, &stage, built(ran.clone()));
+    let first = row(cx, 0, 0);
+    cx.simulate_mouse_move(centre(first), None, Modifiers::default());
+    cx.simulate_mouse_down(centre(first), gpui::MouseButton::Left, Modifiers::default());
+    let off = gpui::point(px(5.), px(5.));
+    cx.simulate_mouse_move(off, Some(gpui::MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(off, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    assert_eq!(
+        *ran.borrow(),
+        vec!["second"],
+        "a release off the menu ran a row"
+    );
+    assert!(
+        !filled(cx, first, pressed),
+        "the row stayed pressed after the release"
+    );
+}
+
+/// The keys as `QMenu::keyPressEvent` under Breeze: Tab and Shift+Tab move
+/// as Down and Up; Enter with nothing highlighted highlights the first row
+/// and runs nothing; Space does nothing (`SH_Menu_SpaceActivatesItem`
+/// false).
+#[gpui::test]
+fn tab_moves_enter_highlights_space_does_nothing(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, rows(stage.pinged.clone()));
+    let lit = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.highlighted());
+    activate_key(cx, "enter");
+    assert_eq!(lit(cx), Some(OPEN), "Enter with none highlighted");
+    assert_eq!(
+        stage.pinged.get(),
+        0,
+        "Enter with none highlighted ran a row"
+    );
+    activate_key(cx, "tab");
+    assert_eq!(lit(cx), Some(WRAP), "Tab as Down");
+    activate_key(cx, "shift-tab");
+    assert_eq!(lit(cx), Some(OPEN), "Shift+Tab as Up");
+    activate_key(cx, "space");
+    redraw(cx);
+    assert_eq!(stage.pinged.get(), 0, "Space ran the row");
+    assert!(panel(cx, 0).is_some(), "Space closed the menu");
+}
+
+/// G9 review, should 8: the row's text is laid in `menu.item_label`'s
+/// font, not the body's: patched to its own family, weight and size, the
+/// look carries them and the text is one line of that size.
+#[gpui::test]
+fn the_row_text_takes_an_edited_menu_font(cx: &mut TestAppContext) {
+    use native_theme::{MenuRule, TextPatch, ThemePatch};
+    let (size, weight, family) = (23.0, 700_u16, "Noto Serif");
+    let mut r = kde();
+    r.apply_patch(
+        &ThemePatch::new().menu(
+            MenuRule::new().item_label(
+                TextPatch::new()
+                    .size_px(size)
+                    .weight(weight)
+                    .family(std::sync::Arc::from(family)),
+            ),
+        ),
+    );
+    let label = r.menu.item_label(WidgetState::NONE);
+    let body = r.typography.body.clone();
+    assert!(
+        label.size_px != body.size_px && label.weight != body.weight,
+        "the patch did not set the menu text apart from the body"
+    );
+    let look = MenuLook::of(&r).unwrap_or_else(|e| panic!("the look maps: {e:?}"));
+    let style = look.label_font().text().text_style().clone();
+    assert_eq!(
+        style.font_family,
+        Some(crate::font_family(&std::sync::Arc::from(family)))
+    );
+    assert_eq!(style.font_weight, Some(gpui::FontWeight(f32::from(weight))));
+    assert_eq!(style.font_size, Some(px(size).into()));
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, rows(stage.pinged.clone()));
+    let text = part(cx, "label", 0, OPEN);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let one = crate::stated_line(&label).unwrap_or(size * r.typography.line_height_multiplier);
+    assert_eq!(
+        text.size.height,
+        px((one * scale).round() / scale),
+        "one line of the menu's size"
+    );
+}
+
+/// G9 review, should 8: a row's text and its shortcut are lettered in
+/// `menu.item_label(q)` and `menu.shortcut(q)` at the row's state: at
+/// rest, highlighted and disabled. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let r = kde();
+    app.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let (cx, stage) = stage(&mut app, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.item(MenuItem::new("Open").action(Box::new(Ping)))
+            .item(MenuItem::new("Gone").action(Box::new(Ping)).disabled(true))
+    });
+    let glyphs = |cx: &mut VisualTestContext, b: Bounds<Pixels>| -> Vec<Hsla> {
+        cx.update(|window, _| {
+            let b = b.scale(window.scale_factor());
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect()
+        })
+    };
+    let colour = |text: native_theme::TextStyle, what: &str| {
+        crate::text_color_of(&text).unwrap_or_else(|| panic!("kde-breeze states {what}'s colour"))
+    };
+    let check = |cx: &mut VisualTestContext, ix: usize, state: WidgetState| {
+        for (what, want) in [
+            ("label", colour(r.menu.item_label(state), "menu.item_label")),
+            ("shortcut", colour(r.menu.shortcut(state), "menu.shortcut")),
+        ] {
+            let at = part(cx, what, 0, ix);
+            let got = glyphs(cx, at);
+            assert!(
+                !got.is_empty() && got.iter().all(|&c| c == want),
+                "row {ix}'s {what} at {state:?} in {want:?}: {got:?}"
+            );
+        }
+    };
+    check(cx, 0, WidgetState::NONE);
+    check(cx, 1, WidgetState::DISABLED);
+    activate_key(cx, "down");
+    redraw(cx);
+    check(cx, 0, WidgetState::HOVER);
+}

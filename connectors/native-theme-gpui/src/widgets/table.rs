@@ -45,9 +45,10 @@ fn paint_in_layer(
 /// path and icon of the table (a mark, a sort arrow, an SVG or a picture)
 /// lies above every fill of it too, as each kind is drawn after the quads;
 /// a text is clipped where its cell is, at the header and at a fixed
-/// column. A [`super::HeadCell`]'s fill, separator and sort arrow are
-/// painted in layers of their own inside it, above component's 1 px line
-/// at a resizable column's edge.
+/// column. A [`super::HeadCell`]'s fill and separator are painted in a
+/// layer of their own inside it, above component's 1 px line at a resizable
+/// column's edge, and its title and sort arrow in layers after that, above
+/// the fill.
 pub struct TableLayer {
     child: AnyElement,
 }
