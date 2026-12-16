@@ -7,7 +7,10 @@ use crate::query::{
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
-use crate::style::{IconStated, IndicatorLine, PartStated, fade_states, indicator_line_states};
+use crate::style::{
+    IconStated, IndicatorLine, PartStated, fade_states, indicator_line_states,
+    scrollbar_thumb_line_states,
+};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -7236,6 +7239,108 @@ fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// Core C9.5 (design run 10 M2, `kde-measure/run10/` `g9_pen.py`, `out_g9_pen_{light,dark}_x2.*`,
+/// first repeat; kde-more.md K199): at scale 2 the handle's pen covers its edge pixel whole and
+/// lies over the window there. With the fill's progress `o` solved on the inner pixel, the pen
+/// summed by `scrollbar_thumb_line_states` at `idle_line_weight` (`Color::mix_weighted_srgb`) and
+/// laid over the window gives every frame inside the fade within 2 steps: the pointer onto the
+/// handle of a view without the focus (`A_out_to_handle`) and the view gaining the focus with the
+/// pointer off the bar (`tab_in`), light and dark. The pens mixed by `o` alone (`fade_states`)
+/// miss every frame with `0.2 < o < 0.8` by more.
+#[test]
+fn the_handle_s_line_fades_as_measured() -> TestResult {
+    const U: WidgetState = WidgetState::UNFOCUSED_VIEW;
+    let onto_handle = WidgetState::HOVER | WidgetState::HOVER_WITHIN | U;
+    let within = |got: Color, measured: u32| {
+        let [_, r, g, b] = measured.to_be_bytes();
+        let [got_r, got_g, got_b, _] = got.to_srgb8();
+        [(r, got_r), (g, got_g), (b, got_b)]
+            .iter()
+            .all(|(m, g)| m.abs_diff(*g) <= 2)
+    };
+    // (the window outside the handle; per line, (o, the edge pixel)).
+    let measured = [
+        (
+            0xeff0f1,
+            [
+                (0.105, 0xc7cdd0),
+                (0.309, 0xc8d4db),
+                (0.498, 0xc9dae3),
+                (0.591, 0xcadce6),
+                (0.798, 0xcbe0eb),
+            ],
+            [
+                (0.107, 0xc7cdd0),
+                (0.277, 0xc8d4db),
+                (0.500, 0xc9dae3),
+                (0.616, 0xcadce6),
+                (0.811, 0xcbe0eb),
+            ],
+        ),
+        (
+            0x202326,
+            [
+                (0.083, 0x454c50),
+                (0.289, 0x3b474f),
+                (0.489, 0x33444e),
+                (0.680, 0x2d424d),
+                (0.904, 0x28404d),
+            ],
+            [
+                (0.100, 0x454c50),
+                (0.291, 0x3b474f),
+                (0.486, 0x33444e),
+                (0.715, 0x2d424d),
+                (0.900, 0x28404d),
+            ],
+        ),
+    ];
+    for (theme, (window, onto, tab_in)) in both_schemes().into_iter().zip(measured) {
+        let thumb = theme.scrollbar.thumb(WidgetState::NONE);
+        let fades = thumb.stated_fades().ok_or("no fades")?;
+        let weight = theme.scrollbar.idle_line_weight;
+        let pen = |states: &[(WidgetState, f32)]| -> Result<Color, &str> {
+            let mut looks = Vec::new();
+            for &(x, w) in states {
+                looks.push((
+                    outline_color(&theme.scrollbar.thumb(x).stroke).ok_or("no line")?,
+                    w,
+                ));
+            }
+            Ok(Color::mix_weighted_srgb(&looks).composite_over(hex(window)))
+        };
+        let lines = onto
+            .map(|(o, pixel)| (onto_handle, [Some(o), None, None], o, pixel))
+            .into_iter()
+            .chain(
+                tab_in.map(|(o, pixel)| (WidgetState::NONE, [None, Some(1.0 - o), None], o, pixel)),
+            );
+        for (state, drawn, o, pixel) in lines {
+            let weighed = scrollbar_thumb_line_states(fades, state, &drawn, weight);
+            assert!(within(pen(&weighed)?, pixel), "{state:?} {o}: {pixel:06x}");
+            let linear = fade_states(fades, state, PartStated::STROKE, &drawn).ok_or("bits")?;
+            if o > 0.2 && o < 0.8 {
+                assert!(!within(pen(&linear)?, pixel), "{state:?} {o}: {pixel:06x}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Core C9.5 (design run 10, "Found outside the groups"; kde-more.md K199): kde-breeze states
+/// `idle_line_weight` 0.5, the alpha of `scrollBarHandleColor`'s idle colour, in both schemes; no
+/// other preset states one.
+#[test]
+fn only_kde_breeze_states_an_idle_line_weight() {
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            let expected = (*preset == Preset::KdeBreeze).then_some(0.5);
+            assert_eq!(theme.scrollbar.idle_line_weight, expected, "{preset:?}");
+        }
+    }
 }
 
 /// Core C8c S3 (run9 M1, `kde-measure/run9/out_q2b_light_x1.txt`, `hv_enter_leave30`, probe

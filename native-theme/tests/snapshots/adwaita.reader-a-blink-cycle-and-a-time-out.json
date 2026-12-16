@@ -1384,6 +1384,7 @@
     "origin": "native",
     "min_thumb_length": 40.0,
     "overlay_mode": true,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#fafafb"

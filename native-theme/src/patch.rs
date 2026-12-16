@@ -1197,7 +1197,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt {}
+        opt { idle_line_weight: f32 => unit }
     }
 }
 

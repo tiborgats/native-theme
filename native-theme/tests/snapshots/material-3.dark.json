@@ -1334,6 +1334,7 @@
     "origin": "native",
     "min_thumb_length": 30.0,
     "overlay_mode": false,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#141218"

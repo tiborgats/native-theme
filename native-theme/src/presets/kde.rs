@@ -3639,6 +3639,15 @@ const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 /// breeze f0b1d75; docs/platform-facts.md §2.8.
 const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 
+/// The alpha of the idle colour of a Breeze scroll-bar handle, WindowText at
+/// 0.5, which `scrollBarHandleColor` mixes premultiplied with the opaque hover
+/// or focus colour before `renderScrollBarHandle` sets the pen's alpha
+/// absolutely (`transparentize`): the weight of the idle line in the pen's
+/// fades, [`ScrollbarWidget::idle_line_weight`] (breezehelper.cpp
+/// `scrollBarHandleColor`, `renderScrollBarHandle` at breeze v6.8.4;
+/// kde-more.md K199, measured in design run 10 M2).
+const SCROLLBAR_IDLE_COLOR_ALPHA: f32 = 0.5;
+
 /// The factor of a Breeze scroll-bar handle's alpha with the pointer off the
 /// bar, 0.7 (breezestyle.cpp:6401-6403 at breeze f0b1d75,
 /// `drawScrollBarSliderControl` at breeze v6.8.4).
@@ -7313,13 +7322,19 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
         [fill(c.scrollbar_thumb_hover)],
     )
     .build();
-    ScrollbarWidget::new(
+    let mut scrollbar = ScrollbarWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
         SCROLLBAR_MIN_THUMB_LENGTH,
         SCROLLBAR_OVERLAY,
-    )
+    );
+    // `scrollbar.idle_line_weight`: kde-more.md K199: the pen is the unpremultiplied mix of the
+    // idle colour, WindowText at 0.5, and the opaque hover or focus colour, so the opaque end
+    // weighs `2 o / (1 + o)` (breezehelper.cpp `scrollBarHandleColor`, `renderScrollBarHandle`
+    // at breeze v6.8.4; design run 10 M2, `kde-measure/run10/out_g9_summary.txt`)
+    scrollbar.idle_line_weight = Some(SCROLLBAR_IDLE_COLOR_ALPHA);
+    scrollbar
 }
 
 /// The tooltip: the tooltip surface's colours with the default radius, in a

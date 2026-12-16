@@ -447,6 +447,13 @@ pub struct ScrollbarWidget {
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,
+    /// The weight of the handle's line in a view without the focus, neither
+    /// hovered nor pressed, against an opaque line it fades with, where the
+    /// platform mixes the two colours premultiplied before it sets the
+    /// line's alpha; `None` where no source states it. Read for one thing:
+    /// while a fade of the handle's line runs, the share of that line in the
+    /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
+    pub idle_line_weight: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -462,7 +469,8 @@ pub struct ScrollbarParts {
 }
 
 impl ScrollbarWidget {
-    /// A scroll bar of these rule sets and metrics.
+    /// A scroll bar of these rule sets and metrics, its
+    /// [`idle_line_weight`](Self::idle_line_weight) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         track: PartRules,
@@ -474,6 +482,7 @@ impl ScrollbarWidget {
             origin,
             min_thumb_length,
             overlay_mode,
+            idle_line_weight: None,
             track,
             thumb,
         }

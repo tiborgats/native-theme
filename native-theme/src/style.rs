@@ -523,6 +523,52 @@ pub fn indicator_line_states(
     IndicatorLine { line, inner }
 }
 
+/// The states whose stroke looks draw a scroll bar handle's line with `fades`
+/// at `state`, each with its weight (spec §2.5, R13, "How a scroll bar
+/// handle's line is drawn"); a connector calls it in place of [`fade_states`]
+/// for the handle's line and forms no weight of that line itself.
+///
+/// `fades` and `drawn` as [`fade_states`] takes them; `idle_line_weight` the
+/// widget's own
+/// ([`ScrollbarWidget::idle_line_weight`](crate::ScrollbarWidget::idle_line_weight)).
+///
+/// 1. `L` is [`fade_states`] of [`PartStated::STROKE`] at `state`.
+/// 2. Where `idle_line_weight` is `Some(k)`, `0 < k <= 1`: the weight of
+///    every state of `L` that holds `UNFOCUSED_VIEW` and neither `HOVER` nor
+///    `PRESSED` is multiplied by `k`, and every weight is divided by the sum
+///    of the weights so formed; else, or where that sum is not a finite
+///    number above 0, the result is `L`.
+///
+/// The weights sum to 1. The connector sums the stroke looks at these states
+/// by weight, the colour by [`Color::mix_weighted_srgb`], the width as a
+/// number.
+#[must_use]
+pub fn scrollbar_thumb_line_states(
+    fades: &[FlagFade],
+    state: WidgetState,
+    drawn: &[Option<f32>],
+    idle_line_weight: Option<f32>,
+) -> Vec<(WidgetState, f32)> {
+    let line = fade_states(fades, state, PartStated::STROKE, drawn)
+        .unwrap_or_else(|| vec![(focus_implied(state), 1.0)]);
+    let Some(k) = idle_line_weight.filter(|&k| k > 0.0 && k <= 1.0) else {
+        return line;
+    };
+    let idle = |x: WidgetState| {
+        x.contains(WidgetState::UNFOCUSED_VIEW)
+            && !x.intersects(WidgetState::HOVER | WidgetState::PRESSED)
+    };
+    let weighed: Vec<_> = line
+        .iter()
+        .map(|&(x, w)| if idle(x) { (x, w * k) } else { (x, w) })
+        .collect();
+    let sum: f32 = weighed.iter().map(|(_, w)| w).sum();
+    if !sum.is_finite() || sum <= 0.0 {
+        return line;
+    }
+    weighed.into_iter().map(|(x, w)| (x, w / sum)).collect()
+}
+
 /// `state` with `FOCUSED` where it holds `FOCUS_VISIBLE` (rule evaluation's
 /// step 0).
 fn focus_implied(state: WidgetState) -> WidgetState {
@@ -1618,5 +1664,67 @@ mod tests {
         let lines = indicator_line_states(&fades, tabbed, Some((checked, 0.5)), &[], None);
         let focused = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
         assert_eq!(lines.line, vec![(focused, 0.5), (tabbed | focused, 0.5)]);
+    }
+
+    /// Core C9.5 (design run 10, "Found outside the groups"; kde-more.md K199): without a weight,
+    /// or with one outside `0 < k <= 1`, `scrollbar_thumb_line_states` is `fade_states` of the
+    /// stroke; with `k`, a state with `UNFOCUSED_VIEW` and neither `HOVER` nor `PRESSED` weighs
+    /// `k` times its share and the weights are divided by their sum: at `k` 0.5 the other end's
+    /// weight is `2 o / (1 + o)`. A hovered or pressed state, or one without `UNFOCUSED_VIEW`,
+    /// keeps its share; a list of idle states alone is unchanged.
+    #[test]
+    fn scrollbar_thumb_line_states_weigh_the_idle_line() {
+        let (hover, unfocused) = (WidgetState::HOVER, WidgetState::UNFOCUSED_VIEW);
+        let fades = [
+            fade_of(hover, WidgetState::NONE, FadeDrawn::Both),
+            fade_of(unfocused, WidgetState::NONE, FadeDrawn::Both),
+        ];
+        for state in [unfocused, hover | unfocused, WidgetState::NONE, hover] {
+            for drawn in [&[][..], &[Some(0.3)][..], &[None, Some(0.6)][..]] {
+                let faded = fade_states(&fades, state, PartStated::STROKE, drawn);
+                for weight in [None, Some(0.0), Some(-0.5), Some(1.5), Some(f32::NAN)] {
+                    assert_eq!(
+                        Some(scrollbar_thumb_line_states(&fades, state, drawn, weight)),
+                        faded,
+                        "{state:?} {drawn:?} {weight:?}"
+                    );
+                }
+                let weighed = scrollbar_thumb_line_states(&fades, state, drawn, Some(0.5));
+                assert!(sums_to_one(&weighed), "{weighed:?}");
+            }
+        }
+        for o in [0.1_f32, 0.3, 0.5, 0.6] {
+            let twice = 2.0 * o / (1.0 + o);
+            // The pointer onto the handle of a view without the focus.
+            let lines =
+                scrollbar_thumb_line_states(&fades, hover | unfocused, &[Some(o)], Some(0.5));
+            let [(idle, w_idle), (hovered, w_hovered)] = lines.as_slice() else {
+                panic!("{lines:?}");
+            };
+            assert_eq!((*idle, *hovered), (unfocused, hover | unfocused));
+            assert!((w_hovered - twice).abs() < 1e-6, "{o}: {lines:?}");
+            assert!((w_idle - (1.0 - twice)).abs() < 1e-6, "{o}: {lines:?}");
+            // The view gaining the focus: the unfocused fade going off, at `1 - o`.
+            let lines = scrollbar_thumb_line_states(
+                &fades,
+                WidgetState::NONE,
+                &[None, Some(1.0 - o)],
+                Some(0.5),
+            );
+            let [(focused, w_focused), (idle, _)] = lines.as_slice() else {
+                panic!("{lines:?}");
+            };
+            assert_eq!((*focused, *idle), (WidgetState::NONE, unfocused));
+            assert!((w_focused - twice).abs() < 1e-6, "{o}: {lines:?}");
+        }
+        // Between the focused and the hovered line, both kept: linear.
+        let lines = scrollbar_thumb_line_states(&fades, hover, &[Some(0.3)], Some(0.5));
+        assert_eq!(lines, vec![(WidgetState::NONE, 0.7), (hover, 0.3)]);
+        let pressed = WidgetState::PRESSED | unfocused;
+        let lines = scrollbar_thumb_line_states(&fades, pressed, &[None, Some(0.4)], Some(0.5));
+        assert_eq!(lines, vec![(WidgetState::PRESSED, 0.6), (pressed, 0.4)]);
+        // Idle states alone: their shares unchanged.
+        let lines = scrollbar_thumb_line_states(&fades, unfocused, &[], Some(0.5));
+        assert_eq!(lines, vec![(unfocused, 1.0)]);
     }
 }

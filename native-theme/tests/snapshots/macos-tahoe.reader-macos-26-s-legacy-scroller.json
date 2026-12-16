@@ -1360,6 +1360,7 @@
     "origin": "native",
     "min_thumb_length": 40.0,
     "overlay_mode": false,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#0000000c"

@@ -651,6 +651,30 @@ fn a_checked_fill_alpha_is_read_written_and_checked() -> TestResult {
     Ok(())
 }
 
+/// Core C9.5 (spec §2.6): `idle_line_weight` is read and written on the scroll bar; a value outside
+/// 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn an_idle_line_weight_is_read_written_and_checked() -> TestResult {
+    let file = "[widgets.scrollbar]\nidle_line_weight = 0.6\n";
+    let patch = ThemePatch::from_toml(file)?;
+    let written = toml::to_string(&patch)?;
+    assert!(written.contains("idle_line_weight = 0.6"), "{written}");
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+        .resolve(&ThemeContext::light());
+    assert_eq!(theme.scrollbar.idle_line_weight, Some(0.6));
+    for value in ["1.5", "-0.1", "nan", "inf"] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&format!(
+                "[widgets.scrollbar]\nidle_line_weight = {value}\n"
+            )))?,
+            "widgets.scrollbar.idle_line_weight",
+            "{value}"
+        );
+    }
+    Ok(())
+}
+
 /// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
 /// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
 /// hovered line with that pressed line, but it does not run, so the hovered line shows at once.
