@@ -5046,7 +5046,11 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
-    assert_eq!(*activated.borrow(), [2], "the click activated tab 2");
+    assert_eq!(
+        *activated.borrow(),
+        [1, 2],
+        "Right selected tab 1 (QTabBar makes the next tab current), the click tab 2"
+    );
     let painted = shadows_over(cx, bar);
     assert!(
         painted.is_empty(),
