@@ -424,6 +424,14 @@ struct State {
     shift: bool,
 }
 
+/// The translation of the content of the area whose tree is `tree`, as
+/// its `Scrollable` last reported it: where the content is drawn moved
+/// against, so a point of the window lies at itself plus it in the
+/// content's coordinates. `None` for a tree of another widget.
+pub(crate) fn offset_of(tree: &Tree) -> Option<Vector> {
+    state_of::<State>(tree).map(|state| state.offset)
+}
+
 /// The tree's state as `T`, and its one child's tree.
 fn parts<T: 'static>(tree: &mut Tree) -> Option<(&mut T, &mut Tree)> {
     let Tree {

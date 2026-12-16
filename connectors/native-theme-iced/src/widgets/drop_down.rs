@@ -578,8 +578,11 @@ pub(crate) struct ListState<P: text::Paragraph> {
     chosen: Cell<Option<usize>>,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
-    /// The panel's inside, where the rows' corners round.
+    /// The panel's inside in the window, where the rows' corners round.
     frame: Cell<Rectangle>,
+    /// The rows' scroll translation at the last draw: what moves the
+    /// window's [`Self::frame`] into the rows' own coordinates.
+    scrolled: Cell<Vector>,
 }
 
 impl<P: text::Paragraph> ListState<P> {
@@ -596,6 +599,7 @@ impl<P: text::Paragraph> ListState<P> {
             chosen: Cell::new(None),
             reveal: false,
             frame: Cell::new(Rectangle::default()),
+            scrolled: Cell::new(Vector::ZERO),
         }
     }
 
@@ -653,6 +657,7 @@ struct Rows<'b, Renderer: text::Renderer> {
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
+    scrolled: &'b Cell<Vector>,
     look: &'b ListLook,
     height: f32,
     line: f32,
@@ -758,7 +763,9 @@ where
         let current = self.current.get();
         let pressed = self.pressed.get();
         let pad = self.look.row_padding;
-        let frame = self.frame.get();
+        // The rows draw in the scroll area's content coordinates, the
+        // window's moved by its translation.
+        let frame = self.frame.get() + self.scrolled.get();
         for (index, label) in self.labels.iter().enumerate() {
             let row = Rectangle {
                 x: bounds.x,
@@ -933,6 +940,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     current: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
+    scrolled: &'b Cell<Vector>,
     options: &'b [T],
     texts: &'b [String],
     on_select: &'b dyn Fn(T) -> Message,
@@ -985,10 +993,12 @@ where
             chosen,
             reveal,
             frame,
+            scrolled,
         } = state;
         let current: &'b Cell<Option<usize>> = current;
         let chosen: &'b Cell<Option<usize>> = chosen;
         let frame: &'b Cell<Rectangle> = frame;
+        let scrolled: &'b Cell<Vector> = scrolled;
         let height = match look.swatch {
             Some(swatch) if swatches.iter().any(Option::is_some) => {
                 look.row_line(size) + 2.0 * swatch.row_inset
@@ -1004,6 +1014,7 @@ where
             pressed,
             chosen,
             frame,
+            scrolled,
             look: &look.list,
             height,
             line: look.row_line(size),
@@ -1028,6 +1039,7 @@ where
             current,
             chosen,
             frame,
+            scrolled,
             options,
             texts,
             on_select,
@@ -1207,6 +1219,9 @@ where
     ) {
         let bounds = layout.bounds();
         paint_part(renderer, bounds, &self.look.panel);
+        if let Some(offset) = super::scroll::offset_of(self.tree) {
+            self.scrolled.set(offset);
+        }
         if let Some(area) = layout.children().next() {
             self.element
                 .as_widget()

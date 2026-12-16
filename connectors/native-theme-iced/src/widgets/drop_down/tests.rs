@@ -540,6 +540,57 @@ fn first_and_last_row_highlighted_leave_the_frame_whole() -> TestResult {
     Ok(())
 }
 
+/// With the rows' corners unstated, a row rounds where it meets a corner
+/// of the panel's inside, the list scrolled or not: the last row, current
+/// and scrolled into view, leaves the inside's bottom left corner pixel
+/// nearer the panel than its own foot, which it draws along further in.
+/// (Its right end stops at the scroll bar, short of the inside's corner.)
+/// The rows draw in the scroll area's own coordinates, the inside in the
+/// window's.
+#[test]
+fn a_scrolled_row_with_unstated_corners_rounds_at_the_frame() -> TestResult {
+    let r = list_padded(0.0);
+    let all = options(12);
+    let picked = Picked::default();
+    let mut dropdown = drop_down(&r, &all, all.get(11), &picked)?;
+    assert!(dropdown.look.list.inner_radius >= 1.0, "a rounded inside");
+    for row in &mut dropdown.look.list.rows {
+        row.corners = false;
+    }
+    let mut window = Window::new(framed(dropdown, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let _ = send(
+        &mut window,
+        Event::Window(window::Event::RedrawRequested(
+            iced_core::time::Instant::now(),
+        )),
+        mouse::Cursor::Unavailable,
+    );
+    let (panel, area) = list(&mut window).ok_or("no list")?;
+    let shot = shot(&mut window);
+    let foot = area.y + area.height - 1.0;
+    let distance = |a: Option<[u8; 3]>, b: Option<[u8; 3]>| match (a, b) {
+        (Some(a), Some(b)) => a
+            .iter()
+            .zip(b)
+            .map(|(x, y)| u32::from(x.abs_diff(y)))
+            .sum::<u32>(),
+        _ => u32::MAX,
+    };
+    // The highlight's foot: its line where it states one, else its fill.
+    let highlight = px(&shot, area.center_x(), foot);
+    let rest = px(&shot, area.center_x(), panel.y + 4.0);
+    assert_ne!(highlight, rest, "the last row is current");
+    assert_eq!(px(&shot, area.x + 4.0, foot), highlight, "along the foot");
+    let corner = px(&shot, area.x, foot);
+    assert!(
+        distance(corner, rest) < distance(corner, highlight),
+        "the corner {corner:?}: the panel's {rest:?}, not the row's {highlight:?}"
+    );
+    Ok(())
+}
+
 /// A label longer than its room is cut at a character and ends in "…",
 /// which fits; one more character would not. In the field (the room ends
 /// at the arrow's column) and in the list (as wide as the field).

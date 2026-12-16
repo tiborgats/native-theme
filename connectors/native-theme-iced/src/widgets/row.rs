@@ -65,7 +65,7 @@ pub(crate) struct RowLook {
     margin: [Option<f32>; 4],
     /// Whether the part states its corners: then the whole highlight is
     /// drawn, rounded by them, and the view's clip cuts it.
-    corners: bool,
+    pub(crate) corners: bool,
     /// The label's colour, where its text style states one.
     text: Option<Color>,
 }
