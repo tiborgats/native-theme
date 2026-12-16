@@ -208,7 +208,9 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
   (breezetabbarengine.h `_hoverData`, `_focusData`, breezetabbardata.cpp `updateState` at breeze v6.8.4). It **runs**
   (`runs(on, o)`) while `o` is not at its end, and only the way it is drawn: `Both` either way, `Leaving` only while it
   goes off, `Entering` only while it comes on; the other way is at once. At 0 ms, or under less motion than `Full`, it
-  never runs.
+  never runs. The progress runs on the connector's own clock from the moment the state changed. Qt's shared animation
+  timer, which shows a fade started while another animation runs up to one 16 ms tick ahead (K207), is the toolkit's
+  frame clock: no connector reproduces its phase.
 - The part is drawn in the look of its state now, `look(S)`. For each property the drawn value is the weighted sum over
   the states `fade_states` gives: the **first** fade of the list that is not `layered`, runs and names the property
   gives `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`; then each `layered` fade that runs and names it, in list
@@ -236,8 +238,9 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
   change to or from `DISABLED`, K202), and so is every change of a part whose stated fades are none. The check box's
   and the radio's `CHECKED` change is not such a change: it stays the indicator's `transition`'s, drawn as below.
 
-**How a stated indicator transition is drawn.** No field of its own; where the indicator states no transition,
-everything below is at once.
+**How a stated indicator transition is drawn.** One field of its own, `checked_fill_alpha` (§2.6); where the
+indicator states no transition, everything below is at once. The frame's line is drawn from `indicator_line_states`,
+which a connector calls in place of `fade_states` for the indicator's line.
 
 - **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
   whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
@@ -246,18 +249,21 @@ everything below is at once.
   Qt counts a dash pattern in units of the pen's width, qpen.cpp), so it is whole from `c` = 0.4995, at opacity `c`
   (K178). From unchecked to partially checked the squares appear only at the end (K178).
 - **Removal.** From checked or partially checked to unchecked the mark is gone at once while the fill fades out over
-  the transition; the frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
+  the transition. While the check fade runs at `c`, where `checked_fill_alpha` is stated, the half of the line's width
+  from its centre line inward is the line mixed towards the checked line by `(1 - c) * c * checked_fill_alpha`
+  (`IndicatorLine::inner`; K208: Breeze lays the checked layer over the line up to the pen's centre and the line again
+  over it, both at opacity `c`); a 1 px line at scale 1 shows the mean of its halves. The frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
   the end on checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both
   ways (K179).
 - **The hover line** (K186, K196). The pointer enters: the line fades from the resting line to the hovered line over the
   transition. The pointer leaves: the resting line in the first frame, no fade. These two are the indicator's
-  `Entering` fade on `HOVER` (above), so a pointer that comes back finds the line where the hidden progress stands. A
-  check change with the pointer on the
-  control (every click): while the check fade runs, the hover line is drawn at opacity `c` over the unchecked line;
-  checking, the unchecked line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the
-  end; unchecking, `mix(unchecked line, hovered line, c)` with `c` falling, then the hovered line whole in the next
-  frame. The radio button the same. A hover fade still running when the check fade starts keeps its own opacity until
-  it ends.
+  `Entering` fade on `HOVER` (above), so a pointer that comes back finds the line where the hidden progress stands. While the
+  check fade runs, the line under the hover line is the unchecked line, whatever the state now, and the hover line lies
+  over it at the weight of its own fade while that still runs, else at `c`; without the pointer, or disabled, there is
+  none. When the check fade has ended, the line under it is the state's own, so a hover fade still running goes on
+  over the checked line (K186, measured where the three colours differ). So checking by a click shows the unchecked
+  line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the end; unchecking, the
+  same with `c` falling, then the hovered line whole in the next frame. The radio button the same.
 
 **The switch** (K190). `switch.thumb`'s `transition` moves the thumb, nothing else. The track's checked fill reaches
 from the track's leading end to the thumb's far edge, so while the thumb slides the checked fill ends at the thumb's
@@ -340,6 +346,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `OsFont::bold_line_metrics` | `Option<FaceLineMetrics>`: the same of the face the font's bold is drawn in, its family and style at `QFont::Bold` (700) | the KDE reader, with `system-fonts`: the UI font's and the menu font's bold face (§3.3); `None` for every other font and from every other reader | a bold label's line and baseline offset (the breadcrumb's last part, the badge, the menu's section; K184, K188); `None`, the regular face's |
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 | `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
+| `CheckboxWidget::checked_fill_alpha`, `RadioWidget::checked_fill_alpha` | `Option<f32>`, 0 to 1: the alpha at which the platform lays the checked line's colour over the unchecked fill to make the checked fill, where it paints the checked fill as such a layer; `None` where no source states it. Read for one thing: while the indicator's check transition runs, the layer shows on the inner half of the indicator's line (`indicator_line_states`). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.3, `highlightBackgroundAlpha` (K208; `renderCheckBoxBackground`, `renderRadioButtonBackground`) | unstated: no layer shows on the line while the check fades |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -361,6 +368,8 @@ field holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. The corners 5 of a badge of several lines (K123), as the toolkits' badges lay one line; the centred
 `OverlaySheet`'s 0.5 scrim (K63) and its 54 px (K65), as the toolkits' sheet is an edge panel and takes `colors.scrim`.
+The Qt Quick `Button`'s changes at once and qqc2-breeze-style's colour animation (K209: the button is Qt Widgets',
+§3.1); the phase of Qt's animation timer (K207).
 K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
@@ -396,7 +405,8 @@ result. Three rules from the fact file:
 - **A part gets its own value before a shared one changes.** After `window_border` is corrected the
   combo box, the tooltip and the window's frame need lines of their own (KDE B4, B6; B16 for the frame
   alone, as the dialog is Kirigami's, below).
-- **A derived value keeps Qt's 16-bit steps** where the 8-bit sum is off by one (kde.md, section 7).
+- **A derived value keeps Qt's 16-bit steps** where the 8-bit sum is off by one (kde.md, section 7), and an alpha
+  Breeze sets in several steps is set in the same steps (K199).
 
 KDE's segmented control follows kirigami-addons' `SegmentedButton` 1.16.2 whole (C12; K18 to K35): no track,
 the segments' own lines, the chosen segment pale grey in a blue line with normal text.

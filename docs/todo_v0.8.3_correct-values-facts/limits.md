@@ -266,6 +266,15 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 | presets/kde.rs, `calendar`; widgets/calendar.rs | The holiday colour's second condition is taken as met | E | KDE drops the days of rest's #800000 only where Qt's contrast preference is `HighContrast` and the application has chosen no colour scheme of its own (`isDefaultColorSchemeInUse`: `qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty); the model holds no such input (a `Palette` is not a KDE colour scheme), so an application with its own scheme under high contrast gets no holiday colour where KDE keeps #800000 | native-theme | M | NEW | K187; highcontrasthelper.cpp `isHighContrastColorSchemeInUse`, `isDefaultColorSchemeInUse` (kwidgetsaddons v6.33.0) read, not measured | 0.8.3 |
 | egui connector, `native_scroll`; egui's `DragValue` | A stock `ScrollArea` and a stock `DragValue` keep egui's look | F | The design, as L111: a stock `egui::ScrollArea` outside `native_scroll` draws egui's own handle, with no line and no fades; a stock `DragValue` is egui's number widget, not a spin box (design run 9, ruling 12) | egui | - | NEW | design run 9 | - |
 
+## The KDE specification's fades and scroll bar pen (design run 10, 2026-12-16)
+
+Not read from a comment: the limits that design run 10 leaves (kde-more.md K199, K207).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' fades (S §2.5, R13) | A fade started while another runs is not shown up to one frame ahead | F | The design: Qt's shared 16 ms animation timer credits a fade started while another animation of the process runs the time since its last tick, so Breeze shows it 0 to 16 ms ahead (K207); a connector counts each fade from its own state change on its own frame clock | connectors | - | NEW | design run 10, G1 (`kde-measure/run10-pre/` `g1_timer.py`) | - |
+| presets/kde.rs, `scrollbar.thumb`; the connectors' scroll bar | The handle's line fades linearly from the idle look | E | Breeze's pen is the unpremultiplied mix of the idle colour (WindowText at 0.5) and the opaque hover or focus colour, so the opaque end's weight is `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), where the model mixes the two pens, both at `frame_contrast`, by `o`: 3 steps where it was measured, 6.6 by the formula at `o` 0.4 (K199); closed by C9.5, or void if M2 refutes it | native-theme, connectors | S | NEW | design run 10, "Found outside the groups": design run 8's edge pixels fitted, not yet measured on a pixel the pen covers whole (M2) | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
