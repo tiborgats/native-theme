@@ -51,7 +51,8 @@
 #                  third code task (unit), counted from the last --commit, on
 #                  a release's last code task, after a lock or toolchain
 #                  change and where a plan names a task structural.
-#   --quick        the per-task gate: --commit's steps, but a test, docs or
+#   --quick        the per-task gate: --commit's steps but the release check
+#                  (cargo check --release), and a test, docs or
 #                  rust-version MSRV step is skipped where its key is
 #                  unchanged since it last passed in --commit or --quick: its
 #                  crates' reach and the files they include, the files
@@ -110,7 +111,8 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
                  task (unit), counted from the last --commit, on a release's
                  last code task, after a lock or toolchain change and where
                  a plan names a task structural
-  --quick        the per-task gate: --commit's steps, but a test, docs or
+  --quick        the per-task gate: --commit's steps but the release check
+                 (cargo check --release), and a test, docs or
                  rust-version MSRV step is skipped where its crates, what
                  they build against and include, the other files outside
                  the crates but those QUICK_UNREAD lists (step_cache.sh),
@@ -156,8 +158,9 @@ if [[ $NO_CACHE && ! $COMMIT_MODE && ! $QUICK_MODE ]]; then
     usage >&2
     exit 2
 fi
-# --quick runs --commit's steps: every per-commit skip below holds for it, at
-# its condition (COMMIT_MODE). MODE_FLAG names the mode in the texts.
+# --quick runs --commit's steps but the release check: every per-commit skip
+# below holds for it, at its condition (COMMIT_MODE). MODE_FLAG names the mode
+# in the texts.
 MODE_FLAG=""
 if [[ $QUICK_MODE ]]; then
     COMMIT_MODE=1
@@ -835,6 +838,9 @@ for crate in $WORKSPACE_CRATES; do
     CACHE_INPUTS["strict-panic ($crate)"]="@rust:$crate $STRICT_PANIC_INPUTS"
     CACHE_INPUTS["docs, private items ($crate)"]="@rust:$crate"
 done
+# The release check reads every workspace crate; on GPUI Fast, the gpui connector.
+CACHE_INPUTS["release check (workspace, examples)"]="@rust:$(paste -sd, <<<"$WORKSPACE_CRATES")"
+CACHE_INPUTS["release check (native-theme-gpui, gpui-fast, examples)"]="@rust:native-theme-gpui"
 
 # The tool versions every key's base holds. Returns 1 where a tool's version
 # cannot be read: no key may hold its error in place of its version.
@@ -1491,6 +1497,28 @@ for crate in $WORKSPACE_CRATES; do
     fi
     run_check "examples ($crate)" cargo build -p "$crate" --examples
 done
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Section: release check
+#
+# The checks, lints, tests and docs above build with debug assertions on, so
+# code that compiles only with them passes them all and fails in a user's
+# release build (native-theme-iced used iced's renderer for `()`, which iced
+# has in debug builds alone, for a day, 2026-12-16). Every workspace crate and
+# the three showcases with the default features, and the gpui connector and its
+# showcase again on GPUI Fast, the core the default features leave out. Only a
+# check: nothing is optimised or linked. Its artifacts are the release
+# profile's own, shared with no step above, so --quick leaves it to --commit.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Release check"
+if [[ $QUICK_MODE ]]; then
+    print_skipped "Release check"
+else
+    run_check "release check (workspace, examples)" \
+        cargo check --release --workspace --lib --bins --examples
+    run_check "release check (native-theme-gpui, gpui-fast, examples)" \
+        cargo check --release -p native-theme-gpui --lib --examples --features gpui-fast
+fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: widget coverage
