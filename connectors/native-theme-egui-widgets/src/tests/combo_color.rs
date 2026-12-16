@@ -156,6 +156,40 @@ fn the_field_shows_the_colour_in_the_labels_room() -> TestResult {
     Ok(())
 }
 
+/// From right to left the box is the same, its arrow's side included: egui's `ComboBox` puts the
+/// arrow at the right both ways.
+#[test]
+fn from_right_to_left_the_colour_stays_in_the_labels_room() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut places = Vec::new();
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let (mut out, mut field) = (egui::FullOutput::default(), egui::Rect::NOTHING);
+        for _ in 0..2 {
+            let mut selected = 3;
+            let (shown, combo) = response(&ctx, idle(), |ui| {
+                ComboBox::from_id_salt("colors").width(150.0).show_index(
+                    ui,
+                    &mut selected,
+                    27,
+                    |row| Item::from(red(row)),
+                )
+            });
+            (out, field) = (shown, combo.rect);
+        }
+        let place = rects(&out)
+            .into_iter()
+            .find(|s| s.fill == red(3))
+            .ok_or("no box")?
+            .rect;
+        assert!(field.contains_rect(place), "{place:?} in {field:?}");
+        places.push(place.translate(-field.min.to_vec2()));
+    }
+    assert_eq!(places.first(), places.last());
+    Ok(())
+}
+
 #[test]
 fn the_list_is_thirteen_rows_of_24_high() -> TestResult {
     for theme in [egui::Theme::Light, egui::Theme::Dark] {

@@ -50,7 +50,10 @@ native-theme-egui = { version = "0.8.2", path = "../native-theme-egui", default-
 # egui 0.38.0, as the connector does, so the graph keeps one egui.
 egui_extras = { version = "0.38.0", default-features = false, optional = true }
 # `datepicker`: the date picker's date type, in the version egui_extras 0.38.0 asks for its own.
-jiff = { version = "1.0", default-features = false, features = ["std", "tz-system"], optional = true }
+# The calendar's "today" is the day in the system's time zone. Windows and `TZ` name that zone, and
+# jiff finds a named one in the system's database (`tzdb-zoneinfo`) or, on Windows, which has none,
+# in its own copy (`tzdb-bundle-platform`); without them it takes UTC.
+jiff = { version = "1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"], optional = true }
 
 [dev-dependencies]
 # The tests read their theme patches with `ThemePatch::from_toml`: the

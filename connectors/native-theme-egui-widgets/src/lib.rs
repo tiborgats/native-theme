@@ -194,6 +194,7 @@ mod keys;
 mod layers;
 mod look;
 mod motion;
+mod popups;
 mod reads;
 mod scope;
 mod text;

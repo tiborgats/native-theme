@@ -212,14 +212,21 @@ pub(super) fn paint(
     ui.painter().rect_filled(room, corners, color);
 }
 
-/// `room`, the label's, with the swatch's edges for the box in the field.
-pub(super) fn in_field(room: egui::Rect, swatch: Option<&ColorSwatch>) -> egui::Rect {
+/// `room`, the label's, with the swatch's edges for the box in the field. The theme states them
+/// for an arrow at the trailing side, at the left from right to left (`rtl`); egui's `ComboBox`
+/// keeps its arrow at the right, and the edges go with it.
+pub(super) fn in_field(room: egui::Rect, swatch: Option<&ColorSwatch>, rtl: bool) -> egui::Rect {
     let Some(inset) = swatch.map(|swatch| swatch.field_inset) else {
         return room;
     };
+    let (left, right) = if rtl {
+        (inset.right, inset.left)
+    } else {
+        (inset.left, inset.right)
+    };
     egui::Rect::from_min_max(
-        egui::pos2(room.left() + inset.left, room.top() + inset.top),
-        egui::pos2(room.right() - inset.right, room.bottom() - inset.bottom),
+        egui::pos2(room.left() + left, room.top() + inset.top),
+        egui::pos2(room.right() - right, room.bottom() - inset.bottom),
     )
 }
 

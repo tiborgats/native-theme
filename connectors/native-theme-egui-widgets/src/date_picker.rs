@@ -12,9 +12,9 @@ use native_theme_egui::{
 };
 
 use crate::button::{Button, ButtonKind};
-use crate::combo_box::{self, ComboBox};
+use crate::combo_box::ComboBox;
 use crate::marks::Arrow;
-use crate::{dialog, field, menu, reads, scope};
+use crate::{dialog, field, menu, popups, reads, scope};
 
 mod grid;
 
@@ -27,9 +27,19 @@ const MONTHS: usize = 12;
 const GROUP_GAP: f32 = 6.0;
 
 /// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
-/// and a tooltip shows; English by default.
+/// and a tooltip shows; English by default. A later version may name more of them, so start from
+/// the default and set what the application translates:
+///
+/// ```rust
+/// use native_theme_egui_widgets::date_picker::Labels;
+///
+/// let mut labels = Labels::default();
+/// labels.previous_month = "Előző hónap".to_owned();
+/// labels.next_month = "Következő hónap".to_owned();
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(missing_docs, reason = "each field is the control it names")]
+#[non_exhaustive]
 pub struct Labels {
     pub previous_year: String,
     pub previous_month: String,
@@ -255,6 +265,35 @@ struct State {
     /// The drop-down of the weeks.
     weeks: Option<egui::Id>,
     widths: Widths,
+    /// The pass that last showed the button.
+    pass: u64,
+}
+
+impl State {
+    /// Whether the month's menu, the year's field or the weeks' list is open over the calendar.
+    fn covered(&self, ctx: &egui::Context) -> bool {
+        self.month_open
+            || self.year.is_some()
+            || self
+                .weeks
+                .is_some_and(|weeks| egui::ComboBox::is_open(ctx, weeks))
+    }
+}
+
+/// The current day in the system's time zone.
+pub(crate) fn today() -> Option<Date> {
+    ZonedDateTime::try_from(std::time::SystemTime::now())
+        .ok()
+        .map(|now| now.date())
+}
+
+/// Enters the popup `id` of a calendar, `is_open` after this pass, among the crate's
+/// ([`popups`]); the Escape that may have closed it is used.
+fn keep(ctx: &egui::Context, id: egui::Id, is_open: bool) {
+    popups::set(ctx, id, is_open);
+    if !is_open {
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    }
 }
 
 /// What the calendar's rows above and under the days took.
@@ -277,6 +316,11 @@ impl egui::Widget for DatePickerButton<'_> {
         };
         let key = id.with("native_theme_egui_widgets::date_picker::State");
         let mut state: State = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+        let pass = ui.ctx().cumulative_pass_nr();
+        if state.pass.saturating_add(1) < pass {
+            // the page with the button was left: its calendar went with it
+            state = State::default();
+        }
         let fresh = response.clicked() && state.shown.is_none();
         if response.clicked() {
             state = State {
@@ -298,6 +342,7 @@ impl egui::Widget for DatePickerButton<'_> {
                 ui.ctx().request_repaint();
             }
         }
+        state.pass = pass;
         ui.ctx().data_mut(|d| d.insert_temp(key, state));
         response
     }
@@ -361,19 +406,12 @@ impl DatePickerButton<'_> {
     ) -> Option<Date> {
         let ctx = ui.ctx();
         // what stands on the calendar takes a press outside it and Escape alone
-        let covered = state.month_open
-            || state.year.is_some()
-            || state
-                .weeks
-                .is_some_and(|weeks| egui::ComboBox::is_open(ctx, weeks));
+        let covered = state.covered(ctx);
         let atlas = ThemeAtlas::from_ctx(ctx);
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
-        let today = self.today.or_else(|| {
-            ZonedDateTime::try_from(std::time::SystemTime::now())
-                .ok()
-                .map(|now| now.date())
-        });
-        let popup = menu_popup(ui, opener, id.with("calendar"))
+        let today = self.today.or_else(today);
+        let calendar = id.with("calendar");
+        let popup = menu_popup(ui, opener, calendar)
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
@@ -394,12 +432,12 @@ impl DatePickerButton<'_> {
         let left = !fresh && !covered && (elsewhere || escaped);
         if inner.inner.is_some() || left {
             state.shown = None;
-            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
             // a press elsewhere takes the focus where it goes
             if !elsewhere {
                 opener.request_focus();
             }
         }
+        keep(ctx, calendar, state.shown.is_some());
         inner.inner
     }
 }
@@ -458,7 +496,7 @@ impl Parts<'_, '_> {
 
         // the days have the keyboard as long as nothing on the calendar has taken it, and again
         // after each step (`kdatepicker.cpp`, `KDatePicker::setDate`'s callers)
-        let covered = state.month_open || state.year.is_some();
+        let covered = state.covered(ui.ctx());
         let alone = ui.memory(|m| m.focused()).is_none();
         if fresh || !covered && (moved || jumped || alone) {
             ui.memory_mut(|m| m.request_focus(grid));
@@ -611,7 +649,8 @@ impl Parts<'_, '_> {
         let at = egui::pos2(x, button.rect.top() - state.month_drop);
         let mut open = true;
         let mut chosen = None;
-        let inner = menu_popup(ui, &button, self.id.with("months"))
+        let menu = self.id.with("months");
+        let inner = menu_popup(ui, &button, menu)
             .kind(egui::PopupKind::Menu)
             .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .at_position(at)
@@ -641,6 +680,7 @@ impl Parts<'_, '_> {
             state.month_drop = top - inner.response.rect.top();
         }
         state.month_open = open && chosen.is_none();
+        keep(ui.ctx(), menu, state.month_open);
         let to = chosen.zip(current).and_then(|(to, from)| {
             let months = i64::try_from(to)
                 .ok()?
@@ -672,7 +712,8 @@ impl Parts<'_, '_> {
         let id = self.id.with("year");
         let mut open = true;
         let mut to = None;
-        menu_popup(ui, &button, self.id.with("years"))
+        let popup = self.id.with("years");
+        menu_popup(ui, &button, popup)
             .kind(egui::PopupKind::Popup)
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -694,6 +735,7 @@ impl Parts<'_, '_> {
         if open && to.is_none() {
             state.year = Some(text);
         }
+        keep(ui.ctx(), popup, state.year.is_some());
         (to, width)
     }
 
@@ -739,6 +781,11 @@ impl Parts<'_, '_> {
                     ui.memory_mut(|m| m.request_focus(id));
                 }
             }
+            if state.typed.is_some() && !ui.memory(|m| m.has_focus(id)) {
+                // a text left half typed is dropped, the date shown again
+                state.typed = None;
+                ui.ctx().request_repaint();
+            }
             let (week, response) = self.weeks(ui, date);
             to = to.or(week);
             state.widths.weeks = response.rect.width();
@@ -759,21 +806,23 @@ impl Parts<'_, '_> {
             }
             label
         };
-        let mut to = None;
-        let out = ComboBox::from_id_salt(self.id.with("weeks"))
-            .selected_text(label(date))
-            .show_ui(ui, |ui| {
-                for day in weeks_of(date) {
-                    let current = same_week(day, date);
-                    if combo_box::row(ui, current, label(day)).clicked() {
-                        let days = i64::from(date.weekday().to_monday_zero_offset())
-                            .saturating_sub(i64::from(day.weekday().to_monday_zero_offset()));
-                        to = days_on(day, days);
-                    }
-                }
-            });
+        let weeks = weeks_of(date);
+        let shown = weeks.iter().position(|day| same_week(*day, date));
+        let mut chosen = shown.unwrap_or(weeks.len());
+        let response = ComboBox::from_id_salt(self.id.with("weeks")).show_index(
+            ui,
+            &mut chosen,
+            weeks.len(),
+            |row| weeks.get(row).map(|day| label(*day)).unwrap_or_default(),
+        );
+        let day = weeks.get(chosen).filter(|_| response.changed());
+        let to = day.and_then(|day| {
+            let days = i64::from(date.weekday().to_monday_zero_offset())
+                .checked_sub(i64::from(day.weekday().to_monday_zero_offset()))?;
+            days_on(*day, days)
+        });
         let name = format!("{}: {}", picker.labels.week, label(date));
-        (to, out.response.accessible_name(name))
+        (to, response.accessible_name(name))
     }
 }
 

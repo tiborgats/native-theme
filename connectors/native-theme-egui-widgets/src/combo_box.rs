@@ -2,7 +2,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
@@ -483,7 +483,8 @@ impl ComboBox {
                     egui::pos2(inner.left(), button.top() + inside(top, margin.top)),
                     egui::pos2(right, button.bottom() - inside(bottom, margin.bottom)),
                 );
-                let place = color::in_field(room, swatch.as_ref());
+                let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+                let place = color::in_field(room, swatch.as_ref(), rtl);
                 color::paint(ui, place, swatch.as_ref(), color);
                 parts.push("color", place);
                 color::speak(ui, out.response.id, color);
@@ -850,11 +851,18 @@ impl Sides {
     /// padding and its stroke's width (none for a stroke stated as none), and
     /// `combo_box.arrow_area_width`, each where stated and finite; a stroke unstated, or stated
     /// per side and not reduced (`Stroke::prevailing`), keeps egui's width. `None` where the
-    /// field's stated stroke width is not finite.
+    /// field's stated stroke width is not finite. From right to left the theme states the sides
+    /// for an arrow at the left; egui's `ComboBox` keeps it at the right, and the sides go with
+    /// it.
     pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
         let c = &r.combo_box;
         let field = c.field(WidgetState::NONE);
         let [_, right, _, left] = padding_of(&field);
+        let (left, right) = if r.context.direction == Direction::Rtl {
+            (right, left)
+        } else {
+            (left, right)
+        };
         let border = match stroke_width_of(&field) {
             Some(width) => Some(scope::length(width)?),
             None => None,

@@ -173,6 +173,112 @@ fn a_title_without_align_or_padding() -> TestResult {
     Ok(())
 }
 
+/// A title too long for the box is cut with an ellipsis, and its pixels end inside the frame.
+#[test]
+fn a_cut_title_stays_in_its_box() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let long = "A title wider than the box that it names";
+    let (out, shown) = response(&ctx, idle(), |ui| {
+        ui.set_max_width(120.0);
+        group_box(ui, Some(long), |ui| {
+            ui.allocate_exact_size(egui::vec2(20.0, 18.0), egui::Sense::hover())
+        })
+        .response
+    });
+    let text = painted_text(&out, long)?;
+    assert!(text.galley.elided, "the case");
+    let ink = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+    let line = shown.rect.shrink(1.0);
+    assert!(
+        line.contains_rect(ink) && ink.width() > 80.0,
+        "{ink:?} in {line:?}"
+    );
+    assert!(shown.rect.width() <= 120.0, "{:?}", shown.rect);
+    Ok(())
+}
+
+/// The contents lie as the caller's `Ui` lays out its own, under a title as without one.
+#[test]
+fn a_titled_box_keeps_the_callers_layout() {
+    for title in [None, Some("Network")] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let mut places = Vec::new();
+        let _ = response(&ctx, idle(), |ui| {
+            places.clear();
+            ui.horizontal(|ui| {
+                group_box(ui, title, |ui| {
+                    for _ in 0..2 {
+                        let size = egui::vec2(40.0, 18.0);
+                        places.push(ui.allocate_exact_size(size, egui::Sense::hover()).0);
+                    }
+                })
+                .response
+            })
+            .inner
+        });
+        let [first, second] = places.as_slice() else {
+            panic!("two places, not {places:?}");
+        };
+        assert_eq!(first.top(), second.top(), "{title:?}");
+        assert!(second.left() >= first.right(), "{title:?}: {places:?}");
+    }
+}
+
+/// A box in a box stands in its contents' room, and each is titled.
+#[test]
+fn a_box_in_a_box() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut inner = egui::Rect::NOTHING;
+    let (out, outer) = response(&ctx, idle(), |ui| {
+        group_box(ui, Some("Outer"), |ui| {
+            inner = group_box(ui, Some("Inner"), |ui| ui.label("Proxy"))
+                .response
+                .rect;
+        })
+        .response
+    });
+    let (first, second) = (text_box(&out, "Outer")?, text_box(&out, "Inner")?);
+    assert!(close(inner.top(), first.bottom() + 10.0), "{inner:?}");
+    assert!(close(inner.left(), outer.rect.left() + 8.0), "{inner:?}");
+    assert!(close(inner.bottom(), outer.rect.bottom() - 8.0));
+    assert!(close(second.top(), inner.top() + 6.0), "{second:?}");
+    Ok(())
+}
+
+/// A disabled box is drawn in the parts' `DISABLED` colours, frame and title, and no other box.
+#[test]
+fn a_disabled_box_takes_the_disabled_colours() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.group_box.rules]]\nstates = [\"disabled\"]\ncontainer.fill = \"#ff00ff\"\n\
+         container.stroke = { width = 1.0, color = \"#00ff00\" }\n\
+         title.color = \"#0000ff\"\n",
+    );
+    let own = (egui::Color32::from_rgb(255, 0, 255), egui::Color32::GREEN);
+    for enabled in [true, false] {
+        let ctx = installed(&theme);
+        let (out, shown) = response(&ctx, idle(), |ui| {
+            ui.add_enabled_ui(enabled, |ui| {
+                group_box(ui, Some("Network"), |ui| ui.label("Proxy")).response
+            })
+            .inner
+        });
+        let frame = rects(&out)
+            .into_iter()
+            .find(|s| s.rect == shown.rect)
+            .ok_or("the frame")?;
+        assert_eq!(
+            (frame.fill, frame.stroke.color) == own,
+            !enabled,
+            "{frame:?}"
+        );
+        let title = painted_text(&out, "Network")?;
+        let color = title.galley.job.sections.first().map(|s| s.format.color);
+        assert_eq!(color == Some(egui::Color32::BLUE), !enabled, "{color:?}");
+    }
+    Ok(())
+}
+
 /// Where the theme states nothing of a group box, and with no atlas, it is `Ui::group` with the
 /// title as its first label.
 #[test]

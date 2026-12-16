@@ -17,7 +17,7 @@ use native_theme_egui::{
 };
 
 use crate::button::{Button, ButtonKind};
-use crate::{keys, reads, scope};
+use crate::{keys, popups, reads, scope};
 
 mod stack;
 
@@ -505,6 +505,7 @@ impl<'a> Dialog<'a> {
         } = self;
         let close = on_close.is_some().then_some(close_label.as_ref());
         let mut close_button = None;
+        let popup_open = popups::any_open(ctx);
         let mut response = modal.show(ctx, |ui| {
             let mut panel = Panel {
                 key,
@@ -536,6 +537,7 @@ impl<'a> Dialog<'a> {
             }
             (shown.inner, shown.response.rect)
         });
+        response.any_popup_open = popup_open;
         if opacity < 1.0 {
             let rise = way.and_then(|way| way.rise);
             let offset = rise.map(|rise| egui::vec2(0.0, (1.0 - opacity) * rise));

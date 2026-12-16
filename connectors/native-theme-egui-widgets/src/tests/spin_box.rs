@@ -260,6 +260,123 @@ fn a_step_rounds_to_the_decimals() {
     assert_eq!(value, 0.3);
 }
 
+/// A typed and a set number keep the decimals shown and no more, and stay in the range.
+#[test]
+fn a_typed_and_a_set_number_round_to_the_decimals() {
+    use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
+    let typed = |text: &str, range: std::ops::RangeInclusive<f64>, decimals: usize| {
+        let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        let mut value = 2.0;
+        let mut show = |input| {
+            response(&ctx, input, |ui| {
+                ui.add(SpinBox::new(&mut value, range.clone()).decimals(decimals))
+            })
+        };
+        let (_, field) = show(idle());
+        crate::field::select_all(&ctx, field.id, "2.00");
+        let _ = show(idle());
+        let _ = show(egui::RawInput {
+            events: vec![egui::Event::Text(text.to_owned())],
+            ..idle()
+        });
+        value
+    };
+    assert_eq!(typed("3.6", 0.0..=9.0, 0), 4.0);
+    assert_eq!(typed("1.23456", 0.0..=9.0, 2), 1.23);
+    assert_eq!(typed("9.4", 0.0..=9.4, 0), 9.0);
+    assert_eq!(typed("8.7", 0.0..=8.7, 0), 8.7, "bounded after it");
+
+    let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 5.0);
+    number.frame(egui::RawInput {
+        events: vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: number.id.accesskit_id(),
+            data: Some(ActionData::NumericValue(40.4)),
+        })],
+        ..idle()
+    });
+    assert_eq!(number.value, 40.0);
+}
+
+/// A value that is no number is not changed by being shown, and a step from it starts at the
+/// range's start.
+#[test]
+fn no_number_rests_and_steps_from_the_start() {
+    let mut number = Number::of(
+        installed_still(&NtTheme::preset(Preset::KdeBreeze)),
+        f64::NAN,
+    );
+    number.frame(idle());
+    assert!(!number.changed && number.value.is_nan());
+    for _ in 0..5 {
+        number.frame(idle());
+    }
+    let wait = number.out.viewport_output.values().map(|v| v.repaint_delay);
+    assert!(wait.min() > Some(std::time::Duration::ZERO), "it rests");
+    number.focus();
+    number.frame(pressed(egui::Key::ArrowUp));
+    assert_eq!((number.value, number.changed), (1.0, true));
+}
+
+/// A field narrower than its column of arrows: drawn, finite and still stepped.
+#[test]
+fn a_very_narrow_spin_box_still_steps() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let mut value = 5.0;
+    for width in [0.0, 1.0, 12.0, 24.0] {
+        let mut show = |input| {
+            response(&ctx, input, |ui| {
+                ui.add(SpinBox::new(&mut value, 0.0..=9.0).width(width))
+            })
+        };
+        let _ = show(idle());
+        let (out, field) = show(idle());
+        assert!(field.rect.is_finite(), "{width}: {:?}", field.rect);
+        for shape in flat(&out.shapes) {
+            let bounds = shape.visual_bounding_rect();
+            assert!(
+                bounds.is_finite() || bounds == egui::Rect::NOTHING,
+                "{width}"
+            );
+        }
+        let _ = show(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(field.rect.center())],
+            ..idle()
+        });
+        ctx.memory_mut(|m| m.request_focus(field.id));
+        let _ = show(pressed(egui::Key::ArrowUp));
+        let _ = show(pressed(egui::Key::ArrowDown));
+        let _ = show(pressed(egui::Key::ArrowUp));
+        let _ = show(pressed(egui::Key::ArrowDown));
+        assert_eq!(value, 5.0, "{width}");
+    }
+    Ok(())
+}
+
+/// Under a theme that states no column and no arrow the arrows still stand in the field, one
+/// above the other, and step.
+#[test]
+fn under_adwaita_the_arrows_stand_in_the_field() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).input.step_column, None, "the case");
+    let mut number = Number::of(installed_still(&theme), 5.0);
+    let (up, down) = (number.arrow("up")?, number.arrow("down")?);
+    assert!(number.field.contains_rect(up) && number.field.contains_rect(down));
+    assert_eq!((up.bottom(), up.left()), (down.top(), down.left()));
+    for half in [up, down] {
+        let drawn = flat(&number.out.shapes).into_iter().any(|shape| {
+            let bounds = shape.visual_bounding_rect();
+            bounds.is_positive() && half.expand(1.0).contains_rect(bounds)
+        });
+        assert!(drawn, "no arrow in {half:?}");
+    }
+    number.frame(moved(up.center()));
+    number.frame(pointer(up.center(), true));
+    assert_eq!(number.value, 6.0);
+    Ok(())
+}
+
 #[test]
 fn a_screen_reader_hears_and_sets_a_spin_button() -> TestResult {
     use egui::accesskit::{Action, ActionData, ActionRequest, Role as AkRole, TreeId};

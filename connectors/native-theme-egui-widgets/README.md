@@ -102,7 +102,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
-| `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`), `group_box.title`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
+| `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`, its colours at `DISABLED` too), `group_box.title` at rest and `DISABLED`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
 | `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron |
 | `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size and colour, else `marks.arrow`; `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height |
 
@@ -244,6 +244,9 @@ egui_extras' own `TableBuilder::striped`.
   Sunday are free, its names are English and its dates ISO 8601 unless the
   application says otherwise. KDE's calendar was not measured at scales other
   than 1.
+- `ComboBox` keeps its arrow at the right from right to left, as egui's does
+  (it has no side option), with the theme's paddings on the side they belong to;
+  `show_editable` has its arrow at the left there.
 - `SpinBox` steps once at each press of an arrow: holding one does not repeat,
   and the wheel does not step it.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,

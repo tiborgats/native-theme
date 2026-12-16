@@ -31,9 +31,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 ///
 /// An arrow steps the number at the press. With the focus in the field Up and Down step it, Page
 /// Up and Page Down ten steps, and with Ctrl Up and Down ten too. A typed number counts as soon
-/// as it reads and lies in the range; one that does not is dropped when the focus leaves or
-/// Enter is pressed, which keeps the focus, selects the number and passes on. The response is
-/// `changed()` where the number changed.
+/// as it reads and lies in the range, rounded to [`Self::decimals`]; one that does not is dropped
+/// when the focus leaves or Enter is pressed, which keeps the focus, selects the number and
+/// passes on. The response is `changed()` where the number changed.
 ///
 /// Where the theme states no `step_column`, the column is an icon wide, inside the field's
 /// padding. With no atlas installed, it is egui's own `DragValue`.
@@ -81,7 +81,8 @@ impl<'a> SpinBox<'a> {
         self
     }
 
-    /// How many decimals are shown, which a step rounds to.
+    /// How many decimals the number is shown with: a stepped, a typed and a screen reader's number
+    /// is rounded to them, with [`Self::format`] too.
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self
@@ -126,20 +127,34 @@ impl<'a> SpinBox<'a> {
         }
     }
 
-    /// The number `text` means, where it reads and lies in the range.
+    /// The number `text` means, where it reads and lies in the range, as [`Self::fit`] has it.
     fn read(&self, text: &str) -> Option<f64> {
         match &self.parse {
             Some(parse) => parse(text),
             None => text.trim().parse().ok(),
         }
         .filter(|value: &f64| value.is_finite() && self.range.contains(value))
+        .map(|value| self.fit(value))
     }
 
-    /// The value `steps` on, rounded to the decimals shown and kept in the range.
+    /// The value `steps` on: from the range's start where the value is no number, from 0, or the
+    /// end nearest to it, in a range without a start.
     fn stepped(&self, steps: f64) -> f64 {
-        let to = *self.value + steps * self.step;
-        let to = format!("{to:.*}", self.decimals).parse().unwrap_or(to);
-        self.bound(to)
+        let start = *self.range.start();
+        let from = if !self.value.is_nan() {
+            *self.value
+        } else if start.is_finite() {
+            start
+        } else {
+            self.bound(0.0)
+        };
+        self.fit(from + steps * self.step)
+    }
+
+    /// `value` rounded to the decimals shown, then kept in the range.
+    fn fit(&self, value: f64) -> f64 {
+        let rounded = format!("{value:.*}", self.decimals).parse();
+        self.bound(rounded.unwrap_or(value))
     }
 
     fn bound(&self, value: f64) -> f64 {
@@ -190,7 +205,7 @@ impl egui::Widget for SpinBox<'_> {
             let steps = steps_asked(ui.ctx(), id);
             let set = value_asked(ui.ctx(), id);
             if steps != 0.0 || set.is_some() {
-                *self.value = set.map_or_else(|| self.stepped(steps), |value| self.bound(value));
+                *self.value = set.map_or_else(|| self.stepped(steps), |value| self.fit(value));
                 typed = None;
             }
         }
@@ -234,11 +249,13 @@ impl egui::Widget for SpinBox<'_> {
             *self.value = self.stepped(steps);
             typed = None;
         }
-        if response.lost_focus() {
+        if typed.is_some() && !response.has_focus() {
+            // the field was drawn with the text
             typed = None;
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                field::select_all(ui.ctx(), id, &self.words(*self.value));
-            }
+            ui.ctx().request_repaint();
+        }
+        if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         ui.ctx().data_mut(|d| match typed {
             Some(typed) => {
@@ -247,7 +264,8 @@ impl egui::Widget for SpinBox<'_> {
             None => d.remove::<String>(key),
         });
         self.speak(ui, id);
-        let changed = *self.value != before;
+        // a number that is none equals nothing, itself included
+        let changed = *self.value != before && !(self.value.is_nan() && before.is_nan());
         response.flags.set(egui::response::Flags::CHANGED, changed);
         if changed {
             // the field was drawn with the number before

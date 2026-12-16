@@ -654,6 +654,98 @@ fn without_an_atlas_the_calendar_still_works() -> TestResult {
     Ok(())
 }
 
+/// The weeks' list opened with the pointer has the keys: they move its row and not the day behind
+/// it, and Enter goes to its week.
+#[test]
+fn the_weeks_opened_by_the_pointer_have_the_keys() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let week = picker.named("Select a week: Week 51")?;
+    picker.click(week.center(), |picker| picker);
+    picker.rest(|picker| picker);
+    picker.press(egui::Key::ArrowDown);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "the list's");
+    picker.press(egui::Key::Enter);
+    assert!(picker.is_open());
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-22"));
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-23"), "the days'");
+    Ok(())
+}
+
+/// A text half typed in the date's field is dropped as the focus leaves it.
+#[test]
+fn a_half_typed_date_is_dropped() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let field = picker.named("Date")?;
+    picker.click(field.center(), |picker| picker);
+    picker.type_text("9");
+    picker.rest(|picker| picker);
+    assert_ne!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    picker.press(egui::Key::Tab);
+    assert_eq!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
+/// A calendar left open with its page is closed when the page is shown again.
+#[test]
+fn a_calendar_does_not_outlive_its_page() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    for _ in 0..2 {
+        let _ = pass(&picker.ctx, idle(), |ui| {
+            ui.label("Another page");
+        });
+    }
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open());
+}
+
+/// Under a theme that states nothing of a calendar it opens, moves and takes a day.
+#[test]
+fn under_adwaita_the_calendar_works() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).calendar.cell_min_height, None, "the case");
+    for scheme in SCHEMES {
+        let mut picker = Picker::open(&theme, scheme, TODAY);
+        picker.press(egui::Key::ArrowDown);
+        picker.click_named("Next month")?;
+        let (day, _) = picker.day(date(2027, 1, 20))?;
+        assert!(day.is_finite() && day.width() > 0.0 && day.height() > 0.0);
+        picker.click(day.center(), |picker| picker);
+        assert_eq!(picker.date, date(2027, 1, 20));
+    }
+    Ok(())
+}
+
+/// The current day is the one in the zone `TZ` names, which jiff looks up in the system's
+/// database: in Kiritimati (UTC+14) always a later one than in Pago Pago (UTC-11).
+#[cfg(target_os = "linux")]
+#[test]
+fn today_is_the_day_in_the_systems_zone() -> TestResult {
+    const CHILD: &str = "NATIVE_THEME_TEST_TODAY";
+    const NAME: &str = "tests::date_picker::today_is_the_day_in_the_systems_zone";
+    const SAID: &str = "today is ";
+    if std::env::var_os(CHILD).is_some() {
+        let today = crate::date_picker::today().ok_or("no day")?;
+        println!("\n{SAID}{today}");
+        return Ok(());
+    }
+    let day_in = |zone: &str| -> Result<Date, Box<dyn std::error::Error>> {
+        let out = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .env("TZ", zone)
+            .output()?;
+        let out = String::from_utf8(out.stdout)?;
+        let said = out.lines().find_map(|line| line.strip_prefix(SAID));
+        Ok(said.ok_or(out.as_str())?.parse()?)
+    };
+    let (east, west) = (day_in("Pacific/Kiritimati")?, day_in("Pacific/Pago_Pago")?);
+    assert!(east > west, "{east} and {west}");
+    Ok(())
+}
+
 /// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
 /// theme's, round the chosen day and not the month.
 #[test]

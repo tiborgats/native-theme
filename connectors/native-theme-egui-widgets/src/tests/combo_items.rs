@@ -502,6 +502,53 @@ fn the_arrow_of_an_editable_drop_down_stands_left_from_right_to_left() -> TestRe
     Ok(())
 }
 
+/// Without rows neither a press nor a key opens a list, and nothing of one is drawn.
+#[test]
+fn a_drop_down_without_rows_opens_nothing() {
+    for editable in [false, true] {
+        let mut combo = Combo::breeze(editable);
+        combo.rows.clear();
+        combo.frame(idle());
+        let before = combo.out.shapes.len();
+        let mut combo = combo.focused();
+        combo.frame(moved(combo.rect.center()));
+        for (name, input) in [
+            ("press", pointer(combo.rect.center(), true)),
+            ("release", pointer(combo.rect.center(), false)),
+            ("F4", pressed(egui::Key::F4)),
+            ("Space", pressed(egui::Key::Space)),
+            ("idle", idle()),
+        ] {
+            combo.frame(input);
+            assert!(!combo.is_open(), "editable {editable}, {name}");
+            let list = rects(&combo.out)
+                .into_iter()
+                .find(|s| s.fill.a() > 0 && s.rect.top() >= combo.rect.bottom());
+            assert_eq!(list, None, "editable {editable}, {name}");
+        }
+        assert!(before > 0 && combo.text == FRUITS[1]);
+    }
+}
+
+/// Under a theme that states less than KDE's the keys and the rows work alike.
+#[test]
+fn under_adwaita_both_forms_take_a_row() -> TestResult {
+    for editable in [false, true] {
+        let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+        let mut combo = Combo::of(ctx, editable).focused();
+        combo.press(egui::Key::ArrowDown);
+        combo.open();
+        combo.click(combo.row("Cherry")?);
+        if editable {
+            assert_eq!(combo.text, "Cherry");
+        } else {
+            assert_eq!(combo.selected, 3);
+        }
+        assert!(!combo.is_open() && combo.has_focus());
+    }
+    Ok(())
+}
+
 #[test]
 fn a_drop_down_that_knows_its_rows_works_without_an_atlas() -> TestResult {
     let ctx = egui::Context::default();

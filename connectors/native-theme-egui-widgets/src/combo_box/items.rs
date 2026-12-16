@@ -74,7 +74,8 @@ impl ComboBox {
     /// before, Home and End the first and the last, a letter the next that starts with it; Space,
     /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
     /// Enter, Alt+Down and F4 choose its row, Escape closes the list as it was; Space and Tab do
-    /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row.
+    /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row. Without
+    /// rows no list opens.
     ///
     /// Where a row has a colour ([`Item::color`]) it is a drop-down of colours
     /// ([`Self::selected_color`]): each row is a [`color_row`](super::color_row) or a
@@ -134,6 +135,9 @@ impl ComboBox {
                 }
             })
             .response;
+        if items.is_empty() {
+            close_unseen(ui.ctx(), popup_id(response.id));
+        }
         if was_open.get() && !egui::ComboBox::is_open(ui.ctx(), response.id) {
             close(ui.ctx(), response.id);
         }
@@ -145,6 +149,23 @@ impl ComboBox {
         }
         response
     }
+}
+
+/// Closes the list `popup` in the pass egui opened it in, and takes back what egui painted of it.
+fn close_unseen(ctx: &egui::Context, popup: egui::Id) {
+    if !egui::Popup::is_id_open(ctx, popup) {
+        return;
+    }
+    egui::Popup::close_id(ctx, popup);
+    let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for at in 0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                drawn.shape = egui::Shape::Noop;
+            });
+        }
+    });
 }
 
 /// Where a key goes among the rows.

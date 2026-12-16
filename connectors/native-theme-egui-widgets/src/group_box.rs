@@ -5,9 +5,11 @@ use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, PartStated, ResolvedTheme, TextStated, TitleAlign, WidgetState,
 };
-use native_theme_egui::{NativeThemeUiExt as _, Note, Surface, ThemeAtlas, padding_of};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Surface, ThemeAtlas, padding_of, stroke_color_over,
+};
 
-use crate::{scope, text};
+use crate::{reads, scope, text};
 
 /// A box of related controls: the frame [`Surface::GroupBox`], `title` where one is given, and
 /// the contents `add`.
@@ -18,7 +20,9 @@ use crate::{scope, text};
 /// at the trailing side, or centred between the two, from right to left
 /// (`ThemeContext::direction`) mirrored. The contents start the title padding's bottom below it,
 /// in place of the container's top padding, which a box without a title keeps. A title too long
-/// for its room is cut with an ellipsis.
+/// for its room is cut with an ellipsis. In a disabled `Ui` the frame's colours and the title are
+/// the theme's `DISABLED` ones. The contents are laid out as the `Ui` lays out its own, with a
+/// title and without.
 ///
 /// A container stated without `title_align` has its title at the leading side; one stated
 /// without `title_padding` has it as the first line inside the container's padding, the contents
@@ -50,7 +54,10 @@ pub fn group_box<R>(
             add(ui)
         });
     };
-    let frame = ui.native_frame(Surface::GroupBox);
+    let mut frame = ui.native_frame(Surface::GroupBox);
+    if !ui.is_enabled() {
+        disabled(&mut frame, r, &mut Vec::new());
+    }
     let Some(title) = title else {
         return frame.show(ui, add);
     };
@@ -64,6 +71,17 @@ fn stated(r: &ResolvedTheme) -> bool {
         || g.title(WidgetState::NONE).stated != TextStated::default()
         || g.title_align.is_some()
         || g.title_padding.is_some()
+}
+
+/// `frame` in the colours of `group_box.container(DISABLED)`, its line as thick as at rest.
+fn disabled(frame: &mut egui::Frame, r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    let part = r.group_box.container(WidgetState::DISABLED);
+    if let Some(fill) = reads::fill(&part, "group_box.container(DISABLED).fill", unmapped) {
+        frame.fill = fill;
+    }
+    if let Some(color) = reads::stroke_color_of(&part).filter(|_| frame.stroke.width > 0.0) {
+        frame.stroke.color = stroke_color_over(&part, color, Some(frame.fill));
+    }
 }
 
 /// Where a title stands along its box's top edge.
@@ -128,6 +146,7 @@ fn titled<R>(
     let (left, right) = (side(margin.left), side(margin.right));
     frame.inner_margin.top = 0;
     let style = r.group_box.title(state);
+    let layout = *ui.layout();
     let shown = frame.show(ui, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             let widest = ui.available_width() + left + right - room.left - room.right;
@@ -147,7 +166,7 @@ fn titled<R>(
             let slot = ui.painter().add(egui::Shape::Noop);
             ui.add_space(room.bottom);
             ui.spacing_mut().item_spacing.y = between;
-            let inner = add(ui);
+            let inner = ui.with_layout(layout, add).inner;
             let placed = (slot, galley, rect.top(), ui.painter().clone());
             (inner, placed, ui.visuals().text_color())
         })
@@ -170,7 +189,10 @@ fn titled<R>(
     egui::InnerResponse::new(inner, shown.response)
 }
 
-/// The group box's `title_align` of the theme `r`, noted where this version does not know it.
+/// What the group box of the theme `r` states that this version does not draw: a `title_align` it
+/// does not know, a disabled box's fill of gradients alone.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     let _ = Side::of(r, unmapped);
+    let container = r.group_box.container(WidgetState::DISABLED);
+    let _ = reads::fill(&container, "group_box.container(DISABLED).fill", unmapped);
 }
