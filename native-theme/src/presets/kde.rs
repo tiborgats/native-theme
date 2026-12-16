@@ -3182,25 +3182,25 @@ const COMBO_SWATCH_ROW_INSET: f32 = 3.0;
 const COMBO_SWATCH_RADIUS: f32 = 2.0;
 
 /// The distance of a colour combo box's highlighted row from the row's edges.
-// `combo_box.swatch` highlight margin: kde-more.md K213 (measured 2026-12-16): x 2 to 126, y 1 to
+// `combo_box.swatch.highlight_margin`: kde-more.md K213 (measured 2026-12-16): x 2 to 126, y 1 to
 // 22 of a row (0, 0, 129, 24): `PE_PanelItemViewItem` with Breeze's item margins whole, the
 // list's view having no frame (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons
 // v6.33.0; breezehelper.cpp `itemViewItemMargins` at breeze v6.8.4)
 const COMBO_SWATCH_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
 
 /// The start of a colour combo box's row text inside its swatch's room.
-// `combo_box.swatch` text inset: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
+// `combo_box.swatch.text_inset`: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
 // `innerrect.adjusted(1, 1, -1, -1)` (kcolorcombo.cpp `KColorComboDelegate::paint` at
 // kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_TEXT_INSET: f32 = 1.0;
 
 /// The HSV value above which the text over a swatch is black.
-// `combo_box.swatch` text colour: kde-more.md K214 (measured 2026-12-16, 128 white, 129 black):
+// `combo_box.swatch.dark_text_above`: kde-more.md K214 (measured 2026-12-16, 128 white, 129 black):
 // `v > 128` of 255 (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_DARK_TEXT_ABOVE: f32 = 128.0 / 255.0;
 
 /// How many rows a colour combo box's open list shows before it scrolls.
-// `combo_box.swatch` row limit: kde-more.md K213 (measured 2026-12-16, a list of 312 px):
+// `combo_box.swatch.max_rows`: kde-more.md K213 (measured 2026-12-16, a list of 312 px):
 // `setMaxVisibleItems(13)` (kcolorcombo.cpp `KColorCombo::KColorCombo` at kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_MAX_ROWS: u32 = 13;
 
@@ -6445,6 +6445,8 @@ fn button(
             ],
             [TextProp::Color(c.button_foreground)],
         )
+        // `button.label` in a primary button: platform-facts.md (§2.3), `primary_text_color`:
+        // Breeze has no primary variant; the accent's own text on the accent's fill.
         .rule(primary(), [TextProp::Color(roles.accent.foreground)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -6513,6 +6515,14 @@ fn indicator(
     on: &[WidgetState],
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
+    let line = |color| {
+        // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
+        // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
+        // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
+        // v6.8.4)
+        let stroke = Stroke::uniform_aligned(layout.border_width, color, StrokeAlign::Center);
+        PartProp::Stroke(stroke)
+    };
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5),
         // `unchecked_border_color`, kde.md U27: the Button set's face in a 1 px frame of
@@ -6520,7 +6530,7 @@ fn indicator(
         // `renderRadioButton` at breeze v6.8.4)
         .base([
             fill(c.button_background),
-            outline(layout, c.checkbox_frame),
+            line(c.checkbox_frame),
             // `checkbox.border.shadow_enabled`: platform-facts.md (§2.5): no shadow
             PartProp::Shadows(None),
             PartProp::MinSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
@@ -6547,20 +6557,14 @@ fn indicator(
             // `checkbox.indicator` checked: platform-facts.md (§2.5): the Highlight overlay in a
             // Highlight frame (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze
             // v6.8.4)
-            [
-                fill(c.checkbox_checked),
-                outline(layout, c.selection_background),
-            ],
+            [fill(c.checkbox_checked), line(c.selection_background)],
         )
         // `checkbox.hover_border_color`: platform-facts.md (§2.5): focusColor(), `[Colors:View]`
         // DecorationFocus, never DecorationHover, in any check state and while the pointer
         // presses; a key press, the pointer elsewhere, sets only the pressed fill: the pen is
         // drawn on `mouseOver` alone (kde-more.md K166, measured, c7-open Q10; breezehelper.cpp
         // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
-        .rule(
-            RuleSelector::on(WidgetState::HOVER),
-            [outline(layout, c.accent)],
-        )
+        .rule(RuleSelector::on(WidgetState::HOVER), [line(c.accent)])
         // kde-more.md K165: pressed, the checked look's fill on Button `darker(110)`
         // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
         // v6.8.4)
@@ -6573,10 +6577,7 @@ fn indicator(
             RuleSelector::on(WidgetState::DISABLED),
             // `checkbox.indicator` disabled: kde.md B14: the frame's outline from the Disabled
             // group (breezehelper.cpp:144, :856 at breeze v6.8.2; measured).
-            [
-                fill(c.button_disabled_background),
-                outline(layout, c.disabled_frame),
-            ],
+            [fill(c.button_disabled_background), line(c.disabled_frame)],
         )
         .rules(
             on.iter()
@@ -6586,7 +6587,7 @@ fn indicator(
             // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
             [
                 fill(c.checkbox_disabled_checked),
-                outline(layout, c.switch_disabled_on_frame),
+                line(c.switch_disabled_on_frame),
             ],
         )
 }

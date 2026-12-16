@@ -283,7 +283,7 @@ Not read from a comment: the limits that design run 11 leaves (kde-more.md K211)
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | the connectors' check box and radio | The indicator is drawn as one fill and one line | E | Breeze lays the line twice on a checked or partial indicator and the hover line over the line: 43 to 60 steps on the partly covered pixels at rest, 62 to 92 hovered, 11 to 13 on a hovered unchecked one (K211). The core's part is built (core C10: `indicator_passes`, `hover_line_over`); open until each connector draws the passes | connectors | S | NEW | design run 11 M2 (`kde-measure/run11/` `k211_strokes.py`, `out_k211_summary.txt`) | 0.8.3 |
-| the connectors' check box | Its hover line lies on the line's own path | U | Breeze's lies 0.0005 px outside it; Qt's rasteriser shows that at scale 2 on 3 to 16 corner pixels by 3 to 4 steps (K211); below any toolkit's rasteriser | connectors | - | NEW | design run 11 M2: the `hover` way against `control`; the mechanism in Qt is not established | - |
+| the connectors' check box | Its hover line lies on the line's own path | U | Breeze's lies 0.0005 px outside it; Qt's rasteriser shows that at scale 2 on 3 to 16 corner pixels by 3 to 4 steps, also during the fade (K211); below any toolkit's rasteriser | connectors | - | NEW | design run 11 M2: the `hover` way against `control`; design run 11b M4: the fade; the mechanism in Qt is not established | - |
 
 ## The KDE specification's colour combo box (design run 12, 2026-12-16)
 
@@ -297,13 +297,13 @@ Not read from a comment: the limit that design run 12 leaves (kde-more.md K213, 
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 129 | 79 | 32 | 36 | 11 |
+| E | 131 | 81 | 34 | 36 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 1 | 0 | 0 | 0 | 0 |
+| U | 2 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
-| F | 22 | 0 | 0 | 0 | 0 |
-| all | 193 | 100 | 49 | 39 | 12 |
+| F | 24 | 2 | 0 | 0 | 0 |
+| all | 198 | 105 | 51 | 39 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
