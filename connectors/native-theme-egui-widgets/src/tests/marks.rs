@@ -292,7 +292,20 @@ fn drawn_check_box(
     (flat(&out.shapes), r)
 }
 
-/// The colour egui's own checked check box strokes its mark in, in the checked check box's
+/// How many boxes of a mark `shapes` hold in `mark`'s square: the check box's own box, which
+/// lies in it too, fills more than half of it.
+pub(super) fn squares(shapes: &[egui::Shape], mark: egui::Rect) -> usize {
+    shapes
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::Rect(r) if r.round_to_pixels == Some(false)
+                && mark.contains_rect(r.rect)
+                && r.rect.width() < 0.5 * mark.width())
+        })
+        .count()
+}
+
+/// The colour egui's own checked check box strokes its mark in,in the checked check box's
 /// scope on `ctx`, at rest: `CheckboxStyle::check_stroke`'s.
 fn egui_mark_colour(ctx: &egui::Context) -> egui::Color32 {
     let add = |ui: &mut egui::Ui| {
@@ -406,14 +419,7 @@ fn the_check_box_paints_the_themes_mark() {
         !visible_line(&shapes),
         "egui's own dash is transparent: {shapes:?}"
     );
-    let squares = shapes
-        .iter()
-        .filter(|s| {
-            matches!(s, egui::Shape::Rect(r) if r.round_to_pixels == Some(false)
-            && mark.contains_rect(r.rect))
-        })
-        .count();
-    assert_eq!(squares, 3, "{shapes:?}");
+    assert_eq!(squares(&shapes, mark), 3, "{shapes:?}");
     // no mark stated: egui's own
     let adwaita = NtTheme::preset(Preset::Adwaita);
     assert!(
@@ -449,15 +455,6 @@ fn between_half_checked_and_checked_the_mark_changes_at_once() {
         })
     };
     let whole = mesh_of(&rest).expect("K36 at rest");
-    let squares = |shapes: &[egui::Shape], mark: egui::Rect| {
-        shapes
-            .iter()
-            .filter(|s| {
-                matches!(s, egui::Shape::Rect(r) if r.round_to_pixels == Some(false)
-                && mark.contains_rect(r.rect))
-            })
-            .count()
-    };
     let (half, response) = pass(1.0, true);
     let mark = Parts::of(&response)
         .and_then(|p| p.get("mark"))
@@ -498,16 +495,8 @@ fn on_unchecking_the_mark_is_gone_at_once() {
         (flat(&out.shapes), r)
     };
     let marks = |shapes: &[egui::Shape], mark: egui::Rect| {
-        shapes
-            .iter()
-            .filter(|s| match s {
-                egui::Shape::Mesh(_) => true,
-                egui::Shape::Rect(r) => {
-                    r.round_to_pixels == Some(false) && mark.contains_rect(r.rect)
-                }
-                _ => false,
-            })
-            .count()
+        let meshes = shapes.iter().filter(|s| matches!(s, egui::Shape::Mesh(_)));
+        meshes.count() + squares(shapes, mark)
     };
     for (from_checked, from_half) in [(true, false), (false, true)] {
         let _ = pass(0.0, from_checked, from_half);
@@ -545,8 +534,9 @@ fn the_mark_lies_in_the_box_egui_paints_in_a_centred_justified_layout() {
         .iter()
         .filter_map(|s| match s {
             egui::Shape::Rect(b)
-                if b.stroke_kind == egui::StrokeKind::Inside
-                    && b.rect.width() > 0.0
+                if b.round_to_pixels.is_none()
+                    && b.stroke.width == 1.0
+                    && b.stroke.color == egui::Color32::TRANSPARENT
                     && (b.rect.width() - b.rect.height()).abs() < 0.01 =>
             {
                 Some(b.rect)

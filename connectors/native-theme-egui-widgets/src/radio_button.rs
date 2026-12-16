@@ -9,8 +9,9 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas};
 use native_theme_egui::{stroke_color_of, stroke_width_of, text_color_of};
 
+use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{keys, reads, scope};
+use crate::{keys, look, reads, scope};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -31,6 +32,14 @@ const EGUI_DOT_DIVISOR: f32 = 3.0;
 /// [`Self::backdrop`]). The circle's outline lies inside the indicator's
 /// width. Layout, interaction, and accessibility (`Role::RadioButton`) remain
 /// egui's.
+///
+/// Where the theme states how the circle changes between its states
+/// (`radio.indicator`'s transition or fades, `checked_fill_alpha`,
+/// `hover_line_over`), egui's circle and dot are made transparent and painted
+/// here, in the passes [`FlagFades::indicator_passes`] gives: the dot grows and
+/// fades in as the radio is chosen, and leaves the same way back.
+///
+/// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
 /// Like egui's `RadioButton`, it holds no mutable state: check
 /// `Response::clicked()` to update your selection.
@@ -436,6 +445,65 @@ impl Geometry {
     }
 }
 
+/// egui's radio button, `checked` or not, its text `text` taking `label`, added to `ui` as widget
+/// `id`, and its parts recorded. Where the theme `r` states how its indicator is painted or how
+/// it changes ([`indicator::stated`]), the circle and the dot are painted here, at `state`,
+/// `ground` the colour under the radio button; else they are egui's.
+fn add_circle(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    (checked, text, label): (bool, egui::WidgetText, egui::Vec2),
+    (r, state, ground): (&NtResolvedTheme, WidgetState, Option<egui::Color32>),
+) -> egui::Response {
+    let radio = &r.radio;
+    let rest = radio.indicator(WidgetState::NONE);
+    let stated = (radio.checked_fill_alpha, radio.hover_line_over);
+    if !indicator::stated(&rest, stated) {
+        let response = ui.add(egui::RadioButton::new(checked, text));
+        radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
+        return response;
+    }
+    // the entry egui draws this pass's circle from (`egui/src/widgets/radio_button.rs`)
+    let last = ui.ctx().read_response(id);
+    let own = match &last {
+        Some(last) => *ui.style().interact(last),
+        None => ui.visuals().widgets.inactive,
+    };
+    indicator::hide(ui, own.text_color());
+    let response = ui.add(egui::RadioButton::new(checked, text));
+    let now = radio.indicator(state);
+    let drawn = Indicator::of(ui.ctx(), id, r, (&rest, &now), state, stated);
+    let parts = radio_parts(ui, &response, true, label);
+    let (Some(circle), Some(dot)) = (parts.get("indicator"), parts.get("dot")) else {
+        return response;
+    };
+    // the outer edge, the line inside it: egui's radius and its line outside that
+    let radius = 0.5 * circle.width() + own.expansion + own.bg_stroke.width;
+    let look = |state| indicator::look_of(ui, &radio.indicator(state), &own, ground);
+    let outline = Outline::Circle(circle.center(), radius);
+    drawn.paint(ui.painter(), outline, look);
+    // both ways the dot grows and fades together, `c` of its radius at opacity `c` (kde-more.md
+    // K179)
+    let whole = 0.5 * dot.width();
+    let dot_at = |radius: f32, opacity: Option<f32>| {
+        let part = radio.dot(state | WidgetState::CHECKED);
+        let own = egui::style::WidgetVisuals {
+            bg_fill: own.fg_stroke.color,
+            ..own
+        };
+        let (fill, _) = indicator::look_of(ui, &part, &own, ground);
+        let fill = opacity.map_or(fill, |c| fill.gamma_multiply(c));
+        ui.painter().circle_filled(dot.center(), radius, fill);
+    };
+    match drawn.check {
+        Some(c) if c > 0.0 => dot_at(whole * c, Some(c)),
+        None if checked => dot_at(whole, None),
+        _ => {}
+    }
+    radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
+    response
+}
+
 impl egui::Widget for RadioButton {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let RadioButton {
@@ -530,9 +598,14 @@ impl egui::Widget for RadioButton {
                         v
                     },
                 );
-                let response = ui.add(egui::RadioButton::new(checked, text));
-                radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
-                response
+                let mut state = look::pass_state(ui, id);
+                if press.held {
+                    state |= WidgetState::PRESSED;
+                }
+                if checked {
+                    state |= WidgetState::CHECKED;
+                }
+                add_circle(ui, id, (checked, text, label), (r, state, ground))
             })
         })
     }

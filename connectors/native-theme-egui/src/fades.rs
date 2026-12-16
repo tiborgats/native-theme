@@ -16,8 +16,8 @@ use std::ops::BitAnd;
 
 use egui::{Color32, Context, Id, Stroke};
 use native_theme::{
-    Color, FlagFade, MotionPreference, PartStated, ResolvedTheme, Timing, Transition, WidgetState,
-    fade_states,
+    Color, FlagFade, IndicatorPass, MotionPreference, PartStated, ResolvedTheme, Timing,
+    Transition, WidgetState, fade_states,
 };
 
 use crate::{Mapped, Unmapped, to_color32};
@@ -488,12 +488,14 @@ pub fn fade<T: Blend + Send + Sync + 'static>(
     shown
 }
 
-/// One fade's progress: where it stood at `mark` and which way it runs from there.
+/// One fade's progress: where it stood at `mark`, and which way and by what motion it runs from
+/// there.
 #[derive(Clone, Copy, Debug)]
 struct Progress {
     from: f64,
     on: bool,
     mark: f64,
+    motion: Option<Motion>,
 }
 
 impl Progress {
@@ -503,12 +505,13 @@ impl Progress {
             from: if on { 1.0 } else { 0.0 },
             on,
             mark: now,
+            motion: None,
         }
     }
 
-    /// Where it stands at `now`, under `motion`: at its end where that is `None`.
-    fn at(self, motion: Option<Motion>, now: f64) -> f64 {
-        match motion {
+    /// Where it stands at `now`: at its end where it has no motion.
+    fn at(self, now: f64) -> f64 {
+        match self.motion {
             Some(motion) => moved(
                 self.from,
                 motion.passed(ms_between(self.mark, now)),
@@ -526,6 +529,16 @@ struct Record<P> {
     progress: Vec<Progress>,
 }
 
+/// Whether two lists are the same fades, whatever their transitions.
+fn alike<P: Copy + PartialEq>(a: &[FlagFade<P>], b: &[FlagFade<P>]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            let mut a = *a;
+            a.transition = b.transition;
+            a == *b
+        })
+}
+
 /// Which part of a widget of several ([`FlagFades::of`]'s `among`) each of their fades went off
 /// in last.
 #[derive(Clone, Debug)]
@@ -538,8 +551,8 @@ impl<P> Default for LastOff<P> {
 }
 
 /// A part's `fades` in one pass: which of them are drawn, and how far each has come
-/// (`native_theme::FlagFade`, "How a part's fades are drawn"). It forms no weight itself: the core's `fade_states`
-/// and `indicator_line_states` do.
+/// (`native_theme::FlagFade`, "How a part's fades are drawn"). It forms no weight itself: the
+/// core's `fade_states` and `indicator_passes` do.
 #[derive(Clone, Debug)]
 pub struct FlagFades<P = PartStated> {
     fades: Vec<FlagFade<P>>,
@@ -562,10 +575,10 @@ where
 {
     /// The `fades` a part states at its base (`PartStyle::stated_fades`), for the part `id` at
     /// `state` in this pass. Each fade's progress is kept in `ctx` under `id`: it stands at its
-    /// end where the part is first drawn, was not drawn in the last pass, or states other
-    /// fades than it did; then it runs towards 1 while the fade is on and towards 0 while it
-    /// is off, over the fade's own transition. The next frame is asked for while a fade drawn
-    /// runs.
+    /// end where the part is first drawn, was not drawn in the last pass, or states fades of
+    /// other flags, properties or ways than it did; then it runs towards 1 while the fade is on
+    /// and towards 0 while it is off, each time over the transition the fade has when it turns.
+    /// The next frame is asked for while a fade drawn runs.
     ///
     /// `among` is the widget `id` is one of several parts of, all drawn from one part style (a
     /// header's sections, a bar's tabs), `None` for a part of its own: of those parts only the
@@ -590,7 +603,7 @@ where
             .collect();
         // the fades that turned in this pass, and where each stands
         let (mut progress, off) = with_kept(ctx, id, |kept: Option<Record<P>>| {
-            let mut progress = kept.filter(|kept| kept.fades == fades).map_or_else(
+            let mut progress = kept.filter(|kept| alike(&kept.fades, fades)).map_or_else(
                 || {
                     let ended = |fade: &FlagFade<P>| Progress::at_end(fade.is_on(state), now);
                     fades.iter().map(ended).collect::<Vec<_>>()
@@ -602,11 +615,12 @@ where
             for (((fade, motion), progress), off) in places {
                 let on = fade.is_on(state);
                 if on != progress.on {
-                    let from = fade.start(on, progress.at(*motion, now) as f32);
+                    let from = fade.start(on, progress.at(now) as f32);
                     *progress = Progress {
                         from: f64::from(from),
                         on,
                         mark: now,
+                        motion: *motion,
                     };
                     *off = !on;
                 }
@@ -636,9 +650,11 @@ where
             }
         }
         let mut drawn = Vec::with_capacity(fades.len());
-        for ((fade, progress), motion) in fades.iter().zip(&progress).zip(motions) {
-            let position = progress.at(motion, now);
-            let shown = motion.filter(|_| fade.runs(progress.on, position as f32));
+        for (fade, progress) in fades.iter().zip(&progress) {
+            let position = progress.at(now);
+            let shown = progress
+                .motion
+                .filter(|_| fade.runs(progress.on, position as f32));
             if let Some(motion) = shown {
                 motion.request_repaint(ctx, ms_between(progress.mark, now));
             }
@@ -673,19 +689,51 @@ where
         property: P,
         mut look: impl FnMut(WidgetState) -> Option<Color32>,
     ) -> Option<Color32> {
-        let looks: Option<Vec<_>> = self
-            .states(property)
-            .into_iter()
-            .map(|(state, weight)| look(state).map(|color| (color, weight)))
+        Self::mix_fills(&self.states(property), &mut look).or_else(|| look(self.state))
+    }
+
+    /// The colours `look` gives at `states`, summed by weight; `None` where it gives none at one
+    /// of them.
+    pub fn mix_fills(
+        states: &[(WidgetState, f32)],
+        mut look: impl FnMut(WidgetState) -> Option<Color32>,
+    ) -> Option<Color32> {
+        let looks: Option<Vec<_>> = states
+            .iter()
+            .map(|&(state, weight)| look(state).map(|color| (color, weight)))
             .collect();
-        match looks {
-            Some(looks) => Some(mix_colors(&looks)),
-            None => look(self.state),
-        }
+        looks.map(|looks| mix_colors(&looks))
+    }
+
+    /// The curve of the progress of the fade at `place` of the list, where it is drawn in this
+    /// pass.
+    #[must_use]
+    pub fn progress(&self, place: usize) -> Option<f32> {
+        self.drawn.get(place).copied().flatten()
     }
 }
 
 impl FlagFades<PartStated> {
+    /// The passes that paint the fill and the line of the indicator of a check box or a radio
+    /// button whose `fades` these are (the core's `indicator_passes`, its rustdoc for the three
+    /// arguments).
+    #[must_use]
+    pub fn indicator_passes(
+        &self,
+        check: Option<(WidgetState, f32)>,
+        checked_fill_alpha: Option<f32>,
+        hover_line_over: Option<bool>,
+    ) -> Vec<IndicatorPass> {
+        native_theme::indicator_passes(
+            &self.fades,
+            self.state,
+            check,
+            &self.drawn,
+            checked_fill_alpha,
+            hover_line_over,
+        )
+    }
+
     /// The part's line, `look` the line at a state: the lines of [`Self::states`] summed by
     /// weight ([`mix_lines`](Self::mix_lines)); `look` at the state itself, at once, where it
     /// states none at one of them.

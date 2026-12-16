@@ -749,15 +749,11 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
     let drawn = |ctx: &egui::Context| {
         let add = |ui: &mut egui::Ui| ui.add(RadioButton::new(true, "Radio"));
         let _ = response(ctx, at(1.0), add);
-        let (out, _) = response(ctx, at(1.0), add);
+        let (out, r) = response(ctx, at(1.0), add);
         let shapes = flat(&out.shapes);
-        let circles: Vec<egui::epaint::CircleShape> = shapes
-            .iter()
-            .filter_map(|s| match s {
-                egui::Shape::Circle(c) => Some(*c),
-                _ => None,
-            })
-            .collect();
+        let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
+        let circle = place.map(|place| indicator::drawn(&out, place.center()));
+        let dot = indicator::dot(&out).map(|dot| dot.fill);
         let text = shapes.iter().find_map(|s| match s {
             egui::Shape::Text(t) => Some(
                 t.galley
@@ -770,7 +766,7 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
             ),
             _ => None,
         });
-        (circles, text)
+        (circle, dot, text)
     };
     let (green, red, blue, magenta) = (
         egui::Color32::from_rgb(0, 255, 0),
@@ -778,29 +774,23 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
         egui::Color32::from_rgb(0, 0, 255),
         egui::Color32::from_rgb(255, 0, 255),
     );
-    let (stock, stock_text) = drawn(&patched_installed(Preset::KdeBreeze, "")?);
-    let (circle, dot) = (
-        stock.first().ok_or("no circle")?,
-        stock.get(1).ok_or("no dot")?,
-    );
+    let (circle, dot, stock_text) = drawn(&patched_installed(Preset::KdeBreeze, "")?);
+    let circle = circle.ok_or("no circle")?;
     assert!(
-        circle.fill != green
-            && circle.stroke != egui::Stroke::new(2.0, red)
-            && dot.fill != blue
+        circle.fill != Some(green)
+            && circle.line != Some(egui::Stroke::new(2.0, red))
+            && dot.is_some_and(|dot| dot != blue)
             && stock_text != Some(magenta),
         "the check box's cell is the stated radio: the test proves nothing"
     );
     let patch = "[[widgets.radio.rules]]\nstates = []\nindicator.fill = \"#00ff00\"\n\
                  indicator.stroke = { width = 2.0, color = \"#ff0000\" }\n\
                  dot.fill = \"#0000ff\"\nlabel.color = \"#ff00ff\"\n";
-    let (patched, text) = drawn(&patched_installed(Preset::KdeBreeze, patch)?);
-    let (circle, dot) = (
-        patched.first().ok_or("no circle")?,
-        patched.get(1).ok_or("no dot")?,
-    );
-    assert_eq!(circle.fill, green);
-    assert_eq!(circle.stroke, egui::Stroke::new(2.0, red));
-    assert_eq!(dot.fill, blue);
+    let (circle, dot, text) = drawn(&patched_installed(Preset::KdeBreeze, patch)?);
+    let circle = circle.ok_or("no circle")?;
+    assert_eq!(circle.fill, Some(green));
+    assert_eq!(circle.line, Some(egui::Stroke::new(2.0, red)));
+    assert_eq!(dot, Some(blue));
     assert_eq!(text, Some(magenta));
     Ok(())
 }
@@ -825,13 +815,11 @@ fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
             )
         };
         let _ = response(&ctx, at(1.0), add);
-        let (out, _) = response(&ctx, at(1.0), add);
-        Ok(flat(&out.shapes)
-            .into_iter()
-            .find_map(|s| match s {
-                egui::Shape::Circle(c) => Some(c.fill),
-                _ => None,
-            })
+        let (out, r) = response(&ctx, at(1.0), add);
+        let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
+        let circle = place.map(|place| indicator::drawn(&out, place.center()));
+        Ok(circle
+            .and_then(|circle| circle.fill)
             .ok_or("no circle drawn")?)
     };
     let (quarter, half) = (circle("0.25")?, circle("0.5")?);

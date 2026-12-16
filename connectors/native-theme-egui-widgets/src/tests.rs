@@ -31,11 +31,13 @@ mod busy;
 mod button;
 mod combo_list;
 mod drawn;
+mod indicator;
 mod keys;
 mod layers;
 mod marks;
 mod menu;
 mod motion;
+mod pixels;
 #[cfg(feature = "tables")]
 mod table;
 mod ticks;
@@ -733,12 +735,10 @@ fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
         .fill
         .ok_or("no checked circle fill")?;
     let ctx = installed(&theme);
-    let (out, _) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
-    let across = circles(&out)
-        .iter()
-        .find(|c| c.fill == fill)
-        .map(|c| 2.0 * (c.radius + c.stroke.width));
-    assert_eq!(across, Some(width));
+    let (out, r) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
+    let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
+    let circle = indicator::drawn(&out, place.ok_or("no circle")?.center());
+    assert_eq!((circle.fill, circle.across), (Some(fill), width));
     Ok(())
 }
 
@@ -757,17 +757,18 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     let fill = over.rest.fill.ok_or("no checked circle fill")?;
     let dot_fill = over.rest.dot.ok_or("no checked dot fill")?;
     let ctx = installed(&theme);
-    let (out, _) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
-    let shapes = circles(&out);
-    let circle = shapes.iter().find(|c| c.fill == fill).ok_or("no circle")?;
+    let (out, resp) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
+    let place = Parts::of(&resp).and_then(|parts| parts.get("indicator"));
+    let centre = place.ok_or("no circle")?.center();
+    let circle = indicator::drawn(&out, centre);
     assert_eq!(
-        Some(2.0 * (circle.radius + circle.stroke.width)),
-        g.width,
+        (circle.fill, Some(circle.across)),
+        (Some(fill), g.width),
         "the circle"
     );
-    let dot = shapes.iter().find(|c| c.fill == dot_fill).ok_or("no dot")?;
-    assert_eq!(2.0 * dot.radius, 6.0);
-    assert_eq!(dot.center, circle.center);
+    let dot = indicator::dot(&out).ok_or("no dot")?;
+    assert_eq!((2.0 * dot.radius, dot.fill), (6.0, dot_fill));
+    assert_eq!(dot.center, centre);
 
     // A patch replaces a stated size and cannot unstate one: the unstated dot is read on a
     // preset that states none.

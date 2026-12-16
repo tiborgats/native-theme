@@ -5,8 +5,9 @@ use native_theme_egui::egui::widget_style::{CheckboxStyle, StyleArgs};
 use native_theme_egui::native_theme::{IconStated, MarkShape, ResolvedTheme, WidgetState};
 use native_theme_egui::{Role, ThemeAtlas};
 
+use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{keys, marks, reads, scope};
+use crate::{keys, look, marks, reads, scope};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -21,6 +22,14 @@ use crate::{keys, marks, reads, scope};
 /// width). The label keeps its colour (`Visuals::override_text_color`, where nothing set it,
 /// the colour egui letters it in). Layout, interaction and accessibility (`Role::CheckBox`)
 /// remain egui's. A disabled check box is faded as one widget over [`Self::backdrop`].
+///
+/// Where the theme states how the box changes between its states (`checkbox.indicator`'s
+/// transition or fades, `checked_fill_alpha`, `hover_line_over`), egui's box is made transparent
+/// too and the box painted here, in the passes [`FlagFades::indicator_passes`] gives: the mark is
+/// drawn along and fades in as the box is checked, the half-checked squares stand at the change's
+/// end, and an unchecked box has no mark while its fill leaves.
+///
+/// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
 /// Without a mark of the theme's for the state shown, or one this version does not draw, it is
 /// egui's own; with no atlas installed, plain `egui::Checkbox`.
@@ -129,7 +138,18 @@ impl egui::Widget for CheckBox<'_> {
                 keys::lay(&mut ui.visuals_mut().widgets, last.as_ref(), press, |v| {
                     pressed_alone(v, &r.checkbox.indicator(held))
                 });
-                add_box(ui, id, (checked, atoms, indeterminate), mark, size)
+                let mut state = look::pass_state(ui, id);
+                if press.held {
+                    state |= WidgetState::PRESSED;
+                }
+                let painted = Painted { r, state, ground };
+                add_box(
+                    ui,
+                    id,
+                    (checked, atoms, indeterminate),
+                    (mark, size),
+                    &painted,
+                )
             })
         })
     }
@@ -157,6 +177,16 @@ fn pressed_alone(
     pressed
 }
 
+/// What a check box paints itself by where the theme states how its indicator is painted or how
+/// it changes ([`indicator::stated`]).
+struct Painted<'a> {
+    r: &'a ResolvedTheme,
+    /// The box's state but for its check.
+    state: WidgetState,
+    /// The colour under it.
+    ground: Option<egui::Color32>,
+}
+
 /// egui's check box of `checked`, labelled `atoms`, half checked where `indeterminate`, added
 /// to `ui` as widget `id` with the theme's `mark` drawn over it in a square of `size` (the box's
 /// where unstated), and its parts recorded.
@@ -164,8 +194,8 @@ fn add_box(
     ui: &mut egui::Ui,
     id: egui::Id,
     (checked, atoms, indeterminate): (&mut bool, egui::Atoms<'_>, bool),
-    mark: Option<&MarkShape>,
-    size: Option<f32>,
+    (mark, size): (Option<&MarkShape>, Option<f32>),
+    painted: &Painted<'_>,
 ) -> egui::Response {
     // The style egui draws this pass's box from (`egui/src/widgets/checkbox.rs`): of the
     // state its last response left (`Ui::widget_style`).
@@ -181,23 +211,17 @@ fn add_box(
         style: ui.style(),
         ctx: ui.ctx(),
     });
+    let checkbox = &painted.r.checkbox;
+    let rest = checkbox.indicator(WidgetState::NONE);
+    let stated = (checkbox.checked_fill_alpha, checkbox.hover_line_over);
+    let own_box = indicator::stated(&rest, stated);
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
-    if mark.is_some() {
-        let visuals = ui.visuals_mut();
-        if visuals.override_text_color.is_none() {
-            visuals.override_text_color = Some(style.atom_layout.text_style.color);
-        }
-        let w = &mut visuals.widgets;
-        for entry in [
-            &mut w.noninteractive,
-            &mut w.inactive,
-            &mut w.hovered,
-            &mut w.active,
-            &mut w.open,
-        ] {
-            entry.fg_stroke.color = egui::Color32::TRANSPARENT;
-        }
+    let label = style.atom_layout.text_style.color;
+    if own_box {
+        indicator::hide(ui, label);
+    } else if mark.is_some() {
+        indicator::hide_mark(ui, label);
     }
     let response = ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
     // where egui placed the box: its icon atom first in the row, inside the layout's
@@ -238,20 +262,69 @@ fn add_box(
     let mut parts = Parts::default();
     parts.push("indicator", box_rect);
     let shown = *checked || indeterminate;
+    let mut on_its_way = None;
+    if own_box {
+        let mut state = painted.state;
+        if indeterminate {
+            state |= WidgetState::INDETERMINATE;
+        } else if *checked {
+            state |= WidgetState::CHECKED;
+        }
+        let now = checkbox.indicator(state);
+        let drawn = Indicator::of(ui.ctx(), id, painted.r, (&rest, &now), state, stated);
+        let own = egui::style::WidgetVisuals {
+            bg_fill: style.checkbox_frame.fill,
+            bg_stroke: style.checkbox_frame.stroke,
+            ..ui.visuals().widgets.inactive
+        };
+        let look = |state| {
+            let part = checkbox.indicator(state);
+            indicator::look_of(ui, &part, &own, painted.ground)
+        };
+        let outline = Outline::Box(box_rect, style.checkbox_frame.corner_radius);
+        drawn.paint(ui.painter(), outline, look);
+        on_its_way = drawn.check;
+    }
+    let mut pen = style.check_stroke;
+    if let Some(c) = on_its_way {
+        pen.color = pen.color.gamma_multiply(c);
+    }
     if let Some(mark) = mark.filter(|_| shown) {
         let square = egui::Rect::from_center_size(
             box_rect.center(),
             egui::Vec2::splat(size.unwrap_or(style.checkbox_size)),
         );
-        if let Some(shape) = marks::shape(ui.ctx(), square, mark, 0.0, style.check_stroke) {
+        // a line mark is drawn along by `c` pens of its length (Breeze's dash pattern, which Qt
+        // counts in pen widths: qpen.cpp, `QPen::setDashPattern`, at qtbase v6.12.1) as it fades
+        // in; one of boxes stands at the end only (kde-more.md K178)
+        let mark = match on_its_way {
+            None => Some(mark.clone()),
+            Some(c) => marks::along(mark, (c * pen.width).min(1.0)),
+        };
+        if let Some(shape) = mark.and_then(|m| marks::shape(ui.ctx(), square, &m, 0.0, pen)) {
             ui.painter().add(shape);
         }
         parts.push("mark", square);
     } else if shown {
-        parts.push(
-            "mark",
-            egui::Rect::from_center_size(box_rect.center(), egui::Vec2::splat(style.check_size)),
-        );
+        let square =
+            egui::Rect::from_center_size(box_rect.center(), egui::Vec2::splat(style.check_size));
+        if own_box {
+            // egui's own mark lies under the box painted here: the same one over it
+            // (`egui/src/widgets/checkbox.rs`)
+            ui.painter().add(if indeterminate {
+                egui::Shape::hline(square.x_range(), square.center().y, pen)
+            } else {
+                egui::Shape::line(
+                    vec![
+                        square.left_center(),
+                        square.center_bottom(),
+                        square.right_top(),
+                    ],
+                    pen,
+                )
+            });
+        }
+        parts.push("mark", square);
     }
     let label_left = box_rect.right() + style.atom_layout.gap;
     parts.push(

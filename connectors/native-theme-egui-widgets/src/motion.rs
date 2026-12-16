@@ -96,6 +96,16 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             "segmented_control.segment(NONE).fades",
         ),
         (
+            r.checkbox.indicator(rest),
+            "checkbox.indicator(NONE).transition",
+            "checkbox.indicator(NONE).fades",
+        ),
+        (
+            r.radio.indicator(rest),
+            "radio.indicator(NONE).transition",
+            "radio.indicator(NONE).fades",
+        ),
+        (
             r.combo_box.field(rest),
             "combo_box.field(NONE).transition",
             "combo_box.field(NONE).fades",

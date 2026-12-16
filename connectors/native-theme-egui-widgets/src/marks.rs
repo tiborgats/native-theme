@@ -219,6 +219,44 @@ pub fn shape(
     })
 }
 
+/// `mark` drawn along to `share` of each of its lines' lengths, from its first point, 0 to 1; a
+/// point that is not finite stays, for [`shape`] to leave its line out. `None` for a mark of
+/// boxes, which has no such way.
+pub(crate) fn along(mark: &MarkShape, share: f32) -> Option<MarkShape> {
+    let MarkShape::Lines { lines, round_ends } = mark else {
+        return None;
+    };
+    if share >= 1.0 {
+        return Some(mark.clone());
+    }
+    let cut = |line: Vec<egui::Pos2>| {
+        let pairs = || line.iter().zip(line.iter().skip(1));
+        let whole: f32 = pairs().map(|(from, to)| between(*from, *to).length()).sum();
+        let mut left = whole * share;
+        let mut drawn: Vec<egui::Pos2> = line.first().copied().into_iter().collect();
+        for (from, to) in pairs() {
+            let way = between(*from, *to);
+            let length = way.length();
+            if length <= left || !length.is_finite() {
+                left -= length;
+                drawn.push(*to);
+            } else {
+                drawn.push(moved(*from, scaled(way, left / length)));
+                break;
+            }
+        }
+        drawn
+    };
+    Some(MarkShape::Lines {
+        lines: lines
+            .iter()
+            .map(|line| cut(line.iter().map(|&at| at.into()).collect()))
+            .map(|line| line.into_iter().map(Into::into).collect())
+            .collect(),
+        round_ends: *round_ends,
+    })
+}
+
 /// Whether [`shape`] draws `mark`: a [`MarkShape`] this version knows.
 pub(crate) fn known(mark: &MarkShape) -> bool {
     matches!(mark, MarkShape::Lines { .. } | MarkShape::Boxes { .. })

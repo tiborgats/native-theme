@@ -212,12 +212,9 @@ fn a_check_box_toggles_on_spaces_release_and_held_has_no_hover_line() -> TestRes
     let place = crate::parts::Parts::of_id(&ctx, rest.response.id)
         .and_then(|p| p.get("indicator"))
         .ok_or("the box's place")?;
-    let at_rest = rects(&rest.out)
-        .into_iter()
-        .rfind(|s| s.rect.center() == place.center())
-        .ok_or("the box")?;
+    let at_rest = indicator::drawn(&rest.out, place.center());
     assert_eq!(
-        Some(at_rest.fill),
+        at_rest.fill,
         reads::fill_of(
             &r.checkbox.indicator(S::NONE),
             "checkbox.indicator(NONE).fill"
@@ -226,23 +223,21 @@ fn a_check_box_toggles_on_spaces_release_and_held_has_no_hover_line() -> TestRes
     );
     let _ = run(&ctx, key(egui::Key::Space, true), &mut add)?;
     let held = run(&ctx, idle(), &mut add)?;
-    let indicator = crate::parts::Parts::of_id(&ctx, held.response.id)
-        .and_then(|p| p.get("indicator"))
-        .ok_or("the box's place")?;
-    // `PRESSED` alone: the core's kde-breeze states the hover pen for `HOVER | PRESSED` only
-    // from v0.8.3-core's C9 on (c7-open Q10)
     let part = r.checkbox.indicator(S::PRESSED);
     let line = reads::stroke_color_of(&part).ok_or("kde-breeze states the box's line")?;
-    let drawn = rects(&held.out)
-        .into_iter()
-        .rfind(|s| s.rect.center() == indicator.center())
-        .ok_or("the box")?;
+    assert_ne!(
+        Some(line),
+        reads::stroke_color_of(&r.checkbox.indicator(S::HOVER | S::PRESSED)),
+        "kde-breeze's hover line is another, else this proves nothing"
+    );
+    let drawn = indicator::drawn(&held.out, place.center());
     assert_eq!(
-        drawn.stroke.color, line,
+        drawn.line.map(|drawn| drawn.color),
+        Some(line),
         "the box's edge, held by Space alone"
     );
     assert_eq!(
-        Some(drawn.fill),
+        drawn.fill,
         reads::fill_of(&part, "checkbox.indicator(PRESSED).fill")?,
         "the pressed fill"
     );
@@ -293,31 +288,26 @@ fn a_held_radio_button_has_no_hover_line() -> TestResult {
     let rest = focused(&ctx, &mut add)?;
     let _ = run(&ctx, key(egui::Key::Space, true), &mut add)?;
     let held = run(&ctx, idle(), &mut add)?;
-    let circle = |answer: &Answer| circles(&answer.out).into_iter().next().ok_or("the circle");
-    let (at_rest, drawn) = (circle(&rest)?, circle(&held)?);
+    let place = crate::parts::Parts::of_id(&ctx, held.response.id)
+        .and_then(|p| p.get("indicator"))
+        .ok_or("the circle's place")?
+        .center();
+    let [at_rest, drawn] = [&rest, &held].map(|answer| indicator::drawn(&answer.out, place));
+    let line = drawn.line.ok_or("the line")?;
     let part = r.radio.indicator(S::PRESSED);
-    assert_eq!(
-        Some(drawn.stroke.color),
-        reads::stroke_color_of(&part),
-        "the line"
-    );
+    assert_eq!(Some(line.color), reads::stroke_color_of(&part), "the line");
     assert_ne!(
         reads::stroke_color_of(&part),
         reads::stroke_color_of(&r.radio.indicator(S::HOVER | S::PRESSED)),
         "kde-breeze's hover line is another, else this proves nothing"
     );
+    assert_eq!(Some(line.width), reads::stroke_width_of(&part), "its width");
     assert_eq!(
-        Some(drawn.stroke.width),
-        reads::stroke_width_of(&part),
-        "its width"
-    );
-    assert_eq!(
-        Some(drawn.fill),
+        drawn.fill,
         reads::fill_of(&part, "radio.indicator(PRESSED).fill")?,
         "the fill"
     );
-    let across = |c: &egui::epaint::CircleShape| 2.0 * (c.radius + c.stroke.width);
-    assert_eq!(across(&drawn), across(&at_rest), "the circle's size");
+    assert_eq!(drawn.across, at_rest.across, "the circle's size");
     Ok(())
 }
 
