@@ -64,9 +64,9 @@ use std::time::Duration;
 
 use iced_core::Color as IcedColor;
 use native_theme::{
-    Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StyleQuery, TextStated, TextStyle,
-    WidgetState,
+    Color, ComplexStroke, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint,
+    PartStated, PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StrokeSide,
+    StyleQuery, TextStated, TextStyle, WidgetState,
 };
 
 use crate::extended::OverrideColors;
@@ -931,17 +931,29 @@ pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
 /// side is 0 wide or has no colour. The rule under a toolbar is that line
 /// (spec I2).
 pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.bottom)
+}
+
+/// The line on the top edge of `stroke`, as [`bottom_side`] reads the
+/// bottom one: a status bar's.
+#[cfg(feature = "widgets")]
+pub(crate) fn top_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.top)
+}
+
+/// The side `side` picks of `stroke`, as one stroke ([`bottom_side`]).
+fn one_side(stroke: &Stroke, side: impl Fn(&ComplexStroke) -> &StrokeSide) -> Stroke {
     let Stroke::Complex(sides) = stroke else {
         return stroke.clone();
     };
-    let bottom = &sides.bottom;
-    let color = match &bottom.paint {
+    let side = side(sides);
+    let color = match &side.paint {
         Paint::Solid(color) => Some(*color),
         paint => paint.fallback_color(),
     };
     match color {
-        Some(color) if bottom.width > 0.0 => Stroke::Uniform {
-            width: bottom.width,
+        Some(color) if side.width > 0.0 => Stroke::Uniform {
+            width: side.width,
             color,
             align: sides.align,
         },

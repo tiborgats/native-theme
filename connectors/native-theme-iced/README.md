@@ -497,8 +497,9 @@ let controls: Column<'_, Message> = column![
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
   padded by the part's padding inside its stroke, in the part's text colour
-  (a card's text is the colour around it); kde-breeze's status bar draws its
-  line along the top edge alone. `dialog` is the panel alone: where it
+  (a card's text is the colour around it). A status bar draws its stroke's
+  top side alone and a tool bar its bottom one, the edge that parts it from
+  the window, beside its content. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
 - `close_button(r, on_press)` — a flat button showing the icon set's
