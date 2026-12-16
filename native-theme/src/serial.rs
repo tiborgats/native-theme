@@ -1353,8 +1353,14 @@ ruled_widget! {
         origin, disabled_opacity, step_column;
         field, text, placeholder, helper_text, step_arrow
     }
-    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label, container }
-    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label, container }
+    CheckboxWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha;
+        indicator, checkmark, label, container
+    }
+    RadioWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha;
+        indicator, dot, label, container
+    }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label

@@ -1148,7 +1148,7 @@ widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
         parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, checked_fill_alpha: f32 => unit }
     }
 }
 
@@ -1156,7 +1156,7 @@ widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
         parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, checked_fill_alpha: f32 => unit }
     }
 }
 

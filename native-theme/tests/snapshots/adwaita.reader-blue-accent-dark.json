@@ -762,6 +762,7 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
+    "checked_fill_alpha": null,
     "indicator": {
       "base": {
         "fill": "#303034",
@@ -950,6 +951,7 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
+    "checked_fill_alpha": null,
     "indicator": {
       "base": {
         "fill": "#303034",

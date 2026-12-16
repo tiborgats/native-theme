@@ -7,7 +7,7 @@ use crate::query::{
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
-use crate::style::{IconStated, PartStated, fade_states};
+use crate::style::{IconStated, IndicatorLine, PartStated, fade_states, indicator_line_states};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -2043,7 +2043,7 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
     let (window, focus) = (hex(0x31363b), hex(0xf67400));
     assert_eq!(
         solid(&theme.scrollbar.thumb(WidgetState::NONE).fill),
-        Some(overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA))
+        Some(overlay(window, focus, scrollbar_focused_handle_alpha()))
     );
     assert_eq!(
         solid(&theme.scrollbar.thumb(WidgetState::HOVER_WITHIN).fill),
@@ -2298,7 +2298,7 @@ fn the_focused_handle_is_derived_to_breeze_s_measured_pixels() {
     }
     let (window, focus) = (hex(0xf0e0d0), hex(0xe03050));
     assert_eq!(
-        overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA),
+        overlay(window, focus, scrollbar_focused_handle_alpha()),
         hex(0xeaa3a3)
     );
     assert_eq!(
@@ -2442,7 +2442,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
     for (state, fill, measured, stroke) in [
         (
             WidgetState::NONE,
-            overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA),
+            overlay(window, focus, scrollbar_focused_handle_alpha()),
             0xeaa3a3,
             pen(focus),
         ),
@@ -2473,7 +2473,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
     let off_bar = theme.scrollbar.thumb(WidgetState::HOVER);
     assert_eq!(
         solid(&off_bar.fill),
-        Some(overlay(window, hover, SCROLLBAR_FOCUSED_HANDLE_ALPHA))
+        Some(overlay(window, hover, scrollbar_focused_handle_alpha()))
     );
     assert_eq!(off_bar.stroke, pen(hover));
     let dead: Vec<_> = theme
@@ -3600,7 +3600,7 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         Some(overlay(
             LIGHT.window_background,
             c.accent,
-            SCROLLBAR_FOCUSED_HANDLE_ALPHA
+            scrollbar_focused_handle_alpha()
         ))
     );
     assert_eq!(
@@ -3736,7 +3736,7 @@ fn a_palette_replaces_the_settings_its_slots_name() {
         Some(overlay(
             p.window_bg,
             p.accent,
-            SCROLLBAR_FOCUSED_HANDLE_ALPHA
+            scrollbar_focused_handle_alpha()
         ))
     );
     assert_eq!(
@@ -7244,7 +7244,8 @@ fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
 /// probe's rest in the same file), gives the frames Breeze drew 26 ms after the pointer came onto
 /// the tab (#c8cdd0) and 60 ms after it left (#c9d6dc), the fade restarted from its end, within 2
 /// steps at a progress ruling 10 allows (a reading at `ms` explained at a whole `t` with
-/// `ms - 34 <= t <= ms + 1`, 100 ms linear). Channels mixed without the alpha miss the first.
+/// `ms - 34 <= t <= ms + 17`, amended by design run 10, G1, for Qt's timer, K207; 100 ms linear).
+/// Channels mixed without the alpha miss the first.
 #[test]
 fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
     let [theme, _] = both_schemes();
@@ -7267,8 +7268,8 @@ fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
     // (state now, whether the fade is on, the window of t ms after the event, the reading); the
     // fade restarts from its end at the event, whatever progress it stood at.
     let frames = [
-        (WidgetState::HOVER, true, 0, 27, 0xc8cdd0),
-        (WidgetState::NONE, false, 26, 61, 0xc9d6dc),
+        (WidgetState::HOVER, true, 0, 43, 0xc8cdd0),
+        (WidgetState::NONE, false, 26, 77, 0xc9d6dc),
     ];
     for (state, on, from, to, measured) in frames {
         let start = hover.start(on, 0.5);
@@ -7630,4 +7631,224 @@ fn bottom_line_of(color: Color) -> Stroke {
         StrokeSide::default(),
         StrokeAlign::Inside,
     )
+}
+
+/// Whether each channel of `got` is within two 8-bit steps of the measured pixel `measured`,
+/// `0xRRGGBB` (the criterion's bar).
+fn within_two_steps(got: Color, measured: u32) -> bool {
+    let [_, r, g, b] = measured.to_be_bytes();
+    let [got_r, got_g, got_b, _] = got.to_srgb8();
+    [(r, got_r), (g, got_g), (b, got_b)]
+        .iter()
+        .all(|(m, g)| m.abs_diff(*g) <= 2)
+}
+
+/// A part's style at a state.
+type PartAt<'a> = &'a dyn Fn(WidgetState) -> PartStyle;
+
+/// The sum of the stroke looks of `part` at `states`, each by its weight.
+fn line_sum(part: PartAt<'_>, states: &[(WidgetState, f32)]) -> Result<Color, &'static str> {
+    let looks = states
+        .iter()
+        .map(|&(state, weight)| {
+            outline_color(&part(state).stroke)
+                .map(|color| (color, weight))
+                .ok_or("no uniform line")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Color::mix_weighted_srgb(&looks))
+}
+
+/// The scale 1 pixel of an indicator's 1 px line: the mean of the line's and the inner half's
+/// sums where `inner` is stated, else the line's.
+fn line_pixel(part: PartAt<'_>, lines: &IndicatorLine) -> Result<Color, &'static str> {
+    let line = line_sum(part, &lines.line)?;
+    Ok(match &lines.inner {
+        Some(inner) => line.mix_srgb(line_sum(part, inner)?, 0.5),
+        None => line,
+    })
+}
+
+/// Core C9.2 test 1 (design run 10, G3; kde-more.md K186, K208; `kde-measure/run10-pre/`
+/// `out_g3_cb_test_x1.txt`, the test scheme: separator #c6c8c9, Highlight #0000ff,
+/// DecorationFocus #ff0000, scale 1): a check box checked by a click shows on its 1 px line the
+/// hover line at the check's progress over the unchecked line, the inner half mixed towards the
+/// checked line at `checked_fill_alpha`; a hover fade still running keeps its own weight; after
+/// the check ends the hover fade goes on over the checked line. Each frame within 2 steps.
+#[test]
+fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResult {
+    let theme = light_with(hover_roles_system());
+    let part = |state| theme.checkbox.indicator(state);
+    let alpha = theme.checkbox.checked_fill_alpha;
+    let fades = part(WidgetState::NONE)
+        .stated_fades()
+        .map(<[FlagFade]>::to_vec)
+        .ok_or("no fades")?;
+    let hover_fade = fades
+        .iter()
+        .position(|fade| fade.flags == WidgetState::HOVER)
+        .ok_or("no hover fade")?;
+    let hover_at = |o: f32| -> Vec<Option<f32>> {
+        (0..fades.len())
+            .map(|i| (i == hover_fade).then_some(o))
+            .collect()
+    };
+    let (checked, hover) = (WidgetState::CHECKED, WidgetState::HOVER);
+    for (state, drawn, c, measured) in [
+        (checked | hover, vec![], 0.3, 0xd3878e),
+        (checked | hover, vec![], 0.6, 0xe54e52),
+        (checked | hover, vec![], 0.5, 0xdf6166),
+        (hover, vec![], 0.3, 0xd3878e),
+        (checked | hover, hover_at(0.3), 0.8, 0xd3898e),
+    ] {
+        let lines = indicator_line_states(&fades, state, Some((checked, c)), &drawn, alpha);
+        assert!(lines.inner.is_some(), "{state:?} {c}");
+        let pixel = line_pixel(&part, &lines)?;
+        assert!(
+            within_two_steps(pixel, measured),
+            "{state:?} {c}: {:?} against {measured:06x}",
+            pixel.to_srgb8()
+        );
+    }
+    let lines = indicator_line_states(&fades, checked | hover, None, &hover_at(0.5), alpha);
+    assert_eq!(lines.inner, None);
+    let pixel = line_pixel(&part, &lines)?;
+    assert!(within_two_steps(pixel, 0x7f0080), "{:?}", pixel.to_srgb8());
+    Ok(())
+}
+
+/// Core C9.2 test 2 (design run 10, G2; kde-more.md K208; `kde-measure/run10-pre/`
+/// `out_g2_summary.txt`, scale 2): on Breeze Light and Dark, the check box's and the radio
+/// button's line halfway through the check fade without the pointer: the outer half the
+/// separator, the inner half laid with the checked line at `(1 - c) c 0.3`.
+#[test]
+fn an_indicator_s_inner_half_line_while_the_check_fades_is_breeze_s() -> TestResult {
+    let checked = WidgetState::CHECKED;
+    for (theme, line_measured, inner_measured) in both_schemes()
+        .into_iter()
+        .zip([(0xc6c8c9, 0xbcc6cb), (0x4c4e51, 0x4b555c)])
+        .map(|(theme, (line, inner))| (theme, line, inner))
+    {
+        let parts: [(PartAt<'_>, Option<f32>); 2] = [
+            (
+                &|state| theme.checkbox.indicator(state),
+                theme.checkbox.checked_fill_alpha,
+            ),
+            (
+                &|state| theme.radio.indicator(state),
+                theme.radio.checked_fill_alpha,
+            ),
+        ];
+        for (part, alpha) in parts {
+            let fades = part(WidgetState::NONE)
+                .stated_fades()
+                .map(<[FlagFade]>::to_vec)
+                .ok_or("no fades")?;
+            for state in [checked, WidgetState::NONE] {
+                let lines = indicator_line_states(&fades, state, Some((checked, 0.5)), &[], alpha);
+                let line = line_sum(part, &lines.line)?;
+                let inner = line_sum(part, lines.inner.as_deref().ok_or("no inner half")?)?;
+                assert!(
+                    within_two_steps(line, line_measured),
+                    "{:?} against {line_measured:06x}",
+                    line.to_srgb8()
+                );
+                assert!(
+                    within_two_steps(inner, inner_measured),
+                    "{:?} against {inner_measured:06x}",
+                    inner.to_srgb8()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Core C9.1 (design run 10, G2; kde-more.md K208): kde-breeze states `checked_fill_alpha` 0.3,
+/// `highlightBackgroundAlpha`, on the check box and the radio button in both schemes; no other
+/// preset states one.
+#[test]
+fn only_kde_breeze_states_a_checked_fill_alpha() {
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            let expected = (*preset == Preset::KdeBreeze).then_some(0.3);
+            assert_eq!(theme.checkbox.checked_fill_alpha, expected, "{preset:?}");
+            assert_eq!(theme.radio.checked_fill_alpha, expected, "{preset:?}");
+        }
+    }
+}
+
+/// Core C9.3 (design run 10, G8; kde-more.md K199): the focused handle's alpha, and the hovered
+/// handle's off the bar, set as Breeze sets it, 0.7 (45875 of 65535) and then halved: 22938, where
+/// 0.35 at once is 22937; the three other handle alphas are Breeze's 11469, 16384 and 32768 as
+/// they are. The paint (250, 30, 110) over black at that alpha is (88, 11, 39), at 0.35 at once
+/// (87, 10, 38) (computed from `kcu_overlay`'s formulas, design run 10).
+#[test]
+fn the_focused_handle_s_alpha_is_set_in_breeze_s_two_steps() {
+    let stored = |alpha: f32| (f64::from(alpha) * 65535.0).round();
+    assert_eq!(stored(scrollbar_focused_handle_alpha()), 22938.0);
+    assert_eq!(stored(0.35), 22937.0);
+    assert_eq!(
+        [
+            SCROLLBAR_IDLE_HANDLE_ALPHA,
+            SCROLLBAR_BAR_HOVER_HANDLE_ALPHA,
+            SCROLLBAR_HANDLE_ALPHA
+        ]
+        .map(stored),
+        [11469.0, 16384.0, 32768.0]
+    );
+    let (black, paint) = (hex(0x000000), Color::from_srgb8(250, 30, 110, u8::MAX));
+    assert_eq!(
+        overlay(black, paint, scrollbar_focused_handle_alpha()),
+        Color::from_srgb8(88, 11, 39, u8::MAX)
+    );
+    assert_eq!(
+        overlay(black, paint, 0.35),
+        Color::from_srgb8(87, 10, 38, u8::MAX)
+    );
+    // Breeze Light and Dark unchanged: the four handle colours derived again from their own
+    // settings.
+    for (breeze, colours) in [
+        (LIGHT, [0xb1d9ef, 0xcbcdcd, 0xbcbebf, 0x96cfed]),
+        (DARK, [0x2a546b, 0x46494b, 0x57595b, 0x2f6888]),
+    ] {
+        let mut c = breeze;
+        derive(
+            &mut c,
+            &Settings::in_force(&breeze),
+            Recompute::WhereEveryInputIsLaid,
+        );
+        let [focused, idle, bar_hover, focused_bar_hover] = colours.map(hex);
+        assert_eq!(c.scrollbar_thumb_focused, Some(focused));
+        assert_eq!(c.scrollbar_thumb_hover_bar_out, focused);
+        assert_eq!(c.scrollbar_thumb, idle);
+        assert_eq!(c.scrollbar_thumb_bar_hover, Some(bar_hover));
+        assert_eq!(c.scrollbar_thumb_focused_bar_hover, Some(focused_bar_hover));
+    }
+}
+
+/// Core C9.4 (design run 10, G7; kde-measure/run10-pre G7, `g7_m2.py`, `out_m2_g7_{light,dark}_x1_r{1,2,3}`):
+/// a checkable push button checked under the pointer is filled #e1e1e2 / #43464a in the
+/// Highlight line, no shadow; checked and pressed, #c3e5f6 / #2f5368.
+#[test]
+fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
+    let (checked, hover, pressed) = (
+        WidgetState::CHECKED,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+    );
+    for (theme, c, hovered, held) in both_schemes()
+        .into_iter()
+        .zip([(LIGHT, 0xe1e1e2, 0xc3e5f6), (DARK, 0x43464a, 0x2f5368)])
+        .map(|(theme, (c, hovered, held))| (theme, c, hovered, held))
+    {
+        let body = theme.button.body(ButtonQuery::new(checked | hover));
+        assert_eq!(solid(&body.fill), Some(hex(hovered)));
+        assert_eq!(outline_color(&body.stroke), Some(c.selection_background));
+        assert!(body.shadows.as_deref().is_none_or(<[_]>::is_empty));
+        let body = theme.button.body(ButtonQuery::new(checked | pressed));
+        assert_eq!(solid(&body.fill).ok_or("no solid fill")?, hex(held));
+    }
+    Ok(())
 }

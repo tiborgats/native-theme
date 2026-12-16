@@ -621,6 +621,36 @@ fn layered_and_restarts_are_read_and_written_only_where_true() -> TestResult {
     Ok(())
 }
 
+/// Core C9.1 (spec §2.6): `checked_fill_alpha` is read and written on the check box and the radio
+/// button; a value outside 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn a_checked_fill_alpha_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        let file = format!("[widgets.{widget}]\nchecked_fill_alpha = 0.6\n");
+        let patch = ThemePatch::from_toml(&file)?;
+        let written = toml::to_string(&patch)?;
+        assert!(written.contains("checked_fill_alpha = 0.6"), "{written}");
+        assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+            .resolve(&ThemeContext::light());
+        let alpha = match widget {
+            "checkbox" => theme.checkbox.checked_fill_alpha,
+            _ => theme.radio.checked_fill_alpha,
+        };
+        assert_eq!(alpha, Some(0.6), "{widget}");
+        for value in ["1.5", "-0.1", "nan", "inf"] {
+            assert_eq!(
+                invalid(ThemePatch::from_toml(&format!(
+                    "[widgets.{widget}]\nchecked_fill_alpha = {value}\n"
+                )))?,
+                format!("widgets.{widget}.checked_fill_alpha"),
+                "{widget} {value}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
 /// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
 /// hovered line with that pressed line, but it does not run, so the hovered line shows at once.

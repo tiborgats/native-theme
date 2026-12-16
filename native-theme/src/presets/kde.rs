@@ -161,7 +161,7 @@
 //! - `S3`, the handle in the view that has the focus: Breeze's measured
 //!   colour, #b1d9ef / #2a546b, which `focusColor()`, View's DecorationFocus,
 //!   from 1.0, times 0.7 off the bar, overlaid at 0.5 over the window
-//!   ([`SCROLLBAR_FOCUSED_HANDLE_ALPHA`]; platform-facts.md (§2.8)) gives to
+//!   ([`scrollbar_focused_handle_alpha`]; platform-facts.md (§2.8)) gives to
 //!   the byte; under the system's colours, a palette or an explicit accent it
 //!   is derived so from the window's and the focus colour in force, and a
 //!   system that does not state both keeps the plain handle in every view,
@@ -237,7 +237,7 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::KdeRoleKind;
 use crate::platform::kcu_mix::{kcu_mix_of_mix, kcu_mix_qreal};
-use crate::platform::kcu_overlay::kcu_overlay;
+use crate::platform::kcu_overlay::{alpha_in_steps, kcu_overlay};
 use crate::platform::kde_accent::{
     AccentGroup, AccentKey, AccentKeys, AccentSet, AccentSetInput, AccentSets, KdeAccentInput,
     kde_accent, kde_accent_wm, kde_accent_written, kde_has_accent,
@@ -357,7 +357,7 @@ struct SchemeColors {
     /// The handle with the pointer on it at the bar's factor 0.7, the end of
     /// the bar's fade a hovered handle fades from or to: the window overlaid
     /// with `[Colors:View]` DecorationHover at
-    /// [`SCROLLBAR_FOCUSED_HANDLE_ALPHA`], derived as `scrollbar_thumb_hover` is.
+    /// [`scrollbar_focused_handle_alpha`], derived as `scrollbar_thumb_hover` is.
     scrollbar_thumb_hover_bar_out: Color,
     tooltip_background: Color,
     tooltip_foreground: Color,
@@ -365,7 +365,7 @@ struct SchemeColors {
     /// The handle in the view that has the focus with the pointer off the
     /// bar: Breeze's measured colour, which [`derive()`] reproduces from the
     /// window's colour and the focus colour
-    /// ([`SCROLLBAR_FOCUSED_HANDLE_ALPHA`]); under the system's colours only
+    /// ([`scrollbar_focused_handle_alpha`]); under the system's colours only
     /// where the system states both, else none (the plain handle).
     scrollbar_thumb_focused: Option<Color>,
     /// The handle in the view that has the focus with the pointer on the bar
@@ -3639,19 +3639,29 @@ const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 /// breeze f0b1d75; docs/platform-facts.md §2.8.
 const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 
+/// The factor of a Breeze scroll-bar handle's alpha with the pointer off the
+/// bar, 0.7 (breezestyle.cpp:6401-6403 at breeze f0b1d75,
+/// `drawScrollBarSliderControl` at breeze v6.8.4).
+const SCROLLBAR_OFF_BAR_FACTOR: f32 = 0.7;
+
 /// The alpha of the focus colour over the window in a Breeze scroll-bar handle
 /// of the view that has the focus, the pointer off the bar: the handle colour
 /// `focusColor()`, View's `DecorationFocus`, at 1.0 (breezehelper.cpp:298-299),
 /// times 0.7 off the bar (breezestyle.cpp:6401-6403), filled at half of that
 /// over the window (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at
-/// breeze f0b1d75, 1.0 × 0.7 × 0.5; platform-facts.md (§2.8). Through
-/// `kcu_overlay` it gives the measured #b1d9ef / #2a546b on Breeze's colours
-/// and #eaa3a3 on a scheme of its own
+/// breeze f0b1d75, 1.0 × 0.7 × 0.5; platform-facts.md (§2.8). Set as Breeze
+/// sets it, in two steps each stored in Qt's 16 bits: 0.7 is 45875 of 65535,
+/// halved 22938, where 0.35 at once is 22937 (kde-more.md K199;
+/// `drawScrollBarSliderControl`, `renderScrollBarHandle`'s `alphaColor(fg,
+/// 0.5)` at breeze v6.8.4). Through `kcu_overlay` it gives the measured
+/// #b1d9ef / #2a546b on Breeze's colours and #eaa3a3 on a scheme of its own
 /// (`docs/evidence/breeze-offscreen/2026-12-01/`). With the pointer on the bar
 /// the factor is 1, [`SCROLLBAR_HANDLE_ALPHA`]. The hovered handle at the
 /// factor 0.7, the bar's fade's other end, takes View's `DecorationHover` at
 /// the same alpha (kde-more.md K199).
-const SCROLLBAR_FOCUSED_HANDLE_ALPHA: f32 = 0.35;
+fn scrollbar_focused_handle_alpha() -> f32 {
+    alpha_in_steps(&[SCROLLBAR_OFF_BAR_FACTOR, SCROLLBAR_HANDLE_ALPHA])
+}
 
 /// The alpha of the button text a checked flat Breeze button is filled
 /// with, `alphaColor(palette.buttonText().color(), 0.125)`
@@ -4617,7 +4627,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.scrollbar_thumb_hover_bar_out,
         rule.given([s.window_bg, s.hover])
-            .map(|[bg, hv]| overlay(bg, hv, SCROLLBAR_FOCUSED_HANDLE_ALPHA)),
+            .map(|[bg, hv]| overlay(bg, hv, scrollbar_focused_handle_alpha())),
     );
     replace(
         &mut c.scrollbar_thumb,
@@ -4636,7 +4646,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     let focused = rule.given([s.window_bg, s.focus]);
     if focused.is_some() || rule == Recompute::WhereEveryInputIsLaid {
         c.scrollbar_thumb_focused =
-            focused.map(|[bg, fc]| overlay(bg, fc, SCROLLBAR_FOCUSED_HANDLE_ALPHA));
+            focused.map(|[bg, fc]| overlay(bg, fc, scrollbar_focused_handle_alpha()));
         c.scrollbar_thumb_focused_bar_hover =
             focused.map(|[bg, fc]| overlay(bg, fc, SCROLLBAR_HANDLE_ALPHA));
     }
@@ -6684,7 +6694,7 @@ fn checkbox(
         [outline(layout, c.accent)],
     )
     .build();
-    CheckboxWidget::new(
+    let mut checkbox = CheckboxWidget::new(
         WidgetOrigin::Native,
         indicator,
         checkmark,
@@ -6695,7 +6705,12 @@ fn checkbox(
         // check box is drawn in the Disabled group's colours, not faded (breezehelper.cpp
         // `renderCheckBox` at breeze v6.8.4)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `checkbox.checked_fill_alpha`: kde-more.md K208: the checked fill is Highlight laid at
+    // `highlightBackgroundAlpha`, `Metrics::Blend_Value`, over the Button fill
+    // (breezehelper.cpp `renderCheckBoxBackground` at breeze v6.8.4)
+    checkbox.checked_fill_alpha = Some(BLEND_VALUE);
+    checkbox
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
@@ -6772,7 +6787,7 @@ fn radio(
             [outline(layout, c.accent)],
         )
         .build();
-    RadioWidget::new(
+    let mut radio = RadioWidget::new(
         WidgetOrigin::Native,
         indicator,
         dot,
@@ -6783,7 +6798,12 @@ fn radio(
         // button is drawn in the Disabled group's colours, not faded (breezehelper.cpp
         // `renderRadioButton` at breeze v6.8.4)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `radio.checked_fill_alpha`: kde-more.md K208: as the check box's, Highlight laid at
+    // `highlightBackgroundAlpha` over the Button fill (breezehelper.cpp
+    // `renderRadioButtonBackground` at breeze v6.8.4)
+    radio.checked_fill_alpha = Some(BLEND_VALUE);
+    radio
 }
 
 /// The fills and lines of an item view's row, as Breeze's

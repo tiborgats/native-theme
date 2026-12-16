@@ -1269,6 +1269,7 @@
     "origin": "native",
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": 0.3,
     "indicator": {
       "exclusive": [
         [
@@ -1587,6 +1588,7 @@
     "origin": "native",
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": 0.3,
     "indicator": {
       "exclusive": [
         [
@@ -2650,7 +2652,7 @@
             "hover"
           ],
           "thumb": {
-            "fill": "#704626",
+            "fill": "#714626",
             "stroke": {
               "width": 1.001,
               "color": "#e6640033"
@@ -2662,7 +2664,7 @@
             "pressed"
           ],
           "thumb": {
-            "fill": "#704626",
+            "fill": "#714626",
             "stroke": {
               "width": 1.001,
               "color": "#e6640033"
