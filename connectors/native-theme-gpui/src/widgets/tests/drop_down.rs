@@ -199,7 +199,7 @@ fn framed(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Quad> {
     cx.update(|window, _| {
         let b = b.scale(window.scale_factor());
         let near = |x: f32, y: f32| (x - y).abs() < 0.01;
-        scene_quads(window).into_iter().rfind(|q| {
+        part_quads(window).into_iter().rfind(|q| {
             near(q.bounds.origin.x.0, b.origin.x.0)
                 && near(q.bounds.origin.y.0, b.origin.y.0)
                 && near(q.bounds.size.width.0, b.size.width.0)
@@ -214,7 +214,7 @@ fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Quad> {
     cx.update(|window, _| {
         let b = b.scale(window.scale_factor());
         let near = |x: f32, y: f32| (x - y).abs() < 0.01;
-        scene_quads(window).into_iter().rfind(|q| {
+        part_quads(window).into_iter().rfind(|q| {
             near(q.bounds.origin.x.0, b.origin.x.0)
                 && near(q.bounds.origin.y.0, b.origin.y.0)
                 && near(q.bounds.size.width.0, b.size.width.0)

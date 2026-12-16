@@ -341,8 +341,9 @@ pub use rules::{
 };
 pub use style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle,
-    RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
+    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{

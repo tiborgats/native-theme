@@ -1148,7 +1148,11 @@ widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
         parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
@@ -1156,7 +1160,11 @@ widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
         parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
@@ -1197,7 +1205,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt {}
+        opt { idle_line_weight: f32 => unit }
     }
 }
 
@@ -1398,7 +1406,7 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size }
+        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
     }
 }
 
@@ -1742,7 +1750,12 @@ impl Finite for MenuSection {
 
 impl Finite for ColorSwatch {
     fn all_finite(&self) -> bool {
-        self.field_inset.all_finite() && self.row_inset.is_finite() && self.radius.is_finite()
+        self.field_inset.all_finite()
+            && self.row_inset.is_finite()
+            && self.radius.is_finite()
+            && self.highlight_margin.all_finite()
+            && self.text_inset.is_finite()
+            && self.dark_text_above.is_finite()
     }
 }
 
@@ -2287,6 +2300,9 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        if let Some(corners) = &mut theme.message.fill_corners {
+            self.corners(corners);
+        }
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
@@ -3169,11 +3185,16 @@ pub(crate) mod check {
     }
 
     /// A colour combo box's swatch: its field inset finite, which may be
-    /// negative, its row inset and radius sizes.
+    /// negative, its row inset, radius, highlight margin and text inset
+    /// sizes, its text's threshold in `0.0..=1.0`, its row limit above zero.
     pub(super) fn swatch(path: &str, value: &ColorSwatch) -> Result<(), Error> {
         edges(&format!("{path}.field_inset"), &value.field_inset, finite)?;
         size(&format!("{path}.row_inset"), &value.row_inset)?;
-        size(&format!("{path}.radius"), &value.radius)
+        size(&format!("{path}.radius"), &value.radius)?;
+        padding(&format!("{path}.highlight_margin"), &value.highlight_margin)?;
+        size(&format!("{path}.text_inset"), &value.text_inset)?;
+        unit(&format!("{path}.dark_text_above"), &value.dark_text_above)?;
+        positive(&format!("{path}.max_rows"), &value.max_rows)
     }
 
     /// A text decoration: its colour and thickness, where stated.

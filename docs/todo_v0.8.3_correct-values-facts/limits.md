@@ -266,17 +266,57 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 | presets/kde.rs, `calendar`; widgets/calendar.rs | The holiday colour's second condition is taken as met | E | KDE drops the days of rest's #800000 only where Qt's contrast preference is `HighContrast` and the application has chosen no colour scheme of its own (`isDefaultColorSchemeInUse`: `qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty); the model holds no such input (a `Palette` is not a KDE colour scheme), so an application with its own scheme under high contrast gets no holiday colour where KDE keeps #800000 | native-theme | M | NEW | K187; highcontrasthelper.cpp `isHighContrastColorSchemeInUse`, `isDefaultColorSchemeInUse` (kwidgetsaddons v6.33.0) read, not measured | 0.8.3 |
 | egui connector, `native_scroll`; egui's `DragValue` | A stock `ScrollArea` and a stock `DragValue` keep egui's look | F | The design, as L111: a stock `egui::ScrollArea` outside `native_scroll` draws egui's own handle, with no line and no fades; a stock `DragValue` is egui's number widget, not a spin box (design run 9, ruling 12) | egui | - | NEW | design run 9 | - |
 
+## The KDE specification's fades and scroll bar pen (design run 10, 2026-12-16)
+
+Not read from a comment: the limits that design run 10 leaves (kde-more.md K199, K207).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' fades (S §2.5, R13) | A state change that arrives while another fade runs is not shown as from Qt's last tick | F | The design: Qt's one 16 ms timer makes it act up to 16 ms earlier (a fade started then runs up to one tick ahead, one turned then up to two, and the event's frame shows the last tick's progress; K207); a connector counts each fade from its own state change on its own frame clock | connectors | - | NEW | design run 10, G1 (`kde-measure/run10-pre/` `g1_timer.py`); design run 11, ruling 1 (`kde-measure/run11-pre/` `h1_button.py`, `h_event.py`) | - |
+| presets/kde.rs, `scrollbar.thumb`; the connectors' scroll bar | The handle's line fades linearly from the idle look | E | Breeze's pen is the unpremultiplied mix of the idle colour (WindowText at 0.5) and the opaque hover or focus colour, so the opaque end's weight is `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), where the two pens, both at `frame_contrast`, mixed by `o` miss by 6.3 to 8.1 steps as measured (K199). The core's part is built (core C9.5: `ScrollbarWidget::idle_line_weight` 0.5 and `scrollbar_thumb_line_states`); open until each connector draws the handle's line from that helper | connectors | S | NEW | design run 10, "Found outside the groups"; M2 measured it on the pixel the pen covers whole (`kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`: `2 o / (1 + o)` within 1.4 steps, light, dark and the test scheme at scales 1 and 2) | 0.8.3 |
+
+## The KDE specification's indicator (design run 11, 2026-12-16)
+
+Not read from a comment: the limits that design run 11 leaves (kde-more.md K211); its F row on Qt's timer is the one above
+(design run 10), reworded.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' check box and radio | The indicator is drawn as one fill and one line | E | Breeze lays the line twice on a checked or partial indicator and the hover line over the line: 43 to 60 steps on the partly covered pixels at rest, 62 to 92 hovered, 11 to 13 on a hovered unchecked one (K211). The core's part is built (core C10: `indicator_passes`, `hover_line_over`); open until each connector draws the passes | connectors | S | NEW | design run 11 M2 (`kde-measure/run11/` `k211_strokes.py`, `out_k211_summary.txt`) | 0.8.3 |
+| the connectors' check box | Its hover line lies on the line's own path | U | Breeze's lies 0.0005 px outside it; Qt's rasteriser shows that at scale 2 on 3 to 16 corner pixels by 3 to 4 steps, also during the fade (K211); below any toolkit's rasteriser | connectors | - | NEW | design run 11 M2: the `hover` way against `control`; design run 11b M4: the fade; the mechanism in Qt is not established | - |
+
+## The KDE specification's colour combo box (design run 12, 2026-12-16)
+
+Not read from a comment: the limit that design run 12 leaves (kde-more.md K213, K214).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' colour combo box | Its rows are drawn as a text combo's (a 0.3 fill over the whole row; the label in Text on the current row), 10 rows for 13, no custom row | E | KDE draws a list row's highlight as a ring 2 / 1 inside the row in four looks, 13 rows, and row 0's text alone or over a custom colour (K213, K214). The core's part is built (core C11: `ColorSwatch::highlight_margin`, `text_inset`, `dark_text_above`, `max_rows`, `text_on`); open until each connector draws its colour list from them | connectors | S | NEW | design run 12 (`kde-measure/kcolorcombo/`) | 0.8.3 |
+
+## The KDE specification's fill extents (design run 13, 2026-12-16)
+
+Not read from a comment: the limits that design run 13 leaves (kde-more.md K215 to K218). L26 (gpui) and L125 (iced on
+tiny-skia) close for every part the connector's own painter draws once the first row's work is in; they stay for the parts
+upstream's widgets draw, inside the second row.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' part painters | They read `align` as the line's place against the box | E | A `Center` or `Outside` line is drawn half or wholly outside the part (windows-11 today; kde-breeze from core C12 on); closed when each painter draws the line inside the box and the fill to the extent `align` names | connectors | M (each) | NEW | design run 13 (read: iced `src/paint.rs`, gpui `src/widgets/frame.rs` and `button.rs`, egui `src/mapping.rs`) | 0.8.3 |
+| the connectors' toolkit-drawn parts | A part a toolkit's own widget draws ends its fill where the toolkit does | E | Under an opaque line the corner pixels it covers partly differ from Breeze. Fill under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own painters do not reach | connectors | by part | NEW | design run 13 (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`) | 0.8.3 |
+
 ## Counts
+
+The second row of design run 13 is sized by part, so it stands in no size column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 128 | 78 | 31 | 36 | 11 |
+| E | 133 | 83 | 34 | 37 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 1 | 0 | 0 | 0 | 0 |
+| U | 2 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
-| F | 22 | 0 | 0 | 0 | 0 |
-| all | 192 | 99 | 48 | 39 | 12 |
+| F | 24 | 2 | 0 | 0 | 0 |
+| all | 200 | 107 | 51 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

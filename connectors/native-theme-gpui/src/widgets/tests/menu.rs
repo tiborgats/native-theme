@@ -151,7 +151,7 @@ fn panel(cx: &mut VisualTestContext, depth: usize) -> Option<Bounds<Pixels>> {
 fn quads_in(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let b = b.scale(window.scale_factor());
-        scene_quads(window)
+        part_quads(window)
             .into_iter()
             .filter(|q| b.contains(&q.bounds.center()))
             .collect()

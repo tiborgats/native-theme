@@ -67,7 +67,7 @@ pub(crate) mod m3_role;
 pub(crate) mod qt_lighter;
 pub(crate) mod qt_tint;
 #[cfg(test)]
-mod vectors;
+pub(crate) mod vectors;
 
 /// The kind of colour role a KDE effect applies to (`kde_selection_inactive`'s
 /// `role_kind`).

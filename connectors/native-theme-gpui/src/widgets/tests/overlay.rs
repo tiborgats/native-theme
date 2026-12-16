@@ -148,11 +148,12 @@ fn logical(b: Bounds<gpui::ScaledPixels>, scale: f32) -> Bounds<Pixels> {
 }
 
 /// The solid quads painted, in the window's logical pixels, on official
-/// GPUI in paint order.
+/// GPUI in paint order; a part's fill that ends under its line on the part's
+/// box ([`part_quads`]).
 pub(super) fn fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
     cx.update(|window, _| {
         let scale = window.scale_factor();
-        scene_quads(window)
+        part_quads(window)
             .into_iter()
             .filter_map(|q| Some((logical(q.bounds, scale), q.background.as_solid()?)))
             .collect()

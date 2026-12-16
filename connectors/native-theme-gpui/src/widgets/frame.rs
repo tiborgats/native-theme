@@ -302,34 +302,6 @@ impl PartFrame {
         self
     }
 
-    /// Reads a line stated `Inside` its fill as centred on the fill's edge,
-    /// as Breeze fills a scroll bar's handle on the rectangle its pen
-    /// strokes, half a pen in (`strokedRect`): the line's outer half lies
-    /// over what is under the part, its inner half over the fill, and at a
-    /// scale where the middle falls inside a device pixel that pixel holds
-    /// the fill by its share (kde-more.md K172: #b8baba at scale 1, #c6c8c9
-    /// then #a9acac at 2, light).
-    #[must_use]
-    pub(crate) fn filled_from_line_middle(mut self) -> Self {
-        let centred = |look: &mut Look| {
-            if matches!(look.align, StrokeAlign::Inside) {
-                look.align = StrokeAlign::Center;
-            }
-        };
-        match &mut self.looks {
-            Looks::One(look) => centred(look),
-            Looks::Three {
-                rest,
-                hovered,
-                pressed,
-                ..
-            } => [rest, hovered, pressed]
-                .into_iter()
-                .for_each(|look| centred(look)),
-        }
-        self
-    }
-
     fn with(looks: Looks) -> Self {
         Self {
             looks,
@@ -870,7 +842,7 @@ impl Look {
 /// `colour` of a line `width` wide as it is drawn at `scale`: one narrower
 /// than a device pixel, which gpui draws one device pixel wide
 /// ([`device_stroke`]), by its share of that pixel.
-fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
+pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     Hsla {
         a: colour.a * (width.max(0.0) * scale).min(1.0),
         ..colour

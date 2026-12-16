@@ -364,6 +364,7 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
     let badge = BadgeWidget::new(WidgetOrigin::Native, container.clone(), label.clone());
     assert!(message.is_native() && badge.is_native());
     assert_eq!(message.icon_text_gap, Some(8.0));
+    assert_eq!(message.fill_corners, None);
     for kind in [StatusKind::Error, StatusKind::Information] {
         let query = StatusQuery::new(WidgetState::PRESSED).variant(kind);
         assert_eq!(message.container(query), container.eval(&query));
@@ -441,6 +442,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
             assert_eq!(theme.group_box.title_align, None, "{at}");
             assert_eq!(theme.group_box.title_padding, None, "{at}");
             assert_eq!(theme.message.icon_text_gap, None, "{at}");
+            assert_eq!(theme.message.fill_corners, None, "{at}");
             assert_eq!(theme.breadcrumb.arrow_room, None, "{at}");
             assert!(
                 theme.group_box.is_native() && theme.message.is_native(),

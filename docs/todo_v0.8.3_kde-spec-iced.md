@@ -136,10 +136,10 @@ and in the crate one `paint_part(renderer, bounds, &look)`, which all our widget
 - **If neither way meets §4** the numbers of both go to the session, which decides what is drawn. Until then `styles::shadow`
   stays, our boxes draw no shadow, and the rest of this unit and of the lane goes on.
 - **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke stays one quad with a border.
-- **A translucent outline** (L125): the fill is a quad of its own, inset by the stroke's width, and the outline a quad with no
-  fill, in the colour the module `mapping` computes today. So nothing lies under it on either renderer.
-- `styles::*` keep one quad, since iced draws it. Under KDE only `progress_bar.track` and `scrollbar.thumb` have a
-  translucent centred stroke (the two snapshots); both get widgets of ours (I16, I7).
+- **The fill under the outline** (L125; design run 13): the fill is drawn first, on the box inset by 0, half or the whole
+  line's width (`align` `Inside`, `Center`, `Outside`) with its corners' radii less by the same, then the line over it, inside
+  the box; where a toolkit's own widget draws the part, the contract's border colour, and the limit is recorded (shared §2.5).
+- `styles::*` keep one quad, since iced draws it.
 
 *Not used:* gradients, which differ between the renderers: iced_wgpu eases between two stops, iced_tiny_skia does not.
 

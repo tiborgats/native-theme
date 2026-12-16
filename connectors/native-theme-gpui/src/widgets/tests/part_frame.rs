@@ -10,7 +10,7 @@ use native_theme::{
 };
 
 #[cfg(not(feature = "gpui-fast"))]
-use super::scroll_bars::composited;
+use super::scroll_bars::{composited, near};
 use super::*;
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -672,6 +672,33 @@ fn a_parts_fill_ends_where_its_line_is_aligned(cx: &mut TestAppContext) {
                     assert_eq!(at(line as f32 + 0.5), 0.0, "{what}: the fill");
                 }
             }
+        }
+    }
+}
+
+/// kde-more.md K216 (measured): a pressed tag's line on the window is
+/// #72c2eb in light, its translucent line over the window alone, as the
+/// fill ends at its inner edge; at scale 2 both its device pixels are that
+/// one tone.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_pressed_tags_line_is_kirigamis(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let ground = r.colors.window.background.map(crate::hsla);
+    assert!(ground.is_some(), "kde-breeze states the window's colour");
+    let Some(ground) = ground else { return };
+    let part = r.tag.container(native_theme::WidgetState::PRESSED);
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&part, "tag.container").expect("maps")
+    });
+    for scale in [1.0_f32, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let b = device_box(cx);
+        let y = b.origin.y.0 + (b.size.height.0 / 2.0).floor() + 0.5;
+        for pixel in 0..scale as usize {
+            let got = composited(cx, b.origin.x.0 + pixel as f32 + 0.5, y, ground);
+            assert!(near(got, 0x72c2eb), "scale {scale}, {pixel}: {got:02x?}");
         }
     }
 }

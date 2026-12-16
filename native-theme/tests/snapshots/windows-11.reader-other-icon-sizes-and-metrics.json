@@ -1120,6 +1120,8 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#00000006",
@@ -1399,6 +1401,8 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#00000006",
@@ -1902,6 +1906,7 @@
     "origin": "native",
     "min_thumb_length": 23.0,
     "overlay_mode": false,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#ffffff00"
@@ -3275,6 +3280,7 @@
   "message": {
     "origin": "native",
     "icon_text_gap": null,
+    "fill_corners": null,
     "container": {
       "base": {}
     },

@@ -1162,6 +1162,33 @@ fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-more.md K217 (measured): the line under the pointer is half of
+/// Breeze's 1 px pen, the half its clip leaves, over the fill: #8fd0f2 at
+/// scale 1, where half the line's alpha falls on the whole pixel, and
+/// #58b9ec at scale 2, its one device pixel (light).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_line_is_half_the_pen(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    let options = PartedOptions {
+        focused: true,
+        borderless: true,
+        ..PartedOptions::default()
+    };
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    for (scale, want) in [(1.0_f32, 0x8fd0f2), (2.0, 0x58b9ec)] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = bounds(cx, PARTED_CELLS[0][0]);
+        cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+        redraw(cx);
+        let y = (f32::from(cell.center().y) * scale).floor() + 0.5;
+        let x = (f32::from(bounds(cx, TABLE).left()) * scale).round() + 0.5;
+        let got = composited(cx, x, y, gpui::white());
+        assert!(near(got, want), "scale {scale}: {got:02x?}");
+    }
+}
+
 /// G7 review, should 10: a selected row's cells are lettered
 /// `list.item_label(SELECTED)`; the others keep the text colour the table
 /// gives them. GPUI Fast only.

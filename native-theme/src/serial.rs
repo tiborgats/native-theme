@@ -1353,8 +1353,14 @@ ruled_widget! {
         origin, disabled_opacity, step_column;
         field, text, placeholder, helper_text, step_arrow
     }
-    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label, container }
-    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label, container }
+    CheckboxWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, checkmark, label, container
+    }
+    RadioWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, dot, label, container
+    }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label
@@ -1364,7 +1370,7 @@ ruled_widget! {
         track, active_track, thumb, tick
     }
     ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
-    ScrollbarWidget { origin, min_thumb_length, overlay_mode; track, thumb }
+    ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;
         bar, tab, label, indicator, close_button, close_icon
@@ -1405,7 +1411,7 @@ ruled_widget! {
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
     GroupBoxWidget { origin, title_align, title_padding; container, title }
-    MessageWidget { origin, icon_text_gap; container, label, icon }
+    MessageWidget { origin, icon_text_gap, fill_corners; container, label, icon }
     TagWidget { origin; container, label }
     BadgeWidget { origin; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }

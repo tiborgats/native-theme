@@ -46,6 +46,63 @@ pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     }
 }
 
+/// Every quad the window's last frame painted, as [`scene_quads`] reads
+/// them, with the fill of a part that ends under its line put back into the
+/// quad of that line: a line with no fill of its own takes the last quad
+/// with no line painted before it (on GPUI Fast, whose scene is not in paint
+/// order, the last of all) whose four sides lie under the line, so a part is
+/// one quad on its box, filled and outlined, wherever its
+/// `StrokeAlign` ends the fill.
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
+    let mut quads = scene_quads(window);
+    let mut at = 0;
+    while let Some(line) = quads.get(at) {
+        let bare = line.background.is_transparent() && line.border_widths.top.0 > 0.0;
+        let before = if cfg!(feature = "gpui-fast") {
+            quads.len()
+        } else {
+            at
+        };
+        let under = quads
+            .iter()
+            .take(before)
+            .rposition(|fill| bare && ends_under(fill, line));
+        if let Some(under) = under {
+            let background = quads.get(under).map(|fill| fill.background);
+            if let (Some(line), Some(background)) = (quads.get_mut(at), background) {
+                line.background = background;
+            }
+            quads.remove(under);
+            if under < at {
+                at -= 1;
+            }
+        }
+        at += 1;
+    }
+    quads
+}
+
+/// Whether `fill`, a quad with no line, ends inside or at the line of `line`
+/// on each side.
+fn ends_under(fill: &gpui::Quad, line: &gpui::Quad) -> bool {
+    let (f, l, w) = (fill.bounds, line.bounds, line.border_widths);
+    let under = |gap: f32, width: f32| gap > -0.01 && gap < width + 0.01;
+    !fill.background.is_transparent()
+        && [
+            fill.border_widths.top,
+            fill.border_widths.right,
+            fill.border_widths.bottom,
+            fill.border_widths.left,
+        ]
+        .iter()
+        .all(|width| width.0 == 0.0)
+        && under(f.top().0 - l.top().0, w.top.0)
+        && under(l.right().0 - f.right().0, w.right.0)
+        && under(l.bottom().0 - f.bottom().0, w.bottom.0)
+        && under(f.left().0 - l.left().0, w.left.0)
+}
+
 /// Every quad the window's last frame painted, read as [`scene_quads`]
 /// reads them but with a split quad's pieces as they were recorded.
 #[allow(dead_code, reason = "the showcase's tests read no piece")]

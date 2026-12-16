@@ -236,7 +236,7 @@ fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
     let b = bounds(cx, "native-checkbox-indicator");
     let want = cx.update(|window, _| b.scale(window.scale_factor()));
     let found = cx.update(|window, _| {
-        scene_quads(window)
+        part_quads(window)
             .into_iter()
             .rfind(|q| q.bounds == want && q.border_widths.top.0 > 0.0)
     });
