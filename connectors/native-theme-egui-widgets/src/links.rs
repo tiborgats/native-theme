@@ -6,7 +6,8 @@
 //! `hyperlink_color` is set to the same colour, so egui's own hover underline matches it. The
 //! text is underlined at rest where `link.label(NONE)`'s stated decoration is an underline,
 //! and its background is `link.container(NONE)`'s fill, `link.container(HOVER)`'s while
-//! hovered where a rule for `HOVER` states it.
+//! hovered where a rule for `HOVER` states it. A text of one line stands on the row of pixels
+//! `link.label`'s `centre_baseline` gives.
 //!
 //! What stays egui's: `Link` underlines itself on hover or focus whatever the resting
 //! underline states, a bare [`link`] carries no URL, so it has no visited colour, and a link
@@ -23,7 +24,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
-use crate::reads;
+use crate::{reads, text};
 
 /// The URLs a [`hyperlink`] of this `Context` was clicked for: its visited set, kept in
 /// `Context` data for the life of the `Context`. Shared, so a read clones the `Arc` and not the
@@ -166,7 +167,7 @@ pub fn hyperlink<'a>(
 fn themed(
     ui: &mut egui::Ui,
     l: &Look,
-    text: egui::WidgetText,
+    words: egui::WidgetText,
     url: Option<&str>,
 ) -> (egui::Response, bool) {
     ui.native_scope(Role::Link, RoleVariant::Normal, |ui| {
@@ -185,23 +186,26 @@ fn themed(
             .as_ref()
             .is_some_and(egui::Response::is_pointer_button_down_on);
         let enabled = ui.is_enabled();
-        let mut text = text;
+        let mut words = words;
         if let Some(colour) = l.text(enabled, pressed, hovered, visited) {
             ui.visuals_mut().hyperlink_color = colour;
-            text = text.color(colour);
+            words = words.color(colour);
         }
         let hover = l.hover_background.filter(|_| hovered && enabled);
         let background = hover.or(l.background_color);
         if let Some(background) = background {
-            text = text.background_color(background);
+            words = words.background_color(background);
         }
         if l.underline_enabled == Some(true) {
-            text = text.underline();
+            words = words.underline();
         }
-        let response = match url {
-            Some(url) => ui.add(egui::Hyperlink::from_label_and_url(text, url)),
-            None => ui.add(egui::Link::new(text)),
-        };
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        let label = r.map(|r| r.link.label(WidgetState::NONE));
+        let response = text::settled(ui, label.as_ref(), |ui| match url {
+            Some(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
+            None => ui.add(egui::Link::new(words)),
+        });
         if visited {
             ui.ctx().accesskit_node_builder(response.id, |node| {
                 node.set_visited();

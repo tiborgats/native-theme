@@ -15,7 +15,7 @@ use native_theme_egui::{
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, reads, scope};
+use crate::{layers, motion, reads, scope, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -837,7 +837,8 @@ fn show_scoped(
     }
 }
 
-/// A slider's body followed by its label, the row's response unioned with the body's.
+/// A slider's body followed by its label, a body text on its row, the row's response unioned with
+/// the body's.
 fn labelled(
     ui: &mut egui::Ui,
     label: Option<egui::WidgetText>,
@@ -846,9 +847,12 @@ fn labelled(
     match label {
         Some(label) => {
             let row = ui.horizontal(|ui| {
-                let text = label.text().to_owned();
-                let slider = body(ui, Some(&text));
-                ui.label(label);
+                let name = label.text().to_owned();
+                let slider = body(ui, Some(&name));
+                let atlas = ThemeAtlas::from_ctx(ui.ctx());
+                let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+                let body = r.map(|r| &r.typography.body);
+                text::settled(ui, body, |ui| ui.label(label));
                 slider
             });
             row.inner.union(row.response)
