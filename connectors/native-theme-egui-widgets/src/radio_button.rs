@@ -11,7 +11,7 @@ use native_theme_egui::{stroke_color_of, stroke_width_of, text_color_of};
 
 use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{keys, look, reads, scope};
+use crate::{focus_line, keys, look, reads, scope};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -37,7 +37,9 @@ const EGUI_DOT_DIVISOR: f32 = 3.0;
 /// (`radio.indicator`'s transition or fades, `checked_fill_alpha`,
 /// `hover_line_over`), egui's circle and dot are made transparent and painted
 /// here, in the passes [`FlagFades::indicator_passes`] gives: the dot grows and
-/// fades in as the radio is chosen, and leaves the same way back.
+/// fades in as the radio is chosen, and leaves the same way back. A focus line
+/// under the label (`radio.container`'s `FocusKind::Underline`) is painted here
+/// too, cut to the widget's rectangle, by the fades that part states.
 ///
 /// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
@@ -558,15 +560,13 @@ impl egui::Widget for RadioButton {
             ] {
                 state.expansion -= state.bg_stroke.width;
             }
-            let label = text
-                .clone()
-                .into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    egui::FontSelection::Default,
-                )
-                .size();
+            let galley = text.clone().into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::FontSelection::Default,
+            );
+            let label = galley.size();
             let id = ui.next_auto_id();
             keys::add(ui, id, |ui, press| {
                 let last = ui.ctx().read_response(id);
@@ -605,7 +605,21 @@ impl egui::Widget for RadioButton {
                 if checked {
                     state |= WidgetState::CHECKED;
                 }
-                add_circle(ui, id, (checked, text, label), (r, state, ground))
+                let response = add_circle(ui, id, (checked, text, label), (r, state, ground));
+                // the focus line under the label
+                let text = radio_parts(ui, &response, checked, label).get("label");
+                if let Some(text) = text.filter(egui::Rect::is_positive) {
+                    let one_row = galley.rows.len() == 1;
+                    let text =
+                        focus_line::text_box(&r.radio.label(WidgetState::NONE), text, one_row);
+                    let part = |state| r.radio.container(state);
+                    let rest = part(WidgetState::NONE);
+                    let at = (text, focus_line::control_box(&rest, text, response.rect));
+                    if let Some(line) = focus_line::shape(ui, id, r, part, state, at) {
+                        ui.painter().add(line);
+                    }
+                }
+                response
             })
         })
     }

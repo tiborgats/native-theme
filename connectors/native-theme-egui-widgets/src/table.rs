@@ -19,7 +19,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 
-use crate::{layers, marks, reads, scope};
+use crate::{layers, marks, motion, reads, scope};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,8 @@ pub enum Sort {
 ///
 /// **Tier C** (the 0.8.3 spec, E7). [`Table::show`] opens the `Role::List` scope, draws
 /// `list.container`'s frame round table and scroll bar (its fill, line, corners, padding and
-/// layers; `FOCUSED` with [`Table::focused`], `HOVER` under the pointer) and hands the caller a
+/// layers; `FOCUSED` with [`Table::focused`], `HOVER` under the pointer, from one to the other by
+/// the part's fades or transition, as a title's section by `list.header`'s) and hands the caller a
 /// `TableBuilder` inside it with the [`Look`] its titles and rows are drawn by. egui_extras' own
 /// stripe, hover and selection fills are transparent there: [`Rows::row`] draws them under each
 /// row. The resize lines take `splitter.handle`'s colours. With no atlas installed, the builder
@@ -150,8 +151,15 @@ fn show_themed<R>(
         let look = Look::egui(ui, striped);
         return add(own_builder(ui, striped), &look);
     };
-    let part = r.list.container(query(state, false));
-    let (painted, inner) = frame_of(&part);
+    let container = |state| r.list.container(query(state, false));
+    let part = container(state);
+    let (mut painted, inner) = frame_of(&part);
+    let parts = (&container(WidgetState::NONE), &part);
+    let look = |state| {
+        let (frame, _) = frame_of(&container(state));
+        (frame.fill, frame.stroke)
+    };
+    ((painted.fill, painted.stroke), _) = motion::shown(&ctx, (id, None), r, parts, state, look);
     // the frame's line takes its room in the frame but is drawn once, after the table and the
     // corners laid over it ([`corners`]), so a translucent line is not drawn twice
     let frame = painted.stroke(egui::Stroke::new(
@@ -223,7 +231,7 @@ fn show_themed<R>(
             body_painter: RefCell::new(None),
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
-            themed: Some(Themed::of(ui, atlas, r)),
+            themed: Some(Themed::of(ui, id, atlas, r)),
             row_height: row_height(ui, r),
             header_height: header.0,
             header_overrun: header.1,
@@ -458,6 +466,8 @@ fn header_height(ui: &egui::Ui, r: &ResolvedTheme) -> (f32, f32) {
 
 /// What a themed table reads once.
 struct Themed {
+    /// What the header's sections are parts of, for their fades.
+    id: egui::Id,
     atlas: ThemeAtlas,
     ctx: egui::Context,
     /// The table scope's painter, under no cell's clip: the titles' sections, labels and lines.
@@ -482,10 +492,11 @@ struct Themed {
 }
 
 impl Themed {
-    fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
+    fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
         let chevron = r.combo_box.chevron(WidgetState::NONE);
         let v = ui.visuals();
         Self {
+            id,
             atlas: atlas.clone(),
             ctx: ui.ctx().clone(),
             painter: ui.painter().clone(),
@@ -742,11 +753,22 @@ impl Look {
         let part = r.list.header(q);
         let colour = reads::text_color_of(&r.list.header_label(q)).unwrap_or(themed.text);
         let mut shapes = Vec::new();
-        if part.from_state.contains(PartStated::FILL)
-            && let Some(fill) = reads::fill_of(&part, "list.header(HOVER).fill")
+        // a section without a fill of its own state shows the header's under it
+        let section = |state| {
+            let part = r.list.header(query(state, false));
+            let fill = reads::fill_of(&part, "list.header(HOVER).fill")
                 .ok()
                 .flatten()
-        {
+                .filter(|_| part.from_state.contains(PartStated::FILL));
+            (
+                fill.unwrap_or(egui::Color32::TRANSPARENT),
+                egui::Stroke::NONE,
+            )
+        };
+        let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
+        let key = (response.id, Some(themed.id));
+        let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
+        if fill != egui::Color32::TRANSPARENT {
             // the table's own corners where the section meets them (egui_extras rounds the
             // header's fill so, `StripLayout::add`): the last title ends where the header the
             // table's last pass drew ended

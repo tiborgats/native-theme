@@ -7,7 +7,7 @@ use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{keys, look, marks, reads, scope};
+use crate::{focus_line, keys, look, marks, reads, scope};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -28,6 +28,10 @@ use crate::{keys, look, marks, reads, scope};
 /// too and the box painted here, in the passes [`FlagFades::indicator_passes`] gives: the mark is
 /// drawn along and fades in as the box is checked, the half-checked squares stand at the change's
 /// end, and an unchecked box has no mark while its fill leaves.
+///
+/// Where `checkbox.container` states its focus as a line under the label
+/// (`FocusKind::Underline`), the line is painted here, cut to the widget's rectangle, and comes
+/// and goes by the fades the part states.
 ///
 /// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
@@ -331,6 +335,25 @@ fn add_box(
         "label",
         egui::Rect::from_x_y_ranges(label_left..=contents.right(), inner.y_range()),
     );
+    // the focus line under the label: its one row's box, or all its rows'
+    let row = ui.fonts_mut(|f| f.row_height(&style.atom_layout.text_style.font_id));
+    let one_row = 0.5 * contents.height() < row;
+    let text = egui::Rect::from_center_size(
+        egui::pos2(0.5 * (label_left + contents.right()), contents.center().y),
+        egui::vec2(
+            contents.right() - label_left,
+            if one_row { row } else { contents.height() },
+        ),
+    );
+    if text.is_positive() {
+        let text = focus_line::text_box(&checkbox.label(WidgetState::NONE), text, one_row);
+        let part = |state| checkbox.container(state);
+        let held = focus_line::control_box(&part(WidgetState::NONE), text, response.rect);
+        let at = (text, held);
+        if let Some(line) = focus_line::shape(ui, id, painted.r, part, painted.state, at) {
+            ui.painter().add(line);
+        }
+    }
     parts.store(ui.ctx(), response.id);
     response
 }

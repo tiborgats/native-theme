@@ -3170,6 +3170,67 @@ fn input_frame_leaves_a_line_on_one_side_to_paint_edges() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// K194: a field's line fades to the focused colour and back over 100 ms by the fade its part
+/// states, whatever draws the field inside the frame; its width stays.
+#[test]
+fn input_frames_line_fades_with_the_focus() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    let theme = Theme::preset(Preset::KdeBreeze);
+    let r = theme.resolve(&ThemeContext::light());
+    let ctx = egui::Context::default();
+    ctx.set_theme(egui::Theme::Light);
+    atlas_of(&theme)?.install(&ctx);
+    let id = egui::Id::unique("field");
+    // two passes at one moment: the frame reads the field's response of the pass before
+    let stroke = |ms: f64| -> Result<egui::Stroke, Box<dyn std::error::Error>> {
+        let mut frame = None;
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                time: Some(2.0 + ms / 1000.0),
+                focused: true,
+                ..Default::default()
+            };
+            let _ = crate::install_tests::pass(&ctx, input, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    frame = Some(super::input_frame(ui, id, &r));
+                    let _ = ui.interact(
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(80.0, 20.0)),
+                        id,
+                        egui::Sense::click(),
+                    );
+                });
+            });
+        }
+        let frame = frame.ok_or("no pass")?.map_err(|e| format!("{e:?}"))?;
+        Ok(frame.stroke)
+    };
+    let rest = stroke(0.0)?;
+    ctx.memory_mut(|m| m.request_focus(id));
+    assert_eq!(stroke(0.0)?, rest, "it sets off from the resting line");
+    let half = stroke(50.0)?;
+    let focused = stroke(100.0)?;
+    let want = super::state_line_color(&r.input.field(WidgetState::FOCUSED), "test")
+        .map_err(|e| format!("{e:?}"))?;
+    assert_eq!(Some(focused.color), want);
+    assert_ne!(focused.color, rest.color, "else this proves nothing");
+    let halfway = |a: u8, b: u8, got: u8| (i32::from(a) + i32::from(b) - 2 * i32::from(got)).abs();
+    for ((a, b), got) in rest
+        .color
+        .to_array()
+        .into_iter()
+        .zip(focused.color.to_array())
+        .zip(half.color.to_array())
+    {
+        assert!(halfway(a, b, got) <= 2, "{rest:?} {half:?} {focused:?}");
+    }
+    ctx.memory_mut(|m| m.surrender_focus(id));
+    assert_eq!(stroke(200.0)?, focused);
+    assert_eq!(stroke(250.0)?, half);
+    assert_eq!(stroke(300.0)?, rest);
+    assert_eq!([half.width, focused.width], [rest.width; 2]);
+    Ok(())
+}
+
 /// `text_area_frame` on a multi-line field whose line is on one side, as `input_frame` on a
 /// single-line one: a frame with no stroke, whose margin is the field's padding on each side
 /// plus that side's line, so the caller paints the line with `paint_edges` inside it;

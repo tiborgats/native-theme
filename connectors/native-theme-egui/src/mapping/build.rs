@@ -2058,6 +2058,25 @@ fn note_inner_layers(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     }
 }
 
+/// A [`Note::Unmapped`] at the fades of each field that states one whose timing draws no curve,
+/// or one of a property other than its line, the one [`crate::input_frame`] and
+/// [`crate::text_area_frame`] fade: they change it at once.
+fn note_field_fades(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    let rest = WidgetState::NONE;
+    for (part, path) in [
+        (r.input.field(rest), "input.field(NONE).fades"),
+        (r.text_area.field(rest), "text_area.field(NONE).fades"),
+    ] {
+        let undrawn = part.stated_fades().unwrap_or_default().iter().any(|fade| {
+            !PartStated::STROKE.contains(fade.properties)
+                || crate::Motion::of(r, Some(fade.transition), path).is_err()
+        });
+        if undrawn {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+}
+
 pub(crate) fn sources(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
@@ -2065,6 +2084,7 @@ pub(crate) fn sources(
 ) -> Mapped<Sources> {
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
+    note_field_fades(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),
@@ -2158,7 +2178,8 @@ fn focus_part(
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
 /// spec §2, `FocusIndicator`), a checked check box's (`Selected`, `SelectedDisabled`) with
 /// `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
-/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home.
+/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
+/// under the expander's title gives no note: the widgets crate's `Expander` draws it.
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -2192,6 +2213,12 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 };
                 *ring = match part.focus.as_deref() {
                     None => PartRingSource::None,
+                    Some(_)
+                        if *role == Role::Expander
+                            && super::focus_underline_of(&part).is_some() =>
+                    {
+                        PartRingSource::None
+                    }
                     Some(f) if matches!(f.stroke, Stroke::Complex(_)) => {
                         push_note(
                             notes,

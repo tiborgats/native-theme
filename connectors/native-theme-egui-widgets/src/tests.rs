@@ -32,6 +32,7 @@ mod button;
 mod combo_list;
 mod dialog;
 mod drawn;
+mod focus_line;
 mod indicator;
 mod keys;
 mod layers;

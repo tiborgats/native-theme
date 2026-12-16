@@ -2,17 +2,15 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ArrowSide as NtArrowSide, Direction, IconStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    TextStated, WidgetState,
+    ArrowSide as NtArrowSide, Direction, IconStated, ResolvedTheme as NtResolvedTheme, TextStated,
+    WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
 use native_theme_egui::{padding_of, stroke_color_over};
 
-use crate::layers;
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::reads;
-use crate::scope;
+use crate::{focus_line, layers, look, reads, scope};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -109,6 +107,9 @@ fn arrow_icon(
 ///   there is none. The header's outer layers (`expander.header` in its state)
 ///   lie under the header; its inner ones are not drawn, as the title lies on
 ///   the header's fill (noted when the atlas is built).
+/// * **Focus line:** where `expander.header` states its focus as a line under the title
+///   (`FocusKind::Underline`), it lies under the body, cut to the expander's box: a closed
+///   expander shows none of a line below its header.
 ///
 /// Where the theme states none of those four fields, or with no atlas
 /// installed, it is egui's own `CollapsingHeader` (in the expander scope with
@@ -328,10 +329,8 @@ impl Expander {
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
-        let container = model.expander.container(WidgetState::NONE);
-        let arrow = Arrow::of(model, &model.expander.arrow(WidgetState::NONE));
         scope::open(ui, Role::Expander, enabled, |ui| {
-            painted(ui, self, (layout, look, &container, &arrow), add_body)
+            painted(ui, self, (layout, look, model), add_body)
         })
     }
 }
@@ -414,6 +413,11 @@ fn own<R>(
         .id_salt(id_salt)
         .default_open(default_open)
         .open(open);
+    let model = match within {
+        Within::Scope(r) => r,
+        Within::NoAtlas => None,
+    };
+    let line = ui.painter().add(egui::Shape::Noop);
     // In the expander's scope, `scope::open` has disabled the `Ui` already, and a second
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
     let (header, arrow) = match within {
@@ -449,6 +453,11 @@ fn own<R>(
     if let Some(body) = &out.body_response {
         parts.push("body", body.rect);
     }
+    if let Some(r) = model
+        && let Some(shape) = focus_line(ui, out.header_response.id, r, &parts)
+    {
+        ui.painter().set(line, shape);
+    }
     parts.store(ui.ctx(), out.header_response.id);
     ExpanderResponse {
         header_response: out.header_response,
@@ -461,16 +470,46 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
     v.and_then(scope::length).unwrap_or(own)
 }
 
+/// The focus line `expander.header` states under the title (`FocusKind::Underline`) of the
+/// expander `id` that painted `parts`, cut to its box: the frame, else the header with the body
+/// where it shows, so a closed one shows none of a line that lies below the header.
+fn focus_line(
+    ui: &egui::Ui,
+    id: egui::Id,
+    r: &NtResolvedTheme,
+    parts: &Parts,
+) -> Option<egui::Shape> {
+    let (header, title) = (parts.get("header")?, parts.get("title")?);
+    let body = parts.get("body").unwrap_or(header);
+    let rect = parts.get("frame").unwrap_or_else(|| header.union(body));
+    let one_row = 0.5 * title.height() < ui.text_style_height(&egui::TextStyle::Button);
+    let label = r.expander.header_label(WidgetState::NONE);
+    let text = focus_line::text_box(&label, title, one_row);
+    let part = |state| r.expander.header(state);
+    let state = look::pass_state(ui, id);
+    focus_line::shape(
+        ui,
+        id,
+        r,
+        part,
+        state,
+        (text, rect.intersect(ui.clip_rect())),
+    )
+}
+
 /// The expander laid out as `layout` states it, its header's height by its line box
 /// ([`line()`]); where `frame_enabled` draws a frame, filled with `look`'s fill and with the
-/// layers of `container` (`expander.container(NONE)`), the outer ones under it and the inner
-/// ones over its fill; its arrow `arrow`.
+/// layers of `expander.container(NONE)` of `r`, the outer ones under it and the inner ones over
+/// its fill; its focus line ([`focus_line()`]) under the body, as KCollapsibleGroupBox paints it
+/// before its children.
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
-    (layout, look, container, arrow): (Layout, Look, &PartStyle, &Arrow),
+    (layout, look, r): (Layout, Look, &NtResolvedTheme),
     add_body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> ExpanderResponse<R> {
+    let container = &r.expander.container(WidgetState::NONE);
+    let arrow = &Arrow::of(r, &r.expander.arrow(WidgetState::NONE));
     let Expander {
         title,
         id_salt,
@@ -509,6 +548,7 @@ fn painted<R>(
     let out = frame.show(ui, |ui| {
         over = framed.then(|| layers::Slot::take(ui));
         let (header, mut parts) = header(ui, &mut state, id, open, title, (layout, look, arrow));
+        let line = ui.painter().add(egui::Shape::Noop);
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
         let body = state.show_body_unindented(ui, |ui| {
@@ -526,9 +566,9 @@ fn painted<R>(
         if let Some(body) = &body {
             parts.push("body", body.response.rect);
         }
-        (header, body.map(|b| b.inner), parts)
+        (header, body.map(|b| b.inner), parts, line)
     });
-    let (header_response, body_returned, mut parts) = out.inner;
+    let (header_response, body_returned, mut parts, line) = out.inner;
     let drawn = layers::Drawn::framed(out.response.rect, &frame);
     if let Some(under) = under {
         under.fill(ui, container, drawn);
@@ -539,6 +579,9 @@ fn painted<R>(
     // The frame around header and body, where `frame_enabled` draws one.
     if framed {
         parts.push("frame", out.response.rect);
+    }
+    if let Some(shape) = focus_line(ui, header_response.id, r, &parts) {
+        ui.painter().set(line, shape);
     }
     parts.store(ui.ctx(), header_response.id);
     ExpanderResponse {

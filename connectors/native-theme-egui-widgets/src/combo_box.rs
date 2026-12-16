@@ -314,7 +314,7 @@ impl ComboBox {
                 let rest = r.combo_box.field(WidgetState::NONE);
                 let parts = (&rest, field);
                 let ((fill, line), changing) =
-                    motion::shown(ui.ctx(), button_id, r, parts, state, of);
+                    motion::shown(ui.ctx(), (button_id, None), r, parts, state, of);
                 if changing {
                     look.weak_bg_fill = fill;
                     look.bg_stroke = line;

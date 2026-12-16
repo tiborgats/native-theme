@@ -101,7 +101,7 @@ fn drawn_at(
 fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let mut beside = None;
     let mut shown = || {
         let mut d = Drawn::default();
@@ -133,6 +133,105 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     let _ = shown();
     let (out, ..) = shown();
     assert!(!framed(&out, held), "the button beside it has");
+    Ok(())
+}
+
+/// K194: the frame's line takes the focused colour over 100 ms and leaves it the same.
+#[test]
+fn a_tables_line_fades_with_its_focus() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let mut row = egui::Id::NULL;
+    let mut place = egui::Rect::NOTHING;
+    let mut line = |ms: f64| {
+        let mut out = egui::FullOutput::default();
+        for _ in 0..2 {
+            let mut d = Drawn::default();
+            out = pass(&ctx, at(2.0 + ms / 1000.0), |ui| {
+                table(Table::new(ui), None, None, &mut d);
+            });
+            if let Some(third) = d.rows.get(2) {
+                (row, place) = (third.id, third.rect);
+            }
+        }
+        let framed = |s: &egui::epaint::RectShape| {
+            s.rect.contains_rect(place) && s.stroke.width > 0.0 && s.stroke.color.a() > 0
+        };
+        let line = rects(&out).into_iter().find(framed);
+        (line.map(|s| s.stroke.color), row)
+    };
+    let stated = |state: S| reads::stroke_color_of(&r.list.container(q(state, false)));
+    let (held, left) = (stated(S::FOCUSED), stated(S::NONE));
+    let (_, row) = line(-500.0);
+    assert_eq!(line(0.0).0, left);
+    ctx.memory_mut(|m| m.request_focus(row));
+    let _ = line(0.0);
+    let (half, _) = line(50.0);
+    assert!(half != left && half != held, "{half:?} on its way");
+    assert_eq!(line(100.0).0, held);
+    ctx.memory_mut(|m| m.surrender_focus(row));
+    assert_eq!(line(200.0).0, held);
+    assert_eq!(line(250.0).0, half);
+    assert_eq!(line(300.0).0, left);
+    Ok(())
+}
+
+/// K200: the section under the pointer fades in over 100 ms and the one it left fades out over
+/// the next 100, both in one pass.
+#[test]
+fn a_titles_section_fades_both_ways() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let shown = |ms: f64, events: Vec<egui::Event>| {
+        let mut d = Drawn::default();
+        let mut out = egui::FullOutput::default();
+        for events in [events, vec![]] {
+            d = Drawn::default();
+            let input = egui::RawInput {
+                events,
+                ..at(2.0 + ms / 1000.0)
+            };
+            out = pass(&ctx, input, |ui| {
+                table(Table::new(ui), None, None, &mut d);
+            });
+        }
+        let titles: Vec<egui::Rect> = d.titles.iter().map(|t| t.rect).collect();
+        // the section's fill is the last laid on the title's own rectangle
+        let sections: Vec<Option<egui::Color32>> = titles
+            .iter()
+            .map(|title| {
+                let on = |s: &egui::epaint::RectShape| s.rect == *title && s.fill.a() > 0;
+                rects(&out).into_iter().rfind(on).map(|s| s.fill)
+            })
+            .collect();
+        (titles, sections)
+    };
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten();
+    assert!(hovered.is_some(), "a hovered section's fill");
+    let (titles, _) = shown(-500.0, vec![]);
+    let centres: Vec<egui::Pos2> = titles.iter().map(egui::Rect::center).collect();
+    let [first, second] = centres.as_slice() else {
+        return Err("two titles".into());
+    };
+    let over = |pos: &egui::Pos2| vec![egui::Event::PointerMoved(*pos)];
+    let (_, at_start) = shown(0.0, over(first));
+    assert_ne!(at_start.first(), Some(&hovered), "it sets off");
+    let (_, half) = shown(50.0, vec![]);
+    assert_ne!(half.first(), Some(&hovered));
+    assert_ne!(half.first(), at_start.first());
+    let (_, whole) = shown(100.0, vec![]);
+    assert_eq!(whole.first(), Some(&hovered));
+    let _ = shown(200.0, over(second));
+    let (_, both) = shown(250.0, vec![]);
+    assert_eq!(both.first(), half.first(), "half gone");
+    assert_eq!(both.get(1), half.first(), "half there");
+    let (_, done) = shown(300.0, vec![]);
+    assert_eq!(done.first(), at_start.first());
+    assert_eq!(done.get(1), Some(&hovered));
     Ok(())
 }
 
@@ -411,7 +510,7 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
 fn a_title_is_its_sections_state_and_its_line() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (_, d) = drawn_at(&ctx, idle(), true, None);
     let [name, size] = [d.titles.first(), d.titles.get(1)];
     let (name, size) = (name.ok_or("a title")?.rect, size.ok_or("a title")?.rect);
@@ -689,7 +788,7 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
             .ok()
             .flatten()
     };
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (_, d) = drawn_at(&ctx, idle(), true, None);
     let name = d.titles.first().ok_or("a title")?.rect;
     let mut header = None;
@@ -732,7 +831,7 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
     let (under, over) = order(&out, pressed).ok_or("pressed: both fills")?;
     assert!(over > under, "pressed: the section over the header");
     let _ = pass(&ctx, pointer(name.center(), false), |_| {});
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
     let (under, over) = order(&out, selected).ok_or("selected: both fills")?;
     assert!(over > under, "selected: the section over the header");
@@ -752,7 +851,7 @@ fn the_last_title_alone_is_rounded_at_the_top_right() -> TestResult {
         .flatten()
         .ok_or("a hovered section's fill")?;
     let ne_of = |cut: bool, which: usize| -> Result<u8, String> {
-        let ctx = installed(&theme);
+        let ctx = installed_still(&theme);
         let draw = |ui: &mut egui::Ui, d: &mut Drawn| {
             if cut {
                 let _ = egui::ScrollArea::horizontal()

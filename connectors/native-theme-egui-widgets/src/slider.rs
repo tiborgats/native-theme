@@ -1220,7 +1220,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         Some((r, part)) => {
             let rest = r.slider.thumb(WidgetState::NONE);
             let look = |state| (thumb, outline(state));
-            motion::shown(ui.ctx(), knob.id, r, (&rest, part), state, look).0
+            motion::shown(ui.ctx(), (knob.id, None), r, (&rest, part), state, look).0
         }
         None => (thumb, outline(state)),
     };

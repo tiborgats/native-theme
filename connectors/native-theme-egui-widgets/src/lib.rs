@@ -173,6 +173,7 @@ pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
+mod focus_line;
 mod indicator;
 mod keys;
 mod layers;

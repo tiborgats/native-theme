@@ -15,11 +15,12 @@ pub(crate) type Shown = (egui::Color32, egui::Stroke);
 /// what it shows at a state, `rest` the part at its base, which states its fades, and `now` the
 /// part at `state`, which states the transition it goes there by. What no fade names changes at
 /// once, as does everything where the theme states neither, or the user asked for less motion.
+/// `among` is the widget `id` is one of several like parts of ([`FlagFades::of`]).
 ///
 /// Call it once per pass for an `id`, in every pass the part is drawn in.
 pub(crate) fn shown(
     ctx: &egui::Context,
-    id: egui::Id,
+    (id, among): (egui::Id, Option<egui::Id>),
     r: &ResolvedTheme,
     (rest, now): (&PartStyle, &PartStyle),
     state: WidgetState,
@@ -31,7 +32,7 @@ pub(crate) fn shown(
         let shown = fade(ctx, id, target, motion);
         return (shown, shown != target);
     };
-    let fades = FlagFades::of(ctx, (id, None), r, fades, state);
+    let fades = FlagFades::of(ctx, (id, among), r, fades, state);
     if !fades.is_drawn() {
         return (target, false);
     }
@@ -43,7 +44,8 @@ pub(crate) fn shown(
 
 /// A [`Note::Unmapped`] in `unmapped` at each transition the widgets change a look by whose
 /// timing draws no curve ([`Motion::of`]), and at the fades of each part that state such a one
-/// or a property other than a box's fill and line, which the widgets draw at once.
+/// or a property the widgets change at once: any but a box's fill and line, and but the focus
+/// line under a label.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     let mut note = |home| {
         let note = Note::unmapped(home);
@@ -120,19 +122,32 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             "list.header(NONE).transition",
             "list.header(NONE).fades",
         ),
+        (
+            r.list.container(rest),
+            "list.container(NONE).transition",
+            "list.container(NONE).fades",
+        ),
     ];
+    let undrawn = |part: &PartStyle, drawn: PartStated, home| {
+        part.stated_fades().unwrap_or_default().iter().any(|fade| {
+            !drawn.contains(fade.properties) || Motion::of(r, Some(fade.transition), home).is_err()
+        })
+    };
     for (part, transition, fades) in parts {
-        let Some(stated) = part.stated_fades() else {
-            if Motion::of(r, part.transition, transition).is_err() {
-                note(transition);
-            }
-            continue;
-        };
-        let drawn = PartStated::FILL | PartStated::STROKE;
-        let undrawn = stated.iter().any(|fade| {
-            !drawn.contains(fade.properties) || Motion::of(r, Some(fade.transition), fades).is_err()
-        });
-        if undrawn {
+        if part.stated_fades().is_none() && Motion::of(r, part.transition, transition).is_err() {
+            note(transition);
+        }
+        if undrawn(&part, PartStated::FILL | PartStated::STROKE, fades) {
+            note(fades);
+        }
+    }
+    // the parts whose focus line alone fades (`focus_line`)
+    for (part, fades) in [
+        (r.checkbox.container(rest), "checkbox.container(NONE).fades"),
+        (r.radio.container(rest), "radio.container(NONE).fades"),
+        (r.expander.header(rest), "expander.header(NONE).fades"),
+    ] {
+        if undrawn(&part, PartStated::FOCUS, fades) {
             note(fades);
         }
     }

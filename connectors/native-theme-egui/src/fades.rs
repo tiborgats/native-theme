@@ -539,10 +539,90 @@ fn alike<P: Copy + PartialEq>(a: &[FlagFade<P>], b: &[FlagFade<P>]) -> bool {
         })
 }
 
+impl<P: Copy + PartialEq + BitAnd<Output = P> + Into<u32>> Record<P> {
+    /// What is kept after a pass at `now` in which the part is at `state`, `kept` what was kept
+    /// before it, each fade that turns setting off by its motion of `motions`; and which fades
+    /// went off in it.
+    fn turned(
+        kept: Option<Self>,
+        fades: &[FlagFade<P>],
+        motions: &[Option<Motion>],
+        state: WidgetState,
+        now: f64,
+    ) -> (Self, Vec<bool>) {
+        let mut progress = kept.filter(|kept| alike(&kept.fades, fades)).map_or_else(
+            || {
+                let ended = |fade: &FlagFade<P>| Progress::at_end(fade.is_on(state), now);
+                fades.iter().map(ended).collect::<Vec<_>>()
+            },
+            |kept| kept.progress,
+        );
+        let mut off = vec![false; fades.len()];
+        let places = fades.iter().zip(motions).zip(&mut progress).zip(&mut off);
+        for (((fade, motion), progress), off) in places {
+            let on = fade.is_on(state);
+            if on != progress.on {
+                let from = fade.start(on, progress.at(now) as f32);
+                *progress = Progress {
+                    from: f64::from(from),
+                    on,
+                    mark: now,
+                    motion: *motion,
+                };
+                *off = !on;
+            }
+        }
+        let record = Self {
+            fades: fades.to_vec(),
+            progress,
+        };
+        (record, off)
+    }
+
+    /// Ends each fade that restarts and is going off, where `earlier` says that another part of
+    /// the widget went off by it later.
+    fn end_earlier(&mut self, earlier: &[bool], now: f64) {
+        for ((fade, progress), earlier) in self.fades.iter().zip(&mut self.progress).zip(earlier) {
+            if *earlier && fade.restarts && !progress.on {
+                *progress = Progress::at_end(false, now);
+            }
+        }
+    }
+
+    /// Where each fade that is drawn at `now` stands: its motion, since when, and the curve of
+    /// its progress.
+    fn drawn(&self, now: f64) -> impl Iterator<Item = Option<(Motion, f64, f32)>> {
+        self.fades
+            .iter()
+            .zip(&self.progress)
+            .map(move |(fade, progress)| {
+                let position = progress.at(now);
+                let motion = progress
+                    .motion
+                    .filter(|_| fade.runs(progress.on, position as f32))?;
+                Some((motion, progress.mark, motion.at(position)))
+            })
+    }
+}
+
 /// Which part of a widget of several ([`FlagFades::of`]'s `among`) each of their fades went off
 /// in last.
 #[derive(Clone, Debug)]
 struct LastOff<P>(Vec<Option<Id>>, std::marker::PhantomData<P>);
+
+impl<P> LastOff<P> {
+    /// Notes the fades that went `off` in the part `id`, and says of each whether another part
+    /// went off by it later than `id`, or `id` never did.
+    fn earlier(&mut self, id: Id, off: &[bool]) -> Vec<bool> {
+        self.0.resize(off.len(), None);
+        for (last, off) in self.0.iter_mut().zip(off) {
+            if *off {
+                *last = Some(id);
+            }
+        }
+        self.0.iter().map(|last| *last != Some(id)).collect()
+    }
+}
 
 impl<P> Default for LastOff<P> {
     fn default() -> Self {
@@ -601,64 +681,24 @@ where
             .iter()
             .map(|fade| Motion::of(r, Some(fade.transition), "").ok().flatten())
             .collect();
-        // the fades that turned in this pass, and where each stands
-        let (mut progress, off) = with_kept(ctx, id, |kept: Option<Record<P>>| {
-            let mut progress = kept.filter(|kept| alike(&kept.fades, fades)).map_or_else(
-                || {
-                    let ended = |fade: &FlagFade<P>| Progress::at_end(fade.is_on(state), now);
-                    fades.iter().map(ended).collect::<Vec<_>>()
-                },
-                |kept| kept.progress,
-            );
-            let mut off = vec![false; fades.len()];
-            let places = fades.iter().zip(&motions).zip(&mut progress).zip(&mut off);
-            for (((fade, motion), progress), off) in places {
-                let on = fade.is_on(state);
-                if on != progress.on {
-                    let from = fade.start(on, progress.at(now) as f32);
-                    *progress = Progress {
-                        from: f64::from(from),
-                        on,
-                        mark: now,
-                        motion: *motion,
-                    };
-                    *off = !on;
-                }
-            }
-            let record = Record {
-                fades: fades.to_vec(),
-                progress: progress.clone(),
-            };
-            (record, (progress, off))
+        let (mut record, off) = with_kept(ctx, id, |kept: Option<Record<P>>| {
+            let (record, off) = Record::turned(kept, fades, &motions, state, now);
+            (record.clone(), (record, off))
         });
         if let Some(among) = among {
             let earlier = with_kept(ctx, among, |kept: Option<LastOff<P>>| {
                 let mut last = kept.unwrap_or_default();
-                last.0.resize(fades.len(), None);
-                for (last, off) in last.0.iter_mut().zip(&off) {
-                    if *off {
-                        *last = Some(id);
-                    }
-                }
-                let earlier: Vec<bool> = last.0.iter().map(|last| *last != Some(id)).collect();
+                let earlier = last.earlier(id, &off);
                 (last, earlier)
             });
-            for ((fade, progress), earlier) in fades.iter().zip(&mut progress).zip(earlier) {
-                if earlier && fade.restarts && !progress.on {
-                    *progress = Progress::at_end(false, now);
-                }
-            }
+            record.end_earlier(&earlier, now);
         }
         let mut drawn = Vec::with_capacity(fades.len());
-        for (fade, progress) in fades.iter().zip(&progress) {
-            let position = progress.at(now);
-            let shown = progress
-                .motion
-                .filter(|_| fade.runs(progress.on, position as f32));
-            if let Some(motion) = shown {
-                motion.request_repaint(ctx, ms_between(progress.mark, now));
+        for shown in record.drawn(now) {
+            if let Some((motion, mark, _)) = shown {
+                motion.request_repaint(ctx, ms_between(mark, now));
             }
-            drawn.push(shown.map(|motion| motion.at(position)));
+            drawn.push(shown.map(|(.., curve)| curve));
         }
         Self {
             fades: fades.to_vec(),
@@ -804,5 +844,7 @@ fn straight(color: Color32) -> Color {
     Color::new(r / a, g / a, b / a, a / 255.0)
 }
 
+#[cfg(test)]
+mod measured;
 #[cfg(test)]
 mod tests;

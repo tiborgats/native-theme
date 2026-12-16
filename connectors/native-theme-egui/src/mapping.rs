@@ -1723,6 +1723,10 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
+/// The stroke changes from state to state by the fades `input.field(NONE)`
+/// states ([`crate::FlagFades`], kept under `id`), from the colours above; at
+/// once where it states none. The next frame is asked for while one runs.
+///
 /// Where `input.field(NONE)` states a line on some sides only, which no one
 /// `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side, as
 /// egui's would draw its one stroke on all four: its margin is
@@ -1735,7 +1739,8 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// [`Unmapped`] where [`input_margin`] is, or, where the resting stroke is
 /// one egui draws, the focused stroke is per side and not reduced.
 pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egui::Frame> {
-    let strokeless = edge_lines(&r.input.field(WidgetState::NONE)).is_some();
+    let field = r.input.field(WidgetState::NONE);
+    let strokeless = edge_lines(&field).is_some();
     let focus = if strokeless {
         None
     } else {
@@ -1752,6 +1757,8 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
             focus,
             own: None,
             strokeless,
+            theme: r,
+            fades: field.stated_fades().unwrap_or_default(),
         },
     ))
 }
@@ -1761,9 +1768,10 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
 /// margin ([`text_area_margin`]), its stroke width in every state, its
-/// resting stroke colour, its corner radius and its focused stroke colour
-/// (`text_area.field(FOCUSED)`), each the scope's where the theme states
-/// none. Returns with the frame the notes on values it draws otherwise
+/// resting stroke colour, its corner radius, its focused stroke colour
+/// (`text_area.field(FOCUSED)`) and the fades it states
+/// (`text_area.field(NONE)`), each but the fades the scope's where the theme
+/// states none. Returns with the frame the notes on values it draws otherwise
 /// than stated, as the atlas's: a [`crate::Note::Unmapped`] at
 /// `text_area.field(NONE).corners` where the field's radii differ corner
 /// by corner or are concentric, which keep the scope's radius
@@ -1817,6 +1825,8 @@ pub fn text_area_frame(
                 radius: radius_of(&field),
             }),
             strokeless,
+            theme: r,
+            fades: field.stated_fades().unwrap_or_default(),
         },
     );
     Ok((frame, notes))

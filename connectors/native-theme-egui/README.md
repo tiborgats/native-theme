@@ -648,7 +648,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   fail with `Unmapped`; a ring stated per side is drawn as no ring. A widget
   in a role's scope takes the ring of the part its cell reads, where that part
   states one (`PartStyle.focus`); a part's ring egui cannot draw is none,
-  reported as a `Note::Unmapped`:
+  reported as a `Note::Unmapped`. A focus line under a label
+  (`FocusKind::Underline`) of `expander.header`, `checkbox.container` and
+  `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
+  `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
+  `Checkbox` and `RadioButton` do not. The parts:
 
   | Role | Part |
   |---|---|
