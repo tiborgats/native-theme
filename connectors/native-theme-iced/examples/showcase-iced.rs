@@ -17728,6 +17728,20 @@ fn themed_progress_bar<'a>(
     }
 }
 
+/// The connector's `widgets::ProgressBar` on `r` at `percent` with its
+/// value's text, `enabled` or not, as wide as its room;
+/// [`themed_progress_bar`]'s where the connector maps none for the theme.
+fn texted_progress_bar<'a>(
+    r: &native_theme::ResolvedTheme,
+    percent: f32,
+    enabled: bool,
+) -> Element<'a, Message> {
+    match native_theme_iced::widgets::ProgressBar::new(r, Some(percent / 100.0)) {
+        Ok(ours) => ours.label(format!("{percent:.0}%")).enabled(enabled).into(),
+        Err(_) => themed_progress_bar(r, percent, Length::Fill),
+    }
+}
+
 /// A check box on `r`, the installed 0.8.0 theme, showing `label` in
 /// `checkbox.label(NONE)`'s size, line box and font, `checked`, sending
 /// `on_toggle` with the state it asks for (disabled without one): the
@@ -20320,6 +20334,15 @@ fn progress_bar_info(state: &State) -> String {
                 "side",
                 "filled from the right where the theme is read from right to left",
             ),
+            (
+                "text",
+                "progress_bar.label, progress_bar.label_gap from the groove and \
+                 progress_bar.label_end_inset from the bar's edge (ProgressBar::label)",
+            ),
+            (
+                "disabled",
+                "the groove, the filled part and the text as stated with DISABLED",
+            ),
         ],
         &[],
     )
@@ -20635,7 +20658,9 @@ fn view_range(state: &State) -> Element<'_, Message> {
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
-            themed_progress_bar(next, state.progress_value, Length::Fill),
+            texted_progress_bar(next, state.progress_value, true),
+            text("Disabled:").body(next),
+            texted_progress_bar(next, state.progress_value, false),
         ]
         .spacing(gap.widget)
         .into(),

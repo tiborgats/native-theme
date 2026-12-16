@@ -1220,20 +1220,21 @@ impl Reading {
             }
         }
         // What a progress bar draws: its groove, the filled part of a known
-        // value and the whole bar of an unknown one.
-        let bar = crate::widgets::progress_bar_look(r);
-        x.accessor(
-            "crate::widgets::ProgressBar (groove)",
-            bar.as_ref().map(|look| look.track.clone()),
-        );
-        x.accessor(
-            "crate::widgets::ProgressBar (filled part)",
-            bar.as_ref().map(|look| look.fill.clone()),
-        );
-        x.accessor(
-            "crate::widgets::ProgressBar (value unknown)",
-            bar.as_ref().map(|look| look.busy.clone()),
-        );
+        // value, the whole bar of an unknown one and the value's text.
+        for (enabled, also) in [(true, ""), (false, ", disabled")] {
+            let bar = crate::widgets::progress_bar_look(r, enabled);
+            let row = |part: &str| format!("crate::widgets::ProgressBar ({part}{also})");
+            x.accessor(&row("groove"), bar.as_ref().map(|look| look.track.clone()));
+            x.accessor(
+                &row("filled part"),
+                bar.as_ref().map(|look| look.fill.clone()),
+            );
+            x.accessor(
+                &row("value unknown"),
+                bar.as_ref().map(|look| look.busy.clone()),
+            );
+            x.accessor(&row("text"), bar.as_ref().map(|look| look.label.clone()));
+        }
         // What the check box and the radio button draw, by the check's
         // state, the pointer's and the focus's, and disabled: the box or
         // the circle, the mark's or the dot's paint, the label's colour;

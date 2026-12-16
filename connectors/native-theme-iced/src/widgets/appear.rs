@@ -218,8 +218,8 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
             let _ = super::table::table_look(r, enabled);
             let _ = super::side_bar::side_bar_look(r, enabled);
             let _ = super::tab_bar::tab_bar_look(r, enabled);
+            let _ = super::progress_bar::progress_bar_look(r, enabled);
         }
-        let _ = super::progress_bar::progress_bar_look(r);
         let _ = super::drop_down::drop_down_look(r);
         let _ = super::text_field::FieldFades::input(r);
         let _ = super::text_field::FieldFades::text_area(r);

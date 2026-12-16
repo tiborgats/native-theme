@@ -1,7 +1,7 @@
 use native_theme::{Preset, ThemeContext, Transition};
 
 use super::*;
-use crate::widgets::text_field::tests::{TestResult, Timed, assert_between, kde};
+use crate::widgets::text_field::tests::{TestResult, Timed, Window, assert_between, kde};
 
 const WIDTH: f32 = 200.0;
 const AWAY: mouse::Cursor = mouse::Cursor::Unavailable;
@@ -41,7 +41,7 @@ fn a_known_value_fills_its_share_from_the_leading_end() -> TestResult {
     let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
     for (r, want) in [(&ltr, 1..59), (&rtl, 141..199)] {
-        let colour = fill(&progress_bar_look(r)?.fill);
+        let colour = fill(&progress_bar_look(r, true)?.fill);
         let mut window = shown(r, Some(0.3))?;
         assert_eq!(window.window.node.size(), Size::new(WIDTH, 6.0));
         assert_eq!(filled(&mut window, 0, colour), want.collect::<Vec<_>>());
@@ -85,7 +85,7 @@ fn a_fill_shorter_than_high_is_cut_at_its_value() -> TestResult {
 #[test]
 fn a_known_value_jumps() -> TestResult {
     let r = kde();
-    let colour = fill(&progress_bar_look(&r)?.fill);
+    let colour = fill(&progress_bar_look(&r, true)?.fill);
     let mut window = shown(&r, Some(0.3))?;
     let _ = window.at(0, AWAY);
     window
@@ -102,7 +102,7 @@ fn a_known_value_jumps() -> TestResult {
 /// A fill that states a transition moves to its new value by it.
 #[test]
 fn a_stated_transition_moves_the_fill() -> TestResult {
-    let mut look = progress_bar_look(&kde())?;
+    let mut look = progress_bar_look(&kde(), true)?;
     let colour = fill(&look.fill);
     let hundred = Transition {
         duration_ms: 100,
@@ -112,7 +112,10 @@ fn a_stated_transition_moves_the_fill() -> TestResult {
     look.motion = Motion::of(&kde(), Some(hundred), "test");
     let bar = |value| ProgressBar {
         look: look.clone(),
+        disabled: look.clone(),
+        enabled: true,
         value: Some(value),
+        label: None,
         width: Length::Fill,
     };
     let mut window = Timed::new(bar(0.2).into(), Size::new(WIDTH, 20.0))?;
@@ -133,7 +136,7 @@ fn a_stated_transition_moves_the_fill() -> TestResult {
 #[test]
 fn a_share_is_held_to_the_bar() -> TestResult {
     let r = kde();
-    let colour = fill(&progress_bar_look(&r)?.fill);
+    let colour = fill(&progress_bar_look(&r, true)?.fill);
     for (value, whole) in [
         (7.0, true),
         (f32::INFINITY, true),
@@ -146,16 +149,114 @@ fn a_share_is_held_to_the_bar() -> TestResult {
     Ok(())
 }
 
+/// The bar's groove and its text's box in a window 280 wide, the bar under
+/// `label`, and the room a text of it takes.
+fn laid(
+    r: &ResolvedTheme,
+    value: Option<f32>,
+    label: &str,
+) -> Result<(Rectangle, Option<Rectangle>, f32, f32), Box<dyn std::error::Error>> {
+    let bar = ProgressBar::new(r, value)?.label(label);
+    let line = bar.look.label.clone();
+    let window = Window::new(bar.into(), Size::new(280.0, 40.0))?;
+    let mut parts = Layout::new(&window.node).children();
+    let groove = parts.next().ok_or("no groove")?.bounds();
+    let room = line.size_of("100%", &window.renderer).width;
+    let own = line.size_of(label, &window.renderer).width;
+    Ok((
+        groove,
+        parts.next().map(|text| text.bounds()),
+        room.max(own).ceil(),
+        window.node.size().height,
+    ))
+}
+
+/// Breeze's text (K237): 2 from the bar's edge a box as wide as "100%",
+/// wider for a longer text, the text centred in it, the groove ending 4
+/// before it, mirrored from right to left; a busy bar has neither the text
+/// nor its room, an empty text keeps it.
+#[test]
+fn the_value_s_text_stands_at_the_bar_s_end() -> TestResult {
+    let ltr = kde();
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for label in ["7%", "100%", "Copying 72 of 100", ""] {
+        for (r, mirrored) in [(&ltr, false), (&rtl, true)] {
+            let (groove, text, room, height) = laid(r, Some(0.07), label)?;
+            let text = text.ok_or("no text")?;
+            assert_eq!((groove.width, groove.height), (280.0 - room - 6.0, 6.0));
+            assert_eq!(height, 18.0, "the text's line");
+            assert_eq!(groove.y, 6.0);
+            let (start, middle) = if mirrored {
+                (room + 6.0, 2.0 + room / 2.0)
+            } else {
+                (0.0, 278.0 - room / 2.0)
+            };
+            assert_eq!(groove.x, start, "{label:?} {mirrored}");
+            assert!((text.center_x() - middle).abs() < 0.01, "{label:?}");
+        }
+    }
+    let (groove, text, _, height) = laid(&ltr, None, "7%")?;
+    assert_eq!((groove.width, groove.height, height), (280.0, 6.0, 6.0));
+    assert!(text.is_none(), "a busy bar's text");
+    Ok(())
+}
+
+/// The fill is the value's share of the shorter groove, and a disabled bar
+/// draws its fill and its text in the theme's disabled colours (K223,
+/// K237).
+#[test]
+fn a_disabled_bar_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let sum = |[red, green, blue]: [u8; 3]| u32::from(red) + u32::from(green) + u32::from(blue);
+    let mut darkest = Vec::new();
+    for (enabled, state) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+        let bar = ProgressBar::new(&r, Some(0.5))?
+            .label("50%")
+            .enabled(enabled);
+        let mut window = Timed::new(bar.into(), Size::new(280.0, 18.0))?;
+        let parts: Vec<Rectangle> = Layout::new(&window.window.node)
+            .children()
+            .map(|part| part.bounds())
+            .collect();
+        let [groove, text] = parts[..] else {
+            return Err("a groove and a text".into());
+        };
+        let frame = window.at(0, AWAY);
+        let look = progress_bar_look(&r, enabled)?;
+        assert_eq!(frame.px((20, 9)), fill(&look.fill), "{state:?}");
+        let end = (groove.width / 2.0) as u32;
+        assert_ne!(frame.px((end + 2, 9)), fill(&look.fill), "{state:?}");
+        let ink = crate::text_color_of(&r.progress_bar.label(state)).ok_or("no text colour")?;
+        let [red, green, blue, _] = ink.into_rgba8();
+        let least = (text.x as u32..(text.x + text.width) as u32)
+            .flat_map(|x| (0..18).map(move |y| (x, y)))
+            .map(|at| sum(frame.px(at)))
+            .min()
+            .ok_or("no pixel")?;
+        let stated = sum([red, green, blue]);
+        assert!(least + 3 >= stated, "{state:?}: {least}, {stated}");
+        darkest.push((least, stated));
+    }
+    let [(enabled, _), (_, disabled)] = darkest[..] else {
+        return Err("two bars".into());
+    };
+    assert!(enabled < disabled, "the enabled text is the darker");
+    Ok(())
+}
+
 /// Every preset's bar can be drawn, its groove in the theme's colour.
 #[test]
 fn every_presets_bar_is_drawn() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            let look = progress_bar_look(&r)?;
-            let track = r.progress_bar.track(WidgetState::NONE);
-            let stated = crate::fill_of(&track, "progress_bar.track")?;
-            assert_eq!(look.track.fill(), stated, "{preset:?}");
+            for (enabled, state) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+                let look = progress_bar_look(&r, enabled)?;
+                let track = r.progress_bar.track(state);
+                let stated = crate::fill_of(&track, "progress_bar.track")?;
+                assert_eq!(look.track.fill(), stated, "{preset:?} {state:?}");
+            }
             let _ = shown(&r, Some(0.5))?.at(0, AWAY);
         }
     }

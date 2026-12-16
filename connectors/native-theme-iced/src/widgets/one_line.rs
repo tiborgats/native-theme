@@ -18,6 +18,7 @@ use crate::text_color_of;
 
 /// `content` on one line in a text style's values, each the style leaves
 /// unstated iced's own; "…" at its end where it is wider than its room.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OneLine<'a, Font> {
     content: std::borrow::Cow<'a, str>,
     size: Option<f32>,
@@ -60,6 +61,40 @@ impl<'a> OneLine<'a, iced_core::Font> {
     }
 }
 
+impl<Font: Copy> OneLine<'_, Font> {
+    /// `content` as this line is laid.
+    fn line_of<'b, Renderer: text::Renderer<Font = Font>>(
+        &self,
+        content: &'b str,
+        renderer: &Renderer,
+    ) -> text::Text<&'b str, Font> {
+        text::Text {
+            content,
+            bounds: Size::INFINITE,
+            size: match self.size {
+                Some(size) => Pixels(size),
+                None => renderer.default_size(),
+            },
+            line_height: self.line,
+            font: self.font.unwrap_or_else(|| renderer.default_font()),
+            align_x: text::Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::None,
+        }
+    }
+
+    /// How wide and high `content` is as this line is laid.
+    pub(crate) fn size_of<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        content: &str,
+        renderer: &Renderer,
+    ) -> Size {
+        let line = self.line_of(content, renderer);
+        text::Paragraph::min_bounds(&<Renderer::Paragraph as text::Paragraph>::with_text(line))
+    }
+}
+
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for OneLine<'_, Renderer::Font>
 where
     Renderer: text::Renderer,
@@ -86,22 +121,7 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let room = limits.max().width;
-        let size = match self.size {
-            Some(size) => Pixels(size),
-            None => renderer.default_size(),
-        };
-        let line = text::Text {
-            content: &*self.content,
-            bounds: Size::INFINITE,
-            size,
-            line_height: self.line,
-            font: self.font.unwrap_or_else(|| renderer.default_font()),
-            align_x: text::Alignment::Default,
-            align_y: alignment::Vertical::Top,
-            shaping: text::Shaping::Advanced,
-            wrapping: text::Wrapping::None,
-        };
-        let _ = label.update(line, room);
+        let _ = label.update(self.line_of(&self.content, renderer), room);
         let text = text::Paragraph::min_bounds(label.paragraph());
         layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
     }
