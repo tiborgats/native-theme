@@ -32,7 +32,7 @@ pub(crate) struct SchemeInput<'a> {
 /// (`mapping::build::sources`).
 /// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
 /// no key press and for one that did.
-pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 26];
+pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 27];
 
 pub(crate) struct Sources {
     pub base: base::BaseSource,
@@ -116,7 +116,7 @@ pub(crate) fn compile_from(
         families: input.families,
     };
     let variant_source = &src.variants;
-    let mut cells: [[Arc<egui::Style>; 4]; 26] = std::array::from_fn(|_| {
+    let mut cells: [[Arc<egui::Style>; 4]; 27] = std::array::from_fn(|_| {
         [
             Arc::clone(&base),
             Arc::clone(&base),

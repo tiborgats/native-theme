@@ -2613,6 +2613,7 @@ mod t18_accessors {
             Role::Button => ("button", "label", true),
             Role::Input => ("input", "text", true),
             Role::Checkbox => ("checkbox", "label", true),
+            Role::Radio => ("radio", "label", true),
             Role::Menu => ("menu", "item_label", true),
             Role::Tooltip => ("tooltip", "text", false),
             Role::Tab => ("tab", "label", true),
@@ -3747,7 +3748,7 @@ mod t13_accessibility {
     /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`mapping::
     /// build::base_source`: `typography.caption`, `.body`, `.monospace`, `button.label(NONE)`,
     /// `typography.headline`, the last two over the body), so the connector scales nothing again.
-    /// `all_styles` lists both atlases in one order: the base and the 26 × 3 cells per scheme.
+    /// `all_styles` lists both atlases in one order: the base and the 27 × 3 cells per scheme.
     #[test]
     fn t13a_every_text_size_is_scaled() -> TestResult {
         for &preset in Preset::ALL {
@@ -3825,6 +3826,7 @@ mod t13_accessibility {
             Role::Button => vec![(Override, t.button.label(none))],
             Role::Input => vec![(Slot(TextStyle::Body), t.input.text(none))],
             Role::Checkbox => vec![(Override, t.checkbox.label(none))],
+            Role::Radio => vec![(Override, t.radio.label(none))],
             Role::Menu => vec![(Slot(TextStyle::Body), t.menu.item_label(none))],
             Role::Tooltip => vec![(Slot(TextStyle::Body), t.tooltip.text.clone())],
             Role::Popover => vec![(Slot(TextStyle::Body), t.popover.text.clone())],
@@ -5704,41 +5706,46 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-/// FR4: egui has no radio role, so a ring `radio.indicator` states of its own is not drawn and
-/// is noted unmapped at its home, at the state it is stated for: a rule for `FOCUS_VISIBLE`
-/// notes `radio.indicator(FOCUS_VISIBLE).focus` and not the `FOCUSED` one over adwaita, which
-/// states neither; kde-breeze states both (N4), and both are noted.
+/// FR4: the radio's scope reads the ring `radio.indicator` states of its own, at the state it is
+/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over adwaita, which
+/// states none, and leaves a pointer's the scheme's; kde-breeze states both (N4), and neither is
+/// noted unmapped.
 #[test]
-fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error>> {
+fn a_radios_own_ring_is_its_scope_s() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
     use native_theme::{FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState};
-    let noted = |atlas: &ThemeAtlas, path: &str| {
+    let rings = |ctx: &egui::Context, atlas: &ThemeAtlas| {
         atlas
-            .notes()
-            .iter()
-            .any(|note| matches!(note, crate::Note::Unmapped { path: p } if *p == path))
+            .scheme(ctx.theme())
+            .part_rings(Role::Radio, RoleVariant::Normal)
     };
-    let [pointer, keyboard] = [
-        "radio.indicator(FOCUSED).focus",
-        "radio.indicator(FOCUS_VISIBLE).focus",
-    ];
-    let (_, kde, _) = patched_ring_harness(ThemePatch::new())?;
+    let (ctx, kde, _) = patched_ring_harness(ThemePatch::new())?;
+    let both = rings(&ctx, &kde);
     assert!(
-        noted(&kde, pointer) && noted(&kde, keyboard),
+        matches!(both.pointer, PartRing::Own(Some(_)))
+            && matches!(both.keyboard, PartRing::Own(Some(_))),
         "kde-breeze's radio ring, both states"
     );
-    let (_, bare, _) = ring_harness_on(Preset::Adwaita, ThemePatch::new())?;
     assert!(
-        !noted(&bare, pointer) && !noted(&bare, keyboard),
-        "the unpatched adwaita states no radio ring"
+        !kde.notes().iter().any(
+            |note| matches!(note, crate::Note::Unmapped { path } if path.starts_with("radio."))
+        ),
+        "{:?}",
+        kde.notes()
     );
     let patch = ThemePatch::new().radio(
         RadioRule::new()
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (_, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
-    assert!(noted(&atlas, keyboard), "{keyboard} noted unmapped");
-    assert!(!noted(&atlas, pointer), "{pointer} is not stated");
+    let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+    let ruled = rings(&ctx, &atlas);
+    assert_eq!(ruled.pointer, PartRing::Global, "stated for no pointer");
+    assert!(
+        matches!(ruled.keyboard, PartRing::Own(Some(ring)) if ring.stroke.width == 2.0),
+        "{:?}",
+        ruled.keyboard
+    );
     Ok(())
 }
 

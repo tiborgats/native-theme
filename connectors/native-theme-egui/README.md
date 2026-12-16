@@ -706,6 +706,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   | `Button` | `button.body` |
   | `Input` | `input.field` |
   | `Checkbox` | `checkbox.indicator` |
+  | `Radio` | `radio.indicator` |
   | `Slider` | `slider.thumb` |
   | `Tab` | `tab.tab` |
   | `Switch` | `switch.track` |
@@ -718,9 +719,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   | `Sidebar` | `sidebar.item` |
 
   A widget in no scope takes `button.body`'s ring; every other role, and a
-  scope `native_set_style_with_ring` styled, the global ring. egui has no
-  radio role: a `RadioButton` in `Role::Checkbox` takes `checkbox.indicator`'s
-  ring, and `radio.indicator`'s own is reported as a `Note::Unmapped`.
+  scope `native_set_style_with_ring` styled, the global ring. The ring of
+  `checkbox.indicator` and of `radio.indicator` goes round the box or the
+  circle egui painted, and round the whole widget where it painted none (a
+  button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
+  of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
+  `Slider` is ringed whole, as it tells nobody where its handle is. A widget
+  of your own names its shape with `register_focus_shape`.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

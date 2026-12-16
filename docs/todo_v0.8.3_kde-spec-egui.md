@@ -563,11 +563,12 @@ alone. *Waits for:* E4, E5, E6, E8; O1 and O2 first. **L**
 - **egui's own check box.** In a `Role::Checkbox` scope, where `checkbox.indicator` states a focus, the plugin rings the box egui painted
   and not the whole widget. A scope can hold a button or a field as well, and egui tells nobody in a release build what a widget is
   (`Context::register_widget_info` fills `WidgetRects::info` only with debug assertions and a debug option on). So the plugin looks at
-  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` at the
-  focused widget's left edge, centred on its height, which is where `Checkbox` draws it from right to left too. Its rectangle and
-  corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
-- **Radio buttons:** a new `Role::Radio`, whose cell is `radio.*` and whose ring is `radio.indicator`'s. There the plugin looks for
-  the `CircleShape` of that size in the same place. Our `RadioButton` and the README use the role.
+  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` inside the
+  focused widget's rectangle, centred on its height, the leftmost where several match (`Checkbox` draws it at the left from right to
+  left too; a centred or justified layout moves it inward). Its rectangle and corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
+- **Radio buttons:** a new `Role::Radio`, whose cell holds every value of `radio.*` that egui's radio button draws (fills, lines, the
+  dot, the label, the sizes, the gap, the disabled opacity), so `RadioButton` reads none of them a second time, and whose ring is
+  `radio.indicator`'s. There the plugin looks for the `CircleShape` in the same place. Our `RadioButton` and the README use the role.
 - `register_focus_shape` still wins over both. Our sliders call it with the handle's rectangle; egui's own slider keeps its
   whole rectangle, since nobody can ask where its handle is.
 

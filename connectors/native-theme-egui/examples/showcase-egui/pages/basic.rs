@@ -869,7 +869,7 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         } else {
             normal
         };
-        let r = demo::widget(reg, ui, Role::Checkbox, variant, "RadioButton", |ui| {
+        let r = demo::widget(reg, ui, Role::Radio, variant, "RadioButton", |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
             ui.add(RadioButton::new(selected, text))
         });

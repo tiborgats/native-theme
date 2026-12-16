@@ -1,5 +1,5 @@
-//! Selection (spec §10.4's palette table): `Role::Checkbox` for check boxes and radio
-//! buttons, `Role::ComboBox` with its popup through `ComboBox::popup_style`.
+//! Selection (spec §10.4's palette table): `Role::Checkbox` for check boxes, `Role::Radio` for
+//! radio buttons, `Role::ComboBox` with its popup through `ComboBox::popup_style`.
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
 use native_theme_egui_widgets::check_box::CheckBox;
@@ -99,13 +99,13 @@ pub(crate) fn show(
             normal
         }
     };
-    caption(reg, ui, "Radio button (Role::Checkbox)");
+    caption(reg, ui, "Radio button (Role::Radio)");
     ui.horizontal_wrapped(|ui| {
         let selected = state.radio == 0;
         let r = demo::scoped(
             reg,
             ui,
-            Role::Checkbox,
+            Role::Radio,
             variant(selected),
             "RadioButton",
             |ui| ui.add(egui::RadioButton::new(selected, "RadioButton")),
@@ -114,25 +114,28 @@ pub(crate) fn show(
             state.radio = 0;
         }
         let selected = state.radio == 1;
-        let r = demo::scoped(
-            reg,
-            ui,
-            Role::Checkbox,
-            variant(selected),
-            "ui.radio",
-            |ui| ui.radio(selected, "ui.radio"),
-        );
+        let r = demo::scoped(reg, ui, Role::Radio, variant(selected), "ui.radio", |ui| {
+            ui.radio(selected, "ui.radio")
+        });
         if r.clicked() {
             state.radio = 1;
         }
         demo::scoped(
             reg,
             ui,
-            Role::Checkbox,
+            Role::Radio,
             variant(state.radio == 2),
             "ui.radio_value",
             |ui| ui.radio_value(&mut state.radio, 2, "ui.radio_value"),
         );
+        for (on, variant, label) in [
+            (false, RoleVariant::Disabled, "Disabled, off"),
+            (true, RoleVariant::SelectedDisabled, "Disabled, on"),
+        ] {
+            demo::scoped(reg, ui, Role::Radio, variant, "ui.radio (disabled)", |ui| {
+                ui.add_enabled(false, egui::RadioButton::new(on, label))
+            });
+        }
     });
 
     caption(reg, ui, "ComboBox (Role::ComboBox)");

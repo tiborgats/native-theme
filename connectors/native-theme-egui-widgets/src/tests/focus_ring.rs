@@ -1,0 +1,275 @@
+//! Where a part's own focus ring lies (the 0.8.3 spec's E11): round the check box's box, the radio
+//! button's circle and a slider's knob, not round the widget that holds them.
+
+use super::motion::{Scene, enter};
+use super::*;
+
+use crate::check_box::CheckBox;
+use crate::slider::RangeSlider;
+use native_theme_egui::native_theme::{Direction, PartStyle, Stroke, WidgetState as S};
+
+type Add<'a> = Box<dyn FnMut(&mut egui::Ui) -> egui::Response + 'a>;
+
+/// The ring `part` states of its own: its width, colour and offset.
+fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
+    let focus = part.focus.as_ref().ok_or("the part states no ring")?;
+    let Stroke::Uniform { width, color, .. } = focus.stroke else {
+        return Err("the ring is one line".to_owned());
+    };
+    Ok((width, native_theme_egui::to_color32(color), focus.offset))
+}
+
+/// The rings of `width` and `colour` in `out`: their inner edges and corners.
+fn rings(
+    out: &egui::FullOutput,
+    (width, colour, _): (f32, egui::Color32, f32),
+) -> Vec<(egui::Rect, egui::CornerRadius)> {
+    rects(out)
+        .into_iter()
+        .filter(|s| {
+            s.stroke == egui::Stroke::new(width, colour)
+                && s.fill == egui::Color32::TRANSPARENT
+                && s.stroke_kind == egui::StrokeKind::Outside
+        })
+        .map(|s| (s.rect, s.corner_radius))
+        .collect()
+}
+
+fn tab_events() -> Vec<egui::Event> {
+    tab().events
+}
+
+/// `theme` as it is, and resolved from right to left.
+fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
+    let turned = theme
+        .clone()
+        .with_transform(|r| r.context.direction = Direction::Rtl);
+    [(false, theme.clone()), (true, turned)]
+}
+
+/// `add` in a row that runs from right to left where `rtl`.
+fn row(
+    rtl: bool,
+    mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
+) -> impl FnMut(&mut egui::Ui) -> egui::Response {
+    move |ui| {
+        let layout = match rtl {
+            true => egui::Layout::right_to_left(egui::Align::Center),
+            false => egui::Layout::left_to_right(egui::Align::Center),
+        };
+        ui.with_layout(layout, &mut add).inner
+    }
+}
+
+/// egui's and our check box, and egui's and our radio button, each ringed round its indicator:
+/// 16 px across at the start of the widget, which egui puts at the left both ways; 2 px, the box's
+/// corners 5 and the circle's 8 (kde-more.md K139, kde.md U35), by the keyboard alone.
+#[test]
+fn the_indicator_is_ringed_and_not_its_label() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&kde);
+    let (box_ring, circle_ring) = (
+        ring_of(&r.checkbox.indicator(S::FOCUS_VISIBLE))?,
+        ring_of(&r.radio.indicator(S::FOCUS_VISIBLE))?,
+    );
+    assert_eq!((box_ring.0, box_ring.2), (2.0, 0.0));
+    assert_eq!((circle_ring.0, circle_ring.2), (2.0, 0.0));
+    type Way = (
+        &'static str,
+        (f32, egui::Color32, f32),
+        u8,
+        fn(&mut egui::Ui) -> egui::Response,
+    );
+    let ways: [Way; 5] = [
+        ("egui's check box", box_ring, 5, |ui| {
+            ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
+                ui.checkbox(&mut false, "Label")
+            })
+            .inner
+        }),
+        ("our check box", box_ring, 5, |ui| {
+            ui.add(CheckBox::new(&mut true, "Label"))
+        }),
+        ("egui's radio button", circle_ring, 8, |ui| {
+            ui.native_scope(Role::Radio, RoleVariant::Normal, |ui| {
+                ui.radio(false, "Label")
+            })
+            .inner
+        }),
+        ("egui's chosen radio button", circle_ring, 8, |ui| {
+            ui.native_scope(Role::Radio, RoleVariant::Selected, |ui| {
+                ui.radio(true, "Label")
+            })
+            .inner
+        }),
+        ("our radio button", circle_ring, 8, |ui| {
+            ui.add(RadioButton::new(true, "Label"))
+        }),
+    ];
+    for (name, ring, corners, add) in ways {
+        for (rtl, theme) in both_ways(&kde) {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (out, widget) = scene.at(0.0, tab_events());
+            assert!(widget.has_focus(), "{name}");
+            let centre = egui::pos2(widget.rect.left() + 8.0, widget.rect.center().y);
+            let indicator = egui::Rect::from_center_size(centre, egui::Vec2::splat(16.0));
+            assert_eq!(
+                rings(&out, ring),
+                [(indicator, egui::CornerRadius::same(corners))],
+                "{name}, rtl {rtl}: {:?}",
+                widget.rect
+            );
+
+            // a focus that no key brought has none
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (_, widget) = scene.at(0.0, enter(egui::pos2(900.0, 900.0)));
+            scene.ctx.memory_mut(|m| m.request_focus(widget.id));
+            let (out, widget) = scene.at(10.0, vec![]);
+            assert!(widget.has_focus(), "{name}");
+            assert_eq!(rings(&out, ring), [], "{name}, rtl {rtl}, no key");
+        }
+    }
+    Ok(())
+}
+
+/// In a cell wider than the widget's contents, where egui centres them, the box is ringed where
+/// it was painted.
+#[test]
+fn a_centred_box_is_ringed_where_it_stands() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ring = ring_of(&light(&theme).checkbox.indicator(S::FOCUS_VISIBLE))?;
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+        ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
+            ui.add_sized([200.0, 30.0], egui::Checkbox::new(&mut false, "Label"))
+        })
+        .inner
+    });
+    let (out, widget) = scene.at(0.0, tab_events());
+    let drawn: Vec<_> = rects(&out)
+        .into_iter()
+        .filter(|s| {
+            s.rect.size() == egui::Vec2::splat(16.0) && s.stroke_kind == egui::StrokeKind::Inside
+        })
+        .map(|s| s.rect)
+        .collect();
+    let [indicator] = drawn.as_slice() else {
+        return Err(format!("one box, not {drawn:?}").into());
+    };
+    assert!(
+        indicator.left() > widget.rect.left() + 16.0,
+        "{indicator:?} in {:?}: the test proves nothing",
+        widget.rect
+    );
+    let at: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
+    assert_eq!(at, [*indicator]);
+    Ok(())
+}
+
+/// A button, a link and a text field in a check box's scope have no box, and a check box whose
+/// theme states no ring on it takes the scheme's: each is ringed whole.
+#[test]
+fn a_widget_without_a_ringed_indicator_is_ringed_whole() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let own = ring_of(&light(&kde).checkbox.indicator(S::FOCUS_VISIBLE))?;
+    let mut text = String::from("text");
+    let others: [(&str, Add<'_>); 3] = [
+        ("a button", Box::new(|ui| ui.button("Button"))),
+        ("a link", Box::new(|ui| ui.link("Link"))),
+        (
+            "a text field",
+            Box::new(|ui| ui.text_edit_singleline(&mut text)),
+        ),
+    ];
+    for (name, mut add) in others {
+        let mut scene = Scene::new(&kde, |ui: &mut egui::Ui| {
+            ui.native_scope(Role::Checkbox, RoleVariant::Normal, &mut add)
+                .inner
+        });
+        let (out, widget) = scene.at(0.0, tab_events());
+        assert!(widget.has_focus(), "{name}");
+        let at: Vec<_> = rings(&out, own).into_iter().map(|(at, _)| at).collect();
+        assert_eq!(at, [widget.rect], "{name}");
+    }
+
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let r = light(&adwaita);
+    assert_eq!(r.checkbox.indicator(S::FOCUS_VISIBLE).focus, None);
+    let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+        return Err("adwaita's ring is one line".into());
+    };
+    let global = (
+        width,
+        native_theme_egui::focus_ring_color(&r),
+        r.focus_ring.offset,
+    );
+    let mut scene = Scene::new(&adwaita, |ui: &mut egui::Ui| {
+        ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
+            ui.checkbox(&mut false, "Label")
+        })
+        .inner
+    });
+    let (out, widget) = scene.at(0.0, tab_events());
+    let at: Vec<_> = rings(&out, global).into_iter().map(|(at, _)| at).collect();
+    assert_eq!(at, [widget.rect.expand(global.2)]);
+    Ok(())
+}
+
+/// A slider's ring goes round its knob, half a pixel in from its edge, and a range slider's round
+/// the knob that has the focus, where the key just moved it too: 2 px, 18 px across, corners 8.5 at
+/// epaint's whole ones (kde.md U50).
+#[test]
+fn a_slider_s_knob_is_ringed() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let ring = ring_of(&light(&kde).slider.thumb(S::FOCUS_VISIBLE))?;
+    assert_eq!((ring.0, ring.2), (2.0, -0.5));
+    for (rtl, theme) in both_ways(&kde) {
+        let (mut value, mut low, mut high) = (30.0, 20.0, 70.0);
+        let ways: [(&str, Add<'_>, usize); 3] = [
+            (
+                "thumb",
+                Box::new(|ui| ui.add(Slider::new(&mut value, 0.0..=100.0))),
+                1,
+            ),
+            (
+                "thumb_low",
+                Box::new(|ui| ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0))),
+                1,
+            ),
+            (
+                "thumb_high",
+                Box::new(|ui| ui.add(RangeSlider::new(&mut 20.0, &mut 70.0, 0.0..=100.0))),
+                2,
+            ),
+        ];
+        for (part, add, tabs) in ways {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let mut shown = scene.at(0.0, vec![]);
+            for i in 0..tabs {
+                shown = scene.at(f64::from(u8::try_from(i)?), tab_events());
+            }
+            let (out, widget) = shown;
+            let knob = |widget: &egui::Response| {
+                let parts = Parts::of(widget).ok_or("no parts")?;
+                parts.get(part).ok_or(format!("no {part}"))
+            };
+            let before = knob(&widget)?;
+            assert_eq!(before.size(), egui::Vec2::splat(18.0));
+            let ringed = rings(&out, ring);
+            let corners = native_theme_egui::convert::u8_from_f32_saturating(8.5);
+            assert_eq!(
+                ringed,
+                [(before.expand(-0.5), egui::CornerRadius::same(corners))],
+                "{part}, rtl {rtl}"
+            );
+            if part == "thumb_high" {
+                continue;
+            }
+            let (out, widget) = scene.at(10.0, pressed(egui::Key::ArrowRight).events);
+            let after = knob(&widget)?;
+            assert_ne!(before, after, "{part}: the key moved the knob");
+            let at: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
+            assert_eq!(at, [after.expand(-0.5)], "{part}, rtl {rtl}, moved");
+        }
+    }
+    Ok(())
+}

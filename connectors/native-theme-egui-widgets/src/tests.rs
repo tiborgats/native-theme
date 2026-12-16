@@ -36,6 +36,7 @@ mod dialog_width;
 mod drawn;
 mod edges;
 mod focus_line;
+mod focus_ring;
 mod indicator;
 mod keys;
 mod layers;
@@ -751,25 +752,40 @@ fn the_switch_draws_the_stated_outlines() {
     }
 }
 
+/// The fills `r` states for the radio's circle and its dot at `state`.
+fn checked_radio_fills(
+    r: &Resolved,
+    state: native_theme_egui::native_theme::WidgetState,
+) -> Result<[egui::Color32; 2], Box<dyn std::error::Error>> {
+    let fill = |part, home| native_theme_egui::fill_of(&part, home);
+    Ok([
+        fill(r.radio.indicator(state), "radio.indicator")?.ok_or("no checked circle fill")?,
+        fill(r.radio.dot(state), "radio.dot")?.ok_or("no checked dot fill")?,
+    ])
+}
+
 /// The radio button's circle is `radio.indicator(NONE)`'s minimum width across its outline
 /// where the theme states one (Material's 20 against its check box's 18,
 /// docs/platform-facts.md §2.3), here kde-breeze's own width patched 6 wider, so the circle
 /// drawn at that width is not the preset's.
 #[test]
 fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
-    use crate::radio_button::{Geometry, Over};
-    let stock = Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze)));
-    let width = stock.width.ok_or("no stated radio width")? + 6.0;
+    use native_theme_egui::native_theme::WidgetState;
+    let [stock, _] = light(&NtTheme::preset(Preset::KdeBreeze))
+        .radio
+        .indicator(WidgetState::NONE)
+        .min_size;
+    let width = stock.ok_or("no stated radio width")? + 6.0;
     let patch = format!(
         "[[widgets.radio.rules]]\nstates = []\nindicator.min_size = [{width:?}, {width:?}]\n"
     );
     let theme = patched_theme(Preset::KdeBreeze, &patch);
     let r = light(&theme);
-    assert_eq!(Geometry::of(&r).width, Some(width));
-    let fill = Over::of(&r, true, false)
-        .rest
-        .fill
-        .ok_or("no checked circle fill")?;
+    assert_eq!(
+        r.radio.indicator(WidgetState::NONE).min_size,
+        [Some(width), Some(width)]
+    );
+    let [fill, _] = checked_radio_fills(&r, WidgetState::CHECKED)?;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
@@ -784,14 +800,13 @@ fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
 /// where the theme states no dot size it is egui's own.
 #[test]
 fn the_radio_dot_is_the_themes() -> TestResult {
-    use crate::radio_button::{Geometry, Over};
+    use native_theme_egui::native_theme::WidgetState;
+    let dot_size = |r: &Resolved| r.radio.dot(WidgetState::NONE).min_size;
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let g = Geometry::of(&r);
-    assert_eq!(g.dot, Some(6.0));
-    let over = Over::of(&r, true, false);
-    let fill = over.rest.fill.ok_or("no checked circle fill")?;
-    let dot_fill = over.rest.dot.ok_or("no checked dot fill")?;
+    assert_eq!(dot_size(&r), [Some(6.0); 2]);
+    let [width, _] = r.radio.indicator(WidgetState::NONE).min_size;
+    let [fill, dot_fill] = checked_radio_fills(&r, WidgetState::CHECKED)?;
     let ctx = installed(&theme);
     let (out, resp) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&resp).and_then(|parts| parts.get("indicator"));
@@ -799,7 +814,7 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     let circle = indicator::drawn(&out, centre);
     assert_eq!(
         (circle.fill, Some(circle.across)),
-        (Some(fill), g.width),
+        (Some(fill), width),
         "the circle"
     );
     let dot = indicator::dot(&out).ok_or("no dot")?;
@@ -811,12 +826,12 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     let unstated = Preset::ALL
         .iter()
         .map(|&p| NtTheme::preset(p))
-        .find(|t| Geometry::of(&light(t)).dot.is_none())
+        .find(|t| dot_size(&light(t)) == [None; 2])
         .ok_or("every preset states the radio's dot size: the test proves nothing")?;
     let ctx = installed(&unstated);
     let (out, _) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let (egui_out, _) = response(&ctx, at(0.0), |ui| {
-        ui.native_scope(Role::Checkbox, RoleVariant::Selected, |ui| {
+        ui.native_scope(Role::Radio, RoleVariant::Selected, |ui| {
             ui.add(egui::RadioButton::new(true, "Radio"))
         })
         .inner
@@ -1907,7 +1922,8 @@ fn a_thumb_outline_as_wide_as_its_radius_fills_the_thumb() -> TestResult {
 /// disabled dot.
 #[test]
 fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
-    use crate::radio_button::{Look, Over};
+    use crate::radio_button::Look;
+    use native_theme_egui::native_theme::WidgetState;
     // Disabled by its own `.enabled(false)`, and under a disabled `Ui`, whose `disabled_alpha`
     // it is faded by.
     type Add = Box<dyn Fn(&mut egui::Ui) -> egui::Response>;
@@ -1917,12 +1933,12 @@ fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
     ];
     let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let (on, off) = (Over::of(&r, true, false), Over::of(&r, true, true));
-    assert_eq!(off.disabled_opacity, Some(0.5));
+    assert_eq!(r.radio.disabled_opacity, Some(0.5));
     let ground = Look::of(&r).background.ok_or("no window background")?;
-    let fill = ground.blend(on.rest.fill.ok_or("no checked fill")?);
+    let [on, on_dot] = checked_radio_fills(&r, WidgetState::CHECKED)?;
+    let fill = ground.blend(on);
     let circle = ground.lerp_to_gamma(fill, 0.5);
-    let dot = ground.lerp_to_gamma(fill.blend(on.rest.dot.ok_or("no checked dot")?), 0.5);
+    let dot = ground.lerp_to_gamma(fill.blend(on_dot), 0.5);
     let ctx = installed(&theme);
     for add in &ways {
         let (out, _) = click(&ctx, add);
@@ -1933,10 +1949,13 @@ fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
 
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let off = Over::of(&r, true, true);
-    assert!(off.disabled_opacity.is_none_or(|o| o == 1.0));
-    let stated = off.rest.fill.ok_or("kde-breeze states no disabled fill")?;
-    let stated_dot = off.rest.dot.ok_or("kde-breeze states no disabled dot")?;
+    assert!(r.radio.disabled_opacity.is_none_or(|o| o == 1.0));
+    let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
+    let [stated, stated_dot] = checked_radio_fills(&r, disabled)?;
+    assert_ne!(
+        [stated, stated_dot],
+        checked_radio_fills(&r, WidgetState::CHECKED)?
+    );
     let ctx = installed(&theme);
     for add in &ways {
         let (out, _) = click(&ctx, add);

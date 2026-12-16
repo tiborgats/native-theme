@@ -82,6 +82,49 @@ impl PartRingSource {
     }
 }
 
+/// The part of a widget that egui draws an indicator as, in a role that states its ring on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Indicator {
+    /// The check box's box, an `epaint::RectShape`.
+    Square,
+    /// The radio button's circle, an `epaint::CircleShape`.
+    Circle,
+}
+
+/// What the ring reads of a styled `Ui`: its style's active corner radius, the rings its role's
+/// part states of its own, and the indicator that part is, with `spacing.icon_width`, its width.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScopeLook {
+    radius: CornerRadius,
+    rings: PartRings,
+    indicator: Option<(Indicator, f32)>,
+}
+
+impl ScopeLook {
+    /// The look of a scope of `role` in `style`, whose part states `rings`.
+    pub(crate) fn of(role: crate::Role, style: &egui::Style, rings: PartRings) -> Self {
+        let indicator = match role {
+            crate::Role::Checkbox => Some(Indicator::Square),
+            crate::Role::Radio => Some(Indicator::Circle),
+            _ => None,
+        };
+        Self {
+            radius: style.visuals.widgets.active.corner_radius,
+            rings,
+            indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
+        }
+    }
+
+    /// The look of a caller's own `style`: the scheme's ring round the whole widget.
+    pub(crate) fn own(style: &egui::Style) -> Self {
+        Self {
+            radius: style.visuals.widgets.active.corner_radius,
+            rings: PartRings::default(),
+            indicator: None,
+        }
+    }
+}
+
 /// The corners of a focus ring's inner edge as the theme states them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RingCorners {
@@ -165,11 +208,10 @@ pub(crate) struct FocusEntry {
     pub(crate) viewport: egui::ViewportId,
     /// `Context::cumulative_pass_nr` of the pass the lists belong to.
     pub(crate) pass_nr: u64,
-    /// Each styled `Ui`'s `unique_id` with its style's `widgets.active.corner_radius` and the
-    /// rings its role's part states of its own: a role's cell (`native_scope`,
-    /// `native_set_style`) or a caller's own style (`native_set_style_with_ring`, the scheme's
-    /// ring).
-    pub(crate) scopes: Vec<(Id, CornerRadius, PartRings)>,
+    /// Each styled `Ui`'s `unique_id` with what the ring reads of it: a role's cell
+    /// (`native_scope`, `native_set_style`) or a caller's own style
+    /// (`native_set_style_with_ring`).
+    pub(crate) scopes: Vec<(Id, ScopeLook)>,
     /// `register_focus_shape`'s outlines: widget id, rect, radius.
     pub(crate) shapes: Vec<(Id, Rect, CornerRadius)>,
     /// The popups' layers, each with its role ([`crate::register_popup`]).
@@ -227,27 +269,20 @@ pub(crate) fn with_entry<R>(ctx: &Context, write: impl FnOnce(&mut FocusEntry) -
     })
 }
 
-/// Record that `ui_id` was styled with a role whose active corner radius is `radius` and whose
-/// part states `rings` of its own, for this pass. With `replace`, a second record for the same
+/// Record that `ui_id` was styled as `look` says, for this pass. With `replace`, a second record for the same
 /// `Ui` replaces the first (spec §6.18), at the cost of a scan of the pass's records; without it
 /// the record is pushed, for a `Ui` created in this pass, whose `unique_id` no earlier record
 /// holds (`egui/src/ui.rs:252-260`).
-pub(crate) fn record_scope(
-    ctx: &Context,
-    ui_id: Id,
-    radius: CornerRadius,
-    rings: PartRings,
-    replace: bool,
-) {
+pub(crate) fn record_scope(ctx: &Context, ui_id: Id, look: ScopeLook, replace: bool) {
     with_entry(ctx, |entry| {
         let slot = if replace {
-            entry.scopes.iter_mut().find(|(id, _, _)| *id == ui_id)
+            entry.scopes.iter_mut().find(|(id, _)| *id == ui_id)
         } else {
             None
         };
         match slot {
-            Some(slot) => (slot.1, slot.2) = (radius, rings),
-            None => entry.scopes.push((ui_id, radius, rings)),
+            Some(slot) => slot.1 = look,
+            None => entry.scopes.push((ui_id, look)),
         }
     });
 }
@@ -1035,7 +1070,7 @@ fn grow(radius: CornerRadius, by: f32) -> CornerRadius {
     }
 }
 
-/// The active corner radius and the part's own rings of the innermost recorded scope on the
+/// What the ring reads of the innermost recorded scope on the
 /// widget's layer whose final rect contains the widget's `interact_rect` (spec §6.18): of the
 /// matches, the `Ui` last in the layer's order (`egui/src/widget_rect.rs:132-134`), since a `Ui`
 /// is registered before every `Ui` it contains (`egui/src/ui.rs:170-183`). The root `Ui`'s
@@ -1045,21 +1080,63 @@ fn innermost_scope(
     ctx: &Context,
     entry: &FocusEntry,
     widget: &egui::WidgetRect,
-) -> Option<(CornerRadius, PartRings)> {
+) -> Option<ScopeLook> {
     ctx.viewport(|viewport| {
         let widgets = &viewport.this_pass.widgets;
         entry
             .scopes
             .iter()
-            .filter_map(|(ui_id, radius, rings)| {
+            .filter_map(|(ui_id, look)| {
                 let (layer, order) = widgets.order(*ui_id)?;
                 let rect = widgets.get(*ui_id)?.rect;
                 (layer == widget.layer_id && rect.contains_rect(widget.interact_rect))
-                    .then_some((order, (*radius, *rings)))
+                    .then_some((order, *look))
             })
             .max_by_key(|(order, _)| *order)
-            .map(|(_, scope)| scope)
+            .map(|(_, look)| look)
     })
+}
+
+/// Where egui drew the indicator `kind`, `width` across, in `widget`, and its corners: of the
+/// shapes of the widget's layer, the leftmost square of that side with no image in it (a circle
+/// for a radio button) whose centre lies in the widget at its middle height. `Checkbox` and
+/// `RadioButton` draw theirs at the start of their block, the left from right to left too, which
+/// a centred or justified layout moves inward. `None` in a widget without one: a button in a
+/// check box's scope.
+fn indicator_of(
+    ctx: &Context,
+    widget: &egui::WidgetRect,
+    (kind, width): (Indicator, f32),
+) -> Option<(Rect, CornerRadius)> {
+    // half a point: what rounding a place to egui's grid and to pixels moves it by at most
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.5;
+    let mut found: Option<(Rect, CornerRadius)> = None;
+    ctx.layer_painter(widget.layer_id)
+        .for_each_shape(|clipped| {
+            let (centre, corners) = match (kind, &clipped.shape) {
+                (Indicator::Square, egui::Shape::Rect(r))
+                    if r.brush.is_none()
+                        && r.angle == 0.0
+                        && near(r.rect.width(), width)
+                        && near(r.rect.height(), width) =>
+                {
+                    (r.rect.center(), r.corner_radius)
+                }
+                (Indicator::Circle, egui::Shape::Circle(c)) => (
+                    c.center,
+                    CornerRadius::same(u8_from_f32_saturating(0.5 * width)),
+                ),
+                _ => return,
+            };
+            let inside = widget.rect.contains(centre) && near(centre.y, widget.rect.center().y);
+            if inside && found.is_none_or(|(rect, _)| centre.x < rect.center().x) {
+                found = Some((
+                    Rect::from_center_size(centre, egui::Vec2::splat(width)),
+                    corners,
+                ));
+            }
+        });
+    found
 }
 
 /// Spec §6.18. The focused widget is read from this pass's widget table
@@ -1073,7 +1150,9 @@ fn innermost_scope(
 /// The ring is the innermost scope's role's part's own where that part states one
 /// ([`PartRing::Own`], none where it states none), else the scheme's; a widget in no scope takes
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
-/// drawn on the same geometry, shown as its own trigger says.
+/// shown as its own trigger says, round the shape registered for the widget
+/// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
+/// box and the circle of a radio button ([`indicator_of`]).
 fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
@@ -1104,11 +1183,11 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
                 .scheme(theme)
                 .part_rings(crate::Role::Button, crate::RoleVariant::Normal)
         },
-        |(_, rings)| rings,
+        |look| look.rings,
     );
-    let ring = match rings.get(by_key) {
-        PartRing::Own(ring) => ring,
-        PartRing::Global => atlas.focus_ring(theme).copied(),
+    let (ring, indicator) = match rings.get(by_key) {
+        PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
+        PartRing::Global => (atlas.focus_ring(theme).copied(), None),
     };
     let Some(ring) = ring else {
         return;
@@ -1118,13 +1197,12 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     }
     let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
         Some((_, rect, radius)) => (*rect, *radius),
-        None => (
-            widget.rect,
-            scope.map_or(
-                ui.style().visuals.widgets.active.corner_radius,
-                |(radius, _)| radius,
-            ),
-        ),
+        None => indicator
+            .and_then(|indicator| indicator_of(ctx, &widget, indicator))
+            .unwrap_or_else(|| {
+                let base = ui.style().visuals.widgets.active.corner_radius;
+                (widget.rect, scope.map_or(base, |look| look.radius))
+            }),
     };
     let rect = edge.expand(ring.offset);
     if !rect.is_positive() {

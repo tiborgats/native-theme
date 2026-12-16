@@ -971,6 +971,7 @@ pub(crate) fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static s
         Role::Button => (r.button.label(none), "button.label(NONE)"),
         Role::Input => (r.input.text(none), "input.text(NONE)"),
         Role::Checkbox => (r.checkbox.label(none), "checkbox.label(NONE)"),
+        Role::Radio => (r.radio.label(none), "radio.label(NONE)"),
         Role::Menu => (r.menu.item_label(none), "menu.item_label(NONE)"),
         Role::Tooltip => (r.tooltip.text.clone(), "tooltip.text"),
         Role::Tab => (r.tab.label(none), "tab.label(NONE)"),

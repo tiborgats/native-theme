@@ -9,13 +9,8 @@ use crate::Note;
 
 /// kde-breeze's, in the atlas's order, as `(kind, path)` the note names them: the scroll bar
 /// handle's curve of ten steps, which egui's `Easing` lacks, in a `ScrollArea` the application
-/// shows itself (`native_scroll` draws it); and the radio's own focus ring (N4), which egui has
-/// no role for (E11 draws it).
-const KDE_BREEZE: &[(&str, &str)] = &[
-    ("Unmapped", "scrollbar.thumb(NONE).transition"),
-    ("Unmapped", "radio.indicator(FOCUSED).focus"),
-    ("Unmapped", "radio.indicator(FOCUS_VISIBLE).focus"),
-];
+/// shows itself (`native_scroll` draws it).
+const KDE_BREEZE: &[(&str, &str)] = &[("Unmapped", "scrollbar.thumb(NONE).transition")];
 
 /// The notes of `preset`'s own values, as `(kind, path)`.
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {

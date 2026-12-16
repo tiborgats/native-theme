@@ -304,15 +304,17 @@ fn a_widgets_all_gradient_fill_is_reported_at_its_home() -> TestResult {
         );
     }
     let stock = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let r = NtTheme::preset(Preset::KdeBreeze)
-        .with_patch(patch)
-        .resolve(&ThemeContext::light());
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+    let r = theme.resolve(&ThemeContext::light());
     assert!(crate::switch::Look::of(&stock).is_some());
     assert_eq!(crate::switch::Look::of(&r), None);
     assert!(crate::slider::Look::of(&stock).thumb_color.is_some());
     assert_eq!(crate::slider::Look::of(&r).thumb_color, None);
     assert_eq!(crate::fills_unmapped(&stock), Vec::new());
-    let notes = crate::fills_unmapped(&r);
+    let mut notes = crate::fills_unmapped(&r);
+    // the radio's circle and dot are its scope's cells', the atlas's to report
+    let atlas = super::atlas_of(&theme, |ctx| ctx);
+    notes.extend(atlas.notes().iter().cloned());
     for home in [
         "switch.track(CHECKED).fill",
         "slider.thumb(NONE).fill",
@@ -1603,124 +1605,22 @@ fn two_flag_site<T: PartialEq + std::fmt::Debug>(
     Ok(())
 }
 
-/// The switch's and the radio's looks keep egui's own treatment of a flag over a value stated
+/// The switch's look keeps egui's own treatment of a flag over a value stated
 /// for a state with another flag only where the theme states nothing for the flag by either of
 /// the two queries ([`two_flag_site`]).
 #[test]
 fn a_rule_for_two_flags_states_the_value_for_the_flag_asked() -> TestResult {
-    use crate::radio_button::Over;
     use crate::switch::Look;
-    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
-    let colours = ["\"#101010\"", "\"#ff00ff\""];
-    let lines = [
-        "{ width = 1.0, color = \"#101010\" }",
-        "{ width = 2.0, color = \"#ff00ff\" }",
-    ];
-    let (hover_checked, press_checked) = (["hover", "checked"], ["pressed", "checked"]);
-    let disabled_checked = ["disabled", "checked"];
     let mut misses = Vec::new();
     two_flag_site(
         &mut misses,
         "switch hovered checked track",
         ("switch", "track.fill"),
-        hover_checked,
-        colours,
-        magenta,
+        ["hover", "checked"],
+        ["\"#101010\"", "\"#ff00ff\""],
+        egui::Color32::from_rgb(0xff, 0, 0xff),
         |r| Look::of(r)?.hover_checked_background,
     )?;
-    two_flag_site(
-        &mut misses,
-        "radio hovered checked fill",
-        ("radio", "indicator.fill"),
-        hover_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).hovered.fill,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio pressed checked fill",
-        ("radio", "indicator.fill"),
-        press_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).pressed.fill,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio hovered checked dot",
-        ("radio", "dot.fill"),
-        hover_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).hovered.dot,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked outline",
-        ("radio", "indicator.stroke"),
-        disabled_checked,
-        lines,
-        magenta,
-        |r| Over::of(r, true, true).rest.stroke.map(|(c, _)| c),
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked outline width",
-        ("radio", "indicator.stroke"),
-        disabled_checked,
-        lines,
-        2.0,
-        |r| Over::of(r, true, true).rest.stroke_width,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked label",
-        ("radio", "label.color"),
-        disabled_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, true).label,
-    )?;
     assert!(misses.is_empty(), "{misses:#?}");
-    Ok(())
-}
-
-/// An unchecked radio's entries take no dot colour, as egui letters a label with no colour of
-/// its own in the entry's `fg_stroke` the dot is painted in (`Over::noted`): on
-/// windows-11, light and dark, whose rules for `HOVER | CHECKED` and `PRESSED | CHECKED` state
-/// the dot (the query at `HOVER | CHECKED` asking `HOVER` has the bit), the checked radio's
-/// hovered and pressed dots are those rules', and the unchecked radio's, enabled or disabled,
-/// none in any state.
-#[test]
-fn an_unchecked_radio_takes_no_dot_colour() -> TestResult {
-    use crate::radio_button::Over;
-    use native_theme_egui::native_theme::WidgetState;
-    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        let r = NtTheme::preset(Preset::Windows11).resolve(&ctx);
-        let on = Over::of(&r, true, false);
-        for (name, entry, state) in [
-            ("hovered", on.hovered, WidgetState::HOVER),
-            ("pressed", on.pressed, WidgetState::PRESSED),
-        ] {
-            let dot = r.radio.dot(state | WidgetState::CHECKED);
-            let stated = native_theme_egui::fill_of(&dot, "radio.dot")?;
-            assert!(stated.is_some(), "{ctx:?}: no {name} checked dot");
-            assert_eq!(entry.dot, stated, "{ctx:?}: the {name} checked dot");
-        }
-        for disabled in [false, true] {
-            let off = Over::of(&r, false, disabled);
-            for (name, entry) in [
-                ("rest", off.rest),
-                ("hovered", off.hovered),
-                ("pressed", off.pressed),
-            ] {
-                assert_eq!(
-                    entry.dot, None,
-                    "{ctx:?}, disabled {disabled}: the unchecked radio's {name} dot"
-                );
-            }
-        }
-    }
     Ok(())
 }

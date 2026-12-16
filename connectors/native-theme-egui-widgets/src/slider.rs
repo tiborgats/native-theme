@@ -3,12 +3,15 @@
 
 use std::ops::RangeInclusive;
 
+use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
     Orientation, PartStated, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
 };
-use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_focus_shape,
+};
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
@@ -1179,9 +1182,13 @@ impl Knob {
 }
 
 /// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
-/// the slider is.
+/// the slider is; the focus ring goes round it.
 fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let (sl, g, fade) = (p.sl, p.g, p.fade);
+    let place =
+        egui::Rect::from_center_size(knob.centre, egui::Vec2::splat(knob.radius + knob.radius));
+    let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
+    register_focus_shape(ui.ctx(), knob.id, place, round);
     let enabled = ui.is_enabled();
     let rest_thumb = sl.thumb_color.unwrap_or(match fade {
         Some(f) => f.before.bg_fill,
@@ -1248,13 +1255,9 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     };
     // the knob's own layers in its state (the 0.8.3 spec, E10): the outer ones under it, the
     // inner ones over it, nothing lying over a knob; faded as the knob is
-    let drawn = layers::Drawn::round(
-        egui::Rect::from_center_size(knob.centre, egui::Vec2::splat(knob.radius + knob.radius)),
-        thumb,
-        outline,
-    )
-    .filled_to(end)
-    .faded(fade.map(|f| f.alpha));
+    let drawn = layers::Drawn::round(place, thumb, outline)
+        .filled_to(end)
+        .faded(fade.map(|f| f.alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }

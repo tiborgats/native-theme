@@ -3441,7 +3441,8 @@ fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
 /// unchecked one with what the theme states for the mixed state (`native_theme_egui::mixed_checkbox`).
 #[test]
 fn a_checked_radio_or_box_is_drawn_selected() {
-    let variant_of = |harness: &Harness<'_, App>, kind: &str| {
+    use native_theme_egui::Role;
+    let variant_of = |harness: &Harness<'_, App>, kind: &str, role: Role| {
         let seams: Vec<Seam> = harness
             .state()
             .registry
@@ -3451,13 +3452,13 @@ fn a_checked_radio_or_box_is_drawn_selected() {
             .flat_map(|r| r.info.seams.clone())
             .collect();
         match seams.as_slice() {
-            [Seam::Role(native_theme_egui::Role::Checkbox, variant)] => *variant,
+            [Seam::Role(of, variant)] if *of == role => *variant,
             other => panic!("{kind} recorded {other:?}"),
         }
     };
     let mut harness = open_page(Page::Selection, egui::Theme::Light);
     assert_eq!(
-        variant_of(&harness, "checkbox (indeterminate)"),
+        variant_of(&harness, "checkbox (indeterminate)", Role::Checkbox),
         RoleVariant::Normal
     );
     for (kind, variant) in [
@@ -3465,7 +3466,8 @@ fn a_checked_radio_or_box_is_drawn_selected() {
         ("ui.radio", RoleVariant::Normal),
         ("ui.radio_value", RoleVariant::Normal),
     ] {
-        assert_eq!(variant_of(&harness, kind), variant, "{kind} at start");
+        let at_start = variant_of(&harness, kind, Role::Radio);
+        assert_eq!(at_start, variant, "{kind} at start");
     }
     harness.get_by_label("ui.radio_value").click();
     harness.run_steps(2);
@@ -3474,7 +3476,8 @@ fn a_checked_radio_or_box_is_drawn_selected() {
         ("ui.radio", RoleVariant::Normal),
         ("ui.radio_value", RoleVariant::Selected),
     ] {
-        assert_eq!(variant_of(&harness, kind), variant, "{kind} after a click");
+        let clicked = variant_of(&harness, kind, Role::Radio);
+        assert_eq!(clicked, variant, "{kind} after a click");
     }
 }
 

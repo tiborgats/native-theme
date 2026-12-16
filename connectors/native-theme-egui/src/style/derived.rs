@@ -6,13 +6,15 @@
 //! the slider rail's radius) is reported by `base_style`, so a formula that reads one
 //! substitutes silently. Every length then passes `clamp_length`. The
 //! numeric literals are §6.17's structural constants (`0.0`, `1.0`) and its cited exemptions
-//! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `4.0 / 3.0`), each named at its use.
+//! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `3.0`, `4.0 / 3.0`), each named at its use.
 
 use crate::convert::{
     Rgba, clamp_length, finite_or, i8_from_f32_saturating, to_color32, to_corner_radius, to_margin,
 };
 use crate::style::base::{BaseSource, Read, Sides};
-use crate::style::cells::{CellSource, ExpanderCell, SpinnerCell, SplitterCell, ToolbarCell};
+use crate::style::cells::{
+    CellSource, ExpanderCell, MarkRoom, SpinnerCell, SplitterCell, ToolbarCell,
+};
 use crate::style::states::Unstated;
 use crate::style::{note_transparent_fill, push_note};
 use crate::{Note, Role};
@@ -79,7 +81,11 @@ pub(crate) fn apply_role(
             expander_arrow_size(style, src.expander.arrow, notes);
             expander_leading_padding(style, &src.expander, notes);
         }
-        Role::Checkbox => checkbox_mark_inset(style, &src.checkbox.padding, notes),
+        Role::Checkbox => mark_size(style, &src.checkbox.mark_room, notes),
+        Role::Radio => {
+            mark_size(style, &src.radio.mark_room, notes);
+            hold_circle(&mut style.visuals.widgets, [0.0; 5]);
+        }
         _ => {}
     }
 }
@@ -383,6 +389,54 @@ fn expander_leading_padding(style: &mut egui::Style, x: &ExpanderCell, notes: &m
     };
     if arrow.is_finite() {
         style.spacing.indent = clamp_length(2.0 * left + arrow);
+    }
+}
+
+/// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`, `small_icon_rect`
+/// being `icon_width_inner` square (egui 0.38.0 `src/widgets/radio_button.rs`, `src/style.rs`,
+/// `Spacing::icon_rectangles`): the divisor, egui's own.
+const EGUI_DOT_DIVISOR: f32 = 3.0;
+
+/// The mark's size, `icon_width_inner`: the box less the padding, or the dot's width across as
+/// egui sizes one.
+fn mark_size(style: &mut egui::Style, room: &MarkRoom, notes: &mut Vec<Note>) {
+    match room {
+        MarkRoom::Padding(p) => checkbox_mark_inset(style, p, notes),
+        MarkRoom::Dot(Some((dot, _))) if dot.is_finite() => {
+            style.spacing.icon_width_inner = clamp_length(EGUI_DOT_DIVISOR * 0.5 * dot);
+        }
+        MarkRoom::Dot(Some((_, path))) => sanitised(path, notes),
+        MarkRoom::Dot(None) => {}
+    }
+}
+
+/// The width of each entry's outline, in the order [`hold_circle`] reads them in.
+pub(crate) fn line_widths(w: &egui::style::Widgets) -> [f32; 5] {
+    [
+        &w.noninteractive,
+        &w.inactive,
+        &w.hovered,
+        &w.active,
+        &w.open,
+    ]
+    .map(|e| e.bg_stroke.width)
+}
+
+/// Moves each entry's `expansion` in by what its outline has gained on the width it had
+/// `before`, so that the radio's circle keeps its outer edge: egui draws it with a radius of half
+/// `icon_width` and the state's `expansion`, and epaint strokes a circle outside its radius (egui
+/// 0.38.0 `src/widgets/radio_button.rs`, epaint 0.38.0 `src/tessellator.rs`). With no width
+/// before it, the outline lies inside the indicator's width, as the check box's does.
+pub(crate) fn hold_circle(w: &mut egui::style::Widgets, before: [f32; 5]) {
+    let entries = [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ];
+    for (entry, before) in entries.into_iter().zip(before) {
+        entry.expansion += before - entry.bg_stroke.width;
     }
 }
 
@@ -1015,8 +1069,10 @@ mod tests {
     }
 
     #[test]
-    fn the_checkbox_inset_is_the_box_less_the_mean_of_both_pairs() {
-        let paths = cells().checkbox.padding.paths;
+    fn the_checkbox_inset_is_the_box_less_the_mean_of_both_pairs() -> TestResult {
+        let MarkRoom::Padding(Sides { paths, .. }) = cells().checkbox.mark_room else {
+            return Err("the check box's mark is sized by its padding".into());
+        };
         let [_, right_path, _, left_path] = paths;
         let set = |l: Option<f32>, r: Option<f32>, top: Option<f32>, b: Option<f32>| Sides {
             values: [top, r, b, l],
@@ -1059,6 +1115,33 @@ mod tests {
         assert_eq!(s.spacing.icon_width_inner, start().spacing.icon_width_inner);
         assert_eq!(sanitised(&notes, right_path), 1);
         assert_eq!(sanitised(&notes, left_path), 0);
+        Ok(())
+    }
+
+    /// The radio's dot is drawn as wide as stated, and its circle keeps its outer edge whatever
+    /// its outline's width; a dot of no finite size is egui's, reported.
+    #[test]
+    fn the_dot_is_its_stated_width_and_the_circle_holds_its_edge() {
+        const DOT: &str = "radio.dot(NONE).min_size[0]";
+        let mut s = start();
+        mark_size(&mut s, &MarkRoom::Dot(Some((8.0, DOT))), &mut Vec::new());
+        assert_eq!(s.spacing.icon_width_inner / EGUI_DOT_DIVISOR, 4.0);
+        let mut s = start();
+        let mut notes = Vec::new();
+        mark_size(&mut s, &MarkRoom::Dot(Some((f32::NAN, DOT))), &mut notes);
+        mark_size(&mut s, &MarkRoom::Dot(None), &mut notes);
+        assert_eq!(s.spacing.icon_width_inner, start().spacing.icon_width_inner);
+        assert_eq!(sanitised(&notes, DOT), 1);
+
+        let w = &mut s.visuals.widgets;
+        w.inactive.bg_stroke.width = 2.0;
+        w.hovered.bg_stroke.width = 3.0;
+        hold_circle(w, [0.0; 5]);
+        assert_eq!((w.inactive.expansion, w.hovered.expansion), (-2.0, -3.0));
+        let before = line_widths(w);
+        w.inactive.bg_stroke.width = 5.0;
+        hold_circle(w, before);
+        assert_eq!((w.inactive.expansion, w.hovered.expansion), (-5.0, -3.0));
     }
 
     // ---- the combo-box arrow area, §6.12 -----------------------------------------------------

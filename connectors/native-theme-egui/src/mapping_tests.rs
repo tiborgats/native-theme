@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 228, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 880, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 246, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 898, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -383,16 +383,16 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 228 rows of [`MODEL_ONLY`] (Foundation 6 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
-/// and 43 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
+/// the 246 rows of [`MODEL_ONLY`] (Foundation 6 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
+/// and 43 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
 /// DERIVED and 3 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
 /// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
-/// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
+/// UNMAPPABLE (the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (141 widgets-crate, 87 egui-limited, 2 source-void, no source-side gap; the
-/// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
-/// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
+/// sub-tags (110 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
+/// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
+/// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -425,7 +425,7 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 49, 18],
         [8, 65, 46, 53],
-        [17, 101, 42, 75],
+        [17, 136, 46, 54],
         [3, 78, 45, 25],
         [5, 20, 27, 44],
         [0, 84, 38, 15],
@@ -440,8 +440,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(141));
-    assert_eq!(tags.get("egui-limited").copied(), Some(87));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(110));
+    assert_eq!(tags.get("egui-limited").copied(), Some(97));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -595,12 +595,14 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
-/// `Disabled`; for `SelectedDisabled` the checkbox's `Selected` cell, and every other role's
+/// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
 /// `Disabled` cell, which it shares.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),
-        RoleVariant::SelectedDisabled if role == Role::Checkbox => Some(RoleVariant::Selected),
+        RoleVariant::SelectedDisabled if matches!(role, Role::Checkbox | Role::Radio) => {
+            Some(RoleVariant::Selected)
+        }
         RoleVariant::SelectedDisabled => Some(RoleVariant::Disabled),
         _ => None,
     }
@@ -1436,7 +1438,9 @@ const HOMES: &[&str] = &[
 /// the reshow window; and the fifteen of the scroll bars (the 0.8.3 spec's E13): the three
 /// switches of a view's ends and edges, the handle's curve in egui's highlight, and what
 /// `native_scroll` draws, the handle's lines, its fill with the pointer on the bar, its fades
-/// and the line beside the content. Each row has no `leaf` and notes why.
+/// and the line beside the content; and the eighteen of the radio button that `Role::Radio`'s
+/// cells read by state (the 0.8.3 spec's E11), as the check box's. Each row has no `leaf` and
+/// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1522,6 +1526,24 @@ const MODEL_ONLY: &[&str] = &[
     "checkbox.indicator(HOVER|CHECKED).fill",
     "checkbox.indicator(PRESSED).stroke.width",
     "checkbox.indicator(PRESSED|CHECKED).fill",
+    "radio.dot(DISABLED|CHECKED).fill",
+    "radio.dot(HOVER|CHECKED).fill",
+    "radio.dot(PRESSED|CHECKED).fill",
+    "radio.indicator(CHECKED).stroke.width",
+    "radio.indicator(DISABLED).stroke.color",
+    "radio.indicator(DISABLED).stroke.width",
+    "radio.indicator(DISABLED|CHECKED).stroke.color",
+    "radio.indicator(DISABLED|CHECKED).stroke.width",
+    "radio.indicator(HOVER).stroke.width",
+    "radio.indicator(HOVER|CHECKED).fill",
+    "radio.indicator(HOVER|CHECKED).stroke.width",
+    "radio.indicator(PRESSED).fill",
+    "radio.indicator(PRESSED).stroke.color",
+    "radio.indicator(PRESSED).stroke.width",
+    "radio.indicator(PRESSED|CHECKED).fill",
+    "radio.indicator(PRESSED|CHECKED).stroke.color",
+    "radio.indicator(PRESSED|CHECKED).stroke.width",
+    "radio.label(DISABLED|CHECKED).color",
     "combo_box.field(HOVER).stroke.width",
     "combo_box.field(OPEN).stroke.width",
     "combo_box.field(PRESSED).stroke.width",
