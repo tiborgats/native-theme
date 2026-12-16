@@ -42,6 +42,15 @@ pub struct ThemeContext {
     pub text_scale: f32,
     /// The reading direction.
     pub direction: Direction,
+    /// The scale of the display the window stands on, physical pixels per
+    /// logical pixel; `None` (the default) where the program does not tell
+    /// it. `kde-breeze` lays its lines by it: where the system hints its
+    /// fonts with the style medium or full
+    /// ([`TextRendering::hinting`](crate::TextRendering::hinting)), Qt takes a
+    /// font's ascent and descent in whole pixels at the scale 1 and at no
+    /// other, so the lines are some a pixel lower or higher there.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub display_scale: Option<f32>,
 }
 
 /// The smallest text scale (spec §3, `ThemeContext::text_scale`).
@@ -74,6 +83,7 @@ impl Default for ThemeContext {
             window_active: true,
             text_scale: TEXT_SCALE_DEFAULT,
             direction: Direction::Ltr,
+            display_scale: None,
         }
     }
 }
@@ -160,6 +170,15 @@ impl ThemeContext {
     #[must_use]
     pub fn with_direction(mut self, direction: Direction) -> Self {
         self.direction = direction;
+        self
+    }
+
+    /// This context with the scale of the window's display, physical pixels
+    /// per logical pixel; a value that is not finite and above 0 is no scale
+    /// and tells none.
+    #[must_use]
+    pub fn with_display_scale(mut self, scale: f32) -> Self {
+        self.display_scale = (scale.is_finite() && scale > 0.0).then_some(scale);
         self
     }
 }
@@ -838,6 +857,43 @@ mod tests {
         assert_eq!(light.clone().with_text_scale(f32::NAN).text_scale, 1.0);
         assert_eq!(light.clone().with_text_scale(f32::INFINITY).text_scale, 1.0);
         assert_eq!(light.with_text_scale(f32::NEG_INFINITY).text_scale, 1.0);
+    }
+
+    #[test]
+    fn a_display_scale_is_told_or_absent() {
+        let light = ThemeContext::light();
+        assert_eq!(light.display_scale, None);
+        assert_eq!(
+            light.clone().with_display_scale(1.25).display_scale,
+            Some(1.25)
+        );
+        for none in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(light.clone().with_display_scale(none).display_scale, None);
+        }
+    }
+
+    /// A context 0.8.2 wrote has no `display_scale`: it reads as one that tells none.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_context_without_a_display_scale_is_read() -> Result<(), serde_json::Error> {
+        const WRITTEN_BY_0_8_2: &str = r#"{
+            "scheme": "dark",
+            "contrast": "normal",
+            "motion": "full",
+            "reduced_transparency": false,
+            "bold_text": false,
+            "button_shapes": false,
+            "differentiate_without_color": false,
+            "window_active": true,
+            "text_scale": 1.0,
+            "direction": "ltr"
+        }"#;
+        let read: ThemeContext = serde_json::from_str(WRITTEN_BY_0_8_2)?;
+        assert_eq!(read, ThemeContext::dark());
+        let told = ThemeContext::dark().with_display_scale(1.5);
+        let read: ThemeContext = serde_json::from_str(&serde_json::to_string(&told)?)?;
+        assert_eq!(read, told);
+        Ok(())
     }
 
     #[test]
