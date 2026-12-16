@@ -147,6 +147,18 @@ pub struct UiTimings {
     pub key_repeat_delay_ms: Option<u32>,
     /// The interval of a repeating key, in milliseconds.
     pub key_repeat_interval_ms: Option<u32>,
+    /// How long after the press a number field's held arrow steps again, in
+    /// milliseconds; the first step is at the press. Not scaled by the
+    /// animations' speed. `None` where no source states it: a held arrow
+    /// steps once.
+    pub spin_repeat_delay_ms: Option<u32>,
+    /// The interval of the further steps of a number field's held arrow, in
+    /// milliseconds, after
+    /// [`spin_repeat_delay_ms`](Self::spin_repeat_delay_ms); read only where
+    /// that is stated, and `None` as it says. The repeat stops where the
+    /// pointer leaves the arrow and at the range's end; the pointer on the
+    /// other arrow steps the other way.
+    pub spin_repeat_interval_ms: Option<u32>,
 }
 
 /// The time a tooltip stays longer for each character of a long text: it
@@ -268,6 +280,8 @@ mod tests {
             menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
+            spin_repeat_delay_ms,
+            spin_repeat_interval_ms,
         } = UiTimings::default();
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
@@ -282,6 +296,8 @@ mod tests {
             menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
+            spin_repeat_delay_ms,
+            spin_repeat_interval_ms,
         ] {
             assert_eq!(ms, None);
         }

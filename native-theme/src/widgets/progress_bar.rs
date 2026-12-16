@@ -8,7 +8,6 @@ use crate::style::{PartStyle, TextStyle};
 /// The stripes of an indeterminate progress bar's fill, drawn in the part
 /// [`ProgressBarWidget::fill`] gives for a query with
 /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
-/// They belong to an enabled bar: a disabled busy bar draws its fill alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -21,13 +20,22 @@ pub struct ProgressStripes {
     pub width: f32,
     /// The colour of every second stripe; the others are the fill's.
     pub color: Color,
+    /// The colour of every second stripe of a disabled bar; the others are
+    /// the disabled fill's. `None` where no source states it:
+    /// [`color`](Self::color).
+    pub disabled_color: Option<Color>,
 }
 
 impl ProgressStripes {
-    /// Stripes of this width and second colour, the first ones the fill's.
+    /// Stripes of this width and second colour, the first ones the fill's;
+    /// no colour of its own for a disabled bar.
     #[must_use]
     pub fn new(width: f32, color: Color) -> Self {
-        Self { width, color }
+        Self {
+            width,
+            color,
+            disabled_color: None,
+        }
     }
 }
 

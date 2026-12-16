@@ -234,7 +234,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L233 | icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched | - |
 | L234 | fonts.rs, `substitute_family` | None on macOS and Windows | E | - | native-theme | M | backlog.md 3845 | the entry | 0.8.4 |
 | L235 | egui, `menu::SubMenu` | An open submenu stays longer than the theme's close time | U | While the pointer moves towards the open submenu egui keeps it open (`is_moving_towards_rect`) and has no switch for it; `timings.menu_hover_close_ms` (K225) applies to a pointer that rests or moves elsewhere | egui | S | K225 | read in the design, to be confirmed by egui's builder | 0.8.3 |
-| L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator, a status bar and a spinner look enabled | U | No toolkit of the three has a disabled state for them; egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
+| L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator and a status bar look enabled | U | No toolkit of the three has a disabled state for them (a spinner in egui's disabled `Ui` has one: `SpinnerWidget::disabled_color`, K244, design run 15); egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
 | L237 | the three connectors, the combo box's keys | A combo box's keys are `QComboBox`'s (K185) under every theme | M | Measure Windows, macOS and GNOME: which keys open the list, which choose, and whether Enter then reaches the dialog. Until then Enter reaches it only where the theme states `combo_box.list_enter_reaches_parent` | gpui, egui, iced | M | K185 | Run: the same key list on each platform | 0.8.4 |
 
 ## The KDE specification's text line (design run 4, 2026-12-15)
@@ -254,7 +254,7 @@ Not read from a comment: the limit that the decision on widget heights of 2026-1
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| presets/kde.rs, `button`, `even_up` | A push button's label of several lines at a font whose text line is odd | E | The label states one line rounded up to even, so n lines take n times the even line, where Qt rounds the n lines' sum up to even once: two lines at Noto Sans 9 pt (line 17) 36 where Qt's text is 34, the button 52 where Qt's is 50; at 11 pt 60 where 58, at 13.5 pt 68 where 66; at an even line nothing differs | native-theme, connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
+| the connectors' push button | Its label's box is not rounded up to an even height and width | E | Qt rounds the box of the whole label, all its lines together, up to an even number of pixels each way (K180). The core's part is built (core C15: the label states the body's own line, `ButtonWidget::even_label_box` that its box is made even); open until each connector reads it: until then a button is 1 px low where its text's height is odd, at one line of Noto Sans 9, 11 and 13.5 pt | connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
 
 ## The KDE specification's motion, calendar and centred text (design run 6, 2026-12-15)
 
@@ -262,7 +262,7 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| widgets/calendar.rs; the connectors' month view | The year selector's frame is not measured | M | KDE opens the year field in `KPopupFrame` (`QFrame::Box \| Raised`); the connectors draw it in `menu.panel`'s frame | connectors | S | NEW | K187: kpopupframe.cpp read, the frame not measured | 0.8.3 |
+| the connectors' month view | The year selector is drawn in `menu.panel`'s frame | E | KDE's is a square raised box of three lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15: `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it | connectors | S | NEW | K241; design run 15, Q7 | 0.8.3 |
 | widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
 | style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The calendar is measured at scale 1 only, the baseline rule at other scales on one control | M | K187's sizes and places are not measured at other scales (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at scales 1, 1.25 and 2 on a plain combo box (K240) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
 | the connectors' state changes (`button.body`, `toolbar.button`, `input.field`, `list.container`, `slider.thumb`, `tab`, `combo_box.field`, `checkbox.indicator`, `radio.indicator`; also `scrollbar.thumb`, `list.header`) | Breeze's fades follow state flags and are drawn as one fade to the target look | E | A button's line and fill come at once and only leave in 100 ms; a field and a slider thumb mix from the other flag's look of that moment; a combo box has no fade; the check box's hover line comes back from its hidden progress and its pressed fill is at once: up to 148 colour steps for 100 ms (design run 8's tables) | native-theme, connectors | L | NEW | design run 8: C7, R13; kde-measure/design-run-8/ | 0.8.3 |
@@ -307,19 +307,29 @@ upstream's widgets draw, inside the second row.
 | the connectors' part painters | They read `align` as the line's place against the box | E | A `Center` or `Outside` line is drawn half or wholly outside the part (windows-11 today; kde-breeze from core C12 on); closed when each painter draws the line inside the box and the fill to the extent `align` names | connectors | M (each) | NEW | design run 13 (read: iced `src/paint.rs`, gpui `src/widgets/frame.rs` and `button.rs`, egui `src/mapping.rs`) | 0.8.3 |
 | the connectors' toolkit-drawn parts | A part a toolkit's own widget draws ends its fill where the toolkit does | E | Under an opaque line the corner pixels it covers partly differ from Breeze. Fill under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own painters do not reach | connectors | by part | NEW | design run 13 (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`) | 0.8.3 |
 
+## The KDE specification's leftovers (design run 15, 2026-12-16)
+
+Not read from a comment: the limits that design run 15 leaves (kde-more.md K180, K224, K241 to K244).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' number field, its keys and focus | Ctrl with an arrow key and Page Up or Down step 10, a step selects the whole number, and a press on an arrow gives the field the focus, under every theme | M | These are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as the combo box's keys (L237) | connectors | M | NEW | K243; design run 15, Q8. Run: the same steps on each platform | 0.8.4 |
+| the connectors' number field, a held key | A held Up or Down steps once per key event of the system | F | The design: Qt's own 30 ms timer after 500 ms is its misreading of 30 steps a second as a period (K243) | connectors | - | NEW | design run 15, Q8 | - |
+| presets/kde.rs, `message.icon` DISABLED; `icons::gray_icon` | A disabled message's icon is greyed by `qGray`, Kirigami's shader takes 0.2126 r + 0.7152 g + 0.0722 b | F | Nothing draws it today: of the three connectors gpui alone has a message widget, and it has no disabled state. It becomes an error the day a connector's message can be disabled, and needs the weights stated then: a stated colour would paint the emblem's white glyph over. The discs' greys by the shader and by `qGray`: information 154 and 144, success 140 and 115, warning 135 and 142, error 101 and 121, half as far apart as seen (computed, not measured) | native-theme, connectors | M | NEW | K224, K244 | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 133 | 83 | 34 | 37 | 11 |
-| M | 27 | 21 | 17 | 3 | 1 |
+| E | 134 | 84 | 35 | 37 | 11 |
+| M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 2 | 1 | 0 | 0 | 0 |
+| U | 4 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
-| F | 24 | 2 | 0 | 0 | 0 |
-| all | 200 | 107 | 51 | 40 | 12 |
+| F | 26 | 4 | 0 | 1 | 0 |
+| all | 206 | 110 | 51 | 42 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
