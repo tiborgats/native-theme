@@ -1014,6 +1014,10 @@ where
             .area
             .as_widget_mut()
             .layout(area_tree, renderer, &inner);
+        // The headers stand over the cells, which a bar at the left moves.
+        let Some(view) = area.children().first().map(layout::Node::bounds) else {
+            return layout::Node::new(limits.resolve(Length::Fill, self.height, Size::ZERO));
+        };
         let total: f32 = widths.iter().sum();
         let mut nodes = Vec::with_capacity(count.saturating_add(1));
         let mut x = 0.0;
@@ -1048,7 +1052,7 @@ where
                     Size::new(*width, header_height),
                     vec![title.move_to(Point::new(start, y))],
                 )
-                .move_to(Point::new(left + at, top)),
+                .move_to(Point::new(left + view.x + at, top)),
             );
             x += width;
         }

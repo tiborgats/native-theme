@@ -426,6 +426,17 @@ let controls: Column<'_, Message> = column![
   the theme states one, else the theme's `focus_ring`.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
   colours or in the text colour round it.
+- From right to left (`ThemeContext::direction`) each widget of the crate is
+  the left-to-right one mirrored, every part as far from the other edge: a
+  check box and a radio button stand at the right of their label, a
+  slider's least value and a progress bar's empty end at the right, Right
+  lowering and Left raising, a drop-down's arrow at the left, a menu's
+  check marks, icons and labels from the right and its shortcuts and
+  submenu arrows at the left, a menu bar's first title the rightmost, a
+  table's first column and a tab bar's first tab the same. Letters, marks
+  and icons are not turned, but the submenu's and a collapsed header's
+  arrow point left; a text being edited (`TextField`, `TextArea`,
+  `ComboBox`) starts at the left, as Latin text does under KDE.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
@@ -1132,6 +1143,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   passes: it filters nothing, as Qt's editable combo box keeps its list
   whole (`options.iter().filter(|o| o.to_lowercase().contains(&typed))`
   is one way an application filters).
+- **Right to left:** iced 0.14 has no layout direction: a `row`, a
+  `column`'s alignment and a `scrollable` stay as the application builds
+  them, so it orders and aligns them itself, and the crate's widgets alone
+  are mirrored. iced aligns a text being edited by the widget, never by the
+  text's own direction, so a Hebrew or Arabic line in a `TextField`, a
+  `TextArea` or a `ComboBox` starts at the left, where KDE starts it at the
+  right. `iced_aw`'s `Menu` opens toward the side with more of the window,
+  whatever the direction: to the left where its bar is in the window's
+  right half, as a bar from right to left usually is, else to the right.
+  `iced_aw`'s `LabeledFrame` starts its title at the left.
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar

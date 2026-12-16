@@ -15,7 +15,8 @@ use iced_core::{
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, svg, touch, window,
 };
 use native_theme::{
-    ColorSwatch, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    ColorSwatch, Direction, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle,
+    WidgetState,
 };
 
 use super::appear::{Appear, Comings, overlay_index};
@@ -113,6 +114,9 @@ pub(crate) struct ListLook {
     pub(crate) scroll: ScrollLook,
     /// What the list comes and goes by.
     pub(crate) comings: Comings,
+    /// The context's direction is right to left: the rows' texts stand at
+    /// the right.
+    pub(crate) rtl: bool,
 }
 
 /// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
@@ -169,6 +173,9 @@ pub(crate) struct DropDownLook {
     /// window too (`combo_box.list_enter_reaches_parent`): not where the
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
+    /// The context's direction is right to left: the arrow stands at the
+    /// left, the text at the right.
+    pub(crate) rtl: bool,
 }
 
 /// `combo_box.swatch` and what it makes of a colour combo box's rows: the
@@ -360,6 +367,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     Ok(DropDownLook {
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
+        rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
             by_pointer(WidgetState::OPEN)?,
@@ -525,6 +533,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
+        rtl: r.context.direction == Direction::Rtl,
     })
 }
 
@@ -573,6 +582,21 @@ impl DropDownLook {
             (None, Some(arrow), _) => Some(arrow.size),
             (None, None, Some(size)) => Some(size),
             (None, None, None) => text_size,
+        }
+    }
+
+    /// The arrow's column in the field `bounds`, for text `size` large: the
+    /// field's padding from its trailing edge, as high as the field.
+    pub(crate) fn column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + self.padding.left
+            } else {
+                bounds.x + bounds.width - self.padding.right - width
+            },
+            width,
+            ..bounds
         }
     }
 
@@ -634,6 +658,16 @@ pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
             color,
             column,
         ),
+    }
+}
+
+/// Where `label` starts in `room`: at its left, or at its right end from
+/// right to left (`rtl`).
+fn text_start<P: text::Paragraph>(room: Rectangle, label: &Label<P>, rtl: bool) -> f32 {
+    if rtl {
+        room.x + room.width - label.paragraph().min_width()
+    } else {
+        room.x
     }
 }
 
@@ -984,7 +1018,7 @@ where
                 renderer.fill_paragraph(
                     label.paragraph(),
                     Point::new(
-                        room.x,
+                        text_start(room, label, self.look.rtl && self.colour_rows.is_none()),
                         line_top(
                             self.look.baseline,
                             row.y + pad.top + self.line / 2.0,
@@ -1611,7 +1645,9 @@ impl<P: text::Paragraph> State<P> {
 /// "…" where it is longer than the room before the arrow's column
 /// (`combo_box.arrow_area_width`); the arrow is `marks.arrow` at
 /// `combo_box.chevron`'s size and stroke, in its colour of the state,
-/// centred in the column, else iced's chevron glyph. It takes the focus as
+/// centred in the column, else iced's chevron glyph. From right to left the
+/// arrow stands at the left, the label and the rows' texts at the right. It
+/// takes the focus as
 /// iced's widgets do, draws the theme's ring while it holds it, and opens
 /// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
 /// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
@@ -1842,17 +1878,6 @@ where
 
     fn font_of(&self, renderer: &Renderer) -> Renderer::Font {
         self.font.unwrap_or_else(|| renderer.default_font())
-    }
-
-    /// The arrow's column in the field `bounds`.
-    fn column(&self, bounds: Rectangle, size: f32) -> Rectangle {
-        let width = self.look.column(size);
-        Rectangle {
-            x: bounds.x + bounds.width - self.look.padding.right - width,
-            y: bounds.y,
-            width,
-            height: bounds.height,
-        }
     }
 
     /// The pointer's index into [`POINTER`].
@@ -2111,17 +2136,21 @@ where
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let pad = self.look.padding;
-        let column = self.column(bounds, size);
+        let column = self.look.column_in(bounds, size);
         let chosen = self.selected.is_some_and(|i| i < self.texts.len());
         let text = match (chosen, look.label, self.look.placeholder) {
             (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };
+        let (from, to) = if self.look.rtl {
+            (column.x + column.width, bounds.x + bounds.width - pad.right)
+        } else {
+            (bounds.x + pad.left, column.x)
+        };
         let room = Rectangle {
-            x: bounds.x + pad.left,
-            y: bounds.y,
-            width: (column.x - bounds.x - pad.left).max(0.0),
-            height: bounds.height,
+            x: from,
+            width: (to - from).max(0.0),
+            ..bounds
         };
         let colour = match self.selected {
             Some(i) => self.swatches.get(i).copied().flatten(),
@@ -2142,7 +2171,7 @@ where
             renderer.fill_paragraph(
                 state.label.paragraph(),
                 Point::new(
-                    room.x,
+                    text_start(room, &state.label, self.look.rtl),
                     line_top(self.look.baseline, bounds.center_y(), line),
                 ),
                 text,

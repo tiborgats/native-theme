@@ -2086,3 +2086,60 @@ fn a_press_released_elsewhere_acts_as_qt_does() -> TestResult {
     assert_eq!(alone, 0, "a release alone over the row pressed before");
     Ok(())
 }
+
+/// From right to left a bar at the window's right, its open menu and a
+/// submenu are the left-to-right ones at its left mirrored: the first title
+/// the rightmost, each row's parts as far from the other edge, the
+/// submenu's arrow pointing left and the submenu at the left (K246).
+#[test]
+fn menus_are_mirrored_from_right_to_left() -> TestResult {
+    use crate::widgets::mirrored;
+    use native_theme::Direction;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let one = |direction| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let r = mirrored::theme(preset, direction);
+            let entry = |label| Entry::new(&r, label).on_press_maybe(Some(()));
+            let entries = vec![
+                entry("ooo").icon(mirrored::square()).shortcut("xo"),
+                entry("oo").check(Some(CheckKind::Radio(true))),
+                entry("o").check(Some(CheckKind::Check(false))),
+                separator(&r),
+                section(&r, "oo"),
+                Entry::new(&r, "oooo").submenu(vec![entry("oooooo"), entry("o")]),
+            ];
+            let titled = vec![(title("ooo"), entries), (title("o"), vec![entry("o")])];
+            let side = match direction {
+                Direction::Rtl => alignment::Horizontal::Right,
+                _ => alignment::Horizontal::Left,
+            };
+            let bar = iced_widget::container(bar(&r, titled)?)
+                .width(Length::Fill)
+                .align_x(side)
+                .padding(20.0);
+            let mut window = Window::new(bar.into(), SIZE)?;
+            let first = titles(&window);
+            let first = match direction {
+                Direction::Rtl => first.last(),
+                _ => first.first(),
+            };
+            let _ = click(&mut window, first.ok_or("no title")?.center());
+            let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+            let _ = shot(&mut window, mouse::Cursor::Unavailable);
+            let last = menu.rows.last().ok_or("no row")?;
+            let _ = click(&mut window, last.center());
+            assert_eq!(open(&mut window).len(), 2, "{preset:?} {direction:?}");
+            Ok(shot(&mut window, mouse::Cursor::Unavailable))
+        };
+        let (ltr, rtl) = (one(Direction::Ltr)?, one(Direction::Rtl)?);
+        let all = Rectangle::with_size(SIZE);
+        let width = SIZE.width as usize;
+        let turned = mirrored::differing((&ltr, &rtl), width, all, (true, 40));
+        let same = mirrored::differing((&ltr, &rtl), width, all, (false, 40));
+        // A letter's edges fall elsewhere on the pixels.
+        assert!(
+            turned * 20 < same,
+            "{preset:?}: {turned} pixels off the mirror, {same} changed"
+        );
+    }
+    Ok(())
+}

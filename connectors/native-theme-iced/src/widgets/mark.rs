@@ -541,12 +541,14 @@ where
 }
 
 /// The way an expander's arrow points: on the leading side right while
-/// collapsed and down while expanded; on the trailing side down while
-/// collapsed and up while expanded (`expander.arrow_side`; leading where
-/// unstated; docs/platform-facts.md §2.27).
+/// collapsed (left from right to left) and down while expanded; on the
+/// trailing side down while collapsed and up while expanded
+/// (`expander.arrow_side`; leading where unstated; docs/platform-facts.md
+/// §2.27).
 pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
     let trailing = r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing);
     match (trailing, expanded) {
+        (false, false) if r.context.direction == native_theme::Direction::Rtl => Turn::Left,
         (false, false) => Turn::Right,
         (false, true) | (true, false) => Turn::Down,
         (true, true) => Turn::Up,
@@ -563,7 +565,8 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 ///
 /// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
 /// is the renderer's own chevron for the turn (the icon font's
-/// `SCROLL_RIGHT_ICON`, `SCROLL_DOWN_ICON`, `SCROLL_UP_ICON`), at the
+/// `SCROLL_RIGHT_ICON`, `SCROLL_LEFT_ICON`, `SCROLL_DOWN_ICON`,
+/// `SCROLL_UP_ICON`), at the
 /// arrow's size where stated, else the renderer's default text size.
 ///
 /// iced's button tells its content no status, so the application says

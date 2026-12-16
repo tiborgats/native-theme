@@ -15,8 +15,8 @@ use iced_core::{
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, renderer, svg, text, touch, window,
 };
 use native_theme::{
-    Corners, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle, WidgetState,
-    indicator_passes,
+    Corners, Direction, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle,
+    WidgetState, indicator_passes,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
@@ -252,6 +252,9 @@ pub(crate) struct ToggleLook {
     /// control is faded as one, and the window's colour it is faded over
     /// where the theme states one.
     pub(crate) fade: Option<(f32, Option<Color>)>,
+    /// The context's direction is right to left: the indicator stands at
+    /// the right, the label left of it.
+    rtl: bool,
 }
 
 impl ToggleLook {
@@ -549,6 +552,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         ),
         ring_on_indicator,
         fade,
+        rtl: r.context.direction == Direction::Rtl,
     })
 }
 
@@ -874,7 +878,7 @@ where
     }
 
     /// The indicator, the gap and the label side by side in the container's
-    /// padding, each centred in its height, an odd pixel below it (kde fact
+    /// padding, from the right in a right-to-left context, each centred in its height, an odd pixel below it (kde fact
     /// K183), the container at least its least size; no gap before a label
     /// of no width.
     fn layout(
@@ -905,12 +909,17 @@ where
                     .max(0.0)
                     .floor()
         };
+        let (box_x, label_x) = if self.look.rtl {
+            let box_x = size.width - padding.right - side;
+            (box_x, box_x - gap - text.width)
+        } else {
+            (padding.left, padding.left + side + gap)
+        };
         layout::Node::with_children(
             size,
             vec![
-                layout::Node::new(Size::new(side, side))
-                    .move_to(Point::new(padding.left, top(side))),
-                label.move_to(Point::new(padding.left + side + gap, top(text.height))),
+                layout::Node::new(Size::new(side, side)).move_to(Point::new(box_x, top(side))),
+                label.move_to(Point::new(label_x, top(text.height))),
             ],
         )
     }
@@ -1123,8 +1132,11 @@ where
             // the label out to a whole pixel.
             let text = text_box(label.bounds());
             let whole = layout.bounds();
+            let start = whole.x.min(text.x);
+            let end = (whole.x + whole.width).max(text.x + text.width);
             let clip = Rectangle {
-                width: whole.width.max(text.x + text.width - whole.x),
+                x: start,
+                width: end - start,
                 ..whole
             };
             if let Some((line, weight)) =
