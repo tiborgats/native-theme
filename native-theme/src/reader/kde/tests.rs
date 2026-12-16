@@ -844,6 +844,33 @@ fn a_face_s_line_metrics_are_the_tables_qt_takes() {
     }
 }
 
+/// The line gap Qt takes is the one beside the pair it takes (kde-more.md K175, measured on
+/// DejaVu Math TeX Gyre, typo 792, 208, 200 of 1000): the typo gap with `USE_TYPO_METRICS`,
+/// nothing with the win pair, `hhea`'s where OS/2 gives no pair.
+#[test]
+fn a_face_s_line_gap_is_the_one_beside_the_pair_qt_takes() {
+    let head = head_table(1000);
+    let hhea = hhea_table(900, -300, 50);
+    let gap = |os2: Option<&[u8]>| {
+        qt_line_metrics(Some(&head), Some(&hhea), os2, false).map(|metrics| metrics.line_gap)
+    };
+    let typo = os2_table(0x80, [792, -208, 200], [900, 300]);
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), false),
+        Some(FaceLineMetrics::new(1000, 792, 208).with_line_gap(200))
+    );
+    assert_eq!(gap(Some(&typo)), Some(200));
+    assert_eq!(
+        gap(Some(&os2_table(0, [792, -208, 200], [900, 300]))),
+        Some(0)
+    );
+    assert_eq!(
+        gap(Some(&os2_table(0x80, [0, 0, 200], [900, 300]))),
+        Some(50)
+    );
+    assert_eq!(gap(None), Some(50));
+}
+
 /// Where Qt does not take the tables (`QFontEngine::initializeHeightMetrics`,
 /// `processHheaTable`, `processOS2Table` at qtbase v6.12.1): a face with
 /// embedded bitmaps keeps FreeType's metrics, a pair of 0 and 0 is skipped,
@@ -942,16 +969,16 @@ fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0
     measure_faces(&mut overrides, &|family: &str, weight, style| {
         assert_eq!(style, FontStyle::Normal, "{family}");
         match (family, weight) {
-            ("Noto Sans", 400) => Some(noto),
-            ("Noto Sans", 700) => Some(noto_bold),
+            ("Noto Sans", 400) => Some(noto.clone()),
+            ("Noto Sans", 700) => Some(noto_bold.clone()),
             // Found at every weight: the monospace font's bold is not asked for.
-            ("Hack", _) => Some(hack),
-            ("Unknown", 700) => Some(unknown_bold),
+            ("Hack", _) => Some(hack.clone()),
+            ("Unknown", 700) => Some(unknown_bold.clone()),
             _ => None,
         }
     });
-    let metrics = |font: &Option<OsFont>| font.as_ref().map(|f| f.line_metrics);
-    let bold = |font: &Option<OsFont>| font.as_ref().map(|f| f.bold_line_metrics);
+    let metrics = |font: &Option<OsFont>| font.as_ref().map(|f| f.line_metrics.clone());
+    let bold = |font: &Option<OsFont>| font.as_ref().map(|f| f.bold_line_metrics.clone());
     assert_eq!(metrics(&overrides.ui_font), Some(Some(noto)));
     assert_eq!(bold(&overrides.ui_font), Some(Some(noto_bold)));
     assert_eq!(metrics(&overrides.monospace_font), Some(Some(hack)));
@@ -1044,6 +1071,38 @@ fn font_rendering_as_plasma_writes_it() {
     );
     assert_eq!(rendering(BREEZE_LIGHT), None);
     assert_eq!(rendering(""), None);
+}
+
+/// Design run 15, Q2: the hint style is fontconfig's for the UI font's family, Noto Sans where
+/// the system states none, over the `XftHintStyle` of kdeglobals; that one stays where fontconfig
+/// is not asked or says nothing this reads (`kde-measure/design-run-15/fc_match_hintstyle.txt`).
+#[test]
+fn the_hint_style_is_fontconfigs() {
+    for (value, style) in [
+        ("0", Some(FontHinting::None)),
+        ("1", Some(FontHinting::Slight)),
+        ("2\n", Some(FontHinting::Medium)),
+        ("3", Some(FontHinting::Full)),
+        ("4", None),
+        ("", None),
+    ] {
+        assert_eq!(hint_style(value), style, "{value:?}");
+    }
+    let laid = |content: &str, family: &str, style: Option<FontHinting>| {
+        let mut overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        lay_hinting(&mut overrides, &|asked| {
+            assert_eq!(asked, family);
+            style
+        });
+        overrides.text_rendering
+    };
+    let slight = "[General]\nXftHintStyle=hintslight\nfont=Inter,10,-1,5,400,0,0,0,0,0\n";
+    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None));
+    let full = Some(FontHinting::Full);
+    assert_eq!(laid(slight, "Inter", full), hinting(FontHinting::Full));
+    assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));
+    assert_eq!(laid("", "Noto Sans", full), hinting(FontHinting::Full));
+    assert_eq!(laid("", "Noto Sans", None), None);
 }
 
 /// The builder lays the font rendering the reader read over the preset's,

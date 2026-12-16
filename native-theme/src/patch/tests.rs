@@ -468,12 +468,16 @@ fn font_family_replaces_the_ui_family_wherever_it_stands() -> Result<(), String>
     let hovered = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
     assert_eq!(&*hovered.family, "Patch Sans");
     assert_eq!(theme.typography.monospace, base.typography.monospace);
-    // Everything but the family stays, and the baseline offset, which belongs to the old face.
+    // Everything but the family stays, and what belongs to the old face goes: the baseline offset
+    // and the line gap.
     assert!(base.typography.body.centre_baseline.is_some());
     assert_eq!(theme.typography.body.centre_baseline, None);
+    assert!(base.typography.body.line_gap.is_some());
+    assert_eq!(theme.typography.body.line_gap, None);
     let mut expected = base.button.label(ButtonQuery::default());
     expected.family = Arc::from("Patch Sans");
     expected.centre_baseline = None;
+    expected.line_gap = None;
     assert_eq!(label, expected);
     // The same family again keeps it.
     let same = patched([ThemePatch::new().font_family(ui.clone())]);
@@ -515,6 +519,8 @@ fn font_family_clears_the_baseline_offset_of_a_text_in_the_body_family() -> Resu
         assert!(!before.stated.contains(TextStated::FAMILY));
         assert!(before.centre_baseline.is_some());
         assert_eq!(after.centre_baseline, None);
+        assert!(before.line_gap.is_some());
+        assert_eq!(after.line_gap, None);
     }
     // The same family again keeps it.
     let ui = base.typography.body.family.clone();
@@ -564,6 +570,26 @@ fn a_text_patch_restates_the_baseline_offset_after_its_weight() {
     assert_eq!(hovered(&restated).weight, 700);
     assert_eq!(hovered(&restated).centre_baseline, Some(4.25));
     assert_eq!(hovered(&restated).stated, hovered(&weight).stated);
+}
+
+/// A text patch's `line_gap` is applied as its `centre_baseline` is; a rule that restates it loses
+/// it where a new family replaces the face it belongs to (`TextStyle::line_gap`).
+#[test]
+fn a_text_patch_restates_the_line_gap_after_its_weight() {
+    let rule = |text: TextPatch| {
+        ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).label(text))
+    };
+    let hovered = |theme: &ResolvedTheme| theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+    assert_eq!(
+        hovered(&patched([rule(TextPatch::new().weight(700))])).line_gap,
+        None
+    );
+    let restated = rule(TextPatch::new().weight(700).line_gap(-1.0));
+    let theme = patched([restated.clone()]);
+    assert_eq!(hovered(&theme).line_gap, Some(-1.0));
+    let inter = patched([restated, ThemePatch::new().font_family("Inter")]);
+    assert_eq!(&*hovered(&inter).family, "Inter");
+    assert_eq!(hovered(&inter).line_gap, None);
 }
 
 /// `fades` are read at the part's base: a patch built in code whose rule requires a state and

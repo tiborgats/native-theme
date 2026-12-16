@@ -1312,6 +1312,7 @@ states = ["selected"]
 item_label.color = "#ff0000"
 item_label.weight = 400
 item_label.centre_baseline = 3.5
+item_label.line_gap = -1.0
 "##;
 
 #[test]
@@ -1547,6 +1548,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     let selected = resolved.breadcrumb.item_label(WidgetState::SELECTED);
     assert_eq!(selected.weight, 400);
     assert_eq!(selected.centre_baseline, Some(3.5));
+    assert_eq!(selected.line_gap, Some(-1.0));
     assert_eq!(
         resolved
             .checkbox
@@ -1794,6 +1796,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[[widgets.breadcrumb.rules]]\nitem_label.centre_baseline = nan",
             "widgets.breadcrumb.rules[0].item_label.centre_baseline",
+        ),
+        (
+            "[[widgets.breadcrumb.rules]]\nitem_label.line_gap = nan",
+            "widgets.breadcrumb.rules[0].item_label.line_gap",
         ),
         (
             "[widgets.calendar]\nhighlight_margin = { top = 1.0, right = -2.0, bottom = 1.0, left = 2.0 }",

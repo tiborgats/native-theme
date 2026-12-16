@@ -76,11 +76,12 @@ impl Typography {
     /// leaves unstated is inherited from `body`, except size-dependent
     /// properties (`line_height`, `letter_spacing`, `optical_size`, and
     /// `defined_size`), which are inherited only when `slot` does not state
-    /// `size_px`. `centre_baseline`, which belongs to the face and the size,
-    /// is inherited only when `slot` states none of family, size, weight,
-    /// style and width and has none of its own. The returned style's `stated`
-    /// bits are the union of `slot`'s and the inherited bits from `body`;
-    /// `from_state` is `slot`'s. `monospace` is never laid over `body`.
+    /// `size_px`. `centre_baseline` and `line_gap`, which belong to the face
+    /// and the size, are each inherited only when `slot` states none of
+    /// family, size, weight, style and width and has none of its own. The
+    /// returned style's `stated` bits are the union of `slot`'s and the
+    /// inherited bits from `body`; `from_state` is `slot`'s. `monospace` is
+    /// never laid over `body`.
     #[must_use]
     pub fn over_body(&self, slot: Option<&TextStyle>) -> TextStyle {
         let Some(slot) = slot else {
@@ -129,8 +130,9 @@ impl Typography {
         if take(TextStated::BLEND_MODE) {
             out.blend_mode = body.blend_mode;
         }
-        if !slot.stated.intersects(FACE_PROPS) && out.centre_baseline.is_none() {
-            out.centre_baseline = body.centre_baseline;
+        if !slot.stated.intersects(FACE_PROPS) {
+            out.centre_baseline = out.centre_baseline.or(body.centre_baseline);
+            out.line_gap = out.line_gap.or(body.line_gap);
         }
         out.stated |= taken;
         out
@@ -349,6 +351,27 @@ mod tests {
         assert_eq!(drawn.letter_spacing, BODY_SPACING);
         assert_eq!(&*drawn.family, "Body Sans");
         assert_eq!(drawn.stated, t.body.stated);
+    }
+
+    /// `line_gap` belongs to the face and the size as `centre_baseline` does, each inherited by
+    /// itself.
+    #[test]
+    fn a_slot_takes_the_bodys_line_gap_only_with_the_bodys_face() {
+        let mut t = hand_built();
+        t.body.line_gap = Some(3.0);
+        t.body.centre_baseline = Some(5.0);
+        let slot = |stated: TextStated, line_gap: Option<f32>| TextStyle {
+            stated,
+            line_gap,
+            ..TextStyle::default()
+        };
+        let drawn = |slot: &TextStyle| t.over_body(Some(slot)).line_gap;
+        assert_eq!(drawn(&slot(TextStated::COLOR, None)), Some(3.0));
+        let own = slot(TextStated::COLOR, Some(0.0));
+        assert_eq!(drawn(&own), Some(0.0));
+        assert_eq!(t.over_body(Some(&own)).centre_baseline, Some(5.0));
+        assert_eq!(drawn(&slot(TextStated::WEIGHT, None)), None);
+        assert_eq!(drawn(&slot(TextStated::SIZE_PX, Some(1.0))), Some(1.0));
     }
 
     /// `centre_baseline` belongs to the face and the size: a slot that states none of family,
