@@ -1019,7 +1019,11 @@ impl Reading {
         // What the side bar draws: the panel without the focus and with
         // it, the rows' room and place, the ring, the headers' colour, and
         // each row's highlight, label and icon paint by state.
-        let side = crate::widgets::side_bar_look(r);
+        x.accessor(
+            "crate::widgets::SideBar (disabled)",
+            crate::widgets::side_bar_look(r, false),
+        );
+        let side = crate::widgets::side_bar_look(r, true);
         x.accessor(
             "crate::widgets::SideBar (panel)",
             side.as_ref().map(|look| look.view.frame.looks.clone()),
@@ -1064,7 +1068,11 @@ impl Reading {
         // What the list draws: the frame by the pointer and the focus, the
         // rows' room and place, the icon's, the ring, and each row's own
         // part, highlight and label by state.
-        let list = crate::widgets::list_look(r);
+        x.accessor(
+            "crate::widgets::List (disabled)",
+            crate::widgets::list_look(r, false),
+        );
+        let list = crate::widgets::list_look(r, true);
         x.accessor(
             "crate::widgets::List (frame)",
             list.as_ref().map(|look| look.frame.looks.clone()),
@@ -1093,7 +1101,11 @@ impl Reading {
         // grid and the stripes, the headers' room, line, section line,
         // arrows and title's place, the ring, each cell by state and each
         // header by state.
-        let table = crate::widgets::table_look(r);
+        x.accessor(
+            "crate::widgets::Table (disabled)",
+            crate::widgets::table_look(r, false),
+        );
+        let table = crate::widgets::table_look(r, true);
         x.accessor(
             "crate::widgets::Table (frame)",
             table.as_ref().map(|look| look.frame.looks.clone()),
@@ -1355,6 +1367,7 @@ impl Reading {
         for (view, view_name) in [
             (WidgetState::NONE, "focused view"),
             (WidgetState::UNFOCUSED_VIEW, "unfocused view"),
+            (WidgetState::DISABLED, "disabled view"),
         ] {
             let look = crate::widgets::scroll_look(r, view);
             for (b, bar) in ["vertical", "horizontal"].into_iter().enumerate() {

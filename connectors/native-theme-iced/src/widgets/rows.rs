@@ -17,11 +17,11 @@ use iced_core::{
 };
 use native_theme::{ResolvedTheme, WidgetState};
 
-use super::button::{Icon, IconPaint};
+use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook, inside, paint_row};
-use super::scroll::{Scroll, ScrollLook, offset_of, scroll_with};
+use super::scroll::{Scroll, ScrollLook, offset_of, reaches_disabled, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -214,7 +214,7 @@ impl<'a, Message, Renderer> From<Element<'a, Message, Theme, Renderer>>
 pub(crate) struct RowPaint {
     pub(crate) under: Option<Fitted>,
     pub(crate) look: RowLook,
-    pub(crate) icon: IconPaint,
+    pub(crate) icon: MarkPaint,
 }
 
 /// How far a row's last pixel row stands above its foot: Qt's
@@ -282,7 +282,10 @@ pub(crate) struct RowsLook {
 /// A view of `rows` and `headers` drawn in `look`: the frame round a
 /// scroll area of the rows, `width` by `height`, its bars in `scroll`
 /// while it holds the focus and in `unfocused` (where given) while it
-/// lacks it; `on_select` makes the message that chooses a row.
+/// lacks it; `on_select` makes the message that chooses a row. Where not
+/// `enabled` it answers no press, no key and no turn of the wheel, nor do
+/// its rows' elements, and is no Tab stop; its looks are then a disabled
+/// view's.
 pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) look: Arc<RowsLook>,
     pub(crate) rows: Vec<ListRow<'a, Message, Renderer>>,
@@ -294,6 +297,7 @@ pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) id: Option<widget::Id>,
     pub(crate) scroll: ScrollLook,
     pub(crate) unfocused: Option<ScrollLook>,
+    pub(crate) enabled: bool,
 }
 
 impl<'a, Message, Renderer> From<RowsView<'a, Message, Renderer>>
@@ -314,6 +318,7 @@ where
             id,
             scroll,
             unfocused,
+            enabled,
         } = view;
         let shared = Rc::new(View::default());
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
@@ -331,6 +336,7 @@ where
             width: inner,
             look: Arc::clone(&look),
             view: Rc::clone(&shared),
+            enabled,
         };
         let tall = if height == Length::Shrink {
             Length::Shrink
@@ -355,6 +361,7 @@ where
             id,
             look,
             view: shared,
+            enabled,
         })
     }
 }
@@ -384,6 +391,7 @@ struct Panel<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
     view: Rc<View>,
+    enabled: bool,
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
@@ -579,7 +587,9 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        if let Some(state) = state_mut::<State>(tree) {
+        if self.enabled
+            && let Some(state) = state_mut::<State>(tree)
+        {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }
         operation.container(self.id.as_ref(), layout.bounds());
@@ -615,6 +625,12 @@ where
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
+        }
+        if !self.enabled {
+            state.focus.unfocus();
+            if !reaches_disabled(event) {
+                return;
+            }
         }
         self.view
             .focused
@@ -762,6 +778,7 @@ struct Rows<'a, Message, Renderer> {
     width: Length,
     look: Arc<RowsLook>,
     view: Rc<View>,
+    enabled: bool,
 }
 
 /// The rows' own state: the row the pointer holds pressed, and what was
@@ -1022,7 +1039,9 @@ where
         let Some(state) = state_mut::<RowsState>(tree) else {
             return;
         };
-        if !shell.is_event_captured() {
+        if !self.enabled {
+            state.pressed = None;
+        } else if !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -1116,14 +1135,9 @@ where
                 );
             }
             if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
-                let paint = MarkPaint {
-                    color: paint.icon.color,
-                    opacity: paint.icon.opacity,
-                    ..MarkPaint::default()
-                };
                 let text = (!icon.own_colors).then_some(color);
                 let at = at.bounds();
-                paint.draw_icon(renderer, &icon.handle, text, at, at);
+                paint.icon.draw_icon(renderer, &icon.handle, text, at, at);
             }
         }
         let header_style = renderer::Style {
@@ -1152,7 +1166,7 @@ where
         _viewport: &Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        if self.row_at(layout, cursor).is_some() {
+        if self.enabled && self.row_at(layout, cursor).is_some() {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()

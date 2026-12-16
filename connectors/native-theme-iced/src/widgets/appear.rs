@@ -213,10 +213,10 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         ] {
             let _ = super::scroll::scroll_look(r, view);
         }
-        let _ = super::list::list_look(r);
-        let _ = super::table::table_look(r);
-        let _ = super::side_bar::side_bar_look(r);
         for enabled in [true, false] {
+            let _ = super::list::list_look(r, enabled);
+            let _ = super::table::table_look(r, enabled);
+            let _ = super::side_bar::side_bar_look(r, enabled);
             let _ = super::tab_bar::tab_bar_look(r, enabled);
         }
         let _ = super::progress_bar::progress_bar_look(r);

@@ -1823,13 +1823,16 @@ moves = [
   { row = "crate::widgets::Button (Warning, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Checkbox (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::List (disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::List (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Radio (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Segmented (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::SideBar (disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::SideBar (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::TabBar (focus)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Table (disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Table (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
@@ -2006,6 +2009,7 @@ moves = [
 [homes."list.grid_color"]
 leaves = ["list.grid_color"]
 moves = [
+  { row = "crate::widgets::Table (disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Table (grid, stripes)" },
 ]
 
@@ -2013,6 +2017,7 @@ moves = [
 leaves = ["list.header_hover_background"]
 moves = [
   { row = "crate::list_header_hover_background" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "crate::widgets::Table (header, over a selected cell, hovered)" },
   { row = "crate::widgets::Table (header, over a selected cell, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Table (header, plain, hovered)" },
@@ -2029,6 +2034,7 @@ moves = [
 leaves = ["list.header_active_background"]
 moves = [
   { row = "crate::list_header_active_background" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "crate::widgets::Table (header, over a selected cell, pressed)" },
   { row = "crate::widgets::Table (header, plain, pressed)" },
 ]
@@ -2048,6 +2054,7 @@ moves = [
 [homes."list.highlight(HOVER).fill"]
 leaves = ["list.hover_background"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
   { row = "crate::widgets::List (selected, hovered)" },
   { row = "crate::widgets::List (selected, hovered, unfocused view)" },
   { row = "crate::widgets::List (selected, pressed)" },
@@ -2072,6 +2079,7 @@ moves = [
   { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "styles::aw::date_picker.day_background", statuses = ["Hovered"] },
   { row = "styles::aw::selection_list.background", statuses = ["Hovered"] },
 ]
@@ -2079,6 +2087,7 @@ moves = [
 [homes."list.highlight(HOVER).stroke.color"]
 leaves = ["list.hover_border_color"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
   { row = "crate::widgets::List (selected, hovered)" },
   { row = "crate::widgets::List (selected, hovered, unfocused view)" },
   { row = "crate::widgets::List (selected, pressed)" },
@@ -2103,11 +2112,13 @@ moves = [
   { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (disabled)" },
 ]
 
 [homes."list.highlight(SELECTED).fill"]
 leaves = ["list.selection_background"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
   { row = "crate::widgets::List (selected, hovered)" },
   { row = "crate::widgets::List (selected, hovered, unfocused view)" },
   { row = "crate::widgets::List (selected, pressed)" },
@@ -2126,6 +2137,7 @@ moves = [
   { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "styles::aw::date_picker.day_background", statuses = ["Selected"] },
   { row = "styles::aw::selection_list.background", statuses = ["Selected"] },
 ]
@@ -2133,6 +2145,8 @@ moves = [
 [homes."list.item_label(DISABLED).color"]
 leaves = ["list.disabled_text_color"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "styles::aw::date_picker.text_attenuated_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Disabled"] },
 ]
@@ -2140,6 +2154,7 @@ moves = [
 [homes."list.item_label(HOVER).color"]
 leaves = ["list.hover_text_color"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
   { row = "crate::widgets::List (selected, hovered)" },
   { row = "crate::widgets::List (selected, hovered, unfocused view)" },
   { row = "crate::widgets::List (selected, pressed)" },
@@ -2164,6 +2179,7 @@ moves = [
   { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Hovered"] },
 ]
@@ -2182,6 +2198,7 @@ moves = [
 [homes."list.item_label(SELECTED).color"]
 leaves = ["list.selection_text_color"]
 moves = [
+  { row = "crate::widgets::List (disabled)" },
   { row = "crate::widgets::List (selected, hovered)" },
   { row = "crate::widgets::List (selected, hovered, unfocused view)" },
   { row = "crate::widgets::List (selected, pressed)" },
@@ -2200,6 +2217,7 @@ moves = [
   { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (disabled)" },
   { row = "styles::aw::date_picker.text_color", statuses = ["Selected"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Selected"] },
 ]
@@ -2598,6 +2616,10 @@ moves = [
 [homes."scrollbar.thumb(HOVER).fill"]
 leaves = ["scrollbar.thumb_hover_color"]
 moves = [
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, on the handle)" },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, on the handle)" },
   { row = "crate::widgets::scroll (focused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
@@ -2618,6 +2640,10 @@ moves = [
 
 [homes."scrollbar.thumb(HOVER).stroke.color"]
 moves = [
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, on the handle)" },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, on the handle)" },
   { row = "crate::widgets::scroll (focused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
@@ -2658,6 +2684,8 @@ moves = [
 [homes."scrollbar.thumb(PRESSED).fill"]
 leaves = ["scrollbar.thumb_active_color"]
 moves = [
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, held)" },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, held)" },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, held)" },
   { row = "crate::widgets::scroll (focused view, vertical, handle, held)" },
   { row = "crate::widgets::scroll (unfocused view, horizontal, handle, held)" },
@@ -2674,6 +2702,8 @@ moves = [
 
 [homes."scrollbar.thumb(PRESSED).stroke.color"]
 moves = [
+  { row = "crate::widgets::scroll (disabled view, horizontal, handle, held)" },
+  { row = "crate::widgets::scroll (disabled view, vertical, handle, held)" },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, held)" },
   { row = "crate::widgets::scroll (focused view, vertical, handle, held)" },
   { row = "crate::widgets::scroll (unfocused view, horizontal, handle, held)" },
@@ -2931,6 +2961,7 @@ moves = [
 [homes."sidebar.item(HOVER).fill"]
 leaves = ["sidebar.hover_background"]
 moves = [
+  { row = "crate::widgets::SideBar (disabled)" },
   { row = "crate::widgets::SideBar (selected, hovered)" },
   { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
   { row = "crate::widgets::SideBar (unselected, hovered)" },
@@ -2941,6 +2972,7 @@ moves = [
 [homes."sidebar.item(SELECTED).fill"]
 leaves = ["sidebar.selection_background"]
 moves = [
+  { row = "crate::widgets::SideBar (disabled)" },
   { row = "crate::widgets::SideBar (selected, hovered)" },
   { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
   { row = "crate::widgets::SideBar (selected, pressed)" },
@@ -2964,6 +2996,7 @@ moves = [
 [homes."sidebar.item_label(SELECTED).color"]
 leaves = ["sidebar.selection_text_color"]
 moves = [
+  { row = "crate::widgets::SideBar (disabled)" },
   { row = "crate::widgets::SideBar (selected, hovered)" },
   { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
   { row = "crate::widgets::SideBar (selected, pressed)" },
@@ -4276,6 +4309,9 @@ homes = ["combo_box.item(HOVER).fill", "combo_box.item(HOVER).stroke.color", "co
 [rows."crate::widgets::DropDown, ComboBox (list row, rest)"]
 homes = ["combo_box.item(NONE).fill", "combo_box.item(NONE).stroke.color", "combo_box.item_label(NONE).color", "menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
 
+[rows."crate::widgets::List (disabled)"]
+homes = ["focus_ring.stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
 [rows."crate::widgets::List (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
 
@@ -4597,6 +4633,9 @@ homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(S
 [rows."crate::widgets::Segmented (ring)"]
 homes = ["focus_ring.stroke.color"]
 
+[rows."crate::widgets::SideBar (disabled)"]
+homes = ["focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
 [rows."crate::widgets::SideBar (panel)"]
 homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).stroke.color"]
 
@@ -4876,6 +4915,9 @@ homes = ["list.item_label(NONE).color"]
 [rows."crate::widgets::Table (cell, unselected, rest, alternate)"]
 homes = ["list.item_label(NONE).color", "list.row(NONE; alternate=true).fill"]
 
+[rows."crate::widgets::Table (disabled)"]
+homes = ["focus_ring.stroke.color", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
 [rows."crate::widgets::Table (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
 
@@ -4990,6 +5032,18 @@ homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 
 [rows."crate::widgets::popover"]
 homes = ["popover.panel.fill", "popover.panel.stroke.color", "popover.text.color"]
+
+[rows."crate::widgets::scroll (disabled view, horizontal, handle, held)"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::scroll (disabled view, horizontal, handle, on the handle)"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color"]
+
+[rows."crate::widgets::scroll (disabled view, vertical, handle, held)"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::scroll (disabled view, vertical, handle, on the handle)"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color"]
 
 [rows."crate::widgets::scroll (focused view, horizontal, groove)"]
 homes = ["scrollbar.track(NONE).fill"]

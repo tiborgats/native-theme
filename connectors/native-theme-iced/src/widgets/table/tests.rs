@@ -7,11 +7,11 @@ use iced_core::{Pixels, keyboard};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::list::tests::assert_kept_in_the_corners;
 use crate::widgets::text_field::tests::{
-    El, TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde,
-    lined,
+    El, Swatch, TestResult, Timed, Window, assert_between,
+    assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
 const SIZE: Size = Size::new(300.0, 200.0);
@@ -44,6 +44,7 @@ struct Spec {
     grid: Option<bool>,
     stripes: Option<bool>,
     height: Length,
+    enabled: bool,
 }
 
 impl Default for Spec {
@@ -57,6 +58,7 @@ impl Default for Spec {
             grid: None,
             stripes: None,
             height: Length::Shrink,
+            enabled: true,
         }
     }
 }
@@ -88,6 +90,7 @@ fn table_of(
     })?
     .on_sort(move |i| sort.borrow_mut().push(Sent::Sort(i)))
     .height(spec.height)
+    .enabled(spec.enabled)
     .id(widget::Id::new(ID));
     if let Some(grid) = spec.grid {
         table = table.grid(grid);
@@ -312,6 +315,110 @@ fn the_header_by_state() -> TestResult {
     Ok(())
 }
 
+/// Each part of a disabled table is the theme's answer with `DISABLED`
+/// (kde-breeze, K222): the headers, their lines and titles, the cells, their
+/// labels and the grid, hovered and selected ones too; it answers no press
+/// and no key and is no Tab stop.
+#[test]
+fn a_disabled_table_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let disabled = WidgetState::DISABLED;
+    let layer = |under: Color, part: &native_theme::PartStyle| -> Mapped<Color> {
+        Ok(over(
+            under,
+            crate::fill_of(part, "fill")?.unwrap_or(Color::TRANSPARENT),
+        ))
+    };
+    let log: Log = Rc::default();
+    let (select, sort) = (Rc::clone(&log), Rc::clone(&log));
+    let swatch = || Element::new(Swatch(16.0));
+    let table = Table::new(
+        &r,
+        vec![
+            Column::new(swatch())
+                .width(Length::Fixed(80.0))
+                .sort(Some(Sort::Ascending)),
+            Column::new(swatch()),
+        ],
+        (0..3).map(|_| vec![swatch(), swatch()]).collect(),
+        Some(1),
+        move |i| select.borrow_mut().push(Sent::Row(i)),
+    )?
+    .on_sort(move |i| sort.borrow_mut().push(Sent::Sort(i)))
+    .id(widget::Id::new(ID))
+    .enabled(false);
+    let mut window = Window::new(table.into(), SIZE)?;
+    let (_, headers, rows) = nodes(&window);
+    let first = *headers.first().ok_or("no header")?;
+    let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let chosen = *rows.get(1).and_then(|row| row.first()).ok_or("no cell")?;
+    let frame = over(Color::WHITE, fill(&l.container(q(disabled)))?);
+    for cursor in [
+        mouse::Cursor::Unavailable,
+        at(first.center()),
+        at(cell.center()),
+        at(chosen.center()),
+    ] {
+        let hovered = |area: Rectangle| {
+            if cursor.is_over(area) {
+                WidgetState::HOVER
+            } else {
+                WidgetState::NONE
+            }
+        };
+        let shot = shot_at(&mut window, cursor);
+        let flags = disabled | WidgetState::SELECTED | hovered(first);
+        let inside = layer(frame, &l.header(q(flags)))?;
+        let got = px(&window, &shot, first.x + 3.0, first.y + 3.0);
+        assert!(near(got, inside, 1.0), "header {flags:?}: {got:?}");
+        let line = layer(inside, &l.header_separator(q(disabled)))?;
+        let got = px(&window, &shot, first.x + first.width - 1.0, first.y + 10.0);
+        assert!(near(got, line, 1.0), "section line: {got:?} not {line:?}");
+        let title = text_color_of(&l.header_label(q(flags))).ok_or("no title colour")?;
+        let at_title = Layout::new(&window.node)
+            .children()
+            .next()
+            .and_then(|header| header.children().next())
+            .ok_or("no title")?
+            .bounds()
+            .center();
+        let got = px(&window, &shot, at_title.x, at_title.y);
+        assert!(near(got, over(inside, title), 1.0), "title: {got:?}");
+        for (cell, selected) in [(cell, WidgetState::NONE), (chosen, WidgetState::SELECTED)] {
+            let view = disabled | WidgetState::UNFOCUSED_VIEW;
+            let flags = view | selected | hovered(cell);
+            let inside = layer(layer(frame, &l.row(q(flags)))?, &l.highlight(q(flags)))?;
+            let got = px(&window, &shot, cell.x + 3.0, cell.y + 3.0);
+            assert!(near(got, inside, 1.0), "cell {flags:?}: {got:?}");
+            let label = text_color_of(&l.item_label(q(flags))).ok_or("no label colour")?;
+            let (x, y) = (cell.x + 14.0, cell.center_y());
+            let got = px(&window, &shot, x, y);
+            assert!(near(got, over(inside, label), 1.0), "label: {got:?}");
+            let grid = crate::to_color(l.grid_color_disabled.ok_or("no grid colour")?);
+            let got = px(&window, &shot, cell.x + cell.width - 1.0, y);
+            assert!(near(got, over(frame, grid), 1.0), "grid: {got:?}");
+        }
+    }
+    let look = table_look(&r, false)?;
+    assert_eq!(
+        look.headers.first().map(|header| header.arrow),
+        Some(MarkPaint::of(&l.sort_arrow(q(disabled)))),
+        "the sort arrow"
+    );
+    for at in [at(first.center()), at(cell.center())] {
+        for event in [press(), release()] {
+            assert!(!window.event(event, at).captured);
+        }
+    }
+    window.focus(ID);
+    assert_eq!(window.focused(), None);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(!window.event(down, at(cell.center())).captured);
+    assert_eq!(*log.borrow(), vec![]);
+    Ok(())
+}
+
 /// A selected row's cells are each filled to their corners, square, the
 /// grid between them (K152).
 #[test]
@@ -347,17 +454,17 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
     let shape = r.marks.arrow.as_ref().ok_or("no arrow")?;
     let chevron = r.combo_box.chevron(WidgetState::NONE);
-    let look = table_look(&r)?;
+    let look = table_look(&r, true)?;
     let arrows = look.arrows.ok_or("no arrows")?;
     let written = |turn| Written::of(shape, &chevron, turn).map_err(|_| "unwritten");
     assert_eq!(arrows.ascending, written(Turn::Up)?);
     assert_eq!(arrows.descending, written(Turn::Down)?);
     let mut r = kde();
     r.list.ascending_arrow_up = None;
-    assert!(table_look(&r)?.arrows.is_none());
+    assert!(table_look(&r, true)?.arrows.is_none());
     let mut r = kde();
     r.marks.arrow = None;
-    assert_eq!(table_look(&r).err(), Some(Unmapped("marks.arrow")));
+    assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
     Ok(())
 }
 
@@ -367,7 +474,7 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
 #[test]
 fn a_sorted_title_makes_room_for_the_arrow() -> TestResult {
     let r = kde();
-    let look = table_look(&r)?;
+    let look = table_look(&r, true)?;
     let arrows = look.arrows.as_ref().ok_or("no arrows")?;
     let title = |sorts: Vec<Option<Sort>>| -> Result<Rectangle, Box<dyn std::error::Error>> {
         let spec = Spec {
@@ -616,7 +723,7 @@ fn a_hovered_headers_fill_fades_and_starts_again() -> TestResult {
 #[test]
 fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
     let r = kde();
-    let look = table_look(&r)?;
+    let look = table_look(&r, true)?;
     let radius = look.inner_radius;
     assert!(radius > 0.0, "kde-breeze's frame is rounded");
     let [top, right, bottom, left] = look.frame.rest().line_sides();
@@ -667,19 +774,22 @@ fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
 
 /// Every preset's table keeps its headers, its rows and its bars inside its
 /// frame's rounded corners, the first row selected and the last, the bars
-/// beside the rows and over them, its rows all shown and cut.
+/// beside the rows and over them, its rows all shown and cut; a disabled one
+/// too.
 #[test]
 fn every_table_keeps_inside_its_frames_corners() -> TestResult {
     for preset in Preset::ALL {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
             r.scrollbar.overlay_mode = overlay;
-            let look = table_look(&r)?;
-            for (rows, selected, height, width) in [
-                (20, 0, Length::Fixed(120.0), Length::Shrink),
-                (20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
-                (2, 1, Length::Shrink, Length::Shrink),
+            for (enabled, rows, selected, height, width) in [
+                (true, 20, 0, Length::Fixed(120.0), Length::Shrink),
+                (true, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
+                (true, 2, 1, Length::Shrink, Length::Shrink),
+                (false, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
+                (false, 2, 1, Length::Shrink, Length::Shrink),
             ] {
+                let look = table_look(&r, enabled)?;
                 let spec = Spec {
                     widths: vec![width; 2],
                     rows,
@@ -688,10 +798,13 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
                     height,
                     selected: Some(selected),
                     stripes: Some(true),
+                    enabled,
                     ..Spec::default()
                 };
                 let (mut window, _) = table_of(&r, spec)?;
-                let what = format!("{preset:?}, overlay {overlay}, {rows} rows, {width:?}");
+                let what = format!(
+                    "{preset:?}, overlay {overlay}, enabled {enabled}, {rows} rows, {width:?}"
+                );
                 assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
             }
         }

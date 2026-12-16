@@ -1,6 +1,6 @@
 use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
-use iced_core::{Point, keyboard::key};
+use iced_core::{Color, Point, keyboard::key};
 use native_theme::{
     ButtonRule, IconPatch, IconRenderingMode, IconStated, PartPatch, Preset, TextPatch,
     ThemeContext, ThemePatch, ToolbarRule, WidgetState,
