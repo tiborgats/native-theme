@@ -756,27 +756,27 @@ impl DialogLayer {
         let reject = self.act(dialog.reject.as_ref(), &dialog.on_close);
 
         let edge = window_paddings(window);
-        let view =
-            window.viewport_size() - gpui::size(edge.left + edge.right, edge.top + edge.bottom);
+        let view = within(window.viewport_size(), &edge);
         let margin = match look.window_margin {
             Some(margin) => px(margin),
             None => cx.theme().spacing_tokens().lg,
         };
         let lower = if look.centred {
-            px(0.0)
+            0.0
         } else {
-            px(depth as f32 * STACK_OFFSET)
+            depth as f32 * STACK_OFFSET
         };
-        let room = |v: Pixels| (v - margin - margin).max(px(0.0));
-        let most = gpui::size(room(view.width), room(view.height - lower));
+        let room = |v: f32| px((v - 2.0 * f32::from(margin)).max(0.0));
+        let most = gpui::size(
+            room(view.width.into()),
+            room(f32::from(view.height) - lower),
+        );
         let rise = match look.way {
             Way::Rise(distance) => {
                 let short = cx.theme().motion_tokens().distance_short;
-                let distance = match distance {
-                    Some(distance) => px(distance),
-                    None => short.to_pixels(window.rem_size()),
-                };
-                distance * (1.0 - opacity)
+                let distance =
+                    distance.unwrap_or_else(|| short.to_pixels(window.rem_size()).into());
+                px(distance * (1.0 - opacity))
             }
             _ => px(0.0),
         };
@@ -863,12 +863,15 @@ impl DialogLayer {
         if look.centred {
             return Some(base.popup(panel).into_any_element());
         }
-        let down = view.height / 10.0 + lower;
+        let down = f32::from(view.height) / 10.0 + lower;
         let down = match look.way {
             Way::Down => down * opacity,
             _ => down,
         };
-        let middle = point(edge.left + view.width / 2.0, edge.top + down);
+        let middle = point(
+            px(f32::from(edge.left) + f32::from(view.width) / 2.0),
+            px(f32::from(edge.top) + down),
+        );
         Some(
             base.items_start()
                 .popup(
@@ -899,6 +902,15 @@ impl DialogLayer {
             }
         })
     }
+}
+
+/// The window's room inside its `edge`, the shadow it draws itself.
+fn within(window: Size<Pixels>, edge: &Edges<Pixels>) -> Size<Pixels> {
+    let inner = |v: Pixels, a: Pixels, b: Pixels| px(f32::from(v) - f32::from(a) - f32::from(b));
+    gpui::size(
+        inner(window.width, edge.left, edge.right),
+        inner(window.height, edge.top, edge.bottom),
+    )
 }
 
 /// A dialog's panel: its frame with the title's row, the body and the

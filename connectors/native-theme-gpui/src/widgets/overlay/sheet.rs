@@ -17,7 +17,9 @@ use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use super::super::{PartFrame, ThemeSource, scroll_area};
-use super::{Act, OverlayHost, close_button, give_back, host, padded, panel_sides, upstream_takes};
+use super::{
+    Act, OverlayHost, close_button, give_back, host, padded, panel_sides, upstream_takes, within,
+};
 use crate::Mapped;
 
 /// How far gpui-component's sheet reaches into the window from its edge,
@@ -227,14 +229,13 @@ impl SheetLayer {
         });
 
         let edge = window_paddings(window);
-        let view =
-            window.viewport_size() - gpui::size(edge.left + edge.right, edge.top + edge.bottom);
+        let view = within(window.viewport_size(), &edge);
         let key = gpui::ElementId::from(("native-sheet", open.id));
         let slide = Presence::new(key.clone(), true)
             .transition(gpui_base::Transition::new(SLIDE_TIME))
             .sample(window, cx)
             .progress;
-        let out = -(SLIDE * (1.0 - slide.clamp(0.0, 1.0)));
+        let out = px(f32::from(SLIDE) * (slide.clamp(0.0, 1.0) - 1.0));
         let placement = match (open.placement, LayoutDirection::global(cx)) {
             (Placement::Left, LayoutDirection::Rtl) => Placement::Right,
             (Placement::Right, LayoutDirection::Rtl) => Placement::Left,

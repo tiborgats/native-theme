@@ -237,12 +237,12 @@ pub(super) fn drawn(
             Anchor::TopCenter => stack
                 .top(margins.top)
                 .left(relative(0.5))
-                .ml(-(width / 2.0)),
+                .ml(px(f32::from(width) * -0.5)),
             Anchor::BottomLeft => stack.bottom(margins.bottom).left(margins.left),
             Anchor::BottomCenter => stack
                 .bottom(margins.bottom)
                 .left(relative(0.5))
-                .ml(-(width / 2.0)),
+                .ml(px(f32::from(width) * -0.5)),
             Anchor::BottomRight => stack.bottom(margins.bottom).right(margins.right),
             Anchor::LeftCenter => stack.left(margins.left).top_0().bottom_0().my_auto(),
             Anchor::RightCenter => stack.right(margins.right).top_0().bottom_0().my_auto(),
@@ -291,12 +291,12 @@ fn card(
         return None;
     }
     let opacity = shown.progress.clamp(0.0, 1.0);
-    let away = TRAVEL * (1.0 - opacity);
-    let shift = match place {
+    let away = f32::from(TRAVEL) * (1.0 - opacity);
+    let shift = px(match place {
         Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => -away,
         Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => away,
-        _ => px(0.0),
-    };
+        _ => 0.0,
+    });
     let (name, colour) = match toast.kind {
         StatusKind::Error => (IconName::CircleX, cx.theme().danger),
         StatusKind::Warning => (IconName::TriangleAlert, cx.theme().warning),
@@ -328,7 +328,7 @@ fn card(
     let [t, r, b, l] = bands_inside(&look.panel, "popover.panel").map(Option::unwrap_or_default);
     let side = |own: Option<f32>, band: f32, upstream: gpui::Rems| match own {
         Some(own) => px(own + band),
-        None => upstream.to_pixels(rem) + px(band),
+        None => px(f32::from(upstream.to_pixels(rem)) + band),
     };
     let (down, across) = (rems(0.875), rems(1.0));
     let frame = PartFrame::new(&look.panel, "popover.panel")
