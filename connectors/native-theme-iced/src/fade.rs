@@ -566,7 +566,9 @@ impl Progresses {
     }
 
     /// For each fade, `Some(curve(o))` where it [`runs`](FlagFade::runs) at
-    /// `now`, else `None`: what [`native_theme::fade_states`] takes.
+    /// `now`, else `None`: what [`native_theme::fade_states`] takes. A curve
+    /// that overshoots (a spring) is held to `0.0..=1.0`, as the weights of
+    /// one sum.
     pub(crate) fn drawn<P: Copy>(&self, runs: &FlagRuns<P>, now: Instant) -> Vec<Option<f32>> {
         runs.each()
             .zip(&self.0)
@@ -574,7 +576,7 @@ impl Progresses {
                 let motion = motion?;
                 let o = progress.at(Some(motion), now);
                 fade.runs(progress.on, o)
-                    .then(|| motion.curve.at(o, motion.duration))
+                    .then(|| motion.curve.at(o, motion.duration).clamp(0.0, 1.0))
             })
             .collect()
     }
@@ -1441,6 +1443,38 @@ mod tests {
             matches!(at.as_slice(), [Some(c)] if (c - 0.7).abs() < 1e-4),
             "{at:?}"
         );
+    }
+
+    /// A curve that leaves `0.0..=1.0` gives no weight outside it.
+    #[test]
+    fn a_curve_past_its_ends_weighs_no_more_than_them() {
+        let spring = Timing::Spring {
+            mass: 1.0,
+            stiffness: 1000.0,
+            damping: 5.0,
+        };
+        for (timing, at, held) in [
+            (Timing::CubicBezier(0.3, 2.0, 0.7, 2.0), 50, 1.0),
+            (Timing::CubicBezier(0.3, -1.0, 0.7, 0.0), 30, 0.0),
+            (spring, 100, 1.0),
+        ] {
+            let own = curve(timing).at(at as f32 / 200.0, ms(200));
+            let runs = runs_of(&[fade(
+                WidgetState::HOVER,
+                PartStated::FILL,
+                FadeDrawn::Both,
+                200,
+                0,
+                timing,
+            )]);
+            assert!(!(0.0..=1.0).contains(&own), "{timing:?}: {own}");
+            let start = Instant::now();
+            let mut fades = Fades::default();
+            let _ = fades.frame(&runs, WidgetState::NONE, start);
+            let _ = fades.frame(&runs, WidgetState::HOVER, start);
+            let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(at));
+            assert_eq!(fades.drawn(&runs, WidgetState::HOVER), vec![Some(held)]);
+        }
     }
 
     /// The delay is waited after each turn before the progress moves.

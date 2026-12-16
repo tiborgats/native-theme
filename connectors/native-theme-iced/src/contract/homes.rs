@@ -46,10 +46,12 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// box's list, rows, row labels and editable arrow, which
 /// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8), and
 /// the primary button's hovered and pressed fills and labels, which
-/// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), and the 4
+/// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), the 4
 /// of a number input's arrows, `input.step_arrow`'s, which
-/// `widgets::number_arrows` reads since 0.8.3.
-const HOMES_LISTED: usize = 342;
+/// `widgets::number_arrows` reads since 0.8.3, and a progress bar's fill
+/// while its value is unknown, which `widgets::ProgressBar` reads since
+/// 0.8.3.
+const HOMES_LISTED: usize = 343;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

@@ -87,9 +87,18 @@ const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
 /// for it to bound.
 ///
 /// An SVG that turns is rasterised once, at the scale
-/// [`window_scale`](crate::widgets::window_scale) states, and its pixels
-/// turned; where none states one, at twice the diameter, sharp in a window at
-/// scale 2, a little harder-edged below it and softer above.
+/// [`window_scale`](crate::widgets::window_scale) states, raised to a whole
+/// one, and its pixels turned; where none states one, at twice the diameter,
+/// sharp in a window at scale 2, a little harder-edged below it and softer
+/// above.
+///
+/// **iced's software renderer** (tiny-skia) places a picture at a whole
+/// number of its own pixels and turns it about the place asked for. The
+/// spinner asks for such a place, which a scrolled page keeps where a whole
+/// number of the picture's pixels make one of the window's logical ones: an
+/// SVG at a `diameter` that is a whole number. Any other picture turns up to
+/// one of its own pixels off its middle in a scrolled page, each way, and so
+/// circles by as much.
 ///
 /// **Build it once** per theme and icon set -- [`crate::spinner()`] reads the
 /// icon theme from the file system and recolours every frame -- and call
@@ -349,7 +358,8 @@ struct Kept {
 struct Pixels {
     /// The SVG's id and the side asked for.
     of: (u64, u32),
-    handle: iced_core::image::Handle,
+    /// `None` where it cannot be rasterised.
+    handle: Option<iced_core::image::Handle>,
 }
 
 /// The scale an SVG that turns is rasterised at where no
@@ -360,25 +370,26 @@ struct Pixels {
 const UNSTATED_SCALE: u32 = 2;
 
 impl Pixels {
-    /// `svg`'s pixels, `diameter` across at the scale stated, those `kept`
-    /// where they are the same; `None` where it has none.
+    /// `svg`'s pixels, `diameter` across at the scale stated, raised to a
+    /// whole one so that a scroll by whole logical pixels ([`on_pixel`]) is
+    /// one by whole pixels of these; those `kept` where they are the same.
+    /// `None` where `diameter` is no size.
     fn of(svg: &iced_core::svg::Handle, diameter: f32, kept: Option<Self>) -> Option<Self> {
-        let scaled = match crate::scale::stated() {
-            Some(scale) => diameter * scale,
-            None => diameter * UNSTATED_SCALE as f32,
+        let scale = match crate::scale::stated() {
+            Some(scale) => scale.ceil(),
+            None => UNSTATED_SCALE as f32,
         };
-        let of = (svg.id(), loaded_size(scaled.ceil())?);
+        let of = (svg.id(), loaded_size((diameter * scale).ceil())?);
         if let Some(kept) = kept.filter(|kept| kept.of == of) {
             return Some(kept);
         }
-        let iced_core::svg::Data::Bytes(bytes) = svg.data() else {
-            return None;
+        let handle = match svg.data() {
+            iced_core::svg::Data::Bytes(bytes) => rasterize_svg(bytes, of.1)
+                .ok()
+                .and_then(|image| to_image_handle(&image)),
+            iced_core::svg::Data::Path(_) => None,
         };
-        let image = rasterize_svg(bytes, of.1).ok()?;
-        Some(Self {
-            of,
-            handle: to_image_handle(&image)?,
-        })
+        Some(Self { of, handle })
     }
 }
 
@@ -386,7 +397,9 @@ impl Pixels {
 /// a 64th of one past it: iced_tiny_skia 0.14.1 cuts an image's place down to
 /// a whole number of them (`src/raster.rs`, `Pipeline::draw`) while it turns
 /// the image about the middle of the place given, so one between two pixels
-/// would circle instead of turn.
+/// would circle instead of turn. The place it cuts has the page's scroll in
+/// it, a whole number of logical pixels (iced_widget 0.14.2
+/// `src/scrollable.rs`, `State::translation`), which no widget is told.
 fn on_pixel(at: f32, pixel: f32) -> f32 {
     ((at / pixel).round() + 1.0 / 64.0) * pixel
 }
@@ -447,7 +460,7 @@ impl Shown {
             Frame::Image(handle) => Some(handle.clone()),
             Frame::Svg(svg) => {
                 let pixels = Pixels::of(svg, self.diameter, kept.take());
-                let handle = pixels.as_ref().map(|pixels| pixels.handle.clone());
+                let handle = pixels.as_ref().and_then(|pixels| pixels.handle.clone());
                 kept.set(pixels);
                 handle
             }
@@ -916,9 +929,10 @@ mod tests {
     /// every angle, whether the window's scale is stated or not: at an eighth
     /// and a quarter of a turn each pixel is the bar's share of it, and over a
     /// whole turn the ink's amount stays and its middle goes round the
-    /// picture's. The limits are over what both renderers give: at a stated
-    /// scale 0.087 of a pixel's share, 3.2 % of the ink and 0.054 of a pixel
-    /// off the middle, at none 0.355, 6.0 % and 0.123.
+    /// picture's; in a scrolled page too, the scroll no whole number of
+    /// pixels at scale 1.25. The limits are over what both renderers give: at
+    /// a whole scale stated 0.087 of a pixel's share, 3.2 % of the ink and
+    /// 0.054 of a pixel off the middle, else 0.355, 6.0 % and 0.123.
     #[test]
     fn an_svg_turns_about_its_middle_at_its_size() -> TestResult {
         let bar = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg>"#;
@@ -932,22 +946,46 @@ mod tests {
             fade: None,
             opacity: 1.0,
         };
-        // The picture's middle is 18 in, the room's; at scale 1.25 its place,
-        // 7.5 pixels in, is the whole 8 (`on_pixel`).
-        for (scale, stated, centre) in [
-            (1.0_f32, true, 18.0_f32),
-            (1.25, true, 18.4),
-            (2.0, true, 18.0),
-            (1.0, false, 18.0),
-            (2.0, false, 18.0),
+        // The picture's middle is 18 in, the room's.
+        let centre = 18.0;
+        for (scale, stated, scrolled) in [
+            (1.0_f32, true, None),
+            (1.25, true, None),
+            (1.25, true, Some(33.0)),
+            (2.0, true, None),
+            (1.0, false, None),
+            (1.25, false, Some(33.0)),
+            (2.0, false, None),
         ] {
             let side = (SIDE * scale).round() as u32;
             let element = |turns| {
-                let content = Element::<(), Theme, iced::Renderer>::new(shown(turns));
+                let picture = Element::<(), Theme, iced::Renderer>::new(shown(turns));
+                let content = match scrolled {
+                    Some(by) => iced_widget::scrollable(iced_widget::column![
+                        iced_widget::space().height(by),
+                        picture,
+                        iced_widget::space().height(SIDE),
+                    ])
+                    .direction(iced_widget::scrollable::Direction::Vertical(
+                        iced_widget::scrollable::Scrollbar::hidden(),
+                    ))
+                    .id("page")
+                    .into(),
+                    None => picture,
+                };
                 crate::widgets::window_scale(stated.then_some(scale), content)
             };
             let mut window = Window::new(element(0.0), Size::new(SIDE, SIDE))?;
-            let (most_sum, most_off, most_ink) = if stated {
+            if let Some(by) = scrolled {
+                window.operate(&mut iced_core::widget::operation::scrollable::scroll_to(
+                    iced_core::widget::Id::new("page"),
+                    iced_core::widget::operation::scrollable::AbsoluteOffset {
+                        x: None,
+                        y: Some(by),
+                    },
+                ));
+            }
+            let (most_sum, most_off, most_ink) = if stated && scale.fract() == 0.0 {
                 (0.05, 0.1, 0.1)
             } else {
                 (0.1, 0.2, 0.4)
@@ -956,7 +994,8 @@ mod tests {
             let steps = 48_u32;
             for step in 0..steps {
                 let turns = step as f32 / steps as f32;
-                let what = format!("scale {scale}, stated {stated}, {step} of {steps}");
+                let what =
+                    format!("scale {scale}, stated {stated}, {scrolled:?}, {step} of {steps}");
                 window.rebuild(element(turns));
                 let shot = window.shot(scale);
                 let ink: Vec<f32> = shot
@@ -1003,12 +1042,29 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>"#
                 .as_bytes(),
         );
+        let id = |pixels: &Pixels| pixels.handle.as_ref().map(iced_core::image::Handle::id);
         let first = Pixels::of(&svg, 24.0, None).unwrap();
-        let id = first.handle.id();
+        let made = id(&first);
+        assert!(made.is_some());
         let again = Pixels::of(&svg, 24.0, Some(first)).unwrap();
-        assert_eq!(again.handle.id(), id);
+        assert_eq!(id(&again), made);
         let larger = Pixels::of(&svg, 25.0, Some(again)).unwrap();
-        assert_ne!(larger.handle.id(), id);
+        assert_ne!(id(&larger), made);
+    }
+
+    /// An SVG that cannot be rasterised is tried once for a size.
+    #[test]
+    fn a_broken_svg_is_tried_once_for_its_size() {
+        let broken = iced_core::svg::Handle::from_memory(b"<svg".as_slice());
+        let failed = Pixels::of(&broken, 24.0, None).unwrap();
+        assert!(failed.handle.is_none());
+        let whole = iced_core::image::Handle::from_rgba(1, 1, vec![0; 4]);
+        let kept = Pixels {
+            handle: Some(whole.clone()),
+            ..failed
+        };
+        let again = Pixels::of(&broken, 24.0, Some(kept)).unwrap();
+        assert_eq!(again.handle.map(|handle| handle.id()), Some(whole.id()));
     }
 
     /// Each kind draws its own: none the set's indicator, an icon the role's,

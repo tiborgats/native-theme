@@ -177,9 +177,10 @@ struct CheckFade {
 impl IndicatorFades {
     /// The frame at `now` of `toggle`'s indicator showing `state`: its
     /// fades' ([`Fades::frame`]) and its check's, which sets off from where
-    /// it stands towards off or on over the state's transition; from
-    /// checked to partially checked and back it changes at once (K178).
-    /// Whether anything still changes after it.
+    /// it stands towards off or on over the state's transition; between
+    /// checked and partially checked the mark changes at once (K178), a
+    /// change still running going on with the new one. Whether anything
+    /// still changes after it.
     pub(crate) fn frame(&mut self, toggle: &ToggleLook, state: WidgetState, now: Instant) -> bool {
         let fading = match &toggle.fades {
             Some(runs) => self.flags.frame(runs, state, now).1,
@@ -192,13 +193,8 @@ impl IndicatorFades {
             flag: to,
             shown: (to, now),
         });
-        let (from, _) = check.shown;
-        if to != from && on && from != WidgetState::NONE {
-            check.progress = Crossing::settled(on, now);
-        } else {
-            let motion = toggle.at(state).and_then(|look| look.check);
-            check.progress.go(on, motion, now);
-        }
+        let motion = toggle.at(state).and_then(|look| look.check);
+        check.progress.go(on, motion, now);
         if on {
             check.flag = to;
         }
@@ -208,13 +204,14 @@ impl IndicatorFades {
 
     /// While the check changes between off and on, the flag it runs to or
     /// comes from and how far on it is, as the last frame showed it: what
-    /// [`native_theme::indicator_passes`] takes; `None` settled, and where
+    /// [`native_theme::indicator_passes`] takes, a curve that overshoots
+    /// held to 0 to 1; `None` settled, and where
     /// `state`'s check is not the last frame's, which shows the change at
     /// once until a frame takes it.
     fn check(&self, state: WidgetState) -> Option<(WidgetState, f32)> {
         let check = self.check.as_ref()?;
         let (shown, now) = check.shown;
-        let c = check.progress.running(now)?;
+        let c = check.progress.running(now)?.clamp(0.0, 1.0);
         (shown == check_of(state)).then_some((check.flag, c))
     }
 }

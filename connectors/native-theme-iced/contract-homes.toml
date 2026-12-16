@@ -2259,6 +2259,11 @@ moves = [
   { row = "crate::widgets::popover" },
 ]
 
+[homes."progress_bar.fill(INDETERMINATE).fill"]
+moves = [
+  { row = "crate::widgets::ProgressBar (value unknown)" },
+]
+
 [homes."progress_bar.fill(NONE).fill"]
 leaves = ["progress_bar.fill_color"]
 moves = [
@@ -4173,6 +4178,9 @@ homes = ["progress_bar.fill(NONE).fill"]
 
 [rows."crate::widgets::ProgressBar (groove)"]
 homes = ["progress_bar.track(NONE).fill", "progress_bar.track(NONE).stroke.color"]
+
+[rows."crate::widgets::ProgressBar (value unknown)"]
+homes = ["progress_bar.fill(INDETERMINATE).fill"]
 
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]

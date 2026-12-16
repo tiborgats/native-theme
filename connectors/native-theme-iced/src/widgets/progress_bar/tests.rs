@@ -1,7 +1,7 @@
 use native_theme::{Preset, ThemeContext, Transition};
 
 use super::*;
-use crate::widgets::text_field::tests::{TestResult, Timed, kde};
+use crate::widgets::text_field::tests::{TestResult, Timed, assert_between, kde};
 
 const WIDTH: f32 = 200.0;
 const AWAY: mouse::Cursor = mouse::Cursor::Unavailable;
@@ -46,6 +46,36 @@ fn a_known_value_fills_its_share_from_the_leading_end() -> TestResult {
         assert_eq!(window.window.node.size(), Size::new(WIDTH, 6.0));
         assert_eq!(filled(&mut window, 0, colour), want.collect::<Vec<_>>());
         assert!(!window.redraw);
+    }
+    Ok(())
+}
+
+/// A fill shorter than it is high is the end of one 6 long, cut at the value
+/// (Breeze's `drawProgressBarContentsControl`): at 1 % of 200 the same 2
+/// columns as at 3 %, the rest the groove alone, mirrored from right to left.
+#[test]
+fn a_fill_shorter_than_high_is_cut_at_its_value() -> TestResult {
+    let ltr = kde();
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for (r, mirrored) in [(&ltr, false), (&rtl, true)] {
+        let column = |window: &Timed<'_>, at: u32| {
+            let x = if mirrored { WIDTH as u32 - 1 - at } else { at };
+            (0..6).map(|y| window.px((x, y))).collect::<Vec<_>>()
+        };
+        let mut empty = shown(r, Some(0.0))?;
+        let mut short = shown(r, Some(0.01))?;
+        let mut whole = shown(r, Some(0.03))?;
+        for window in [&mut empty, &mut short, &mut whole] {
+            let _ = window.at(0, AWAY);
+        }
+        for at in 0..8 {
+            let like = if at < 2 { &whole } else { &empty };
+            for (got, want) in column(&short, at).into_iter().zip(column(like, at)) {
+                assert_between(got, want, want, 0.0, &format!("{mirrored} {at}"));
+            }
+        }
+        assert_ne!(column(&short, 1), column(&empty, 1), "{mirrored}");
     }
     Ok(())
 }

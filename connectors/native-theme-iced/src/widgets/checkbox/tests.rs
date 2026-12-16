@@ -1266,6 +1266,114 @@ fn off_to_mixed_squares_only_at_the_end() -> TestResult {
     Ok(())
 }
 
+/// A box changed from checked to partially checked while its check still
+/// fades in goes on from where it stands, the squares at the end of that
+/// fade, as Breeze starts its animation on checked or not alone.
+#[test]
+fn a_running_check_goes_on_to_mixed() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(checked_box(&r, Checked::Off)?, SIZE)?;
+    let b = indicator(&t.window).ok_or("no indicator")?;
+    let square = (b.x as u32 + 8, b.y as u32 + 8);
+    // Clear of every mark and of the line.
+    let fill = (b.x as u32 + 8, b.y as u32 + 3);
+    let off = t.at(0, none).px(fill);
+    let mut settled = Timed::new(checked_box(&r, Checked::Mixed)?, SIZE)?;
+    let on = settled.at(0, none).px(fill);
+    t.window.rebuild(checked_box(&r, Checked::On)?);
+    let _ = t.at(100, none);
+    let _ = t.at(150, none);
+    t.window.rebuild(checked_box(&r, Checked::Mixed)?);
+    for (ms, part) in [(150, 0.5), (185, 0.8)] {
+        let t = t.at(ms, none);
+        assert_between(t.px(fill), off, on, part, "the fill");
+        assert_eq!(t.px(square), t.px(fill), "{ms}: a square");
+        assert!(t.redraw, "{ms}");
+    }
+    let t = t.at(200, none);
+    assert!(!t.redraw);
+    let mark = to_color(r.checkbox.checkmark(WidgetState::INDETERMINATE).color);
+    assert!(near(Some(t.px(square)), mark), "no square");
+    Ok(())
+}
+
+/// kde-breeze whose check box, radio button and switch move by `timing`
+/// over 100 ms.
+fn moved_by(timing: native_theme::Timing) -> ResolvedTheme {
+    use native_theme::{CheckboxRule, PartPatch, RadioRule, SwitchRule, ThemePatch, Transition};
+    let part = PartPatch::new().transition(Some(Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing,
+    }));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .checkbox(CheckboxRule::new().indicator(part.clone()))
+                .radio(RadioRule::new().indicator(part.clone()))
+                .switch(SwitchRule::new().thumb(part)),
+        )
+        .resolve(&ThemeContext::light())
+}
+
+/// A curve that leaves 0 to 1 is held to them: iced's software renderer
+/// draws no colour outside them. Where it is past an end the fill, the dot
+/// and the thumb are that end's.
+#[test]
+fn a_curve_past_its_ends_is_held_to_them() -> TestResult {
+    use native_theme::Timing;
+    let none = mouse::Cursor::Unavailable;
+    let spring = Timing::Spring {
+        mass: 1.0,
+        stiffness: 4000.0,
+        damping: 10.0,
+    };
+    for (timing, past_on) in [
+        (Timing::CubicBezier(0.3, 2.0, 0.7, 2.0), Some(150)),
+        (Timing::CubicBezier(0.3, -1.0, 0.7, 2.0), None),
+        (spring, Some(150)),
+    ] {
+        let r = moved_by(timing);
+        for which in [Control::Checkbox, Control::Radio] {
+            let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+            let (_, b, _) = placed(&t.window).ok_or("no control")?;
+            let points = [(8, 3), (8, 8)].map(|(x, y)| (b.x as u32 + x, b.y as u32 + y));
+            let mut settled = Timed::new(control(&r, which, true, 1.0)?, SIZE)?;
+            let settled = settled.at(0, none);
+            let _ = t.at(0, none);
+            for (on, start) in [(true, 100), (false, 300)] {
+                t.window.rebuild(control(&r, which, on, 1.0)?);
+                for ms in (0..100).step_by(5) {
+                    let t = t.at(start + ms, none);
+                    if on && past_on == Some(start + ms) {
+                        for at in points {
+                            let (got, want) = (t.px(at), settled.px(at));
+                            assert_between(got, want, want, 0.0, &format!("{which:?} {timing:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+        let _ = t.at(0, none);
+        t.window.rebuild(switch(&r, true)?);
+        let _ = t.at(100, none);
+        for ms in (0..100).step_by(5) {
+            let moving = t.at(100 + ms, none);
+            assert!(moving.redraw, "{timing:?} {ms}");
+            if past_on == Some(100 + ms) {
+                let b = bounds(&t.window).ok_or("no switch")?;
+                let right = (b.x + b.width) as u32;
+                let y = b.center_y() as u32;
+                let window = t.px((right + 4, y));
+                assert_eq!(t.px((right + 1, y)), window, "{timing:?}: past the track");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// K179: the dot grows and fades in together, its side and its opacity the
 /// check's progress, and goes the same way back.
 #[test]

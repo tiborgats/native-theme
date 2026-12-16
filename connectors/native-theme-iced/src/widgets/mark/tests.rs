@@ -527,6 +527,43 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     Ok(())
 }
 
+/// A number longer than its field is cut where the step column starts: the
+/// column looks as beside a short one, in both directions.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_long_number_ends_at_the_step_column() -> TestResult {
+    use iced_aw::widget::NumberInput;
+    use native_theme::{Direction, Preset, ThemeContext};
+
+    let size = Size::new(160.0, 60.0);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let column = |value: i64| -> Result<Vec<Option<[u8; 3]>>, Box<dyn std::error::Error>> {
+            let input = NumberInput::new(&value, 0..=i64::MAX, |_| ())
+                .padding(8.0)
+                .width(120.0);
+            let mut window = Window::new(number_arrows(&r, input)?, size)?;
+            let steps = Layout::new(&window.node)
+                .children()
+                .nth(1)
+                .ok_or("no steps")?
+                .bounds();
+            let shot = window.shot(1.0);
+            let (xs, ys) = (steps.x as u32, steps.y as u32);
+            Ok((ys..ys + steps.height as u32)
+                .flat_map(|y| (xs..xs + steps.width as u32).map(move |x| (x, y)))
+                .map(|(x, y)| window.pixel(&shot, 1.0, x, y))
+                .collect())
+        };
+        assert!(
+            column(5)? == column(8_888_888_888_888_888)?,
+            "{direction:?}: the number runs into the column"
+        );
+    }
+    Ok(())
+}
+
 /// A number input's field takes the theme's line by its state, fading as
 /// the text field's does (K194), and each arrow `input.step_arrow`'s colour
 /// by its own button's state and fade (K203): the one left fades out as the

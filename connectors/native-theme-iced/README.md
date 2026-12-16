@@ -261,7 +261,8 @@ let controls: Column<'_, Message> = column![
   pointer, pressed and unable to step, fading as that states, or in the
   field's text colour where the theme leaves it unstated; the buttons stand
   in `input.step_column`, at the field's left from right to left, where the
-  theme states one, else where `iced_aw` puts them.
+  theme states one, a long number cut where it starts, else where `iced_aw`
+  puts them.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
   `section`, `panel`, `bar`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
   with rows, separators and headings of the connector's own: a row draws
@@ -807,7 +808,10 @@ A set without the icon or the indicator (SF Symbols and Segoe have no
 indicator) gets the arc. What turns, turns once per `spinner.period_ms` where
 the theme states it, else once a second or, an indicator, at its set's pace. An
 SVG that turns is rasterised once and its pixels turned, at the window's scale
-where `window_scale` states it.
+where `window_scale` states it, raised to a whole one. iced's software renderer
+turns a picture whose pixels do not divide the window's logical ones (an image,
+or an SVG at a diameter that is no whole number) up to one of its own pixels off
+its middle in a scrolled page, so that it circles by as much.
 
 It fades in over `spinner.fade` when it appears. `running(false)` fades it out
 and keeps its room empty; an application that leaves it out of its view takes

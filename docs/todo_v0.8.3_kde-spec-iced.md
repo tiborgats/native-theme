@@ -733,8 +733,8 @@ run as shared §2.5's "A change of state" says, as `Fade::go` already does.
 - **The check box and the radio button** draw a stated indicator transition as shared §2.5's "How a stated indicator transition
   is drawn" says. From unchecked the mark is drawn along over the fraction `min(1, c * w)` of its length at opacity `c`, `c`
   the check's progress and `w` the mark's stroke width in logical pixels (2.002 under KDE: qpen.cpp counts a dash in pen
-  widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once, the
-  mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
+  widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once from
+  rest, a change still running going on with the new mark; the mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
   (K186) is the indicator's `fades`, by `indicator_passes` (I13), which then takes the check's flag and `c`.
 - **The switch** (K190): the thumb slides by `switch.thumb`'s transition and nothing else fades. The track is drawn in the
   unchecked look, and over it the checked look's fill from the track's leading end to the thumb's far edge, so the on colour

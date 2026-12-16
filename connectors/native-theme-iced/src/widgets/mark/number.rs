@@ -134,6 +134,26 @@ impl StepColumn {
         })
     }
 
+    /// `field`, a text input's node, its text cut where this column starts.
+    fn clear_of(self, field: &layout::Node) -> layout::Node {
+        let Some((text, icon)) = field.children().split_first() else {
+            return field.clone();
+        };
+        let taken = self.gap + self.size.width;
+        let own = text.bounds();
+        let (from, to) = if self.rtl {
+            (own.x.max(taken), own.x + own.width)
+        } else {
+            (own.x, (own.x + own.width).min(field.size().width - taken))
+        };
+        let mut children = vec![
+            layout::Node::new(Size::new((to - from).max(0.0), own.height))
+                .move_to(Point::new(from, own.y)),
+        ];
+        children.extend_from_slice(icon);
+        layout::Node::with_children(field.size(), children).move_to(field.bounds().position())
+    }
+
     /// `input`, a number input's node of its field and its two step
     /// buttons, with the buttons in this column: centred in the field's
     /// height, the increase button's half above the decrease button's.
@@ -163,7 +183,7 @@ impl StepColumn {
         );
         layout::Node::with_children(
             input.size(),
-            vec![field.clone(), buttons.move_to(Point::new(x, y))],
+            vec![self.clear_of(field), buttons.move_to(Point::new(x, y))],
         )
     }
 }
@@ -497,9 +517,10 @@ where
 /// further in `input.text(DISABLED).color` faded by `input.disabled_opacity`
 /// where stated; the text colour handed down where the theme states none.
 /// The buttons have no fill of their own. They stand in `input.step_column`
-/// where the theme states one, else in iced_aw's own places; from right to
-/// left that column stands at the field's left and the number at its right,
-/// in place of an alignment of its own.
+/// where the theme states one, a long number cut where it starts, else in
+/// iced_aw's own places; from right to left that column stands at the
+/// field's left and the number at its right, in place of an alignment of its
+/// own.
 ///
 /// Where the theme states no arrow, or no size or stroke width for it, or
 /// the arrow is a shape this version cannot draw, iced_aw's letters stay,

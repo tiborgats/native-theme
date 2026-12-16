@@ -355,12 +355,14 @@ impl<Message> SwitchBox<'_, Message> {
 
     /// Where the thumb stands while it slides, as the last frame showed it;
     /// `None` at its end, and where the switch has been toggled since that
-    /// frame, which shows the change at once until a frame takes it.
+    /// frame, which shows the change at once until a frame takes it. A curve
+    /// that overshoots is held to the ends, the thumb and the checked fill
+    /// inside the track.
     fn sliding(&self, state: &SwitchState) -> Option<f32> {
         let thumb = state.thumb.as_ref()?;
         let (shown, now) = thumb.shown;
         (shown == self.is_toggled && thumb.position.is_running(now))
-            .then(|| thumb.position.look(now))
+            .then(|| thumb.position.look(now).clamp(0.0, 1.0))
     }
 
     /// The track of a switch at `bounds` and its thumb, `position` of the

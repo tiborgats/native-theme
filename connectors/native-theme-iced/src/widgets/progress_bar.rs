@@ -63,7 +63,9 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme) -> Mapped<ProgressBarLook> {
 /// A progress bar of the theme's look, `progress_bar.track`'s least height
 /// high, iced's own where unstated, the part of it `value` gives filled from
 /// the side reading starts at. A new value is shown at once, or moved to
-/// where the filled part states a `transition`.
+/// where the filled part states a `transition`. A part shorter than it is
+/// high is the end of one as long as it is high, cut at the value, so that
+/// its corners stay the groove's (Breeze's `drawProgressBarContentsControl`).
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
 /// `WidgetState::INDETERMINATE`; `progress_bar.indeterminate_stripes` and
@@ -188,7 +190,7 @@ where
         _style: &renderer::Style,
         layout: Layout<'_>,
         _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
+        viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
         paint_part(renderer, bounds, &self.look.track);
@@ -214,12 +216,23 @@ where
         };
         let width = value * room.width;
         if width > 0.0 {
-            let x = if self.look.rtl {
-                room.x + room.width - width
-            } else {
-                room.x
+            let filled = |width: f32| Rectangle {
+                x: if self.look.rtl {
+                    room.x + room.width - width
+                } else {
+                    room.x
+                },
+                width,
+                ..room
             };
-            paint_part(renderer, Rectangle { x, width, ..room }, &self.look.fill);
+            let least = room.height.min(room.width);
+            if width >= least {
+                paint_part(renderer, filled(width), &self.look.fill);
+            } else if let Some(clip) = filled(width).intersection(viewport) {
+                renderer.with_layer(clip, |renderer| {
+                    paint_part(renderer, filled(least), &self.look.fill);
+                });
+            }
         }
     }
 }
