@@ -8172,8 +8172,8 @@ fn indicator_state(cell: &str) -> Result<WidgetState, String> {
 
 /// Core C10.2 and C10.3 (design run 11b; kde-more.md K211): `tests/vectors/breeze_indicator.tsv`,
 /// pixels Breeze's indicator covers partly, at rest, under the pointer, disabled and while the
-/// check fades: the passes are within 2 steps of each. A settled indicator that is not disabled is
-/// over 2 steps off by the first pass alone.
+/// check fades, both ways and under the pointer too: the passes are within 2 steps of each. An
+/// indicator that is not disabled is over 2 steps off by the first pass alone.
 #[test]
 fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
     let [light, dark] = both_schemes();
@@ -8225,9 +8225,7 @@ fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
         let first = passes.get(..1).ok_or("no pass")?;
         let once = passes_pixel(part, first, window, shares)?;
         assert!(
-            fading.is_some()
-                || state.contains(WidgetState::DISABLED)
-                || steps_apart(once, measured) > 2,
+            state.contains(WidgetState::DISABLED) || steps_apart(once, measured) > 2,
             "{:?}: {row:?}",
             once.to_srgb8()
         );
