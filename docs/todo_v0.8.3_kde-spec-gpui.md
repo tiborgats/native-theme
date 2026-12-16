@@ -1085,8 +1085,10 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    and tab labels first, one test per widget; where component lays the text, the difference per size goes into the
    report and README *Limits*, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scale 1.25 is recorded, not
    asserted (K188 was measured at scale 1).
-   **Result (both engines, 7 to 14 pt, scale 1):** the labels of the push button, the toolbar button, the segment, the
-   list row, the check box, the radio and the switch stand on Qt's row. At 9 pt the tab's and the drop-down's stand 1 px
+   **Result (both engines, 7 to 14 pt, scales 1 and 2; GPUI's read from the pixels of its headless renderer):** the
+   labels of the push button, the toolbar button, the segment, the list row, the check box, the radio and the switch
+   stand on Qt's row, and at 1.25 and 1.5 on the row the rule gives there too, which no measurement of Breeze's
+   backs. At 9 pt the tab's and the drop-down's stand 1 px
    above it (row 19, Qt's 20): open, not built. A text field's, which component lays, stands on 18 at 9 pt where the
    rule gives 19; K188 was not measured on a line edit, so which is Breeze's is open.
 

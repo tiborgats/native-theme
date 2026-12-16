@@ -180,6 +180,50 @@ fn an_undrawable_transition_keeps_the_panel(cx: &mut TestAppContext) {
     assert!(!shown(cx, "date-calendar"), "gone at once");
 }
 
+/// Nor does the panel's own: the calendar, a menu and a list's rows keep
+/// what the theme states of them, and the transitions are named.
+#[gpui::test]
+fn an_undrawable_fade_of_a_part_keeps_its_look(cx: &mut TestAppContext) {
+    use native_theme::{ListRule, MenuRule, PartPatch, ThemePatch, Timing, Transition};
+    let slack = PartPatch::new().transition(Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Spring {
+            mass: 1.0,
+            stiffness: 0.0,
+            damping: 1.0,
+        },
+    }));
+    let patch = ThemePatch::new()
+        .menu(MenuRule::new().panel(slack.clone()))
+        .list(ListRule::new().highlight(slack));
+    let mut r = kde();
+    r.apply_patch(&patch);
+    let homes: Vec<_> = crate::widgets::transitions_unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(
+        homes,
+        ["menu.panel.transition", "list.highlight.transition"]
+    );
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let panel = bounds(cx, "date-calendar");
+    assert_eq!(
+        fill_on(cx, panel),
+        crate::fill_color(&r.menu.panel(WidgetState::NONE))
+    );
+    let chosen = bounds(cx, "native-day-2020-12-16");
+    let want = highlight(&r, WidgetState::SELECTED);
+    assert!(want.is_some(), "kde-breeze states it");
+    assert!(
+        fills(cx)
+            .iter()
+            .any(|(b, fill)| chosen.contains(&b.center()) && Some(*fill) == want),
+        "the chosen day's highlight"
+    );
+}
+
 /// Each of two fields in one parent has a fade of its own: the second opens
 /// visibly while the first leaves.
 #[gpui::test]
@@ -530,7 +574,7 @@ fn the_grids_keys_move_and_enter_takes(cx: &mut TestAppContext) {
     assert!(!field.is_open(cx));
     assert_eq!(field.date(cx), Some(today));
 
-    refuse(cx, &field, |day| *day == date(2020, 12, 17));
+    refuse(cx, &field, |day: &Date| *day == date(2020, 12, 17));
     press(cx, "space");
     assert!(field.is_open(cx), "Space opens it");
     press(cx, "right");
@@ -548,17 +592,12 @@ fn the_grids_keys_move_and_enter_takes(cx: &mut TestAppContext) {
 }
 
 /// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.
-fn refuse(
-    cx: &mut VisualTestContext,
-    field: &Field,
-    refused: impl Fn(&Date) -> bool + Send + Sync + 'static,
-) {
+fn refuse(cx: &mut VisualTestContext, field: &Field, refused: impl Into<gpui_base::Matcher>) {
     cx.update(|window, cx| {
         field.state.update(cx, |s, cx| {
             s.set_date(Some(CHOSEN), window, cx);
             s.calendar().clone().update(cx, |calendar, cx| {
-                let matcher = gpui_base::Matcher::custom(refused);
-                calendar.set_disabled_matcher(matcher, window, cx);
+                calendar.set_disabled_matcher(refused, window, cx);
             });
         });
     });
@@ -574,7 +613,7 @@ fn refused_dates_are_gone_past_and_never_taken(cx: &mut TestAppContext) {
     let r = kde();
     let (cx, field) = closed(cx, Some(&r), DateLocale::default());
     let taken = [date(2020, 11, 10), CHOSEN, date(2021, 3, 1)];
-    refuse(cx, &field, move |day| !taken.contains(day));
+    refuse(cx, &field, move |day: &Date| !taken.contains(day));
     focus_next(cx);
     for (key, want) in [
         ("up", date(2021, 3, 1)),
@@ -601,6 +640,107 @@ fn refused_dates_are_gone_past_and_never_taken(cx: &mut TestAppContext) {
     press(cx, "enter");
     assert!(field.is_open(cx), "a refused day is not taken");
     assert_eq!(field.date(cx), Some(CHOSEN));
+    // To the Tuesday of the week after, refused as well.
+    click(cx, "native-weeks");
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(field.at(cx), Some(date(2021, 3, 2)));
+    click(cx, "native-date-line");
+    press(cx, "ctrl-a");
+    cx.simulate_input("2021-02-10");
+    press(cx, "enter");
+    assert!(field.is_open(cx), "a refused date typed is not taken");
+    assert_eq!(field.date(cx), Some(CHOSEN));
+    press(cx, "ctrl-a");
+    cx.simulate_input("2021-03-01");
+    press(cx, "enter");
+    assert_eq!(field.date(cx), Some(date(2021, 3, 1)), "one that may be");
+}
+
+/// A key on the closed field asks the matcher for a few dates, not for every
+/// day to the calendar's end: past an interval and a range to their ends,
+/// and over a year of what only the application knows.
+#[gpui::test]
+fn a_key_asks_for_few_dates(cx: &mut TestAppContext) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use gpui_base::Matcher;
+
+    let r = kde();
+    let (cx, field) = closed(cx, Some(&r), DateLocale::default());
+    focus_next(cx);
+    const FROM: Date = date(2020, 12, 10);
+    const TO: Date = date(9000, 1, 1);
+    const NEXT_YEAR: Date = date(2021, 6, 1);
+    // What is refused, and where Up and Down then go from a Wednesday.
+    type Case = (&'static str, fn() -> Matcher, Date, Date);
+    let cases: [Case; 8] = [
+        (
+            "in a range",
+            || Matcher::range(Some(FROM), Some(TO)),
+            date(9000, 1, 2),
+            date(2020, 12, 9),
+        ),
+        (
+            "from a date on",
+            || Matcher::range(Some(FROM), None),
+            CHOSEN,
+            date(2020, 12, 9),
+        ),
+        (
+            "up to a date",
+            || Matcher::range(None, Some(TO)),
+            date(9000, 1, 2),
+            CHOSEN,
+        ),
+        (
+            "before a date",
+            || Matcher::interval(Some(TO), None),
+            TO,
+            CHOSEN,
+        ),
+        (
+            "after a date",
+            || Matcher::interval(None, Some(FROM)),
+            CHOSEN,
+            FROM,
+        ),
+        (
+            "outside two dates",
+            || Matcher::interval(Some(NEXT_YEAR), Some(TO)),
+            NEXT_YEAR,
+            CHOSEN,
+        ),
+        (
+            "Tuesdays and Thursdays",
+            || Matcher::from(vec![2, 4]),
+            date(2020, 12, 18),
+            date(2020, 12, 14),
+        ),
+        ("all", || Matcher::range(None, None), CHOSEN, CHOSEN),
+    ];
+    for (what, matcher, up, down) in cases {
+        for (key, want) in [("up", up), ("down", down)] {
+            refuse(cx, &field, matcher());
+            press(cx, key);
+            assert_eq!(field.date(cx), Some(want), "{what}: {key}");
+        }
+    }
+
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    refuse(cx, &field, move |_: &Date| {
+        count.fetch_add(1, Ordering::Relaxed);
+        true
+    });
+    for key in ["up", "down", "pageup", "pagedown"] {
+        asked.store(0, Ordering::Relaxed);
+        press(cx, key);
+        assert_eq!(field.date(cx), Some(CHOSEN), "{key}");
+        let asked = asked.load(Ordering::Relaxed);
+        assert!((300..400).contains(&asked), "{key}: {asked}");
+    }
 }
 
 /// Space is typed in the field of the bottom row.

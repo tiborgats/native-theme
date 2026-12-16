@@ -41,6 +41,7 @@ pub struct Toast {
     title: SharedString,
     body: Option<SharedString>,
     kind: StatusKind,
+    close_label: Option<SharedString>,
 }
 
 impl Toast {
@@ -68,6 +69,15 @@ impl Toast {
         self
     }
 
+    /// What a screen reader calls its close button, in the application's
+    /// language; "Close" where not given. gpui-component's notification,
+    /// shown where ours cannot be, names its own.
+    #[must_use]
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = Some(label.into());
+        self
+    }
+
     /// The same toast as gpui-component's.
     fn upstream(self) -> Notification {
         Notification::new()
@@ -86,7 +96,7 @@ impl Toast {
 pub(super) struct Toasts {
     shown: ToastManager<u64, Toast>,
     stack: ToastStackState,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// Looks at their time while any is shown.
     clock: Option<Task<()>>,
 }
@@ -332,6 +342,7 @@ fn card(
     let by_button = dismiss.clone();
     let close = close_button(
         "native-toast-close",
+        toast.close_label,
         std::rc::Rc::new(move |_, cx| by_button(cx)),
         window,
         cx,

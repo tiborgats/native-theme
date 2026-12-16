@@ -45,6 +45,7 @@ pub struct Sheet {
     body: Vec<AnyElement>,
     size: Option<Pixels>,
     on_close: Option<Act>,
+    close_label: Option<SharedString>,
 }
 
 impl Sheet {
@@ -67,6 +68,15 @@ impl Sheet {
     #[must_use]
     pub fn on_close(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(f));
+        self
+    }
+
+    /// What a screen reader calls its close button, in the application's
+    /// language; "Close" where not given. gpui-component's sheet, shown
+    /// where ours cannot be, names its own.
+    #[must_use]
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = Some(label.into());
         self
     }
 
@@ -98,7 +108,10 @@ pub(super) struct OpenSheet {
     placement: Placement,
     build: Build,
     focus: FocusHandle,
+    /// What had the focus before it opened.
     before: Option<FocusHandle>,
+    /// The dialog of ours that held `before`.
+    opener: Option<u64>,
     body: ScrollHandle,
     /// Whether a drop-down or a menu was open as a press came down outside,
     /// which the press closes then, and not the sheet.
@@ -109,6 +122,21 @@ impl OpenSheet {
     /// Its number and the focus that holds every other in it.
     pub(super) fn held(&self) -> (u64, &FocusHandle) {
         (self.id, &self.focus)
+    }
+
+    /// Its number, what it gives the focus back to and the overlay of ours
+    /// that holds that.
+    pub(super) fn gave(&self) -> (u64, &Option<FocusHandle>, Option<u64>) {
+        (self.id, &self.before, self.opener)
+    }
+
+    /// The overlay `id` is gone: where the sheet was opened from it, it
+    /// gives the focus to `before` in the overlay `opener` in its place.
+    pub(super) fn handed_on(&mut self, id: u64, before: &Option<FocusHandle>, opener: Option<u64>) {
+        if self.opener == Some(id) {
+            self.before.clone_from(before);
+            self.opener = opener;
+        }
     }
 }
 
@@ -139,15 +167,15 @@ pub fn open_sheet(
         return open_upstream(placement, build, window, cx);
     };
     let focus = cx.focus_handle();
-    let (asker, _) = host.read(cx).asker(window, cx);
+    let asker = host.read(cx).asker(window, cx);
     host.update(cx, |host, cx| {
         let id = host.number();
-        let before = match host.sheet.take() {
-            Some(open) => {
-                host.hand_on(open.id, &open.before, None);
-                open.before
+        let (before, opener) = match host.close_sheet() {
+            // Opened from the sheet it replaces, or from nothing.
+            Some(gone) if asker.0.is_none() || asker.1 == Some(gone.id) => {
+                (gone.before, gone.opener)
             }
-            None => asker,
+            _ => asker,
         };
         host.sheet = Some(OpenSheet {
             id,
@@ -155,6 +183,7 @@ pub fn open_sheet(
             build,
             focus: focus.clone(),
             before,
+            opener,
             body: ScrollHandle::new(),
             popup: Rc::default(),
         });
@@ -192,9 +221,7 @@ pub fn close_sheet(window: &mut Window, cx: &mut App) {
 fn close(host: &Entity<OverlayHost>, window: &mut Window, cx: &mut App) {
     let gone = host.update(cx, |host, cx| {
         cx.notify();
-        let gone = host.sheet.take()?;
-        host.hand_on(gone.id, &gone.before, None);
-        Some(gone)
+        host.close_sheet()
     });
     if let Some(gone) = gone {
         if gone.focus.contains_focused(window, cx) {
@@ -225,7 +252,7 @@ impl SheetLayer {
         let open = self.host.read(cx).sheet.clone()?;
         let theme = ThemeSource::of(cx).and_then(|t| t.look(part));
         let Some(part) = theme else {
-            self.host.update(cx, |host, _| host.sheet = None);
+            self.host.update(cx, |host, _| host.close_sheet());
             window.defer(cx, move |window, cx| {
                 if let Some(before) = open.before {
                     before.focus(window, cx);
@@ -272,7 +299,13 @@ impl SheetLayer {
         };
         let size = sheet.size.unwrap_or(UPSTREAM_EXTENT).min(room);
 
-        let close_button = close_button("native-sheet-close", act.clone(), window, cx);
+        let close_button = close_button(
+            "native-sheet-close",
+            sheet.close_label,
+            act.clone(),
+            window,
+            cx,
+        );
         // The title's row as gpui-component lays it (`sheet.rs`,
         // `RenderOnce for Sheet`).
         let header = div()

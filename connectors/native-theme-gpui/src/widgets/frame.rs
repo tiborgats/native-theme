@@ -208,9 +208,11 @@ impl PartFrame {
     /// draw: a fill or a side in gradients alone, a concentric corner, a
     /// round corner beside sides of different colours that have no
     /// prevailing line ([`Stroke::prevailing`]), an opacity that is not
-    /// finite, a transition whose curve its parameters do not draw, or an
-    /// outer shadow whose numbers are not finite or whose mesh passes its
-    /// bound round an empty box at scale 1 (8 MiB, as iced's painter).
+    /// finite, or an outer shadow whose numbers are not finite or whose mesh
+    /// passes its bound round an empty box at scale 1 (8 MiB, as iced's
+    /// painter). A transition whose parameters draw no curve is none of
+    /// them: the part then changes at once
+    /// ([`transitions_unmapped`](super::transitions_unmapped)).
     pub fn new(part: &PartStyle, home: &'static str) -> Mapped<Self> {
         Ok(Self::with(Looks::One(Box::new(Look::of(part, home)?))))
     }
@@ -620,7 +622,7 @@ impl Look {
             radii,
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
-            motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
+            motion: Motion::drawn(part.transition),
             home,
         })
     }

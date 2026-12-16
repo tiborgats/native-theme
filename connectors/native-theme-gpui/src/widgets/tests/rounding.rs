@@ -80,9 +80,10 @@ fn a_box_at_fractional_places_has_its_edges_on_device_pixels(cx: &mut TestAppCon
     }
 }
 
-/// The baselines of our widgets' labels beside Qt's (kde-more.md K188), read
-/// where glyphs are read.
-#[cfg(feature = "gpui-fast")]
+/// The baselines of our widgets' labels beside Qt's (kde-more.md K188): read
+/// from the scene on GPUI Fast, and on GPUI, whose scene shows no glyph, from
+/// the pixels its headless renderer draws, where the machine has a GPU
+/// adapter (`NT_NO_GPU=1` says that it has none).
 mod baselines {
     use gpui::{FontId, FontMetrics, GlyphId, LineLayout};
     use native_theme::{
@@ -200,71 +201,165 @@ mod baselines {
             .resolve(&ThemeContext::light())
     }
 
-    /// The rows of the glyph `build` draws alone in its box, its text in the
-    /// style `text` gives, at the fonts kde-more.md K188 was checked at.
-    fn rows(
+    /// The scales the trial runs at. K188 was measured at 1 and the rows are
+    /// asserted at the whole ones; at the others they are printed.
+    const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+
+    type Content = fn(&mut Window, &mut App) -> AnyElement;
+
+    /// How high the box of `content` is under `r` at each of [`SCALES`], in
+    /// logical pixels, and the device rows its glyphs are in, from its top.
+    #[cfg(feature = "gpui-fast")]
+    fn drawn(
         base: &mut TestAppContext,
-        text: fn(&ResolvedTheme) -> TextStyle,
-        build: fn(&mut Window, &mut App) -> AnyElement,
-    ) -> Vec<Row> {
+        r: &ResolvedTheme,
+        _: gpui::Hsla,
+        content: Content,
+    ) -> Vec<(f32, Vec<f32>)> {
         let mut app = TestAppContext::build_with_text_system(
             base.dispatcher.clone(),
             None,
             std::sync::Arc::new(NotoSansLines),
         );
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(move |window, cx| {
+                div()
+                    .debug_selector(|| "control".into())
+                    .flex()
+                    .flex_col()
+                    .child(content(window, cx))
+                    .into_any_element()
+            }),
+        );
+        let at_scale = |scale: f32| {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let at = bounds(cx, "control");
+            let glyphs = cx.update(|window, _| scene_read::scene_glyphs(window));
+            let rows = glyphs
+                .into_iter()
+                .map(|(glyph, _)| glyph.origin.y.0 - f32::from(at.top()) * scale);
+            (f32::from(at.size.height), rows.collect())
+        };
+        SCALES.map(at_scale).to_vec()
+    }
+
+    /// The same, the glyphs told by their `colour`, which nothing else in the
+    /// box has; empty without a GPU adapter.
+    #[cfg(not(feature = "gpui-fast"))]
+    fn drawn(
+        _: &mut TestAppContext,
+        r: &ResolvedTheme,
+        colour: gpui::Hsla,
+        content: Content,
+    ) -> Vec<(f32, Vec<f32>)> {
+        use gpui_component::ElementExt as _;
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+            eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+            return Vec::new();
+        }
+        let mut cx = gpui::HeadlessAppContext::with_platform(
+            std::sync::Arc::new(NotoSansLines),
+            std::sync::Arc::new(()),
+            gpui::platform::current_headless_renderer,
+        );
+        let applied = cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::apply(r, cx)
+        });
+        assert_eq!(applied, Ok(()), "the theme maps");
+        let control = Rc::new(Cell::new(Bounds::default()));
+        let at = control.clone();
+        let build: Build = Box::new(move |window, cx| {
+            let at = at.clone();
+            div()
+                .flex()
+                .flex_col()
+                .on_prepaint(move |bounds, _, _| at.set(bounds))
+                .child(content(window, cx))
+                .into_any_element()
+        });
+        let handle = cx
+            .open_window(gpui::size(px(200.), px(60.)), move |_, cx| {
+                cx.new(|_| Harness { build })
+            })
+            .expect("a headless window");
+        let colour = gpui::Rgba::from(colour);
+        let colour = [colour.r, colour.g, colour.b].map(|c| (c * 255.0).round() as u8);
+        let at_scale = |scale: f32| {
+            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.run_until_parked();
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+            .expect("a drawn frame");
+            let image = cx
+                .capture_screenshot(handle.into())
+                .expect("the headless renderer needs a GPU adapter; NT_NO_GPU=1 skips this test");
+            let at = control.get();
+            let rows = image
+                .enumerate_pixels()
+                .filter(|(_, _, pixel)| pixel.0[..3] == colour)
+                .map(|(_, y, _)| y as f32 - f32::from(at.top()) * scale);
+            (f32::from(at.size.height), rows.collect())
+        };
+        SCALES.map(at_scale).to_vec()
+    }
+
+    /// The rows of the glyph `build` draws alone in its box, its text in the
+    /// style `text` gives, at the fonts kde-more.md K188 was checked at.
+    fn rows(
+        base: &mut TestAppContext,
+        text: fn(&ResolvedTheme) -> TextStyle,
+        build: Content,
+    ) -> Vec<Row> {
         let mut rows = Vec::new();
         for points in [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
             let r = breeze_at(points);
-            let offset = text(&r).centre_baseline;
-            assert!(offset.is_some(), "the theme states the offset");
-            let offset = offset.unwrap_or_default();
-            let cx = window_with_preset_resolved(
-                &mut app,
-                &r,
-                Box::new(move |window, cx| {
-                    div()
-                        .debug_selector(|| "control".into())
-                        .flex()
-                        .flex_col()
-                        .child(build(window, cx))
-                        .into_any_element()
-                }),
-            );
-            for scale in [1.0, 2.0] {
-                cx.simulate_scale_factor_change(scale);
-                redraw(cx);
-                let at = bounds(cx, "control");
-                let high = f32::from(at.size.height);
-                let drawn = cx
-                    .update(|window, _| scene_read::scene_glyphs(window))
+            let text = text(&r);
+            let offset = text.centre_baseline.expect("the theme states the offset");
+            let drawn = drawn(base, &r, crate::to_hsla(text.color), build);
+            rows.extend(
+                SCALES
                     .into_iter()
-                    .map(|(glyph, _)| glyph.origin.y.0 - f32::from(at.top()) * scale)
-                    .collect();
-                rows.push(Row {
-                    points,
-                    scale,
-                    high,
-                    drawn,
-                    qt: ((high / 2.0 + offset) * scale + 0.5).floor(),
-                });
-            }
+                    .zip(drawn)
+                    .map(|(scale, (high, drawn))| Row {
+                        points,
+                        scale,
+                        high,
+                        drawn,
+                        qt: ((high / 2.0 + offset) * scale + 0.5).floor(),
+                    }),
+            );
         }
         rows
     }
 
-    /// Asserts each glyph of `rows` on Qt's baseline.
+    /// Asserts each glyph of `rows` on Qt's baseline at the whole scales, and
+    /// prints those that are not at the others (`--no-capture`).
     fn on_qts(rows: &[Row]) {
-        let off: Vec<_> = rows
+        let (off, between): (Vec<_>, Vec<_>) = rows
             .iter()
             .filter(|row| row.drawn != [row.qt])
-            .map(|row| {
-                format!(
-                    "{} pt at {}, {} high: row {:?}, Qt's {}",
-                    row.points, row.scale, row.high, row.drawn, row.qt
-                )
-            })
-            .collect();
-        assert!(off.is_empty(), "{off:#?}");
+            .partition(|row| row.scale.fract() == 0.0);
+        let told = |rows: &[&Row]| {
+            rows.iter()
+                .map(|row| {
+                    format!(
+                        "{} pt at {}, {} high: row {:?}, Qt's {}",
+                        row.points, row.scale, row.high, row.drawn, row.qt
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        eprintln!("of {} rows between: {:#?}", rows.len(), told(&between));
+        assert!(off.is_empty(), "{:#?}", told(&off));
     }
 
     #[gpui::test]

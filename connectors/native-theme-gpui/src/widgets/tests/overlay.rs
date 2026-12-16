@@ -24,7 +24,7 @@ impl Render for Page {
             gpui_base::Button::new("under")
                 .track_focus(&self.focus)
                 .debug_selector(|| "under".into())
-                .size(px(40.))
+                .size(px(80.))
                 .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
         )
     }
@@ -185,10 +185,22 @@ fn near(a: f32, b: f32) -> bool {
     (a - b).abs() < 0.01
 }
 
-/// Clicks outside every panel, in the window's top left corner, where the
-/// page's square lies.
+/// Outside every panel, near the window's top left corner on the page's
+/// square, and below the strip of the application's own title bar, which
+/// macOS and Windows always have ([`STRIP`]).
+const OUTSIDE: gpui::Point<Pixels> = point(px(20.), px(60.));
+
+/// How high the strip is that a window's overlays leave to the
+/// application's own title bar in a window that tells nothing of it.
+const STRIP: Pixels = if cfg!(any(target_os = "macos", target_os = "windows")) {
+    gpui_component::TITLE_BAR_HEIGHT
+} else {
+    Pixels::ZERO
+};
+
+/// Clicks outside every panel.
 fn click_outside(cx: &mut VisualTestContext) {
-    cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
+    cx.simulate_click(OUTSIDE, Modifiers::default());
 }
 
 /// Opens our three overlays in `cx` and closes the dialog and the sheet,
@@ -688,7 +700,7 @@ fn a_release_outside_closes_it(cx: &mut TestAppContext) {
     let (mut cx, _) = themed(cx, &kde());
     open(&mut cx, |dialog| sample(dialog, 40.));
     settle(&mut cx);
-    let (out, none) = (point(px(20.), px(20.)), Modifiers::default());
+    let (out, none) = (OUTSIDE, Modifiers::default());
     let within = centre(bounds(&mut cx, "body"));
     cx.simulate_mouse_down(within, MouseButton::Left, none);
     cx.simulate_mouse_up(out, MouseButton::Left, none);
@@ -833,14 +845,14 @@ fn the_sheet_lies_along_its_edge_in_the_cards_frame(cx: &mut TestAppContext) {
     let (mut cx, page) = themed(cx, &r);
     let view = viewport(&mut cx);
     let w = view.size.width;
-    let h = view.size.height;
+    let h = view.size.height - STRIP;
     for (placement, extent, want) in [
-        (Placement::Right, None, (px(650.), px(0.), px(350.), h)),
-        (Placement::Left, Some(200.), (px(0.), px(0.), px(200.), h)),
+        (Placement::Right, None, (px(650.), STRIP, px(350.), h)),
+        (Placement::Left, Some(200.), (px(0.), STRIP, px(200.), h)),
         (Placement::Bottom, None, (px(0.), px(450.), w, px(350.))),
-        (Placement::Top, Some(100.), (px(0.), px(0.), w, px(100.))),
-        (Placement::Right, Some(5000.), (px(0.), px(0.), w, h)),
-        (Placement::Bottom, Some(5000.), (px(0.), px(0.), w, h)),
+        (Placement::Top, Some(100.), (px(0.), STRIP, w, px(100.))),
+        (Placement::Right, Some(5000.), (px(0.), STRIP, w, h)),
+        (Placement::Bottom, Some(5000.), (px(0.), STRIP, w, h)),
     ] {
         let opened = open_sheet_of(&mut cx, placement, move |sheet| {
             let sheet = sheet.child(body(40.));
@@ -1006,6 +1018,112 @@ fn a_gone_opener_leaves_the_focus_to_the_overlay_under(cx: &mut TestAppContext) 
     assert!(shown(&mut cx, "native-dialog-0"), "the dialog stays");
     press(&mut cx, "escape");
     assert!(cx.update(|window, _| page.focus.is_focused(window)));
+}
+
+/// A sheet that a dialog's button opens as it closes the dialog gives the
+/// focus back to what had it before the dialog, also where it takes the
+/// place of another sheet.
+#[gpui::test]
+fn a_sheet_opened_from_a_dialogs_button_gives_the_focus_back(cx: &mut TestAppContext) {
+    let (mut cx, page) = themed(cx, &kde());
+    for over_another in [false, true] {
+        if over_another {
+            let opened = open_sheet_of(&mut cx, gpui_base::Placement::Left, |sheet| sheet);
+            assert_eq!(opened, Shown::Ours);
+        }
+        open(&mut cx, |dialog| {
+            let accept = DialogButton::new("OK").on_click(|window, cx| {
+                let right = gpui_base::Placement::Right;
+                let shown = open_sheet(right, window, cx, |sheet, _, _| sheet.title("Next"));
+                assert_eq!(shown, Shown::Ours);
+                true
+            });
+            dialog
+                .title("Title")
+                .buttons(accept, DialogButton::new("Cancel"))
+        });
+        settle(&mut cx);
+        click(&mut cx, "native-dialog-accept");
+        assert!(!shown(&mut cx, "native-dialog-0"));
+        assert!(shown(&mut cx, "native-sheet"));
+        press(&mut cx, "escape");
+        assert!(!shown(&mut cx, "native-sheet"), "it has the keyboard");
+        assert!(
+            cx.update(|window, _| page.focus.is_focused(window)),
+            "over another: {over_another}"
+        );
+    }
+}
+
+/// Over a dialog that is `closable` or not, shows two toasts and clicks
+/// between them, which gives the keyboard to them.
+fn click_between_toasts(cx: &mut VisualTestContext, closable: bool) {
+    open(cx, move |dialog| sample(dialog, 40.).closable(closable));
+    settle(cx);
+    toast(cx, "One");
+    toast(cx, "Two");
+    let focused = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focused(cx));
+    let held = focused(cx);
+    assert!(held.is_some(), "the dialog has it");
+    let newest = bounds(cx, "native-toast-3").center();
+    point_at(cx, newest);
+    settle(cx);
+    // The newest at the top, the one before it a card and a space below.
+    let card = bounds(cx, "native-toast");
+    let apart = bounds(cx, "native-toast-2").center().y - newest.y;
+    assert!(card.contains(&newest) && apart > card.size.height);
+    let between = card.top() + (apart + card.size.height) / 2.0;
+    cx.simulate_click(point(newest.x, between), Modifiers::default());
+    assert_ne!(focused(cx), held, "the click takes it");
+}
+
+/// Toasts that have the keyboard while a dialog is open leave it to the
+/// dialog as the last of them goes.
+#[gpui::test]
+fn a_closed_toast_leaves_the_keyboard_to_the_dialog(cx: &mut TestAppContext) {
+    let (mut cx, page) = themed(cx, &kde());
+    click_between_toasts(&mut cx, false);
+    close_toast(&mut cx, "native-toast-2");
+    close_toast(&mut cx, "native-toast-3");
+    assert!(!shown(&mut cx, "native-toast"));
+    assert!(shown(&mut cx, "native-dialog-0"));
+    press(&mut cx, "enter");
+    assert!(!shown(&mut cx, "native-dialog-0"), "Enter reaches it");
+    assert!(cx.update(|window, _| page.focus.is_focused(window)));
+}
+
+/// Where the click between the toasts closes the dialog, the page has the
+/// keyboard once that is gone.
+#[gpui::test]
+fn a_dialog_closed_beside_toasts_gives_the_focus_back(cx: &mut TestAppContext) {
+    let (mut cx, page) = themed(cx, &kde());
+    click_between_toasts(&mut cx, true);
+    settle(&mut cx);
+    assert!(!shown(&mut cx, "native-dialog-0"));
+    assert!(cx.update(|window, _| page.focus.is_focused(window)));
+}
+
+/// A dialog of ours opened from a button in gpui-component's gives the focus
+/// back to that button, though component's takes it on itself meanwhile.
+#[gpui::test]
+fn the_focus_goes_back_into_components_dialog(cx: &mut TestAppContext) {
+    let (mut cx, _) = themed(cx, &kde());
+    let (focus, there) = focused_square(&mut cx);
+    let (held, drawn) = (focus.clone(), there);
+    cx.update(|window, cx| {
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog.title("Component's").children(square(&held, &drawn))
+        });
+    });
+    settle(&mut cx);
+    cx.update(|window, cx| focus.focus(window, cx));
+    refresh(&mut cx);
+    open(&mut cx, |dialog| sample(dialog, 40.));
+    settle(&mut cx);
+    press(&mut cx, "escape");
+    assert!(!shown(&mut cx, "native-dialog-0"));
+    assert!(shown(&mut cx, "dialog-0"), "component's stays");
+    assert!(cx.update(|window, _| focus.is_focused(window)));
 }
 
 /// In a window that draws its own title bar a press there closes neither a
@@ -1276,6 +1394,27 @@ fn the_overlays_have_their_roles_and_names(cx: &mut TestAppContext) {
     press(&mut cx, "escape");
     toast(&mut cx, "Saved");
     has(&mut cx, "Alert", None);
+
+    // In the application's language.
+    open(&mut cx, |dialog| {
+        sample(dialog, 40.).close_label("Schließen")
+    });
+    settle(&mut cx);
+    has(&mut cx, "Button", Some("Schließen"));
+    press(&mut cx, "escape");
+    let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, |sheet| {
+        sheet.close_label("Zuklappen")
+    });
+    assert_eq!(opened, Shown::Ours);
+    has(&mut cx, "Button", Some("Zuklappen"));
+    press(&mut cx, "escape");
+    let shown = cx.update(|window, cx| {
+        let toast = Toast::new("Gespeichert").close_label("Ausblenden");
+        show_toast(toast, window, cx)
+    });
+    assert_eq!(shown, Shown::Ours);
+    settle(&mut cx);
+    has(&mut cx, "Button", Some("Ausblenden"));
 }
 
 /// `Theme::notification` asking for the system's notification centre:

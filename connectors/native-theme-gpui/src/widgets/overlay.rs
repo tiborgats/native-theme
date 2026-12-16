@@ -115,6 +115,7 @@ pub struct Dialog {
     accept: Option<DialogButton>,
     reject: Option<DialogButton>,
     on_close: Option<Act>,
+    close_label: Option<SharedString>,
     width: Option<Pixels>,
     fixed: bool,
 }
@@ -141,6 +142,15 @@ impl Dialog {
     #[must_use]
     pub fn on_close(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(f));
+        self
+    }
+
+    /// What a screen reader calls its close button, in the application's
+    /// language; "Close" where not given. gpui-component's dialog, shown
+    /// where ours cannot be, names its own.
+    #[must_use]
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = Some(label.into());
         self
     }
 
@@ -500,13 +510,24 @@ impl OverlayHost {
         gone.before
     }
 
+    /// Takes the sheet off.
+    fn close_sheet(&mut self) -> Option<sheet::OpenSheet> {
+        let gone = self.sheet.take()?;
+        let (id, before, opener) = gone.gave();
+        self.hand_on(id, before, opener);
+        Some(gone)
+    }
+
     /// The overlay `id` is gone, and would have given the focus to `before`
-    /// in the overlay `opener`: a dialog opened from it, and open still,
-    /// gives it there in its place.
+    /// in the overlay `opener`: a dialog or a sheet opened from it, and open
+    /// still, gives it there in its place.
     fn hand_on(&mut self, id: u64, before: &Option<FocusHandle>, opener: Option<u64>) {
         for dialog in self.dialogs.iter_mut().filter(|d| d.opener == Some(id)) {
             dialog.before.clone_from(before);
             dialog.opener = opener;
+        }
+        if let Some(sheet) = &mut self.sheet {
+            sheet.handed_on(id, before, opener);
         }
     }
 
@@ -518,28 +539,32 @@ impl OverlayHost {
             .or_else(|| self.sheet.as_ref().map(|sheet| sheet.held().1))
     }
 
-    /// Keeps the focus in the topmost overlay where what had it in there is
-    /// drawn no more, as gpui-component's `Root` does for its own: on the
-    /// nearest of its ancestors that is, the overlay itself at the last, so
-    /// Escape and Tab still reach it.
+    /// Keeps the focus in the topmost overlay where what had it is drawn no
+    /// more, as gpui-component's `Root` does for its own, so Escape and Tab
+    /// still reach it: on the nearest ancestor of that which is drawn, where
+    /// the overlay holds it, else on the overlay itself, as for a toast's
+    /// button. While a dialog is leaving, that gives the focus back itself
+    /// ([`give_back`]); an ancestor beside the overlay is another's to keep,
+    /// as a dialog's of gpui-component's.
     fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(top) = self.top().cloned() else {
             return;
         };
-        let target = window
-            .focus_lost_restore_target(cx)
-            .filter(|target| top.contains(target, window));
-        if let Some(target) = target {
-            target.focus(window, cx);
-            // A listener after this one may have moved it, and gpui draws no
-            // frame for a focus moved here.
-            window.defer(cx, move |window, cx| {
-                if !top.contains_focused(window, cx) {
-                    target.focus(window, cx);
-                }
-                window.refresh();
-            });
-        }
+        let target = match window.focus_lost_restore_target(cx) {
+            Some(near) if top.contains(&near, window) => near,
+            Some(near) if near != self.toasts.focus && !near.contains(&top, window) => return,
+            _ if self.dialogs.iter().any(|d| d.leaving) => return,
+            _ => top.clone(),
+        };
+        target.focus(window, cx);
+        // A listener after this one may have moved it, and gpui draws no
+        // frame for a focus moved here.
+        window.defer(cx, move |window, cx| {
+            if !top.contains_focused(window, cx) {
+                target.focus(window, cx);
+            }
+            window.refresh();
+        });
     }
 }
 
@@ -617,8 +642,20 @@ fn give_back(
     host.update(cx, |host, _| host.owed = before);
     let host = host.clone();
     window.defer(cx, move |window, cx| {
-        let (owed, top) = host.update(cx, |host, _| (host.owed.take(), host.top().cloned()));
-        if window.focused(cx).is_some() {
+        let (owed, top, toasts) = host.update(cx, |host, _| {
+            let toasts = host.toasts.focus.clone();
+            (host.owed.take(), host.top().cloned(), toasts)
+        });
+        // A dialog of gpui-component's that holds what asked takes the focus
+        // on itself as ours goes, and a press between two toasts, which
+        // closes ours, gives it to them, who go by themselves.
+        let within = |focused: &FocusHandle| {
+            *focused == toasts
+                || owed
+                    .as_ref()
+                    .is_some_and(|owed| focused != owed && focused.contains(owed, window))
+        };
+        if window.focused(cx).is_some_and(|focused| !within(&focused)) {
             return;
         }
         let drawn = owed.as_ref().filter(|f| f.is_rendered(window)).cloned();
@@ -631,8 +668,9 @@ fn give_back(
 /// How high the strip at the window's top is that the application's own
 /// title bar takes, gpui-component's `TitleBar`; none where the system draws
 /// the bar. macOS and Windows do not tell, so it is kept free there. As
-/// under gpui-component's overlays the strip closes nothing and moves the
-/// window.
+/// under gpui-component's overlays the strip closes nothing, and on Windows,
+/// the one platform of gpui's to act on `WindowControlArea::Drag`, it moves
+/// the window.
 fn own_bar(window: &Window) -> Pixels {
     let own = cfg!(any(target_os = "macos", target_os = "windows"))
         || matches!(window.window_decorations(), Decorations::Client { .. });
@@ -736,12 +774,22 @@ fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App)
     true
 }
 
-/// The close button of an overlay: a flat tool button with
+/// What a screen reader calls an overlay's close button where the
+/// application gives no name.
+const CLOSE: &str = "Close";
+
+/// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
 /// (K136, K191; DialogHeaderTopContent.qml), each by its name; where the
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
 /// gpui-component's glyph where it has none of that either.
-fn close_button(id: &'static str, act: Act, window: &mut Window, cx: &mut App) -> AnyElement {
+fn close_button(
+    id: &'static str,
+    label: Option<SharedString>,
+    act: Act,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let size = icon_size(true, window, cx);
     let mut named = |name| named_icon(Named::File(ByName(name)), size, window, cx);
     let icon = match (named("window-close-symbolic"), named("window-close")) {
@@ -762,7 +810,7 @@ fn close_button(id: &'static str, act: Act, window: &mut Window, cx: &mut App) -
             Button::new(id)
                 .toolbar()
                 .icon(icon)
-                .accessibility_label("Close")
+                .accessibility_label(label.unwrap_or(CLOSE.into()))
                 .on_click(move |_, window, cx| act(window, cx)),
         )
         .into_any_element()
@@ -1049,9 +1097,10 @@ impl Panel<'_> {
             body,
             accept,
             reject,
+            close_label,
             width,
             fixed,
-            ..
+            on_close: _,
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let header = title.is_some() || closes;
@@ -1074,8 +1123,10 @@ impl Panel<'_> {
         };
 
         let header = header.then(|| {
-            let close = closes
-                .then(|| close_button("native-dialog-close", self.reject.clone(), window, cx));
+            let close = closes.then(|| {
+                let (id, act) = ("native-dialog-close", self.reject.clone());
+                close_button(id, close_label, act, window, cx)
+            });
             padded(div(), first)
                 .relative()
                 .flex_none()

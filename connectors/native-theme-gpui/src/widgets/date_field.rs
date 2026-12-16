@@ -14,7 +14,7 @@ use gpui::{
 };
 use gpui_base::{
     CalendarState, DeferredPopover, FocusTrapElement as _, GlobalState, LayoutDirection,
-    LogicalStyledExt as _, Placement,
+    LogicalStyledExt as _, Matcher, Placement,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
@@ -64,7 +64,16 @@ type Parse = dyn Fn(&str) -> Option<Date>;
 
 /// What a screen reader calls the controls of a [`DateField`]'s calendar
 /// that show no text of their own. English by default; an application gives
-/// its own language's.
+/// its own language's:
+///
+/// ```
+/// use native_theme_gpui::widgets::{DateLocale, DateWords};
+///
+/// let mut words = DateWords::default();
+/// words.previous_month = "Vorheriger Monat".into();
+/// words.next_month = "Nächster Monat".into();
+/// let locale = DateLocale::default().words(words);
+/// ```
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct DateWords {
@@ -363,7 +372,10 @@ impl DateFieldState {
 
     /// The dates the user may not choose: gpui-base's calendar, given a
     /// `disabled_matcher` (`CalendarState::set_disabled_matcher`). Its own
-    /// date is not read.
+    /// date is not read. The keys of the closed field pass refused dates over
+    /// to the next one that way that may be chosen; where a
+    /// `Matcher::custom`, or an interval free between two dates alone, has
+    /// none within a year, they do nothing.
     #[must_use]
     pub fn calendar(&self) -> &Entity<CalendarState> {
         &self.calendar
@@ -387,18 +399,48 @@ impl DateFieldState {
     }
 
     /// The first date from `date` on, or back where not `forward`, that the
-    /// user may choose; `None` where the calendar ends first.
+    /// user may choose. Where an interval or a range leaves the last date
+    /// that way free, the refused ones before it are one stretch, whose end
+    /// is found by halving: gpui-base shows no matcher's own bounds. Any
+    /// other matcher is asked day by day over one year; `None` where nothing
+    /// is free by then.
     fn allowed_from(&self, date: Date, forward: bool, cx: &App) -> Option<Date> {
-        let mut day = Some(date);
-        while let Some(date) = day.filter(|date| !self.takes(*date, cx)) {
-            day = if forward {
-                date.tomorrow()
-            } else {
-                date.yesterday()
-            }
-            .ok();
+        if self.takes(date, cx) {
+            return Some(date);
         }
-        day
+        let (end, year) = if forward {
+            (Date::MAX, 1)
+        } else {
+            (Date::MIN, -1)
+        };
+        match self.calendar.read(cx).disabled_matcher_ref() {
+            Some(Matcher::Interval(_) | Matcher::Range(_)) if self.takes(end, cx) => {
+                let day = |by: i32| date.checked_add(Span::new().try_days(by).ok()?).ok();
+                let (mut refused, mut free) = (0_i32, date.until(end).ok()?.get_days());
+                while refused.abs_diff(free) > 1 {
+                    let middle = refused.midpoint(free);
+                    if day(middle).is_some_and(|day| self.takes(day, cx)) {
+                        free = middle;
+                    } else {
+                        refused = middle;
+                    }
+                }
+                day(free)
+            }
+            Some(Matcher::Range(_)) => None,
+            _ => {
+                let last = date.checked_add(Span::new().years(year)).unwrap_or(end);
+                let next = |day: &Date| {
+                    let next = if forward {
+                        day.tomorrow()
+                    } else {
+                        day.yesterday()
+                    };
+                    next.ok().filter(|_| *day != last)
+                };
+                std::iter::successors(Some(date), next).find(|day| self.takes(*day, cx))
+            }
+        }
     }
 
     /// Whether the user may choose `date`.
