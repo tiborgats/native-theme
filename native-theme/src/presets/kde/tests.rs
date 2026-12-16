@@ -535,24 +535,54 @@ fn uniform_width(stroke: &Stroke) -> Option<f32> {
     }
 }
 
-/// kde-more.md K180: a push button's label states the text line rounded up
-/// to an even number, so its visible frame, the line, the padding and the
-/// stroke, is Qt's 34, 34, 36, 38, 38, 42, 42 and 32 less the row above and
-/// below the frame (measured, design run 5).
+/// The height of a push button's label box of `lines` lines of `line`:
+/// rounded up to even where the button states it.
+fn label_box(button: &ButtonWidget, line: f32, lines: f32) -> f32 {
+    if button.even_label_box == Some(true) {
+        2.0 * (lines * line / 2.0).ceil()
+    } else {
+        lines * line
+    }
+}
+
+/// kde-more.md K180: a push button's label states the text line and the
+/// button that the label's box, all its lines together, is made even, so its
+/// visible frame, the box, the padding and the stroke, is Qt's 34, 34, 36,
+/// 38, 38, 42, 42 and 32 less the row above and below the frame, and of two
+/// lines 50, 52, 56, 58, 60, 66, 68 and 48 less them; the box of three lines
+/// 52, 54, 60, 64, 66, 76 and 78 (measured, design run 5).
 #[test]
 fn a_push_button_is_qt_s_height_at_every_measured_font() -> TestResult {
     let rest = ButtonQuery::new(WidgetState::NONE);
     let mut lines = Vec::new();
-    let mut heights = Vec::new();
+    let mut heights = [Vec::new(), Vec::new()];
+    let mut three = Vec::new();
     for theme in run_5_themes() {
-        let body = theme.button.body(rest);
-        let line = theme.button.label(rest).line_height;
+        let button = &theme.button;
+        let body = button.body(rest);
+        let line = button.label(rest).line_height;
+        assert_eq!(line, theme.typography.body.line_height);
         let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
         lines.push(line);
-        heights.push(line + body.padding.top + body.padding.bottom + 2.0 * stroke);
+        for (heights, count) in heights.iter_mut().zip([1.0, 2.0]) {
+            heights.push(
+                label_box(button, line, count)
+                    + body.padding.top
+                    + body.padding.bottom
+                    + 2.0 * stroke,
+            );
+        }
+        three.push(label_box(button, line, 3.0));
     }
-    assert_eq!(lines, [18.0, 18.0, 20.0, 22.0, 22.0, 26.0, 26.0, 16.0]);
-    assert_eq!(heights, [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0]);
+    assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
+    assert_eq!(
+        heights,
+        [
+            [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0],
+            [48.0, 50.0, 54.0, 56.0, 58.0, 64.0, 66.0, 46.0]
+        ]
+    );
+    assert_eq!(three, [52.0, 54.0, 60.0, 64.0, 66.0, 76.0, 78.0, 48.0]);
     Ok(())
 }
 
@@ -3679,9 +3709,8 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// font size is the size converted at the font DPI times 2, then rounded as
 /// Qt rounds it, so the 10 pt body is 27 px (26.67 rounded), not twice the
 /// rounded 13 px; every line height is Qt's text line at that whole-pixel
-/// size (kde-more.md K173), Hack's for the monospace font, the push button's
-/// rounded up to even (K180: 38 where the line is 37); each `defined_size`
-/// stays the unscaled size; nothing but the text changes.
+/// size (kde-more.md K173), Hack's for the monospace font; each
+/// `defined_size` stays the unscaled size; nothing but the text changes.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResult {
     use crate::window::WindowState;
@@ -3692,22 +3721,22 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
         let double = Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_text_scale(TEXT_SCALE_TWO));
         assert_eq!(base.typography.body.size_px, 13.0, "{scheme:?}");
         assert_eq!(double.typography.body.size_px, 27.0, "{scheme:?}");
-        let slots = |t: &ResolvedTheme| -> Result<Vec<(TextStyle, bool)>, String> {
+        let slots = |t: &ResolvedTheme| -> Result<Vec<TextStyle>, String> {
             let entry = |slot: &Option<TextStyle>, name: &str| {
                 slot.clone().ok_or_else(|| format!("no {name}"))
             };
             Ok(vec![
-                (t.typography.body.clone(), false),
-                (t.typography.monospace.clone(), false),
-                (entry(&t.typography.title1, "title1")?, false),
-                (entry(&t.typography.headline, "headline")?, false),
-                (entry(&t.typography.caption, "caption")?, false),
-                (t.button.label(ButtonQuery::new(WidgetState::NONE)), true),
-                (t.menu.item_label(WidgetState::NONE), false),
-                (t.window.title(WindowState::default()), false),
+                t.typography.body.clone(),
+                t.typography.monospace.clone(),
+                entry(&t.typography.title1, "title1")?,
+                entry(&t.typography.headline, "headline")?,
+                entry(&t.typography.caption, "caption")?,
+                t.button.label(ButtonQuery::new(WidgetState::NONE)),
+                t.menu.item_label(WidgetState::NONE),
+                t.window.title(WindowState::default()),
             ])
         };
-        for ((one, _), (two, even)) in slots(&base)?.into_iter().zip(slots(&double)?) {
+        for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
             let size = one.defined_size.ok_or("no defined size")?;
             assert_eq!(two.defined_size, Some(size), "{scheme:?}");
             assert_eq!(
@@ -3721,15 +3750,14 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
             } else {
                 FONT_FACE
             };
-            let line = text_line_px(face, two.size_px);
             assert_eq!(
                 two.line_height,
-                if even { even_up(line) } else { line },
+                text_line_px(face, two.size_px),
                 "{scheme:?} {size:?}"
             );
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
-        assert_eq!(double.button.label(rest).line_height, 38.0, "{scheme:?}");
+        assert_eq!(double.button.label(rest).line_height, 37.0, "{scheme:?}");
         assert_eq!(
             double.button.body(rest),
             base.button.body(rest),
@@ -4675,6 +4703,8 @@ fn derivations_on_breeze_s_own_settings() {
         ("checkbox_checked", |c| c.checkbox_checked),
         ("checkbox_frame", |c| c.checkbox_frame),
         ("list_grid", |c| c.list_grid),
+        ("window_light", |c| c.window_light),
+        ("window_dark", |c| c.window_dark),
         ("list_row_hover", |c| c.list_row_hover),
         ("list_row_hover_frame", |c| c.list_row_hover_frame),
         ("list_header_hover", |c| c.list_header_hover),
@@ -5203,6 +5233,54 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
         assert_eq!(theme.spinner.diameter, 32.0);
         assert_eq!(theme.spinner.room, Some(36.0));
     }
+}
+
+/// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
+/// Kirigami's shader, half opaque: 160.9 and 105.7, on the window #c8c8c9 and #444647 within a
+/// step; a text with a hue of its own (200, 30, 60), whose Disabled colour is #de9ba9, 170.3.
+#[test]
+fn a_disabled_spinner_is_half_the_grey_of_the_disabled_text() {
+    let grey = |theme: &ResolvedTheme| {
+        let color = theme.spinner.disabled_color?;
+        assert_eq!(color.a, 0.5);
+        Some(color.with_alpha(1.0).to_srgb8())
+    };
+    let opaque = |v: u8| Some([v, v, v, 255]);
+    let [light, dark] = both_schemes();
+    assert_eq!((grey(&light), grey(&dark)), (opaque(161), opaque(106)));
+    for (theme, c, seen) in [(&light, LIGHT, 0xc8c8_c9ff), (&dark, DARK, 0x4446_47ff)] {
+        let drawn = theme
+            .spinner
+            .disabled_color
+            .map(|color| color.composite_over(c.window_background).to_srgb8());
+        let seen = srgb8(seen).to_srgb8();
+        assert!(
+            drawn.is_some_and(|drawn| drawn.iter().zip(seen).all(|(d, s)| d.abs_diff(s) <= 1)),
+            "{drawn:?} against {seen:?}"
+        );
+    }
+    let tinted = SystemOverrides {
+        color_schemes: vec![(
+            (Scheme::Light, Contrast::Normal),
+            OsColors {
+                surfaces: Some(OsSurfaceOverrides {
+                    window: set(0xeff0f1, 0xc81e3c, None),
+                    ..OsSurfaceOverrides::default()
+                }),
+                ..OsColors::default()
+            },
+        )],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    };
+    let theme = light_with(tinted);
+    assert_eq!(
+        theme.menu.item_label(WidgetState::DISABLED).color,
+        srgb8(0xde9b_a9ff)
+    );
+    assert_eq!(grey(&theme), opaque(170));
+    let unstated = Theme::preset(Preset::Material3).resolve_current().spinner;
+    assert_eq!(unstated.disabled_color, None);
 }
 
 /// kde-more.md K69: Kirigami draws a spinner's icon at its size rounded down to an icon size,
@@ -7107,7 +7185,7 @@ fn the_helper_text_is_the_window_s_inactive_text() {
 }
 
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
-/// K92, K94, K96, K97, K116, K127, K185, K225; backlog 2214, K140).
+/// K92, K94, K96, K97, K116, K127, K185, K225, K243; backlog 2214, K140; kde.md U30 to U33).
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
@@ -7132,6 +7210,22 @@ fn the_small_fields_are_kde_s() {
                 thickness: None,
             })
         );
+        // `[widget, container, window, section]`: kde.md U30 to U33.
+        let layout = &theme.layout;
+        assert_eq!(
+            [
+                layout.widget_gap,
+                layout.container_margin,
+                layout.window_margin,
+                layout.section_gap,
+            ],
+            [Some(6.0), Some(6.0), Some(10.0), Some(16.0)]
+        );
+        // kde-more.md K243: a spin box's arrow and wheel; a text area has no steps.
+        assert_eq!(theme.timings.spin_repeat_delay_ms, Some(500));
+        assert_eq!(theme.timings.spin_repeat_interval_ms, Some(150));
+        assert_eq!(theme.input.wheel_steps, Some(true));
+        assert_eq!(theme.text_area.wheel_steps, None);
         assert_eq!(theme.layout.scroll_edge_fade, Some(false));
         assert_eq!(theme.layout.scroll_chaining, Some(true));
         assert_eq!(theme.layout.overscroll, Some(false));
@@ -7142,6 +7236,33 @@ fn the_small_fields_are_kde_s() {
             stripes.map(|s| s.color.to_srgb8()),
             Some(srgb8(stripe).to_srgb8())
         );
+    }
+}
+
+/// A disabled busy bar is one colour over its length: the second stripes are
+/// the disabled fill's (kde-more.md K223, measured), in Breeze's schemes and
+/// in another.
+#[test]
+fn a_disabled_busy_bar_s_stripes_are_one_colour() {
+    let [light, dark] = both_schemes();
+    for (theme, want) in [
+        (light, Some(hex(0xe3e5e7))),
+        (dark, Some(hex(0x1f2124))),
+        (light_with(unlike_breeze_system()), None),
+    ] {
+        let bar = &theme.progress_bar;
+        let fill = solid(
+            &bar.fill(WidgetState::DISABLED | WidgetState::INDETERMINATE)
+                .fill,
+        );
+        assert!(fill.is_some());
+        assert_eq!(
+            bar.indeterminate_stripes.and_then(|s| s.disabled_color),
+            fill
+        );
+        if want.is_some() {
+            assert_eq!(fill, want);
+        }
     }
 }
 
@@ -8042,6 +8163,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
     lay_system_over(&mut c, &unlike_breeze());
     let fields: &[Field] = &[
         ("window_border", |c| c.window_border),
+        ("window_dark", |c| c.window_dark),
         ("tab_frame", |c| c.tab_frame),
         ("tooltip_frame", |c| c.tooltip_frame),
         ("title_bar_frame", |c| c.title_bar_frame),
@@ -8875,7 +8997,7 @@ fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
 /// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
 /// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
 /// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
-/// bottom and 2 inside its sides. A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// 2 inside its bottom and its sides (K242, measured). A UI font of 13.5 pt gives a title of 15 pt (the whole points
 /// + 1) and rows of round(ascent + descent + 6).
 #[test]
 fn the_calendar_is_kdatepicker_s() -> TestResult {
@@ -8901,7 +9023,7 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         assert_eq!(calendar.cell_extra_width, Some(2.0));
         assert_eq!(
             calendar.highlight_margin,
-            Some(Edges::new(1.0, 2.0, 1.0, 2.0))
+            Some(Edges::new(1.0, 2.0, 2.0, 2.0))
         );
     }
     for contrast in [Contrast::Increased, Contrast::High] {
@@ -8924,6 +9046,58 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
     assert_eq!(calendar.title.size_px, 20.0);
     // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
     assert_eq!(calendar.cell_min_height, Some(31.0));
+    Ok(())
+}
+
+/// The year's entry is a bare field on the Base in a raised frame of 4 (kde-more.md K241,
+/// measured): the palette's Light, Mid and Dark, derived again in another scheme; at Noto Sans 10
+/// pt, 17 advances of 7 wide and the font height 18 high, the popup is 131 x 28.
+#[test]
+fn the_calendar_s_year_entry_is_a_raised_box() -> TestResult {
+    const X_ADVANCE: f32 = 7.0;
+    for (theme, [light, mid, dark]) in both_schemes().iter().zip([
+        [0xffffff, 0xc4c8cc, 0x888e93],
+        [0x393e43, 0x1c1f21, 0x131516],
+    ]) {
+        let calendar = &theme.calendar;
+        let bevel = calendar.year_bevel.ok_or("no raised frame")?;
+        assert_eq!(
+            bevel,
+            BevelFrame::new(hex(light), hex(mid), hex(dark), 1.0, 2.0)
+        );
+        assert_eq!(bevel.width(), 4.0);
+        let popup = &calendar.year_popup;
+        assert_eq!(
+            popup.fill,
+            theme.input.field(WidgetState::NONE).fill,
+            "the view's background"
+        );
+        assert_eq!(popup.stroke, Stroke::None);
+        assert_eq!(popup.corners, Corners::NONE);
+        assert_eq!(popup.shadows, None);
+        assert_eq!(popup.padding, Edges::new(5.0, 6.0, 5.0, 6.0));
+        let chars = calendar.year_field_chars.ok_or("no width")?;
+        let field = theme.input.text(WidgetState::NONE).line_height;
+        assert_eq!(
+            [
+                chars * X_ADVANCE + popup.padding.left + popup.padding.right,
+                field + popup.padding.top + popup.padding.bottom,
+            ],
+            [131.0, 28.0]
+        );
+    }
+    let [breeze, _] = both_schemes();
+    // Dark enough that its Light is not white, as a light window's is.
+    let other = light_with(unlike_breeze_with(hex(0x405060), hex(0xf0e0d0)));
+    let shades =
+        |theme: &ResolvedTheme| theme.calendar.year_bevel.map(|b| [b.light, b.mid, b.dark]);
+    let (Some(breeze), Some(shades)) = (shades(&breeze), shades(&other)) else {
+        return Err("no raised frame".into());
+    };
+    for (breeze, other) in breeze.iter().zip(shades) {
+        assert_ne!(*breeze, other);
+    }
+    assert_eq!(other.list.grid_color, shades[1]);
     Ok(())
 }
 

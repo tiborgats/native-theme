@@ -280,7 +280,8 @@ use crate::style::{
 };
 use crate::typography::Typography;
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
@@ -355,6 +356,10 @@ struct SchemeColors {
     list_row_hover_frame: Color,
     view_disabled_foreground: Color,
     list_grid: Color,
+    /// The light line of a raised frame, as `list_grid` its middle.
+    window_light: Color,
+    /// Its dark line.
+    window_dark: Color,
     scrollbar_track: Color,
     scrollbar_thumb: Color,
     scrollbar_thumb_hover: Color,
@@ -854,6 +859,11 @@ const LIGHT: SchemeColors = SchemeColors {
     // (qcommonstyle.cpp:5126-5128 at qtbase v6.11.0; kcolorscheme.cpp:685 at 27066d47;
     // measured)
     list_grid: srgb8(0xc4c8_ccff),
+    // `calendar.year_bevel.light`, `.dark`: kde-more.md K241 (measured): QPalette::Light and Dark,
+    // KColorScheme's LightShade and DarkShade of the same colour at the same contrast
+    // (kcolorscheme.cpp at kcolorscheme v6.33.0)
+    window_light: srgb8(0xffff_ffff),
+    window_dark: srgb8(0x888e_93ff),
     // `scrollbar.track_color`: platform-facts.md (§2.8): no fill: Breeze's page controls draw
     // nothing and the scroll area paints the bar's area in its viewport's own colour, Base by a
     // list, Window by a plain area (breezestyle.cpp:1490-1495, :1806-1822 at breeze f0b1d75;
@@ -1521,6 +1531,11 @@ const DARK: SchemeColors = SchemeColors {
     // (qcommonstyle.cpp:5126-5128 at qtbase v6.11.0; kcolorscheme.cpp:685 at 27066d47;
     // measured)
     list_grid: srgb8(0x1c1f_21ff),
+    // `calendar.year_bevel.light`, `.dark`: kde-more.md K241 (measured): QPalette::Light and Dark,
+    // KColorScheme's LightShade and DarkShade of the same colour at the same contrast
+    // (kcolorscheme.cpp at kcolorscheme v6.33.0)
+    window_light: srgb8(0x393e_43ff),
+    window_dark: srgb8(0x1315_16ff),
     // `scrollbar.track_color`: platform-facts.md (§2.8): no fill: Breeze's page controls draw
     // nothing and the scroll area paints the bar's area in its viewport's own colour, Base by a
     // list, Window by a plain area (breezestyle.cpp:1490-1495, :1806-1822 at breeze f0b1d75;
@@ -2066,6 +2081,11 @@ const CONTAINER_MARGIN: f32 = 6.0;
 // breezestyle.cpp:751 at breeze v6.8.2; measured)
 const WINDOW_MARGIN: f32 = 10.0;
 
+/// The space between sections.
+// `layout.section_gap`: kde.md U33, kde-more.md O7: `largeSpacing * 2` = 16 above a section's
+// header (FormLayout.qml at kirigami v6.33.0)
+const SECTION_GAP: f32 = 16.0;
+
 /// The delay before a tooltip shows, in milliseconds.
 // `tooltip.show_delay`: platform-facts.md (§2.7): Qt's m_toolTipWakeUpDelay{700} for
 // SH_ToolTip_WakeUpDelay (qstylehints_p.h:45; qcommonstyle.cpp:5351-5356)
@@ -2119,6 +2139,19 @@ const MENU_HOVER_OPEN_MS: u32 = 150;
 // `SH_Menu_SubMenuSloppyCloseTimeout` 300 (kstyle.cpp `KStyle::styleHint` at frameworkintegration
 // v6.33.0; qmenu_p.h `QMenuSloppyState` at qtbase v6.12.1)
 const MENU_HOVER_CLOSE_MS: u32 = 300;
+
+/// How long after the press a spin box's held arrow steps again, in
+/// milliseconds.
+// `timings.spin_repeat_delay_ms`: kde-more.md K243 (measured):
+// `SH_SpinBox_ClickAutoRepeatThreshold` 500 (qcommonstyle.cpp `styleHint` at qtbase v6.12.1, which
+// breezestyle.cpp `styleHint` leaves at breeze v6.8.4)
+const SPIN_REPEAT_DELAY_MS: u32 = 500;
+
+/// The interval of a held spin box arrow's further steps, in milliseconds.
+// `timings.spin_repeat_interval_ms`: kde-more.md K243 (measured): `SH_SpinBox_ClickAutoRepeatRate`
+// 150 (qcommonstyle.cpp `styleHint` at qtbase v6.12.1, which breezestyle.cpp `styleHint` leaves at
+// breeze v6.8.4)
+const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
 
 /// The double-click interval where the desktop states none, in milliseconds.
 // `timings.double_click_ms`: kde-more.md K83: 400 (khintssettings.cpp at plasma-integration
@@ -3609,12 +3642,30 @@ const CALENDAR_CELL_EXTRA_HEIGHT: f64 = 6.0;
 // "88" (kdatetable.cpp `setFontSize` at kwidgetsaddons v6.33.0)
 const CALENDAR_CELL_EXTRA_WIDTH: f32 = 2.0;
 
-/// The chosen or hovered day's fill inside its cell: 1 above and below, 2
-/// at the sides.
-// `calendar.highlight_margin`: kde-more.md K187: measured, the fill #3daee9 from 2 inside the
-// cell's sides and 1 inside its top and bottom, with and without the focus (`kde-measure/
-// design-run-6/` m2)
-const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
+/// The chosen or hovered day's fill inside its cell: 1 above, 2 below and at
+/// the sides.
+// `calendar.highlight_margin`: kde-more.md K242 (measured at scales 1, 1.25, 1.5 and 2): 1 inside
+// the cell's top and 2 inside its bottom and its sides: `paintCell` paints a cell of one less each
+// way, off which Breeze takes 2, 1, 2 and 1 (kdatetable.cpp `paintCell` at kwidgetsaddons v6.33.0;
+// breezehelper.cpp `itemViewItemMargins` at breeze v6.8.4)
+const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 2.0, 2.0);
+
+/// The year entry's padding, from its popup's edge to the text.
+// `calendar.year_popup` padding: kde-more.md K241: the raised frame's 4, and round the text
+// `QLineEdit`'s own 1 above and below and 2 at the sides (kpopupframe.cpp at kwidgetsaddons
+// v6.33.0; qlineedit_p.cpp at qtbase v6.12.1)
+const CALENDAR_YEAR_PADDING: Edges = Edges::new(5.0, 6.0, 5.0, 6.0);
+
+/// The width of the light and of the dark line of the year entry's raised
+/// frame, and of the middle between them.
+// `calendar.year_bevel` widths: kde-more.md K241 (measured): `KPopupFrame`, a raised box of lines
+// of 1 with `setMidLineWidth(2)` (kpopupframe.cpp at kwidgetsaddons v6.33.0)
+const CALENDAR_YEAR_BEVEL_WIDTHS: [f32; 2] = [1.0, 2.0];
+
+/// The width of the year entry's text, in advances of "x".
+// `calendar.year_field_chars`: kde-more.md K241: 17 (qlineedit.cpp `QLineEdit::sizeHint` at qtbase
+// v6.12.1; measured 123 at Noto Sans 10 pt, 17 x 7 and the margins' 4)
+const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 
 /// The share of the status colour in a message's and a badge's fill.
 // kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
@@ -4838,11 +4889,17 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.window_bg, s.window_fg])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
-    replace(
-        &mut c.list_grid,
-        rule.given([s.window_bg])
-            .map(|[bg]| eight_bit(kde_shade(rgba(bg), KdeShadeRole::Mid, contrast as f32))),
-    );
+    for (slot, role) in [
+        (&mut c.list_grid, KdeShadeRole::Mid),
+        (&mut c.window_light, KdeShadeRole::Light),
+        (&mut c.window_dark, KdeShadeRole::Dark),
+    ] {
+        replace(
+            slot,
+            rule.given([s.window_bg])
+                .map(|[bg]| eight_bit(kde_shade(rgba(bg), role, contrast as f32))),
+        );
+    }
     replace(
         &mut c.list_row_hover,
         rule.given([s.highlight])
@@ -5663,9 +5720,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         widget_gap: Some(WIDGET_GAP),
         container_margin: Some(CONTAINER_MARGIN),
         window_margin: Some(WINDOW_MARGIN),
-        // `layout.section_gap`: kde.md U33, kde-more.md O7: no such constant in Breeze,
-        // KColorScheme or Kirigami's units: unstated, so the toolkit's own gap applies.
-        section_gap: None,
+        section_gap: Some(SECTION_GAP),
         corner_radius: CORNER_RADIUS,
         corner_radius_lg: CORNER_RADIUS_LG,
         border_width: BORDER_WIDTH,
@@ -5750,6 +5805,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
+            spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
+            spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -6190,19 +6247,6 @@ fn field_text_box_px(face: FaceLineMetrics, px: f32) -> (f32, f32) {
     let bounds = ((ascent + descent + 32.0) / 64.0).floor() as f32;
     let height = font_height_px(face, px).max(bounds);
     (height, (ascent / 64.0 - f64::from(height) / 2.0) as f32)
-}
-
-/// `line` rounded up to an even number of logical pixels: the height Qt
-/// gives a push button's text (kde-more.md K180). Breeze's
-/// `pushButtonSizeFromContents` measures the text with
-/// `QFontMetrics::size(… | Qt::AlignCenter, …)`, which is `boundingRect` on
-/// the empty rectangle at 0: `qt_format_text` centres the text on it, from
-/// -h/2 to +h/2, and `boundingRect` returns the whole pixels that hold it,
-/// 2 x ceil(h / 2), the text line rounded up to even (breezestyle.cpp at
-/// breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase v6.12.1;
-/// measured, `kde-measure/design-run-5/`).
-fn even_up(line: f32) -> f32 {
-    2.0 * (line / 2.0).ceil()
 }
 
 /// The line metrics of the system's font `os` where it gives them, else
@@ -6914,11 +6958,8 @@ fn button(
     // button's label is ButtonText in every state; `default_button_text_color`: platform-facts.md
     // (§2.3), `[Colors:Button]` ForegroundNormal; each stated for its state (spec §2, `from_state`).
     // Pressed, the same: platform-facts.md (§2.3) `active_text_color`, a non-flat button's label
-    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75). Its line:
-    // kde-more.md K180, the text line rounded up to even ([`even_up`]).
-    let mut text = label(&typography.body, Some(c.button_foreground));
-    text.line_height = even_up(text.line_height);
-    let label = RuleBuilder::new(text)
+    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75).
+    let label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)))
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -6968,7 +7009,7 @@ fn button(
             disabled_icon(as_read.window_foreground),
         )
         .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -6978,7 +7019,15 @@ fn button(
         // is drawn in the Disabled group's colours, not faded (breezehelper.cpp
         // `Helper::renderButtonFrame` at breeze v6.8.4)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.even_label_box`: kde-more.md K180 (measured): the label is measured with
+    // `QFontMetrics::size(… | Qt::AlignCenter, …)`, `boundingRect` on the empty rectangle at 0:
+    // `qt_format_text` centres the text on it, from -h/2 to +h/2 in height and the same in width,
+    // and `boundingRect` returns the whole pixels that hold it, 2 x ceil(h / 2) (breezestyle.cpp
+    // `pushButtonSizeFromContents` at breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase
+    // v6.12.1; `kde-measure/design-run-5/`)
+    button.even_label_box = Some(true);
+    button
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
@@ -8265,7 +8314,8 @@ fn input(
     input
 }
 
-/// `input` as a spin box's field too: Breeze's step buttons, one column at
+/// `input` as a spin box's field too, which the wheel steps (K243): Breeze's
+/// step buttons, one column at
 /// the trailing end, up above down (kde-more.md K161), their arrows in the
 /// view's arrow colour, DecorationHover with the pointer on that button,
 /// pressed as hovered, the Disabled group's arrow colour at the bound and in
@@ -8313,6 +8363,10 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: Motion) -> Inp
         )
         .build();
     input.step_column = Some(SPIN_BOX_STEP_COLUMN);
+    // `input.wheel_steps`: kde-more.md K243 (measured): a notch is a step, without the focus too,
+    // which the wheel gives the box, and the wheel stays taken at the range's end
+    // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
+    input.wheel_steps = Some(true);
     input
 }
 
@@ -8727,14 +8781,19 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
     // (breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4; computed #badcef /
     // #294d61); measured 2026-12-15: those colours exactly, upright bands, as the stripes are drawn
     // (`ProgressStripes` has no slant), 1 px every 28.55 ms
-    bar.indeterminate_stripes = Some(ProgressStripes::new(
+    let mut stripes = ProgressStripes::new(
         PROGRESS_BUSY_STRIPE_WIDTH,
         mix(
             c.selection_background,
             c.window_background,
             PROGRESS_BUSY_STRIPE_MIX,
         ),
-    ));
+    );
+    // `progress_bar.indeterminate_stripes` in a disabled bar: kde-more.md K223 (measured): the
+    // Disabled Highlight, which is the Disabled Window, so the mix of the two is that colour too
+    // (breezestyle.cpp `drawProgressBarContentsControl` at breeze v6.8.4)
+    stripes.disabled_color = Some(c.disabled_highlight);
+    bar.indeterminate_stripes = Some(stripes);
     // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
     // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)
     bar.label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
@@ -8790,6 +8849,23 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
     SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
 }
 
+/// The weights of red, green and blue in the grey of a disabled `Kirigami.Icon`.
+// kde-more.md K244 (read and measured): the luminance in `shaders/icon.frag` at kirigami v6.33.0,
+// which every renderer but the software one draws an icon with; the software one takes `qGray`
+const KIRIGAMI_GREY_WEIGHTS: [f32; 3] = [0.2126, 0.7152, 0.0722];
+
+/// The grey Kirigami's icon shader turns `color` into, opaque, in 8 bits.
+fn kirigami_grey(color: Color) -> Color {
+    let [r, g, b, _] = color.to_srgb8();
+    let grey: f32 = [r, g, b]
+        .into_iter()
+        .zip(KIRIGAMI_GREY_WEIGHTS)
+        .map(|(channel, weight)| f32::from(channel) * weight)
+        .sum();
+    let share = grey / f32::from(u8::MAX);
+    eight_bit([share, share, share, 1.0])
+}
+
 /// Kirigami's spinner: the symbolic icon in the window's text colour
 /// (kde.md B9: BusyIndicator.qml:75-84 at qqc2-desktop-style v6.31.0, the
 /// icon's `ColorScheme-Text` at breeze-icons v6.31.0), drawn at 32 px in a
@@ -8810,6 +8886,10 @@ fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
     // `spinner.kind`: S §2.2; kde.md B9, D21; kde-more.md K68: the icon theme's
     // `process-working-symbolic`, turned (BusyIndicator.qml at qqc2-desktop-style v6.33.0)
     spinner.kind = Some(SpinnerKind::Icon);
+    // `spinner.disabled_color`: kde-more.md K244 (measured): the Window set's Disabled text in
+    // the grey of Kirigami's shader, half opaque
+    let shader_grey = kirigami_grey(c.disabled_text);
+    spinner.disabled_color = Some(shader_grey.with_alpha(DISABLED_ICON_OPACITY));
     spinner.room = Some(SPINNER_ROOM);
     spinner.icon_sizes = Some(Arc::from(SPINNER_ICON_SIZES));
     spinner.fade = Some(transition(SPINNER_FADE, motion));
@@ -10670,7 +10750,8 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
 /// its text line in `face`, the general font's; a row the general font's ascent and descent
 /// ([`qt_ascent_descent`]) and [`CALENDAR_CELL_EXTRA_HEIGHT`], rounded; a cell
 /// [`CALENDAR_CELL_EXTRA_WIDTH`] wider than the widest weekday name; the chosen and the hovered
-/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell.
+/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell; the year's entry a bare field in a
+/// raised frame (K241).
 fn calendar(
     c: &SchemeColors,
     typography: &Typography,
@@ -10710,6 +10791,29 @@ fn calendar(
     // (kdatetable.cpp `KDateTable::paintCell` at kwidgetsaddons v6.33.0)
     calendar.refused_day_fill = Some(c.view_disabled_background);
     calendar.refused_day_hover_fill = Some(c.refused_day_hover);
+    // `calendar.year_popup`: kde-more.md K241 (measured): the field alone, Base, in a raised box of
+    // square corners, no shadow (kpopupframe.cpp, kdatepicker.cpp `selectYearClicked` at
+    // kwidgetsaddons v6.33.0; breezeshadowhelper.cpp `acceptWidget` at breeze v6.8.4)
+    for prop in [
+        fill(c.view_background),
+        PartProp::Stroke(Stroke::None),
+        PartProp::Corners(Corners::NONE),
+        PartProp::Shadows(None),
+        PartProp::Padding(CALENDAR_YEAR_PADDING),
+    ] {
+        calendar.year_popup.apply(&prop);
+    }
+    // `calendar.year_bevel` colours: kde-more.md K241 (measured): the palette's Light, Mid and
+    // Dark, Mid the table grid's
+    let [line_width, mid_width] = CALENDAR_YEAR_BEVEL_WIDTHS;
+    calendar.year_bevel = Some(BevelFrame::new(
+        c.window_light,
+        c.list_grid,
+        c.window_dark,
+        line_width,
+        mid_width,
+    ));
+    calendar.year_field_chars = Some(CALENDAR_YEAR_FIELD_CHARS);
     calendar
 }
 
@@ -10827,7 +10931,9 @@ fn message(
             IconProp::Size(MESSAGE_ICON_SIZE),
             IconProp::RenderingMode(IconRenderingMode::Multicolor),
         ])
-        // `message.icon` DISABLED: kde-more.md K224 (measured): the kind's own picture in its greys
+        // `message.icon` DISABLED: kde-more.md K224 (measured): the kind's own picture in its greys,
+        // with no colour stated, which would paint over the emblem's white glyph; Kirigami's shader
+        // greys it by the weights of K244, a few steps away (limits.md)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [

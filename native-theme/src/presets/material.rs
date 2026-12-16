@@ -1292,6 +1292,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
+            spin_repeat_delay_ms: None,
+            spin_repeat_interval_ms: None,
         },
         motion_tokens: motion_tokens(
             MotionTokens {
