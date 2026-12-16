@@ -26,6 +26,7 @@ use native_theme::{
     WidgetState,
 };
 
+use super::baseline::{Baseline, line_top};
 use super::button::{Button, Icon};
 use super::checkbox::{Control, IndicatorFades, ToggleLook, draw_indicator, toggle_look};
 use super::drop_down::{line_text, text_size};
@@ -213,6 +214,7 @@ struct TextLook {
     multiplier: f32,
     whole_pixels: bool,
     font: Option<iced_core::Font>,
+    baseline: Option<Baseline>,
 }
 
 impl TextLook {
@@ -227,6 +229,7 @@ impl TextLook {
             multiplier: r.typography.line_height_multiplier,
             whole_pixels: r.typography.font_whole_pixels == Some(true),
             font,
+            baseline: Baseline::of(style),
         }
     }
 
@@ -243,6 +246,12 @@ impl TextLook {
                 own.font.or(base.font)
             } else {
                 base.font
+            },
+            // It belongs to the face and the size.
+            baseline: if style.stated.intersects(face | TextStated::SIZE_PX) {
+                own.baseline
+            } else {
+                base.baseline
             },
             ..base
         }
@@ -283,7 +292,7 @@ impl TextLook {
         .min_width()
     }
 
-    /// `content` on one line whose middle is `at.y`, from `at.x`.
+    /// `content` on one line centred on `at.y`, from `at.x`.
     fn draw<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
         renderer: &mut Renderer,
@@ -307,7 +316,7 @@ impl TextLook {
                 shaping: text.shaping,
                 wrapping: text.wrapping,
             },
-            Point::new(at.x, at.y - line / 2.0),
+            Point::new(at.x, line_top(self.baseline, at.y, line, 0.0)),
             color,
             clip,
         );

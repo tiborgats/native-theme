@@ -13,6 +13,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 use crate::{Mapped, fill_of};
 
 mod appear;
+mod baseline;
 mod blink;
 mod boxes;
 mod button;

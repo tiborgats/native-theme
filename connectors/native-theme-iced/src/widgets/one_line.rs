@@ -4,11 +4,12 @@
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Color, Element, Length, Pixels, Rectangle, Size, Theme, Widget, alignment, mouse, renderer,
-    text,
+    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
+    renderer, text,
 };
 use native_theme::{ResolvedTheme, TextStyle};
 
+use super::baseline::{Baseline, line_top};
 use super::drop_down::text_size;
 use super::row::Label;
 use super::state_of;
@@ -23,6 +24,7 @@ pub(crate) struct OneLine<'a, Font> {
     line: text::LineHeight,
     font: Option<Font>,
     color: Option<Color>,
+    baseline: Option<Baseline>,
 }
 
 impl<'a> OneLine<'a, iced_core::Font> {
@@ -45,6 +47,7 @@ impl<'a> OneLine<'a, iced_core::Font> {
             #[cfg(not(feature = "system-fonts"))]
             font: None,
             color: text_color_of(style),
+            baseline: Baseline::of(style),
         }
     }
 
@@ -136,7 +139,9 @@ where
         };
         if let Some(view) = view {
             let color = self.color.map_or(style.text_color, ink);
-            renderer.fill_paragraph(paragraph, bounds.position(), color, view);
+            let line = text::Paragraph::min_bounds(paragraph).height;
+            let top = line_top(self.baseline, bounds.center_y(), line, 0.0);
+            renderer.fill_paragraph(paragraph, Point::new(bounds.x, top), color, view);
         }
     }
 }
@@ -151,3 +156,6 @@ where
         Element::new(line)
     }
 }
+
+#[cfg(test)]
+mod tests;

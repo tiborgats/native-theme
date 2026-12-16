@@ -3,9 +3,11 @@ use iced_core::Renderer as _;
 use native_theme::{Preset, ThemeContext};
 
 use super::*;
+use crate::scale::with_scale;
 use crate::toolkit::styles::composite_over;
+use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 const SIZE: Size = Size::new(500.0, 400.0);
 
@@ -876,6 +878,35 @@ fn open_title_fill_beside_a_hovered_one() -> TestResult {
         style(&Theme::Light, iced_widget::button::Status::Hovered).background,
         Some(iced_core::Background::Color(hover_fill))
     );
+    Ok(())
+}
+
+/// A row's text stands centred as Qt centres it (K188): Breeze's item, 29
+/// high, at three sizes.
+#[test]
+fn a_row_s_text_stands_on_qt_s_row() -> TestResult {
+    for size in [12.0_f32, 14.0, 18.0] {
+        let r = theme(size);
+        let label = TextLook {
+            font: Some(FIRA),
+            ..TextLook::of(&r, &r.combo_box.label(WidgetState::NONE))
+        };
+        let mut window = Window::new(Element::new(Swatch(1.0)), Size::new(60.0, 60.0))?;
+        let around = Rectangle::with_size(window.size);
+        window.renderer.reset(around);
+        with_scale(Some(1.0), || {
+            let at = Point::new(10.0, 10.0 + 29.0 / 2.0);
+            label.draw(&mut window.renderer, "H", at, Color::BLACK, around);
+        });
+        let size_drawn = Size::new(60, 60);
+        let shot = window.renderer.screenshot(size_drawn, 1.0, Color::WHITE);
+        let row = 10.0 + 29.0 / 2.0 + Metrics::of(size).centre + 0.5;
+        assert_eq!(
+            baseline_row(&window, &shot, 1.0, around),
+            Some(row.floor() as u32),
+            "{size} px"
+        );
+    }
     Ok(())
 }
 

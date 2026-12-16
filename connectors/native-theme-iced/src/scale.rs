@@ -41,7 +41,7 @@ pub(crate) fn current() -> f32 {
 
 /// `draw` with the scale `scale` stated, the one stated before restored
 /// after it, also where `draw` unwinds.
-fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
+pub(crate) fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
     /// Restores the scale it holds when dropped.
     struct Restore(Option<f32>);
 
