@@ -1896,6 +1896,13 @@ impl RingHomes {
         inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke",
         corners: "sidebar.container(FOCUSED).focus.corners",
     };
+    /// The list's and the table's own, `list.container`.
+    pub const LIST: Self = Self {
+        kind: "list.container(FOCUSED).focus.kind",
+        stroke: "list.container(FOCUSED).focus.stroke",
+        inner_stroke: "list.container(FOCUSED).focus.inner_stroke",
+        corners: "list.container(FOCUSED).focus.corners",
+    };
 }
 
 /// The focus indicator the connector draws round the part `part`, read at

@@ -2,11 +2,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use iced_core::keyboard::key;
+use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
-use iced_core::{Pixels, Point};
+use iced_core::{Color, Event, Pixels, Point, Rectangle, Size, keyboard, mouse, renderer};
 use native_theme::{Preset, Stroke, ThemeContext};
 
 use super::*;
+use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
@@ -398,7 +400,7 @@ fn rows_past_the_end_scroll() -> TestResult {
     let end = key_event(keyboard::Key::Named(key::Named::End), None, false);
     assert!(send(&mut window, end, mouse::Cursor::Unavailable));
     assert_eq!(*chosen.borrow(), vec![19]);
-    let [_, _, bottom, _] = side_bar_look(&r)?.inset;
+    let [_, _, bottom, _] = side_bar_look(&r)?.view.inset;
     let foot = Point::new(first.center_x(), bar.y + bar.height - bottom - 2.0);
     let _ = send(
         &mut window,

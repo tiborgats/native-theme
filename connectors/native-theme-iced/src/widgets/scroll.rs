@@ -3,6 +3,9 @@
 //! line, the handle at least `scrollbar.min_thumb_length` long in
 //! `scrollbar.thumb`'s state, beside the content or floating over it.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::{self, Quad};
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
@@ -272,6 +275,20 @@ where
         scrollable,
         direction,
         look,
+        unfocused: None,
+    }
+}
+
+impl<Message, Renderer> ScrollArea<'_, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    /// The area drawing its bars in `unfocused` while `focused` holds
+    /// `false`: a view that holds the focus itself, its look built for one
+    /// that does.
+    pub(crate) fn following(mut self, unfocused: ScrollLook, focused: Rc<Cell<bool>>) -> Self {
+        self.unfocused = Some((unfocused, focused));
+        self
     }
 }
 
@@ -283,6 +300,9 @@ where
     scrollable: Scrollable<'a, Message, Theme, Renderer>,
     direction: Scroll,
     look: ScrollLook,
+    /// The bars' look in a view without the focus, drawn while the view
+    /// the cell follows lacks it, where the area's owner holds the focus.
+    unfocused: Option<(ScrollLook, Rc<Cell<bool>>)>,
 }
 
 impl<'a, Message, Renderer> ScrollArea<'a, Message, Renderer>
@@ -1008,7 +1028,11 @@ where
         let Some(bars) = self.bars_at(layout, state.offset) else {
             return;
         };
-        let [v_look, h_look] = &self.look.bars;
+        let look = match &self.unfocused {
+            Some((unfocused, focused)) if !focused.get() => unfocused,
+            _ => &self.look,
+        };
+        let [v_look, h_look] = &look.bars;
         let paint = |renderer: &mut Renderer| {
             for (bar, look, at) in [
                 (bars.vertical, v_look, pointer[0]),

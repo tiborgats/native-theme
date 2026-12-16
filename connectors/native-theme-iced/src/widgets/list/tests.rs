@@ -1,0 +1,431 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced_core::keyboard::key;
+use iced_core::layout::Layout;
+use iced_core::text::LineHeight;
+use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
+use native_theme::{Preset, ThemeContext};
+
+use super::*;
+use crate::widgets::Icon;
+use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::rows::content;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(300.0, 200.0);
+const ID: &str = "list";
+
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is (K173).
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// A 16 px square svg.
+fn square() -> svg::Handle {
+    svg::Handle::from_memory(
+        b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>\
+          <rect width='16' height='16' fill='black'/></svg>"
+            .as_slice(),
+    )
+}
+
+/// The list of `r` of `rows` at the window's top-left corner, `height`
+/// high, the one at `selected` chosen, each choice pushed to the list
+/// returned.
+fn list_of(
+    r: &ResolvedTheme,
+    rows: Vec<ListRow<'static, (), iced::Renderer>>,
+    selected: Option<usize>,
+    height: Length,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let list = List::new(r, rows, selected, move |i| push.borrow_mut().push(i))?
+        .height(height)
+        .id(widget::Id::new(ID));
+    let element: Element<'static, (), Theme, iced::Renderer> = list.into();
+    Ok((Window::new(element, SIZE)?, chosen))
+}
+
+/// `count` rows of [`label`], the one at `selected` chosen.
+fn rows_of(
+    r: &ResolvedTheme,
+    count: usize,
+    selected: Option<usize>,
+    height: Length,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    list_of(
+        r,
+        (0..count).map(|_| ListRow::new(label("Row"))).collect(),
+        selected,
+        height,
+    )
+}
+
+/// The list's box and each node of its rows.
+fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
+    let list = Layout::new(&window.node);
+    (
+        list.bounds(),
+        content(list)
+            .map(|rows| rows.children().collect())
+            .unwrap_or_default(),
+    )
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+fn press() -> Event {
+    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+}
+
+/// The window drawn at scale 1 over white with the pointer at `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &iced_core::renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+/// A part's fill, where stated as one colour.
+fn fill(part: &native_theme::PartStyle) -> Result<Color, Box<dyn std::error::Error>> {
+    Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+}
+
+/// kde-breeze's list rows (K150, K154, D42): the first row's top 2 inside
+/// the list's edge, the line and the frame's padding; a row of text 24
+/// high, a row with a 16 px icon 26.
+#[test]
+fn kde_rows_are_24_and_26_with_an_icon() -> TestResult {
+    let r = kde();
+    let rows = vec![
+        ListRow::new(label("Plain")),
+        ListRow::new(label("Icon")).icon(Icon::in_text_color(square())),
+    ];
+    let (window, _) = list_of(&r, rows, None, Length::Shrink)?;
+    let (list, nodes) = nodes(&window);
+    let (Some(plain), Some(icon)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    let (plain, icon) = (plain.bounds(), icon.bounds());
+    assert_eq!(plain.y - list.y, 2.0, "inside the line and the padding");
+    assert_eq!(plain.height, 24.0);
+    assert_eq!(icon.y, plain.y + plain.height, "rows touch");
+    assert_eq!(icon.height, 26.0);
+    assert_eq!(
+        list.height,
+        2.0 + 24.0 + 26.0 + 2.0,
+        "the frame round its rows"
+    );
+    Ok(())
+}
+
+/// A row's icon stands `list.icon_inset` (5) from the row's side, the text
+/// `list.icon_text_gap` (7) after the 16 px icon (K153, K154); a row of
+/// text alone has its text at the row's padding (6).
+#[test]
+fn a_rows_icon_and_text_stand_at_the_insets() -> TestResult {
+    let r = kde();
+    let rows = vec![
+        ListRow::new(label("Icon")).icon(Icon::in_text_color(square())),
+        ListRow::new(label("Plain")),
+    ];
+    let (window, _) = list_of(&r, rows, None, Length::Shrink)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    let row = first.bounds();
+    let parts: Vec<Rectangle> = first.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    assert_eq!(icon.x - row.x, 5.0);
+    assert_eq!(icon.width, 16.0);
+    assert_eq!(text.x - row.x, 5.0 + 16.0 + 7.0);
+    assert_eq!(icon.y - row.y, 5.0, "centred down the 26 px row");
+    let plain = second.children().next().ok_or("no label")?.bounds();
+    assert_eq!(plain.x - second.bounds().x, 6.0);
+    Ok(())
+}
+
+/// From right to left a row's icon and label are mirrored.
+#[test]
+fn a_row_from_right_to_left_is_mirrored() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let rows = vec![ListRow::new(label("Icon")).icon(Icon::in_text_color(square()))];
+    let (window, _) = list_of(&r, rows, None, Length::Shrink)?;
+    let (_, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?;
+    let row = first.bounds();
+    let parts: Vec<Rectangle> = first.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    assert_eq!(row.x + row.width - (icon.x + icon.width), 5.0);
+    assert_eq!(row.x + row.width - (text.x + text.width), 5.0 + 16.0 + 7.0);
+    Ok(())
+}
+
+/// A row with an icon where the theme states no icon size or gap: the
+/// list is not built, the home named (Settled 1).
+#[test]
+fn an_icon_without_a_stated_size_is_unmapped() -> TestResult {
+    let mut r = kde();
+    r.list.icon_size = None;
+    let rows = vec![ListRow::new(label("Icon")).icon(Icon::in_text_color(square()))];
+    let err = List::<(), iced::Renderer>::new(&r, rows, None, |_| ()).err();
+    assert_eq!(err, Some(Unmapped("list.icon_size")));
+    let mut r = kde();
+    r.list.icon_text_gap = None;
+    let rows = vec![ListRow::new(label("Icon")).icon(Icon::in_text_color(square()))];
+    let err = List::<(), iced::Renderer>::new(&r, rows, None, |_| ()).err();
+    assert_eq!(err, Some(Unmapped("list.icon_text_gap")));
+    let plain = vec![ListRow::new(label("Plain"))];
+    assert!(List::<(), iced::Renderer>::new(&r, plain, None, |_| ()).is_ok());
+    Ok(())
+}
+
+/// A hovered row is outlined in a line other than its fill (K143); a
+/// selected one's outline is its fill (D38), so its edge and its inside
+/// are one colour.
+#[test]
+fn hovered_and_selected_rows_are_outlined() -> TestResult {
+    let r = kde();
+    let (mut window, _) = rows_of(&r, 3, Some(0), Length::Shrink)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(selected), Some(hovered)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    let (selected, hovered) = (selected.bounds(), hovered.bounds());
+    let shot = shot_at(&mut window, at(hovered.center()));
+    // The highlight's edge: the margin's first column in, the middle down.
+    let edge = |row: Rectangle| (row.x + 1.0, row.center_y());
+    let inside = |row: Rectangle| (row.x + 4.0, row.center_y());
+    let (ex, ey) = edge(hovered);
+    let (ix, iy) = inside(hovered);
+    assert_ne!(
+        px(&window, &shot, ex, ey),
+        px(&window, &shot, ix, iy),
+        "hovered"
+    );
+    let (ex, ey) = edge(selected);
+    let (ix, iy) = inside(selected);
+    assert_eq!(
+        px(&window, &shot, ex, ey),
+        px(&window, &shot, ix, iy),
+        "selected"
+    );
+    Ok(())
+}
+
+/// Without the focus the selected row is `list.highlight(SELECTED |
+/// UNFOCUSED_VIEW)`; with it, `list.highlight(SELECTED)` (L2), and the
+/// frame's line turns `list.container(FOCUSED)`'s (K162).
+#[test]
+fn a_list_without_the_focus_draws_the_inactive_selection() -> TestResult {
+    let r = kde();
+    let (mut window, _) = rows_of(&r, 3, Some(1), Length::Shrink)?;
+    let (list, nodes) = nodes(&window);
+    let row = nodes.get(1).ok_or("no row")?.bounds();
+    let away = mouse::Cursor::Unavailable;
+    let l = &r.list;
+    let unfocused = fill(&l.highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW))?;
+    let focused = fill(&l.highlight(WidgetState::SELECTED))?;
+    assert_ne!(unfocused, focused);
+    let rest_line = crate::stroke_color_of(&l.container(WidgetState::NONE)).ok_or("no line")?;
+    let focus_line =
+        crate::stroke_color_of(&l.container(WidgetState::FOCUSED)).ok_or("no focus line")?;
+    assert_ne!(rest_line, focus_line);
+    let middle = (row.center_x(), row.center_y());
+    let line = (list.x, list.center_y());
+    let shot = shot_at(&mut window, away);
+    assert!(near(px(&window, &shot, middle.0, middle.1), unfocused, 2.0));
+    assert!(near(px(&window, &shot, line.0, line.1), rest_line, 2.0));
+    window.focus(ID);
+    let shot = shot_at(&mut window, away);
+    assert!(near(px(&window, &shot, middle.0, middle.1), focused, 2.0));
+    assert!(near(px(&window, &shot, line.0, line.1), focus_line, 2.0));
+    Ok(())
+}
+
+/// The frame's line under the pointer without the focus is
+/// `list.container(HOVER)`'s (design run 2, m2).
+#[test]
+fn the_frame_under_the_pointer_takes_its_hovered_line() -> TestResult {
+    let r = kde();
+    let hover =
+        crate::stroke_color_of(&r.list.container(WidgetState::HOVER)).ok_or("no hovered line")?;
+    let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
+    let (list, _) = nodes(&window);
+    let shot = shot_at(&mut window, at(list.center()));
+    assert!(near(
+        px(&window, &shot, list.x, list.center_y()),
+        hover,
+        2.0
+    ));
+    Ok(())
+}
+
+/// A press on a row chooses it and gives the list the focus.
+#[test]
+fn a_press_selects_and_takes_the_focus() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(2).ok_or("no row")?.bounds();
+    let (captured, published) = send_told(&mut window, press(), at(row.center()));
+    assert!(captured);
+    assert_eq!(published, 1);
+    assert_eq!(*chosen.borrow(), vec![2]);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    Ok(())
+}
+
+/// With the focus, Up, Down, Home, End, Page Up and Page Down choose, on
+/// repeats too, and stop at the ends; with nothing chosen each chooses the
+/// first row (qtableview.cpp `moveCursor`).
+#[test]
+fn arrows_home_and_end_move_the_selection() -> TestResult {
+    let r = kde();
+    let key = |named| key_event(keyboard::Key::Named(named), None, true);
+    let (mut window, chosen) = rows_of(&r, 5, Some(1), Length::Shrink)?;
+    window.focus(ID);
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::End,
+        key::Named::Home,
+    ] {
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+    }
+    assert_eq!(*chosen.borrow(), vec![2, 0, 4, 0]);
+    for named in [
+        key::Named::ArrowUp,
+        key::Named::ArrowDown,
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageUp,
+        key::Named::PageDown,
+    ] {
+        let (mut window, chosen) = rows_of(&r, 5, None, Length::Shrink)?;
+        window.focus(ID);
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+        assert_eq!(*chosen.borrow(), vec![0], "{named:?}");
+    }
+    let (mut window, chosen) = rows_of(&r, 5, Some(4), Length::Shrink)?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        key(key::Named::ArrowDown),
+        mouse::Cursor::Unavailable,
+    );
+    assert!(chosen.borrow().is_empty(), "the end");
+    Ok(())
+}
+
+/// Page Down chooses the row one view's height below the chosen row's top,
+/// Page Up the row one view's height above its foot, else the last and the
+/// first (qtableview.cpp `MovePageDown`, `MovePageUp`); the row is scrolled
+/// into view.
+#[test]
+fn page_keys_move_by_the_view() -> TestResult {
+    let r = kde();
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    // 2 + 4 rows of 24 + 2: the view is 96 high, four rows.
+    let height = Length::Fixed(100.0);
+    let (mut window, chosen) = rows_of(&r, 20, Some(0), height)?;
+    window.focus(ID);
+    assert!(send(
+        &mut window,
+        key(key::Named::PageDown),
+        mouse::Cursor::Unavailable
+    ));
+    assert_eq!(*chosen.borrow(), vec![4]);
+    let (mut window, chosen) = rows_of(&r, 20, Some(10), height)?;
+    window.focus(ID);
+    assert!(send(
+        &mut window,
+        key(key::Named::PageUp),
+        mouse::Cursor::Unavailable
+    ));
+    assert_eq!(*chosen.borrow(), vec![6]);
+    let (mut window, chosen) = rows_of(&r, 20, Some(18), height)?;
+    window.focus(ID);
+    assert!(send(
+        &mut window,
+        key(key::Named::PageDown),
+        mouse::Cursor::Unavailable
+    ));
+    assert_eq!(*chosen.borrow(), vec![19]);
+    // The last row was brought into view: a press at the view's foot
+    // chooses it.
+    let (list, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let foot = Point::new(first.center_x(), list.y + list.height - 4.0);
+    let _ = send(&mut window, press(), at(foot));
+    assert_eq!(*chosen.borrow(), vec![19, 19]);
+    Ok(())
+}
+
+/// Rows past the view's end scroll; a row half in view is cut by the view,
+/// none of its highlight drawn past the frame's inside.
+#[test]
+fn a_half_scrolled_row_is_cut_by_the_view() -> TestResult {
+    let r = kde();
+    let (mut window, _) = rows_of(&r, 20, Some(0), Length::Fixed(100.0))?;
+    let (list, _) = nodes(&window);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -12.0 },
+        }),
+        at(list.center()),
+    );
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let frame = fill(&r.list.container(WidgetState::NONE))?;
+    // The selected row 0 stands 12 px up: its lower half in view, from the
+    // view's top; the frame's padding row above it stays the frame's.
+    let selected = fill(
+        &r.list
+            .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+    )?;
+    assert!(near(
+        px(&window, &shot, list.center_x(), list.y + 1.0),
+        frame,
+        2.0
+    ));
+    assert!(near(
+        px(&window, &shot, list.center_x(), list.y + 4.0),
+        selected,
+        2.0
+    ));
+    Ok(())
+}

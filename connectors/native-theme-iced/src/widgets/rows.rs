@@ -1,0 +1,1027 @@
+//! The rows of a list and a side bar ([`ListRow`]), and the view that
+//! shows them: a framed panel that holds the focus and answers the keys,
+//! round a scroll area of the rows, each drawn by the row painter in its
+//! state.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::widget::operation::Focusable as _;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
+    keyboard, mouse, renderer, svg, text, touch, window,
+};
+use native_theme::WidgetState;
+
+use super::button::{Icon, IconPaint};
+use super::drop_down::Reveal;
+use super::row::{RowLook, paint_row};
+use super::scroll::{Scroll, ScrollLook, scroll_with};
+use super::text_field::{state_mut, state_of};
+use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::paint::{Look, paint_part};
+
+/// The pointer's states a row is read in: at rest, hovered, pressed.
+pub(crate) const POINTER: [WidgetState; 3] =
+    [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+
+/// The view's states a row is read in: the view holding the focus, and
+/// lacking it.
+pub(crate) const VIEW: [WidgetState; 2] = [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW];
+
+/// The states the frame is read in, in the order of [`RowsLook::frame`].
+pub(crate) const FRAME: [WidgetState; 4] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUSED.union(WidgetState::HOVER),
+];
+
+/// The frame's looks in the states of [`FRAME`], the part `part` gives for
+/// each, at `homes`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at a state's home where its part is one iced cannot
+/// draw ([`Look::of`]).
+pub(crate) fn frame_looks(
+    homes: [&'static str; 4],
+    part: impl Fn(WidgetState) -> native_theme::PartStyle,
+) -> crate::Mapped<[Look; 4]> {
+    let [rest, hovered, focused, both] = homes;
+    let [s0, s1, s2, s3] = FRAME;
+    Ok([
+        Look::of(&part(s0), rest, None)?,
+        Look::of(&part(s1), hovered, None)?,
+        Look::of(&part(s2), focused, None)?,
+        Look::of(&part(s3), both, None)?,
+    ])
+}
+
+/// How many states a row is read in: unselected and selected, each in
+/// every pointer's and view's state.
+pub(crate) const STATES: usize = 2 * POINTER.len() * VIEW.len();
+
+/// The index in [`RowsLook::rows`] of a row selected or not, in the
+/// pointer's state `pointer` and the view's `view`, each an index into its
+/// table.
+pub(crate) fn index_of(selected: bool, pointer: usize, view: usize) -> Option<usize> {
+    usize::from(selected)
+        .checked_mul(POINTER.len())?
+        .checked_add(pointer)?
+        .checked_mul(VIEW.len())?
+        .checked_add(view)
+}
+
+/// One row of a list or a side bar: a label, the caller's element, and an
+/// optional icon before it.
+pub struct ListRow<'a, Message, Renderer> {
+    pub(crate) label: Element<'a, Message, Theme, Renderer>,
+    pub(crate) icon: Option<Icon>,
+}
+
+impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
+    /// A row of `label`, with no icon.
+    pub fn new(label: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+        }
+    }
+
+    /// The row with `icon` before its label: in the row's icon colour, the
+    /// label's where the theme states none, for [`Icon::in_text_color`];
+    /// in its own colours for [`Icon::in_own_colors`].
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
+impl<'a, Message, Renderer> From<Element<'a, Message, Theme, Renderer>>
+    for ListRow<'a, Message, Renderer>
+{
+    fn from(label: Element<'a, Message, Theme, Renderer>) -> Self {
+        Self::new(label)
+    }
+}
+
+/// What a row draws in one state: its own part under the highlight where
+/// the theme states one, its highlight and label colour ([`RowLook`]), and
+/// its icon's paint.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowPaint {
+    pub(crate) under: Option<Look>,
+    pub(crate) look: RowLook,
+    pub(crate) icon: IconPaint,
+}
+
+/// How far a row's last pixel row stands above its foot: Qt's
+/// `QRect::bottom()` is `top() + height() - 1` (qrect.h at qtbase
+/// v6.12.1), and Page Up measures from it.
+const QT_RECT_BOTTOM: f32 = 1.0;
+
+/// The keys a view answers while it holds the focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keys {
+    /// Up, Down, Home and End; Up, Down and Home choose the first row and
+    /// End the last where none is chosen.
+    SideBar,
+    /// Up, Down, Home, End, Page Up and Page Down; each chooses the first
+    /// row where none is chosen (qtableview.cpp `moveCursor`).
+    List,
+}
+
+/// What a view of rows draws and how it lays them out, read once from the
+/// theme.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowsLook {
+    /// The frame by [`FRAME`]: at rest, under the pointer, with the focus,
+    /// and both.
+    pub(crate) frame: [Look; 4],
+    /// The rows' room inside the frame, top, right, bottom, left: its line
+    /// on each side plus its padding where stated.
+    pub(crate) inset: [f32; 4],
+    /// The corner radius of the frame's inside, which a row's highlight
+    /// meets.
+    pub(crate) inner_radius: f32,
+    /// Each row state, by [`index_of`].
+    pub(crate) rows: Vec<RowPaint>,
+    /// The room between a row's edge and its content.
+    pub(crate) content: Padding,
+    /// A row's least height, where stated.
+    pub(crate) min_height: Option<f32>,
+    /// An icon's distance from the row's leading side, where stated; else
+    /// it stands at the content's leading edge.
+    pub(crate) icon_x: Option<f32>,
+    /// An icon's size, where stated; else the svg's own.
+    pub(crate) icon_size: Option<f32>,
+    /// The space between an icon and its label.
+    pub(crate) icon_gap: f32,
+    /// What an icon adds to its row's height.
+    pub(crate) icon_room: f32,
+    /// The space between rows.
+    pub(crate) gap: f32,
+    /// A section header's colour, where stated.
+    pub(crate) header: Option<Color>,
+    /// The ring round the frame for a focus a pointer gave and one a key
+    /// gave.
+    pub(crate) ring: (Option<RingLook>, Option<RingLook>),
+    /// The context's direction is right to left: the rows are mirrored.
+    pub(crate) rtl: bool,
+    /// The keys the view answers.
+    pub(crate) keys: Keys,
+}
+
+/// A view of `rows` and `headers` drawn in `look`: the frame round a
+/// scroll area of the rows, `width` by `height`, its bars in `scroll`
+/// while it holds the focus and in `unfocused` (where given) while it
+/// lacks it; `on_select` makes the message that chooses a row.
+pub(crate) struct RowsView<'a, Message, Renderer> {
+    pub(crate) look: Arc<RowsLook>,
+    pub(crate) rows: Vec<ListRow<'a, Message, Renderer>>,
+    pub(crate) headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
+    pub(crate) selected: Option<usize>,
+    pub(crate) on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    pub(crate) width: Length,
+    pub(crate) height: Length,
+    pub(crate) id: Option<widget::Id>,
+    pub(crate) scroll: ScrollLook,
+    pub(crate) unfocused: Option<ScrollLook>,
+}
+
+impl<'a, Message, Renderer> From<RowsView<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + text::Renderer + 'a,
+{
+    fn from(view: RowsView<'a, Message, Renderer>) -> Self {
+        let RowsView {
+            look,
+            rows,
+            headers,
+            selected,
+            on_select,
+            width,
+            height,
+            id,
+            scroll,
+            unfocused,
+        } = view;
+        let shared = Rc::new(View::default());
+        let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
+        let inner = if width == Length::Shrink {
+            Length::Shrink
+        } else {
+            Length::Fill
+        };
+        let count = rows.len();
+        let content = Rows {
+            rows,
+            headers,
+            selected,
+            on_select: Rc::clone(&on_select),
+            width: inner,
+            look: Arc::clone(&look),
+            view: Rc::clone(&shared),
+        };
+        let tall = if height == Length::Shrink {
+            Length::Shrink
+        } else {
+            Length::Fill
+        };
+        let mut area = scroll_with(scroll, Scroll::Vertical, Element::new(content))
+            .width(inner)
+            .height(tall);
+        if let Some(unfocused) = unfocused {
+            area = area.following(unfocused, Rc::clone(&shared.focused));
+        }
+        Element::new(Panel {
+            area: area.into(),
+            count,
+            selected,
+            on_select,
+            width,
+            height,
+            id,
+            look,
+            view: shared,
+        })
+    }
+}
+
+/// What the view's panel and its rows share: whether the view holds the
+/// focus, which its rows' view state and its bars follow, and whether the
+/// last press fell on a row.
+#[derive(Debug, Default)]
+struct View {
+    focused: Rc<Cell<bool>>,
+    hit: Cell<bool>,
+}
+
+/// The view as drawn: the frame, its focus and keys, round the scroll area
+/// of its [`Rows`].
+struct Panel<'a, Message, Renderer> {
+    area: Element<'a, Message, Theme, Renderer>,
+    count: usize,
+    selected: Option<usize>,
+    on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    width: Length,
+    height: Length,
+    id: Option<widget::Id>,
+    look: Arc<RowsLook>,
+    view: Rc<View>,
+}
+
+/// The panel's own state: its focus, and whether the pointer was over it at
+/// the last event.
+struct State {
+    focus: Focus,
+    over: bool,
+}
+
+/// The rows' layout inside the panel's `layout`: the scroll area's
+/// content.
+pub(crate) fn content(layout: Layout<'_>) -> Option<Layout<'_>> {
+    layout
+        .children()
+        .next()?
+        .children()
+        .next()?
+        .children()
+        .next()
+}
+
+/// The key of `event` a view answers: a press of Up, Down, Home, End, Page
+/// Up or Page Down, repeats too.
+pub(crate) fn view_key(event: &Event) -> Option<keyboard::key::Named> {
+    use keyboard::key::Named;
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key:
+                keyboard::Key::Named(
+                    named @ (Named::ArrowUp
+                    | Named::ArrowDown
+                    | Named::Home
+                    | Named::End
+                    | Named::PageUp
+                    | Named::PageDown),
+                ),
+            ..
+        }) => Some(*named),
+        _ => None,
+    }
+}
+
+/// The row `key` chooses from `selected` among the rows at `rows`, shown
+/// in a view `page` high, for a view answering `keys`: the one above,
+/// below, the first, the last, or a page up or down (the row that holds
+/// the point one view's height above the selected row's last pixel row,
+/// or below its top, else the first or the last: qtableview.cpp
+/// `moveCursor`, `MovePageUp` and `MovePageDown` at qtbase v6.12.1); with
+/// no row chosen, the first for the keys [`Keys`] says.
+pub(crate) fn key_target(
+    key: keyboard::key::Named,
+    keys: Keys,
+    selected: Option<usize>,
+    rows: &[Rectangle],
+    page: Option<f32>,
+) -> Option<usize> {
+    use keyboard::key::Named;
+    let last = rows.len().checked_sub(1)?;
+    let chosen = selected.filter(|at| *at <= last);
+    let list = keys == Keys::List;
+    let paged = matches!(key, Named::PageUp | Named::PageDown);
+    if paged && !list {
+        return None;
+    }
+    let Some(at) = chosen else {
+        return match key {
+            Named::End if !list => Some(last),
+            _ => Some(0),
+        };
+    };
+    let holding = |y: f32| {
+        rows.iter()
+            .position(|row| row.y <= y && y < row.y + row.height)
+    };
+    match key {
+        Named::Home => Some(0),
+        Named::End => Some(last),
+        Named::ArrowUp => Some(at.saturating_sub(1)),
+        Named::ArrowDown => Some(at.saturating_add(1).min(last)),
+        Named::PageUp => page.and_then(|page| {
+            rows.get(at)
+                .and_then(|row| holding(row.y + row.height - QT_RECT_BOTTOM - page))
+                .or(Some(0))
+        }),
+        Named::PageDown => page.map(|page| {
+            rows.get(at)
+                .and_then(|row| holding(row.y + page))
+                .unwrap_or(last)
+        }),
+        _ => None,
+    }
+}
+
+/// The ring `focus` shows of `ring` round `bounds`, drawn in a layer over
+/// `viewport`.
+pub(crate) fn paint_ring<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    focus: &Focus,
+    ring: (Option<RingLook>, Option<RingLook>),
+    bounds: Rectangle,
+    viewport: Rectangle,
+) {
+    let (pointer, key) = ring;
+    if let Some(ring) = focus.shown(pointer, key) {
+        let quads: Vec<_> = [ring.quad(bounds), ring.inner_quad(bounds)]
+            .into_iter()
+            .flatten()
+            .collect();
+        renderer.with_layer(viewport, |renderer| {
+            for (quad, background) in quads {
+                renderer.fill_quad(quad, background);
+            }
+        });
+    }
+}
+
+/// `look`'s frame for a view with the focus or not, the pointer over it or
+/// not ([`FRAME`]).
+pub(crate) fn frame_of(frame: &[Look; 4], focused: bool, over: bool) -> Option<&Look> {
+    frame.get(usize::from(focused) * 2 + usize::from(over))
+}
+
+/// The span `(top, bottom)` of row `row` of the content laid out at
+/// `content`, from the content's top: what [`Reveal`] scrolls into view.
+pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
+    let top = row.y - content.y;
+    (top, top + row.height)
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Panel<'_, Message, Renderer>
+where
+    Renderer: svg::Renderer + text::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            focus: Focus::default(),
+            over: false,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.area)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.area));
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, self.height)
+    }
+
+    /// One node: the scroll area inside the frame's line and padding.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let [top, right, bottom, left] = self.look.inset;
+        let limits = limits.width(self.width).height(self.height);
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(limits.resolve(self.width, self.height, Size::ZERO));
+        };
+        let area = self.area.as_widget_mut().layout(
+            child,
+            renderer,
+            &limits.shrink(Size::new(left + right, top + bottom)),
+        );
+        let inner = area.size();
+        let size = limits.resolve(
+            self.width,
+            self.height,
+            Size::new(inner.width + left + right, inner.height + top + bottom),
+        );
+        layout::Node::with_children(size, vec![area.move_to(Point::new(left, top))])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(state) = state_mut::<State>(tree) {
+            operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+        }
+        operation.container(self.id.as_ref(), layout.bounds());
+        operation.traverse(&mut |operation| {
+            if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next())
+            {
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, operation);
+            }
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let before = state.focus;
+        if let Some(key) = key_or_pointer(event) {
+            state.focus.key_last = key;
+        }
+        match event {
+            Event::Window(window::Event::Focused) => state.focus.window = true,
+            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            _ => {}
+        }
+        self.view
+            .focused
+            .set(state.focus.field && state.focus.window);
+        self.view.hit.set(false);
+        if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next()) {
+            self.area.as_widget_mut().update(
+                child, event, area, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let over = cursor.is_over(layout.bounds());
+        let mut reveal = None;
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if !over {
+                    state.focus.unfocus();
+                } else if self.view.hit.get() || !shell.is_event_captured() {
+                    state.focus.focus();
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+        if let Some(named) = view_key(event)
+            && state.focus.field
+            && state.focus.window
+            && !shell.is_event_captured()
+        {
+            let page = layout
+                .children()
+                .next()
+                .and_then(|area| area.children().next())
+                .map(|view| view.bounds().height);
+            let rows: Vec<Rectangle> = content(layout)
+                .map(|rows| {
+                    rows.children()
+                        .take(self.count)
+                        .map(|row| row.bounds())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(next) = key_target(named, self.look.keys, self.selected, &rows, page) {
+                if Some(next) != self.selected {
+                    shell.publish((self.on_select)(next));
+                }
+                reveal = Some(next);
+                shell.capture_event();
+            }
+        }
+        let focus = state.focus;
+        self.view.focused.set(focus.field && focus.window);
+        if focus != before || over != state.over {
+            shell.request_redraw();
+        }
+        state.over = over;
+        let span = reveal.and_then(|next| {
+            let rows = content(layout)?;
+            let row = rows.children().nth(next)?.bounds();
+            Some(span_of(rows.bounds(), row))
+        });
+        if let (Some((top, bottom)), Some(child), Some(area)) =
+            (span, tree.children.first_mut(), layout.children().next())
+        {
+            let mut reveal = Reveal {
+                top,
+                bottom,
+                done: false,
+            };
+            self.area
+                .as_widget_mut()
+                .operate(child, area, renderer, &mut reveal);
+            shell.request_redraw();
+        }
+    }
+
+    /// The frame; the scroll area of its rows; the ring round the frame.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<State>(tree) else {
+            return;
+        };
+        let look = &*self.look;
+        let bounds = layout.bounds();
+        let focused = state.focus.field && state.focus.window;
+        self.view.focused.set(focused);
+        if let Some(frame) = frame_of(&look.frame, focused, cursor.is_over(bounds)) {
+            paint_part(renderer, bounds, frame);
+        }
+        if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
+            self.area
+                .as_widget()
+                .draw(child, renderer, theme, style, area, cursor, viewport);
+        }
+        paint_ring(renderer, &state.focus, look.ring, bounds, *viewport);
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match (tree.children.first(), layout.children().next()) {
+            (Some(child), Some(area)) => self
+                .area
+                .as_widget()
+                .mouse_interaction(child, area, cursor, viewport, renderer),
+            _ => mouse::Interaction::default(),
+        }
+    }
+}
+
+/// The view's rows and section headers, the content of its scroll area.
+struct Rows<'a, Message, Renderer> {
+    rows: Vec<ListRow<'a, Message, Renderer>>,
+    headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
+    selected: Option<usize>,
+    on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    width: Length,
+    look: Arc<RowsLook>,
+    view: Rc<View>,
+}
+
+/// The rows' own state: the row the pointer holds pressed, and what was
+/// shown at the last redraw.
+struct RowsState {
+    pressed: Option<usize>,
+    shown: Option<Shown>,
+}
+
+/// What a redraw showed: the row hovered, the row pressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shown {
+    hovered: Option<usize>,
+    pressed: Option<usize>,
+}
+
+impl<Message, Renderer> Rows<'_, Message, Renderer> {
+    /// The row under `cursor`.
+    fn row_at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
+        layout
+            .children()
+            .take(self.rows.len())
+            .position(|row| cursor.is_over(row.bounds()))
+    }
+
+    /// The paint of row `i` in `state`, with the pointer over row `hovered`.
+    fn row_paint(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowPaint> {
+        let pointer = if state.pressed == Some(i) && hovered == Some(i) {
+            2
+        } else if hovered == Some(i) && state.pressed.is_none() {
+            1
+        } else {
+            0
+        };
+        let view = usize::from(!self.view.focused.get());
+        self.look
+            .rows
+            .get(index_of(self.selected == Some(i), pointer, view)?)
+    }
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Rows<'_, Message, Renderer>
+where
+    Renderer: svg::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<RowsState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(RowsState {
+            pressed: None,
+            shown: None,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.rows
+            .iter()
+            .map(|row| &row.label)
+            .chain(self.headers.iter().map(|(_, header)| header))
+            .map(Tree::new)
+            .collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let children: Vec<&Element<'_, Message, Theme, Renderer>> = self
+            .rows
+            .iter()
+            .map(|row| &row.label)
+            .chain(self.headers.iter().map(|(_, header)| header))
+            .collect();
+        tree.diff_children(&children);
+        let count = self.rows.len();
+        if let Some(state) = state_mut::<RowsState>(tree) {
+            state.pressed = state.pressed.filter(|i| *i < count);
+            state.shown = None;
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, Length::Shrink)
+    }
+
+    /// One node per row, the label's node inside it and the icon's after
+    /// it, then one per section header, the header's node inside it.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let look = Arc::clone(&self.look);
+        let c = look.content;
+        let limits = limits.width(self.width);
+        let room = limits.max().width;
+        let icon_x = look.icon_x.unwrap_or(c.left);
+        let text_x = |icon: Option<Size>| match icon {
+            Some(size) => icon_x + size.width + look.icon_gap,
+            None => c.left,
+        };
+        let count = self.rows.len();
+        let split = count.min(tree.children.len());
+        let (row_trees, header_trees) = tree.children.split_at_mut(split);
+        let mut rows: Vec<(layout::Node, Option<Size>)> = Vec::with_capacity(count);
+        for (row, child) in self.rows.iter_mut().zip(row_trees.iter_mut()) {
+            let icon = row.icon.as_ref().map(|icon| match look.icon_size {
+                Some(size) => Size::new(size, size),
+                None => {
+                    let own = renderer.measure_svg(&icon.handle);
+                    Size::new(own.width as f32, own.height as f32)
+                }
+            });
+            let label_room = (room - text_x(icon) - c.right).max(0.0);
+            let inner = layout::Limits::new(Size::ZERO, Size::new(label_room, f32::INFINITY));
+            rows.push((
+                row.label.as_widget_mut().layout(child, renderer, &inner),
+                icon,
+            ));
+        }
+        let header_room = (room - c.x()).max(0.0);
+        let headers: Vec<layout::Node> = self
+            .headers
+            .iter_mut()
+            .zip(header_trees.iter_mut())
+            .map(|((_, header), child)| {
+                header.as_widget_mut().layout(
+                    child,
+                    renderer,
+                    &layout::Limits::new(Size::ZERO, Size::new(header_room, f32::INFINITY)),
+                )
+            })
+            .collect();
+        let natural_row = rows
+            .iter()
+            .map(|(label, icon)| text_x(*icon) + label.size().width + c.right)
+            .chain(headers.iter().map(|h| h.size().width + c.x()))
+            .fold(0.0, f32::max);
+        let width = limits
+            .resolve(self.width, Length::Shrink, Size::new(natural_row, 0.0))
+            .width;
+        let mirrored = |x: f32, w: f32| if look.rtl { width - x - w } else { x };
+        let tall = |content: f32| {
+            let height = content + c.y();
+            look.min_height.map_or(height, |min| height.max(min))
+        };
+        let mut y = 0.0;
+        let place = |node: layout::Node, y: &mut f32| {
+            let inner = node.size();
+            let height = tall(inner.height);
+            let x = mirrored(c.left, inner.width);
+            let top = c.top + (height - c.y() - inner.height) / 2.0;
+            let placed = layout::Node::with_children(
+                Size::new(width, height),
+                vec![node.move_to(Point::new(x, top))],
+            )
+            .move_to(Point::new(0.0, *y));
+            *y += height + look.gap;
+            placed
+        };
+        let mut headers = headers
+            .into_iter()
+            .zip(self.headers.iter().map(|(before, _)| *before))
+            .peekable();
+        let mut row_nodes: Vec<layout::Node> = Vec::with_capacity(count);
+        let mut header_nodes: Vec<layout::Node> = Vec::with_capacity(self.headers.len());
+        for (i, (label, icon)) in rows.into_iter().enumerate() {
+            while let Some((node, _)) = headers.next_if(|(_, before)| *before <= i) {
+                header_nodes.push(place(node, &mut y));
+            }
+            let text = label.size();
+            let content = icon.map_or(text.height, |icon| {
+                text.height.max(icon.height) + look.icon_room
+            });
+            let height = tall(content);
+            let middle = c.top + (height - c.y()) / 2.0;
+            let mut children = vec![label.move_to(Point::new(
+                mirrored(text_x(icon), text.width),
+                middle - text.height / 2.0,
+            ))];
+            if let Some(size) = icon {
+                children.push(layout::Node::new(size).move_to(Point::new(
+                    mirrored(icon_x, size.width),
+                    middle - size.height / 2.0,
+                )));
+            }
+            row_nodes.push(
+                layout::Node::with_children(Size::new(width, height), children)
+                    .move_to(Point::new(0.0, y)),
+            );
+            y += height + look.gap;
+        }
+        for (node, _) in headers {
+            header_nodes.push(place(node, &mut y));
+        }
+        row_nodes.extend(header_nodes);
+        let end = row_nodes
+            .iter()
+            .map(|node| {
+                let bounds = node.bounds();
+                bounds.y + bounds.height
+            })
+            .fold(0.0, f32::max);
+        layout::Node::with_children(Size::new(width, end), row_nodes)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let elements = self
+            .rows
+            .iter_mut()
+            .map(|row| &mut row.label)
+            .chain(self.headers.iter_mut().map(|(_, header)| header));
+        for ((element, child), node) in elements
+            .zip(tree.children.iter_mut())
+            .zip(layout.children())
+        {
+            if let Some(content) = node.children().next() {
+                element
+                    .as_widget_mut()
+                    .operate(child, content, renderer, operation);
+            }
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let elements = self
+            .rows
+            .iter_mut()
+            .map(|row| &mut row.label)
+            .chain(self.headers.iter_mut().map(|(_, header)| header));
+        for ((element, child), node) in elements
+            .zip(tree.children.iter_mut())
+            .zip(layout.children())
+        {
+            if let Some(content) = node.children().next() {
+                element.as_widget_mut().update(
+                    child, event, content, cursor, renderer, clipboard, shell, viewport,
+                );
+            }
+        }
+        let hit = self.row_at(layout, cursor);
+        let Some(state) = state_mut::<RowsState>(tree) else {
+            return;
+        };
+        if !shell.is_event_captured() {
+            match event {
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                    if let Some(i) = hit {
+                        state.pressed = Some(i);
+                        if Some(i) != self.selected {
+                            shell.publish((self.on_select)(i));
+                        }
+                        self.view.hit.set(true);
+                        shell.capture_event();
+                    }
+                }
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(
+                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
+                ) if state.pressed.is_some() => {
+                    state.pressed = None;
+                    shell.capture_event();
+                }
+                _ => {}
+            }
+        }
+        let shown = Shown {
+            hovered: hit,
+            pressed: state.pressed,
+        };
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            state.shown = Some(shown);
+        } else if state.shown.is_some_and(|last| last != shown) {
+            shell.request_redraw();
+        }
+    }
+
+    /// The rows, each its own part, highlight, icon and label, and the
+    /// section headers, in the view the scroll area shows; a row's
+    /// highlight meets the view's edge as the frame's inside.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<RowsState>(tree) else {
+            return;
+        };
+        let look = &*self.look;
+        let clip = *viewport;
+        let hovered = self.row_at(layout, cursor);
+        let mut nodes = layout.children();
+        let mut children = tree.children.iter();
+        for (i, row) in self.rows.iter().enumerate() {
+            let (Some(node), Some(child)) = (nodes.next(), children.next()) else {
+                break;
+            };
+            let Some(paint) = self.row_paint(state, i, hovered) else {
+                continue;
+            };
+            let bounds = node.bounds();
+            if bounds.intersection(&clip).is_none() {
+                continue;
+            }
+            if let Some(under) = &paint.under {
+                paint_part(renderer, bounds, under);
+            }
+            paint_row(renderer, bounds, clip, clip, look.inner_radius, &paint.look);
+            let color = paint.look.text().unwrap_or(style.text_color);
+            let mut parts = node.children();
+            if let Some(label) = parts.next() {
+                row.label.as_widget().draw(
+                    child,
+                    renderer,
+                    theme,
+                    &renderer::Style { text_color: color },
+                    label,
+                    cursor,
+                    &clip,
+                );
+            }
+            if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
+                let ink = IconPaint {
+                    color: if icon.own_colors {
+                        None
+                    } else {
+                        Some(paint.icon.color.unwrap_or(color))
+                    },
+                    opacity: paint.icon.opacity,
+                };
+                let at = at.bounds();
+                renderer.draw_svg(ink.svg(&icon.handle), at, at);
+            }
+        }
+        let header_style = renderer::Style {
+            text_color: look.header.unwrap_or(style.text_color),
+        };
+        for ((_, header), (node, child)) in self.headers.iter().zip(nodes.zip(children)) {
+            if let Some(content) = node.children().next() {
+                header.as_widget().draw(
+                    child,
+                    renderer,
+                    theme,
+                    &header_style,
+                    content,
+                    cursor,
+                    &clip,
+                );
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if self.row_at(layout, cursor).is_some() {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}

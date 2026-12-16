@@ -249,6 +249,17 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::SideBar::new",
         crate::widgets::SideBar::<(), ()>::new(r, rows, 0, |_| ()).map(drop),
     );
+    let rows: Vec<El<'_>> = vec![iced_widget::Space::new().into()];
+    check(
+        "widgets::List::new",
+        crate::widgets::List::<(), ()>::new(r, rows, Some(0), |_| ()).map(drop),
+    );
+    let columns = vec![crate::widgets::Column::new(iced_widget::Space::new())];
+    let cells: Vec<El<'_>> = vec![iced_widget::Space::new().into()];
+    check(
+        "widgets::Table::new",
+        crate::widgets::Table::<(), ()>::new(r, columns, vec![cells], Some(0), |_| ()).map(drop),
+    );
     check(
         "widgets::Slider::new",
         crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),

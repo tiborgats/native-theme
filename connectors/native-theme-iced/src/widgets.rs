@@ -18,15 +18,18 @@ mod button;
 mod checkbox;
 mod combo_box;
 mod drop_down;
+mod list;
 mod mark;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
 mod row;
+mod rows;
 mod scroll;
 mod segmented;
 mod side_bar;
 mod slider;
 mod tab_bar;
+mod table;
 mod text_area;
 mod text_field;
 
@@ -46,11 +49,15 @@ pub use combo_box::ComboBox;
 pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+pub use list::List;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use list::{list_look, row_states as list_row_states};
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::{MarkPaint, StepColors};
 pub use mark::{Turn, expander_arrow, mark};
+pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
@@ -60,7 +67,7 @@ pub(crate) use segmented::{
     POSITIONS as SEGMENT_POSITIONS, STATES as SEGMENT_STATES, segmented_look,
     state_of_index as segment_state,
 };
-pub use side_bar::{ListRow, SideBar};
+pub use side_bar::SideBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 #[cfg(all(test, feature = "iced_aw"))]
@@ -69,6 +76,9 @@ pub use slider::{Slider, TickSide};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub use table::{Column, Sort, Table};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(test)]

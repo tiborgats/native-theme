@@ -1,0 +1,1574 @@
+//! [`Table`]: the platform's table view, a framed grid of cells under a row
+//! of column headers, of which one row may be chosen.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::widget::operation::Focusable as _;
+use iced_core::widget::operation::scrollable::Scrollable as Scrolled;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
+    Vector, mouse, renderer, svg, text, touch, window,
+};
+use native_theme::{
+    Direction, ListKind, ListQuery, ListVariant, ResolvedTheme, TitleAlign, WidgetState,
+};
+
+use super::button::IconPaint;
+use super::drop_down::Reveal;
+use super::list::{frame_room, row_states as cell_row_states, row_under};
+use super::mark::{MarkPaint, Turn, Written};
+use super::row::{RowLook, paint_row};
+use super::rows::{
+    Keys, RowPaint, STATES, frame_looks, frame_of, index_of, key_target, paint_ring, span_of,
+    view_key,
+};
+use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
+use super::text_field::{state_mut, state_of};
+use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::paint::{Look, paint_part};
+use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
+
+/// iced's own table's grid line, each way: its `Table::new` sets
+/// `separator_x` and `separator_y` to 1.0 (iced_widget 0.14.2
+/// `src/table.rs`); the grid where the theme does not state whether one is
+/// shown.
+const ICED_TABLE_SEPARATOR: f32 = 1.0;
+
+/// The homes of `list.container` in the states of
+/// [`super::rows::FRAME`], queried as a table.
+const FRAME_HOMES: [&str; 4] = [
+    "list.container(NONE; table)",
+    "list.container(HOVER; table)",
+    "list.container(FOCUSED; table)",
+    "list.container(FOCUSED|HOVER; table)",
+];
+
+/// The pointer's states a column header is read in: at rest, hovered, and
+/// pressed while hovered.
+const HEADER_POINTER: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED.union(WidgetState::HOVER),
+];
+
+/// A column's sort.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    /// Smallest first.
+    Ascending,
+    /// Largest first.
+    Descending,
+}
+
+/// The query of a table's part in `flags`, of an alternate row or not.
+fn table_query(flags: WidgetState, alternate: bool) -> ListQuery {
+    ListQuery::new(flags).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate,
+    })
+}
+
+/// The states a cell is read in, in the order of [`TableLook::cells`]:
+/// a row's states ([`super::list::row_states`]), first of a plain row,
+/// then of an alternate one; each with its flags, whether it is alternate
+/// and a name for the contract's rows.
+pub(crate) fn cell_states() -> Vec<(WidgetState, bool, String)> {
+    let mut states = Vec::with_capacity(STATES * 2);
+    for (alternate, kind) in [(false, ""), (true, ", alternate")] {
+        for (flags, name) in cell_row_states() {
+            states.push((flags, alternate, format!("{name}{kind}")));
+        }
+    }
+    states
+}
+
+/// The states a column header is read in, in the order of
+/// [`TableLook::headers`], each with its flags and a name for the
+/// contract's rows.
+pub(crate) fn header_states() -> Vec<(WidgetState, String)> {
+    let mut states = Vec::with_capacity(HEADER_POINTER.len() * 2);
+    for (selected, chosen) in [
+        (WidgetState::NONE, "plain"),
+        (WidgetState::SELECTED, "over a selected cell"),
+    ] {
+        for (pointer, at) in HEADER_POINTER.iter().zip(["rest", "hovered", "pressed"]) {
+            states.push((selected | *pointer, format!("{chosen}, {at}")));
+        }
+    }
+    states
+}
+
+/// The index in [`TableLook::cells`] of a cell of an alternate row or not,
+/// selected or not, in the pointer's state `pointer` and the view's `view`.
+fn cell_index(alternate: bool, selected: bool, pointer: usize, view: usize) -> Option<usize> {
+    usize::from(alternate)
+        .checked_mul(STATES)?
+        .checked_add(index_of(selected, pointer, view)?)
+}
+
+/// The index in [`TableLook::headers`] of a header over a selected cell or
+/// not, in the pointer's state `pointer`.
+fn header_index(selected: bool, pointer: usize) -> Option<usize> {
+    usize::from(selected)
+        .checked_mul(HEADER_POINTER.len())?
+        .checked_add(pointer)
+}
+
+/// What a column header draws in one state: its part, its title's colour
+/// and its sort arrow's paint.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeaderPaint {
+    pub(crate) look: Look,
+    pub(crate) text: Option<Color>,
+    pub(crate) arrow: MarkPaint,
+}
+
+/// A sorted column's arrows, written once, for an ascending and a
+/// descending sort.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SortArrows {
+    pub(crate) ascending: Written,
+    pub(crate) descending: Written,
+}
+
+/// What a [`Table`] reads of the theme, once ([`table_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TableLook {
+    /// `list.container` by the pointer and the focus
+    /// ([`super::rows::FRAME`]).
+    pub(crate) frame: [Look; 4],
+    /// The cells' room inside the frame, top, right, bottom, left: its line
+    /// on each side plus its padding where stated.
+    pub(crate) inset: [f32; 4],
+    /// The corner radius of the frame's inside.
+    pub(crate) inner_radius: f32,
+    /// Each cell state of [`cell_states`]: `list.row` where it states a
+    /// fill or a line, `list.highlight` and `list.item_label`.
+    pub(crate) cells: Vec<RowPaint>,
+    /// `list.row(NONE)`'s padding, none on a side it leaves unstated.
+    pub(crate) content: Padding,
+    /// `list.row(NONE).min_size[1]`, where stated: a row's least height,
+    /// its grid line included.
+    pub(crate) min_height: Option<f32>,
+    /// Whether the grid is shown: `list.grid_shown`, else iced's own
+    /// table's, shown.
+    pub(crate) grid_shown: bool,
+    /// The grid's width: `separator.thickness` where the theme states
+    /// whether a grid is shown, else iced's own table's
+    /// ([`ICED_TABLE_SEPARATOR`]).
+    pub(crate) grid_width: f32,
+    /// `list.grid_color`.
+    pub(crate) grid_color: Color,
+    /// Whether rows alternate: `list.alternate_rows`, else none.
+    pub(crate) stripes: bool,
+    /// Each header state of [`header_states`].
+    pub(crate) headers: Vec<HeaderPaint>,
+    /// The room between a header's edge and its title: `list.header(NONE)`'s
+    /// padding, none on a side it leaves unstated, plus its line on each
+    /// side.
+    pub(crate) header_padding: Padding,
+    /// The width of the header's bottom line.
+    pub(crate) header_line: f32,
+    /// `list.header(NONE).min_size[1]`, where stated.
+    pub(crate) min_header: Option<f32>,
+    /// The line between two titles: `list.header_separator(NONE)`'s fill,
+    /// where stated, `separator.thickness` wide.
+    pub(crate) section_line: Option<(Color, f32)>,
+    /// The sort arrows, where `list.ascending_arrow_up` states their way.
+    pub(crate) arrows: Option<SortArrows>,
+    /// `list.sort_arrow_gap`, none where unstated.
+    pub(crate) arrow_gap: f32,
+    /// `list.header_align`, where stated; else the title stands at the
+    /// leading padding.
+    pub(crate) align: Option<TitleAlign>,
+    /// The ring round the frame for a focus a pointer gave and one a key
+    /// gave.
+    pub(crate) ring: (Option<RingLook>, Option<RingLook>),
+    /// The context's direction is right to left: the columns are mirrored.
+    pub(crate) rtl: bool,
+}
+
+/// The [`TableLook`] of `r`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states the frame, a cell, a header
+/// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
+/// `combo_box.chevron(NONE).size` where the theme states which way the
+/// sort arrow points and leaves its shape or its size unstated.
+pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
+    let l = &r.list;
+    let q = |flags: WidgetState| table_query(flags, false);
+    let frame = frame_looks(FRAME_HOMES, |flags| l.container(q(flags)))?;
+    let [rest, ..] = &frame;
+    let (inset, inner_radius) = frame_room(rest, &l.container(q(WidgetState::NONE)));
+    let [radius, _, _, _] = rest.radii();
+    let cells = cell_states()
+        .into_iter()
+        .map(|(flags, alternate, _)| {
+            let query = table_query(flags, alternate);
+            Ok(RowPaint {
+                under: row_under(&l.row(query), "list.row(..; table)")?,
+                look: RowLook::of(
+                    &l.highlight(query),
+                    "list.highlight(..; table)",
+                    Some(&l.item_label(query)),
+                )?,
+                icon: IconPaint {
+                    color: None,
+                    opacity: None,
+                },
+            })
+        })
+        .collect::<Mapped<Vec<_>>>()?;
+    let headers = header_states()
+        .into_iter()
+        .map(|(flags, _)| {
+            Ok(HeaderPaint {
+                look: Look::of(&l.header(q(flags)), "list.header(..)", None)?,
+                text: text_color_of(&l.header_label(q(flags))),
+                arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
+            })
+        })
+        .collect::<Mapped<Vec<_>>>()?;
+    let row = l.row(q(WidgetState::NONE));
+    let header = l.header(q(WidgetState::NONE));
+    let header_look = Look::of(&header, "list.header(NONE)", None)?;
+    let [line_top, line_right, line_bottom, line_left] = header_look.line_sides();
+    let stated = crate::padding_with(&header, 0.0, Padding::ZERO);
+    let arrows = match l.ascending_arrow_up {
+        None => None,
+        Some(up) => {
+            let shape = r.marks.arrow.as_ref().ok_or(Unmapped("marks.arrow"))?;
+            let chevron = r.combo_box.chevron(WidgetState::NONE);
+            let write = |turn: Turn| {
+                Written::of(shape, &chevron, turn)
+                    .map_err(|_| Unmapped("combo_box.chevron(NONE).size"))
+            };
+            let (ascending, descending) = if up {
+                (Turn::Up, Turn::Down)
+            } else {
+                (Turn::Down, Turn::Up)
+            };
+            Some(SortArrows {
+                ascending: write(ascending)?,
+                descending: write(descending)?,
+            })
+        }
+    };
+    let separator = l.header_separator(q(WidgetState::NONE));
+    let ring =
+        |flags: WidgetState| part_ring_look(r, &l.container(q(flags)), RingHomes::LIST, radius);
+    Ok(TableLook {
+        frame,
+        inset,
+        inner_radius,
+        cells,
+        content: crate::padding_with(&row, 0.0, Padding::ZERO),
+        min_height: row.min_size[1],
+        grid_shown: l.grid_shown.unwrap_or(true),
+        grid_width: if l.grid_shown.is_some() {
+            r.separator.thickness
+        } else {
+            ICED_TABLE_SEPARATOR
+        },
+        grid_color: crate::to_color(l.grid_color),
+        stripes: l.alternate_rows.unwrap_or(false),
+        headers,
+        header_padding: Padding {
+            top: stated.top + line_top,
+            right: stated.right + line_right,
+            bottom: stated.bottom + line_bottom,
+            left: stated.left + line_left,
+        },
+        header_line: line_bottom,
+        min_header: header.min_size[1],
+        section_line: fill_of(&separator, "list.header_separator(NONE).fill")?
+            .map(|color| (color, r.separator.thickness)),
+        arrows,
+        arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
+        align: l.header_align,
+        ring: (
+            ring(WidgetState::FOCUSED)?,
+            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
+        ),
+        rtl: r.context.direction == Direction::Rtl,
+    })
+}
+
+/// A column of a [`Table`]: its header, its width and its sort.
+pub struct Column<'a, Message, Renderer> {
+    header: Element<'a, Message, Theme, Renderer>,
+    width: Length,
+    sort: Option<Sort>,
+}
+
+impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
+    /// A column titled `header`, as wide as its widest cell, not sorted.
+    pub fn new(header: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
+        Self {
+            header: header.into(),
+            width: Length::Shrink,
+            sort: None,
+        }
+    }
+
+    /// The column's width: `Fixed` sets it, `Fill` and `FillPortion` share
+    /// the width the columns leave free, `Shrink` (the default) is the
+    /// widest cell's or the header's.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// The column's sort, which its header shows as the theme's arrow.
+    #[must_use]
+    pub fn sort(mut self, sort: Option<Sort>) -> Self {
+        self.sort = sort;
+        self
+    }
+}
+
+/// The platform's table view: a frame round a row of column headers over a
+/// grid of cells, the row at `selected` chosen (none where it is `None` or
+/// past the last).
+///
+/// The frame is `list.container`, read as a table, `FOCUSED` while the
+/// table holds the focus in an active window and `HOVER` while the pointer
+/// is over it, as a [`super::List`]'s; its ring likewise. The headers and
+/// the cells lie inside the frame's line and padding; the headers stay
+/// above the cells, which scroll both ways in the crate's scroll area
+/// ([`super::scroll()`]), and follow the cells' horizontal scroll.
+///
+/// A header is `list.header` in its state, hovered, pressed while hovered
+/// and `SELECTED` where its column holds a selected cell (with a row
+/// chosen, every column), with its line; its title the caller's element in
+/// `list.header_label`'s colour, aligned by `list.header_align` (else at
+/// the leading padding) in the room inside its padding that ends
+/// `list.sort_arrow_gap` before a sorted column's arrow. That arrow is
+/// `marks.arrow` in `combo_box.chevron(NONE)`'s size and stroke, in
+/// `list.sort_arrow`'s colour where stated, else the title's, flush with
+/// the header's trailing padding and centred down it above its bottom line;
+/// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
+/// down where `Some(false)`, none where unstated. A line in
+/// `list.header_separator(NONE)`'s fill, `separator.thickness` wide, stands
+/// on each header's last column but the last one's. A header is at least
+/// `list.header(NONE).min_size[1]` high where stated, else its title and
+/// padding. A press on a header sends [`Table::on_sort`]'s message.
+///
+/// A cell is drawn as a list's row is, by the crate's row painter, queried
+/// as a table: `list.row` where it states a fill or a line (an alternate
+/// row's stripe), then `list.highlight` in the cell's state, cell by cell
+/// (a selected row's cells each, a hovered or pressed cell alone); its
+/// content the caller's element in `list.item_label`'s colour, inside
+/// `list.row(NONE)`'s padding, centred down the cell. A row is at least
+/// `list.row(NONE).min_size[1]` high where stated, its grid line included.
+/// The grid, where `list.grid_shown` (else, as iced's own table, shown;
+/// [`Table::grid`] sets it), is each cell's last column and last row in
+/// `list.grid_color`, `separator.thickness` wide where the theme states
+/// whether it is shown, else iced's 1 px. Every second row is striped where
+/// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
+/// the columns leave free goes to the `Fill` columns, else to the last.
+/// From right to left the columns are mirrored.
+///
+/// A press on a cell chooses its row and gives the table the focus; while
+/// it holds the focus the keys move the selection as a [`super::List`]'s.
+pub struct Table<'a, Message, Renderer> {
+    columns: Vec<Column<'a, Message, Renderer>>,
+    rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
+    selected: Option<usize>,
+    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    on_sort: Option<Box<dyn Fn(usize) -> Message + 'a>>,
+    grid: Option<bool>,
+    stripes: Option<bool>,
+    height: Length,
+    id: Option<widget::Id>,
+    look: Arc<TableLook>,
+    scroll: [ScrollLook; 2],
+}
+
+impl<'a, Message, Renderer> Table<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + text::Renderer + 'a,
+{
+    /// The table of the theme `r` of `columns` over `rows` of cells, each
+    /// row's cells past the last column left out; the row at `selected`
+    /// chosen; `on_select` makes the message that chooses a row.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] as [`table_look`] gives it, and where the theme
+    /// states the scroll bar in a form iced cannot draw.
+    pub fn new(
+        r: &ResolvedTheme,
+        columns: Vec<Column<'a, Message, Renderer>>,
+        rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
+        selected: Option<usize>,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let count = columns.len();
+        let rows = rows
+            .into_iter()
+            .map(|row| row.into_iter().take(count).collect())
+            .collect();
+        Ok(Self {
+            columns,
+            rows,
+            selected,
+            on_select: Box::new(on_select),
+            on_sort: None,
+            grid: None,
+            stripes: None,
+            height: Length::Shrink,
+            id: None,
+            look: Arc::new(table_look(r)?),
+            scroll: [
+                scroll_look(r, WidgetState::NONE)?,
+                scroll_look(r, WidgetState::UNFOCUSED_VIEW)?,
+            ],
+        })
+    }
+
+    /// The message a press on column `i`'s header sends.
+    #[must_use]
+    pub fn on_sort(mut self, on_sort: impl Fn(usize) -> Message + 'a) -> Self {
+        self.on_sort = Some(Box::new(on_sort));
+        self
+    }
+
+    /// Whether the grid is shown, in place of the theme's.
+    #[must_use]
+    pub fn grid(mut self, shown: bool) -> Self {
+        self.grid = Some(shown);
+        self
+    }
+
+    /// Whether rows alternate, in place of the theme's.
+    #[must_use]
+    pub fn stripes(mut self, striped: bool) -> Self {
+        self.stripes = Some(striped);
+        self
+    }
+
+    /// The table's height: its rows' and header's by default.
+    #[must_use]
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// The table's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+/// What the table's panel and its body share.
+#[derive(Default)]
+struct Shared {
+    /// Whether the table holds the focus, which the cells' view state and
+    /// the bars follow.
+    focused: Rc<Cell<bool>>,
+    /// Whether the last press fell on a cell.
+    hit: Cell<bool>,
+    /// Each column's width as its cells want it, the body's last layout's.
+    natural: Cell<Vec<f32>>,
+    /// Each column's width as laid out; empty while the panel measures.
+    widths: Cell<Vec<f32>>,
+}
+
+/// A copy of the list `cell` holds.
+fn read(cell: &Cell<Vec<f32>>) -> Vec<f32> {
+    let held = cell.take();
+    let copy = held.clone();
+    cell.set(held);
+    copy
+}
+
+/// The columns' widths: a `Fixed` column's own, every other's `natural`
+/// rounded up to a whole logical pixel, as Qt's sections are whole; then
+/// the width they leave free of `view` shared by the `Fill` and
+/// `FillPortion` columns by their portions, else given to the last; each
+/// column's edges rounded to whole logical pixels, so that the grid's
+/// lines stay sharp.
+fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
+    let mut widths: Vec<f32> = lengths
+        .iter()
+        .zip(natural)
+        .map(|(length, natural)| match length {
+            Length::Fixed(width) => *width,
+            _ => natural.ceil(),
+        })
+        .collect();
+    let free = view - widths.iter().sum::<f32>();
+    if free > 0.0 {
+        let portions: Vec<f32> = lengths
+            .iter()
+            .map(|length| f32::from(length.fill_factor()))
+            .collect();
+        let total: f32 = portions.iter().sum();
+        if total > 0.0 {
+            for (width, portion) in widths.iter_mut().zip(portions) {
+                *width += free * portion / total;
+            }
+        } else if let Some(last) = widths.last_mut() {
+            *last += free;
+        }
+    }
+    let mut edge = 0.0_f32;
+    let mut sum = 0.0_f32;
+    for width in &mut widths {
+        sum += *width;
+        let next = sum.round();
+        *width = next - edge;
+        edge = next;
+    }
+    widths
+}
+
+/// Reads the translation of the first scrollable it meets.
+struct Seen {
+    translation: Option<Vector>,
+}
+
+impl Operation for Seen {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        if self.translation.is_none() {
+            operate(self);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrolled,
+    ) {
+        if self.translation.is_none() {
+            self.translation = Some(translation);
+        }
+    }
+}
+
+impl<'a, Message, Renderer> From<Table<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + text::Renderer + 'a,
+{
+    fn from(table: Table<'a, Message, Renderer>) -> Self {
+        let Table {
+            columns,
+            rows,
+            selected,
+            on_select,
+            on_sort,
+            grid,
+            stripes,
+            height,
+            id,
+            look,
+            scroll: [focused, unfocused],
+        } = table;
+        let shared = Rc::new(Shared::default());
+        let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
+        let mut headers = Vec::with_capacity(columns.len());
+        let mut lengths = Vec::with_capacity(columns.len());
+        let mut sorts = Vec::with_capacity(columns.len());
+        for column in columns {
+            headers.push(column.header);
+            lengths.push(column.width);
+            sorts.push(column.sort);
+        }
+        let count = rows.len();
+        let body = Body {
+            rows,
+            columns: headers.len(),
+            selected,
+            on_select: Rc::clone(&on_select),
+            grid: grid.unwrap_or(look.grid_shown).then_some(look.grid_width),
+            stripes: stripes.unwrap_or(look.stripes),
+            look: Arc::clone(&look),
+            shared: Rc::clone(&shared),
+        };
+        let tall = if height == Length::Shrink {
+            Length::Shrink
+        } else {
+            Length::Fill
+        };
+        let area = scroll_with(focused, Scroll::Both, Element::new(body))
+            .width(Length::Fill)
+            .height(tall)
+            .following(unfocused, Rc::clone(&shared.focused));
+        Element::new(Panel {
+            headers,
+            lengths,
+            sorts,
+            area: area.into(),
+            count,
+            selected,
+            on_select,
+            on_sort: on_sort.map(Rc::from),
+            height,
+            id,
+            look,
+            shared,
+        })
+    }
+}
+
+/// The table as drawn: the frame, the headers, their focus and keys, round
+/// the scroll area of its [`Body`].
+struct Panel<'a, Message, Renderer> {
+    headers: Vec<Element<'a, Message, Theme, Renderer>>,
+    lengths: Vec<Length>,
+    sorts: Vec<Option<Sort>>,
+    area: Element<'a, Message, Theme, Renderer>,
+    count: usize,
+    selected: Option<usize>,
+    on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    on_sort: Option<Rc<dyn Fn(usize) -> Message + 'a>>,
+    height: Length,
+    id: Option<widget::Id>,
+    look: Arc<TableLook>,
+    shared: Rc<Shared>,
+}
+
+/// The panel's own state: its focus, whether the pointer was over it at the
+/// last event, the header pressed, the cells' horizontal scroll, and the
+/// header hovered at the last redraw.
+struct State {
+    focus: Focus,
+    over: bool,
+    pressed: Option<usize>,
+    scrolled: f32,
+    shown: Option<(Option<usize>, Option<usize>)>,
+}
+
+/// The body's layout inside the panel's `layout`: the scroll area's
+/// content, after the header sections.
+pub(crate) fn body(layout: Layout<'_>) -> Option<Layout<'_>> {
+    layout
+        .children()
+        .last()?
+        .children()
+        .next()?
+        .children()
+        .next()
+}
+
+/// The view of the scroll area inside the panel's `layout`.
+fn view_of(layout: Layout<'_>) -> Option<Rectangle> {
+    layout
+        .children()
+        .last()?
+        .children()
+        .next()
+        .map(|view| view.bounds())
+}
+
+impl<Message, Renderer> Panel<'_, Message, Renderer> {
+    /// The room of the headers in `layout`: the view's width, the headers'
+    /// height, at the frame's inside.
+    fn strip(&self, layout: Layout<'_>) -> Option<Rectangle> {
+        let first = layout.children().next()?.bounds();
+        let view = view_of(layout)?;
+        Some(Rectangle::new(
+            Point::new(view.x, first.y),
+            Size::new(view.width, first.height),
+        ))
+    }
+
+    /// The header under `cursor` in `layout`, the cells scrolled by
+    /// `scrolled`.
+    fn header_at(&self, layout: Layout<'_>, cursor: mouse::Cursor, scrolled: f32) -> Option<usize> {
+        let strip = self.strip(layout)?;
+        let point = cursor.position_over(strip)?;
+        let point = Point::new(point.x + scrolled, point.y);
+        layout
+            .children()
+            .take(self.headers.len())
+            .position(|section| section.bounds().contains(point))
+    }
+
+    /// Whether row `selected` is one of the table's.
+    fn has_selection(&self) -> bool {
+        self.selected.is_some_and(|row| row < self.count)
+    }
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Panel<'_, Message, Renderer>
+where
+    Renderer: svg::Renderer + text::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            focus: Focus::default(),
+            over: false,
+            pressed: None,
+            scrolled: 0.0,
+            shown: None,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.headers
+            .iter()
+            .chain(std::iter::once(&self.area))
+            .map(Tree::new)
+            .collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let children: Vec<&Element<'_, Message, Theme, Renderer>> = self
+            .headers
+            .iter()
+            .chain(std::iter::once(&self.area))
+            .collect();
+        tree.diff_children(&children);
+        let count = self.headers.len();
+        if let Some(state) = state_mut::<State>(tree) {
+            state.pressed = state.pressed.filter(|i| *i < count);
+            state.shown = None;
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, self.height)
+    }
+
+    /// One node per header section, the title's node inside it, then the
+    /// scroll area of the cells below them; the columns' widths measured
+    /// once with the cells' own and then laid out.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let look = Arc::clone(&self.look);
+        let [top, right, bottom, left] = look.inset;
+        let limits = limits.width(Length::Fill).height(self.height);
+        let count = self.headers.len();
+        let split = count.min(tree.children.len());
+        let (header_trees, rest) = tree.children.split_at_mut(split);
+        let Some(area_tree) = rest.first_mut() else {
+            return layout::Node::new(limits.resolve(Length::Fill, self.height, Size::ZERO));
+        };
+        let hp = look.header_padding;
+        let free = layout::Limits::new(Size::ZERO, Size::INFINITE);
+        let arrow_room = |sort: Option<Sort>| match (sort, &look.arrows) {
+            (Some(_), Some(arrows)) => arrows.ascending.size + look.arrow_gap,
+            _ => 0.0,
+        };
+        let titles: Vec<layout::Node> = self
+            .headers
+            .iter_mut()
+            .zip(header_trees.iter_mut())
+            .map(|(header, child)| header.as_widget_mut().layout(child, renderer, &free))
+            .collect();
+        let wanted: Vec<f32> = titles
+            .iter()
+            .zip(&self.sorts)
+            .map(|(title, sort)| hp.x() + title.size().width + arrow_room(*sort))
+            .collect();
+        let title_height = titles
+            .iter()
+            .map(|title| title.size().height)
+            .fold(0.0, f32::max);
+        let content = title_height + hp.y();
+        let header_height = if count == 0 {
+            0.0
+        } else {
+            look.min_header.map_or(content, |least| least.max(content))
+        };
+        let inner = limits.shrink(Size::new(left + right, top + bottom + header_height));
+        self.shared.widths.set(Vec::new());
+        let measured = self
+            .area
+            .as_widget_mut()
+            .layout(area_tree, renderer, &inner);
+        let view = measured
+            .children()
+            .first()
+            .map_or(measured.size().width, |view| view.size().width);
+        let cells = self.shared.natural.take();
+        let natural: Vec<f32> = wanted
+            .iter()
+            .enumerate()
+            .map(|(i, header)| header.max(cells.get(i).copied().unwrap_or_default()))
+            .collect();
+        let widths = widths(&self.lengths, &natural, view);
+        self.shared.widths.set(widths.clone());
+        let area = self
+            .area
+            .as_widget_mut()
+            .layout(area_tree, renderer, &inner);
+        let total: f32 = widths.iter().sum();
+        let mut nodes = Vec::with_capacity(count + 1);
+        let mut x = 0.0;
+        for (((header, child), width), sort) in self
+            .headers
+            .iter_mut()
+            .zip(header_trees.iter_mut())
+            .zip(&widths)
+            .zip(&self.sorts)
+        {
+            let room = (width - hp.x() - arrow_room(*sort)).max(0.0);
+            let title = header.as_widget_mut().layout(
+                child,
+                renderer,
+                &layout::Limits::new(Size::ZERO, Size::new(room, f32::INFINITY)),
+            );
+            let size = title.size();
+            let start = match look.align {
+                Some(TitleAlign::Center) => hp.left + (room - size.width) / 2.0,
+                Some(TitleAlign::End) => hp.left + room - size.width,
+                _ => hp.left,
+            };
+            let start = if look.rtl {
+                width - start - size.width
+            } else {
+                start
+            };
+            let y = hp.top + (header_height - hp.y() - size.height) / 2.0;
+            let at = if look.rtl { total - x - width } else { x };
+            nodes.push(
+                layout::Node::with_children(
+                    Size::new(*width, header_height),
+                    vec![title.move_to(Point::new(start, y))],
+                )
+                .move_to(Point::new(left + at, top)),
+            );
+            x += width;
+        }
+        let size = limits.resolve(
+            Length::Fill,
+            self.height,
+            Size::new(
+                total + left + right,
+                area.size().height + header_height + top + bottom,
+            ),
+        );
+        nodes.push(area.move_to(Point::new(left, top + header_height)));
+        layout::Node::with_children(size, nodes)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(state) = state_mut::<State>(tree) {
+            operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+        }
+        operation.container(self.id.as_ref(), layout.bounds());
+        let count = self.headers.len();
+        operation.traverse(&mut |operation| {
+            let split = count.min(tree.children.len());
+            let (titles, rest) = tree.children.split_at_mut(split);
+            for ((header, child), node) in self
+                .headers
+                .iter_mut()
+                .zip(titles.iter_mut())
+                .zip(layout.children())
+            {
+                if let Some(title) = node.children().next() {
+                    header
+                        .as_widget_mut()
+                        .operate(child, title, renderer, operation);
+                }
+            }
+            if let (Some(child), Some(area)) = (rest.first_mut(), layout.children().last()) {
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, operation);
+            }
+        });
+        self.read_scroll(tree, layout, renderer);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let before = state.focus;
+        if let Some(key) = key_or_pointer(event) {
+            state.focus.key_last = key;
+        }
+        match event {
+            Event::Window(window::Event::Focused) => state.focus.window = true,
+            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            _ => {}
+        }
+        let scrolled = state.scrolled;
+        self.shared
+            .focused
+            .set(state.focus.field && state.focus.window);
+        self.shared.hit.set(false);
+        let hovered = self.header_at(layout, cursor, scrolled);
+        let header_press = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && hovered.is_some();
+        let count = self.headers.len();
+        let moved = match hovered {
+            Some(_) => cursor.position().map_or(cursor, |p| {
+                mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
+            }),
+            None => mouse::Cursor::Unavailable,
+        };
+        for ((header, child), node) in self
+            .headers
+            .iter_mut()
+            .zip(tree.children.iter_mut())
+            .zip(layout.children())
+        {
+            if let Some(title) = node.children().next() {
+                header.as_widget_mut().update(
+                    child, event, title, moved, renderer, clipboard, shell, viewport,
+                );
+            }
+        }
+        if !header_press
+            && let (Some(child), Some(area)) =
+                (tree.children.get_mut(count), layout.children().last())
+        {
+            self.area.as_widget_mut().update(
+                child, event, area, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let over = cursor.is_over(layout.bounds());
+        let mut reveal = None;
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if let Some(i) = hovered.filter(|_| !shell.is_event_captured()) {
+                    state.pressed = Some(i);
+                    if let Some(on_sort) = &self.on_sort {
+                        shell.publish(on_sort(i));
+                    }
+                    shell.capture_event();
+                } else if !over {
+                    state.focus.unfocus();
+                } else if self.shared.hit.get() || !shell.is_event_captured() {
+                    state.focus.focus();
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+                if state.pressed.is_some() =>
+            {
+                state.pressed = None;
+                shell.capture_event();
+            }
+            _ => {}
+        }
+        if let Some(named) = view_key(event)
+            && state.focus.field
+            && state.focus.window
+            && !shell.is_event_captured()
+        {
+            let page = view_of(layout).map(|view| view.height);
+            let rows: Vec<Rectangle> = body(layout)
+                .map(|rows| rows.children().map(|row| row.bounds()).collect())
+                .unwrap_or_default();
+            if let Some(next) = key_target(named, Keys::List, self.selected, &rows, page) {
+                if Some(next) != self.selected {
+                    shell.publish((self.on_select)(next));
+                }
+                reveal = Some(next);
+                shell.capture_event();
+            }
+        }
+        let focus = state.focus;
+        self.shared.focused.set(focus.field && focus.window);
+        let shown = (hovered, state.pressed);
+        if focus != before || over != state.over {
+            shell.request_redraw();
+        }
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            state.shown = Some(shown);
+        } else if state.shown.is_some_and(|last| last != shown) {
+            shell.request_redraw();
+        }
+        state.over = over;
+        let span = reveal.and_then(|next| {
+            let rows = body(layout)?;
+            let row = rows.children().nth(next)?.bounds();
+            Some(span_of(rows.bounds(), row))
+        });
+        if let (Some((top, bottom)), Some(child), Some(area)) =
+            (span, tree.children.get_mut(count), layout.children().last())
+        {
+            let mut reveal = Reveal {
+                top,
+                bottom,
+                done: false,
+            };
+            self.area
+                .as_widget_mut()
+                .operate(child, area, renderer, &mut reveal);
+            shell.request_redraw();
+        }
+        let was = state_of::<State>(tree).map(|state| state.scrolled);
+        self.read_scroll(tree, layout, renderer);
+        if was != state_of::<State>(tree).map(|state| state.scrolled) {
+            shell.request_redraw();
+        }
+    }
+
+    /// The frame; the scroll area of the cells; the headers, moved with the
+    /// cells' horizontal scroll; the ring round the frame.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<State>(tree) else {
+            return;
+        };
+        let look = &*self.look;
+        let bounds = layout.bounds();
+        let focused = state.focus.field && state.focus.window;
+        self.shared.focused.set(focused);
+        if let Some(frame) = frame_of(&look.frame, focused, cursor.is_over(bounds)) {
+            paint_part(renderer, bounds, frame);
+        }
+        let count = self.headers.len();
+        if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
+            self.area
+                .as_widget()
+                .draw(child, renderer, theme, style, area, cursor, viewport);
+        }
+        if let Some(strip) = self
+            .strip(layout)
+            .and_then(|strip| strip.intersection(viewport))
+        {
+            let hovered = self.header_at(layout, cursor, state.scrolled);
+            let selected = self.has_selection();
+            let scrolled = state.scrolled;
+            let moved = cursor.position().map_or(cursor, |p| {
+                mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
+            });
+            let clip = Rectangle {
+                x: strip.x + scrolled,
+                ..strip
+            };
+            renderer.with_layer(strip, |renderer| {
+                renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
+                    for (i, ((header, child), node)) in self
+                        .headers
+                        .iter()
+                        .zip(&tree.children)
+                        .zip(layout.children())
+                        .enumerate()
+                    {
+                        let pointer = if state.pressed == Some(i) && hovered == Some(i) {
+                            2
+                        } else if hovered == Some(i) && state.pressed.is_none() {
+                            1
+                        } else {
+                            0
+                        };
+                        let Some(paint) =
+                            header_index(selected, pointer).and_then(|at| look.headers.get(at))
+                        else {
+                            continue;
+                        };
+                        let section = node.bounds();
+                        paint_part(renderer, section, &paint.look);
+                        if let Some((color, width)) = look.section_line
+                            && i + 1 < count
+                        {
+                            let x = if look.rtl {
+                                section.x
+                            } else {
+                                section.x + section.width - width
+                            };
+                            renderer.fill_quad(
+                                renderer::Quad {
+                                    bounds: Rectangle::new(
+                                        Point::new(x, section.y),
+                                        Size::new(width, section.height),
+                                    ),
+                                    ..renderer::Quad::default()
+                                },
+                                color,
+                            );
+                        }
+                        let text = paint.text.unwrap_or(style.text_color);
+                        if let Some(title) = node.children().next() {
+                            header.as_widget().draw(
+                                child,
+                                renderer,
+                                theme,
+                                &renderer::Style { text_color: text },
+                                title,
+                                moved,
+                                &clip,
+                            );
+                        }
+                        let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
+                            (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
+                            (Some(Sort::Descending), Some(arrows)) => Some(&arrows.descending),
+                            _ => None,
+                        };
+                        if let Some(arrow) = arrow {
+                            let hp = look.header_padding;
+                            let half = arrow.size / 2.0;
+                            let x = if look.rtl {
+                                section.x + hp.left + half
+                            } else {
+                                section.x + section.width - hp.right - half
+                            };
+                            let y = section.y + (section.height - look.header_line) / 2.0;
+                            arrow.draw(
+                                renderer,
+                                Point::new(x, y),
+                                paint.arrow.color.unwrap_or(text),
+                                paint.arrow.opacity,
+                                clip,
+                            );
+                        }
+                    }
+                });
+            });
+        }
+        paint_ring(renderer, &state.focus, look.ring, bounds, *viewport);
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let count = self.headers.len();
+        match (tree.children.get(count), layout.children().last()) {
+            (Some(child), Some(area)) => self
+                .area
+                .as_widget()
+                .mouse_interaction(child, area, cursor, viewport, renderer),
+            _ => mouse::Interaction::default(),
+        }
+    }
+}
+
+impl<Message, Renderer> Panel<'_, Message, Renderer>
+where
+    Renderer: svg::Renderer + text::Renderer,
+{
+    /// Records the cells' horizontal scroll, which the headers follow.
+    fn read_scroll(&mut self, tree: &mut Tree, layout: Layout<'_>, renderer: &Renderer) {
+        let count = self.headers.len();
+        let (Some(child), Some(area)) = (tree.children.get_mut(count), layout.children().last())
+        else {
+            return;
+        };
+        let mut seen = Seen { translation: None };
+        self.area
+            .as_widget_mut()
+            .operate(child, area, renderer, &mut seen);
+        if let (Some(translation), Some(state)) = (seen.translation, state_mut::<State>(tree)) {
+            state.scrolled = translation.x;
+        }
+    }
+}
+
+/// The table's cells, the content of its scroll area.
+struct Body<'a, Message, Renderer> {
+    rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
+    columns: usize,
+    selected: Option<usize>,
+    on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    /// The grid's width, where it is shown.
+    grid: Option<f32>,
+    stripes: bool,
+    look: Arc<TableLook>,
+    shared: Rc<Shared>,
+}
+
+/// A cell's row and column.
+type CellAt = (usize, usize);
+
+/// The body's own state: the cell the pointer holds pressed, and what was
+/// shown at the last redraw.
+struct BodyState {
+    pressed: Option<(usize, usize)>,
+    shown: Option<(Option<CellAt>, Option<CellAt>)>,
+}
+
+impl<Message, Renderer> Body<'_, Message, Renderer> {
+    /// The cell under `cursor`: its row and column.
+    fn cell_at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<(usize, usize)> {
+        let position = cursor.position()?;
+        layout.children().enumerate().find_map(|(r, row)| {
+            row.bounds().contains(position).then(|| {
+                row.children()
+                    .position(|cell| cell.bounds().contains(position))
+                    .map(|c| (r, c))
+            })?
+        })
+    }
+
+    /// The box of the cell laid out at `cell`: inside its grid line.
+    fn cell_box(&self, cell: Rectangle) -> Rectangle {
+        let line = self.grid.unwrap_or_default();
+        Rectangle {
+            x: if self.look.rtl { cell.x + line } else { cell.x },
+            y: cell.y,
+            width: (cell.width - line).max(0.0),
+            height: (cell.height - line).max(0.0),
+        }
+    }
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Body<'_, Message, Renderer>
+where
+    Renderer: svg::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<BodyState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(BodyState {
+            pressed: None,
+            shown: None,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.rows.iter().flatten().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let children: Vec<&Element<'_, Message, Theme, Renderer>> =
+            self.rows.iter().flatten().collect();
+        tree.diff_children(&children);
+        let count = self.rows.len();
+        if let Some(state) = state_mut::<BodyState>(tree) {
+            state.pressed = state.pressed.filter(|(r, _)| *r < count);
+            state.shown = None;
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    /// One node per row, as wide as the columns, holding one node per
+    /// column, each its cell's node inside it where the row has one; the
+    /// columns' widths the panel's, else the cells' own, which the panel
+    /// reads.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        _limits: &layout::Limits,
+    ) -> layout::Node {
+        let look = Arc::clone(&self.look);
+        let c = look.content;
+        let line = self.grid.unwrap_or_default();
+        let free = layout::Limits::new(Size::ZERO, Size::INFINITE);
+        let mut natural = vec![0.0_f32; self.columns];
+        let mut children = tree.children.iter_mut();
+        for row in &mut self.rows {
+            for (cell, want) in row.iter_mut().zip(natural.iter_mut()) {
+                let Some(child) = children.next() else {
+                    break;
+                };
+                let size = cell.as_widget_mut().layout(child, renderer, &free).size();
+                *want = want.max(size.width + c.x() + line);
+            }
+        }
+        self.shared.natural.set(natural.clone());
+        let laid = read(&self.shared.widths);
+        let widths = if laid.len() == self.columns {
+            laid
+        } else {
+            natural
+        };
+        let total: f32 = widths.iter().sum();
+        let mut starts = Vec::with_capacity(widths.len());
+        let mut x = 0.0;
+        for width in &widths {
+            starts.push(if look.rtl { total - x - width } else { x });
+            x += width;
+        }
+        let mut children = tree.children.iter_mut();
+        let mut rows = Vec::with_capacity(self.rows.len());
+        let mut y = 0.0;
+        for row in &mut self.rows {
+            let mut nodes: Vec<Option<layout::Node>> = Vec::with_capacity(widths.len());
+            for (cell, width) in row.iter_mut().zip(&widths) {
+                let Some(child) = children.next() else {
+                    break;
+                };
+                let room = (width - line - c.x()).max(0.0);
+                nodes.push(Some(cell.as_widget_mut().layout(
+                    child,
+                    renderer,
+                    &layout::Limits::new(Size::ZERO, Size::new(room, f32::INFINITY)),
+                )));
+            }
+            let content = nodes
+                .iter()
+                .flatten()
+                .map(|node| node.size().height)
+                .fold(0.0, f32::max);
+            let wanted = content + c.y() + line;
+            let height = look.min_height.map_or(wanted, |least| least.max(wanted));
+            let inner = height - line - c.y();
+            let mut cells = Vec::with_capacity(widths.len());
+            for (i, (width, start)) in widths.iter().zip(&starts).enumerate() {
+                let child = nodes.get_mut(i).and_then(Option::take).map(|node| {
+                    let size = node.size();
+                    let left = if look.rtl {
+                        width - c.left - size.width
+                    } else {
+                        c.left
+                    };
+                    let top = c.top + (inner - size.height) / 2.0;
+                    node.move_to(Point::new(left, top))
+                });
+                cells.push(
+                    layout::Node::with_children(
+                        Size::new(*width, height),
+                        child.into_iter().collect(),
+                    )
+                    .move_to(Point::new(*start, 0.0)),
+                );
+            }
+            rows.push(
+                layout::Node::with_children(Size::new(total, height), cells)
+                    .move_to(Point::new(0.0, y)),
+            );
+            y += height;
+        }
+        layout::Node::with_children(Size::new(total, y), rows)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let mut children = tree.children.iter_mut();
+        for (row, node) in self.rows.iter_mut().zip(layout.children()) {
+            for (cell, column) in row.iter_mut().zip(node.children()) {
+                let (Some(child), Some(content)) = (children.next(), column.children().next())
+                else {
+                    break;
+                };
+                cell.as_widget_mut()
+                    .operate(child, content, renderer, operation);
+            }
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let mut children = tree.children.iter_mut();
+        for (row, node) in self.rows.iter_mut().zip(layout.children()) {
+            for (cell, column) in row.iter_mut().zip(node.children()) {
+                let (Some(child), Some(content)) = (children.next(), column.children().next())
+                else {
+                    break;
+                };
+                cell.as_widget_mut().update(
+                    child, event, content, cursor, renderer, clipboard, shell, viewport,
+                );
+            }
+        }
+        let hit = self.cell_at(layout, cursor);
+        let Some(state) = state_mut::<BodyState>(tree) else {
+            return;
+        };
+        if !shell.is_event_captured() {
+            match event {
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                    if let Some((r, c)) = hit {
+                        state.pressed = Some((r, c));
+                        if Some(r) != self.selected {
+                            shell.publish((self.on_select)(r));
+                        }
+                        self.shared.hit.set(true);
+                        shell.capture_event();
+                    }
+                }
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(
+                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
+                ) if state.pressed.is_some() => {
+                    state.pressed = None;
+                    shell.capture_event();
+                }
+                _ => {}
+            }
+        }
+        let shown = (hit, state.pressed);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            state.shown = Some(shown);
+        } else if state.shown.is_some_and(|last| last != shown) {
+            shell.request_redraw();
+        }
+    }
+
+    /// Each cell in the view: its row's own part (a stripe), its highlight,
+    /// its content, then its grid line.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<BodyState>(tree) else {
+            return;
+        };
+        let look = &*self.look;
+        let clip = *viewport;
+        let hovered = self.cell_at(layout, cursor);
+        let view = usize::from(!self.shared.focused.get());
+        let mut children = tree.children.iter();
+        for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
+            let shown = node.bounds().intersection(&clip).is_some();
+            let alternate = self.stripes && r % 2 == 1;
+            let mut cells = row.iter();
+            for (c, column) in node.children().enumerate() {
+                let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
+                if !shown {
+                    continue;
+                }
+                let at = Some((r, c));
+                let pointer = if state.pressed == at && hovered == at {
+                    2
+                } else if hovered == at && state.pressed.is_none() {
+                    1
+                } else {
+                    0
+                };
+                let Some(paint) = cell_index(alternate, self.selected == Some(r), pointer, view)
+                    .and_then(|i| look.cells.get(i))
+                else {
+                    continue;
+                };
+                let cell = column.bounds();
+                let inside = self.cell_box(cell);
+                if let Some(under) = &paint.under {
+                    paint_part(renderer, inside, under);
+                }
+                paint_row(renderer, inside, clip, clip, look.inner_radius, &paint.look);
+                if let (Some((element, child)), Some(content)) = (content, column.children().next())
+                {
+                    element.as_widget().draw(
+                        child,
+                        renderer,
+                        theme,
+                        &renderer::Style {
+                            text_color: paint.look.text().unwrap_or(style.text_color),
+                        },
+                        content,
+                        cursor,
+                        &clip,
+                    );
+                }
+                if let Some(line) = self.grid {
+                    let side = if look.rtl {
+                        cell.x
+                    } else {
+                        cell.x + cell.width - line
+                    };
+                    for bounds in [
+                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height)),
+                        Rectangle::new(
+                            Point::new(cell.x, cell.y + cell.height - line),
+                            Size::new(cell.width, line),
+                        ),
+                    ] {
+                        renderer.fill_quad(
+                            renderer::Quad {
+                                bounds,
+                                ..renderer::Quad::default()
+                            },
+                            look.grid_color,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if self.cell_at(layout, cursor).is_some() {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

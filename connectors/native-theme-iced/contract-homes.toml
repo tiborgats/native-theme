@@ -1732,12 +1732,14 @@ moves = [
   { row = "crate::widgets::Button (Warning, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Checkbox (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::List (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Radio (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Segmented (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::SideBar (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::TabBar (focus)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Table (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."input.field(DISABLED).fill"]
@@ -1858,6 +1860,8 @@ moves = [
 [homes."list.container(NONE).fill"]
 leaves = ["list.background_color"]
 moves = [
+  { row = "crate::widgets::List (frame)" },
+  { row = "crate::widgets::Table (frame)" },
   { row = "styles::aw::selection_list.background", statuses = ["Active", "Disabled"] },
   { row = "styles::aw::selection_list.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -1865,65 +1869,133 @@ moves = [
 [homes."list.container(NONE).stroke.color"]
 leaves = ["list.border.color"]
 moves = [
+  { row = "crate::widgets::List (frame)" },
+  { row = "crate::widgets::Table (frame)" },
   { row = "styles::aw::selection_list.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."list.grid_color"]
 leaves = ["list.grid_color"]
-named = "UNREACHABLE"
-entry = "list.grid_color"
-kind = "no receiver"
-why = "a `SelectionList` draws no line between its rows or columns (`selection_list/list.rs:215-275`), and its `Style` has no color for one (`style/selection_list.rs:10-19`)"
+moves = [
+  { row = "crate::widgets::Table (grid, stripes)" },
+]
 
 [homes."list.header(HOVER).fill"]
 leaves = ["list.header_hover_background"]
 moves = [
   { row = "crate::list_header_hover_background" },
+  { row = "crate::widgets::Table (header, over a selected cell, hovered)" },
+  { row = "crate::widgets::Table (header, over a selected cell, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Table (header, plain, hovered)" },
+  { row = "crate::widgets::Table (header, plain, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."list.header(NONE).fill"]
 leaves = ["list.header_background"]
-named = "UNREACHABLE"
-entry = "list.header_background"
-kind = "no receiver"
-why = "a `SelectionList` draws rows and nothing above them (`selection_list/list.rs:215-275`): it has no column header, and its `Style` no field for one (`style/selection_list.rs:10-19`)"
+moves = [
+  { row = "crate::widgets::Table (header, plain, rest)" },
+]
 
 [homes."list.header(PRESSED).fill"]
 leaves = ["list.header_active_background"]
 moves = [
   { row = "crate::list_header_active_background" },
+  { row = "crate::widgets::Table (header, over a selected cell, pressed)" },
+  { row = "crate::widgets::Table (header, plain, pressed)" },
 ]
 
 [homes."list.header_label(NONE).color"]
 leaves = ["list.header_font.color"]
-named = "UNREACHABLE"
-entry = "list.header_font"
-kind = "no receiver"
-why = "the same: a `SelectionList` has no column header to set in it (`selection_list/list.rs:215-275`)"
+moves = [
+  { row = "crate::widgets::Table (header, plain, rest)" },
+]
 
 [homes."list.header_separator(NONE).fill"]
 leaves = ["list.header_separator_color"]
-named = "UNREACHABLE"
-entry = "list.header_separator_color"
-kind = "no receiver"
-why = "the same: a `SelectionList` has no column header, so no section line to draw (`selection_list/list.rs:215-275`), and its `Style` no color for one (`style/selection_list.rs:10-19`)"
+moves = [
+  { row = "crate::widgets::Table (section line)" },
+]
 
 [homes."list.highlight(HOVER).fill"]
 leaves = ["list.hover_background"]
 moves = [
+  { row = "crate::widgets::List (selected, hovered)" },
+  { row = "crate::widgets::List (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (selected, pressed)" },
+  { row = "crate::widgets::List (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::List (unselected, hovered)" },
+  { row = "crate::widgets::List (unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (unselected, pressed)" },
+  { row = "crate::widgets::List (unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
   { row = "styles::aw::selection_list.background", statuses = ["Hovered"] },
 ]
 
 [homes."list.highlight(HOVER).stroke.color"]
 leaves = ["list.hover_border_color"]
-named = "UNREACHABLE"
-entry = "list.hover_border_color"
-kind = "no receiver"
-why = "a `SelectionList` fills a hovered row with a quad whose border is hardcoded 0 wide (`selection_list/list.rs:226-249`)"
+moves = [
+  { row = "crate::widgets::List (selected, hovered)" },
+  { row = "crate::widgets::List (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (selected, pressed)" },
+  { row = "crate::widgets::List (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::List (unselected, hovered)" },
+  { row = "crate::widgets::List (unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (unselected, pressed)" },
+  { row = "crate::widgets::List (unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+]
 
 [homes."list.highlight(SELECTED).fill"]
 leaves = ["list.selection_background"]
 moves = [
+  { row = "crate::widgets::List (selected, hovered)" },
+  { row = "crate::widgets::List (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (selected, pressed)" },
+  { row = "crate::widgets::List (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::List (selected, rest)" },
+  { row = "crate::widgets::List (selected, rest, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, rest)" },
+  { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
   { row = "styles::aw::selection_list.background", statuses = ["Selected"] },
 ]
 
@@ -1936,27 +2008,71 @@ moves = [
 [homes."list.item_label(HOVER).color"]
 leaves = ["list.hover_text_color"]
 moves = [
+  { row = "crate::widgets::List (selected, hovered)" },
+  { row = "crate::widgets::List (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (selected, pressed)" },
+  { row = "crate::widgets::List (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::List (unselected, hovered)" },
+  { row = "crate::widgets::List (unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (unselected, pressed)" },
+  { row = "crate::widgets::List (unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
   { row = "styles::aw::selection_list.text_color", statuses = ["Hovered"] },
 ]
 
 [homes."list.item_label(NONE).color"]
 leaves = ["list.item_font.color"]
 moves = [
+  { row = "crate::widgets::List (unselected, rest)" },
+  { row = "crate::widgets::Table (cell, unselected, rest)" },
+  { row = "crate::widgets::Table (cell, unselected, rest, alternate)" },
   { row = "styles::aw::selection_list.text_color", statuses = ["Active"] },
 ]
 
 [homes."list.item_label(SELECTED).color"]
 leaves = ["list.selection_text_color"]
 moves = [
+  { row = "crate::widgets::List (selected, hovered)" },
+  { row = "crate::widgets::List (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::List (selected, pressed)" },
+  { row = "crate::widgets::List (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::List (selected, rest)" },
+  { row = "crate::widgets::List (selected, rest, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, rest)" },
+  { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
+  { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
+  { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
   { row = "styles::aw::selection_list.text_color", statuses = ["Selected"] },
 ]
 
 [homes."list.row(NONE; alternate=true).fill"]
 leaves = ["list.alternate_row_background"]
-named = "UNREACHABLE"
-entry = "list.alternate_row_background"
-kind = "no receiver"
-why = "`selection_list::Style` is four fields -- text_color, background, border_width, border_color (`style/selection_list.rs:10-19`) -- and a row is filled only while selected or hovered (`selection_list/list.rs:226-248`); every other row shows the list's one background (`selection_list.rs:302-315`), so there is no striping"
+moves = [
+  { row = "crate::widgets::Table (cell, unselected, rest, alternate)" },
+]
 
 [homes."menu.item(HOVER).fill"]
 leaves = ["menu.hover_background"]
@@ -3952,6 +4068,45 @@ homes = ["combo_box.item(HOVER).fill", "combo_box.item(HOVER).stroke.color", "co
 [rows."crate::widgets::DropDown, ComboBox (list row, rest)"]
 homes = ["combo_box.item(NONE).fill", "combo_box.item(NONE).stroke.color", "combo_box.item_label(NONE).color", "menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
 
+[rows."crate::widgets::List (frame)"]
+homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
+
+[rows."crate::widgets::List (ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::List (selected, hovered)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (selected, hovered, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (selected, pressed)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (selected, pressed, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (selected, rest)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (selected, rest, unfocused view)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::List (unselected, hovered)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::List (unselected, hovered, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::List (unselected, pressed)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::List (unselected, pressed, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::List (unselected, rest)"]
+homes = ["list.item_label(NONE).color"]
+
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]
 
@@ -4431,6 +4586,99 @@ homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
 
 [rows."crate::widgets::TabBar (unselected, rest)"]
 homes = ["tab.label(NONE).color", "tab.tab(NONE).fill", "tab.tab(NONE).stroke.color"]
+
+[rows."crate::widgets::Table (cell, selected, hovered)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, hovered, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, hovered, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, hovered, unfocused view, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, pressed)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, pressed, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, pressed, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, pressed, unfocused view, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(SELECTED).fill", "list.item_label(HOVER).color", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, rest)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, rest, alternate)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, rest, unfocused view)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, selected, rest, unfocused view, alternate)"]
+homes = ["list.highlight(SELECTED).fill", "list.item_label(SELECTED).color"]
+
+[rows."crate::widgets::Table (cell, unselected, hovered)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, hovered, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, hovered, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, hovered, unfocused view, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, pressed)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, pressed, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, pressed, unfocused view)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)"]
+homes = ["list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.item_label(HOVER).color"]
+
+[rows."crate::widgets::Table (cell, unselected, rest)"]
+homes = ["list.item_label(NONE).color"]
+
+[rows."crate::widgets::Table (cell, unselected, rest, alternate)"]
+homes = ["list.item_label(NONE).color", "list.row(NONE; alternate=true).fill"]
+
+[rows."crate::widgets::Table (frame)"]
+homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
+
+[rows."crate::widgets::Table (grid, stripes)"]
+homes = ["list.grid_color"]
+
+[rows."crate::widgets::Table (header, over a selected cell, hovered)"]
+homes = ["list.header(HOVER).fill"]
+
+[rows."crate::widgets::Table (header, over a selected cell, pressed)"]
+homes = ["list.header(HOVER).fill", "list.header(PRESSED).fill"]
+
+[rows."crate::widgets::Table (header, plain, hovered)"]
+homes = ["list.header(HOVER).fill"]
+
+[rows."crate::widgets::Table (header, plain, pressed)"]
+homes = ["list.header(HOVER).fill", "list.header(PRESSED).fill"]
+
+[rows."crate::widgets::Table (header, plain, rest)"]
+homes = ["list.header(NONE).fill", "list.header_label(NONE).color"]
+
+[rows."crate::widgets::Table (ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Table (section line)"]
+homes = ["list.header_separator(NONE).fill"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)"]
 homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]

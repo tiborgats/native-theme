@@ -139,59 +139,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
     },
     LeafHome {
-        home: "list.grid_color",
-        table: "UNREACHABLE",
-        entry: "list.grid_color",
-        kind: "no receiver",
-        why: "a `SelectionList` draws no line between its rows or columns \
-             (`selection_list/list.rs:215-275`), and its `Style` has no color for one \
-             (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.header(NONE).fill",
-        table: "UNREACHABLE",
-        entry: "list.header_background",
-        kind: "no receiver",
-        why: "a `SelectionList` draws rows and nothing above them \
-             (`selection_list/list.rs:215-275`): it has no column header, and its `Style` no \
-             field for one (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.header_label(NONE).color",
-        table: "UNREACHABLE",
-        entry: "list.header_font",
-        kind: "no receiver",
-        why: "the same: a `SelectionList` has no column header to set in it \
-             (`selection_list/list.rs:215-275`)",
-    },
-    LeafHome {
-        home: "list.header_separator(NONE).fill",
-        table: "UNREACHABLE",
-        entry: "list.header_separator_color",
-        kind: "no receiver",
-        why: "the same: a `SelectionList` has no column header, so no section line to draw \
-             (`selection_list/list.rs:215-275`), and its `Style` no color for one \
-             (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.highlight(HOVER).stroke.color",
-        table: "UNREACHABLE",
-        entry: "list.hover_border_color",
-        kind: "no receiver",
-        why: "a `SelectionList` fills a hovered row with a quad whose border is hardcoded 0 wide \
-             (`selection_list/list.rs:226-249`)",
-    },
-    LeafHome {
-        home: "list.row(NONE; alternate=true).fill",
-        table: "UNREACHABLE",
-        entry: "list.alternate_row_background",
-        kind: "no receiver",
-        why: "`selection_list::Style` is four fields -- text_color, background, border_width, \
-             border_color (`style/selection_list.rs:10-19`) -- and a row is filled only while \
-             selected or hovered (`selection_list/list.rs:226-248`); every other row shows the \
-             list's one background (`selection_list.rs:302-315`), so there is no striping",
-    },
-    LeafHome {
         home: "typography.body.color",
         table: "UNREAD_COLOURS",
         entry: "defaults.font.color",
@@ -980,36 +927,129 @@ impl Reading {
         let side = crate::widgets::side_bar_look(r);
         x.accessor(
             "crate::widgets::SideBar (panel)",
-            side.as_ref().map(|look| look.panel.clone()),
+            side.as_ref().map(|look| look.view.frame.clone()),
         );
         x.accessor(
             "crate::widgets::SideBar (inset, margin, padding, gap, width)",
-            side.as_ref()
-                .map(|look| (look.inset, look.margin, look.padding, look.gap, look.width)),
+            side.as_ref().map(|look| {
+                (
+                    look.view.inset,
+                    look.margin,
+                    look.padding,
+                    look.view.gap,
+                    look.width,
+                )
+            }),
         );
         x.accessor(
             "crate::widgets::SideBar (icon size, inset, gap, room)",
             side.as_ref().map(|look| {
                 (
-                    look.icon_size,
-                    look.icon_inset,
-                    look.icon_gap,
-                    look.icon_room,
+                    look.view.icon_size,
+                    look.view.icon_x,
+                    look.view.icon_gap,
+                    look.view.icon_room,
                 )
             }),
         );
         x.accessor(
             "crate::widgets::SideBar (ring)",
-            side.as_ref().map(|look| look.ring),
+            side.as_ref().map(|look| look.view.ring),
         );
         x.accessor(
             "crate::widgets::SideBar (section header)",
-            side.as_ref().map(|look| look.header),
+            side.as_ref().map(|look| look.view.header),
         );
         for (i, (_, name)) in crate::widgets::side_row_states().into_iter().enumerate() {
             x.accessor(
                 &format!("crate::widgets::SideBar ({name})"),
-                side.as_ref().map(|look| look.rows.get(i).cloned()),
+                side.as_ref().map(|look| look.view.rows.get(i).cloned()),
+            );
+        }
+        // What the list draws: the frame by the pointer and the focus, the
+        // rows' room and place, the icon's, the ring, and each row's own
+        // part, highlight and label by state.
+        let list = crate::widgets::list_look(r);
+        x.accessor(
+            "crate::widgets::List (frame)",
+            list.as_ref().map(|look| look.frame.clone()),
+        );
+        x.accessor(
+            "crate::widgets::List (inset, padding, least height)",
+            list.as_ref()
+                .map(|look| (look.inset, look.content, look.min_height)),
+        );
+        x.accessor(
+            "crate::widgets::List (icon size, inset, gap, room)",
+            list.as_ref()
+                .map(|look| (look.icon_size, look.icon_x, look.icon_gap, look.icon_room)),
+        );
+        x.accessor(
+            "crate::widgets::List (ring)",
+            list.as_ref().map(|look| look.ring),
+        );
+        for (i, (_, name)) in crate::widgets::list_row_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::List ({name})"),
+                list.as_ref().map(|look| look.rows.get(i).cloned()),
+            );
+        }
+        // What the table draws: the frame, the cells' room and place, the
+        // grid and the stripes, the headers' room, line, section line,
+        // arrows and title's place, the ring, each cell by state and each
+        // header by state.
+        let table = crate::widgets::table_look(r);
+        x.accessor(
+            "crate::widgets::Table (frame)",
+            table.as_ref().map(|look| look.frame.clone()),
+        );
+        x.accessor(
+            "crate::widgets::Table (inset, padding, least height)",
+            table
+                .as_ref()
+                .map(|look| (look.inset, look.content, look.min_height)),
+        );
+        x.accessor(
+            "crate::widgets::Table (grid, stripes)",
+            table.as_ref().map(|look| {
+                (
+                    look.grid_shown,
+                    look.grid_width,
+                    look.grid_color,
+                    look.stripes,
+                )
+            }),
+        );
+        x.accessor(
+            "crate::widgets::Table (header room, line, least height)",
+            table
+                .as_ref()
+                .map(|look| (look.header_padding, look.header_line, look.min_header)),
+        );
+        x.accessor(
+            "crate::widgets::Table (section line)",
+            table.as_ref().map(|look| look.section_line),
+        );
+        x.accessor(
+            "crate::widgets::Table (sort arrows, gap, title's place)",
+            table
+                .as_ref()
+                .map(|look| (look.arrows.clone(), look.arrow_gap, look.align)),
+        );
+        x.accessor(
+            "crate::widgets::Table (ring)",
+            table.as_ref().map(|look| look.ring),
+        );
+        for (i, (_, _, name)) in crate::widgets::table_cell_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::Table (cell, {name})"),
+                table.as_ref().map(|look| look.cells.get(i).cloned()),
+            );
+        }
+        for (i, (_, name)) in crate::widgets::header_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::Table (header, {name})"),
+                table.as_ref().map(|look| look.headers.get(i).cloned()),
             );
         }
         // What the slider draws, along each orientation, by the pointer's
