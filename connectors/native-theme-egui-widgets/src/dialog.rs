@@ -3,6 +3,7 @@
 //! K189).
 
 use std::borrow::Cow;
+use std::hash::{Hash, Hasher as _};
 
 use native_theme_egui::convert::{clamp_length, to_margin};
 use native_theme_egui::egui;
@@ -22,7 +23,7 @@ use crate::{keys, popups, reads, scope};
 mod stack;
 mod width;
 
-use width::Natural;
+use width::Width;
 
 /// A modal dialog in the window: a title, a body that scrolls where the window leaves it no
 /// room, and a footer for its buttons ([`buttons`]).
@@ -37,13 +38,14 @@ use width::Natural;
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
-/// wide as its widest area needs, the title, the body and the [`buttons`], measured in each pass
-/// for the next, and while a button of the pointer is down when it is let go. The body's width
-/// is that of what it has laid out, and of a text broken into lines what it needs on one line,
-/// unless the program breaks it there, which a frame or two with a wider panel may have to show.
-/// An open dialog does not get narrower while its body or its footer holds something as wide as
-/// the panel: a separator, a layout from the far end. A field of infinite width makes it as wide
-/// as it may be. As it opens it is measured once without being drawn.
+/// wide as its widest area needs, the title, the body and the [`buttons`]: laid out once in
+/// egui's sizing pass in the widest room the window allows, as it opens, and while it is open in
+/// the frame the scale, the theme or the key ([`Self::width_key`]) changes in and once the window
+/// has come to leave it more room; not while a button of the pointer is down or a popup is open,
+/// but after it. In between it keeps that width, grows in the same frame for what does not fit in it, a title, a button, a text
+/// that does not wrap, and does not get narrower; a text that got longer wraps. What takes all
+/// the room it finds in a sizing pass too, a field of infinite width say, makes it as wide as it
+/// may be. In such a frame the body and the footer run twice (`egui::Context::request_discard`).
 /// Else it is egui's `Area`, which starts at `spacing.default_area_size`.
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
@@ -69,7 +71,7 @@ use width::Natural;
 /// [`ButtonKind::Tool`]) that has the focus. An Enter that no widget takes, from a check box or a
 /// field of one line say, presses the default button ([`Self::default_button`]), if the dialog
 /// has one. An Enter that opened the dialog, also again on its way out, or is held since before
-/// it did, does neither.
+/// it did, does neither, and nothing to egui's own widgets in it, until it is let go.
 ///
 /// With no atlas installed it is egui's `Modal` with the title in egui's heading style.
 #[must_use = "You should call `.show(..)`"]
@@ -81,6 +83,7 @@ pub struct Dialog<'a> {
     close_label: Cow<'a, str>,
     default: Option<Choice>,
     scroll_body: bool,
+    width_key: Option<u64>,
     frame: Option<egui::Frame>,
 }
 
@@ -96,9 +99,11 @@ struct Kept {
     unfocused: bool,
     /// The default button Enter was pressed for, which is clicked in this pass.
     press: Option<egui::Id>,
+    /// Whether Enter is held down since before it opened.
+    enter_held: bool,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
-    natural: Natural,
+    width: Width,
 }
 
 impl Kept {
@@ -110,8 +115,9 @@ impl Kept {
             leaving: false,
             unfocused: true,
             press: None,
+            enter_held: false,
             popup_pressed: false,
-            natural: Natural::default(),
+            width: Width::default(),
         }
     }
 }
@@ -165,6 +171,12 @@ struct ButtonRow {
 /// Whether a push button in `ui` is in a dialog that takes keys: Enter clicks it there (K177).
 pub(crate) fn takes_enter(ui: &egui::Ui) -> bool {
     Within::of(ui).is_some_and(|within| within.keys)
+}
+
+/// Whether `ui` is in a dialog that leaves: what is open over it goes.
+#[cfg(feature = "datepicker")]
+pub(crate) fn leaves(ui: &egui::Ui) -> bool {
+    Within::of(ui).is_some_and(|within| within.leaving)
 }
 
 /// Keeps for the dialog `button` is in, where it is enabled and no tool button, the first push
@@ -338,6 +350,7 @@ impl<'a> Dialog<'a> {
             close_label: Cow::Borrowed("Close"),
             default: None,
             scroll_body: true,
+            width_key: None,
             frame: None,
         }
     }
@@ -380,6 +393,16 @@ impl<'a> Dialog<'a> {
     /// `true` unless set.
     pub fn scroll_body(mut self, scroll: bool) -> Self {
         self.scroll_body = scroll;
+        self
+    }
+
+    /// Has an open dialog as wide as its content measured again in the frame `key` changes in,
+    /// before it is drawn: for content that changes its width while the dialog is open, so that
+    /// it is as wide as the new content needs, wider or narrower. None unless set.
+    pub fn width_key(mut self, key: impl Hash) -> Self {
+        let mut hasher = std::hash::DefaultHasher::new();
+        key.hash(&mut hasher);
+        self.width_key = Some(hasher.finish());
         self
     }
 
@@ -436,8 +459,15 @@ impl<'a> Dialog<'a> {
         }
         if !self.open && !kept.leaving {
             stack::give_up_focus(ctx, layer);
+            if ctx.memory(|m| m.top_modal_layer()) == Some(layer) {
+                // what is open over a dialog was opened in it
+                egui::Popup::close_all(ctx);
+            }
         }
         let opened = self.open && (fresh || kept.leaving);
+        if opened || kept.enter_held {
+            kept.enter_held = keys::drop_held_enter(ctx);
+        }
         // opened again on its way out, it has given the focus up
         kept.unfocused |= opened;
         kept.leaving = !self.open;
@@ -448,7 +478,14 @@ impl<'a> Dialog<'a> {
         let (least, most) = sizes(ctx, r);
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let sizing = from_content && fresh;
-        let natural = kept.natural.wide.filter(|_| from_content);
+        let basis =
+            from_content.then(|| width::Basis::now(ctx, atlas.as_ref(), most.x, self.width_key));
+        let due = |basis: &width::Basis| kept.width.due(ctx, basis);
+        let again = self.open && !fresh && basis.as_ref().is_some_and(due);
+        if again {
+            ctx.request_discard("a dialog's width is measured again");
+        }
+        let natural = kept.width.wide.filter(|_| from_content);
         let wide = natural.map(|wide| wide.min(most.x));
         let mut first = most;
         if !from_content {
@@ -505,7 +542,9 @@ impl<'a> Dialog<'a> {
                 areas: r.map(Areas::of).unwrap_or_default(),
                 least,
                 most,
-                from_content,
+                across: scroll_body
+                    && (!from_content || (!sizing && !again && wide == Some(most.x))),
+                basis,
                 scroll_body,
                 kept: &mut kept,
                 title: title.as_deref(),
@@ -514,11 +553,15 @@ impl<'a> Dialog<'a> {
             };
             let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
             let mut place = egui::UiBuilder::new();
-            if let Some(wide) = wide {
+            if again {
+                // not `Area::sizing_pass`, whose `Ui` takes no focus and no key
+                let room = egui::Rect::from_min_size(ui.max_rect().min, most);
+                place = place.sizing_pass().max_rect(room);
+            } else if let Some(wide) = wide {
                 let room = egui::vec2(wide, most.y);
                 place = place.max_rect(egui::Rect::from_min_size(ui.max_rect().min, room));
             }
-            let shown = ui
+            let (shown, grown) = ui
                 .scope_builder(place, |ui| panel.show(ui, frame, body, footer))
                 .inner;
             if !open {
@@ -526,6 +569,9 @@ impl<'a> Dialog<'a> {
                 let cover = key.with("leaving");
                 let sense = egui::Sense::CLICK | egui::Sense::DRAG;
                 let _ = ui.interact(shown.response.rect, cover, sense);
+            }
+            if again || grown {
+                width::keep_places(ui);
             }
             (shown.inner, shown.response.rect)
         });
@@ -596,8 +642,10 @@ struct Panel<'a> {
     areas: Areas,
     least: Least,
     most: egui::Vec2,
-    /// Whether it is as wide as its content.
-    from_content: bool,
+    /// Whether the body scrolls sideways: only where the panel is as wide as it may be.
+    across: bool,
+    /// What its width is measured in, where it is as wide as its content.
+    basis: Option<width::Basis>,
     scroll_body: bool,
     kept: &'a mut Kept,
     title: Option<&'a str>,
@@ -608,13 +656,14 @@ struct Panel<'a> {
 }
 
 impl Panel<'_> {
+    /// The panel, and whether the frame is drawn again as something stands out of it.
     fn show<R, F>(
         &mut self,
         ui: &mut egui::Ui,
         mut frame: egui::Frame,
         body: impl FnOnce(&mut egui::Ui) -> R,
         footer: impl FnOnce(&mut egui::Ui) -> F,
-    ) -> egui::InnerResponse<(R, F)> {
+    ) -> (egui::InnerResponse<(R, F)>, bool) {
         if self.areas.split {
             frame.inner_margin = egui::Margin::ZERO;
         }
@@ -624,7 +673,8 @@ impl Panel<'_> {
             clamp_length(self.most.y - chrome.y),
         );
         let Least { wide, high } = self.least;
-        frame.show(ui, |ui| {
+        let mut grown = false;
+        let shown = frame.show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(most.x));
             ui.set_max_height(most.y);
             if let Some(wide) = wide {
@@ -632,18 +682,44 @@ impl Panel<'_> {
             }
             let high = high.map(|high| clamp_length(high - chrome.y).min(most.y));
             ui.native_set_style(Role::Dialog, RoleVariant::Normal);
-            let (answer, natural) = self.areas(ui, (high, most.y), body, footer);
-            if self.from_content {
-                let least = wide.unwrap_or_default();
-                let natural = natural + chrome.x;
-                self.kept.natural.set(ui, natural, least, self.most.x);
+            // of its own in every pass, so that its widgets keep their ids
+            let room = ui.available_rect_before_wrap();
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(room));
+            let stays = self.basis.is_some()
+                && !ui.is_sizing_pass()
+                && (self.kept.leaving || ui.input(|i| i.pointer.any_down()));
+            if stays {
+                let mut clip = inner.clip_rect();
+                let margin = frame.inner_margin;
+                clip.set_left(clip.left().max(room.left() - margin.leftf()));
+                clip.set_right(clip.right().min(room.right() + margin.rightf()));
+                inner.set_clip_rect(clip);
+            }
+            let (answer, needs) = self.areas(&mut inner, (high, most.y), body, footer);
+            let mut taken = inner.min_rect();
+            if stays {
+                // what stands out of it widens the panel later, or not at all
+                taken.set_right(taken.right().min(room.right()));
+                taken.set_left(taken.left().max(room.left()));
+            }
+            ui.advance_cursor_after_rect(taken);
+            let needs = needs + chrome.x;
+            let width = &mut self.kept.width;
+            match &self.basis {
+                Some(basis) if ui.is_sizing_pass() => {
+                    width.measured(needs, wide.unwrap_or_default(), basis);
+                }
+                Some(basis) if !self.kept.leaving => grown = width.grow(ui, needs, basis),
+                _ => {}
             }
             answer
-        })
+        });
+        (shown, grown)
     }
 
     /// The three areas one under another, at least and at most as `high` as given; what they
-    /// answer, and the width the widest needs.
+    /// answer, and the width the widest needs: in a sizing pass whatever it has laid out, in a
+    /// drawn one more than the panel has only where something stands out.
     fn areas<R, F>(
         &mut self,
         ui: &mut egui::Ui,
@@ -675,27 +751,22 @@ impl Panel<'_> {
         let above = ui.cursor().top() - top;
         let room = below.map_or(most - above, |below| most - above - below);
         // sideways only for content that cannot be as narrow as the window leaves it
-        let area = egui::ScrollArea::new([self.scroll_body, self.scroll_body])
+        let area = egui::ScrollArea::new([self.across, self.scroll_body])
             .id_salt(self.key)
             .max_height(clamp_length(room))
             .min_scrolled_width(0.0)
             .min_scrolled_height(0.0)
             .auto_shrink([false, true]);
-        let layer = ui.layer_id();
-        let first = ui
-            .ctx()
-            .graphics_mut(|graphics| graphics.entry(layer).next_idx());
         // the body is no view that takes the focus itself
         let scrolled = ui.native_scroll(area, false, |ui| {
             ui.spacing_mut().item_spacing = gaps;
             let padded = egui::Frame::NONE.inner_margin(body_margin);
             let shown = padded.show(ui, |ui| (ui.max_rect().width(), body(ui)));
             let (room, answer) = shown.inner;
-            let content = shown.response.rect.width() - body_margin.sum().x;
-            let natural = self.kept.natural.body(ui, first, room, content);
-            (answer, natural + body_margin.sum().x)
+            let needs = shown.response.rect.width();
+            (answer, needs, needs - body_margin.sum().x - room)
         });
-        let (answer, mut natural) = scrolled.inner;
+        let (answer, mut needs, beyond) = scrolled.inner;
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {
             let used = body_bottom - top;
@@ -723,11 +794,13 @@ impl Panel<'_> {
         let row = Within::row_key(self.key);
         let row = ui.ctx().data_mut(|d| d.remove_temp::<ButtonRow>(row));
         let foot_left = foot_rect.left() + footer_margin.leftf();
+        let sizing = ui.is_sizing_pass();
+        // the buttons stand at the far end, whatever room is left beside them
+        let row_wide = |row: ButtonRow| row.from - foot_left + row.width;
         let foot_wide = match row {
-            // the buttons stand at the far end, whatever room is left beside them
-            Some(row) if row.height >= foot_size.y => row.from - foot_left + row.width,
+            Some(row) if row.height >= foot_size.y => row_wide(row),
             // what follows them on their line is pushed out of any panel
-            Some(_) if !ui.is_sizing_pass() => foot_size.x.min(foot_room),
+            Some(row) if !sizing => row_wide(row).max(foot_size.x.min(foot_room)),
             _ => foot_size.x,
         } + footer_margin.sum().x;
         self.kept.footer = if has_footer {
@@ -737,11 +810,13 @@ impl Panel<'_> {
         };
         // in the first pass the body's room is not known yet
         let high = above + scrolled.content_size.y + (foot_rect.bottom() - body_bottom);
-        if self.scroll_body && high > most {
-            natural += ui.spacing().scroll.allocated_width();
+        // what fills the body follows the bar while it comes in
+        let stands_out = beyond >= 0.5 / ui.pixels_per_point();
+        if self.scroll_body && high > most && (sizing || stands_out) {
+            needs += ui.spacing().scroll.allocated_width();
         }
-        let natural = title_wide.map_or(natural, |title| natural.max(title));
-        let natural = natural.max(foot_wide);
+        let needs = title_wide.map_or(needs, |title| needs.max(title));
+        let needs = needs.max(foot_wide);
         let scrolls = self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height();
         if let Some(line) = areas.line.filter(|_| scrolls) {
             let under = header.map(|header| header.bottom() - line.width);
@@ -752,7 +827,7 @@ impl Panel<'_> {
                 ui.painter().rect_filled(rect, 0.0, line.color);
             }
         }
-        ((answer, footer), natural)
+        ((answer, footer), needs)
     }
 
     /// The header in its padding, where the dialog has a title or a close button; its place and

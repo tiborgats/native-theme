@@ -184,9 +184,10 @@ impl egui::Widget for Item<'_> {
 /// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
-/// egui closes it as soon as the pointer is on another row and does not move towards it; this one
-/// stays open `timings.menu_hover_close_ms` from there, wherever the pointer moves, until another
-/// submenu opens in its place.
+/// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
+/// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
+/// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
+/// its place.
 /// The submenu stands `menu.submenu_offset[0]` from its menu's edge (`MenuConfig::submenu_gap`,
 /// which egui counts from the menu's frame) and its panel `menu.submenu_offset[1]` below the
 /// item's top: egui lifts it by half its frame's margins, so the response handed over is moved
@@ -232,7 +233,7 @@ impl<'a> SubMenu<'a> {
             || hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
         let sub = EguiSubMenu::id_from_widget_id(id);
         if !open {
-            ui.data_mut(|d| d.remove::<f64>(left_key(sub)));
+            ui.data_mut(|d| d.remove::<Pointer>(left_key(sub)));
             if call && response.enabled() && on_row(ui, &response) && close_left(ui) {
                 // in the next pass, as the other may be drawn in this one
                 call = false;
@@ -251,7 +252,17 @@ impl<'a> SubMenu<'a> {
     }
 }
 
-/// Where the time the pointer left the row of the open submenu `sub` at is kept.
+/// Where the pointer is for an open submenu, once it has been on its row or in it, or on another
+/// row of its menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pointer {
+    /// On its row, in the submenu or in one opened from it.
+    There,
+    /// Elsewhere, or gone, since this time.
+    Left(f64),
+}
+
+/// Where the [`Pointer`] of the open submenu `sub` is kept.
 fn left_key(sub: egui::Id) -> egui::Id {
     sub.with("native_theme_egui_widgets::menu::left_since")
 }
@@ -260,7 +271,8 @@ fn left_key(sub: egui::Id) -> egui::Id {
 /// open in its place; whether there was one.
 fn close_left(ui: &egui::Ui) -> bool {
     let left = MenuState::from_ui(ui, |state, _| state.open_item)
-        .is_some_and(|open| ui.data(|d| d.get_temp::<f64>(left_key(open))).is_some());
+        .and_then(|open| ui.data(|d| d.get_temp::<Pointer>(left_key(open))))
+        .is_some_and(|pointer| pointer != Pointer::There);
     if left {
         MenuState::from_ui(ui, |state, _| state.open_item = None);
     }
@@ -268,10 +280,12 @@ fn close_left(ui: &egui::Ui) -> bool {
 }
 
 /// Keeps the submenu `sub`, shown in this pass as `popup`, open until `ms` milliseconds after
-/// the pointer left its `row` for another place of the row's menu, unless it comes to the submenu
-/// or back to the row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K225): egui closes it
-/// there at once, or as soon as the pointer does not move towards it. A click, a key and the end
-/// of the menu close it as egui says.
+/// the pointer left its `row`, and closes it then wherever the pointer is, unless it comes to the
+/// submenu, to one opened from it or back to the row
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K225): egui closes it on another row at
+/// once, or as soon as the pointer does not move towards it, and keeps it while the pointer is
+/// out of the menu. One opened by a key keeps egui's way until the pointer comes to the menu. A
+/// click, a key and the end of the menu close it as egui says.
 fn keep_open(
     ui: &egui::Ui,
     row: &egui::Response,
@@ -284,16 +298,17 @@ fn keep_open(
     let popup = popup.filter(|_| {
         open_item.is_none_or(|open| open == sub)
             && !ui.will_parent_close()
-            && !ui.input(|i| i.pointer.any_click())
+            && !(open_item.is_none() && ui.input(|i| i.pointer.any_click()))
     });
     let Some(popup) = popup else {
-        ui.data_mut(|d| d.remove::<f64>(key));
+        ui.data_mut(|d| d.remove::<Pointer>(key));
         return;
     };
-    if on_row(ui, row) || popup.contains_pointer() {
-        ui.data_mut(|d| d.remove::<f64>(key));
+    if on_row(ui, row) || in_submenu(ui, sub) {
+        ui.data_mut(|d| d.insert_temp(key, Pointer::There));
         return;
     }
+    let before = ui.data(|d| d.get_temp::<Pointer>(key));
     let over_menu = ui
         .ctx()
         .pointer_hover_pos()
@@ -303,11 +318,15 @@ fn keep_open(
             let pointer = &i.pointer;
             pointer.is_moving_towards_rect(&popup.rect)
         });
-    if open_item.is_some() && !towards {
+    if before.is_none() && open_item.is_some() && !towards {
         return;
     }
     let now = ui.input(|i| i.time);
-    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || now));
+    let since = match before {
+        Some(Pointer::Left(since)) => since,
+        Some(Pointer::There) | None => now,
+    };
+    ui.data_mut(|d| d.insert_temp(key, Pointer::Left(since)));
     let due = since + Duration::from_millis(u64::from(ms)).as_secs_f64();
     let stays = now < due;
     MenuState::from_ui(ui, |state, _| state.open_item = stays.then_some(sub));
@@ -316,6 +335,23 @@ fn keep_open(
     } else {
         ui.ctx().request_repaint();
     }
+}
+
+/// Whether the pointer is over the submenu `sub` or one opened from it: each is an area of its
+/// own id.
+fn in_submenu(ui: &egui::Ui, sub: egui::Id) -> bool {
+    let ctx = ui.ctx();
+    let Some(over) = ctx.pointer_hover_pos().and_then(|p| ctx.layer_id_at(p)) else {
+        return false;
+    };
+    let mut open = Some(sub);
+    while let Some(id) = open {
+        if over.id == id {
+            return true;
+        }
+        open = MenuState::from_id(ctx, id, |state| state.open_item);
+    }
+    false
 }
 
 /// Whether the pointer is on the row of `response`, its rectangle grown by half the item

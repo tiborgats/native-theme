@@ -584,6 +584,78 @@ fn a_submenu_waits_before_it_closes() -> TestResult {
     Ok(())
 }
 
+/// Once the pointer has left the row of an open submenu the time runs wherever it is: out of the
+/// menu, on the menu's margin, gone from the window, straight from the row, from the submenu or
+/// over another row. The submenu asks for the pass that closes it, and stays closed as the
+/// pointer comes back to another row; a submenu in it, under the pointer, keeps both (K225).
+#[test]
+fn an_open_submenu_closes_wherever_the_pointer_has_gone() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ms = |ms: Option<u32>| ms.map(|ms| f64::from(ms) / 1000.0);
+    let opens = ms(r.timings.menu_hover_open_ms).ok_or("no opening time")?;
+    let closes = ms(r.timings.menu_hover_close_ms).ok_or("no closing time")?;
+    let ctx = installed(&theme);
+    let rows = Cell::new([egui::Rect::NOTHING; 4]);
+    let (shown, deeper) = (Cell::new(false), Cell::new(egui::Rect::NOTHING));
+    let mut content = |ui: &mut egui::Ui| {
+        let above = ui.add(Item::new("Above"));
+        let mut inner = egui::Rect::NOTHING;
+        let (recent, sub) = SubMenu::new("Recent").show(ui, |ui| {
+            let (row, third) = SubMenu::new("More").show(ui, |ui| ui.add(Item::new("Deep")));
+            inner = row.rect;
+            deeper.set(third.map_or(egui::Rect::NOTHING, |third| third.response.rect));
+        });
+        let below = ui.add(Item::new("Below"));
+        rows.set([above.rect, recent.rect, below.rect, inner]);
+        shown.set(sub.is_some());
+    };
+    let clock = Cell::new(0.0);
+    let _ = opened(&ctx, &clock, &mut content);
+    let [above, recent, below, _] = rows.get();
+    let mut t = clock.get() + 1.0;
+    let mut step = |after: f64, events: Vec<egui::Event>| {
+        t += after;
+        let (out, _) = bar(&ctx, at_with(t, events), &mut content);
+        let delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        (shown.get(), delay.as_secs_f64())
+    };
+    let out = moved(egui::pos2(below.center().x, 900.0));
+    let margin = moved(egui::pos2(below.center().x, below.bottom() + 2.0));
+    let gone = vec![egui::Event::PointerGone];
+    for (place, to) in [("out", out), ("the margin", margin), ("gone", gone)] {
+        for from in ["another row", "the row", "the submenu"] {
+            let case = format!("{place} from {from}");
+            let _ = step(1.0, moved(recent.center()));
+            assert!(step(opens, vec![]).0, "{case}: opens");
+            let _ = step(0.1, vec![]);
+            match from {
+                "another row" => assert!(step(0.05, moved(below.center())).0, "{case}"),
+                "the submenu" => {
+                    let inner = rows.get()[3].center();
+                    assert!(step(0.05, moved(inner)).0, "{case}");
+                    assert!(step(closes, vec![]).0, "{case}: in it");
+                    let deep = deeper.get().center();
+                    assert!(step(0.01, moved(deep)).0, "{case}");
+                    assert!(step(2.0 * closes, vec![]).0, "{case}: deeper");
+                    assert!(step(0.01, moved(inner)).0, "{case}");
+                }
+                _ => {}
+            }
+            let (open, delay) = step(0.01, to.clone());
+            assert!(open && delay <= closes + 0.001, "{case}: {open}, {delay}");
+            let (open, delay) = step(closes - 0.02, vec![]);
+            assert!(open && delay <= 0.021, "{case}: {open}, {delay}");
+            let _ = step(0.03, vec![]);
+            assert!(!step(0.01, vec![]).0, "{case}: the time is over");
+            for row in [below, above] {
+                assert!(!step(0.1, moved(row.center())).0, "{case}: back");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// In a menu of three items, the last checkable, all three texts start in one column.
 #[test]
 fn three_items_the_last_checkable_share_one_text_column() {

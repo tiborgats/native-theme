@@ -1,160 +1,149 @@
-//! The natural width of a dialog as wide as its content: what its title, body and footer need,
-//! read from the pass that has just laid them out and used by the next one (kde-more.md K189).
+//! The width of a dialog as wide as its content (kde-more.md K189; the 0.8.3 spec, E16, *Size and
+//! keys*): measured by egui's sizing pass, and grown for what a drawn pass lays out beyond it.
 
+use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui;
-use native_theme_egui::egui::emath::{GUI_ROUNDING, GuiRounding as _};
+use native_theme_egui::egui::emath::GuiRounding as _;
 
-/// The panel's width, and what of the body no wider panel makes room for.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Natural {
-    /// What the panel needs to be wide, its line with it, whatever the window leaves it; `None`
-    /// until its content has been laid out once.
-    pub(super) wide: Option<f32>,
-    /// Whether the window leaves it less.
-    cut: bool,
-    /// The body in the first pass that drew it, in the room it needs: what is broken or stands
-    /// out there is so for its own sake.
-    first: Option<Own>,
-    /// What the panel was made wider for at the end of the last pass.
-    widened: Own,
-    /// What a wider panel did not change: texts with a greatest width of the program's own, and
-    /// what stands out.
-    own: Own,
-}
+use crate::popups;
 
-/// What of a body is broken into lines or stands out of it.
-#[derive(Clone, Debug, Default)]
-struct Own {
-    /// The body's width.
+/// What the width was measured in: where it changes, the dialog is measured again.
+#[derive(Clone, Debug)]
+pub(super) struct Basis {
+    /// The greatest width the window leaves the panel.
     room: f32,
-    texts: Vec<Broken>,
-    /// How far something stands out of the body: a button after a field of infinite width.
-    beyond: Option<f32>,
+    /// Pixels to a point.
+    scale: f32,
+    theme: egui::Theme,
+    atlas: Option<ThemeAtlas>,
+    /// `Dialog::width_key`.
+    key: Option<u64>,
 }
 
-/// A text of the body that does not fit on its lines, or is cut off.
-#[derive(Clone, Copy, Debug)]
-struct Broken {
-    /// The width it is broken at.
-    at: f32,
-    /// How much wider the body is.
-    beside: f32,
-    /// The width of its longest line if it were not broken.
-    line: f32,
-}
-
-/// The broken texts among the shapes of `layer` from `first` on, in a body as wide as `room`.
-fn broken(
-    ctx: &egui::Context,
-    layer: egui::LayerId,
-    first: egui::layers::ShapeIdx,
-    room: f32,
-) -> Vec<Broken> {
-    let text = |shape: &egui::epaint::ClippedShape| {
-        let egui::Shape::Text(text) = &shape.shape else {
-            return None;
-        };
-        let galley = &text.galley;
-        let at = galley.job.wrap.max_width;
-        // a line the text itself ends is none it was broken at
-        let lines = galley.rows.iter().filter(|row| !row.ends_with_newline);
-        (at.is_finite() && (galley.elided || lines.count() > 1)).then(|| Broken {
-            at,
-            beside: room - at,
-            line: galley.intrinsic_size().x,
-        })
-    };
-    ctx.graphics(|graphics| {
-        let shapes = graphics.get(layer).map(|list| list.all_entries());
-        let shapes = shapes.into_iter().flatten().skip(first.0);
-        shapes.filter_map(text).collect()
-    })
-}
-
-impl Natural {
-    /// What the body needs: `content`, the width of what it has laid out in `room`, or more for a
-    /// text broken into lines, unless the body breaks it there whatever its width.
-    pub(super) fn body(
-        &mut self,
-        ui: &egui::Ui,
-        first: egui::layers::ShapeIdx,
+impl Basis {
+    /// That of this pass of `ctx`.
+    pub(super) fn now(
+        ctx: &egui::Context,
+        atlas: Option<&ThemeAtlas>,
         room: f32,
-        content: f32,
-    ) -> f32 {
-        // a pass that measures draws nothing
-        if ui.is_sizing_pass() {
-            return content;
+        key: Option<u64>,
+    ) -> Self {
+        Self {
+            room,
+            scale: ctx.pixels_per_point(),
+            theme: ctx.theme(),
+            atlas: atlas.cloned(),
+            key,
         }
-        let half = 0.5 / ui.pixels_per_point();
-        let same = |one: f32, other: f32| (one - other).abs() < half;
-        let texts = broken(ui.ctx(), ui.layer_id(), first, room);
-        let beyond = Some(content - room).filter(|beyond| *beyond >= half);
-        let Some(drawn) = &self.first else {
-            let drawn = Own {
-                room,
-                texts,
-                beyond,
-            };
-            // cut by the window it is broken for want of room
-            self.first = Some(if self.cut { Own::default() } else { drawn });
-            return if self.cut { content } else { room };
-        };
-        let last = std::mem::take(&mut self.widened);
-        let grown = room >= last.room + half;
-        let is = |known: Option<f32>| known.zip(beyond).is_some_and(|(one, now)| same(one, now));
-        self.widened.room = room;
-        let mut wide = if is(drawn.beyond) || is(self.own.beyond) {
-            room
-        } else if grown && is(last.beyond) {
-            // back to the width before
-            self.own.beyond = beyond;
-            last.room
-        } else {
-            self.widened.beyond = beyond;
-            content
-        };
-        for mut text in texts {
-            let before = last.texts.iter().find(|old| same(old.line, text.line));
-            let stayed = before.filter(|old| grown && same(old.at, text.at));
-            let known = self.own.texts.iter().any(|own| same(own.at, text.at));
-            if let Some(stayed) = stayed.filter(|_| !known) {
-                self.own.texts.push(*stayed);
-            }
-            if let Some(own) = self.own.texts.iter().find(|own| same(own.at, text.at)) {
-                wide = wide.max((own.at + own.beside).min(room));
-                continue;
-            }
-            let is = |old: &Broken| same(old.at, text.at) && same(old.line, text.line);
-            if drawn.texts.iter().any(is) {
-                continue;
-            }
-            wide = wide.max(room).max(text.beside + text.line + half);
-            if let Some(before) = before {
-                text.beside = text.beside.min(before.beside);
-            }
-            self.widened.texts.push(text);
-        }
-        wide
     }
 
-    /// Takes `wide` as what the panel needs from the next pass on, in whole points and at least
-    /// `least`, where it may be `most` wide; not while a button of the pointer is down, as what
-    /// it holds may read it against its own place.
-    pub(super) fn set(&mut self, ui: &egui::Ui, wide: f32, least: f32, most: f32) {
-        let wide = wide.round_ui();
-        let held = ui.input(|i| i.pointer.any_down());
-        let kept = self.wide.is_some_and(|before| {
-            // something as wide as the panel, which may have been rounded up or cut
-            let drawn = before.min(most);
-            held || (wide <= drawn + GUI_ROUNDING && wide > drawn - 1.0)
-        });
-        let next = wide.ceil().max(least);
-        if kept || self.wide == Some(next) {
-            self.widened = Own::default();
-        } else {
-            self.wide = Some(next);
+    /// Whether the two are one but for the room.
+    fn same(&self, other: &Self) -> bool {
+        let theme = |basis: &Self| {
+            let atlas = basis.atlas.as_ref()?;
+            atlas.resolved_for(basis.theme).map(std::ptr::from_ref)
+        };
+        self.scale == other.scale
+            && self.theme == other.theme
+            && self.key == other.key
+            && theme(self) == theme(other)
+    }
+}
+
+/// The panel's width.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Width {
+    /// What the panel needs to be wide, its line with it, in whole points, whatever the window
+    /// leaves it; `None` until it is measured.
+    pub(super) wide: Option<f32>,
+    basis: Option<Basis>,
+    /// The room of the pass before.
+    room_before: Option<f32>,
+}
+
+impl Width {
+    /// Whether an open dialog is measured in this pass, which is then discarded: only a frame's
+    /// first, which has its events and which a drawn one follows, not while the pointer holds
+    /// what reads it against its own place, not while a popup is open, which would go with its
+    /// widget's place in this pass, not where Tab hands the focus on, and for more room once
+    /// that room stands. Where it waits for neither a held button nor a popup, asks for the next
+    /// pass.
+    pub(super) fn due(&mut self, ctx: &egui::Context, now: &Basis) -> bool {
+        let stands = self.room_before.replace(now.room) == Some(now.room);
+        let known = self.basis.as_ref().filter(|_| self.wide.is_some());
+        let changed = known.is_none_or(|known| !known.same(now));
+        let roomier = known.is_some_and(|known| now.room > known.room);
+        let once = ctx.options(|o| o.max_passes.get()) == 1;
+        let held = ctx.input(|i| i.pointer.any_down()) || popups::any_open(ctx);
+        if !(changed || roomier) || once || held {
+            return false;
+        }
+        let is_tab = |event: &egui::Event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    ..
+                }
+            )
+        };
+        let waits = ctx.input(|i| i.pointer.any_released() || i.raw.events.iter().any(is_tab));
+        let due = (changed || stands) && !waits && ctx.current_pass_index() == 0;
+        if !due {
+            ctx.request_repaint();
+        }
+        due
+    }
+
+    /// Takes what a sizing pass has found the panel to need, at least `least`.
+    pub(super) fn measured(&mut self, needs: f32, least: f32, now: &Basis) {
+        self.wide = Some(needs.round_ui().ceil().max(least));
+        self.room_before = Some(now.room);
+        self.basis = Some(now.clone());
+    }
+
+    /// Takes what the panel needs by a drawn pass where that is more than it has, half a pixel
+    /// at least, as what fills it must not creep by its rounding, and has the frame drawn again;
+    /// whether it did. Not while a button of the pointer is down.
+    pub(super) fn grow(&mut self, ui: &egui::Ui, needs: f32, now: &Basis) -> bool {
+        let half = 0.5 / ui.pixels_per_point();
+        let beyond = |wide: f32| needs.min(now.room) - wide.min(now.room) >= half;
+        if !self.wide.is_some_and(beyond) || ui.input(|i| i.pointer.any_down()) {
+            return false;
+        }
+        self.wide = Some(needs.round_ui().ceil());
+        ui.ctx()
+            .request_discard("a dialog's content stands out of it");
+        if !ui.ctx().will_discard() {
             ui.ctx().request_repaint();
         }
-        self.cut = self.wide.is_some_and(|wide| wide > most);
+        true
     }
+}
+
+/// Puts the widgets of the layer of `ui` back where the pass before has drawn them: the next pass
+/// takes its hover from the places of this one, which is discarded. One that was not there has no
+/// place, and is hovered from its second drawn pass on, as in egui.
+pub(super) fn keep_places(ui: &mut egui::Ui) {
+    let layer = ui.layer_id();
+    let nowhere = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(-1.0, -1.0));
+    let places: Vec<_> = ui.ctx().viewport(|v| {
+        let now = v.this_pass.widgets.get_layer(layer);
+        // not by `visible`, which egui sets of no widget in a pass it discards
+        now.filter(|w| w.enabled)
+            .map(|w| {
+                let before = v.prev_pass.widgets.get(w.id);
+                let before = before.filter(|before| before.layer_id == layer);
+                let place = before.map_or((nowhere, nowhere), |w| (w.rect, w.interact_rect));
+                (w.id, w.sense, place)
+            })
+            .collect()
+    });
+    let clip = ui.clip_rect();
+    for (id, sense, (rect, seen)) in places {
+        ui.set_clip_rect(seen);
+        let _ = ui.interact(rect, id, sense);
+    }
+    ui.set_clip_rect(clip);
 }

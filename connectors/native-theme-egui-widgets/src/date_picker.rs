@@ -328,6 +328,10 @@ impl egui::Widget for DatePickerButton<'_> {
                 ..State::default()
             };
         }
+        if state.shown.is_some() && crate::dialog::leaves(ui) {
+            state = State::default();
+            popups::set(ui.ctx(), id.with("calendar"), false);
+        }
         if !response.enabled() {
             state.shown = None;
         }

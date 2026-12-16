@@ -25,7 +25,7 @@ that no `Style` reaches, this crate draws it:
 | `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
 | `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
 | `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |
-| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says, gives the focus to its first widget and back once it is gone, and has a default button Enter presses (`Dialog::default_button`) (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once) |
+| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says, gives the focus to its first widget and back once it is gone, and has a default button Enter presses (`Dialog::default_button`); as wide as its content where the theme says so, measured again while it is open when `Dialog::width_key` changes (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once) |
 | `radio_button::RadioButton` | egui's own in the connector's `Role::Radio` scope; the dot grows and fades in as the theme states it (egui changes at once) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); filled from the right where the theme reads from right to left (egui fills from the left); its percentage or a text beside the groove, where the theme states the text's place (egui's lies over the bar); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
@@ -253,6 +253,21 @@ egui_extras' own `TableBuilder::striped`.
   (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
   epaint covers a corner's pixels by the distance of their centre from the edge
   and not by area, up to 15 of 255 from Breeze's pixels.
+- Kirigami's dialog is at every moment as wide as its widest area's implicit
+  width. egui lays a body out in the room it is given and cannot be asked what
+  it would like, so `Dialog` measures its width when it opens and when the
+  window gives it more room, the scale or the theme changes or
+  `Dialog::width_key` changes; in between it grows for what stands out of it and
+  does not get narrower, a text that got longer wraps, and what takes the room
+  it finds (a `TextEdit`, wrapped rows) keeps the width it was measured in. Give
+  a text that counts `Label::extend()` or a key. What fills its room in a sizing
+  pass too (`TextEdit::desired_width(f32::INFINITY)`, a `ProgressBar` without
+  `desired_width`, a layout from the far end) makes the dialog as wide as the
+  window lets it be: give it a width. A text longer than the window allows makes
+  the dialog as wide as its longest broken line, KDE's as wide as the limit.
+  While the window is being enlarged the dialog is measured once its size stands.
+  With `Options::max_passes` 1 an open dialog is not measured again and grows a
+  frame late.
 - `DatePickerButton` knows no locale: its week starts on Monday, Saturday and
   Sunday are free, its names are English and its dates ISO 8601 unless the
   application says otherwise. KDE's calendar was not measured at scales other
