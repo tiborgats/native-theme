@@ -6,7 +6,7 @@ use native_theme_egui::native_theme::{IconStated, MarkShape, ResolvedTheme, Widg
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::parts::Parts;
-use crate::{marks, reads, scope};
+use crate::{keys, marks, reads, scope};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -118,103 +118,146 @@ impl egui::Widget for CheckBox<'_> {
             .and_then(scope::length);
         scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
             let id = ui.next_auto_id();
-            // The style egui draws this pass's box from (`egui/src/widgets/checkbox.rs`): of the
-            // state its last response left (`Ui::widget_style`).
-            let state = ui
-                .ctx()
-                .read_response(id)
-                .map(|r| r.widget_state())
-                .unwrap_or_default();
-            let style = ui.ctx().get_widget_style::<CheckboxStyle>(&StyleArgs {
-                classes: &egui::class::Classes::default(),
-                state,
-                stack: ui.stack(),
-                style: ui.style(),
-                ctx: ui.ctx(),
-            });
-            // egui's own mark is hidden wherever the theme's would stand, also on the box a click
-            // in this pass empties or fills (egui paints the value after the click)
-            if mark.is_some() {
-                let visuals = ui.visuals_mut();
-                if visuals.override_text_color.is_none() {
-                    visuals.override_text_color = Some(style.atom_layout.text_style.color);
+            keys::add(ui, id, |ui, press| {
+                let last = ui.ctx().read_response(id);
+                let mut held = WidgetState::PRESSED;
+                if indeterminate {
+                    held |= WidgetState::INDETERMINATE;
+                } else if *checked {
+                    held |= WidgetState::CHECKED;
                 }
-                let w = &mut visuals.widgets;
-                for entry in [
-                    &mut w.noninteractive,
-                    &mut w.inactive,
-                    &mut w.hovered,
-                    &mut w.active,
-                    &mut w.open,
-                ] {
-                    entry.fg_stroke.color = egui::Color32::TRANSPARENT;
-                }
-            }
-            let response =
-                ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
-            // where egui placed the box: its icon atom first in the row, inside the layout's
-            // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`);
-            // the row's contents a block aligned in that frame by the style's `align2`, else the
-            // layout's, as wide as they are where they fit, the whole width where they wrap
-            // (`egui/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`)
-            let margin = style.atom_layout.frame.total_margin();
-            let inner = egui::Rect::from_min_max(
-                egui::pos2(
-                    response.rect.min.x + margin.left,
-                    response.rect.min.y + margin.top,
-                ),
-                egui::pos2(
-                    response.rect.max.x - margin.right,
-                    response.rect.max.y - margin.bottom,
-                ),
-            );
-            let align = style
-                .atom_layout
-                .align2
-                .unwrap_or_else(|| ui.layout().align2());
-            let block = match response.intrinsic_size() {
-                Some(size) => {
-                    let [x, y] = [size.x - margin.sum().x, size.y - margin.sum().y];
-                    egui::vec2(x.min(inner.width()), y.min(inner.height()))
-                }
-                None => inner.size(),
-            };
-            let contents = align.align_size_within_rect(block, inner);
-            let box_rect = egui::Rect::from_center_size(
-                egui::pos2(
-                    contents.left() + 0.5 * style.checkbox_size,
-                    contents.center().y,
-                ),
-                egui::Vec2::splat(style.checkbox_size),
-            );
-            let mut parts = Parts::default();
-            parts.push("indicator", box_rect);
-            let shown = *checked || indeterminate;
-            if let Some(mark) = mark.filter(|_| shown) {
-                let square = egui::Rect::from_center_size(
-                    box_rect.center(),
-                    egui::Vec2::splat(size.unwrap_or(style.checkbox_size)),
-                );
-                if let Some(shape) = marks::shape(ui.ctx(), square, mark, 0.0, style.check_stroke) {
-                    ui.painter().add(shape);
-                }
-                parts.push("mark", square);
-            } else if shown {
-                parts.push(
-                    "mark",
-                    egui::Rect::from_center_size(
-                        box_rect.center(),
-                        egui::Vec2::splat(style.check_size),
-                    ),
-                );
-            }
-            let label_left = box_rect.right() + style.atom_layout.gap;
-            parts.push(
-                "label",
-                egui::Rect::from_x_y_ranges(label_left..=contents.right(), inner.y_range()),
-            );
-            parts.store(ui.ctx(), response.id);
-            response
+                keys::lay(&mut ui.visuals_mut().widgets, last.as_ref(), press, |v| {
+                    pressed_alone(v, &r.checkbox.indicator(held))
+                });
+                add_box(ui, id, (checked, atoms, indeterminate), mark, size)
+            })
         })
     }
+}
+
+/// `pressed`, egui's pressed entry, with the fill and the line the theme states for the box
+/// pressed without the pointer over it (`part`), where it states them.
+fn pressed_alone(
+    mut pressed: egui::style::WidgetVisuals,
+    part: &native_theme_egui::native_theme::PartStyle,
+) -> egui::style::WidgetVisuals {
+    if let Some(fill) = reads::fill_of(part, "checkbox.indicator(PRESSED).fill")
+        .ok()
+        .flatten()
+    {
+        pressed.bg_fill = fill;
+        pressed.weak_bg_fill = fill;
+    }
+    if let Some(width) = reads::stroke_width_of(part) {
+        pressed.bg_stroke.width = width;
+    }
+    if let Some(colour) = reads::stroke_color_of(part) {
+        pressed.bg_stroke.color = colour;
+    }
+    pressed
+}
+
+/// egui's check box of `checked`, labelled `atoms`, half checked where `indeterminate`, added
+/// to `ui` as widget `id` with the theme's `mark` drawn over it in a square of `size` (the box's
+/// where unstated), and its parts recorded.
+fn add_box(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    (checked, atoms, indeterminate): (&mut bool, egui::Atoms<'_>, bool),
+    mark: Option<&MarkShape>,
+    size: Option<f32>,
+) -> egui::Response {
+    // The style egui draws this pass's box from (`egui/src/widgets/checkbox.rs`): of the
+    // state its last response left (`Ui::widget_style`).
+    let state = ui
+        .ctx()
+        .read_response(id)
+        .map(|r| r.widget_state())
+        .unwrap_or_default();
+    let style = ui.ctx().get_widget_style::<CheckboxStyle>(&StyleArgs {
+        classes: &egui::class::Classes::default(),
+        state,
+        stack: ui.stack(),
+        style: ui.style(),
+        ctx: ui.ctx(),
+    });
+    // egui's own mark is hidden wherever the theme's would stand, also on the box a click
+    // in this pass empties or fills (egui paints the value after the click)
+    if mark.is_some() {
+        let visuals = ui.visuals_mut();
+        if visuals.override_text_color.is_none() {
+            visuals.override_text_color = Some(style.atom_layout.text_style.color);
+        }
+        let w = &mut visuals.widgets;
+        for entry in [
+            &mut w.noninteractive,
+            &mut w.inactive,
+            &mut w.hovered,
+            &mut w.active,
+            &mut w.open,
+        ] {
+            entry.fg_stroke.color = egui::Color32::TRANSPARENT;
+        }
+    }
+    let response = ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+    // where egui placed the box: its icon atom first in the row, inside the layout's
+    // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`);
+    // the row's contents a block aligned in that frame by the style's `align2`, else the
+    // layout's, as wide as they are where they fit, the whole width where they wrap
+    // (`egui/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`)
+    let margin = style.atom_layout.frame.total_margin();
+    let inner = egui::Rect::from_min_max(
+        egui::pos2(
+            response.rect.min.x + margin.left,
+            response.rect.min.y + margin.top,
+        ),
+        egui::pos2(
+            response.rect.max.x - margin.right,
+            response.rect.max.y - margin.bottom,
+        ),
+    );
+    let align = style
+        .atom_layout
+        .align2
+        .unwrap_or_else(|| ui.layout().align2());
+    let block = match response.intrinsic_size() {
+        Some(size) => {
+            let [x, y] = [size.x - margin.sum().x, size.y - margin.sum().y];
+            egui::vec2(x.min(inner.width()), y.min(inner.height()))
+        }
+        None => inner.size(),
+    };
+    let contents = align.align_size_within_rect(block, inner);
+    let box_rect = egui::Rect::from_center_size(
+        egui::pos2(
+            contents.left() + 0.5 * style.checkbox_size,
+            contents.center().y,
+        ),
+        egui::Vec2::splat(style.checkbox_size),
+    );
+    let mut parts = Parts::default();
+    parts.push("indicator", box_rect);
+    let shown = *checked || indeterminate;
+    if let Some(mark) = mark.filter(|_| shown) {
+        let square = egui::Rect::from_center_size(
+            box_rect.center(),
+            egui::Vec2::splat(size.unwrap_or(style.checkbox_size)),
+        );
+        if let Some(shape) = marks::shape(ui.ctx(), square, mark, 0.0, style.check_stroke) {
+            ui.painter().add(shape);
+        }
+        parts.push("mark", square);
+    } else if shown {
+        parts.push(
+            "mark",
+            egui::Rect::from_center_size(box_rect.center(), egui::Vec2::splat(style.check_size)),
+        );
+    }
+    let label_left = box_rect.right() + style.atom_layout.gap;
+    parts.push(
+        "label",
+        egui::Rect::from_x_y_ranges(label_left..=contents.right(), inner.y_range()),
+    );
+    parts.store(ui.ctx(), response.id);
+    response
 }

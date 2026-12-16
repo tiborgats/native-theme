@@ -10,7 +10,7 @@ use native_theme_egui::{Note, Role, ThemeAtlas};
 use native_theme_egui::{stroke_color_of, stroke_width_of, text_color_of};
 
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{keys, reads, scope};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -499,9 +499,36 @@ impl egui::Widget for RadioButton {
                     egui::FontSelection::Default,
                 )
                 .size();
-            let response = ui.add(egui::RadioButton::new(checked, text));
-            radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
-            response
+            let id = ui.next_auto_id();
+            keys::add(ui, id, |ui, press| {
+                let last = ui.ctx().read_response(id);
+                let mut held = WidgetState::PRESSED;
+                if checked {
+                    held |= WidgetState::CHECKED;
+                }
+                keys::lay(
+                    &mut ui.visuals_mut().widgets,
+                    last.as_ref(),
+                    press,
+                    |mut v| {
+                        let part = r.radio.indicator(held);
+                        if let Some(fill) = reads::fill_of(&part, "radio.indicator(PRESSED).fill")
+                            .ok()
+                            .flatten()
+                        {
+                            v.bg_fill = fill;
+                            v.weak_bg_fill = fill;
+                        }
+                        if let Some(colour) = reads::stroke_color_of(&part) {
+                            v.bg_stroke.color = colour;
+                        }
+                        v
+                    },
+                );
+                let response = ui.add(egui::RadioButton::new(checked, text));
+                radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
+                response
+            })
         })
     }
 }

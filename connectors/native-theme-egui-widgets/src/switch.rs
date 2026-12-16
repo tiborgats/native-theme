@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
 
 use crate::parts::Parts;
-use crate::{layers, reads, scope};
+use crate::{keys, layers, reads, scope};
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -517,11 +517,15 @@ fn switch_ui(
         atoms.push_left(track_atom);
     }
 
-    let mut prepared = egui::WidgetAtom::new(atoms)
-        .gap(if stretched { 0.0 } else { gap })
-        .sense(egui::Sense::click())
-        .min_size(min_size)
-        .allocate(ui);
+    let id = ui.next_auto_id();
+    let (mut prepared, press) = keys::add(ui, id, |ui, press| {
+        let prepared = egui::WidgetAtom::new(atoms)
+            .gap(if stretched { 0.0 } else { gap })
+            .sense(egui::Sense::click())
+            .min_size(min_size)
+            .allocate(ui);
+        (prepared, press)
+    });
     if prepared.response.clicked() {
         *on = !*on;
         prepared.response.mark_changed();
@@ -547,7 +551,7 @@ fn switch_ui(
         });
 
     let hovered = enabled && prepared.response.hovered();
-    let pressed = enabled && prepared.response.is_pointer_button_down_on();
+    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
     let time = ui.style().animation_time;
     let position = ui
         .ctx()

@@ -8,7 +8,7 @@ use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtl
 
 use crate::expander::Padding;
 use crate::parts::Parts;
-use crate::reads;
+use crate::{keys, reads};
 
 /// One control of joined segments, one of them selected (`segmented_control`).
 ///
@@ -697,7 +697,8 @@ fn row(
                 .stroke(egui::Stroke::NONE)
                 .corner_radius(outline.corners(shared));
         }
-        let response = ui.add(button);
+        let id = ui.next_auto_id();
+        let response = keys::add(ui, id, |ui, _| ui.add(button));
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_role(accesskit::Role::RadioButton);
         });

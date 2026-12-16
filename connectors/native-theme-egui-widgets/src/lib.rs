@@ -168,6 +168,7 @@ pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
+mod keys;
 mod layers;
 mod look;
 mod reads;

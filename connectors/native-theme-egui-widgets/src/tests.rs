@@ -31,6 +31,7 @@ mod busy;
 mod button;
 mod combo_list;
 mod drawn;
+mod keys;
 mod layers;
 mod marks;
 mod menu;
