@@ -1624,7 +1624,7 @@ pub fn toolbar_button(
 /// `native_theme_gpui::geometry::tooltip` where `styled`, whose line the helper records;
 /// upstream's colours where no native theme refined it. `delay` is the
 /// theme's `timings.tooltip_show_ms`, which the element is given.
-fn action_tooltip(
+pub(crate) fn action_tooltip(
     info: WidgetInfo,
     t: &Theme,
     styled: bool,

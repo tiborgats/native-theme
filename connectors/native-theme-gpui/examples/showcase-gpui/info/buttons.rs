@@ -2119,7 +2119,8 @@ pub(crate) struct NativeButton {
     pub query: ButtonQuery,
     /// A toolbar's button (`Button::toolbar`).
     pub toolbar: bool,
-    /// Whether it shows an icon, or its spinner.
+    /// Whether it shows an icon tinted in its icon colour, or its spinner;
+    /// an icon drawn as an image, in its own colours, is not one.
     pub icon: bool,
     /// Whether it is loading (`Button::loading`).
     pub loading: bool,
@@ -2147,6 +2148,68 @@ fn query_state_text(state: WidgetState) -> String {
 /// The `drawn by` line of a theme-drawn `widgets::Button`.
 #[cfg(feature = "widgets")]
 const NATIVE_BUTTON_DRAWN_BY: &str = "native_theme_gpui::widgets::Button on gpui-base's Button, which brings the activation, the focus and the role and draws nothing: a click, Enter and Space press it, a disabled or loading one is inert; its body, label and icon at rest, under the pointer and pressed as the theme states them at its query, and while a focus by key lasts with FOCUS_VISIBLE added where its ring shows (native-theme-gpui/widgets/button.rs, Button)";
+
+/// How a theme-drawn `widgets::Button` at `query` (a toolbar's, `toolbar`)
+/// is sized under `r`: its resting body's padding and least size where
+/// stated, the resting framed button's line inside the edge added to a
+/// stated side; gpui-component's medium height, `h_8`, where it states no
+/// top or bottom side and no least height, and a labelled button's unstated
+/// side `px_2p5` (native-theme-gpui/widgets/button.rs, Button::built).
+#[cfg(feature = "widgets")]
+fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String {
+    let resting = query
+        .state(query.state & (WidgetState::CHECKED | WidgetState::DEFAULT | WidgetState::DISABLED));
+    let (rest, framed, home) = if toolbar {
+        (
+            r.toolbar.button(resting.state),
+            r.toolbar.button(WidgetState::NONE),
+            "toolbar.button",
+        )
+    } else {
+        (
+            r.button.body(resting),
+            r.button.body(ButtonQuery::default()),
+            "button.body",
+        )
+    };
+    let at = query_state_text(resting.state);
+    let [top, right, bottom, left] = padding_of(&rest);
+    let side = |name: &str, v: Option<f32>| match v {
+        Some(v) => format!("{name} {}px", px_text(v)),
+        None => format!("{name} unstated"),
+    };
+    let padding = [
+        side("top", top),
+        side("right", right),
+        side("bottom", bottom),
+        side("left", left),
+    ]
+    .join(", ");
+    let line = match stroke_width_of(&framed) {
+        Some(width) if width > 0.0 => format!(
+            "the resting framed button's line, {home}(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            px_text(width)
+        ),
+        _ => format!("no line added: {home}(NONE) draws none"),
+    };
+    let height = match rest.min_size[1] {
+        Some(h) => format!("at least {}px, {home}({at}).min_size[1]", px_text(h)),
+        None if top.is_some() || bottom.is_some() => {
+            "its content and its padding: the theme states a top or bottom side".to_owned()
+        }
+        None => format!(
+            "2rem, gpui-component's medium button's h_8: the theme states no {home}({at}).min_size[1] and no top or bottom padding"
+        ),
+    };
+    let across = if left.is_some() && right.is_some() {
+        String::new()
+    } else {
+        "; a labelled button's unstated side 0.625rem, gpui-component's px_2p5, an icon-only one's none".to_owned()
+    };
+    format!(
+        "padding {padding}, {home}({at}).padding; {line}; height {height}{across} (native-theme-gpui/widgets/button.rs, Button::built)"
+    )
+}
 
 /// A theme-drawn `widgets::Button` under the installed 0.8.0 theme `r`, as
 /// `button` says it is drawn, `look` its look (`ButtonLook::of` at its
@@ -2366,6 +2429,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 )
             })),
     };
+    let info = info.config("size", native_button_size(r, query, toolbar));
     let label = if toolbar {
         r.toolbar.button_label(query.state)
     } else {

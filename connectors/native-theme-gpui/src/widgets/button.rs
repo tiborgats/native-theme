@@ -523,7 +523,8 @@ impl Button {
             })
     }
 
-    /// gpui-component's button of the same parts.
+    /// gpui-component's button of the same parts; a toolbar's, its ghost
+    /// button, the one gpui-component's own tool bars are built from.
     fn fallback(self) -> AnyElement {
         use gpui_component::button::{Button as Upstream, ButtonVariants as _};
         let button = Upstream::new(self.id)
@@ -538,6 +539,7 @@ impl Button {
             .tab_stop(self.tab_stop)
             .when_some(self.on_click, |button, f| button.on_click(f));
         let button = match self.variant {
+            _ if self.toolbar => button.ghost(),
             ButtonVariant::Primary => button.primary(),
             ButtonVariant::Secondary => button.secondary(),
             ButtonVariant::Destructive => button.danger(),

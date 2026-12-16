@@ -1682,6 +1682,64 @@ pub(crate) fn toolbar_button(
     } = spec;
     let (tip, styled) = action_tooltip(cx, tooltip, action);
     let delay = tooltip_delay(cx);
+    // Under a native theme, the theme-drawn toolbar Button, under the
+    // tooltip the showcase builds on the element around it.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default(),
+            toolbar: true,
+            icon: chrome_glyph(&drawn, &icon).is_some() && !drawn.is_raster(),
+            loading: false,
+        };
+        let size = widgets::ButtonLook::of(r, drawn_as.query, true)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let glyph = chrome_glyph(&drawn, &icon).map(|glyph| {
+            listed_icon(
+                ui,
+                glyph_at(glyph, size.map(Size::Size)),
+                elements::icon_of(id),
+            )
+        });
+        let dispatched = action.boxed_clone();
+        let button = widgets::Button::new(id)
+            .toolbar()
+            .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
+                None => button.label(tooltip),
+            })
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            });
+        let mut button_info = info::action_tooltip(
+            theme_drawn_button_info(r, drawn_as),
+            cx.theme(),
+            styled,
+            delay,
+        )
+        .instance(
+            "icon",
+            info::chrome_icon_note(
+                &drawn,
+                set,
+                "the button shows the tooltip's text as its label instead",
+            ),
+        )
+        .instance("action", about);
+        if styled {
+            button_info = button_info.geometry("tooltip");
+        }
+        return button
+            .info(
+                ui,
+                SharedString::from(format!("chrome-button-{id}")),
+                button_info,
+            )
+            .tooltip(tip)
+            .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::toolbar_button(
         cx.theme(),
@@ -1986,6 +2044,83 @@ pub(crate) fn panel_toggle(
 ) -> Stateful<Div> {
     let (tip, styled) = action_tooltip(cx, spec.tooltip, spec.action);
     let delay = tooltip_delay(cx);
+    // Under a native theme, the theme-drawn flat Button, toggled while its
+    // panel is open, under the tooltip the showcase builds around it.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let PanelToggle {
+            button_id: id,
+            icon,
+            drawn,
+            set,
+            tooltip,
+            action,
+            open,
+            about,
+            state,
+        } = spec;
+        let query = native_theme::ButtonQuery::flat().state(if open {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        });
+        let glyph = chrome_glyph(&drawn, &icon);
+        let drawn_as = info::buttons::NativeButton {
+            query,
+            toolbar: false,
+            icon: glyph.is_some() && !drawn.is_raster(),
+            loading: false,
+        };
+        let size = widgets::ButtonLook::of(r, query, false)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let glyph = glyph.map(|glyph| {
+            listed_icon(
+                ui,
+                glyph_at(glyph, size.map(Size::Size)),
+                elements::icon_of(id),
+            )
+        });
+        let dispatched = action.boxed_clone();
+        let button = widgets::Button::new(id)
+            .variant(native_theme::ButtonVariant::Flat)
+            .toggled(open)
+            .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
+                None => button.label(tooltip),
+            })
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            });
+        let mut button_info = info::action_tooltip(
+            theme_drawn_button_info(r, drawn_as),
+            cx.theme(),
+            styled,
+            delay,
+        )
+        .instance(
+            "icon",
+            info::chrome_icon_note(
+                &drawn,
+                set,
+                "the button shows the tooltip's text as its label instead",
+            ),
+        )
+        .instance("action", about)
+        .instance("state", state);
+        if styled {
+            button_info = button_info.geometry("tooltip");
+        }
+        return button
+            .info(
+                ui,
+                SharedString::from(format!("chrome-button-{id}")),
+                button_info,
+            )
+            .tooltip(tip)
+            .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
+    }
     // Open, the toggle is checked (0.8.0 spec §10, rule 0a): the flat button's
     // checked colours where a rule states them, else gpui-component's own
     // selected ghost's ([`checked_toggle`]).
@@ -4645,7 +4780,19 @@ fn theme_drawn_button_info(
     match widgets::ButtonLook::of(r, drawn_as.query, drawn_as.toolbar) {
         Ok(look) => info::buttons::native_button(r, drawn_as, &look),
         Err(unmapped) => {
-            info::inputs::drawn_by_upstream(WidgetInfo::new("Button"), "Button", unmapped.home())
+            let info = info::inputs::drawn_by_upstream(
+                WidgetInfo::new("Button"),
+                "Button",
+                unmapped.home(),
+            );
+            if drawn_as.toolbar {
+                info.variant("Ghost").config(
+                    "variant",
+                    "Ghost: a toolbar's button falls back on gpui-component's ghost button (native-theme-gpui/widgets/button.rs, Button::fallback)",
+                )
+            } else {
+                info
+            }
         }
     }
 }
@@ -12590,6 +12737,56 @@ pub(crate) fn icon_button(
         WidgetState::NONE
     };
     let icon = role_glyph_of(drawn);
+    // Under a native theme, the theme-drawn toolbar Button: its body, label
+    // and icon in each state are `toolbar.button*`'s, its ring the theme's.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let query = native_theme::ButtonQuery::default().state(state);
+        let size = widgets::ButtonLook::of(r, query, true)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let drawn_as = info::buttons::NativeButton {
+            query,
+            toolbar: true,
+            icon: icon.is_some() && !drawn.0.is_raster(),
+            loading: false,
+        };
+        let switch = on_click.is_some();
+        let glyph =
+            icon.map(|icon| listed_icon(ui, glyph_at(icon, size.map(Size::Size)), Some(listed)));
+        let button = widgets::Button::new(id)
+            .toolbar()
+            .disabled(disabled)
+            .when(switch, |button| button.toggled(selected))
+            .when_some(on_click, |button, on_click| button.on_click(on_click))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(name),
+                None => button.label(name),
+            });
+        let raster = drawn.0.is_raster();
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            let info = info.instance("icon", format!("{name}, at toolbar.button_icon(NONE).size"));
+            let info = if raster {
+                info.instance(
+                    "icon colour",
+                    format!(
+                        "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                        info::chrome::RASTER_ICON_COLOUR
+                    ),
+                )
+            } else {
+                info
+            };
+            if switch {
+                info.instance(
+                    "state",
+                    "an edit-mode switch, on at start; a click switches it (Showcase::basic_edit)",
+                )
+            } else {
+                info
+            }
+        });
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::buttons::icon_button(
         cx.theme(),

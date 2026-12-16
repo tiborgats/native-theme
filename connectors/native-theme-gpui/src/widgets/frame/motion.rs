@@ -16,8 +16,15 @@ use native_theme::{Timing, Transition};
 /// that alpha is not above 0. So a fade from a transparent colour keeps
 /// the colour it goes to and darkens nothing half-way. A curve that
 /// overshoots (a spring) mixes past either end, the result held to
-/// `0.0..=1.0`.
+/// `0.0..=1.0`. At either end exactly it is that end's colour itself, so a
+/// settled look is the theme's colour and not its round trip through sRGB.
 pub(super) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    if t == 0.0 {
+        return from;
+    }
+    if t == 1.0 {
+        return to;
+    }
     let (a, b) = (from.to_rgb(), to.to_rgb());
     let lerp = |x: f32, y: f32| x + (y - x) * t;
     let alpha = lerp(a.a, b.a);
