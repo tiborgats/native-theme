@@ -17,8 +17,6 @@ use gpui::{KeyDownEvent, MouseButton, anchored, deferred};
 #[cfg(not(feature = "widgets"))]
 use crate::support::demo_border_width;
 use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
-#[cfg(feature = "widgets")]
-use gpui_component::select::Caret;
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
     Selectable, Side, Sizable, Size, StyledExt as _, TitleBar, WindowExt as _,
@@ -2834,9 +2832,8 @@ fn native_tab_strip(id: &'static str) -> widgets::TabBar {
 /// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`], inset by
 /// `container_margin` as upstream's bar is (the rule runs its full width),
 /// the page row's tabs scrolling sideways where they do not fit, with the
-/// menu of every page after them, showing `menu_icon`, tinted at rest in
-/// [`FLAT_ICON_TINT`]'s colour where stated ([`tool_icon_tinted`]), as the
-/// closed side-panel toggle's icon is.
+/// menu of every page after them, a flat `widgets::Button`'s, showing
+/// `menu_icon`.
 #[cfg(feature = "widgets")]
 #[allow(clippy::too_many_arguments)]
 fn native_tab_bar(
@@ -2872,70 +2869,43 @@ fn native_tab_bar(
             "icon_size_small",
             &mut bar_info,
         );
-        tool_icon_tinted(
-            cx,
-            glyph_at(icon, size),
-            WidgetState::NONE,
-            &FLAT_ICON_TINT,
-            &mut bar_info,
-        )
+        let raster = matches!(icon, Glyph::Raster(..));
+        if let Some(note) = info::buttons::flat_icon_colour(r).filter(|_| !raster) {
+            bar_info = bar_info.clone().instance("icon colour", note);
+        }
+        glyph_at(icon, size)
     });
     let labels: Vec<&'static str> = tabs.iter().map(|&(label, _)| label).collect();
     let on_click: TabClick = Rc::new(on_click);
     let on_tab = on_click.clone();
-    let tool_box = tool_button_box(cx);
-    let ghost = ghost_variant(cx);
-    let menu_rest = menu
-        .then(|| {
-            info::native_value(
-                cx,
-                native_theme_gpui::geometry::ghost_button_rest,
-                "ghost_button_rest",
-                &mut bar_info,
-            )
-        })
-        .flatten();
     let menu = menu.then(|| {
+        bar_info = bar_info.clone().instance("menu", info::buttons::PAGES_MENU);
         // The chosen set's ChevronDown at `native_theme_gpui::geometry::icon_size_small`
         // (its own size where the theme states no `icons.sizes.small`, 0.8.0 spec
-        // §10, rule 0), where the set has one, in place of upstream's caret, which draws
-        // gpui-component's own glyph at a size of its own (button/button.rs,
-        // `Caret`); upstream's caret where the set has none, the button
-        // otherwise empty. The caret is the Button's child, not its
-        // `dropdown_caret`: a Button with neither a label nor a child is laid
-        // out as an icon Button of a fixed side (button/button.rs,
-        // `RenderOnce for Button`, `size_5` at XSmall), whose stated side
-        // padding (`tool_box`; 11 px a side under windows-11) leaves the
-        // caret no room. It is upstream's caret in upstream's colour, the
-        // foreground at 75% (the same, `dropdown_caret`).
-        let caret =
-            Caret::new(Size::XSmall).text_color(cx.theme().secondary_foreground.opacity(0.75));
-        refined(
-            refined(
-                Button::new("page-tabs-menu").xsmall().custom(ghost),
-                tool_box.as_ref(),
-            ),
-            menu_rest.as_ref(),
-        )
-        .accessibility_label("Pages")
-        .map(|button| match menu_icon {
-            Some(icon) => button.child(listed_icon(ui, icon, Some("chrome.page_tabs.menu.icon"))),
-            None => button.child(caret),
-        })
-        .dropdown_menu(move |menu, _, _| {
-            labels
-                .iter()
-                .enumerate()
-                .fold(menu.scrollable(true), |menu, (ix, &label)| {
+        // §10, rule 0); gpui-component's own glyph where the set has none, the
+        // button otherwise empty. The least width is for a button with a text:
+        // Breeze gives none to an icon alone (breezestyle.cpp,
+        // `pushButtonSizeFromContents`).
+        widgets::Button::new("page-tabs-menu")
+            .variant(native_theme::ButtonVariant::Flat)
+            .min_w(px(0.))
+            .accessibility_label("Pages")
+            .map(|button| match menu_icon {
+                Some(icon) => {
+                    button.icon(listed_icon(ui, icon, Some("chrome.page_tabs.menu.icon")))
+                }
+                None => button.icon(gpui_component::IconName::ChevronDown),
+            })
+            .menu(move |menu| {
+                labels.iter().enumerate().fold(menu, |menu, (ix, &label)| {
                     let on_click = on_click.clone();
                     menu.item(
-                        PopupMenuItem::new(label)
+                        widgets::MenuItem::new(label)
                             .checked(selected == ix)
-                            .on_click(move |_, window, cx| on_click(&ix, window, cx)),
+                            .on_click(move |window, cx| on_click(&ix, window, cx)),
                     )
                 })
-        })
-        .anchor(gpui::Anchor::TopRight)
+            })
     });
     let bar = native_tab_strip(id)
         .w_full()

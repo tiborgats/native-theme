@@ -1,7 +1,8 @@
 //! Menus (0.8.3 spec, the gpui part, G9): [`Menu`], a popup of rows built
 //! by [`MenuBuilder`] and drawn from `menu.*` at each row's state;
-//! [`MenuBar`], titles in `menu_bar.*` that open such menus; and
-//! [`ContextMenuExt`], a menu at the pointer on a right click.
+//! [`MenuBar`], titles in `menu_bar.*` that open such menus;
+//! [`ContextMenuExt`], a menu at the pointer on a right click; and the menu
+//! under a button ([`super::Button::menu`]).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -9,13 +10,13 @@ use std::time::Duration;
 
 use gpui::Anchor;
 use gpui::{
-    Action, AnyElement, App, AppContext as _, Bounds, Context, DismissEvent, Element, ElementId,
-    Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position, Render, RenderOnce,
-    Role, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled,
-    Subscription, Task, WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
-    rems, svg,
+    Action, AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Element,
+    ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
+    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position,
+    Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Style, Styled, Subscription, Task, WeakEntity, Window, canvas,
+    deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
 use gpui_base::{Align, LayoutDirection, LogicalStyledExt as _, Placement, Positioner};
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
@@ -181,7 +182,7 @@ impl MenuItem {
 
 /// A menu's content: a function of a [`MenuBuilder`] runs each time the
 /// menu is built, so its checks follow the application's state.
-type Build = Rc<dyn Fn(MenuBuilder) -> MenuBuilder>;
+pub(super) type Build = Rc<dyn Fn(MenuBuilder) -> MenuBuilder>;
 
 /// A row of a menu.
 #[derive(Clone)]
@@ -312,15 +313,21 @@ impl MenuBuilder {
 /// `menu` opened at `at`, a press's place or an element's corner: its top
 /// start corner there, its top right corner right to left, as
 /// `QMenu::popup` moves the menu left by its width under a right-to-left
-/// layout (qmenu.cpp), kept `VIEWPORT_MARGIN` inside the window. While it is
-/// open a wheel outside it scrolls nothing, as under gpui-component's
-/// context menu (`DeferredMenu::scroll_blocker`, context_menu.rs).
+/// layout (qmenu.cpp).
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
     let anchor = if LayoutDirection::global(cx).is_rtl() {
         Anchor::TopRight
     } else {
         Anchor::TopLeft
     };
+    popup_by(menu, Positioner::corner(anchor, at))
+}
+
+/// `menu` where `positioner` places it, kept `VIEWPORT_MARGIN` inside the
+/// window. While it is open a wheel outside it scrolls nothing, as under
+/// gpui-component's context menu (`DeferredMenu::scroll_blocker`,
+/// context_menu.rs).
+fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
     let open = menu.clone();
     // Painted after the window's content, so its listener runs first.
     let blocker = canvas(
@@ -336,7 +343,7 @@ pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyEl
     .absolute()
     .size_0();
     deferred(
-        Positioner::corner(anchor, at)
+        positioner
             .margin(px(VIEWPORT_MARGIN))
             .occlude()
             .child(blocker)
@@ -2732,24 +2739,40 @@ fn open_context(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let build = build.clone();
-    let menu = Menu::build(window, cx, |b| build(b));
-    let held = state.clone();
-    let subscription = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
-        held.update(cx, |state, cx| {
-            state.menu = None;
-            cx.notify();
-        });
-    });
+    let (menu, dismissed) = opened_for(state, build, |state| state.menu = None, window, cx);
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
             at,
             drawn: Drawn::default(),
-            _dismissed: subscription,
+            _dismissed: dismissed,
         });
         cx.notify();
     });
+}
+
+/// Opens `build`'s menu for the element that keeps it in `state`, which
+/// `forget` empties when the menu closes. The state holds the menu, so what
+/// hears it close holds the state weakly: an element gone with its menu open
+/// leaves neither behind.
+fn opened_for<S: 'static>(
+    state: &Entity<S>,
+    build: &Build,
+    forget: fn(&mut S),
+    window: &mut Window,
+    cx: &mut App,
+) -> (Entity<Menu>, Subscription) {
+    let menu = Menu::build(window, cx, |b| build(b));
+    let held = state.downgrade();
+    let dismissed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
+        if let Some(state) = held.upgrade() {
+            state.update(cx, |state, cx| {
+                forget(state);
+                cx.notify();
+            });
+        }
+    });
+    (menu, dismissed)
 }
 
 impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
@@ -2791,5 +2814,190 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 menu: open.map(|(menu, at, drawn)| (popup_at(menu, at, cx), drawn)),
                 draws: None,
             })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A button's menu
+// ---------------------------------------------------------------------------
+
+/// The open menu of a button, and what hears it close.
+#[derive(Default)]
+struct ButtonState {
+    menu: Option<(Entity<Menu>, Subscription)>,
+}
+
+/// The menu of a button ([`super::Button::menu`]) as one frame has it.
+#[derive(Clone)]
+pub(super) struct ButtonMenu {
+    state: Entity<ButtonState>,
+    build: Build,
+    /// The menu open in this frame.
+    open: Option<Entity<Menu>>,
+}
+
+impl ButtonMenu {
+    /// The menu `build` builds, its state kept under `id`.
+    pub(super) fn of(id: ElementId, build: Build, window: &mut Window, cx: &mut App) -> Self {
+        let state = window.use_keyed_state(id, cx, |_, _| ButtonState::default());
+        let open = state.read(cx).menu.as_ref().map(|(menu, _)| menu.clone());
+        Self { state, build, open }
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// Whether the open menu hands the focus back to `focus`, which its
+    /// button then counts as its own: a `QMenu` takes the keys while the
+    /// button that opened it keeps the focus.
+    pub(super) fn returns_to(&self, focus: &FocusHandle, cx: &App) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|menu| menu.read(cx).restore.as_ref() == Some(focus))
+    }
+
+    /// Opens the menu, `focus` focused first where the button takes the
+    /// focus at a press; closes the one open in this frame, which a press
+    /// outside it has closed already.
+    fn toggle(&self, focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) {
+        if let Some(menu) = &self.open {
+            menu.update(cx, |menu, cx| menu.dismiss(window, cx));
+            return;
+        }
+        if let Some(focus) = focus {
+            focus.focus(window, cx);
+        }
+        let menu = opened_for(
+            &self.state,
+            &self.build,
+            |state| state.menu = None,
+            window,
+            cx,
+        );
+        self.state.update(cx, |state, cx| {
+            state.menu = Some(menu);
+            cx.notify();
+        });
+    }
+
+    /// `button` opening the menu at a press of the left button or of Space
+    /// (`QPushButton` opens its menu on `pressed`, qpushbutton.cpp,
+    /// `setMenu`).
+    pub(super) fn pressed<E: gpui::InteractiveElement>(
+        &self,
+        button: E,
+        focus: Option<FocusHandle>,
+    ) -> E {
+        let (by_pointer, by_key) = (self.clone(), self.clone());
+        button
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                window.prevent_default();
+                by_pointer.toggle(focus.as_ref(), window, cx);
+            })
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if key.key == "space" && !key.modifiers.modified() {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    if !event.is_held {
+                        by_key.toggle(None, window, cx);
+                    }
+                }
+            })
+    }
+
+    /// What a click on the button does: one by Enter or by touch opens the
+    /// menu; the mouse's has opened it at its press ([`Self::pressed`]).
+    pub(super) fn clicked(
+        &self,
+        focus: Option<FocusHandle>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let menu = self.clone();
+        move |event, window, cx| {
+            if !matches!(event, ClickEvent::Mouse(_)) {
+                menu.toggle(focus.as_ref(), window, cx);
+            }
+        }
+    }
+
+    /// `button` with the open menu under it.
+    pub(super) fn under(self, button: AnyElement) -> AnyElement {
+        MenuUnder {
+            button,
+            menu: self.open,
+            popup: None,
+        }
+        .into_any_element()
+    }
+}
+
+/// A button and its open menu: laid out as the button alone, the menu under
+/// the button as this frame lays it out, at its start edge, over it where
+/// the window has no room below (qpushbutton.cpp, `adjustedMenuPosition`).
+/// The menu is not inside the button, whose text style and opacity it would
+/// take.
+struct MenuUnder {
+    button: AnyElement,
+    menu: Option<Entity<Menu>>,
+    popup: Option<AnyElement>,
+}
+
+impl Element for MenuUnder {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.button.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.button.prepaint(window, cx);
+        self.popup = self.menu.take().map(|menu| {
+            let under = Positioner::side(bounds)
+                .placement(Placement::Bottom)
+                .align(Align::Start);
+            let mut popup = popup_by(menu, under);
+            popup.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
+            popup
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.button.paint(window, cx);
+        if let Some(popup) = &mut self.popup {
+            popup.paint(window, cx);
+        }
     }
 }

@@ -377,7 +377,8 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so |
+| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so; with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
+| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
 | `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
@@ -759,7 +760,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and a `DataTable`'s header cells, rows and cells (`widgets::TableParts`,
   for a `TableDelegate`), `PopupMenu` and `AppMenuBar` (`widgets::Menu`
   built by `widgets::MenuBuilder`, `widgets::MenuBar`, and a context menu
-  through `widgets::ContextMenuExt`; a `PopupMenu` an application meets
+  through `widgets::ContextMenuExt` or under a button through
+  `widgets::Button::menu`; a `PopupMenu` an application meets
   elsewhere, as a `DropdownButton`'s, a `TableDelegate::context_menu`, a
   dock's menus and an `Input`'s outside `widgets::TextField`, keeps the look
   above), and draws a splitter's line in the groups `widgets::h_resizable`

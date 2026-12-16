@@ -626,7 +626,7 @@ fn a_disabled_button_fades_by_its_opacity(cx: &mut TestAppContext) {
 
 /// The node the button `button` writes as it renders, theme-drawn.
 fn node_of(button: Button, window: &mut Window, cx: &mut gpui::App) -> accesskit::Node {
-    let built = button.built(window, cx).ok();
+    let built = button.built(None, window, cx).ok();
     assert!(built.is_some(), "theme-drawn under kde-breeze");
     a11y_node(accesskit::Role::Button, built, window, cx)
 }
@@ -963,13 +963,13 @@ fn a_flat_and_a_checked_button_have_the_framed_size(cx: &mut TestAppContext) {
     assert_eq!(bounds(cx, "c").size, standard, "the checked flat button");
 }
 
-/// Review of G3b, item 3: the part of a button's line inside its edge is
-/// added to its padding; windows-11's push button's line, one width on every
-/// side, lies outside the edge (`StrokeAlign::Outside`), so it adds nothing:
-/// the same line laid inside makes the button taller by both lines, and
-/// laid centred by one, with its least height patched off.
+/// A button's line lies inside its box at every `StrokeAlign`, which says
+/// only where the fill ends (design run 13, step 1), so it is added whole to
+/// the padding: windows-11's push button, whose line is one width on every
+/// side, is as high with that line outside, centred or inside, and lower by
+/// both lines without it, with its least height patched off.
 #[gpui::test]
-fn only_the_line_inside_the_edge_is_added_to_the_padding(cx: &mut TestAppContext) {
+fn a_buttons_line_is_added_to_the_padding_at_every_alignment(cx: &mut TestAppContext) {
     use native_theme::{ButtonRule, Paint, PartPatch, Stroke, StrokeAlign, ThemePatch};
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     let body = r.button.body(ButtonQuery::default());
@@ -1003,10 +1003,11 @@ fn only_the_line_inside_the_edge_is_added_to_the_padding(cx: &mut TestAppContext
         "windows-11 no longer states its push button's top and bottom padding"
     );
     let mut heights = Vec::new();
-    for align in [
-        StrokeAlign::Outside,
-        StrokeAlign::Center,
-        StrokeAlign::Inside,
+    for (width, align) in [
+        (width, StrokeAlign::Outside),
+        (width, StrokeAlign::Center),
+        (width, StrokeAlign::Inside),
+        (0.0, StrokeAlign::Inside),
     ] {
         // The least height off, so the padding alone sizes the button.
         let cx = one_button_in(
@@ -1028,11 +1029,320 @@ fn only_the_line_inside_the_edge_is_added_to_the_padding(cx: &mut TestAppContext
         );
         heights.push(bounds(cx, "b").size.height.as_f32());
     }
-    let [outside, centred, inside] = heights[..] else {
-        panic!("three heights: {heights:?}");
+    let [outside, centred, inside, none] = heights[..] else {
+        panic!("four heights: {heights:?}");
     };
     assert!(
-        (centred - outside - width).abs() < 0.01 && (inside - outside - 2.0 * width).abs() < 0.01,
-        "a {width}px line outside, centred and inside: {heights:?}"
+        [outside, centred, inside]
+            .iter()
+            .all(|height| (height - none - 2.0 * width).abs() < 0.01),
+        "a {width}px line outside, centred and inside, and none: {heights:?}"
     );
+}
+
+gpui::actions!(native_button_test, [Chosen]);
+
+/// What the button of [`menu_button`] ran.
+#[derive(Default)]
+struct Ran {
+    clicks: Cell<usize>,
+    chosen: Cell<usize>,
+}
+
+/// A window under `theme`, or with no native theme, drawing a button with a
+/// menu of two rows, after a button without one; `edit` is the last to see
+/// the button.
+fn menu_button(
+    cx: &mut TestAppContext,
+    theme: Option<ThemeContext>,
+    edit: impl Fn(Button) -> Button + 'static,
+) -> (&mut VisualTestContext, Rc<Ran>) {
+    use crate::widgets::MenuItem;
+    let ran: Rc<Ran> = Rc::default();
+    let counted = ran.clone();
+    let cx = window_with(
+        cx,
+        theme.map(|ctx| (Preset::KdeBreeze, ctx)),
+        Box::new(move |_, _| {
+            let (clicks, chosen) = (counted.clone(), counted.clone());
+            div()
+                .flex()
+                .pt(px(20.))
+                .pl(px(150.))
+                .on_action(move |_: &Chosen, _, _| chosen.chosen.set(chosen.chosen.get() + 1))
+                .child(Button::new("other").label("Other"))
+                .child(
+                    div()
+                        .flex_none()
+                        .debug_selector(|| "menu-button".into())
+                        .child(edit(
+                            Button::new("b")
+                                .label("Pages")
+                                .on_click(move |_, _, _| clicks.clicks.set(clicks.clicks.get() + 1))
+                                .menu(|rows| {
+                                    rows.item(MenuItem::new("First").action(Box::new(Chosen)))
+                                        .item(MenuItem::new("Second"))
+                                }),
+                        )),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, ran)
+}
+
+/// The panel of the menu a button opened.
+fn opened(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    redraw(cx);
+    redraw(cx);
+    cx.debug_bounds("native-menu-panel-0")
+}
+
+fn key_down(cx: &mut VisualTestContext, key: &'static str, is_held: bool) {
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse(key).expect("a keystroke"),
+        is_held,
+        prefer_character_input: false,
+    });
+}
+
+fn key_up(cx: &mut VisualTestContext, key: &'static str) {
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse(key).expect("a keystroke"),
+    });
+}
+
+/// `QPushButton::setMenu`: under kde-breeze the menu opens at the press,
+/// under the button at its left edge, no row highlighted, and stays at the
+/// release; the button is drawn pressed while it is open, at rest once a
+/// second press on it closed the menu, and has the focus again. Its
+/// `on_click` never runs.
+#[gpui::test]
+fn a_buttons_menu_opens_under_it_at_the_press(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
+    let (cx, ran) = menu_button(cx, Some(ThemeContext::light()), |b| b);
+    let b = bounds(cx, "b");
+    let left = MouseButton::Left;
+    cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+    let Some(panel) = opened(cx) else {
+        panic!("the press did not open the menu");
+    };
+    assert_eq!(
+        (panel.left(), panel.top()),
+        (b.left(), b.bottom()),
+        "the menu is not under the button {b:?}"
+    );
+    cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the release closed the menu");
+    cx.simulate_mouse_move(
+        gpui::point(px(5.), px(300.)),
+        None::<gpui::MouseButton>,
+        Modifiers::default(),
+    );
+    settle(cx);
+    let focused = WidgetState::FOCUSED;
+    check_body_ringed(
+        cx,
+        b,
+        &at(focused | WidgetState::PRESSED),
+        1.0,
+        "the menu open",
+        None,
+    );
+
+    cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+    assert!(
+        opened(cx).is_none(),
+        "a press on the button left the menu open"
+    );
+    cx.simulate_mouse_up(b.center(), left, Modifiers::default());
+    assert!(opened(cx).is_none(), "the release opened the menu again");
+    cx.simulate_mouse_move(
+        gpui::point(px(5.), px(300.)),
+        None::<gpui::MouseButton>,
+        Modifiers::default(),
+    );
+    settle(cx);
+    check_body_ringed(cx, b, &at(focused), 1.0, "the menu closed", None);
+    key_down(cx, "space", false);
+    assert!(opened(cx).is_some(), "the button has not the focus again");
+    assert_eq!(ran.clicks.get(), 0, "on_click ran");
+}
+
+/// Space opens a button's menu at its press, held down too, and no row is
+/// highlighted, so Enter takes the first; Enter opens it at its release. A
+/// row's action goes to the button, which has the focus, and Escape closes
+/// the menu alone.
+#[gpui::test]
+fn the_keys_open_a_buttons_menu(cx: &mut TestAppContext) {
+    let (cx, ran) = menu_button(cx, Some(ThemeContext::light()), |b| b);
+    for _ in 0..2 {
+        cx.update(|window, cx| window.focus_next(cx));
+    }
+    redraw(cx);
+    key_down(cx, "space", false);
+    key_down(cx, "space", true);
+    key_down(cx, "space", true);
+    assert!(opened(cx).is_some(), "Space did not open the menu");
+    key_up(cx, "space");
+    assert!(opened(cx).is_some(), "Space released closed the menu");
+    activate_key(cx, "enter");
+    assert!(opened(cx).is_some(), "Enter with no row highlighted chose");
+    assert_eq!(ran.chosen.get(), 0, "a row was highlighted at the opening");
+    activate_key(cx, "enter");
+    assert!(opened(cx).is_none(), "Enter on a row left the menu open");
+    assert_eq!(
+        ran.chosen.get(),
+        1,
+        "the row's action did not reach the button"
+    );
+
+    key_down(cx, "enter", false);
+    key_down(cx, "enter", true);
+    assert!(opened(cx).is_none(), "Enter opened the menu at its press");
+    key_up(cx, "enter");
+    assert!(opened(cx).is_some(), "Enter's release did not open it");
+    activate_key(cx, "escape");
+    assert!(opened(cx).is_none(), "Escape left the menu open");
+    assert_eq!((ran.clicks.get(), ran.chosen.get()), (0, 1));
+}
+
+/// Right to left the menu's right edge lies at the button's
+/// (qpushbutton.cpp, `adjustedMenuPosition`).
+#[gpui::test]
+fn right_to_left_a_buttons_menu_ends_at_its_right_edge(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let ctx = ThemeContext::light().with_direction(native_theme::Direction::Rtl);
+    let (cx, _) = menu_button(cx, Some(ctx), |b| b);
+    let b = bounds(cx, "b");
+    cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+    let Some(panel) = opened(cx) else {
+        panic!("the press did not open the menu");
+    };
+    assert!(
+        (f32::from(panel.right()) - f32::from(b.right())).abs() < 0.01,
+        "the menu {panel:?} does not end at the button {b:?}"
+    );
+}
+
+/// A disabled and a loading button open no menu, by press or key.
+#[gpui::test]
+fn an_inert_button_opens_no_menu(cx: &mut TestAppContext) {
+    for (what, inert) in [
+        ("disabled", (|b| b.disabled(true)) as fn(Button) -> Button),
+        ("loading", |b| b.loading(true)),
+    ] {
+        let (cx, _) = menu_button(cx, Some(ThemeContext::light()), inert);
+        let b = bounds(cx, "b");
+        cx.simulate_click(b.center(), Modifiers::default());
+        assert!(opened(cx).is_none(), "{what}: a click opened the menu");
+        for _ in 0..2 {
+            cx.update(|window, cx| window.focus_next(cx));
+        }
+        activate_key(cx, "space");
+        activate_key(cx, "enter");
+        assert!(opened(cx).is_none(), "{what}: a key opened the menu");
+    }
+}
+
+/// Without a native theme gpui-component's button opens the same menu: at a
+/// press, closed by a second one, its `on_click` never run.
+#[gpui::test]
+fn gpui_components_button_opens_the_menu_without_a_theme(cx: &mut TestAppContext) {
+    let (cx, ran) = menu_button(cx, None, |b| b);
+    let b = bounds(cx, "menu-button");
+    cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+    let Some(panel) = opened(cx) else {
+        panic!("the press did not open the menu");
+    };
+    assert_eq!((panel.left(), panel.top()), (b.left(), b.bottom()));
+    cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
+    assert!(opened(cx).is_some(), "the release closed the menu");
+    cx.simulate_click(b.center(), Modifiers::default());
+    assert!(opened(cx).is_none(), "a second press left the menu open");
+    assert_eq!(ran.clicks.get(), 0, "on_click ran");
+}
+
+/// A button gone with its menu open leaves no menu behind, as
+/// gpui-component's `open_without_dismiss_releases_the_menu` has it of its
+/// own (menu/dropdown_menu.rs); a context menu neither.
+#[gpui::test]
+fn an_element_gone_lets_go_of_its_open_menu(cx: &mut TestAppContext) {
+    use crate::widgets::{ContextMenuExt as _, MenuItem};
+    for (what, press) in [
+        ("button", MouseButton::Left),
+        ("context menu", MouseButton::Right),
+    ] {
+        // Each build of the menu holds this one; a menu kept holds its row.
+        let held = Rc::new(());
+        let (shown, token) = (Rc::new(Cell::new(true)), held.clone());
+        let visible = shown.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let token = token.clone();
+                let rows = move |rows: crate::widgets::MenuBuilder| {
+                    let token = token.clone();
+                    rows.item(MenuItem::new("Row").on_click(move |_, _| {
+                        let _ = &token;
+                    }))
+                };
+                let of = div().size(px(60.));
+                match (visible.get(), press) {
+                    (false, _) => of.into_any_element(),
+                    (true, MouseButton::Left) => of
+                        .child(Button::new("b").label("B").menu(rows))
+                        .into_any_element(),
+                    (true, _) => of.native_context_menu(rows).into_any_element(),
+                }
+            }),
+        );
+        redraw(cx);
+        let at = gpui::point(px(10.), px(10.));
+        cx.simulate_mouse_down(at, press, Modifiers::default());
+        cx.simulate_mouse_up(at, press, Modifiers::default());
+        assert!(opened(cx).is_some(), "{what}: the menu did not open");
+        shown.set(false);
+        for _ in 0..3 {
+            cx.update(|window, cx| {
+                if let Some(Some(root)) = window.root::<Harness>() {
+                    root.update(cx, |_, cx| cx.notify());
+                }
+            });
+            redraw(cx);
+        }
+        cx.run_until_parked();
+        // Held here and by the window's own closure.
+        assert_eq!(Rc::strong_count(&held), 2, "{what}: the menu was kept");
+    }
+}
+
+/// A button with a menu tells a screen reader whether it is open, as
+/// gpui-component's `DropdownButton` does; one without tells nothing.
+#[gpui::test]
+fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
+    let nodes: Rc<RefCell<Vec<Option<bool>>>> = Rc::default();
+    let n = nodes.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let menu = super::super::menu::ButtonMenu::of(
+                "menu".into(),
+                Rc::new(|rows: crate::widgets::MenuBuilder| rows),
+                window,
+                cx,
+            );
+            for menu in [None, Some(&menu)] {
+                let built = Button::new("b").built(menu, window, cx).ok();
+                let node = a11y_node(accesskit::Role::Button, built, window, cx);
+                n.borrow_mut().push(node.is_expanded());
+            }
+            div().into_any_element()
+        }),
+    );
+    redraw(cx);
+    assert_eq!(nodes.borrow().get(..2), Some(&[None, Some(false)][..]));
 }
