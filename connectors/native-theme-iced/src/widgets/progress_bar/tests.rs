@@ -111,8 +111,8 @@ fn a_stated_transition_moves_the_fill() -> TestResult {
     };
     look.motion = Motion::of(&kde(), Some(hundred), "test");
     let bar = |value| ProgressBar {
-        look: look.clone(),
-        disabled: look.clone(),
+        look: Box::new(look.clone()),
+        disabled: Box::new(look.clone()),
         enabled: true,
         value: Some(value),
         label: None,

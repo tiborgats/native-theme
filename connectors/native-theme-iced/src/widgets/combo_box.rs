@@ -61,7 +61,7 @@ where
     width: Option<Length>,
     id: Option<widget::Id>,
     font: Option<Renderer::Font>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
     padding: Padding,
 }
 
@@ -87,7 +87,7 @@ where
         value: &str,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = drop_down_look(r)?;
+        let look = Box::new(drop_down_look(r)?);
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
         let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
@@ -205,7 +205,7 @@ where
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
     font: Option<Renderer::Font>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
 }
 
 /// The combo box's own state; the field's is its child's.

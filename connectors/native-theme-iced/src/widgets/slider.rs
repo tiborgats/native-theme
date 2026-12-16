@@ -292,7 +292,7 @@ pub struct Slider<'a, T, Message> {
     ticks: (Vec<f64>, TickSide),
     id: Option<widget::Id>,
     /// The looks along each orientation, horizontal first.
-    looks: [SliderLook; 2],
+    looks: [Box<SliderLook>; 2],
 }
 
 impl<'a, T, Message> Slider<'a, T, Message>
@@ -316,8 +316,8 @@ where
         on_change: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
         let looks = [
-            slider_look(r, Orientation::Horizontal)?,
-            slider_look(r, Orientation::Vertical)?,
+            Box::new(slider_look(r, Orientation::Horizontal)?),
+            Box::new(slider_look(r, Orientation::Vertical)?),
         ];
         if looks
             .iter()
@@ -503,7 +503,9 @@ where
     }
 
     fn look(&self) -> Option<&SliderLook> {
-        self.looks.get(usize::from(self.vertical))
+        self.looks
+            .get(usize::from(self.vertical))
+            .map(|look| &**look)
     }
 
     /// The slider's geometry in `bounds`: across it, the handle's space,

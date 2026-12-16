@@ -1656,7 +1656,7 @@ where
     asking: Vec<bool>,
     /// The colour the field shows while no option is selected.
     color: Option<Color>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
 }
 
 impl<'a, T, Message, Renderer> DropDown<'a, T, Message, Renderer>
@@ -1679,7 +1679,7 @@ where
         selected: Option<&T>,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = drop_down_look(r)?;
+        let look = Box::new(drop_down_look(r)?);
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
