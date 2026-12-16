@@ -2062,6 +2062,35 @@ pub(crate) fn tool_button(ui: &mut egui::Ui) {
     ui.spacing_mut().interact_size.y = 0.0;
 }
 
+/// A line between two groups of a tool bar, in a «toolbar» scope's row, as high as `items`, the
+/// items beside it: `toolbar.separator`'s fill, width and the room its margin gives it at both
+/// sides, asked with `DISABLED` in a disabled `Ui` (kde-breeze K239); egui's own separator where
+/// the theme states no fill or no width.
+pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Response {
+    use native_theme::WidgetState as S;
+    let state = if ui.is_enabled() {
+        S::NONE
+    } else {
+        S::DISABLED
+    };
+    let stated = value(ui, |r| {
+        let part = r.toolbar.separator(state);
+        let width = part.min_size[0].filter(|w| w.is_finite() && *w > 0.0)?;
+        Some((drawn_fill(&part)?, width, part.margin))
+    });
+    let Some((fill, width, margin)) = stated.flatten() else {
+        return ui.add(egui::Separator::default().vertical());
+    };
+    let room = egui::vec2(margin.left + width + margin.right, items.span());
+    let (rect, response) = ui.allocate_exact_size(room, egui::Sense::hover());
+    let left = rect.left() + margin.left;
+    let down = items.min + margin.top..=items.max - margin.bottom;
+    let line = egui::Rect::from_x_y_ranges(left..=left + width, down);
+    ui.painter()
+        .rect_filled(line, egui::CornerRadius::ZERO, fill);
+    response
+}
+
 /// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
 /// ([`tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
@@ -2363,6 +2392,19 @@ pub(crate) struct TabLook {
     /// The focus line under a focused tab's label, by whether the tab is selected and whether
     /// its focus followed a key ([`focus_lines`]).
     pub focus: [[Option<native_theme_egui::FocusUnderline>; 2]; 2],
+    /// Whether the bar's focus is always the selected tab's ([`focus_on_selected`]).
+    pub one_stop: bool,
+}
+
+/// Whether `tab.tab` states a focus indicator for the selected tab and none for another: the look
+/// of a platform whose focus is always on the selected tab (the 0.8.3 spec §2.6; kde-breeze K231).
+fn focus_on_selected(r: &native_theme::ResolvedTheme) -> bool {
+    use native_theme::{PartStated, WidgetState as S};
+    let focused = S::FOCUSED | S::FOCUS_VISIBLE;
+    let other = r.tab.tab(focused);
+    r.tab.tab(focused | S::SELECTED).focus.is_some()
+        && other.focus.is_none()
+        && other.stated.contains(PartStated::FOCUS)
 }
 
 /// The focus line `tab.tab` states under a focused tab's label, `[selected][by key]`: the part
@@ -2569,6 +2611,7 @@ impl TabLook {
             flare: r.and_then(outward_radius),
             label: tab_label,
             focus: r.map(focus_lines).unwrap_or_default(),
+            one_stop: r.is_some_and(focus_on_selected),
         }
     }
 }
@@ -2845,6 +2888,31 @@ pub(crate) fn nested_scroll_in<T>(
 /// the pass after.
 pub(crate) const REPLAY_PASSES: u8 = 2;
 
+/// The keys of a bar that is one focus stop ([`TabLook::one_stop`]) and has the focus: it is the
+/// selected `tab`'s, the one at `index`, and Left and Right give the index of the tab at that side
+/// of it. The row is laid from the left in both directions of reading, so the keys are not
+/// mirrored.
+fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> {
+    if !tab.has_focus() {
+        tab.request_focus();
+    }
+    ui.memory_mut(|m| {
+        let arrows = egui::EventFilter {
+            horizontal_arrows: true,
+            ..Default::default()
+        };
+        m.set_focus_lock_filter(tab.id, arrows);
+    });
+    let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    if pressed(egui::Key::ArrowLeft) {
+        index.checked_sub(1)
+    } else if pressed(egui::Key::ArrowRight) {
+        index.checked_add(1)
+    } else {
+        None
+    }
+}
+
 /// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4): each tab a
 /// `Button::new(label).selected(..)`, whose own flag picks the selected tab's colours (§6.2) —
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
@@ -2867,7 +2935,9 @@ pub(crate) const REPLAY_PASSES: u8 = 2;
 /// down the curve, painted after every tab with the tabs' own painter, so within the scroll
 /// area's clip where the row scrolls; the row keeps that radius free before its first tab and
 /// after its last, inside that clip, so the end tabs' flares show.
-/// `trailing` adds what follows the tabs. Returns the tab clicked.
+/// Where the theme's focus is always the selected tab's ([`TabLook::one_stop`]), the bar is one
+/// focus stop and Left and Right select ([`step_tab`]); else egui's own keys stay.
+/// `trailing` adds what follows the tabs. Returns the tab clicked or stepped to.
 pub(crate) fn tab_bar<T: Copy + PartialEq>(
     reg: &mut Registry,
     ui: &mut egui::Ui,
@@ -2928,9 +2998,20 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     let mut selected_tab = None;
                     // of the bar's tabs only the one left last fades out
                     let among = ui.scope_id().with(bar.kind);
+                    let mut held = false;
+                    let mut stop = None;
                     for (index, (value, label)) in bar.tabs.iter().enumerate() {
                         let selected = *value == bar.current;
+                        let other = look.one_stop && !selected;
+                        // egui takes the focus from a tab that takes none
+                        held |= ui.memory(|m| m.has_focus(ui.next_auto_id()));
+                        let sense = if other {
+                            egui::Sense::CLICK
+                        } else {
+                            egui::Sense::click()
+                        };
                         let button = egui::Button::new((look.label)(ui, label))
+                            .sense(sense)
                             .selected(selected)
                             .min_size(egui::Vec2 {
                                 x: min_width,
@@ -2980,6 +3061,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if selected {
                             tab_indicator(ui, r.rect, top, line);
                             selected_tab = Some(r.rect);
+                            stop = Some((index, r.clone()));
                             if bar.scroll {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);
                             }
@@ -2990,6 +3072,11 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if r.clicked() {
                             picked = Some(*value);
                         }
+                    }
+                    if let Some((index, tab)) = stop.filter(|_| look.one_stop && held)
+                        && let Some(to) = step_tab(ui, &tab, index)
+                    {
+                        picked = bar.tabs.get(to).map(|(value, _)| *value).or(picked);
                     }
                     if let Some(r) = flare {
                         // `r` after the last tab, whose spacing has moved the cursor `gap` on.

@@ -613,6 +613,70 @@ fn days_that_cannot_be_chosen_do_not_stop_the_calendar() -> TestResult {
     Ok(())
 }
 
+/// A day that cannot be chosen keeps its text's colour, a Sunday's and another month's too, on
+/// `calendar.refused_day_fill` in the chosen day's shape, under the pointer on the hovered one
+/// (kde-more.md K236); a press leaves the calendar open and the date as it was. A theme that
+/// states no such fill letters it as another month's day, on nothing.
+#[test]
+fn a_refused_day_keeps_its_text_on_the_stated_fill() -> TestResult {
+    let only: Change = |picker| picker.choosable(|day| day.day() < 20);
+    let home = native_theme_egui::to_color32;
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let rest = home(r.calendar.refused_day_fill.ok_or("no fill")?);
+        let over = home(r.calendar.refused_day_hover_fill.ok_or("no hovered fill")?);
+        let holiday = home(r.calendar.holiday.ok_or("no holiday")?);
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let mut picker = Picker::of(ctx, TODAY, only);
+        let (chosen, _) = picker.day(TODAY)?;
+        let (plain, _) = picker.day(date(2026, 12, 17))?;
+        let (refused, _) = picker.day(date(2026, 12, 23))?;
+        let (sunday, _) = picker.day(date(2026, 12, 20))?;
+        let fills = |picker: &Picker, cell| -> Vec<_> {
+            picker.lit_in(cell).into_iter().map(|(_, c)| c).collect()
+        };
+        assert_eq!(fills(&picker, refused), [rest], "{scheme:?}");
+        assert_eq!(fills(&picker, plain), [], "{scheme:?}");
+        assert_eq!(
+            colour(&picker.text_in(refused)?),
+            colour(&picker.text_in(plain)?)
+        );
+        assert_eq!(colour(&picker.text_in(sunday)?), holiday, "{scheme:?}");
+
+        let shape = |picker: &Picker, cell: egui::Rect| {
+            let lit = picker.lit_in(cell);
+            lit.first().map(|(at, _)| at.translate(-cell.min.to_vec2()))
+        };
+        let (want, is) = (shape(&picker, chosen), shape(&picker, refused));
+        let (want, is) = (want.ok_or("no highlight")?, is.ok_or("no fill")?);
+        // the highlight's fill is in by its line, which this one has none of
+        assert!(is.expand(0.5).contains_rect(want), "{is:?} round {want:?}");
+        assert!(want.expand(1.5).contains_rect(is), "{is:?} round {want:?}");
+
+        picker.frame(moved(refused.center()), only);
+        picker.rest(only);
+        assert_eq!(fills(&picker, refused), [over], "{scheme:?}: hovered");
+        picker.click(refused.center(), only);
+        picker.rest(only);
+        assert!(picker.is_open(), "{scheme:?}");
+        assert_eq!(picker.date, TODAY, "{scheme:?}");
+    }
+    let bare = breeze().with_transform(|r| {
+        r.calendar.refused_day_fill = None;
+    });
+    let r = light(&bare);
+    let picker = Picker::of(installed_still(&bare), TODAY, only);
+    let (refused, _) = picker.day(date(2026, 12, 23))?;
+    assert_eq!(picker.lit_in(refused).len(), 0, "unstated");
+    assert_eq!(
+        Some(colour(&picker.text_in(refused)?)),
+        native_theme_egui::text_color_of(&r.list.item_label(WidgetState::DISABLED))
+    );
+    Ok(())
+}
+
 /// Two pickers on one page, neither with a salt, open each a calendar of its own.
 #[test]
 fn two_pickers_on_one_page_keep_apart() {

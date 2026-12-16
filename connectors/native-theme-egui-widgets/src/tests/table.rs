@@ -975,6 +975,158 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
     Ok(())
 }
 
+/// What a table as wide as its view of one column 80 wide and `rows` rows paints to the right of
+/// its one title, whose place it gives with the table's right edge.
+fn beside_the_header(
+    ctx: &egui::Context,
+    (enabled, rows): (bool, usize),
+) -> (egui::FullOutput, egui::Rect, f32) {
+    let (mut title, mut width) = (egui::Rect::NOTHING, 0.0);
+    let mut draw = || {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 300.0),
+            )),
+            ..idle()
+        };
+        pass(ctx, input, |ui| {
+            if !enabled {
+                ui.disable();
+            }
+            Table::new(ui).show(|builder, look| {
+                width = look.width();
+                builder
+                    .auto_shrink(false)
+                    .column(Column::exact(80.0))
+                    .header(look.header_height(), |mut row| {
+                        title = look.title(&mut row, "Name", None).rect;
+                    })
+                    .body(|mut body| {
+                        let drawn = look.body(&mut body);
+                        for _ in 0..rows {
+                            body.row(look.row_height(), |row| {
+                                let _ = drawn.row(row, false, |row| {
+                                    row.col(|_| ());
+                                });
+                            });
+                        }
+                    });
+            });
+        })
+    };
+    // until a bar has come in
+    for _ in 0..60 {
+        let _ = draw();
+    }
+    let out = draw();
+    (out, title, title.left() + width)
+}
+
+/// Where the columns end before the view, the header's row goes on to the view's edge in
+/// `list.header_rest`: its fill, its paler line, after the last section's own separator, disabled
+/// in a disabled view (kde-more.md K227); in `list.header`'s look where the theme states none.
+#[test]
+fn the_header_goes_on_beyond_its_last_section() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let fill = |part: &PartStyle| reads::fill_of(part, "test").ok().flatten();
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let r = match scheme {
+            egui::Theme::Light => light(&kde),
+            egui::Theme::Dark => kde.resolve(&ThemeContext::dark()),
+        };
+        for enabled in [true, false] {
+            let case = format!("{scheme:?}, enabled {enabled}");
+            let ctx = installed(&kde);
+            ctx.set_theme(scheme);
+            let (out, title, right) = beside_the_header(&ctx, (enabled, 2));
+            let state = if enabled { S::NONE } else { S::DISABLED };
+            let rest = r.list.header_rest(q(state, false));
+            let ground = fill(&rest).ok_or("the rest's fill")?;
+            let [_, _, line, _] = native_theme_egui::edge_strokes_of(&rest);
+            let line = line.ok_or("the rest's line")?;
+            let between = fill(&r.list.header_separator(q(state, false))).ok_or("a separator")?;
+            let width = r.separator.thickness;
+
+            let all = rects(&out);
+            let last = all
+                .iter()
+                .find(|s| {
+                    s.fill == between
+                        && s.rect.left() == title.right()
+                        && s.rect.height() == title.height()
+                })
+                .ok_or(format!("{case}: no separator after the last title"))?;
+            assert_eq!(last.rect.width(), width, "{case}");
+            let drawn = all
+                .iter()
+                .find(|s| {
+                    s.fill == ground && s.rect.left() >= title.right() && s.rect.width() > 50.0
+                })
+                .ok_or(format!("{case}: nothing beyond the last title"))?;
+            assert_eq!(drawn.rect.top(), title.top(), "{case}");
+            assert_eq!(drawn.rect.right(), right, "{case}");
+            let under = all
+                .iter()
+                .find(|s| s.fill == line.color && s.rect.left() >= title.right())
+                .ok_or(format!("{case}: no line beyond the last title"))?;
+            assert_eq!(under.rect.height(), line.width, "{case}");
+            assert_eq!(under.rect.right(), right, "{case}");
+            assert_eq!(under.rect.bottom(), drawn.rect.bottom(), "{case}");
+            assert_eq!(
+                under.rect.top(),
+                title.bottom(),
+                "{case}: on the header's line"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
+/// its columns has none, nor has one without a header; and a theme that states no
+/// `list.header_rest` draws its header on.
+#[test]
+fn the_headers_rest_ends_with_the_view() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&kde);
+    let fill = |part: &PartStyle| reads::fill_of(part, "test").ok().flatten();
+    let ground = fill(&r.list.header_rest(q(S::NONE, false))).ok_or("the rest's fill")?;
+    let beyond = |out: &egui::FullOutput, title: egui::Rect| -> Vec<egui::Rect> {
+        rects(out)
+            .into_iter()
+            .filter(|s| {
+                s.fill == ground
+                    && s.rect.left() >= title.right()
+                    && s.rect.top() == title.top()
+                    && s.rect.width() > 1.0
+            })
+            .map(|s| s.rect)
+            .collect()
+    };
+    let ctx = installed(&kde);
+    let (out, title, right) = beside_the_header(&ctx, (true, 40));
+    let room = ctx.global_style().spacing.scroll.allocated_width();
+    let found = beyond(&out, title);
+    let [rest] = found.as_slice() else {
+        return Err(format!("{found:?}").into());
+    };
+    assert!(room > 0.0, "a bar that takes room");
+    assert!(
+        rest.right() <= right - room + 1.0,
+        "{rest:?}, {right}, {room}"
+    );
+    assert!(
+        rest.right() >= right - room - 1.0,
+        "{rest:?}, {right}, {room}"
+    );
+
+    let (out, drawn) = drawn_at(&ctx, idle(), true, None);
+    let title = drawn.titles.last().ok_or("a title")?.rect;
+    assert_eq!(beyond(&out, title), [], "no wider than its columns");
+    Ok(())
+}
+
 /// The cells keep the list scope's hovered and active strokes, a title's cell too, where the
 /// table's `Ui` draws its resize lines in the splitter's.
 #[test]

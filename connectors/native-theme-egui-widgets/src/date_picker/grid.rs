@@ -143,6 +143,9 @@ pub(super) struct Look {
     chosen: Highlight,
     chosen_hovered: Highlight,
     hovered: Highlight,
+    /// A day that cannot be chosen, at rest and under the pointer, where the theme states its
+    /// fill; its text is then as another day's.
+    refused: Option<[Highlight; 2]>,
     margin: Margin,
     row: f32,
     extra: Option<f32>,
@@ -199,6 +202,15 @@ impl Look {
         let chosen = look(WidgetState::SELECTED, selected);
         let chosen_hovered = look(WidgetState::SELECTED.union(WidgetState::HOVER), selected);
         let hovered = look(WidgetState::HOVER, pointed);
+        let refused = r.and_then(|r| {
+            let rest = r.calendar.refused_day_fill?;
+            let over = r.calendar.refused_day_hover_fill.unwrap_or(rest);
+            Some([rest, over].map(|fill| Highlight {
+                fill: Some(to_color32(fill)),
+                line: egui::Stroke::NONE,
+                ..chosen
+            }))
+        });
         let margin = match r.and_then(|r| r.calendar.highlight_margin) {
             Some(m) => Margin {
                 top: scope::length(m.top),
@@ -250,6 +262,7 @@ impl Look {
             chosen,
             chosen_hovered,
             hovered,
+            refused,
             margin,
             row: stated_row.map_or(own_row, |row| row.max(line)),
             extra: r
@@ -277,7 +290,7 @@ impl Look {
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
     /// chosen.
     fn color(&self, date: Date, shown: Date, today: Option<Date>, known: bool) -> egui::Color32 {
-        if date.month() != shown.month() || !known {
+        if date.month() != shown.month() || (!known && self.refused.is_none()) {
             return self.off_color;
         }
         if let Some(holiday) = self.holiday.filter(|_| date.weekday() == Weekday::Sunday) {
@@ -463,12 +476,15 @@ pub(super) fn show(
                 // a focus ring goes round the day the keys move, not round the whole month
                 register_focus_shape(ui.ctx(), id, look.inside(cell), look.chosen.corners);
             }
-            let hovered = known && response.hovered();
-            let lit = match (chosen, hovered) {
+            let over = response.hovered();
+            let lit = match (chosen, known && over) {
                 (true, true) => Some(&look.chosen_hovered),
                 (true, false) => Some(&look.chosen),
                 (false, true) => Some(&look.hovered),
-                (false, false) => None,
+                (false, false) => {
+                    let refused = look.refused.as_ref().filter(|_| !known);
+                    refused.map(|[rest, lit]| if over { lit } else { rest })
+                }
             };
             if let Some(lit) = lit {
                 lit.paint(ui, look.inside(cell));

@@ -394,6 +394,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how lon
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui opens a submenu as soon as the pointer is on its row"
 
+["timings.menu_hover_close_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how long an open submenu stays after the pointer left its row for another place"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui closes a submenu as soon as the pointer is on another row and does not move towards it"
+
 ["timings.tooltip_hide_ms"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no hide time; how long a tooltip stays"
@@ -464,6 +470,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no way out; how long and by what curve a drop-down's list vanishes, its last picture fading"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["combo_box.list_enter_reaches_parent"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no keys; whether the Enter that chose a row of an open list goes on to the dialog round it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox and dialog::Dialog; egui's ComboBox uses the key up"
 
 ["motion_tokens.fast.duration_ms"]
 verdict = "derived"
@@ -4458,6 +4470,12 @@ sinks   = [
   { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
 
+["list.grid_color_disabled"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has one grid colour; the grid lines of a disabled view"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table, in a disabled Ui; egui has one column stroke and one row stroke, whether a table is enabled or not"
+
 ["list.grid_shown"]
 verdict = "scoped"
 sinks   = [
@@ -4538,6 +4556,12 @@ verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
 note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so native-theme-egui-widgets' table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
 
+["list.header_rest(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no such part; the row of the column headers beyond the last one, with its own line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table; egui_extras paints a header as far as its columns go"
+
 ["list.highlight(HOVER).fill"]
 leaf    = "list.hover_background"
 verdict = "scoped"
@@ -4593,6 +4617,12 @@ sinks   = [
   { path = "visuals.selection.bg_fill", scope = "list" },
   { path = "visuals.table.selected_row_fill", scope = "list" },
 ]
+
+["list.item_icon(NONE).opacity"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no icon part; the opacity a row's image is drawn at"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row; egui draws an image as opaque as its Ui"
 
 ["list.item_label(DISABLED).color"]
 leaf    = "list.disabled_text_color"
@@ -6401,6 +6431,12 @@ upstream = "native-theme-egui-widgets: Button (docs/todo_v0.8.3_kde-spec-egui.md
 leaf    = "toolbar.item_gap"
 verdict = "scoped"
 sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
+
+["toolbar.separator(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no separator; the line between two groups of a tool bar, its width and the room beside it"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui has no cell for it: egui's Separator takes the scope's noninteractive.bg_stroke, the line of the bar itself; the showcase draws it (demo::tool_separator)"
 
 # Sinks no row writes, with the reason egui's own value stands (T10b): every path style_diff
 # can emit and every Frame field of every Surface that no row writes.

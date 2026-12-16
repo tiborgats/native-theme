@@ -10550,6 +10550,158 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     Ok(())
 }
 
+/// Between the two groups of the Buttons page's tool bar stands `toolbar.separator`'s line, its
+/// width, as high as the buttons, with the room its margin states at each side (K239); under a
+/// theme that states none egui's own separator.
+#[test]
+fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Buttons, theme, "kde-breeze");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let part = r.toolbar.separator(S::NONE);
+        let fill = crate::demo::drawn_fill(&part).ok_or("no fill")?;
+        let width = part.min_size[0].ok_or("no width")?;
+        assert_eq!(
+            (width, part.margin.left, part.margin.right),
+            (1.0, 4.0, 3.0)
+        );
+        let place = |kind: &str| -> Vec<egui::Rect> {
+            let records = harness.state().registry.records();
+            records
+                .iter()
+                .filter(|r| r.info.kind == kind)
+                .map(|r| r.rect)
+                .collect()
+        };
+        let room = place("tool bar separator");
+        let [room] = room[..] else {
+            return Err(format!("{room:?}"));
+        };
+        let buttons = place("tool button");
+        let [_, copy, find] = buttons[..] else {
+            return Err(format!("{buttons:?}"));
+        };
+        assert!(copy.right() <= room.left() && room.right() <= find.left());
+        let lines: Vec<egui::Rect> = flat_shapes(&harness)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(s) if s.fill == fill && room.contains_rect(s.rect) => {
+                    Some(s.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        let left = room.left() + 4.0;
+        let want = egui::Rect::from_x_y_ranges(left..=left + width, copy.y_range());
+        assert_eq!(lines, [want], "{theme:?}");
+        assert_eq!(room.width(), 8.0, "{theme:?}");
+    }
+    let harness = open_page_under(Page::Buttons, egui::Theme::Light, "adwaita");
+    let records = harness.state().registry.records();
+    let own = records
+        .iter()
+        .find(|r| r.info.kind == "tool bar separator")
+        .ok_or("no separator")?
+        .rect;
+    assert!(
+        flat_shapes(&harness).iter().any(|s| matches!(s,
+            egui::Shape::LineSegment { points: [a, b], .. }
+                if a.x == b.x && own.x_range().contains(a.x) && own.y_range().contains(a.y))),
+        "egui's own line in {own:?}"
+    );
+    Ok(())
+}
+
+/// The tabs of the Basic page's bar, in order: each one's id, its place, and whether it is selected
+/// and has the focus.
+fn basic_tabs(harness: &Harness<'static, App>) -> Vec<(egui::Id, egui::Rect, bool, bool)> {
+    let focused = harness.ctx.memory(|m| m.focused());
+    let records = harness.state().registry.records();
+    records
+        .iter()
+        .filter(|r| r.info.kind == "Tab · Basic")
+        .map(|r| {
+            let id = r.id;
+            let selected = harness
+                .query_all(By::new().predicate(move |n| n.locate().0 == id.accesskit_id()))
+                .next()
+                .is_some_and(|n| {
+                    let node = n.accesskit_node();
+                    node.is_selected() == Some(true)
+                        || node.toggled() == Some(egui::accesskit::Toggled::True)
+                });
+            (id, r.rect, selected, focused == Some(id))
+        })
+        .collect()
+}
+
+/// Under kde-breeze, whose focus line is the selected tab's alone (K231), a tab bar is one focus
+/// stop: Tab reaches the selected tab and leaves the bar; Right and Left select the next and the
+/// previous tab, the focus staying on the selected one, and stop at the ends; a click on another
+/// tab takes the bar's focus along. Under a theme that says nothing of the kind egui's own keys
+/// stay: Tab reaches each tab and selects none.
+#[test]
+fn the_focus_of_a_tab_bar_is_on_the_selected_tab() -> Result<(), String> {
+    let marks = |harness: &Harness<'static, App>| -> Vec<(bool, bool)> {
+        let tabs = basic_tabs(harness);
+        tabs.iter().map(|t| (t.2, t.3)).collect()
+    };
+    let (on, off) = ((true, true), (false, false));
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    tab_to(&mut harness, "Tab · Basic")?;
+    assert_eq!(marks(&harness), [on, off], "Tab reaches the selected tab");
+    for (key, want) in [
+        (egui::Key::ArrowRight, [off, on]),
+        (egui::Key::ArrowRight, [off, on]),
+        (egui::Key::ArrowLeft, [on, off]),
+        (egui::Key::ArrowLeft, [on, off]),
+        (egui::Key::ArrowRight, [off, on]),
+    ] {
+        harness.key_press(key);
+        harness.run_steps(SETTLE);
+        assert_eq!(marks(&harness), want, "{key:?}");
+    }
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    assert_eq!(marks(&harness), [off, (true, false)], "out of the bar");
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    assert_eq!(marks(&harness), [off, on], "back on the selected tab");
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    assert_eq!(marks(&harness), [off, (true, false)], "one stop");
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    let first = basic_tabs(&harness).first().ok_or("no tab")?.1;
+    harness.hover_at(first.center());
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: first.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(SETTLE);
+    assert_eq!(marks(&harness), [on, off], "a click takes the focus along");
+
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    tab_to(&mut harness, "Tab · Basic")?;
+    assert_eq!(marks(&harness), [on, off], "adwaita");
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    assert_eq!(marks(&harness), [(true, false), (false, true)], "adwaita");
+    Ok(())
+}
+
 /// Under kde-breeze a tab changes by the fades `tab.tab` states (`demo::tab_fades`), 100 ms linear,
 /// read 25 ms apart: an unselected tab's hover fill comes in through a quarter, a half and three
 /// quarters (K198); of two tabs left one after the other only the last still fades out, the

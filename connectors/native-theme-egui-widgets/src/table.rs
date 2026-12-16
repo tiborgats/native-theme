@@ -45,7 +45,9 @@ pub enum Sort {
 /// `TableBuilder` inside it with the [`Look`] its titles and rows are drawn by. egui_extras' own
 /// stripe, hover and selection fills are transparent there: [`Rows::row`] draws them under each
 /// row. The resize lines take `splitter.handle`'s colours. In a disabled `Ui` every part is asked
-/// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. With no atlas installed, the builder
+/// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. Where the columns end before
+/// the view (`TableBuilder::auto_shrink(false)`), the row of the titles goes on to its edge in
+/// `list.header_rest`, in the header's look where unstated. With no atlas installed, the builder
 /// is egui_extras' own in the calling `Ui` and the look egui's.
 #[must_use = "You should call `.show(..)`"]
 pub struct Table<'a> {
@@ -311,6 +313,7 @@ fn show_themed<R>(
             selected: Cell::new(false),
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
+            bar: Cell::new(0.0),
             column,
         };
         let bars = ScrollBars::begin(ui);
@@ -346,6 +349,9 @@ fn show_themed<R>(
                 ),
             );
         }
+        if let Some(header) = look.header.get() {
+            header_rest(ui, r, header, look.bar.get(), inner);
+        }
         // the lines between titles over the column lines egui_extras draws after the body
         for (rect, colour) in look.lines.take() {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
@@ -380,6 +386,58 @@ fn show_themed<R>(
         ctx.request_repaint();
     }
     out
+}
+
+/// The row of the titles `header` beyond its last one, to the view's right edge in the table's
+/// scope `ui`, before a vertical bar `bar` wide, where the columns end before it:
+/// `list.header_rest`'s fill and bottom line over the line under the header, each the header's
+/// where unstated, its corner the table's `radius` where it meets that; and the last title's own
+/// separator before it.
+fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, radius: f32) {
+    let table = ui.min_rect().right();
+    let end = table - bar;
+    if end <= header.right() + 0.5 {
+        return;
+    }
+    let state = if ui.is_enabled() {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
+    let q = query(state, false);
+    let part = r.list.header_rest(q);
+    let own = ui.visuals().table;
+    let mut rest = header;
+    rest.min.x = header.right();
+    rest.max = egui::pos2(end, header.bottom() + own.header_stroke.width);
+    let mut corners = egui::CornerRadius::ZERO;
+    if end >= table - 0.5 {
+        corners.ne = to_corner_radius(corners, radius).ne;
+    }
+    let painter = ui.painter();
+    let fill = reads::fill_of(&part, "list.header_rest(NONE).fill");
+    let fill = fill.ok().flatten().unwrap_or(own.header_fill);
+    painter.rect_filled(rest, corners, fill);
+    let line = if part.stated.contains(PartStated::STROKE) {
+        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&part);
+        bottom.unwrap_or(egui::Stroke::NONE)
+    } else {
+        own.header_stroke
+    };
+    let under =
+        egui::Rect::from_x_y_ranges(rest.x_range(), rest.bottom() - line.width..=rest.bottom());
+    painter.rect_filled(under, egui::CornerRadius::ZERO, line.color);
+    let separator = reads::fill_of(
+        &r.list.header_separator(q),
+        "list.header_separator(NONE).fill",
+    );
+    if let Some(width) = scope::length(r.separator.thickness)
+        && let Some(fill) = separator.ok().flatten()
+    {
+        let to = (header.right() + width).min(end);
+        let line = egui::Rect::from_x_y_ranges(header.right()..=to, header.y_range());
+        painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
+    }
 }
 
 /// The colours of a disabled table in the scope's `visuals`, each where stated: the header's fill
@@ -658,6 +716,8 @@ pub struct Look {
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
     lines: RefCell<Vec<(egui::Rect, egui::Color32)>>,
+    /// The room the vertical bar takes beside the body.
+    bar: Cell<f32>,
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
@@ -721,6 +781,7 @@ impl Look {
             selected: Cell::new(false),
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
+            bar: Cell::new(0.0),
             column: v.table.column_stroke,
         }
     }
@@ -978,6 +1039,15 @@ impl Look {
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
         let ui = body.ui_mut();
+        // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
+        let room = ui.max_rect();
+        let out = if room.left() < self.inside.left() - 0.5 {
+            f32::from(ui.visuals().table.cell_margin.right)
+        } else {
+            0.0
+        };
+        self.bar
+            .set((self.inside.right() + out - room.right()).max(0.0));
         ui.visuals_mut().table.column_stroke = self.column;
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;

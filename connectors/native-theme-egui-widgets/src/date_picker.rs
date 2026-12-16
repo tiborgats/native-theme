@@ -86,8 +86,10 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 /// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
 ///   month; the chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell; today in bold in the visited link's colour; a
-///   day of another month and one that cannot be chosen ([`Self::choosable`]) in
-///   `list.item_label(DISABLED)`'s colour.
+///   day of another month in `list.item_label(DISABLED)`'s colour. One that cannot be chosen
+///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
+///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
+///   fill it has none, and the text of another month's day.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks.
 /// - *Keys* with the focus in the days: Up, Down a week; Left, Right, Minus, Plus a day, from

@@ -162,6 +162,32 @@ pub(crate) fn show(
         );
     });
 
+    // The companion crate's tool buttons in two groups, the line between them the theme's.
+    caption(reg, ui, "Tool bar (Role::Toolbar)");
+    demo::scoped_container(
+        reg,
+        ui,
+        Role::Toolbar,
+        normal,
+        "tool bar",
+        |ui, bar, reg| {
+            ui.horizontal(|ui| {
+                let tool = |ui: &mut egui::Ui, reg: &mut Registry, label| {
+                    bar.add(reg, ui, "tool button", |ui| {
+                        ui.add(ThemedButton::new(label).kind(ButtonKind::Tool))
+                    })
+                };
+                tool(ui, reg, "Cut");
+                let last = tool(ui, reg, "Copy");
+                bar.add(reg, ui, "tool bar separator", |ui| {
+                    demo::tool_separator(ui, last.rect.y_range())
+                });
+                tool(ui, reg, "Find");
+            })
+            .response
+        },
+    );
+
     caption(reg, ui, "Selectable (the base style)");
     ui.horizontal_wrapped(|ui| {
         let selected = state.selectable == 0;

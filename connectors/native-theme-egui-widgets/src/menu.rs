@@ -496,8 +496,8 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
     }
 }
 
-/// A line between groups of a menu's items: `menu.separator(NONE)`'s fill, as high as its
-/// `min_size[1]`, with its margin above and below and its inset at both ends (its left and
+/// A line between groups of a menu's items: `menu.separator(NONE)`'s fill, `DISABLED`'s in a
+/// disabled menu, as high as its `min_size[1]`, with its margin above and below and its inset at both ends (its left and
 /// right margin). Painted here, as egui's `Separator` centres its line in its room and shrinks
 /// both ends alike; a side of the margin it leaves unstated is egui's own for that side. Where
 /// the theme states no fill or height, egui's own `Ui::separator`. The row after it is as far

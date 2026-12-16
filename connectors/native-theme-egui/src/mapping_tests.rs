@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 299, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 951, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 305, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 957, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -423,12 +423,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [20, 3, 51, 18],
+        [20, 3, 51, 19],
         [8, 73, 47, 60],
         [17, 136, 46, 76],
-        [3, 78, 45, 32],
+        [3, 78, 45, 36],
         [5, 20, 27, 49],
-        [0, 84, 38, 15],
+        [0, 84, 38, 16],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -440,8 +440,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(151));
-    assert_eq!(tags.get("egui-limited").copied(), Some(97));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(156));
+    assert_eq!(tags.get("egui-limited").copied(), Some(98));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1440,7 +1440,9 @@ const HOMES: &[&str] = &[
 /// `native_scroll` draws, the handle's lines, its fill with the pointer on the bar, its fades
 /// and the line beside the content; the eighteen of the radio button that `Role::Radio`'s
 /// cells read by state (the 0.8.3 spec's E11), as the check box's; and the seven of a drop-down
-/// of colours, its box and its rows, unmappable widgets-crate, egui having none. Each row has no
+/// of colours, its box and its rows, unmappable widgets-crate, egui having none; and the six a
+/// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
+/// bar's groups take, unmappable, read by the companion crate and the showcase. Each row has no
 /// `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1602,6 +1604,7 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
     "toolbar.button_takes_focus",
+    "toolbar.separator(NONE).fill",
     "expander.container(NONE).fill",
     "segmented_control.segment(NONE).corners",
     "segmented_control.track(NONE).padding.bottom",
@@ -1687,6 +1690,7 @@ const MODEL_ONLY: &[&str] = &[
     "menu.submenu_arrow(PRESSED).color",
     "menu.submenu_offset",
     "timings.menu_hover_open_ms",
+    "timings.menu_hover_close_ms",
     "timings.tooltip_hide_ms",
     "timings.tooltip_hide_per_char",
     "timings.tooltip_linger_ms",
@@ -1709,6 +1713,9 @@ const MODEL_ONLY: &[&str] = &[
     "window.title(normal).line_height",
     // E7: a table's grid and stripes
     "list.grid_shown",
+    "list.grid_color_disabled",
+    "list.header_rest(NONE).fill",
+    "list.item_icon(NONE).opacity",
     "list.alternate_rows",
     // E16: how long egui's own fades last
     "motion_tokens.fast.duration_ms",
@@ -1721,6 +1728,7 @@ const MODEL_ONLY: &[&str] = &[
     "tooltip.exit_transition",
     "combo_box.list(NONE).transition",
     "combo_box.list_exit_transition",
+    "combo_box.list_enter_reaches_parent",
     // and what the widgets crate's dialog reads
     "dialog.area_line",
     "dialog.button_icons",
