@@ -1669,15 +1669,56 @@ fn load_material(role: IconRole) -> Option<IconData> {
     MaterialLoader::new(role).load()
 }
 
+/// `role`'s SF Symbol in `color`, at `size`, the loader's own where `None`.
+fn load_sf_symbol(
+    role: IconRole,
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+) -> Option<IconData> {
+    let loader = SfSymbolsLoader::new(role).color_opt(color);
+    match size {
+        Some(size) => loader.size(size).load(),
+        None => loader.load(),
+    }
+}
+
+/// `role`'s Segoe Fluent glyph in `color`, at `size`, the loader's own where
+/// `None`.
+fn load_segoe_glyph(
+    role: IconRole,
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+) -> Option<IconData> {
+    let loader = SegoeFluentLoader::new(role).color_opt(color);
+    match size {
+        Some(size) => loader.size(size).load(),
+        None => loader.load(),
+    }
+}
+
+/// The size a system set's icon drawn `size` large in a window of `scale` is
+/// looked up at: its physical pixels, so that the set's drawing for them is
+/// shown, not another one scaled (an icon theme has a drawing per size,
+/// Breeze's 22 px ones have no line of its 24 px ones' places); `None`, the
+/// loader's own, where the theme states no size.
+fn looked_up_at(size: Option<f32>, scale: f32) -> Option<u32> {
+    size.map(|size| (size * scale).round())
+        .filter(|size| size.is_finite() && *size >= 1.0)
+        .map(|size| size as u32)
+}
+
 /// Pre-load all 42 icons for the given choice, tracking source, each with
-/// the handle the Icons page draws it with, coloured in the installed 0.8.0
+/// the handle the Icons page draws it with, at the size it draws it at in a
+/// window of `scale` ([`looked_up_at`]), coloured in the installed 0.8.0
 /// theme's `colors.window.foreground`; where it is unstated, each in the
 /// colour its loader or its SVG gives it.
 fn load_all_icons(
     choice: &IconSetChoice,
     r: &native_theme::ResolvedTheme,
     theme_icon_set: IconSet,
+    scale: f32,
 ) -> Vec<LoadedIcon> {
+    let size = looked_up_at(r.icons.sizes.toolbar, scale);
     let set = choice.effective_icon_set(theme_icon_set);
     let theme = choice.freedesktop_theme();
     let is_system_set = matches!(
@@ -1704,12 +1745,15 @@ fn load_all_icons(
                     if let Some(t) = theme {
                         l = l.theme(t);
                     }
+                    if let Some(size) = size {
+                        l = l.size(size);
+                    }
                     l.load()
                 }
                 IconSet::Material => load_material(role),
                 IconSet::Lucide => LucideLoader::new(role).load(),
-                IconSet::SfSymbols => SfSymbolsLoader::new(role).color_opt(fg).load(),
-                IconSet::SegoeFluent => SegoeFluentLoader::new(role).color_opt(fg).load(),
+                IconSet::SfSymbols => load_sf_symbol(role, size, fg),
+                IconSet::SegoeFluent => load_segoe_glyph(role, size, fg),
                 _ => None,
             };
             let name = native_theme::icons::icon_name(role, set);
@@ -2324,8 +2368,9 @@ impl State {
 
         let start_choice = fallback_choice
             .unwrap_or_else(|| ThemeChoice::OsTheme(rows::default_label(&system_preset)));
-        let loaded_icons = load_all_icons(&icon_set_choice, &start_next.resolved, init_icon_set);
-        let chrome_icons = load_chrome_icons(&icon_set_choice, &start_next.resolved, init_icon_set);
+        let (r, set, scale) = (&start_next.resolved, init_icon_set, 1.0);
+        let loaded_icons = load_all_icons(&icon_set_choice, r, set, scale);
+        let chrome_icons = load_chrome_icons(&icon_set_choice, r, set, scale);
         let indicator = Indicator::load(
             anim_set,
             icon_set_choice.freedesktop_theme(),
@@ -2368,7 +2413,7 @@ impl State {
             splitter_dragging: false,
             splitter_hovered: false,
             window_width: WINDOW_SIZE.0,
-            scale_factor: 1.0,
+            scale_factor: scale,
             label_widths: LabelWidths::default(),
             overlay: None,
             palette_query: String::new(),
@@ -2880,10 +2925,9 @@ impl State {
     /// and the Basic page's spinner for the installed 0.8.0 theme of the
     /// active window.
     fn reload_icons(&mut self) {
-        self.loaded_icons =
-            load_all_icons(&self.icon_set_choice, &self.resolved, self.current_icon_set);
-        self.chrome_icons =
-            load_chrome_icons(&self.icon_set_choice, &self.resolved, self.current_icon_set);
+        let (r, set, scale) = (&self.resolved, self.current_icon_set, self.scale_factor);
+        self.loaded_icons = load_all_icons(&self.icon_set_choice, r, set, scale);
+        self.chrome_icons = load_chrome_icons(&self.icon_set_choice, r, set, scale);
         let anim_set = self
             .icon_set_choice
             .effective_icon_set(self.current_icon_set);
@@ -3464,8 +3508,9 @@ fn update_inner(state: &mut State, message: Message) {
             state.side_panel_width = splitter_width(state.side_panel_width, size.width);
         }
         Message::WindowRescaled(scale) => {
-            if scale.is_finite() && scale > 0.0 {
+            if scale.is_finite() && scale > 0.0 && scale != state.scale_factor {
                 state.scale_factor = scale;
+                state.reload_icons();
             }
         }
         Message::WindowFocusChanged(active) => state.window_active = active,
@@ -5244,23 +5289,31 @@ struct ChromeIcons {
     delete: Option<IconData>,
     edit: Option<IconData>,
     save: Option<IconData>,
-    /// `IconRole::FolderOpen`: the Basic page's icons at the theme's sizes.
-    folder: Option<IconData>,
+    /// `IconRole::FolderOpen`: the Basic page's icons at the theme's sizes,
+    /// `icons.sizes.small`, `toolbar` and `large`.
+    folders: [Option<IconData>; 3],
+    /// `IconRole::NavDown`: the page tabs' menu.
+    caret: Option<IconData>,
     /// Whether they are an OS icon theme's, drawn in their own colours;
     /// otherwise a bundled set's, drawn in their label's colour.
     system: bool,
 }
 
 /// Load the chrome's icons from `choice`, as `load_all_icons` loads the Icons
-/// page's: a freedesktop theme's recoloured where they are symbolic, a
-/// freedesktop, SF Symbols or Segoe Fluent icon in the installed 0.8.0
-/// theme's `colors.window.foreground`; where it is unstated, each in the
-/// colour its loader gives it.
+/// page's, each at the size it is drawn at in a window of `scale`
+/// ([`looked_up_at`]): a freedesktop theme's recoloured where they are
+/// symbolic, a freedesktop, SF Symbols or Segoe Fluent icon in the installed
+/// 0.8.0 theme's `colors.window.foreground`; where it is unstated, each in
+/// the colour its loader gives it.
 fn load_chrome_icons(
     choice: &IconSetChoice,
     r: &native_theme::ResolvedTheme,
     theme_icon_set: IconSet,
+    scale: f32,
 ) -> ChromeIcons {
+    let sizes = &r.icons.sizes;
+    let tool = looked_up_at(tool_icon_size(r), scale);
+    let small = looked_up_at(sizes.small, scale);
     let set = choice.effective_icon_set(theme_icon_set);
     let theme = choice.freedesktop_theme();
     let fg = r
@@ -5268,10 +5321,14 @@ fn load_chrome_icons(
         .window
         .foreground
         .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
-    let freedesktop = |loader: FreedesktopLoader<'_>| {
+    let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>| {
         let loader = loader
             .scheme_colors(IconColors::from_theme(r))
             .color_opt(fg);
+        let loader = match size {
+            Some(size) => loader.size(size),
+            None => loader,
+        };
         match theme {
             Some(t) => loader.theme(t).load(),
             None => loader.load(),
@@ -5281,36 +5338,39 @@ fn load_chrome_icons(
     // freedesktop names (native-theme-gpui `freedesktop_name_candidates`),
     // each looked up in the one theme, which has whichever its convention
     // names: Breeze's `sidebar-expand-left`, Adwaita's `sidebar-show`.
-    let named = |lucide: &str, material: &str, desktop: &'static [&'static str]| match set {
+    let named = |size, lucide: &str, material: &str, desktop: &'static [&'static str]| match set {
         IconSet::Lucide => LucideLoader::new(lucide).load(),
         IconSet::Material => MaterialLoader::new(material).load(),
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop)),
+        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop), size),
         _ => None,
     };
-    let by_role = |role: IconRole| match set {
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::new(role)),
+    let by_role = |role: IconRole, size| match set {
+        IconSet::Freedesktop => freedesktop(FreedesktopLoader::new(role), size),
         IconSet::Material => MaterialLoader::new(role).load(),
         IconSet::Lucide => LucideLoader::new(role).load(),
-        IconSet::SfSymbols => SfSymbolsLoader::new(role).color_opt(fg).load(),
-        IconSet::SegoeFluent => SegoeFluentLoader::new(role).color_opt(fg).load(),
+        IconSet::SfSymbols => load_sf_symbol(role, size, fg),
+        IconSet::SegoeFluent => load_segoe_glyph(role, size, fg),
         _ => None,
     };
     ChromeIcons {
-        palette: named("square-terminal", "terminal", &["utilities-terminal"]),
-        reload: named("rotate-cw", "rotate_right", &["object-rotate-right"]),
-        preferences: by_role(IconRole::ActionSettings),
+        palette: named(tool, "square-terminal", "terminal", &["utilities-terminal"]),
+        reload: named(tool, "rotate-cw", "rotate_right", &["object-rotate-right"]),
+        preferences: by_role(IconRole::ActionSettings, tool),
         panel: named(
+            small,
             "panel-left",
             "side_navigation",
             &["sidebar-expand-left", "sidebar-show"],
         ),
-        close: by_role(IconRole::WindowClose),
-        copy: by_role(IconRole::ActionCopy),
-        paste: by_role(IconRole::ActionPaste),
-        delete: by_role(IconRole::ActionDelete),
-        edit: by_role(IconRole::ActionEdit),
-        save: by_role(IconRole::ActionSave),
-        folder: by_role(IconRole::FolderOpen),
+        close: by_role(IconRole::WindowClose, small),
+        copy: by_role(IconRole::ActionCopy, tool),
+        paste: by_role(IconRole::ActionPaste, tool),
+        delete: by_role(IconRole::ActionDelete, tool),
+        edit: by_role(IconRole::ActionEdit, tool),
+        save: by_role(IconRole::ActionSave, tool),
+        folders: [sizes.small, sizes.toolbar, sizes.large]
+            .map(|size| by_role(IconRole::FolderOpen, looked_up_at(size, scale))),
+        caret: by_role(IconRole::NavDown, small),
         system: matches!(
             set,
             IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent
@@ -7140,8 +7200,13 @@ fn chrome_tabs<'a>(
         match native_theme_iced::widgets::TabBar::new(r, labels, open, on_select) {
             Ok(bar) => {
                 let bar = bar.id(id);
+                // The page tabs' trailing menu and rule: the open tab runs
+                // on over the rule under the bar.
                 match trailing {
-                    Some(trailing) => bar.trailing(trailing).into(),
+                    Some(trailing) => bar
+                        .trailing(trailing)
+                        .page_line(r.separator.thickness)
+                        .into(),
                     None => bar.into(),
                 }
             }
@@ -7671,10 +7736,9 @@ fn page_menu(state: &State) -> Element<'_, Message> {
     let font = r.menu.item_label(WidgetState::NONE);
     let size = r.icons.sizes.small;
     let caret = state
-        .loaded_icons
-        .iter()
-        .find(|loaded| loaded.role == IconRole::NavDown)
-        .and_then(|loaded| loaded.data.as_ref())
+        .chrome_icons
+        .caret
+        .as_ref()
         .and_then(|icon| {
             chrome_icon(
                 icon,
@@ -11125,11 +11189,7 @@ fn ghost_icon<'a>(state: &'a State, id: &str) -> Option<&'a IconData> {
         "basic.icons.edit" => icons.edit.as_ref(),
         "basic.icons.save" => icons.save.as_ref(),
         "chrome.status_bar.toggle" => icons.panel.as_ref(),
-        "chrome.page_tabs.menu" => state
-            .loaded_icons
-            .iter()
-            .find(|loaded| loaded.role == IconRole::NavDown)
-            .and_then(|loaded| loaded.data.as_ref()),
+        "chrome.page_tabs.menu" => icons.caret.as_ref(),
         _ => None,
     };
     icon.filter(|icon| matches!(icon, IconData::Svg(_) | IconData::Rgba(_)))
@@ -16069,14 +16129,13 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .foreground
         .filter(|_| !icons.system)
         .map(iced_colour);
-    let folder = |id: &'static str, size: Option<f32>| -> Element<'a, Message> {
-        icons
-            .folder
-            .as_ref()
+    let folder = |id: &'static str, icon: &Option<IconData>, size| -> Element<'a, Message> {
+        icon.as_ref()
             .and_then(|icon| recoloured_icon(icon, size, folder_colour))
             .map_or_else(|| space().into(), |icon| tagged(id, icon).into())
     };
     let sizes = &next.icons.sizes;
+    let [small, toolbar, large] = &icons.folders;
     // The icon buttons over the icons at their sizes (Basic v4).
     let icon_group = group(
         "basic.icons.heading",
@@ -16084,9 +16143,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         column![
             icon_buttons,
             row![
-                folder("basic.icons.small", sizes.small),
-                folder("basic.icons.toolbar", sizes.toolbar),
-                folder("basic.icons.large", sizes.large),
+                folder("basic.icons.small", small, sizes.small),
+                folder("basic.icons.toolbar", toolbar, sizes.toolbar),
+                folder("basic.icons.large", large, sizes.large),
             ]
             .spacing(gap.widget)
             .align_y(iced::Center)
@@ -16218,12 +16277,9 @@ fn basic_list(state: &State) -> Element<'_, Message> {
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
-    let (header_label, item_label) = (
-        r.list.header_label(WidgetState::NONE),
-        r.list.item_label(WidgetState::NONE),
-    );
-    let line = |content: &'static str, label: &TextStyle| -> Element<'_, Message> {
-        TextLine::new(r, label, content).into()
+    let item_label = r.list.item_label(WidgetState::NONE);
+    let line = |content: &'static str| -> Element<'_, Message> {
+        TextLine::new(r, &item_label, content).into()
     };
     // The rows stand in either column's ascending order as listed, so a
     // descending sort shows them from the last.
@@ -16238,14 +16294,14 @@ fn basic_table(state: &State) -> Element<'_, Message> {
             let way = state
                 .basic_table_sort
                 .and_then(|(column, way)| (column == i).then_some(way));
-            Column::new(line(title, &header_label))
+            Column::titled(r, title)
                 .width(Length::FillPortion(1))
                 .sort(way)
         })
         .collect();
     let mut rows: Vec<Vec<Element<'_, Message>>> = BASIC_TABLE_ROWS
         .iter()
-        .map(|(_, name, size)| vec![line(name, &item_label), line(size, &item_label)])
+        .map(|(_, name, size)| vec![line(name), line(size)])
         .collect();
     if turned {
         rows.reverse();
@@ -28601,7 +28657,7 @@ mod tests {
         let choice = IconSetChoice::Default("no-such-icon-theme".to_owned());
         let loads = |set| {
             MATERIAL_LOADS.with(|loads| loads.set(0));
-            let _ = load_all_icons(&choice, &resolved, set);
+            let _ = load_all_icons(&choice, &resolved, set, 1.0);
             MATERIAL_LOADS.with(std::cell::Cell::get)
         };
         use IconSet::{Freedesktop, Material, SegoeFluent, SfSymbols};
@@ -48343,7 +48399,7 @@ thing(0);
                 .into_iter()
                 .map(|theme| {
                     let choice = IconSetChoice::Freedesktop(theme.to_string());
-                    let icons = load_chrome_icons(&choice, &resolved, IconSet::Freedesktop);
+                    let icons = load_chrome_icons(&choice, &resolved, IconSet::Freedesktop, 1.0);
                     (theme, icons.panel.is_some())
                 })
                 .collect();
@@ -48375,6 +48431,66 @@ thing(0);
             })?;
         }
         Ok(())
+    }
+
+    /// Each icon is the theme's drawing for the physical pixels it covers:
+    /// kde-breeze's tool buttons show the 22 px one, not the 24 px one
+    /// scaled, and the 44 px one in a window of scale 2; a small icon, the
+    /// 16 px and the 32 px one. The theme is a fixture in a child process,
+    /// with one drawing a size, each naming its size in its `viewBox`.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn an_icon_is_the_drawing_for_the_pixels_it_covers() -> std::io::Result<()> {
+        const NAME: &str = "tests::an_icon_is_the_drawing_for_the_pixels_it_covers";
+        const SIZES: [u32; 6] = [16, 22, 24, 32, 44, 48];
+        if native_theme_test_fixtures::in_child() {
+            let resolved = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context(
+                None,
+                false,
+                &AccessibilityPreferences::default(),
+            ));
+            let choice = IconSetChoice::Freedesktop("sized".to_string());
+            let drawn = |icon: &Option<IconData>| match icon {
+                Some(IconData::Svg(bytes)) => {
+                    let svg = String::from_utf8_lossy(bytes).into_owned();
+                    SIZES
+                        .into_iter()
+                        .find(|size| svg.contains(&format!("0 0 {size} {size}")))
+                }
+                _ => None,
+            };
+            for (scale, tool, small) in [(1.0, 22, 16), (2.0, 44, 32)] {
+                let icons = load_chrome_icons(&choice, &resolved, IconSet::Freedesktop, scale);
+                assert_eq!(drawn(&icons.copy), Some(tool), "a tool button at {scale}");
+                assert_eq!(drawn(&icons.close), Some(small), "a small icon at {scale}");
+                let page = load_all_icons(&choice, &resolved, IconSet::Freedesktop, scale);
+                let copy = page
+                    .iter()
+                    .find(|icon| icon.role == IconRole::ActionCopy)
+                    .map(|icon| drawn(&icon.data));
+                assert_eq!(copy, Some(Some(tool)), "the Icons page's at {scale}");
+            }
+            return Ok(());
+        }
+        let child = native_theme_test_fixtures::Child {
+            desktop: "KDE",
+            icon_theme: None,
+        };
+        native_theme_test_fixtures::run(NAME, child, |icons| {
+            let svgs = SIZES.map(|size| {
+                format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}"><path d="M2 2h12v12H2z"/></svg>"#
+                )
+            });
+            let files: Vec<(u32, &str, &[u8])> = SIZES
+                .iter()
+                .zip(&svgs)
+                .flat_map(|(&size, svg)| {
+                    ["edit-copy.svg", "window-close.svg"].map(|file| (size, file, svg.as_bytes()))
+                })
+                .collect();
+            native_theme_test_fixtures::write_fixed_theme(icons, "sized", &files)
+        })
     }
 
     /// The showcase starts, and draws each page, on half the main thread's

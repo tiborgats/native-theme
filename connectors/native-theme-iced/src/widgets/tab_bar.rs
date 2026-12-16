@@ -8,8 +8,8 @@ use iced_core::renderer::{self, Quad};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell,
-    Size, Theme, Vector, keyboard, mouse, overlay, touch, window,
+    Background, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size,
+    Theme, Vector, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button;
 use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
@@ -21,9 +21,8 @@ use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box
 use crate::opacity::{faded, ink};
 use crate::paint::{Look, paint_part};
 use crate::tab_flares::FlareLook;
-use crate::{
-    IndicatorLook, Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of,
-};
+use crate::tab_indicator::IndicatorLook;
+use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
 
 /// The pointer's states a tab is asked in: at rest, hovered, pressed, which
 /// shows only while the pointer is over it.
@@ -130,6 +129,9 @@ pub(crate) struct TabBarLook {
     pub(crate) room: f32,
     /// The selected tab's flares, where the theme states them.
     pub(crate) flares: Option<FlareLook>,
+    /// The selected tab has a line and none at its bottom: it is open to
+    /// its page.
+    pub(crate) open: bool,
     /// The selected tab's indicator line, where the theme states one.
     pub(crate) indicator: Option<IndicatorLook>,
     /// The focus's look.
@@ -208,8 +210,9 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
-    let line =
-        crate::stroke_width_of(&t.tab(WidgetState::SELECTED)).unwrap_or(Border::default().width);
+    let selected = tab(WidgetState::SELECTED)?;
+    let line = selected.line_width();
+    let [_, _, foot, _] = selected.line_sides();
     let room = t
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
@@ -265,6 +268,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         gap: t.item_gap.unwrap_or_default(),
         room,
         flares: crate::tab_flares_look(r, enabled)?,
+        open: line > 0.0 && foot == 0.0,
         indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
@@ -390,7 +394,9 @@ fn reveal_start(
 /// keeps the selected look where its rules say so), its label in
 /// `tab.label`'s colour; the selected tab is rounded on its top corners
 /// alone, carries the indicator line where the theme states one
-/// (`tab.indicator(SELECTED)` along `tab.indicator_side`) and curves out
+/// (`tab.indicator(SELECTED)` along `tab.indicator_side`, along the top the
+/// tab's rounded outline cut off at the line's thickness), has no line at a
+/// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
 /// both ends. A tab is at least `tab.tab(NONE).min_size`, every tab as high
@@ -435,6 +441,8 @@ pub struct TabBar<'a, Message, Renderer> {
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     width: Length,
+    /// How thick the page's line under the bar is; 0 for none.
+    page_line: f32,
     id: Option<widget::Id>,
     /// The look while `enabled` and the one while not.
     looks: [Arc<TabBarLook>; 2],
@@ -466,6 +474,7 @@ where
             selected,
             on_select: Box::new(on_select),
             width: Length::Fill,
+            page_line: 0.0,
             id: None,
             looks: [
                 Arc::new(tab_bar_look(r, true)?),
@@ -498,6 +507,18 @@ where
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
+        self
+    }
+
+    /// The bar stands on the page's line, one `width` thick that the
+    /// application draws right under it, as a separator along the page's
+    /// top: where the theme's selected tab has a line and none at its
+    /// bottom, the tab is open to its page, its fill and its side lines
+    /// going on over the page's line. Elsewhere, and where unset, the line
+    /// stays whole.
+    #[must_use]
+    pub fn page_line(mut self, width: f32) -> Self {
+        self.page_line = width;
         self
     }
 
@@ -563,6 +584,36 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
             Point::new(state.view.x + bounds.x, state.view.y + bounds.y),
             state.view.size(),
         )
+    }
+
+    /// Where tab `i`, laid on `bounds`, is drawn: a neighbour right beside
+    /// the tab `selected` that is open to its page runs on under its round
+    /// corner, as Breeze's do (measured, kde-more.md K249's pictures: the
+    /// neighbour's fill shows outside the corner).
+    fn under_the_selected(
+        &self,
+        bounds: Rectangle,
+        i: usize,
+        selected: Option<Rectangle>,
+    ) -> Rectangle {
+        let look = self.look();
+        let beside = i.abs_diff(self.selected) == 1 && look.open && look.gap <= 0.0;
+        let rounded = index_of(true, 0, 0)
+            .and_then(|at| look.tabs.get(at))
+            .map(|tab| tab.look.radii());
+        let (Some(open), Some([left, right, ..])) = (selected.filter(|_| beside), rounded) else {
+            return bounds;
+        };
+        let (before, after) = if open.x > bounds.x {
+            (0.0, left)
+        } else {
+            (right, 0.0)
+        };
+        Rectangle {
+            x: bounds.x - before,
+            width: bounds.width + before + after,
+            ..bounds
+        }
     }
 
     /// The tab under `cursor` that the strip shows.
@@ -1116,67 +1167,61 @@ where
         let tabs: Vec<Rectangle> = layout.children().take(count).map(|t| t.bounds()).collect();
         let selected = tabs.get(self.selected).copied();
         if let Some(clip) = view.intersection(viewport) {
-            let order = (0..count)
-                .filter(|i| *i != self.selected)
-                .chain((self.selected < count).then_some(self.selected));
+            // Tab `i`, `foot` longer than its place.
+            let draw_tab = |renderer: &mut Renderer, i: usize, foot: f32, clip: Rectangle| {
+                let (Some(bounds), Some(tab)) = (tabs.get(i), self.tab_look(state, i, hovered))
+                else {
+                    return;
+                };
+                if bounds.intersection(&clip).is_none() {
+                    return;
+                }
+                let bounds = Rectangle {
+                    height: bounds.height + foot,
+                    ..self.under_the_selected(*bounds, i, selected)
+                };
+                match (&look.fades, state.fades.get(i)) {
+                    (Some(part), Some(fades)) => {
+                        let flags = self.tab_state(state, i, hovered);
+                        paint_part(renderer, bounds, &part.look(fades, flags, &tab.look));
+                    }
+                    _ => paint_part(renderer, bounds, &tab.look),
+                }
+                if let (Some(label), Some(child), Some(content)) = (
+                    self.labels.get(i),
+                    tree.children.get(i),
+                    layout.children().nth(i).and_then(|t| t.children().next()),
+                ) {
+                    label.as_widget().draw(
+                        child,
+                        renderer,
+                        theme,
+                        &renderer::Style {
+                            text_color: tab.label.map_or(style.text_color, ink),
+                        },
+                        content,
+                        cursor,
+                        &clip,
+                    );
+                }
+                if i == self.selected
+                    && let Some(line) = look.indicator
+                {
+                    line.draw(renderer, bounds, &clip);
+                }
+            };
+            // The open tab's foot over the page's line: in a layer of its
+            // own, which lies over what is drawn after the bar.
+            let foot = selected
+                .map(|tab| layout.bounds().y + layout.bounds().height - tab.y - tab.height)
+                .filter(|under| look.open && self.page_line > 0.0 && under.abs() < 0.01)
+                .map(|under| under + self.page_line);
             renderer.with_layer(clip, |renderer| {
-                for i in order {
-                    let (Some(bounds), Some(tab)) = (tabs.get(i), self.tab_look(state, i, hovered))
-                    else {
-                        continue;
-                    };
-                    if bounds.intersection(&clip).is_none() {
-                        continue;
-                    }
-                    match (&look.fades, state.fades.get(i)) {
-                        (Some(part), Some(fades)) => {
-                            let flags = self.tab_state(state, i, hovered);
-                            paint_part(renderer, *bounds, &part.look(fades, flags, &tab.look));
-                        }
-                        _ => paint_part(renderer, *bounds, &tab.look),
-                    }
-                    if let (Some(label), Some(child), Some(content)) = (
-                        self.labels.get(i),
-                        tree.children.get(i),
-                        layout.children().nth(i).and_then(|t| t.children().next()),
-                    ) {
-                        label.as_widget().draw(
-                            child,
-                            renderer,
-                            theme,
-                            &renderer::Style {
-                                text_color: tab.label.map_or(style.text_color, ink),
-                            },
-                            content,
-                            cursor,
-                            &clip,
-                        );
-                    }
-                    if i == self.selected
-                        && let Some(line) = look.indicator
-                    {
-                        let y = match line.align {
-                            iced_core::alignment::Vertical::Bottom => {
-                                bounds.y + bounds.height - line.width
-                            }
-                            _ => bounds.y,
-                        };
-                        renderer.fill_quad(
-                            Quad {
-                                bounds: Rectangle {
-                                    y,
-                                    height: line.width,
-                                    ..*bounds
-                                },
-                                border: Border {
-                                    radius: line.radius,
-                                    ..Border::default()
-                                },
-                                ..Quad::default()
-                            },
-                            ink(line.color),
-                        );
-                    }
+                for i in (0..count).filter(|i| *i != self.selected) {
+                    draw_tab(renderer, i, 0.0, clip);
+                }
+                if foot.is_none() {
+                    draw_tab(renderer, self.selected, 0.0, clip);
                 }
                 if let (Some(flares), Some(tab)) = (look.flares, selected)
                     && let Some(strip) = flares.strip(tab)
@@ -1190,6 +1235,17 @@ where
                     );
                 }
             });
+            let grown = |foot: f32| Rectangle {
+                height: view.height + foot,
+                ..view
+            };
+            if let Some(foot) = foot
+                && let Some(clip) = grown(foot).intersection(viewport)
+            {
+                renderer.with_layer(clip, |renderer| {
+                    draw_tab(renderer, self.selected, foot, clip);
+                });
+            }
             if let (Some(flares), Some(tab)) = (look.flares, selected) {
                 for flare in flares.flares(tab) {
                     let Some(cut) = flare.square.intersection(&clip) else {

@@ -24,7 +24,8 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_indicator, paint_part};
+use crate::paint::{Look, paint_indicator, paint_part, paint_part_at};
+use crate::scale::on_pixels;
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
@@ -1224,6 +1225,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     let Some(look) = look_at(state) else {
         return;
     };
+    let bounds = on_pixels(bounds);
     paint_indicator(
         renderer,
         bounds,
@@ -1281,7 +1283,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
                     width: side,
                     height: side,
                 };
-                paint_part(renderer, at, &dot);
+                paint_part_at(renderer, at, &dot);
             }
         }
         _ => {}

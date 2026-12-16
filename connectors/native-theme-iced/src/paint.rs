@@ -20,6 +20,7 @@ use native_theme::{
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::opacity::ink;
+use crate::scale::on_pixels;
 use crate::shadow::{self, Cells, Shape};
 use crate::toolkit::styles::{Line, composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
@@ -64,9 +65,10 @@ enum Lines {
 impl Look {
     /// The look of `part`, the part at `home`, whose content's text is
     /// `text`. No line fails it (spec I1, I2, C10): a per-side stroke that
-    /// [`Stroke::prevailing`] does not reduce and whose drawn side meets a
-    /// rounded corner is drawn as no line, the fill, the corners and the
-    /// shadows kept, as `styles::*` draw one their border cannot hold.
+    /// [`Stroke::prevailing`] does not reduce and that ends in a rounded
+    /// corner, or runs round one of a part with no opaque fill, is drawn as
+    /// no line, the fill, the corners and the shadows kept, as `styles::*`
+    /// draw one their border cannot hold.
     ///
     /// # Errors
     ///
@@ -90,7 +92,7 @@ impl Look {
             [0.0; 4]
         };
         let line = if part.stated.contains(PartStated::STROKE) {
-            lines(&part.stroke.prevailing(), radii, home)?
+            lines(&part.stroke.prevailing(), home)?
         } else {
             None
         };
@@ -101,7 +103,30 @@ impl Look {
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
-        })
+        }
+        .held())
+    }
+
+    /// This look without a per-side line its corners cannot hold: one that
+    /// would end in a rounded corner or change there, and one round a corner
+    /// of a part with no opaque fill, under which it is drawn
+    /// ([`paint_part`]).
+    fn held(self) -> Self {
+        let held = match &self.line {
+            Some(Lines::Sides { widths, colors, .. }) => {
+                match round_sides(*widths, *colors, self.radii) {
+                    RoundSides::Apart => true,
+                    RoundSides::Round(_) => self.fill.is_some_and(|fill| fill.a == 1.0),
+                    RoundSides::Cut => false,
+                }
+            }
+            _ => true,
+        };
+        if held {
+            self
+        } else {
+            Self { line: None, ..self }
+        }
     }
 
     /// Whether the line runs all round, opaque, in the fill's own colour, as
@@ -293,36 +318,10 @@ impl Look {
     }
 
     /// This look on corners of `radii`, top left, top right, bottom right,
-    /// bottom left, in place of the part's; a line of one side that meets a
-    /// corner rounded so is drawn as none, as [`Look::of`] draws it.
+    /// bottom left, in place of the part's; a per-side line they cannot hold
+    /// is drawn as none, as [`Look::of`] draws it.
     pub(crate) fn with_radii(self, radii: [f32; 4]) -> Self {
-        let line = match self.line {
-            Some(Lines::Sides {
-                widths,
-                colors,
-                align,
-            }) => {
-                let drawn = |i: usize| {
-                    widths.get(i).is_some_and(|w| *w > 0.0)
-                        && colors.get(i).is_some_and(Option::is_some)
-                };
-                let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
-                let cut = radii.iter().zip(meets).any(|(radius, (before, after))| {
-                    *radius > 0.0 && (drawn(before) || drawn(after))
-                });
-                (!cut).then_some(Lines::Sides {
-                    widths,
-                    colors,
-                    align,
-                })
-            }
-            line => line,
-        };
-        Self {
-            radii,
-            line,
-            ..self
-        }
+        Self { radii, ..self }.held()
     }
 
     /// The corners' radii, top left, top right, bottom right, bottom left.
@@ -534,10 +533,56 @@ fn drawable(layer: &ShadowLayer) -> bool {
             .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
 }
 
-/// `stroke`, as [`Stroke::prevailing`] reduces it, as the painter draws it
-/// on corners of `radii`; none where a drawn side of a per-side stroke
-/// meets a rounded corner.
-fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<Lines>> {
+/// How a per-side line runs at the rounded corners of its part
+/// ([`round_sides`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RoundSides {
+    /// It meets none.
+    Apart,
+    /// Round each it meets, from one side on to the next, in one colour.
+    Round(Color),
+    /// It would have to end in one, or to change there.
+    Cut,
+}
+
+/// How a line of `widths` and `colors` on each side, top, right, bottom,
+/// left, runs at corners of `radii`, top left first. Each corner meets the
+/// side before it and the side after it.
+fn round_sides(widths: [f32; 4], colors: [Option<Color>; 4], radii: [f32; 4]) -> RoundSides {
+    let [top, right, bottom, left] = widths;
+    let [top_color, right_color, bottom_color, left_color] = colors;
+    let side = |width: f32, color: Option<Color>| color.filter(|_| width > 0.0).map(|c| (width, c));
+    let (top, right) = (side(top, top_color), side(right, right_color));
+    let (bottom, left) = (side(bottom, bottom_color), side(left, left_color));
+    let corners = [(left, top), (top, right), (right, bottom), (bottom, left)];
+    let mut round = radii
+        .into_iter()
+        .zip(corners)
+        .filter(|(radius, _)| *radius > 0.0)
+        .map(|(_, sides)| sides)
+        .filter(|sides| *sides != (None, None))
+        .peekable();
+    let Some((Some((_, color)), _)) = round.peek().copied() else {
+        return if round.peek().is_none() {
+            RoundSides::Apart
+        } else {
+            RoundSides::Cut
+        };
+    };
+    let whole = round.all(|(before, after)| before.is_some() && before == after);
+    let one = [top, right, bottom, left]
+        .into_iter()
+        .flatten()
+        .all(|(_, other)| other == color);
+    if whole && one {
+        RoundSides::Round(color)
+    } else {
+        RoundSides::Cut
+    }
+}
+
+/// `stroke`, as [`Stroke::prevailing`] reduces it, as the painter draws it.
+fn lines(stroke: &Stroke, home: &'static str) -> Mapped<Option<Lines>> {
     match stroke {
         Stroke::None => Ok(None),
         Stroke::Uniform {
@@ -574,19 +619,6 @@ fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<
                     _ => return Err(Unmapped(home)),
                 }
                 *width = side.width;
-            }
-            // Each corner, top left clockwise, meets the side before it and
-            // the side after it: a drawn side ends square, so it meets no
-            // rounded corner.
-            let drawn = |i: usize| {
-                widths.get(i).is_some_and(|w| *w > 0.0)
-                    && colors.get(i).is_some_and(Option::is_some)
-            };
-            let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
-            for (radius, (before, after)) in radii.iter().zip(meets) {
-                if *radius > 0.0 && (drawn(before) || drawn(after)) {
-                    return Ok(None);
-                }
             }
             Ok(Some(Lines::Sides {
                 widths,
@@ -633,12 +665,27 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
     }
 }
 
-/// Draws `look` on `bounds` at the scale [`crate::scale::current`] gives:
+/// Draws `look` on `bounds`, each side of it on the physical pixels
+/// ([`on_pixels`]), at the scale [`crate::scale::current`] gives:
 /// the outer shadows, the fill, the inner shadows, the stroke. Each colour
 /// is multiplied by [`crate::opacity::current`] only as it is handed to the
 /// renderer: the shapes, the way the line is drawn and the shadow's key in
 /// the cache are the whole look's, so a fade computes no cells anew.
+///
+/// A line on some sides alone that runs round a corner is the part's whole
+/// shape in the line's colour under the fill, the fill in by the line's
+/// width on the sides that have one: iced's border runs round all four.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    look: &Look,
+) {
+    paint_part_at(renderer, on_pixels(bounds), look);
+}
+
+/// [`paint_part`] on `bounds` wherever its sides lie: a part that grows or
+/// shrinks from frame to frame.
+pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     look: &Look,
@@ -663,6 +710,22 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     shadows(renderer, bounds, &outer, over_edge);
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
+    let round = match &look.line {
+        Some(Lines::Sides { widths, colors, .. }) => match round_sides(*widths, *colors, radii) {
+            RoundSides::Round(color) => fill.map(|fill| (*widths, color, fill)),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some((widths, color, fill)) = round {
+        let bands = widths.map(|width| band(width, scale));
+        let share = bands.iter().map(|(_, share)| *share).fold(1.0, f32::min);
+        let line = composite_over(color.scale_alpha(share), fill);
+        body(renderer, bounds, radii, [0.0; 4], line);
+        body(renderer, bounds, radii, bands.map(|(width, _)| width), fill);
+        shadows(renderer, bounds, &inner, under);
+        return;
+    }
     if let Some(fill) = fill {
         let insets = if one_shape {
             [0.0; 4]
@@ -775,6 +838,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         _ => Vec::new(),
     };
     let mixed = |pass: &IndicatorPass| now.clone().mixed(&fill(pass), &looks(&pass.line, &look));
+    let bounds = on_pixels(bounds);
     let Some((first, over)) = passes.split_first() else {
         paint_part(renderer, bounds, now);
         return;
@@ -989,9 +1053,9 @@ fn shadows<Renderer: iced_core::Renderer>(
 /// in it. A part whose theme states no shadows draws none, as iced's
 /// container. A shadow whose cells a larger scale brings past the
 /// painter's cache of 8 MiB is not drawn. A per-side stroke that
-/// [`Stroke::prevailing`] does not reduce and whose drawn side meets a
-/// rounded corner draws no line; the fill, the corners and the shadows
-/// stay.
+/// [`Stroke::prevailing`] does not reduce and that ends in a rounded
+/// corner, or runs round one of a part with no opaque fill, draws no line;
+/// the fill, the corners and the shadows stay.
 ///
 /// # Errors
 ///

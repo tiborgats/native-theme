@@ -92,6 +92,8 @@ mod shadow;
 pub mod spinner;
 #[cfg(feature = "widgets")]
 mod tab_flares;
+#[cfg(feature = "widgets")]
+mod tab_indicator;
 mod toolkit;
 #[cfg(feature = "widgets")]
 mod undrawn;
@@ -847,84 +849,6 @@ where
                 .align_y(iced_core::alignment::Vertical::Center),
         )
         .align_x(iced_core::alignment::Horizontal::Center)
-        .into()
-}
-
-/// [`tab_indicator()`] of the line `look` draws, none where `None`.
-#[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_with<'a, Message, Renderer>(
-    look: Option<IndicatorLook>,
-    tab: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
-    active: bool,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    let tab = tab.into();
-    match look {
-        Some(look) if active => iced_widget::Stack::new()
-            .push(tab)
-            .push(indicator_line(look))
-            .into(),
-        _ => tab,
-    }
-}
-
-/// The line [`tab_indicator_line()`] draws: its colour, its thickness, the
-/// edge it runs along and its corners, rounded on top as the tab's top
-/// corners are where it runs along the top.
-#[cfg(feature = "widgets")]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct IndicatorLook {
-    pub(crate) color: iced_core::Color,
-    pub(crate) width: f32,
-    pub(crate) align: iced_core::alignment::Vertical,
-    pub(crate) radius: iced_core::border::Radius,
-}
-
-/// The corners of a line along the top that is rounded as the tab's top
-/// corners are, `r`.
-#[cfg(feature = "widgets")]
-pub(crate) fn top_corners(r: f32) -> iced_core::border::Radius {
-    iced_core::border::Radius {
-        top_left: r,
-        top_right: r,
-        bottom_right: 0.0,
-        bottom_left: 0.0,
-    }
-}
-
-/// The line `look` draws, as wide as the space it is given.
-#[cfg(feature = "widgets")]
-pub(crate) fn indicator_line<'a, Message, Renderer>(
-    look: IndicatorLook,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    let IndicatorLook {
-        color,
-        width,
-        align,
-        radius,
-    } = look;
-    let strip = iced_widget::container(iced_widget::Space::new())
-        .width(iced_core::Length::Fill)
-        .height(width)
-        .style(move |_| iced_widget::container::Style {
-            background: Some(color.into()),
-            border: iced_core::Border {
-                radius,
-                ..iced_core::Border::default()
-            },
-            ..iced_widget::container::Style::default()
-        });
-    iced_widget::container(strip)
-        .width(iced_core::Length::Fill)
-        .height(iced_core::Length::Fill)
-        .align_y(align)
         .into()
 }
 

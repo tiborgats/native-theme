@@ -328,8 +328,9 @@ let controls: Column<'_, Message> = column![
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
   each tab in its state (the selected one under the pointer as the theme's
-  rules give it), the selected tab's top corners, its indicator line and its
-  outward corners, the tabs `tab.item_gap` apart and at least
+  rules give it), the selected tab's top corners, its indicator line, cut
+  from the same outline, and its outward corners, the tabs `tab.item_gap`
+  apart and at least
   `tab.tab(NONE).min_size`. It is one Tab stop; a press chooses a tab
   without taking the focus, and Left and Right move the selection (swapped
   from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
@@ -338,7 +339,10 @@ let controls: Column<'_, Message> = column![
   strip chooses the tab before or after the selected one, a line at a time,
   as `QTabBar` does under Breeze. More tabs than fit scroll sideways by a
   touchpad's stroke without a bar, whole tabs alone, the selected one kept
-  in view; `trailing` stands at the far end, `width`
+  in view. A selected tab whose line the theme leaves out at its bottom
+  (kde-breeze) is open to its page: where the application draws a line
+  right under the bar, `page_line` with its width lets the tab's fill and
+  side lines run on over it. `trailing` stands at the far end, `width`
   defaults to `Fill`, and `TabBar::shrink_width` gives the width it takes
   at `Shrink`. Tabs do not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
@@ -368,8 +372,10 @@ let controls: Column<'_, Message> = column![
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
-  by state (`SELECTED` over a selected row), their bottom line, the line
-  between two titles in `list.header_separator`, the title aligned by
+  by state (`SELECTED` over a selected row), their bottom line, a
+  `Column::titled` column's title in `list.header_label`'s font of that
+  state (kde-breeze: bold over a selected cell) without its column moving,
+  the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at the chevron's size
   and stroke, turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
@@ -1042,11 +1048,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   window shadow, K6, is drawn up to a scale of 3, its other shadows up to
   7 and beyond). An opacity other than 1 returns `Unmapped` from
   `part_box`. A per-side line that does not reduce to one line all round
-  and whose drawn side meets a rounded corner is not drawn, by `part_box`
-  and every widget of the crate as by the style functions: the fill, the
+  is drawn, by `part_box` and every widget of the crate, where its drawn
+  sides meet no rounded corner, or run on round each they meet in one width
+  and one colour over an opaque fill (kde-breeze's selected tab, three
+  sides and two round corners). Any other is not drawn: the fill, the
   stated corners and the shadows stay, and no error is returned (a band
   ending square would stand outside the rounded fill; no 0.8.3 preset has
   such a part).
+- **Whole pixels:** iced shares out a row's width in fractions, so a widget
+  can start between two pixels. Under `window_scale` the crate's widgets
+  draw a part's sides that lie so on the nearest physical pixel, as iced's
+  own quads round theirs (`rule`, a container, `styles::*`): a line stays
+  one pixel wide, but a part can be a pixel narrower than its neighbour of
+  the same layout width.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
@@ -1092,9 +1106,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   no border radius, and a `SelectionList` row's highlight is a square,
   unframed quad (`widgets::SideBar` and `widgets::List` draw their rows'
   corners and lines); iced's own `table` has no style setter, so
-  `widgets::Table` draws the header, the grid and the stripes; `iced_aw`'s `TabBar` draws the
-  selected tab under the pointer as an unselected one (its `Hovered`
-  status), which `widgets::TabBar` does not; iced's menu
+  `widgets::Table` draws the header, the grid and the stripes; `iced_aw`'s
+  `TabBar` draws the selected tab under the pointer as an unselected one
+  (its `Hovered` status), and a tab's border all round or not at all, so
+  kde-breeze's selected tab has none there; `widgets::TabBar` draws both;
+  iced's menu
   `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled

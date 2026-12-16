@@ -1556,11 +1556,11 @@ where
     crate::handle_at::<Renderer>(chevron_size(r))
 }
 
-/// [`crate::IndicatorLook`] of the 0.8.0 model: the selected tab's
+/// The line's look in the 0.8.0 model: the selected tab's
 /// indicator (`tab.indicator(SELECTED)`: its fill, its least height as the
-/// line's thickness) along `tab.indicator_side`, rounded on top as the
-/// selected tab's corners (`tab.tab(SELECTED).corners`) where it runs along
-/// the top, square, iced's own, where the theme states no corners; `None`
+/// line's thickness) along `tab.indicator_side`, rounded on top by its own
+/// corners, else by the selected tab's (`tab.tab(SELECTED).corners`), where
+/// it runs along the top, square where the theme states neither; `None`
 /// where the theme leaves the fill, the thickness or the side unstated, or
 /// states a thickness that is not a positive, finite length. Each part is
 /// asked with `DISABLED` too where not `enabled`.
@@ -1568,22 +1568,29 @@ where
 pub(crate) fn tab_indicator_look(
     r: &ResolvedTheme,
     enabled: bool,
-) -> Mapped<Option<crate::IndicatorLook>> {
+) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
+    use crate::tab_indicator::{IndicatorLook, top_corners};
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let (state, fill_home, corners_home) = if enabled {
+    let (state, fill_home, corner_homes) = if enabled {
         (
             WidgetState::SELECTED,
             "tab.indicator(SELECTED).fill",
-            "tab.tab(SELECTED).corners",
+            [
+                "tab.indicator(SELECTED).corners",
+                "tab.tab(SELECTED).corners",
+            ],
         )
     } else {
         (
             WidgetState::SELECTED | WidgetState::DISABLED,
             "tab.indicator(SELECTED|DISABLED).fill",
-            "tab.tab(SELECTED|DISABLED).corners",
+            [
+                "tab.indicator(SELECTED|DISABLED).corners",
+                "tab.tab(SELECTED|DISABLED).corners",
+            ],
         )
     };
     let indicator = t.indicator(state);
@@ -1598,16 +1605,19 @@ pub(crate) fn tab_indicator_look(
     let (align, radius) = match side {
         TabIndicatorSide::Top => {
             let tab = t.tab(state);
-            let radius = if tab.stated.contains(PartStated::CORNERS) {
-                crate::top_corners(borders::radius(&tab, corners_home)?)
-            } else {
-                iced_core::border::Radius::default()
+            let round = [&indicator, &tab]
+                .into_iter()
+                .zip(corner_homes)
+                .find(|(part, _)| part.stated.contains(PartStated::CORNERS));
+            let radius = match round {
+                Some((part, home)) => top_corners(borders::part_radii(part, home)?),
+                None => iced_core::border::Radius::default(),
             };
             (Vertical::Top, radius)
         }
         TabIndicatorSide::Bottom => (Vertical::Bottom, iced_core::border::Radius::default()),
     };
-    Ok(Some(crate::IndicatorLook {
+    Ok(Some(IndicatorLook {
         color,
         width,
         align,
@@ -1638,7 +1648,7 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_indicator_with(
+    Ok(crate::tab_indicator::tab_indicator_with(
         tab_indicator_look(r, true)?,
         tab,
         active,
@@ -1649,9 +1659,10 @@ where
 /// selected tab's indicator is tall (`tab.indicator(SELECTED).min_size[1]`)
 /// in its fill (`tab.indicator(SELECTED).fill`), as wide as the space it is
 /// given, along the top or the bottom of that space as `tab.indicator_side`
-/// says -- rounded on top as the selected tab's corners are
-/// (`tab.tab(SELECTED).corners`, square where the theme states none), since
-/// Breeze fills its strip from the tab's rounded frame
+/// says -- along the top, the tab's rounded outline cut off at the line's
+/// thickness, the corners its own (`tab.indicator(SELECTED).corners`), else
+/// the selected tab's (`tab.tab(SELECTED).corners`), square where the theme
+/// states neither, since Breeze fills its strip from the tab's rounded frame
 /// (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
 /// the thickness or the side unstated, or states a thickness that is not a
 /// positive, finite length. Lay it over a tab as [`tab_indicator`] does, or
@@ -1671,7 +1682,7 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(tab_indicator_look(r, true)?.map(crate::indicator_line))
+    Ok(tab_indicator_look(r, true)?.map(crate::tab_indicator::indicator_line))
 }
 
 /// The flares [`tab_flares`] draws: the outward radius

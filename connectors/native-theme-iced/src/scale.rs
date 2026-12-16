@@ -20,6 +20,10 @@ use iced_futures::Subscription;
 /// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
 const UNSTATED: f32 = 1.0;
 
+/// How near a whole logical pixel a side counts as on it: what adding up a
+/// layout's `f32`s leaves.
+const WHOLE: f32 = 1.0 / 256.0;
+
 thread_local! {
     /// The scale of the window being drawn, as the innermost
     /// [`window_scale`] drawing now states it.
@@ -58,6 +62,33 @@ pub(crate) fn scrolled() -> f32 {
 /// itself, restored after it as [`with_scale`] does.
 pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
     with(&SCROLLED, scrolled() + by, draw)
+}
+
+/// `bounds` with no side across a physical pixel it need not cross: where a
+/// [`window_scale`] states the scale, a side off the whole logical pixels,
+/// where room shared out or halved puts one, lies on the nearest physical
+/// one. A side on a whole logical pixel stays there at every scale, as a KDE
+/// widget's sides, which are whole numbers, do.
+pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
+    let Some(scale) = stated() else {
+        return bounds;
+    };
+    let side = |at: f32, scrolled: f32| {
+        let at = at - scrolled;
+        let placed = if (at - at.round()).abs() < WHOLE {
+            at
+        } else {
+            (at * scale).round() / scale
+        };
+        placed + scrolled
+    };
+    let (x, y) = (side(bounds.x, 0.0), side(bounds.y, scrolled()));
+    Rectangle {
+        x,
+        y,
+        width: side(bounds.x + bounds.width, 0.0) - x,
+        height: side(bounds.y + bounds.height, scrolled()) - y,
+    }
 }
 
 /// `draw` with `value` in `cell`, the value before put back after it, also
