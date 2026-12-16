@@ -10,7 +10,7 @@ use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, regi
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, reads, scope, text};
+use crate::{keys, layers, motion, reads, scope, text};
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -632,7 +632,10 @@ fn switch_ui(
     let part = resolved.map(|r| r.switch.thumb(state));
     let slide = resolved
         .zip(part.as_ref())
-        .and_then(|(r, part)| Motion::of(r, part.transition, "").ok())
+        .and_then(|(r, part)| {
+            let rest = r.switch.thumb(WidgetState::NONE);
+            Motion::of(r, motion::way(&rest, part), "").ok()
+        })
         .flatten();
     let target = if checked { 1.0 } else { 0.0 };
     // a curve that overshoots takes the thumb no further than its ends

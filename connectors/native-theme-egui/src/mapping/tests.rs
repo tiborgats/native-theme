@@ -524,6 +524,126 @@ fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Err
             assert_eq!(got, count, "{home}: {property}, {timing}");
         }
     }
+    let undrawable = "field.transition = { duration_ms = 100, delay_ms = 0, \
+                      timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
+    for (fades, count) in [("", 1), ("field.fades = []", 0)] {
+        for widget in ["input", "text_area"] {
+            let atlas = patched_light(
+                Preset::Adwaita,
+                &format!("[[widgets.{widget}.rules]]\nstates = []\n{undrawable}\n{fades}\n"),
+            )?;
+            let notes = atlas.notes().iter().filter(|note| {
+                matches!(note, crate::Note::Unmapped { path }
+                    if path.starts_with(&format!("{widget}.field(")) && path.ends_with("transition"))
+            });
+            assert_eq!(notes.count(), count, "{widget} {fades}");
+        }
+    }
+    Ok(())
+}
+
+/// The line of a field that states a transition and no fades goes over it to the focused look and
+/// back; one that states it has no fades (`"none"`, `[]`) changes it at once, its transition not
+/// read (R13). Each for a field of one line and of several.
+#[test]
+fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    use egui::Color32;
+    for (fades, whole) in [
+        ("", false),
+        ("field.fades = \"none\"", true),
+        ("field.fades = []", true),
+    ] {
+        for widget in ["input", "text_area"] {
+            let case = format!("{widget} {fades}");
+            let atlas = patched_light(
+                Preset::Adwaita,
+                &format!(
+                    "[[widgets.{widget}.rules]]\nstates = []\n\
+                     field.stroke = {{ width = 1, color = \"#000000\" }}\n\
+                     field.transition = {{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }}\n\
+                     {fades}\n[[widgets.{widget}.rules]]\nstates = [\"focused\"]\n\
+                     field.stroke = {{ width = 1, color = \"#c80000\" }}\n"
+                ),
+            )?;
+            let ctx = egui::Context::default();
+            atlas.install(&ctx);
+            ctx.set_theme(egui::Theme::Light);
+            let r = atlas.resolved_for(egui::Theme::Light).ok_or("no theme")?;
+            let id = egui::Id::unique("field");
+            let mut line = |ms: f64, focused: bool| {
+                let input = egui::RawInput {
+                    time: Some(1.0 + ms / 1000.0),
+                    focused: true,
+                    ..Default::default()
+                };
+                let mut color = None;
+                let mut out = ctx.run_ui(input, |ui| {
+                    ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                        ui.ctx().memory_mut(|memory| {
+                            if focused {
+                                memory.request_focus(id);
+                            } else {
+                                memory.surrender_focus(id);
+                            }
+                        });
+                        let frame = match widget {
+                            "input" => super::input_frame(ui, id, r).ok(),
+                            _ => super::text_area_frame(ui, id, r)
+                                .ok()
+                                .map(|(frame, _)| frame),
+                        };
+                        color = frame.map(|frame| frame.stroke.color);
+                        ui.add(egui::TextEdit::singleline(&mut String::new()).id(id));
+                    });
+                });
+                out.textures_delta.clear();
+                color.ok_or("no frame")
+            };
+            let (rest, full) = (Color32::BLACK, Color32::from_rgb(200, 0, 0));
+            line(0.0, false)?;
+            assert_eq!(line(10.0, false)?, rest, "{case}");
+            let first = line(100.0, true)?;
+            assert_eq!(first, if whole { full } else { rest }, "{case}");
+            let half = line(150.0, true)?;
+            assert_eq!(half == full, whole, "{case}: {half:?}");
+            assert_eq!(line(210.0, true)?, full, "{case}");
+            let left = line(300.0, false)?;
+            assert_eq!(left, if whole { rest } else { full }, "{case}");
+            assert_eq!(line(410.0, false)?, rest, "{case}");
+        }
+    }
+    Ok(())
+}
+
+/// The highlight of egui's own scroll bars: over the handle's transition, at once where the
+/// handle states that it has no fades (R13).
+#[test]
+fn eguis_own_scroll_bar_reads_no_transition_where_no_fades_are_stated()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    for (fades, time) in [("", 0.2), ("thumb.fades = \"none\"", 0.0)] {
+        let atlas = patched_light(
+            Preset::Adwaita,
+            &format!(
+                "[[widgets.scrollbar.rules]]\nstates = []\n\
+                 thumb.transition = {{ duration_ms = 200, delay_ms = 0, timing = \"linear\" }}\n\
+                 {fades}\n"
+            ),
+        )?;
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        let mut shown = None;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.native_scope(Role::Scrollbar, RoleVariant::Normal, |ui| {
+                shown = Some(ui.style().animation_time);
+            });
+        });
+        out.textures_delta.clear();
+        assert_eq!(shown, Some(time), "{fades}");
+    }
     Ok(())
 }
 

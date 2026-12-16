@@ -9,6 +9,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, egui};
 
+use crate::motion::way;
 use crate::{fade, reads};
 
 /// What an indicator's widget states beside its part: `checked_fill_alpha`, `hover_line_over`.
@@ -73,7 +74,7 @@ impl Indicator {
             rest.stated_fades().unwrap_or_default(),
             state,
         );
-        let check = FlagFades::check(ctx, id, r, now.transition, state);
+        let check = FlagFades::check(ctx, id, r, way(rest, now), state);
         Self {
             passes: fades.indicator_passes(check, alpha, over),
             check: check.map(|(_, come)| come),

@@ -156,7 +156,7 @@ pub(crate) struct ScrollbarCell {
 pub(crate) struct HoverFade {
     pub duration: f32,
     pub delay: f32,
-    /// `None` for a curve egui's enum lacks.
+    /// `None` for a curve egui's enum lacks, and for a change at once.
     pub easing: Option<egui::emath::easing::Easing>,
 }
 

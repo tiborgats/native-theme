@@ -1,12 +1,12 @@
 //! What spec §4.7's free accessors (the crate root's) share: egui's own text size for a
 //! slot, the default button's look, the field margins and frames, and the expander's arrow.
 
-use native_theme::{FlagFade, ResolvedTheme, WidgetState};
+use native_theme::{FlagFade, ResolvedTheme, Transition, WidgetState};
 
 use crate::convert::{
     button_padding_outside, clamp_length, finite_or, padding_with_line, to_corner_radius, to_margin,
 };
-use crate::fades::FlagFades;
+use crate::fades::{FlagFades, Motion, fade};
 
 /// egui's own size for a stock `TextStyle` slot (`egui/src/style.rs:1414-1424`); `None` only
 /// for a key those five never lack.
@@ -160,16 +160,17 @@ pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
 /// states one, the field's own border, where it has one, whether the frame strokes no side,
-/// the field's line lying on some sides only, which the caller paints, and the theme with the
-/// fades the field states at its base (`PartStyle::stated_fades`; none where it states none),
-/// by which its line changes.
+/// the field's line lying on some sides only, which the caller paints, and the theme with what
+/// its line changes by: the fades the field states at its base (`PartStyle::stated_fades`), or,
+/// where it says nothing of them, the transition it states in the state it goes to.
 pub(crate) struct FieldFrameSource<'a> {
     pub margin: egui::Margin,
     pub focus: Option<egui::Color32>,
     pub own: Option<OwnBorder>,
     pub strokeless: bool,
     pub theme: &'a ResolvedTheme,
-    pub fades: &'a [FlagFade],
+    pub fades: Option<&'a [FlagFade]>,
+    pub transition: &'a dyn Fn(WidgetState) -> Option<Transition>,
 }
 
 /// A field's own border: its width in every state, its resting colour and its corner radius,
@@ -246,11 +247,14 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
     };
     let stroke = if src.strokeless {
         egui::Stroke::NONE
-    } else {
-        let fades = FlagFades::of(ctx, (id, None), src.theme, src.fades, state);
+    } else if let Some(fades) = src.fades {
+        let fades = FlagFades::of(ctx, (id, None), src.theme, fades, state);
         fades
             .line(|state| Some(line(state)))
             .unwrap_or_else(|| line(state))
+    } else {
+        let motion = Motion::of(src.theme, (src.transition)(state), "");
+        fade(ctx, id, line(state), motion.ok().flatten())
     };
     let state = entry(state);
     let corner_radius = match &src.own {

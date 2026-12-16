@@ -3,7 +3,7 @@
 //! `transition` ([`fade`]).
 
 use native_theme_egui::native_theme::{
-    ButtonQuery, PartStated, PartStyle, ResolvedTheme, WidgetState,
+    ButtonQuery, PartStated, PartStyle, ResolvedTheme, Transition, WidgetState,
 };
 use native_theme_egui::{FlagFades, Motion, Note, egui, fade};
 
@@ -40,6 +40,14 @@ pub(crate) fn shown(
     let line = fades.line(|state| Some(look(state).1));
     let shown = (fill.unwrap_or(target.0), line.unwrap_or(target.1));
     (shown, true)
+}
+
+/// The transition a part goes to `now`, its look at a state, by beside its fades, as an
+/// indicator's check and a switch's thumb do; none where `rest`, the part at its base, states
+/// that it has no fades, which is every change at once.
+pub(crate) fn way(rest: &PartStyle, now: &PartStyle) -> Option<Transition> {
+    let at_once = rest.stated_fades().is_some_and(<[_]>::is_empty);
+    now.transition.filter(|_| !at_once)
 }
 
 /// The home of a part's transition in each state its widget asks it in, at rest first.
@@ -236,7 +244,8 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
         },
     ] {
         let rest = (part.at)(WidgetState::NONE);
-        if part.with_fades || rest.stated_fades().is_none() {
+        let goes_by_it = |fades: &[_]| part.with_fades && !fades.is_empty();
+        if rest.stated_fades().is_none_or(goes_by_it) {
             for (state, home) in part.transitions {
                 let transition = (part.at)(*state).transition;
                 // one the state takes over from the rest is noted there

@@ -1764,7 +1764,8 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
             own: None,
             strokeless,
             theme: r,
-            fades: field.stated_fades().unwrap_or_default(),
+            fades: field.stated_fades(),
+            transition: &|state| r.input.field(state).transition,
         },
     ))
 }
@@ -1832,7 +1833,8 @@ pub fn text_area_frame(
             }),
             strokeless,
             theme: r,
-            fades: field.stated_fades().unwrap_or_default(),
+            fades: field.stated_fades(),
+            transition: &|state| r.text_area.field(state).transition,
         },
     );
     Ok((frame, notes))

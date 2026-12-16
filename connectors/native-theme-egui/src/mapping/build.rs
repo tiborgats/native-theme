@@ -687,9 +687,17 @@ fn note_unchained(r: &ResolvedTheme, notes: &mut Vec<Note>) {
 
 /// The scroll bar thumb's transition (`scrollbar.thumb(NONE).transition`) as egui's highlight
 /// takes it, for a `ScrollArea` the application shows itself: its curve only where egui's
-/// `Easing` has the same one (`emath-0.38.0/src/easing.rs`), else egui's own stays, noted.
+/// `Easing` has the same one (`emath-0.38.0/src/easing.rs`), else egui's own stays, noted. At
+/// once where the thumb states that it has no fades.
 fn thumb_transition(thumb: &PartStyle, notes: &mut Vec<Note>) -> Option<HoverFade> {
     use egui::emath::easing::Easing;
+    if thumb.stated_fades().is_some_and(<[_]>::is_empty) {
+        return Some(HoverFade {
+            duration: 0.0,
+            delay: 0.0,
+            easing: None,
+        });
+    }
     let transition = thumb.transition?;
     let easing = match transition.timing {
         Timing::Linear => Some(Easing::Linear),
@@ -2234,10 +2242,13 @@ pub(crate) fn frame_source(
 ///
 /// [`focus_ring_source`]'s.
 /// Each state's `$p(<state>).shadows` home of a part asked at the states `$state`, with the
-/// state.
+/// state; with a `$field` named, that one's in place of `shadows`.
 macro_rules! layer_homes {
     ($p:literal, [$($state:ident),+]) => {
-        [$((WidgetState::$state, concat!($p, "(", stringify!($state), ").shadows"))),+]
+        layer_homes!($p, "shadows", [$($state),+])
+    };
+    ($p:literal, $field:literal, [$($state:ident),+]) => {
+        [$((WidgetState::$state, concat!($p, "(", stringify!($state), ").", $field))),+]
     };
 }
 
@@ -2282,9 +2293,35 @@ fn note_inner_layers(r: &ResolvedTheme, notes: &mut Vec<Note>) {
 
 /// A [`Note::Unmapped`] at the fades of each field that states one whose timing draws no curve,
 /// or one of a property other than its line, the one [`crate::input_frame`] and
-/// [`crate::text_area_frame`] fade: they change it at once.
+/// [`crate::text_area_frame`] fade: they change it at once. Where a field says nothing of fades,
+/// the same at the transition of each state, one the state takes over from the rest noted there.
 fn note_field_fades(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     let rest = WidgetState::NONE;
+    let input = layer_homes!(
+        "input.field",
+        "transition",
+        [NONE, HOVER, PRESSED, FOCUSED, DISABLED]
+    );
+    let text_area = layer_homes!(
+        "text_area.field",
+        "transition",
+        [NONE, HOVER, PRESSED, FOCUSED, DISABLED]
+    );
+    let of_input: &dyn Fn(WidgetState) -> PartStyle = &|state| r.input.field(state);
+    let of_text_area: &dyn Fn(WidgetState) -> PartStyle = &|state| r.text_area.field(state);
+    for (homes, of) in [(input, of_input), (text_area, of_text_area)] {
+        let base = of(rest);
+        if base.stated_fades().is_some() {
+            continue;
+        }
+        for (state, path) in homes {
+            let transition = of(state).transition;
+            let own = state == rest || transition != base.transition;
+            if own && crate::Motion::of(r, transition, path).is_err() {
+                push_note(notes, Note::Unmapped { path });
+            }
+        }
+    }
     for (part, path) in [
         (r.input.field(rest), "input.field(NONE).fades"),
         (r.text_area.field(rest), "text_area.field(NONE).fades"),

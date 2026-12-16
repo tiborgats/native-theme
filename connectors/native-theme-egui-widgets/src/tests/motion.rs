@@ -554,6 +554,71 @@ fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
     Ok(())
 }
 
+/// R13: a part that states it has no fades, as `"none"` or `[]`, is drawn at once and its
+/// `transition` is not read: each widget under the pointer, and each that turns on and off, shows
+/// in its first frame what it shows once the transition stated would be over.
+#[test]
+fn a_part_that_states_no_fades_is_drawn_at_once() {
+    let way = "{ duration_ms = 200, delay_ms = 0, timing = \"linear\" }";
+    let parts = [
+        ("combo_box", "field"),
+        ("button", "body"),
+        ("slider", "thumb"),
+        ("segmented_control", "segment"),
+        ("switch", "thumb"),
+        ("checkbox", "indicator"),
+        ("radio", "indicator"),
+    ];
+    for fades in ["fades = \"none\"", "fades = []"] {
+        let patch: String = parts
+            .iter()
+            .map(|(widget, part)| {
+                format!(
+                    "[[widgets.{widget}.rules]]\nstates = []\n\
+                     {part}.transition = {way}\n{part}.{fades}\n"
+                )
+            })
+            .collect();
+        let theme = patched_theme(Preset::KdeBreeze, &patch);
+        for (i, (widget, _)) in parts.iter().enumerate() {
+            let on = std::cell::Cell::new(false);
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+                let mut shown = on.get();
+                match i {
+                    0 => one_widget(ui, 6),
+                    1 => ui.add(Button::new("Bold")),
+                    2 => one_widget(ui, 1),
+                    3 => ui.add(SegmentedControl::new(
+                        &mut usize::from(shown),
+                        ["Day", "Week"],
+                    )),
+                    4 => ui.add(Switch::new(&mut shown)),
+                    5 => ui.add(crate::check_box::CheckBox::new(&mut shown, "Check")),
+                    _ => ui.add(RadioButton::new(shown, "Radio")),
+                }
+            });
+            let centre = scene.centre();
+            let mut drawn = |ms, events| flat(&scene.at(ms, events).0.shapes);
+            let mut start = 0.0;
+            for (turn, events) in [
+                (false, enter(centre)),
+                (true, vec![]),
+                (false, vec![]),
+                (false, leave()),
+            ] {
+                on.set(turn);
+                let first = drawn(start, events);
+                assert_eq!(
+                    first,
+                    drawn(start + 900.0, vec![]),
+                    "{widget}: {fades} {turn}"
+                );
+                start += 1000.0;
+            }
+        }
+    }
+}
+
 /// A stated delay is waited in the look the switch leaves.
 #[test]
 fn a_delayed_switch_waits_in_its_old_look() -> TestResult {
