@@ -2462,9 +2462,13 @@ moves = [
 [homes."scrollbar.thumb(HOVER).fill"]
 leaves = ["scrollbar.thumb_hover_color"]
 moves = [
+  { row = "crate::widgets::scroll (focused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (focused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, vertical, handle, on the handle)" },
+  { row = "crate::widgets::scroll (unfocused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (unfocused view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (unfocused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (unfocused view, vertical, handle, on the handle)" },
   { row = "styles::scrollable(UNFOCUSED_VIEW).horizontal_rail.scroller.background", statuses = ["Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).horizontal_rail.scroller.border", statuses = ["Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -2478,9 +2482,13 @@ moves = [
 
 [homes."scrollbar.thumb(HOVER).stroke.color"]
 moves = [
+  { row = "crate::widgets::scroll (focused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (focused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (focused view, vertical, handle, on the handle)" },
+  { row = "crate::widgets::scroll (unfocused view, horizontal, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (unfocused view, horizontal, handle, on the handle)" },
+  { row = "crate::widgets::scroll (unfocused view, vertical, handle, held)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::scroll (unfocused view, vertical, handle, on the handle)" },
   { row = "styles::scrollable(UNFOCUSED_VIEW).horizontal_rail.scroller.border", statuses = ["Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).vertical_rail.scroller.border", statuses = ["Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"] },
@@ -2842,9 +2850,15 @@ moves = [
   { row = "crate::widgets::Slider (Horizontal, filled part, hovered)" },
   { row = "crate::widgets::Slider (Horizontal, filled part, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Horizontal, filled part, hovered, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed, focused)" },
   { row = "crate::widgets::Slider (Vertical, filled part, hovered)" },
   { row = "crate::widgets::Slider (Vertical, filled part, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Vertical, filled part, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed, focused)" },
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Hovered"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Hovered"] },
 ]
@@ -2900,9 +2914,15 @@ moves = [
   { row = "crate::widgets::Slider (Horizontal, handle, hovered)" },
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, handle, hovered)" },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::slider.handle.background", statuses = ["Hovered"] },
   { row = "styles::vertical_slider.handle.background", statuses = ["Hovered"] },
 ]
@@ -2913,9 +2933,15 @@ moves = [
   { row = "crate::widgets::Slider (Horizontal, handle, hovered)" },
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, handle, hovered)" },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::slider.handle.border_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::vertical_slider.handle.border_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -2925,8 +2951,12 @@ leaves = ["slider.thumb_hover_border_color"]
 moves = [
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
   { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."slider.thumb(NONE).fill"]
@@ -3196,7 +3226,11 @@ moves = [
   { row = "crate::widgets::TabBar (selected, hovered)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (selected, pressed)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)" },
   { row = "crate::widgets::TabBar (unselected, hovered)" },
+  { row = "crate::widgets::TabBar (unselected, pressed)" },
   { row = "styles::aw::tab_bar.icon_color", statuses = ["Hovered"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Hovered"] },
 ]
@@ -3231,7 +3265,11 @@ moves = [
   { row = "crate::widgets::TabBar (selected, hovered)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (selected, pressed)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)" },
   { row = "crate::widgets::TabBar (unselected, hovered)" },
+  { row = "crate::widgets::TabBar (unselected, pressed)" },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Hovered"] },
 ]
 
@@ -4455,13 +4493,13 @@ homes = ["slider.active_track(HOVER).fill"]
 homes = ["slider.active_track(HOVER).fill"]
 
 [rows."crate::widgets::Slider (Horizontal, filled part, pressed)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Horizontal, filled part, pressed, focused by key)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Horizontal, filled part, pressed, focused)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Horizontal, filled part, rest)"]
 homes = ["slider.active_track(NONE).fill"]
@@ -4476,13 +4514,13 @@ homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slid
 homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Horizontal, handle, pressed)"]
-homes = ["slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Horizontal, handle, pressed, focused by key)"]
-homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Horizontal, handle, pressed, focused)"]
-homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Horizontal, handle, rest)"]
 homes = ["slider.thumb(NONE).fill", "slider.thumb(NONE).stroke.color"]
@@ -4518,13 +4556,13 @@ homes = ["slider.active_track(HOVER).fill"]
 homes = ["slider.active_track(HOVER).fill"]
 
 [rows."crate::widgets::Slider (Vertical, filled part, pressed)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Vertical, filled part, pressed, focused by key)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Vertical, filled part, pressed, focused)"]
-homes = ["slider.active_track(PRESSED).fill"]
+homes = ["slider.active_track(HOVER).fill", "slider.active_track(PRESSED).fill"]
 
 [rows."crate::widgets::Slider (Vertical, filled part, rest)"]
 homes = ["slider.active_track(NONE).fill"]
@@ -4539,13 +4577,13 @@ homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slid
 homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Vertical, handle, pressed)"]
-homes = ["slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Vertical, handle, pressed, focused by key)"]
-homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Vertical, handle, pressed, focused)"]
-homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::Slider (Vertical, handle, rest)"]
 homes = ["slider.thumb(NONE).fill", "slider.thumb(NONE).stroke.color"]
@@ -4584,13 +4622,13 @@ homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).
 homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed, focused by key)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, pressed, focused)"]
-homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (selected, rest)"]
 homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
@@ -4602,6 +4640,9 @@ homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTE
 homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (unselected, hovered)"]
+homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
+
+[rows."crate::widgets::TabBar (unselected, pressed)"]
 homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
 
 [rows."crate::widgets::TabBar (unselected, rest)"]
@@ -4786,7 +4827,7 @@ homes = ["popover.panel.fill", "popover.panel.stroke.color", "popover.text.color
 homes = ["scrollbar.track(NONE).fill"]
 
 [rows."crate::widgets::scroll (focused view, horizontal, handle, held)"]
-homes = ["scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::scroll (focused view, horizontal, handle, on the handle)"]
 homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color"]
@@ -4798,7 +4839,7 @@ homes = ["scrollbar.thumb(NONE).fill", "scrollbar.thumb(NONE).stroke.color"]
 homes = ["scrollbar.track(NONE).fill"]
 
 [rows."crate::widgets::scroll (focused view, vertical, handle, held)"]
-homes = ["scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color"]
 
 [rows."crate::widgets::scroll (focused view, vertical, handle, on the handle)"]
 homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color"]
@@ -4810,7 +4851,7 @@ homes = ["scrollbar.thumb(NONE).fill", "scrollbar.thumb(NONE).stroke.color"]
 homes = ["scrollbar.track(NONE).fill"]
 
 [rows."crate::widgets::scroll (unfocused view, horizontal, handle, held)"]
-homes = ["scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color", "scrollbar.thumb(UNFOCUSED_VIEW).fill"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color", "scrollbar.thumb(UNFOCUSED_VIEW).fill"]
 
 [rows."crate::widgets::scroll (unfocused view, horizontal, handle, on the groove)"]
 homes = ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]
@@ -4825,7 +4866,7 @@ homes = ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]
 homes = ["scrollbar.track(NONE).fill"]
 
 [rows."crate::widgets::scroll (unfocused view, vertical, handle, held)"]
-homes = ["scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color", "scrollbar.thumb(UNFOCUSED_VIEW).fill"]
+homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "scrollbar.thumb(PRESSED).fill", "scrollbar.thumb(PRESSED).stroke.color", "scrollbar.thumb(UNFOCUSED_VIEW).fill"]
 
 [rows."crate::widgets::scroll (unfocused view, vertical, handle, on the groove)"]
 homes = ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]

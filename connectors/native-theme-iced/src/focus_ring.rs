@@ -20,6 +20,7 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
+use native_theme::WidgetState;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -232,6 +233,16 @@ impl UnderlineLook {
     }
 }
 
+/// An indicator's quad with each colour's alpha times `weight`, as a fade
+/// draws an indicator that one of its ends does not show (R13).
+pub(crate) fn weighted(
+    (mut quad, background): (Quad, Background),
+    weight: f32,
+) -> (Quad, Background) {
+    quad.border.color = quad.border.color.scale_alpha(weight);
+    (quad, background.scale_alpha(weight))
+}
+
 /// A text's box in the window: `bounds` with each edge moved outward to a
 /// whole logical pixel (spec §2.6: the label's box, each edge moved outward
 /// to a whole pixel).
@@ -313,6 +324,17 @@ impl Default for Focus {
 }
 
 impl Focus {
+    /// The focus a part at `state` shows: `FOCUSED` in the window that
+    /// holds the OS's, `FOCUS_VISIBLE` where it followed a key.
+    pub(crate) fn of(state: WidgetState) -> Self {
+        Self {
+            field: state.intersects(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE),
+            window: true,
+            by_key: state.contains(WidgetState::FOCUS_VISIBLE),
+            ..Self::default()
+        }
+    }
+
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
     /// where it shows for keyboard focus only.

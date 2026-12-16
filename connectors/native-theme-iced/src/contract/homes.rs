@@ -929,7 +929,7 @@ impl Reading {
         let side = crate::widgets::side_bar_look(r);
         x.accessor(
             "crate::widgets::SideBar (panel)",
-            side.as_ref().map(|look| look.view.frame.clone()),
+            side.as_ref().map(|look| look.view.frame.looks.clone()),
         );
         x.accessor(
             "crate::widgets::SideBar (inset, margin, padding, gap, width)",
@@ -974,7 +974,7 @@ impl Reading {
         let list = crate::widgets::list_look(r);
         x.accessor(
             "crate::widgets::List (frame)",
-            list.as_ref().map(|look| look.frame.clone()),
+            list.as_ref().map(|look| look.frame.looks.clone()),
         );
         x.accessor(
             "crate::widgets::List (inset, padding, least height)",
@@ -1003,7 +1003,7 @@ impl Reading {
         let table = crate::widgets::table_look(r);
         x.accessor(
             "crate::widgets::Table (frame)",
-            table.as_ref().map(|look| look.frame.clone()),
+            table.as_ref().map(|look| look.frame.looks.clone()),
         );
         x.accessor(
             "crate::widgets::Table (inset, padding, least height)",

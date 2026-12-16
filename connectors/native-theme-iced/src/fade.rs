@@ -22,7 +22,8 @@ use std::sync::Arc;
 use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Shell};
 use native_theme::{
-    FlagFade, MotionPreference, PartStated, ResolvedTheme, Timing, Transition, WidgetState,
+    FlagFade, MotionPreference, PartStated, PartStyle, ResolvedTheme, Timing, Transition,
+    WidgetState,
 };
 
 use crate::paint::Look;
@@ -633,12 +634,90 @@ pub(crate) fn faded_look(
     now.mixed(&sum(PartStated::FILL), &sum(PartStated::STROKE))
 }
 
+/// A part's stated fades with its look at each state they draw it from.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FadedPart {
+    pub(crate) runs: FlagRuns,
+    looks: Vec<(WidgetState, Look)>,
+}
+
+impl FadedPart {
+    /// The part of `rest`, its style at rest: its fades ([`FlagRuns::of`])
+    /// and `look` at each state made of some of `flags`; `None` where the
+    /// theme states no fades for it.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] as [`FlagRuns::of`] and as `look` says.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        rest: &PartStyle,
+        home: &'static str,
+        flags: &[WidgetState],
+        look: impl Fn(WidgetState) -> crate::Mapped<Look>,
+    ) -> crate::Mapped<Option<Self>> {
+        let Some(runs) = FlagRuns::of(r, rest.stated_fades(), home)? else {
+            return Ok(None);
+        };
+        let mut states = vec![WidgetState::NONE];
+        for flag in flags {
+            states.extend(states.clone().into_iter().map(|state| state | *flag));
+        }
+        let looks = states
+            .into_iter()
+            .map(|state| Ok((state, look(state)?)))
+            .collect::<crate::Mapped<Vec<_>>>()?;
+        Ok(Some(Self { runs, looks }))
+    }
+
+    /// The part's look at `state`, `now` at a state that is not made of its
+    /// flags (disabled), drawn by `fades` ([`faded_look`]).
+    pub(crate) fn look(&self, fades: &Fades, state: WidgetState, now: &Look) -> Look {
+        faded_look(Some(&self.runs), fades, state, |state| {
+            self.at(state).unwrap_or(now).clone()
+        })
+    }
+
+    /// The part's look at `state`; `None` where it is not made of its flags.
+    pub(crate) fn at(&self, state: WidgetState) -> Option<&Look> {
+        self.looks
+            .iter()
+            .find_map(|(at, look)| (*at == state).then_some(look))
+    }
+}
+
 /// The look at each of `states`, with its weight.
 pub(crate) fn looks<L>(
     states: &[(WidgetState, f32)],
     look: impl Fn(WidgetState) -> L,
 ) -> Vec<(L, f32)> {
     states.iter().map(|&(x, w)| (look(x), w)).collect()
+}
+
+/// The focus indicator of a part at `state` with the weight its colours'
+/// alphas are drawn at, `shown` giving the one it shows at any state: its
+/// own whole where it has no `runs`, else by `fades`' sum over the states
+/// of `FOCUS`: the states that show it weigh together, and two different
+/// ones are the state's own at once (R13).
+pub(crate) fn faded_focus<L: PartialEq>(
+    runs: Option<&FlagRuns>,
+    fades: &Fades,
+    state: WidgetState,
+    shown: impl Fn(WidgetState) -> Option<L>,
+) -> Option<(L, f32)> {
+    let Some(runs) = runs else {
+        return shown(state).map(|look| (look, 1.0));
+    };
+    let mut drawn: Option<(L, f32)> = None;
+    for (look, w) in looks(&fades.states(runs, state, PartStated::FOCUS), &shown) {
+        match (&mut drawn, look) {
+            (Some((one, sum)), Some(look)) if *one == look => *sum += w,
+            (Some(_), Some(_)) => return shown(state).map(|look| (look, 1.0)),
+            (None, Some(look)) => drawn = Some((look, w)),
+            (_, None) => {}
+        }
+    }
+    drawn
 }
 
 impl Fades {

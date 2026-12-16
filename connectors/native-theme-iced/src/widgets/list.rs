@@ -9,7 +9,7 @@ use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::button::IconPaint;
 use super::row::RowLook;
-use super::rows::{Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW, frame_looks};
+use super::rows::{FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW};
 use super::scroll::{ScrollLook, scroll_look};
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
@@ -89,8 +89,10 @@ pub(crate) fn frame_room(rest: &Look, part: &native_theme::PartStyle) -> ([f32; 
 /// frame's focus in a form iced cannot draw.
 pub(crate) fn list_look(r: &ResolvedTheme) -> Mapped<RowsLook> {
     let l = &r.list;
-    let frame = frame_looks(FRAME_HOMES, |flags| l.container(flags))?;
-    let [rest, ..] = &frame;
+    let frame = FrameLook::of(r, FRAME_HOMES, "list.container(NONE).fades", |flags| {
+        l.container(flags)
+    })?;
+    let rest = frame.rest();
     let (inset, inner_radius) = frame_room(rest, &l.container(WidgetState::NONE));
     let [radius, _, _, _] = rest.radii();
     let rows = row_states()

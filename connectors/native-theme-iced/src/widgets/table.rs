@@ -23,11 +23,11 @@ use super::list::{frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{RowLook, paint_row};
 use super::rows::{
-    Keys, RowPaint, STATES, frame_looks, frame_of, index_of, key_target, paint_ring, span_of,
-    view_key,
+    FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
 };
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{state_mut, state_of};
+use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
@@ -54,6 +54,24 @@ const HEADER_POINTER: [WidgetState; 3] = [
     WidgetState::HOVER,
     WidgetState::PRESSED.union(WidgetState::HOVER),
 ];
+
+/// The flags a column header's fades draw it from.
+const HEADER_FLAGS: [WidgetState; 3] = [
+    WidgetState::SELECTED,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+];
+
+/// The state of a header over a selected cell or not, in the pointer's
+/// state `pointer`.
+fn header_state(selected: bool, pointer: usize) -> WidgetState {
+    let pointer = HEADER_POINTER.get(pointer).copied().unwrap_or_default();
+    if selected {
+        WidgetState::SELECTED | pointer
+    } else {
+        pointer
+    }
+}
 
 /// A column's sort.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,7 +169,7 @@ pub(crate) struct SortArrows {
 pub(crate) struct TableLook {
     /// `list.container` by the pointer and the focus
     /// ([`super::rows::FRAME`]).
-    pub(crate) frame: [Look; 4],
+    pub(crate) frame: FrameLook,
     /// The cells' room inside the frame, top, right, bottom, left: its line
     /// on each side plus its padding where stated.
     pub(crate) inset: [f32; 4],
@@ -178,6 +196,8 @@ pub(crate) struct TableLook {
     pub(crate) stripes: bool,
     /// Each header state of [`header_states`].
     pub(crate) headers: Vec<HeaderPaint>,
+    /// The headers' fades, where the theme states them.
+    header_fades: Option<FadedPart>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
     /// padding, none on a side it leaves unstated, plus its line on each
     /// side.
@@ -214,8 +234,13 @@ pub(crate) struct TableLook {
 pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
     let l = &r.list;
     let q = |flags: WidgetState| table_query(flags, false);
-    let frame = frame_looks(FRAME_HOMES, |flags| l.container(q(flags)))?;
-    let [rest, ..] = &frame;
+    let frame = FrameLook::of(
+        r,
+        FRAME_HOMES,
+        "list.container(NONE; table).fades",
+        |flags| l.container(q(flags)),
+    )?;
+    let rest = frame.rest();
     let (inset, inner_radius) = frame_room(rest, &l.container(q(WidgetState::NONE)));
     let [radius, _, _, _] = rest.radii();
     let row_homes = super::rows::row_homes!("list.row", "; table")
@@ -304,6 +329,13 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
         grid_color: crate::to_color(l.grid_color),
         stripes: l.alternate_rows.unwrap_or(false),
         headers,
+        header_fades: FadedPart::of(
+            r,
+            &header,
+            "list.header(NONE; table).fades",
+            &HEADER_FLAGS,
+            |flags| Look::of(&l.header(q(flags)), "list.header(..; table)", None),
+        )?,
         header_padding: Padding {
             top: stated.top + line_top,
             right: stated.right + line_right,
@@ -692,14 +724,31 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, the header pressed, the cells' horizontal scroll, and the
-/// header hovered at the last redraw.
+/// last event, the header pressed, the cells' horizontal scroll, the
+/// header hovered and the one pressed at the last redraw, the frame's
+/// fades and each header's.
 struct State {
     focus: Focus,
     over: bool,
     pressed: Option<usize>,
     scrolled: f32,
     shown: Option<(Option<usize>, Option<usize>)>,
+    frame: Fades,
+    headers: Vec<Fades>,
+}
+
+impl State {
+    /// The pointer's index into [`HEADER_POINTER`] on header `i`, the
+    /// pointer over header `hovered`.
+    fn header_pointer(&self, i: usize, hovered: Option<usize>) -> usize {
+        if self.pressed == Some(i) && hovered == Some(i) {
+            2
+        } else if hovered == Some(i) && self.pressed.is_none() {
+            1
+        } else {
+            0
+        }
+    }
 }
 
 /// The body's layout inside the panel's `layout`: the scroll area's
@@ -769,6 +818,8 @@ where
             pressed: None,
             scrolled: 0.0,
             shown: None,
+            frame: Fades::default(),
+            headers: Vec::new(),
         })
     }
 
@@ -1072,8 +1123,20 @@ where
         if focus != before || over != state.over {
             shell.request_redraw();
         }
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            let held = (focus.field && focus.window, over);
+            self.look.frame.frame(&mut state.frame, held, *now, shell);
+            if let Some(part) = &self.look.header_fades {
+                let selected = self.has_selection();
+                let states: Vec<WidgetState> = (0..count)
+                    .map(|i| header_state(selected, state.header_pointer(i, hovered)))
+                    .collect();
+                state.headers.resize_with(count, Fades::default);
+                if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                    shell.request_redraw();
+                }
+            }
         } else if state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -1125,7 +1188,7 @@ where
         paint_part(
             renderer,
             bounds,
-            frame_of(&look.frame, focused, cursor.is_over(bounds)),
+            &look.frame.look(&state.frame, focused, state.over),
         );
         let count = self.headers.len();
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
@@ -1137,7 +1200,12 @@ where
             .strip(layout)
             .and_then(|strip| strip.intersection(viewport))
         {
-            let hovered = self.header_at(layout, cursor, state.scrolled);
+            // As the last frame's update saw the pointer, whose state the
+            // fades are at.
+            let hovered = match state.shown {
+                Some((hovered, _)) => hovered,
+                None => self.header_at(layout, cursor, state.scrolled),
+            };
             let selected = self.has_selection();
             let scrolled = state.scrolled;
             let moved = cursor.position().map_or(cursor, |p| {
@@ -1156,20 +1224,21 @@ where
                         .zip(layout.children())
                         .enumerate()
                     {
-                        let pointer = if state.pressed == Some(i) && hovered == Some(i) {
-                            2
-                        } else if hovered == Some(i) && state.pressed.is_none() {
-                            1
-                        } else {
-                            0
-                        };
+                        let pointer = state.header_pointer(i, hovered);
                         let Some(paint) =
                             header_index(selected, pointer).and_then(|at| look.headers.get(at))
                         else {
                             continue;
                         };
                         let section = node.bounds();
-                        paint_part(renderer, section, &paint.look);
+                        match (&look.header_fades, state.headers.get(i)) {
+                            (Some(part), Some(fades)) => {
+                                let at = header_state(selected, pointer);
+                                let faded = part.look(fades, at, &paint.look);
+                                paint_part(renderer, section, &faded);
+                            }
+                            _ => paint_part(renderer, section, &paint.look),
+                        }
                         if let Some((color, width)) = look.section_line
                             && i.saturating_add(1) < count
                         {

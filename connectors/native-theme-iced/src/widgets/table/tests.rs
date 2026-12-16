@@ -3,11 +3,14 @@ use std::cell::RefCell;
 use iced_core::keyboard::key;
 use iced_core::text::LineHeight;
 use iced_core::{Pixels, keyboard};
-use native_theme::{Preset, ThemeContext};
+use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{
+    El, TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde,
+    lined,
+};
 
 const SIZE: Size = Size::new(300.0, 200.0);
 const ID: &str = "table";
@@ -528,6 +531,79 @@ fn page_up_measures_from_the_row_above_its_grid_line() {
     assert_eq!(page_up(0.0), Some(11));
 }
 
+/// The table of [`table_of`]'s columns under `r` in a window whose frames
+/// are taken at set times.
+fn followed(r: &ResolvedTheme) -> Result<Timed<'static>, Box<dyn std::error::Error>> {
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = vec![vec![label("Cell"), label("Cell")]];
+    let table = Table::new(r, columns, rows, None, |_| ())?
+        .height(Length::Fixed(120.0))
+        .id(widget::Id::new(ID));
+    Ok(Timed::new(table.into(), SIZE)?)
+}
+
+/// K194 on the frame round a table: its line fades as a field's.
+#[test]
+fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| patch.list(ListRule::new().states(state).container(part)));
+    let columns = vec![Column::new(label("Name"))];
+    let table = Table::new(&r, columns, vec![vec![label("Cell")]], None, |_| ())?
+        .height(Length::Fixed(120.0))
+        .id(widget::Id::new(ID));
+    assert_focus_fades_from_the_hovered_line(
+        table.into(),
+        SIZE,
+        (0, 60),
+        Point::new(20.0, 90.0),
+        ID,
+    )
+}
+
+/// K200: a header's hovered fill fades over 100 ms each way and starts
+/// again where it turns; of the headers going off the last alone is drawn
+/// so; at once under less motion.
+#[test]
+fn a_hovered_headers_fill_fades_and_starts_again() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let mut t = followed(&kde())?;
+    let (_, headers, _) = nodes(&t.window);
+    let [a, b] = headers.as_slice() else {
+        return Err("two headers".into());
+    };
+    let (first, second) = (
+        at(Point::new(a.x + 3.0, a.y + 3.0)),
+        at(Point::new(b.x + 3.0, b.y + 3.0)),
+    );
+    let [a, b] = [a, b].map(|h| ((h.x + 3.0) as u32, (h.y + 3.0) as u32));
+    let rest = t.at(0, none).px(a);
+    assert_eq!(t.at(100, first).px(a), rest, "the fade's start");
+    assert!(t.redraw);
+    let half = t.at(150, first).px(a);
+    let hovered = t.at(200, first).px(a);
+    assert_ne!(hovered, rest);
+    assert_between(half, rest, hovered, 0.5, "coming on");
+
+    let _ = t.at(300, second);
+    let frame = t.at(350, second);
+    assert_between(frame.px(a), hovered, rest, 0.5, "the first going off");
+    assert_between(frame.px(b), rest, hovered, 0.5, "the second coming on");
+    let frame = t.at(360, none);
+    assert_eq!(frame.px(b), hovered, "off from whole");
+    assert_eq!(frame.px(a), rest, "the earlier one gone");
+    assert_between(t.at(410, none).px(b), hovered, rest, 0.5, "going off");
+    assert_eq!(t.at(420, second).px(b), rest, "on from none");
+
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let mut t = followed(&r)?;
+        assert_eq!(t.at(0, none).px(a), rest);
+        assert_eq!(t.at(100, first).px(a), hovered, "{motion:?}");
+        assert_eq!(t.at(200, none).px(a), rest, "{motion:?}");
+    }
+    Ok(())
+}
+
 /// The first and the last row keep inside the frame's rounded corners: no
 /// pixel whose centre lies outside the frame's inside, its line's inner
 /// edge rounded by `inner_radius`, takes the selection's fill, the last
@@ -539,7 +615,7 @@ fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
     let look = table_look(&r)?;
     let radius = look.inner_radius;
     assert!(radius > 0.0, "kde-breeze's frame is rounded");
-    let [top, right, bottom, left] = look.frame[0].line_sides();
+    let [top, right, bottom, left] = look.frame.rest().line_sides();
     let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
     for row in [0, 2] {
         let spec = Spec {

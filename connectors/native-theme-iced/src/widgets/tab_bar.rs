@@ -15,15 +15,30 @@ use iced_widget::button;
 use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
+use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::paint::{Look, paint_part};
 use crate::tab_flares::FlareLook;
 use crate::{
     IndicatorLook, Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of,
 };
 
-/// The pointer's states a tab is asked in: at rest, hovered, pressed.
-const POINTER: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+/// The pointer's states a tab is asked in: at rest, hovered, pressed, which
+/// shows only while the pointer is over it.
+const POINTER: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED.union(WidgetState::HOVER),
+];
+
+/// The flags a tab's fades draw it from.
+const FLAGS: [WidgetState; 5] = [
+    WidgetState::SELECTED,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUS_VISIBLE,
+];
 
 /// The focus's states a tab is asked in: none, the focus a pointer gave,
 /// the focus a key gave.
@@ -101,6 +116,8 @@ pub(crate) struct TabBarLook {
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
     pub(crate) tabs: Vec<TabLook>,
+    /// The tabs' fades, where the theme states them.
+    fades: Option<FadedPart>,
     /// A tab's padding round its label.
     pub(crate) padding: Padding,
     /// A tab's least width and height, where stated.
@@ -168,20 +185,21 @@ impl TabBarLook {
 /// flares or the focus in a form iced cannot draw, or the focus as a fill.
 pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
     let t = &r.tab;
+    let tab = |flags: WidgetState| -> Mapped<Look> {
+        let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;
+        Ok(if flags.contains(WidgetState::SELECTED) {
+            let [top_left, top_right, _, _] = look.radii();
+            look.with_radii([top_left, top_right, 0.0, 0.0])
+        } else {
+            look
+        })
+    };
     let tabs = tab_states()
         .into_iter()
         .map(|(flags, _)| {
-            let label = t.label(flags);
-            let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&label))?;
-            let look = if flags.contains(WidgetState::SELECTED) {
-                let [top_left, top_right, _, _] = look.radii();
-                look.with_radii([top_left, top_right, 0.0, 0.0])
-            } else {
-                look
-            };
             Ok(TabLook {
-                look,
-                label: text_color_of(&label),
+                look: tab(flags)?,
+                label: text_color_of(&t.label(flags)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -222,6 +240,13 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
     Ok(TabBarLook {
         bar: Look::of(&t.bar(WidgetState::NONE), "tab.bar(NONE)", None)?,
         tabs,
+        fades: FadedPart::of(
+            r,
+            &t.tab(WidgetState::NONE),
+            "tab.tab(NONE).fades",
+            &FLAGS,
+            tab,
+        )?,
         padding: crate::padding_with(&t.tab(WidgetState::NONE), line, button::DEFAULT_PADDING),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
@@ -472,7 +497,7 @@ where
 /// selection, room and tab widths it was last revealed for, the pixels a touchpad has
 /// moved the strip by since the last tab it scrolled, the wheel's lines
 /// since the last step it took, the strip's view in the bar's coordinates,
-/// and what was shown at the last redraw.
+/// what was shown at the last redraw, and each tab's fades.
 struct State {
     focus: Focus,
     pressed: Option<usize>,
@@ -483,6 +508,7 @@ struct State {
     lines: Vector,
     view: Rectangle,
     shown: Option<Shown>,
+    fades: Vec<Fades>,
 }
 
 /// What a redraw showed: the tab hovered, the tab pressed, the focus.
@@ -533,7 +559,8 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
 
     /// What shows the focus on the selected tab where the strip's `view`
     /// shows it, the pointer over tab `hovered`: the underline under its
-    /// label, or the ring inside it; nothing while the bar lacks the focus.
+    /// label, or the ring inside it, by the tab's fades; nothing while the
+    /// bar lacks the focus.
     fn focus_quads(
         &self,
         state: &State,
@@ -541,24 +568,29 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         view: Rectangle,
         hovered: Option<usize>,
     ) -> Vec<(Quad, Background)> {
-        let focus = state.focus;
         let Some(tab) = layout
             .children()
             .nth(self.selected)
-            .filter(|tab| focus.field && focus.window && view.contains(tab.bounds().center()))
+            .filter(|tab| view.contains(tab.bounds().center()))
         else {
             return Vec::new();
         };
+        let runs = self.look.fades.as_ref().map(|part| &part.runs);
+        let settled = Fades::default();
+        let fades = state.fades.get(self.selected).unwrap_or(&settled);
+        let flags = self.tab_state(state, self.selected, hovered);
         match self.look.focus {
             TabFocus::None => Vec::new(),
             TabFocus::Underline(line) => {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                if !focus.underlines(&line) {
-                    return Vec::new();
-                }
-                line.quad(text_box(label), layout.bounds(), crate::scale::current())
+                let shown = |flags| Focus::of(flags).underlines(&line).then_some(line);
+                faded_focus(runs, fades, flags, shown)
+                    .and_then(|(line, weight)| {
+                        line.quad(text_box(label), layout.bounds(), crate::scale::current())
+                            .map(|quad| weighted(quad, weight))
+                    })
                     .into_iter()
                     .collect()
             }
@@ -585,21 +617,45 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                     })
                 };
                 let bounds = tab.bounds();
-                focus
-                    .shown(rounded(pointer), rounded(key))
-                    .map(|ring| {
-                        [ring.quad(bounds), ring.inner_quad(bounds)]
-                            .into_iter()
-                            .flatten()
-                            .collect()
-                    })
-                    .unwrap_or_default()
+                let (pointer, key) = (rounded(pointer), rounded(key));
+                faded_focus(runs, fades, flags, |flags| {
+                    Focus::of(flags).shown(pointer, key)
+                })
+                .map(|(ring, weight)| {
+                    [ring.quad(bounds), ring.inner_quad(bounds)]
+                        .into_iter()
+                        .flatten()
+                        .map(|quad| weighted(quad, weight))
+                        .collect()
+                })
+                .unwrap_or_default()
             }
         }
     }
 
     /// The look of tab `i` in `state`, with the pointer over tab `hovered`.
     fn tab_look(&self, state: &State, i: usize, hovered: Option<usize>) -> Option<&TabLook> {
+        let (pointer, focus) = self.tab_indices(state, i, hovered);
+        self.look
+            .tabs
+            .get(index_of(i == self.selected, pointer, focus)?)
+    }
+
+    /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
+    fn tab_state(&self, state: &State, i: usize, hovered: Option<usize>) -> WidgetState {
+        let (pointer, focus) = self.tab_indices(state, i, hovered);
+        let flags = |table: [WidgetState; 3], at: usize| table.get(at).copied().unwrap_or_default();
+        let selected = if i == self.selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::NONE
+        };
+        selected | flags(POINTER, pointer) | flags(FOCUS, focus)
+    }
+
+    /// The indices into [`POINTER`] and [`FOCUS`] of tab `i` in `state`,
+    /// with the pointer over tab `hovered`.
+    fn tab_indices(&self, state: &State, i: usize, hovered: Option<usize>) -> (usize, usize) {
         let selected = i == self.selected;
         let pointer = if state.pressed == Some(i) && hovered == Some(i) {
             2
@@ -613,7 +669,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         } else {
             0
         };
-        self.look.tabs.get(index_of(selected, pointer, focus)?)
+        (pointer, focus)
     }
 }
 
@@ -637,6 +693,7 @@ where
             lines: Vector::ZERO,
             view: Rectangle::default(),
             shown: None,
+            fades: Vec::new(),
         })
     }
 
@@ -970,8 +1027,16 @@ where
             pressed: state.pressed,
             focus: state.focus,
         };
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            if let Some(part) = &self.look.fades {
+                let states: Vec<WidgetState> =
+                    (0..count).map(|i| self.tab_state(state, i, hit)).collect();
+                state.fades.resize_with(count, Fades::default);
+                if frame_parts(&mut state.fades, &part.runs, &states, *now) {
+                    shell.request_redraw();
+                }
+            }
         } else if state.focus != before || state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -996,7 +1061,12 @@ where
         let look = &*self.look;
         let count = self.labels.len();
         paint_part(renderer, layout.bounds(), &look.bar);
-        let hovered = self.tab_at(state, layout, cursor);
+        // As the last frame's update saw the pointer, whose state the fades
+        // are at.
+        let hovered = match state.shown {
+            Some(shown) => shown.hovered,
+            None => self.tab_at(state, layout, cursor),
+        };
         let view = Self::view(state, layout);
         let tabs: Vec<Rectangle> = layout.children().take(count).map(|t| t.bounds()).collect();
         let selected = tabs.get(self.selected).copied();
@@ -1013,7 +1083,13 @@ where
                     if bounds.intersection(&clip).is_none() {
                         continue;
                     }
-                    paint_part(renderer, *bounds, &tab.look);
+                    match (&look.fades, state.fades.get(i)) {
+                        (Some(part), Some(fades)) => {
+                            let flags = self.tab_state(state, i, hovered);
+                            paint_part(renderer, *bounds, &part.look(fades, flags, &tab.look));
+                        }
+                        _ => paint_part(renderer, *bounds, &tab.look),
+                    }
                     if let (Some(label), Some(child), Some(content)) = (
                         self.labels.get(i),
                         tree.children.get(i),

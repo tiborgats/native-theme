@@ -68,16 +68,18 @@ pub(crate) struct SideBarLook {
 /// panel's focus in a form iced cannot draw.
 pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
-    let [rest_frame, hovered, focused, both] =
-        super::rows::frame_looks(FRAME_HOMES, |flags| s.container(flags))?;
+    let frame =
+        super::rows::FrameLook::of(r, FRAME_HOMES, "sidebar.container(NONE).fades", |flags| {
+            s.container(flags)
+        })?;
     let rest = s.container(WidgetState::NONE);
-    let lines = rest_frame.line_sides();
+    let lines = frame.rest().line_sides();
     let mut inset = lines;
     for (side, pad) in inset.iter_mut().zip(crate::padding_of(&rest)) {
         *side += pad.unwrap_or_default();
     }
     let [line_top, _, _, line_left] = lines;
-    let [radius, _, _, _] = rest_frame.radii();
+    let [radius, _, _, _] = frame.rest().radii();
     let inner_radius = (radius - line_top.max(line_left)).max(0.0);
     let rows = row_states()
         .into_iter()
@@ -116,7 +118,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme) -> Mapped<SideBarLook> {
         |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
     Ok(SideBarLook {
         view: RowsLook {
-            frame: [rest_frame, hovered, focused, both],
+            frame,
             inset,
             inner_radius,
             rows,

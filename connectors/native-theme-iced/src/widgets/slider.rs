@@ -17,6 +17,7 @@ use native_theme::{Corners, Orientation, PartStated, ResolvedTheme, StyleQuery, 
 use num_traits::FromPrimitive;
 
 use super::text_field::{state_mut, state_of};
+use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::faded_as_one;
@@ -51,8 +52,28 @@ impl TickSide {
 }
 
 /// The pointer's part of a slider part's query, by index: at rest, hovered,
-/// pressed.
-const POINTER: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+/// pressed. A held handle keeps `HOVER` until the release, wherever the
+/// pointer is, as Breeze's does (design run 9, ruling 2).
+const POINTER: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED.union(WidgetState::HOVER),
+];
+
+/// The focus's part of it, by index: none, by the pointer, by a key.
+const FOCUS: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
+];
+
+/// The flags a handle's fades draw it from.
+const THUMB_FLAGS: [WidgetState; 4] = [
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUS_VISIBLE,
+];
 
 /// What a slider draws of each part in one state.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,9 +109,10 @@ impl PartsLook {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SliderLook {
     /// The parts by the pointer's state (at rest, hovered, pressed;
-    /// [`POINTER`]) and the focus's (none, `FOCUSED`, `FOCUSED |
-    /// FOCUS_VISIBLE`).
+    /// [`POINTER`]) and the focus's ([`FOCUS`]).
     pub(crate) states: [[PartsLook; 3]; 3],
+    /// The handle's fades, where the theme states them.
+    thumb: Option<FadedPart>,
     /// The parts while disabled.
     pub(crate) disabled: PartsLook,
     /// The handle's size along the slider and across it.
@@ -206,9 +228,9 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     };
     let row = |pointer: WidgetState| -> Mapped<[PartsLook; 3]> {
         Ok([
-            parts(pointer)?,
-            parts(pointer | WidgetState::FOCUSED)?,
-            parts(pointer | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
+            parts(pointer | FOCUS[0])?,
+            parts(pointer | FOCUS[1])?,
+            parts(pointer | FOCUS[2])?,
         ])
     };
     let ring_on_handle = thumb(WidgetState::FOCUSED)
@@ -223,6 +245,13 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     Ok(SliderLook {
         states: [row(POINTER[0])?, row(POINTER[1])?, row(POINTER[2])?],
+        thumb: FadedPart::of(
+            r,
+            &rest,
+            "slider.thumb(NONE).fades",
+            &THUMB_FLAGS,
+            |flags| Look::of(&thumb(flags), "slider.thumb", None),
+        )?,
         disabled: parts(WidgetState::DISABLED)?,
         handle,
         space,
@@ -440,6 +469,27 @@ struct State {
     dragging: bool,
     focus: Focus,
     pointer: Option<[usize; 2]>,
+    /// The handle's fades.
+    fades: Fades,
+}
+
+/// The index into [`FOCUS`] of `focus`, as the window holds it.
+fn focused(focus: Focus) -> usize {
+    if !(focus.field && focus.window) {
+        0
+    } else if focus.by_key {
+        2
+    } else {
+        1
+    }
+}
+
+/// The state of the handle with the pointer's index into [`POINTER`].
+fn thumb_state(enabled: bool, pointer: usize, focus: Focus) -> WidgetState {
+    match (POINTER.get(pointer), FOCUS.get(focused(focus))) {
+        (Some(pointer), Some(focus)) if enabled => *pointer | *focus,
+        _ => WidgetState::DISABLED,
+    }
 }
 
 impl<T, Message> Slider<'_, T, Message>
@@ -609,6 +659,7 @@ where
                 by_key: false,
             },
             pointer: None,
+            fades: Fades::default(),
         })
     }
 
@@ -736,8 +787,16 @@ where
             }
         }
         let pointer = self.pointer(state, &geometry, cursor);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
+            if let Some(thumb) = self.look().and_then(|look| look.thumb.as_ref()) {
+                let [_, handle] = pointer;
+                let shown = thumb_state(self.enabled, handle, state.focus);
+                let (_, running) = state.fades.frame(&thumb.runs, shown, *now);
+                if running {
+                    shell.request_redraw();
+                }
+            }
         } else if state.pointer.is_some_and(|last| last != pointer) || state.focus != before {
             shell.request_redraw();
         }
@@ -766,20 +825,23 @@ where
             field: state.focus.field && self.enabled,
             ..state.focus
         };
-        let focused = if !(focus.field && focus.window) {
-            0
-        } else if focus.by_key {
-            2
-        } else {
-            1
-        };
         let [slider, handle] = state.pointer.unwrap_or_default();
-        let at = |pointer: usize| look.states.get(pointer).and_then(|row| row.get(focused));
+        let at = |pointer: usize| {
+            look.states
+                .get(pointer)
+                .and_then(|row| row.get(focused(focus)))
+        };
         let (parts, thumb) = if self.enabled {
-            match (at(slider), at(handle)) {
-                (Some(parts), Some(thumb)) => (parts.clone(), thumb.thumb.clone()),
-                _ => return,
-            }
+            let (Some(parts), Some(held)) = (at(slider), at(handle)) else {
+                return;
+            };
+            let thumb = match &look.thumb {
+                Some(thumb) => {
+                    thumb.look(&state.fades, thumb_state(true, handle, focus), &held.thumb)
+                }
+                None => held.thumb.clone(),
+            };
+            (parts.clone(), thumb)
         } else {
             let disabled = match look.fade {
                 Some((opacity, window)) => match self.backdrop.or(window) {

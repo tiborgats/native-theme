@@ -7,11 +7,11 @@ use iced_core::keyboard::key;
 use iced_core::text::LineHeight;
 use iced_core::widget::operation::focusable;
 use iced_core::{Pixels, Point};
-use native_theme::{Preset, Stroke, ThemeContext};
+use native_theme::{MotionPreference, Preset, Stroke, ThemeContext};
 
 use super::*;
 use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";
@@ -661,6 +661,120 @@ fn a_hovered_and_a_pressed_tab_take_their_rules() -> TestResult {
         "pressed: {:?}",
         px(&window, &pressed, inside.x, inside.y)
     );
+    Ok(())
+}
+
+/// The bar [`three`] lays out under kde-breeze with `motion`, its frames
+/// taken at set times, and each tab's box.
+fn followed(
+    motion: MotionPreference,
+    selected: usize,
+) -> Result<(Timed<'static>, Vec<Rectangle>), Box<dyn std::error::Error>> {
+    let timed = Timed::new(followed_bar(motion, selected)?, SIZE)?;
+    let (_, tabs) = nodes(&timed.window);
+    Ok((timed, tabs))
+}
+
+fn followed_bar(motion: MotionPreference, selected: usize) -> Mapped<El<'static>> {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_motion(motion));
+    let bar = TabBar::new(
+        &r,
+        LABELS.iter().map(|t| label(t)).collect(),
+        selected,
+        |_| (),
+    )?
+    .width(Length::Fixed(400.0))
+    .id(widget::Id::new(ID));
+    Ok(framed(bar, None))
+}
+
+/// K198: an unselected tab's hovered fill fades over 100 ms each way and
+/// starts again where it turns, going off from whole, coming on from none;
+/// of the tabs going off the last alone is drawn so.
+#[test]
+fn a_hovered_tabs_fill_fades_and_starts_again() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let (mut bar, tabs) = followed(MotionPreference::Full, 1)?;
+    let inside = |i: usize| {
+        tabs.get(i)
+            .map(|tab: &Rectangle| Point::new(tab.x + 4.0, tab.center_y()))
+            .ok_or("no tab")
+    };
+    let (first, last) = (inside(0)?, inside(2)?);
+    let [a, b] = [first, last].map(|p| (p.x as u32, p.y as u32));
+    let (first, last) = (at(first), at(last));
+    let rest = bar.at(0, none).px(a);
+    assert_eq!(bar.at(100, first).px(a), rest, "the fade's start");
+    assert!(bar.redraw);
+    let half = bar.at(150, first).px(a);
+    let hovered = bar.at(200, first).px(a);
+    assert_ne!(hovered, rest);
+    assert!(!bar.redraw, "nothing to draw further");
+    assert_between(half, rest, hovered, 0.5, "coming on");
+
+    // From the first tab to the last: one off, one on.
+    let _ = bar.at(300, last);
+    let frame = bar.at(350, last);
+    assert_between(frame.px(a), hovered, rest, 0.5, "the first going off");
+    assert_between(frame.px(b), rest, hovered, 0.5, "the last coming on");
+    // Off the last at once: it goes off from whole, the first is gone.
+    let frame = bar.at(360, none);
+    assert_eq!(frame.px(b), hovered, "off from whole");
+    assert_eq!(frame.px(a), rest, "the earlier one gone");
+    assert_between(bar.at(410, none).px(b), hovered, rest, 0.5, "going off");
+    // Back on to it half-way: from none again.
+    assert_eq!(bar.at(420, last).px(b), rest, "on from none");
+    assert_between(bar.at(470, last).px(b), rest, hovered, 0.5, "coming on");
+
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let (mut bar, _) = followed(motion, 1)?;
+        assert_eq!(bar.at(0, none).px(a), rest);
+        assert_eq!(bar.at(100, first).px(a), hovered, "{motion:?}");
+        assert!(!bar.redraw);
+        assert_eq!(bar.at(200, none).px(a), rest, "{motion:?}");
+    }
+    Ok(())
+}
+
+/// K203: the line under the selected tab's label fades over 100 ms both
+/// ways as the bar takes a key's focus and loses it; another tab chosen,
+/// the line leaves the old one at once and comes on under the new one.
+#[test]
+fn the_focus_line_fades() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let under = |timed: &Timed<'_>, i: usize| {
+        Layout::new(&timed.window.node)
+            .children()
+            .next()
+            .and_then(|bar| bar.children().nth(i))
+            .and_then(|tab| tab.children().next())
+            .map(|label| text_box(label.bounds()))
+            .map(|b| (b.center_x() as u32, (b.y + b.height) as u32 + 2))
+            .ok_or("no label")
+    };
+    let (mut bar, _) = followed(MotionPreference::Full, 0)?;
+    let (first, second) = (under(&bar, 0)?, under(&bar, 1)?);
+    let frame = bar.at(0, none);
+    let (bare, unselected) = (frame.px(first), frame.px(second));
+    focus_by_key(&mut bar.window);
+    assert_eq!(bar.at(100, none).px(first), bare, "the fade's start");
+    let half = bar.at(150, none).px(first);
+    let line = bar.at(200, none).px(first);
+    assert_ne!(line, bare);
+    assert_between(half, bare, line, 0.5, "coming on");
+
+    bar.window.rebuild(followed_bar(MotionPreference::Full, 1)?);
+    let frame = bar.at(300, none);
+    assert_eq!(frame.px(first), unselected, "gone from the old tab at once");
+    assert_eq!(frame.px(second), bare, "not yet under the new one");
+    assert_between(bar.at(350, none).px(second), bare, line, 0.5, "the new one");
+    let _ = bar.at(400, none);
+    bar.window.operate(&mut focusable::unfocus());
+    assert_eq!(bar.at(500, none).px(second), line, "the fade's start");
+    assert_between(bar.at(550, none).px(second), line, bare, 0.5, "going off");
+    assert_eq!(bar.at(600, none).px(second), bare);
+    assert!(!bar.redraw);
     Ok(())
 }
 

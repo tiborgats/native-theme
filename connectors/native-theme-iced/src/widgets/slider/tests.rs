@@ -4,10 +4,13 @@ use std::rc::Rc;
 use iced_core::keyboard::key;
 use iced_core::time::Instant;
 use iced_core::widget::operation::focusable;
-use native_theme::{Preset, SliderPatch, ThemeContext, ThemePatch, WidgetPatchMap};
+use native_theme::{
+    MotionPreference, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
+    WidgetPatchMap,
+};
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const ID: &str = "slider";
 /// A window that holds a horizontal slider 220 long, 20 in from each
@@ -827,6 +830,116 @@ fn marks_above_alone_take_their_stated_length() -> TestResult {
         );
     }
     assert!(unstated > 0, "a preset leaves the length unstated");
+    Ok(())
+}
+
+/// kde-breeze with the handle's line blue with the focus and red under the
+/// pointer and held, which lie over the focus as Breeze's do.
+fn lined(motion: MotionPreference) -> ResolvedTheme {
+    let line = |flag: WidgetState, r, g, b| {
+        SliderRule::new()
+            .states(flag)
+            .thumb(PartPatch::new().stroke(native_theme::Stroke::uniform(
+                1.0,
+                native_theme::Color::rgb(r, g, b),
+            )))
+    };
+    let patch = ThemePatch::new()
+        .slider(line(WidgetState::FOCUSED, 0.0, 0.0, 1.0))
+        .slider(line(WidgetState::HOVER, 1.0, 0.0, 0.0))
+        .slider(line(WidgetState::PRESSED, 1.0, 0.0, 0.0));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_motion(motion))
+}
+
+/// A slider in a window whose frames are taken at set times, the pointer on
+/// its handle, and the pixel of the handle's line left of that.
+type Followed = (Timed<'static>, mouse::Cursor, (u32, u32));
+
+/// A slider at 5 under [`lined`].
+fn followed(motion: MotionPreference) -> Result<Followed, Box<dyn std::error::Error>> {
+    let r = lined(motion);
+    let timed = Timed::new(framed(slider(&r, 5.0, &Rc::new(Cell::new(5.0)))?), WIDE)?;
+    let b = bounds(&timed.window).ok_or("no slider")?;
+    let handle = Point::new(b.x + 110.0, b.center_y());
+    Ok((
+        timed,
+        mouse::Cursor::Available(handle),
+        ((handle.x - 9.0) as u32, handle.y as u32),
+    ))
+}
+
+/// K195: the handle's line fades both ways over 100 ms, on the pointer and
+/// on the focus; while both run the pointer's fade alone is drawn, between
+/// the lines of the state now without the pointer and with it.
+#[test]
+fn the_hover_fade_shows_before_the_focus_fade() -> TestResult {
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let none = mouse::Cursor::Unavailable;
+    let rest = s.at(0, none).px(line);
+    assert_eq!(s.at(100, over).px(line), rest, "the fade's start");
+    assert!(s.redraw);
+    let hovered = s.at(200, over).px(line);
+    assert!(!s.redraw, "nothing to draw further");
+    let _ = s.at(300, none);
+    assert_between(s.at(350, none).px(line), hovered, rest, 0.5, "leaving");
+
+    // The focus, then the pointer on its way: both fades run.
+    s.window.focus(ID);
+    let _ = s.at(500, none);
+    let focused = s.at(600, none).px(line);
+    assert!(focused != rest && focused != hovered);
+    let (mut s, ..) = followed(MotionPreference::Full)?;
+    let _ = s.at(0, none);
+    s.window.focus(ID);
+    assert_eq!(s.at(500, over).px(line), focused, "without the pointer");
+    assert_between(s.at(550, over).px(line), focused, hovered, 0.5, "both");
+    assert_eq!(s.at(600, over).px(line), hovered);
+    Ok(())
+}
+
+/// K206: a held handle keeps the pointer's look, dragged off it too, until
+/// the release.
+#[test]
+fn a_held_handle_keeps_its_hovered_line() -> TestResult {
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let none = mouse::Cursor::Unavailable;
+    let _ = s.at(0, over);
+    let hovered = s.at(100, over).px(line);
+    let button = |event| Event::Mouse(event);
+    let left = mouse::Button::Left;
+    let _ = s
+        .window
+        .event(button(mouse::Event::ButtonPressed(left)), over);
+    assert_eq!(s.at(200, over).px(line), hovered, "held");
+    let _ = s.at(300, none);
+    assert_eq!(s.at(400, none).px(line), hovered, "dragged off it");
+    let _ = s
+        .window
+        .event(button(mouse::Event::ButtonReleased(left)), none);
+    assert_eq!(s.at(500, none).px(line), hovered, "the fade's start");
+    let focused = s.at(700, none).px(line);
+    assert_ne!(focused, hovered);
+    Ok(())
+}
+
+/// Under less motion than `Full` each change is drawn in one frame.
+#[test]
+fn less_motion_changes_the_handles_line_at_once() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let rest = s.at(0, none).px(line);
+    let _ = s.at(100, over);
+    let hovered = s.at(300, over).px(line);
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let (mut s, over, line) = followed(motion)?;
+        assert_eq!(s.at(0, none).px(line), rest);
+        assert_eq!(s.at(100, over).px(line), hovered, "{motion:?}");
+        assert!(!s.redraw);
+        assert_eq!(s.at(200, none).px(line), rest, "{motion:?}");
+        assert!(!s.redraw);
+    }
     Ok(())
 }
 

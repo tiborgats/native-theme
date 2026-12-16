@@ -8,7 +8,7 @@ use iced_core::{Renderer as _, clipboard};
 use native_theme::{ComboBoxRule, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde};
 
 const ID: &str = "drop-down";
 /// A window that holds the drop-down 20 in from its top left corner.
@@ -181,6 +181,28 @@ pub(crate) fn held_key(
         text: text.map(Into::into),
         repeat,
     })
+}
+
+/// K197: a closed combo box's line changes in one frame each way, as
+/// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
+#[test]
+fn the_combo_box_line_changes_at_once() -> TestResult {
+    let r = kde();
+    let choices = options(3);
+    let element = framed(drop_down(&r, &choices, None, &Rc::default())?, None);
+    let mut t = Timed::new(element, SIZE)?;
+    let field = field(&t.window).ok_or("no field")?;
+    let line = (field.x as u32, field.center_y() as u32);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(field.center());
+    let rest = t.at(0, none).px(line);
+    let hovered = t.at(100, over).px(line);
+    assert_ne!(hovered, rest);
+    assert!(!t.redraw);
+    assert_eq!(t.at(300, over).px(line), hovered);
+    assert_eq!(t.at(400, none).px(line), rest);
+    assert!(!t.redraw);
+    Ok(())
 }
 
 /// The keys K185 presses on a closed combo box, each with its name: the

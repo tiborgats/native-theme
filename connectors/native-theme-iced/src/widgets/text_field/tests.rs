@@ -170,6 +170,12 @@ impl<'a> Window<'a> {
     /// The window drawn at `scale` over white: red, green, blue, alpha by
     /// pixel.
     pub(crate) fn shot(&mut self, scale: f32) -> Vec<u8> {
+        self.shot_under(scale, mouse::Cursor::Unavailable)
+    }
+
+    /// [`Self::shot`] with the pointer at `cursor`, which iced's runtime
+    /// hands a draw as it handed the update before it.
+    pub(crate) fn shot_under(&mut self, scale: f32, cursor: mouse::Cursor) -> Vec<u8> {
         let viewport = Rectangle::with_size(self.size);
         self.renderer.reset(viewport);
         self.element.as_widget().draw(
@@ -180,7 +186,7 @@ impl<'a> Window<'a> {
                 text_color: Color::BLACK,
             },
             Layout::new(&self.node),
-            mouse::Cursor::Unavailable,
+            cursor,
             &viewport,
         );
         let physical = Size::new(
@@ -229,7 +235,7 @@ impl<'a> Timed<'a> {
             .window
             .frame(self.start + Duration::from_millis(ms), cursor);
         self.redraw = handled.redraw;
-        self.shot = self.window.shot(1.0);
+        self.shot = self.window.shot_under(1.0, cursor);
         self
     }
 

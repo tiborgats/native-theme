@@ -8,19 +8,21 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
     keyboard, mouse, renderer, svg, text, touch, window,
 };
-use native_theme::WidgetState;
+use native_theme::{ResolvedTheme, WidgetState};
 
 use super::button::{Icon, IconPaint};
 use super::drop_down::Reveal;
 use super::row::{RowLook, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_with};
 use super::text_field::{state_mut, state_of};
+use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::paint::{Look, paint_part};
 
@@ -55,7 +57,7 @@ pub(crate) const POINTER: [WidgetState; 3] =
 /// lacking it.
 pub(crate) const VIEW: [WidgetState; 2] = [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW];
 
-/// The states the frame is read in, in the order of [`RowsLook::frame`].
+/// The states the frame is read in, in the order of [`FrameLook::looks`].
 pub(crate) const FRAME: [WidgetState; 4] = [
     WidgetState::NONE,
     WidgetState::HOVER,
@@ -63,25 +65,95 @@ pub(crate) const FRAME: [WidgetState; 4] = [
     WidgetState::FOCUSED.union(WidgetState::HOVER),
 ];
 
-/// The frame's looks in the states of [`FRAME`], the part `part` gives for
-/// each, at `homes`.
-///
-/// # Errors
-///
-/// [`crate::Unmapped`] at a state's home where its part is one iced cannot
-/// draw ([`Look::of`]).
-pub(crate) fn frame_looks(
-    homes: [&'static str; 4],
-    part: impl Fn(WidgetState) -> native_theme::PartStyle,
-) -> crate::Mapped<[Look; 4]> {
-    let [rest, hovered, focused, both] = homes;
-    let [s0, s1, s2, s3] = FRAME;
-    Ok([
-        Look::of(&part(s0), rest, None)?,
-        Look::of(&part(s1), hovered, None)?,
-        Look::of(&part(s2), focused, None)?,
-        Look::of(&part(s3), both, None)?,
-    ])
+/// The frame round a view's rows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FrameLook {
+    /// By [`FRAME`]: at rest, under the pointer, with the focus, and both.
+    pub(crate) looks: [Look; 4],
+    /// The frame's fades, where the theme states them.
+    runs: Option<FlagRuns>,
+}
+
+impl FrameLook {
+    /// The frame of `r` in the states of [`FRAME`], the part `part` gives
+    /// for each, at `homes`, with its fades at `fades`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] at a state's home where its part is one iced
+    /// cannot draw ([`Look::of`]), and as [`FlagRuns::of`] says.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        homes: [&'static str; 4],
+        fades: &'static str,
+        part: impl Fn(WidgetState) -> native_theme::PartStyle,
+    ) -> crate::Mapped<Self> {
+        let [rest, hovered, focused, both] = homes;
+        let [s0, s1, s2, s3] = FRAME;
+        let at_rest = part(s0);
+        Ok(Self {
+            looks: [
+                Look::of(&at_rest, rest, None)?,
+                Look::of(&part(s1), hovered, None)?,
+                Look::of(&part(s2), focused, None)?,
+                Look::of(&part(s3), both, None)?,
+            ],
+            runs: FlagRuns::of(r, at_rest.stated_fades(), fades)?,
+        })
+    }
+
+    /// The frame at rest.
+    pub(crate) fn rest(&self) -> &Look {
+        let [rest, ..] = &self.looks;
+        rest
+    }
+
+    /// The frame at `now` of a view with the focus or not, the pointer over
+    /// it or not: its fades turned, the next frame asked for while one is
+    /// drawn.
+    pub(crate) fn frame<Message>(
+        &self,
+        fades: &mut Fades,
+        (focused, over): (bool, bool),
+        now: Instant,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if let Some(runs) = &self.runs
+            && fades.frame(runs, frame_state(focused, over), now).1
+        {
+            shell.request_redraw();
+        }
+    }
+
+    /// The frame of a view with the focus or not, the pointer over it or
+    /// not, drawn by `fades`.
+    pub(crate) fn look(&self, fades: &Fades, focused: bool, over: bool) -> Look {
+        faded_look(
+            self.runs.as_ref(),
+            fades,
+            frame_state(focused, over),
+            |state| {
+                FRAME
+                    .iter()
+                    .zip(&self.looks)
+                    .find_map(|(at, look)| (*at == state).then_some(look))
+                    .unwrap_or_else(|| self.rest())
+                    .clone()
+            },
+        )
+    }
+}
+
+/// The state of [`FRAME`] of a view with the focus or not, the pointer over
+/// it or not.
+fn frame_state(focused: bool, over: bool) -> WidgetState {
+    let [rest, hovered, held, both] = FRAME;
+    match (focused, over) {
+        (false, false) => rest,
+        (false, true) => hovered,
+        (true, false) => held,
+        (true, true) => both,
+    }
 }
 
 /// How many states a row is read in: unselected and selected, each in
@@ -169,9 +241,8 @@ pub(crate) enum Keys {
 /// theme.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RowsLook {
-    /// The frame by [`FRAME`]: at rest, under the pointer, with the focus,
-    /// and both.
-    pub(crate) frame: [Look; 4],
+    /// The frame.
+    pub(crate) frame: FrameLook,
     /// The rows' room inside the frame, top, right, bottom, left: its line
     /// on each side plus its padding where stated.
     pub(crate) inset: [f32; 4],
@@ -308,11 +379,12 @@ struct Panel<'a, Message, Renderer> {
     view: Rc<View>,
 }
 
-/// The panel's own state: its focus, and whether the pointer was over it at
-/// the last event.
+/// The panel's own state: its focus, whether the pointer was over it at the
+/// last event, and its frame's fades.
 struct State {
     focus: Focus,
     over: bool,
+    fades: Fades,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -432,18 +504,6 @@ pub(crate) fn paint_ring<Renderer: iced_core::Renderer>(
     }
 }
 
-/// `look`'s frame for a view with the focus or not, the pointer over it or
-/// not ([`FRAME`]).
-pub(crate) fn frame_of(frame: &[Look; 4], focused: bool, over: bool) -> &Look {
-    let [rest, hovered, held, both] = frame;
-    match (focused, over) {
-        (false, false) => rest,
-        (false, true) => hovered,
-        (true, false) => held,
-        (true, true) => both,
-    }
-}
-
 /// The span `(top, bottom)` of row `row` of the content laid out at
 /// `content`, from the content's top: what [`Reveal`] scrolls into view.
 pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
@@ -463,6 +523,7 @@ where
         tree::State::new(State {
             focus: Focus::default(),
             over: false,
+            fades: Fades::default(),
         })
     }
 
@@ -606,6 +667,10 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            let shown = (focus.field && focus.window, over);
+            self.look.frame.frame(&mut state.fades, shown, *now, shell);
+        }
         let span = reveal.and_then(|next| {
             let rows = content(layout)?;
             let row = rows.children().nth(next)?.bounds();
@@ -647,7 +712,7 @@ where
         paint_part(
             renderer,
             bounds,
-            frame_of(&look.frame, focused, cursor.is_over(bounds)),
+            &look.frame.look(&state.fades, focused, state.over),
         );
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
             self.area

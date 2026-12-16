@@ -1,9 +1,9 @@
 use iced_core::time::Instant;
 use iced_widget::Space;
-use native_theme::{Preset, ThemeContext, ThemePatch};
+use native_theme::{MotionPreference, Preset, ThemeContext, ThemePatch};
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const ID: &str = "area";
 const WINDOW: Size = Size::new(300.0, 300.0);
@@ -311,6 +311,148 @@ fn the_handle_by_state() -> TestResult {
             "{view:?} at {cursor:?}, held {held}: {centre:?}"
         );
     }
+    Ok(())
+}
+
+/// K199, K202 and K206 on the drawn handle: its fill fades over 100 ms as
+/// the pointer enters the bar, as it goes on to the handle and as it
+/// leaves; held, the handle keeps its look wherever the pointer is, and
+/// fades off at the release; under less motion each change is at once.
+#[test]
+fn the_handle_fades_with_the_pointer() -> TestResult {
+    let followed = |motion: MotionPreference| -> Result<Timed<'static>, _> {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let inner = area(
+            &r,
+            WidgetState::UNFOCUSED_VIEW,
+            Scroll::Vertical,
+            Size::new(100.0, 1000.0),
+        )?;
+        Ok::<_, Box<dyn std::error::Error>>(Timed::new(inner, WINDOW)?)
+    };
+    let (off, groove, handle) = (at(50.0, 50.0), at(190.0, 150.0), at(190.0, 20.0));
+    let px = (190, 20);
+    let mut s = followed(MotionPreference::Full)?;
+    let rest = s.at(0, off).px(px);
+    assert_eq!(s.at(100, groove).px(px), rest, "the fade's start");
+    assert!(s.redraw);
+    let within = s.at(200, groove).px(px);
+    assert!(!s.redraw, "nothing to draw further");
+    let _ = s.at(300, handle);
+    let hovered = s.at(400, handle).px(px);
+    assert!(rest != within && within != hovered && rest != hovered);
+    let _ = s.at(500, groove);
+    assert_between(s.at(550, groove).px(px), hovered, within, 0.5, "to the bar");
+    let _ = s.at(600, off);
+    assert_between(s.at(650, off).px(px), within, rest, 0.5, "off the bar");
+
+    let _ = s.at(700, handle);
+    let _ = s.at(800, handle);
+    let _ = press(&mut s.window, 190.0, 20.0);
+    assert_eq!(s.at(900, handle).px(px), hovered, "held, its hovered fill");
+    let _ = s.at(1000, off);
+    assert_eq!(s.at(1100, off).px(px), hovered, "held, the pointer away");
+    release(&mut s.window, 50.0, 50.0);
+    assert_eq!(s.at(1200, off).px(px), hovered, "the fade's start");
+    assert_eq!(s.at(1300, off).px(px), rest);
+
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let mut s = followed(motion)?;
+        assert_eq!(s.at(0, off).px(px), rest);
+        assert_eq!(s.at(100, handle).px(px), hovered, "{motion:?}");
+        assert!(!s.redraw);
+        assert_eq!(s.at(200, off).px(px), rest, "{motion:?}");
+    }
+    Ok(())
+}
+
+/// K199: the handle's looks half-way through each of its fades, as
+/// [`ScrollLook::thumb`] gives them: the fill between the two states the
+/// fade goes between, straight onto the handle the mean of the four
+/// corners of the pointer's two flags; the line of an unfocused view on
+/// the way to the hovered one weighing `scrollbar.idle_line_weight` of its
+/// share.
+#[test]
+fn the_handle_fades_on_its_three_flags() -> TestResult {
+    let r = kde();
+    let focused = scroll_look(&r, WidgetState::NONE)?;
+    let unfocused = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
+    let vertical = |flags| StyleQuery::new(flags).orientation(Orientation::Vertical);
+    let fill = |flags| match r.scrollbar.thumb(vertical(flags)).fill {
+        Paint::Solid(color) => Ok(color),
+        _ => Err("no solid fill"),
+    };
+    let line = |flags| match r.scrollbar.thumb(vertical(flags)).stroke {
+        Stroke::Uniform { color, .. } => Ok(color),
+        _ => Err("no uniform line"),
+    };
+    let mix = native_theme::Color::mix_weighted_srgb;
+    let start = Instant::now();
+    // The look half-way from `from` to `to`, each a look and the pointer's
+    // index.
+    let half = |from: (&ScrollLook, usize), to: (&ScrollLook, usize)| {
+        let (bar, part) = match &to.0.bars[0] {
+            bar @ BarLook {
+                fades: Some(part), ..
+            } => (bar, part),
+            _ => return Err("no fades"),
+        };
+        let mut fades = Fades::default();
+        let _ = fades.frame(&part.runs, from.0.thumb_state(from.1), start);
+        let later = start + std::time::Duration::from_millis(200);
+        for ms in [0, 50] {
+            let now = later + std::time::Duration::from_millis(ms);
+            let _ = fades.frame(&part.runs, to.0.thumb_state(to.1), now);
+        }
+        to.0.thumb(bar, to.1, &fades).ok_or("no handle")
+    };
+    let close = |got: Option<Color>, want: native_theme::Color, what: &str| {
+        let got = got.map(|c| [c.r, c.g, c.b, c.a]);
+        assert!(
+            got.is_some_and(|got| got
+                .into_iter()
+                .zip([want.r, want.g, want.b, want.a])
+                .all(|(got, want)| (got - want).abs() < 1e-3)),
+            "{what}: {got:?}, expected {want:?}"
+        );
+    };
+    let line_of = |look: &Look| match look.border() {
+        border if border.width > 0.0 => Some(border.color),
+        _ => None,
+    };
+    let (none, within, hover, idle) = (
+        WidgetState::NONE,
+        WidgetState::HOVER_WITHIN,
+        WidgetState::HOVER,
+        WidgetState::UNFOCUSED_VIEW,
+    );
+
+    let groove = half((&focused, 0), (&focused, 1))?;
+    let want = mix(&[(fill(none)?, 0.5), (fill(within)?, 0.5)]);
+    close(groove.fill(), want, "onto the bar");
+    close(line_of(&groove), line(none)?, "its line stays");
+
+    let handle = half((&focused, 0), (&focused, 2))?;
+    let want = mix(&[
+        (fill(none)?, 0.25),
+        (fill(within)?, 0.25),
+        (fill(hover)?, 0.25),
+        (fill(hover | within)?, 0.25),
+    ]);
+    close(handle.fill(), want, "straight onto the handle");
+
+    let view = half((&unfocused, 1), (&focused, 1))?;
+    let want = mix(&[(fill(within | idle)?, 0.5), (fill(within)?, 0.5)]);
+    close(view.fill(), want, "the view takes the focus");
+
+    let k = r.scrollbar.idle_line_weight.ok_or("no weight")?;
+    let handle = half((&unfocused, 0), (&unfocused, 2))?;
+    let want = mix(&[
+        (line(idle)?, k / (1.0 + k)),
+        (line(hover | within | idle)?, 1.0 / (1.0 + k)),
+    ]);
+    close(line_of(&handle), want, "the idle line weighs less");
     Ok(())
 }
 

@@ -5,13 +5,15 @@ use iced_core::keyboard::key;
 use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
 use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
-use native_theme::{Preset, ThemeContext};
+use native_theme::{ListRule, Preset, ThemeContext};
 
 use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
 use crate::widgets::rows::content;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{
+    El, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+};
 
 const SIZE: Size = Size::new(300.0, 200.0);
 const ID: &str = "list";
@@ -285,13 +287,38 @@ fn the_frame_under_the_pointer_takes_its_hovered_line() -> TestResult {
         crate::stroke_color_of(&r.list.container(WidgetState::HOVER)).ok_or("no hovered line")?;
     let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
     let (list, _) = nodes(&window);
-    let shot = shot_at(&mut window, at(list.center()));
+    let over = at(list.center());
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: list.center(),
+        }),
+        over,
+    );
+    let shot = shot_at(&mut window, over);
     assert!(near(
         px(&window, &shot, list.x, list.center_y()),
         hover,
         2.0
     ));
     Ok(())
+}
+
+/// K194 on the frame round a list: its line fades as a field's.
+#[test]
+fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| patch.list(ListRule::new().states(state).container(part)));
+    let rows = || ListRow::new(label("Row"));
+    let list = List::new(&r, vec![rows(), rows(), rows()], None, |_| ())?
+        .height(Length::Fixed(120.0))
+        .id(widget::Id::new(ID));
+    assert_focus_fades_from_the_hovered_line(
+        list.into(),
+        SIZE,
+        (0, 60),
+        Point::new(20.0, 100.0),
+        ID,
+    )
 }
 
 /// A press on a row chooses it and gives the list the focus.

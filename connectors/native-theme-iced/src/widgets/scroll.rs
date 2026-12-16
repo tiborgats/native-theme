@@ -17,10 +17,11 @@ use iced_core::{
 use iced_widget::scrollable::{self, Scrollable, Scrollbar, Viewport};
 use native_theme::{
     Direction, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeAlign,
-    StrokeSide, StyleQuery, WidgetState,
+    StrokeSide, StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
 use super::text_field::state_of;
+use crate::fade::{FadedPart, Fades, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped};
@@ -47,13 +48,24 @@ impl Scroll {
 }
 
 /// The pointer's part of a handle's query, by index: off the bar, on the
-/// groove, on the handle, holding the handle (the theme's `PRESSED` over
-/// its hover).
+/// groove, on the handle, holding the handle, which keeps both hovers until
+/// the release, wherever the pointer is, as Breeze's does (design run 9,
+/// ruling 7).
 const POINTER: [WidgetState; 4] = [
     WidgetState::NONE,
     WidgetState::HOVER_WITHIN,
     WidgetState::HOVER_WITHIN.union(WidgetState::HOVER),
-    WidgetState::HOVER_WITHIN.union(WidgetState::PRESSED),
+    WidgetState::HOVER_WITHIN
+        .union(WidgetState::HOVER)
+        .union(WidgetState::PRESSED),
+];
+
+/// The flags a handle's fades draw it from.
+const THUMB_FLAGS: [WidgetState; 4] = [
+    WidgetState::HOVER_WITHIN,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::UNFOCUSED_VIEW,
 ];
 
 /// The homes of the handle's looks, by [`POINTER`]'s index, in a view that
@@ -62,7 +74,7 @@ const FOCUSED_HOMES: [&str; 4] = [
     "scrollbar.thumb(NONE)",
     "scrollbar.thumb(HOVER_WITHIN)",
     "scrollbar.thumb(HOVER|HOVER_WITHIN)",
-    "scrollbar.thumb(PRESSED|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|HOVER_WITHIN)",
 ];
 
 /// [`FOCUSED_HOMES`] in a view without the focus.
@@ -70,7 +82,7 @@ const UNFOCUSED_HOMES: [&str; 4] = [
     "scrollbar.thumb(UNFOCUSED_VIEW)",
     "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN)",
     "scrollbar.thumb(HOVER|UNFOCUSED_VIEW|HOVER_WITHIN)",
-    "scrollbar.thumb(PRESSED|UNFOCUSED_VIEW|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|UNFOCUSED_VIEW|HOVER_WITHIN)",
 ];
 
 /// What one scroll bar draws, read once from the theme ([`scroll_look`]).
@@ -80,6 +92,8 @@ pub(crate) struct BarLook {
     pub(crate) track: Look,
     /// The handle by [`POINTER`]'s index.
     pub(crate) thumbs: [Look; 4],
+    /// The handle's fades, where the theme states them.
+    fades: Option<FadedPart>,
     /// The groove's thickness across the bar.
     pub(crate) groove: f32,
     /// The handle's thickness across the bar.
@@ -104,6 +118,41 @@ pub(crate) struct ScrollLook {
     pub(crate) rtl: bool,
     /// `layout.scroll_chaining`.
     pub(crate) chaining: Option<bool>,
+    /// The view it is for: `NONE` or `UNFOCUSED_VIEW`.
+    view: WidgetState,
+    /// `scrollbar.idle_line_weight`.
+    idle_line_weight: Option<f32>,
+}
+
+impl ScrollLook {
+    /// The state of a handle with the pointer's index into [`POINTER`].
+    fn thumb_state(&self, pointer: usize) -> WidgetState {
+        self.view | POINTER.get(pointer).copied().unwrap_or_default()
+    }
+
+    /// The handle of `bar` with the pointer's index into [`POINTER`], drawn
+    /// by `fades`: its fill as [`crate::fade::faded_look`] says, its line
+    /// from [`native_theme::scrollbar_thumb_line_states`].
+    fn thumb(&self, bar: &BarLook, pointer: usize, fades: &Fades) -> Option<Look> {
+        let now = bar.thumbs.get(pointer)?;
+        let state = self.thumb_state(pointer);
+        let Some(part) = &bar.fades else {
+            return Some(now.clone());
+        };
+        let drawn = fades.drawn(&part.runs, state);
+        if drawn.iter().all(Option::is_none) {
+            return Some(now.clone());
+        }
+        let at = |states: &[(WidgetState, f32)]| {
+            looks(states, |state| part.at(state).unwrap_or(now).clone())
+        };
+        let line =
+            scrollbar_thumb_line_states(part.runs.fades(), state, &drawn, self.idle_line_weight);
+        Some(now.clone().mixed(
+            &at(&fades.states(&part.runs, state, PartStated::FILL)),
+            &at(&line),
+        ))
+    }
 }
 
 /// How far a line of `width` aligned `align` lies inside the part's edge.
@@ -146,7 +195,8 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 /// groove is `scrollbar.track(NONE)` asked with its orientation, its line
 /// drawn on the sides the theme states (KDE: the inner edge); its handle
 /// `scrollbar.thumb` with the orientation and the view, off the bar, on the
-/// groove (`HOVER_WITHIN`), on the handle (`HOVER`) and held (`PRESSED`).
+/// groove (`HOVER_WITHIN`), on the handle (`HOVER` with it) and held
+/// (`PRESSED` with both), drawn by its fades where the theme states them.
 /// The groove's thickness and the handle's are their least sizes across
 /// the bar, iced's own 10 where unstated (`Scrollbar::default`); the
 /// handle at least `scrollbar.min_thumb_length` long; the bars float where
@@ -188,6 +238,16 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
                 thumb(POINTER[2], handle)?,
                 thumb(POINTER[3], held)?,
             ],
+            fades: FadedPart::of(
+                r,
+                &s.thumb(q(WidgetState::NONE)),
+                "scrollbar.thumb(NONE).fades",
+                &THUMB_FLAGS,
+                |flags| {
+                    Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None)
+                        .map(Look::filled_from_line_middle)
+                },
+            )?,
             groove: across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH),
             thumb: across(s.thumb(q(view)).min_size).unwrap_or(ICED_SCROLLER_WIDTH),
             inside,
@@ -202,6 +262,8 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
         overlay: s.overlay_mode,
         rtl: r.context.direction == Direction::Rtl,
         chaining: r.layout.scroll_chaining,
+        view,
+        idle_line_weight: s.idle_line_weight,
     })
 }
 
@@ -432,6 +494,8 @@ struct State {
     /// and whether it is over the area, at the last frame; what the bars
     /// are drawn in.
     pointer: Option<([usize; 2], bool)>,
+    /// Each handle's fades, the vertical bar's first.
+    fades: [Fades; 2],
     /// Whether Shift is held, which turns the wheel's axes.
     shift: bool,
 }
@@ -526,6 +590,15 @@ impl<Message, Renderer> ScrollArea<'_, Message, Renderer>
 where
     Renderer: text::Renderer,
 {
+    /// The look the bars are drawn in: the view's without the focus while
+    /// the view the area follows lacks it.
+    fn look_now(&self) -> &ScrollLook {
+        match &self.unfocused {
+            Some((unfocused, focused)) if !focused.get() => unfocused,
+            _ => &self.look,
+        }
+    }
+
     /// The translation the `Scrollable` of `tree` laid out at `layout`
     /// reports, after moving it by `to` where given.
     fn reach(
@@ -1014,8 +1087,17 @@ where
         }
         let bars = self.bars_at(layout, state.offset).unwrap_or_default();
         let pointer = pointer_of(&bars, state.held, cursor, area);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
+            let look = self.look_now();
+            for ((bar, fades), at) in look.bars.iter().zip(&mut state.fades).zip(pointer.0) {
+                if let Some(part) = &bar.fades {
+                    let (_, running) = fades.frame(&part.runs, look.thumb_state(at), *now);
+                    if running {
+                        shell.request_redraw();
+                    }
+                }
+            }
         } else if state.pointer.is_some_and(|last| last != pointer) {
             shell.request_redraw();
         }
@@ -1059,22 +1141,21 @@ where
         let Some(bars) = self.bars_at(layout, state.offset) else {
             return;
         };
-        let look = match &self.unfocused {
-            Some((unfocused, focused)) if !focused.get() => unfocused,
-            _ => &self.look,
-        };
-        let [v_look, h_look] = &look.bars;
+        let look = self.look_now();
+        let [v_look, _] = &look.bars;
         let paint = |renderer: &mut Renderer| {
-            for (bar, look, at) in [
-                (bars.vertical, v_look, pointer[0]),
-                (bars.horizontal, h_look, pointer[1]),
-            ] {
+            for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
+                .into_iter()
+                .zip(&look.bars)
+                .zip(pointer)
+                .zip(&state.fades)
+            {
                 let Some(bar) = bar else {
                     continue;
                 };
-                paint_part(renderer, bar.groove, &look.track);
-                if let Some(thumb) = look.thumbs.get(at) {
-                    paint_part(renderer, bar.handle, thumb);
+                paint_part(renderer, bar.groove, &bar_look.track);
+                if let Some(thumb) = look.thumb(bar_look, at, fades) {
+                    paint_part(renderer, bar.handle, &thumb);
                 }
             }
             if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
