@@ -22,7 +22,7 @@ use native_theme::{
 };
 
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
@@ -221,6 +221,9 @@ pub(crate) struct ButtonLook {
     /// release doing nothing, as `KCollapsibleGroupBox::mousePressEvent`
     /// toggles and its `Qt::TabFocus` takes the focus by Tab alone.
     pub(crate) acts_at_press: bool,
+    /// The line under the title an expander's header shows its focus by,
+    /// in place of a ring, where the theme states one.
+    pub(crate) underline: Option<UnderlineLook>,
 }
 
 impl ButtonLook {
@@ -240,6 +243,7 @@ impl ButtonLook {
             takes_focus: false,
             space_at_release: false,
             acts_at_press: false,
+            underline: None,
         }
     }
 
@@ -322,6 +326,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
         space_at_release: true,
         acts_at_press: false,
+        underline: None,
     })
 }
 
@@ -513,6 +518,11 @@ pub struct Button<'a, Message, Renderer> {
     /// The part's least size, padding included, on each axis it states one.
     min: [Option<f32>; 2],
     gap: f32,
+    /// An expander header's arrow, and whether it stands after the title
+    /// (the label); `None` on every other button.
+    arrow: Option<(Element<'a, Message, Theme, Renderer>, bool)>,
+    /// Whether the expander whose header this is stands open.
+    expanded: bool,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -621,6 +631,8 @@ where
             padding,
             min,
             gap: r.button.icon_text_gap,
+            arrow: None,
+            expanded: false,
         })
     }
 
@@ -647,41 +659,63 @@ where
             padding,
             min: [None, None],
             gap: 0.0,
+            arrow: None,
+            expanded: false,
         }
     }
 
     /// The header of the platform's own expander, drawn by `style` (the
-    /// header's, [`crate::styles::expander`]), `label` in it: a Tab stop
+    /// header's, [`crate::styles::expander`]): `arrow` and `title` in one
+    /// row as wide and high as the header's room, `gap` apart and centred
+    /// on each other, the arrow after the title where `expander.arrow_side`
+    /// is `Trailing` (at the row's far end), else before it. A Tab stop
     /// that Space and Enter press at the key's press, and that a press of
     /// the pointer presses at once without giving it the focus, as KDE's
     /// `KCollapsibleGroupBox` (`keyPressEvent`, `mousePressEvent`,
-    /// `Qt::TabFocus`; kwidgetsaddons v6.33.0), ringed while it holds the focus by
-    /// `expander.header(FOCUSED)`'s focus indicator where the theme states
-    /// one, else the theme's `focus_ring`. Its padding is
+    /// `Qt::TabFocus`; kwidgetsaddons v6.33.0). While it holds the focus it
+    /// shows `expander.header(FOCUSED)`'s focus indicator where the theme
+    /// states one, else the theme's `focus_ring`: a `Ring` round the
+    /// header; an `Underline` under the title's box, its edges on whole
+    /// device pixels, drawn only inside the expander, which ends at the
+    /// header while it is closed ([`Self::expanded`]; spec §2.6,
+    /// `ExpanderWidget::header` focus; K201). Its padding is
     /// `expander.header(NONE)`'s stated sides, iced's button padding on the
     /// others; disabled until [`Self::on_press_maybe`] gives it a message.
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where the theme states the ring in a form iced
-    /// cannot draw.
+    /// [`crate::Unmapped`] where the theme states the focus indicator in a
+    /// form iced cannot draw.
     pub fn expander_header(
         r: &ResolvedTheme,
         style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
-        label: impl Into<Element<'a, Message, Theme, Renderer>>,
+        arrow: impl Into<Element<'a, Message, Theme, Renderer>>,
+        title: impl Into<Element<'a, Message, Theme, Renderer>>,
+        gap: f32,
     ) -> Mapped<Self> {
-        let ring = |flags: WidgetState| {
-            crate::part_ring_look(
-                r,
-                &r.expander.header(flags),
-                crate::RingHomes::EXPANDER_HEADER,
-                0.0,
+        use native_theme::FocusKind;
+
+        let homes = crate::RingHomes::EXPANDER_HEADER;
+        let focused = r.expander.header(WidgetState::FOCUSED);
+        let underlined = crate::part_focus(r, &focused, homes)
+            .is_some_and(|(f, _)| f.kind == FocusKind::Underline);
+        let (rings, underline) = if underlined {
+            let underline = match crate::part_focus(r, &focused, homes) {
+                Some((f, homes)) => crate::mapping::underline_look(f, &homes)?,
+                None => None,
+            };
+            ((None, None), underline)
+        } else {
+            let ring =
+                |flags: WidgetState| part_ring_look(r, &r.expander.header(flags), homes, 0.0);
+            (
+                (
+                    ring(WidgetState::FOCUSED)?,
+                    ring(WidgetState::FOCUS_VISIBLE)?,
+                ),
+                None,
             )
         };
-        let rings = (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUS_VISIBLE)?,
-        );
         let mut button = Self::of_style(
             style,
             crate::padding_with(
@@ -689,14 +723,29 @@ where
                 0.0,
                 iced_widget::button::DEFAULT_PADDING,
             ),
-            label,
+            title,
             true,
         );
         button.enabled = None;
         button.look.rings = rings;
+        button.look.underline = underline;
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
+        button.gap = gap;
+        button.arrow = Some((
+            arrow.into(),
+            r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing),
+        ));
         Ok(button)
+    }
+
+    /// Whether the expander whose header this is stands open, its box going
+    /// on below the header; else it ends at the header's lower edge, which
+    /// clips the focus's underline. Closed where unset.
+    #[must_use]
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
     }
 
     /// The icon before the label.
@@ -787,6 +836,10 @@ struct ButtonWidget<'a, Message, Renderer> {
     /// The icon's paint, which the button sets before its content draws.
     icon: Rc<Cell<IconPaint>>,
     own_colors: bool,
+    /// An expander header's title: its index in the content's row.
+    title: Option<usize>,
+    /// Whether the expander whose header this is stands open.
+    expanded: bool,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -854,8 +907,15 @@ where
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 
+    /// An expander's header fills its room, the expander's own box while
+    /// it is closed; every other button its content's.
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Shrink, Length::Shrink)
+        let length = if self.title.is_some() {
+            Length::Fill
+        } else {
+            Length::Shrink
+        };
+        Size::new(length, length)
     }
 
     fn layout(
@@ -867,13 +927,10 @@ where
         let Some(child) = tree.children.first_mut() else {
             return layout::Node::new(Size::ZERO);
         };
-        layout::padded(
-            limits,
-            Length::Shrink,
-            Length::Shrink,
-            self.padding,
-            |limits| self.content.as_widget_mut().layout(child, renderer, limits),
-        )
+        let size = self.size();
+        layout::padded(limits, size.width, size.height, self.padding, |limits| {
+            self.content.as_widget_mut().layout(child, renderer, limits)
+        })
     }
 
     fn operate(
@@ -1114,6 +1171,26 @@ where
                 renderer.fill_quad(quad, background);
             }
         }
+        if let Some(line) = self.look.underline.filter(|line| focus.underlines(line))
+            && let Some(title) = self
+                .title
+                .and_then(|i| layout.children().next()?.children().nth(i))
+        {
+            let clip = if self.expanded {
+                let bottom = (viewport.y + viewport.height).max(bounds.y + bounds.height);
+                Rectangle {
+                    height: bottom - bounds.y,
+                    ..bounds
+                }
+            } else {
+                bounds
+            };
+            if let Some((quad, background)) =
+                line.quad(text_box(title.bounds()), clip, crate::scale::current())
+            {
+                renderer.fill_quad(quad, background);
+            }
+        }
     }
 
     fn mouse_interaction(
@@ -1169,17 +1246,37 @@ where
                 paint: Paint::Button(Rc::clone(&paint)),
             })
         });
-        let content: Element<'a, Message, Theme, Renderer> = match (icon, button.label) {
-            (Some(icon), Some(label)) => iced_widget::Row::new()
-                .push(icon)
-                .push(label)
-                .spacing(button.gap)
-                .align_y(iced_core::alignment::Vertical::Center)
-                .into(),
-            (Some(icon), None) => icon,
-            (None, Some(label)) => label,
-            (None, None) => iced_widget::Space::new().into(),
-        };
+        let mut title = None;
+        let content: Element<'a, Message, Theme, Renderer> =
+            match (icon, button.label, button.arrow) {
+                (_, label, Some((arrow, trailing))) => {
+                    let label = label.unwrap_or_else(|| iced_widget::Space::new().into());
+                    let row = iced_widget::Row::new()
+                        .spacing(button.gap)
+                        .align_y(iced_core::alignment::Vertical::Center)
+                        .width(Length::Fill)
+                        .height(Length::Fill);
+                    let row = if trailing {
+                        title = Some(0);
+                        row.push(label)
+                            .push(iced_widget::Space::new().width(Length::Fill))
+                            .push(arrow)
+                    } else {
+                        title = Some(1);
+                        row.push(arrow).push(label)
+                    };
+                    row.into()
+                }
+                (Some(icon), Some(label), None) => iced_widget::Row::new()
+                    .push(icon)
+                    .push(label)
+                    .spacing(button.gap)
+                    .align_y(iced_core::alignment::Vertical::Center)
+                    .into(),
+                (Some(icon), None, None) => icon,
+                (None, Some(label), None) => label,
+                (None, None, None) => iced_widget::Space::new().into(),
+            };
         let enabled = button.enabled.unwrap_or(button.on_press.is_some());
         let style = if button.checked && button.kind.draws_checked() {
             button.checked_style
@@ -1197,6 +1294,8 @@ where
             padding: button.padding,
             icon: paint,
             own_colors,
+            title,
+            expanded: button.expanded,
         })
     }
 }

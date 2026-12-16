@@ -761,6 +761,7 @@
     "origin": "native",
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": null,
     "indicator": {
       "base": {
         "fill": "#00000019",
@@ -910,6 +911,7 @@
     "origin": "native",
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
+    "checked_fill_alpha": null,
     "indicator": {
       "base": {
         "fill": "#00000019",
@@ -1332,6 +1334,7 @@
     "origin": "native",
     "min_thumb_length": 40.0,
     "overlay_mode": true,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#00000000"

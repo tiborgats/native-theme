@@ -1946,6 +1946,35 @@ pub fn part_ring_look(
     }
 }
 
+/// The line of the indicator `f` of kind `Underline`, the homes of its
+/// fields `homes`: its stroke's colour and width, its offset and its
+/// trigger; `None` where its stroke draws no line or its width or offset is
+/// not finite.
+///
+/// # Errors
+///
+/// [`Unmapped`] at the kind's home where `f` is no `Underline`, at the
+/// stroke's where it is stated per side in gradients alone.
+#[cfg(feature = "widgets")]
+pub(crate) fn underline_look(
+    f: &native_theme::FocusIndicator,
+    homes: &RingHomes,
+) -> Mapped<Option<crate::focus_ring::UnderlineLook>> {
+    use native_theme::{FocusKind, FocusTrigger};
+
+    if f.kind != FocusKind::Underline {
+        return Err(Unmapped(homes.kind));
+    }
+    Ok(ring_stroke(&f.stroke, homes.stroke)?
+        .filter(|(width, _)| width.is_finite() && *width > 0.0 && f.offset.is_finite())
+        .map(|(width, color)| crate::focus_ring::UnderlineLook {
+            color,
+            width,
+            offset: f.offset,
+            keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
+        }))
+}
+
 /// [`ring_look`] of the indicator `f`, the homes of its fields `homes`.
 #[cfg(feature = "widgets")]
 fn indicator_look(

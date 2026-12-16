@@ -15247,14 +15247,17 @@ fn expander_header<'a>(
             None => title.into(),
         }
     };
+    let title_text = || {
+        tag_title(
+            text(title)
+                .text(&label, &r.typography)
+                .wrapping(text::Wrapping::None),
+        )
+    };
     let content = || {
         row![]
             .push((!trailing).then(arrow))
-            .push(tag_title(
-                text(title)
-                    .text(&label, &r.typography)
-                    .wrapping(text::Wrapping::None),
-            ))
+            .push(title_text())
             // A trailing arrow at the header's far end.
             .push(trailing.then(|| space().width(Fill)))
             .push(trailing.then(arrow))
@@ -15263,15 +15266,27 @@ fn expander_header<'a>(
             .width(Fill)
             .height(Fill)
     };
-    // The connector's header, a Tab stop that Space and Enter toggle, as
-    // KDE's KCollapsibleGroupBox; iced's button where it maps none.
-    let ours = expander_style(r)
-        .and_then(|style| native_theme_iced::widgets::Button::expander_header(r, style, content()));
+    // The connector's header, a Tab stop that Space and Enter toggle and
+    // that underlines its title while it holds a key's focus, as KDE's
+    // KCollapsibleGroupBox; iced's button where it maps none.
+    let ours = expander_style(r).and_then(|style| {
+        native_theme_iced::widgets::Button::expander_header(
+            r,
+            style,
+            arrow(),
+            title_text(),
+            arrow_gap,
+        )
+    });
     let head: Element<'a, Message> = match ours {
-        Ok(ours) => container(ours.on_press_maybe(Some(toggle)).padding(x_pad))
-            .width(Fill)
-            .height(Length::Fixed(x_height))
-            .into(),
+        Ok(ours) => container(
+            ours.on_press_maybe(Some(toggle))
+                .expanded(expanded)
+                .padding(x_pad),
+        )
+        .width(Fill)
+        .height(Length::Fixed(x_height))
+        .into(),
         Err(_) => button(content())
             .padding(x_pad)
             .width(Fill)

@@ -168,6 +168,86 @@ fn ring_quad(
     })
 }
 
+/// A focus indicator of kind `Underline`, as the theme states it: a line
+/// under a text's box (spec §2.6, the tab's, the expander's, the check
+/// box's and the radio button's focus; design run 9, ruling 5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct UnderlineLook {
+    /// The stroke's colour.
+    pub(crate) color: Color,
+    /// The stroke's width: positive and finite.
+    pub(crate) width: f32,
+    /// From the box's lower edge to the line's centre line: finite.
+    pub(crate) offset: f32,
+    /// The trigger is `KeyboardOnly`: the line shows only for a focus that
+    /// followed a key.
+    pub(crate) keyboard_only: bool,
+}
+
+impl UnderlineLook {
+    /// The rectangle the line fills under `text`, a text's box in the
+    /// window's logical coordinates, at the window's `scale`, clipped to
+    /// `clip`, the widget's rectangle in the window: the line `width` thick,
+    /// its centre line `offset` below the box's lower edge, reaching
+    /// `width / 2` beyond the box's left and right edges; each of its four
+    /// edges, and each of the clip's, multiplied by the scale and rounded to
+    /// a whole device pixel, halves up, and divided by it again (spec §2.6,
+    /// `TabWidget::tab` focus; design run 9, ruling 5). `None` where nothing
+    /// of it falls inside the clip, or the scale is not finite and above 0.
+    pub(crate) fn rect(&self, text: Rectangle, clip: Rectangle, scale: f32) -> Option<Rectangle> {
+        if !(scale.is_finite() && scale > 0.0) {
+            return None;
+        }
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let half = self.width / 2.0;
+        let centre = text.y + text.height + self.offset;
+        let left = device(text.x - half).max(device(clip.x));
+        let right = device(text.x + text.width + half).min(device(clip.x + clip.width));
+        let top = device(centre - half).max(device(clip.y));
+        let bottom = device(centre + half).min(device(clip.y + clip.height));
+        (right > left && bottom > top).then(|| Rectangle {
+            x: left / scale,
+            y: top / scale,
+            width: (right - left) / scale,
+            height: (bottom - top) / scale,
+        })
+    }
+
+    /// The quad that fills [`rect`](Self::rect), in the line's colour.
+    pub(crate) fn quad(
+        &self,
+        text: Rectangle,
+        clip: Rectangle,
+        scale: f32,
+    ) -> Option<(Quad, Background)> {
+        self.rect(text, clip, scale).map(|bounds| {
+            (
+                Quad {
+                    bounds,
+                    ..Quad::default()
+                },
+                Background::Color(self.color),
+            )
+        })
+    }
+}
+
+/// A text's box in the window: `bounds` with each edge moved outward to a
+/// whole logical pixel (spec §2.6: the label's box, each edge moved outward
+/// to a whole pixel).
+pub(crate) fn text_box(bounds: Rectangle) -> Rectangle {
+    let left = bounds.x.floor();
+    let top = bounds.y.floor();
+    let right = (bounds.x + bounds.width).ceil();
+    let bottom = (bounds.y + bounds.height).ceil();
+    Rectangle {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
 /// What the wrapper keeps between frames: whether a widget [`Probe`] went
 /// through holds the keyboard focus, and whether the window holds the OS's
 /// keyboard focus, which an iced field keeps its own focus through
@@ -244,6 +324,12 @@ impl Focus {
         } else {
             look.filter(|look| !look.keyboard_only)
         }
+    }
+
+    /// Whether an underline shows: the field and the window hold the focus,
+    /// and it followed a key where the line shows for keyboard focus alone.
+    pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
+        self.field && self.window && (self.by_key || !line.keyboard_only)
     }
 }
 

@@ -12,10 +12,10 @@ use iced_core::{
     Size, Theme, Vector, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button;
-use native_theme::{Direction, FocusKind, FocusTrigger, ResolvedTheme, WidgetState};
+use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
 use crate::paint::{Look, paint_part};
 use crate::tab_flares::FlareLook;
 use crate::{
@@ -88,15 +88,9 @@ pub(crate) enum TabFocus {
     /// gave: its offset minus its width and its corners the tab's grown
     /// by that, whatever the theme states for either.
     Ring(Option<RingLook>, Option<RingLook>),
-    /// A line under the label: `width` high in `color`, `offset` below the
-    /// label's box, from its left edge to `width` past its right edge;
-    /// shown for a focus a key gave alone where `keyboard_only`.
-    Underline {
-        color: Color,
-        width: f32,
-        offset: f32,
-        keyboard_only: bool,
-    },
+    /// A line under the label ([`UnderlineLook::rect`]), shown for a focus
+    /// a key gave alone where it says keyboard only.
+    Underline(UnderlineLook),
 }
 
 /// What a [`TabBar`] reads of the theme, once ([`tab_bar_look`]).
@@ -201,19 +195,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
     let focus = match part_focus(r, &focused, RingHomes::TAB) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
-            FocusKind::Underline => match crate::mapping::ring_stroke(&f.stroke, homes.stroke)? {
-                Some((width, color))
-                    if width.is_finite() && width > 0.0 && f.offset.is_finite() =>
-                {
-                    TabFocus::Underline {
-                        color,
-                        width,
-                        offset: f.offset,
-                        keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
-                    }
-                }
-                _ => TabFocus::None,
-            },
+            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+                .map_or(TabFocus::None, TabFocus::Underline),
             FocusKind::Ring => {
                 let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
                     Ok(
@@ -400,8 +383,9 @@ fn reveal_start(
 /// focus shows on the selected tab as `tab.tab(SELECTED | FOCUSED)`'s
 /// indicator says, else the theme's `focus_ring`: an `Underline` as a line
 /// under the label (its box the label's bounds, each edge moved outward to
-/// a whole pixel; the line `stroke.width` high, `offset` below the box,
-/// from its left edge to `stroke.width` past its right edge), a `Ring`
+/// a whole pixel; the line `stroke.width` thick, its centre line `offset`
+/// below the box, reaching half its width beyond the box's sides, its
+/// edges on whole device pixels and clipped to the bar), a `Ring`
 /// inside the tab, its stated offset and corners not drawn. Tabs do not
 /// close: no theme states a close button.
 ///
@@ -567,31 +551,16 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         };
         match self.look.focus {
             TabFocus::None => Vec::new(),
-            TabFocus::Underline {
-                color,
-                width,
-                offset,
-                keyboard_only,
-            } => {
+            TabFocus::Underline(line) => {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                if keyboard_only && !focus.by_key {
+                if !focus.underlines(&line) {
                     return Vec::new();
                 }
-                let left = label.x.floor();
-                let right = (label.x + label.width).ceil();
-                let bottom = (label.y + label.height).ceil();
-                let line = Quad {
-                    bounds: Rectangle {
-                        x: left,
-                        y: bottom + offset,
-                        width: right - left + width,
-                        height: width,
-                    },
-                    ..Quad::default()
-                };
-                vec![(line, Background::Color(color))]
+                line.quad(text_box(label), layout.bounds(), crate::scale::current())
+                    .into_iter()
+                    .collect()
             }
             TabFocus::Ring(pointer, key) => {
                 let Some(radii) = self

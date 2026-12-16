@@ -615,22 +615,58 @@ fn a_flat_button_and_every_state_keep_the_framed_resting_size() -> TestResult {
     Ok(())
 }
 
+/// A kde-breeze expander's header, its title "Details" on a line of 18
+/// and no padding, with a message.
+fn expander(r: &ResolvedTheme) -> Mapped<Ours> {
+    Ok(Button::expander_header(
+        r,
+        crate::styles::expander(r)?,
+        iced_widget::text(">").size(14.0),
+        iced_widget::text("Details")
+            .size(14.0)
+            .line_height(iced_core::text::LineHeight::Absolute(18.0.into())),
+        6.0,
+    )?
+    .on_press_maybe(Some(()))
+    .padding(0.0)
+    .id(ID))
+}
+
+/// `header` 22 high, as K201's, 20 in from the window's corner, the
+/// window drawn at `scale`.
+fn header_window(header: Ours, scale: f32) -> Result<Window<'static>, String> {
+    let header = iced_widget::container(Element::from(header)).height(22.0);
+    let framed = iced_widget::container(header).padding(20.0);
+    Window::new(crate::window_scale(Some(scale), framed), SIZE)
+}
+
+/// The header's title's bounds in `window` ([`header_window`]).
+fn title_bounds(window: &Window<'_>) -> Option<Rectangle> {
+    // Down the single children to the header's row, the arrow and the
+    // title.
+    let mut node = Layout::new(&window.node);
+    while node.children().count() == 1 {
+        node = node.children().next()?;
+    }
+    Some(node.children().nth(1)?.bounds())
+}
+
+/// The header given the focus by Tab and redrawn.
+fn tabbed(window: &mut Window<'_>) {
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.operate_chained(focusable::focus_next());
+    let _ = window.redraw_at(Instant::now());
+}
+
 /// The expander's header on kde-breeze, as KCollapsibleGroupBox: Tab
-/// reaches it, Space and Enter each toggle it once, and the focus that
-/// followed the key draws the theme's ring (`focus_ring`: the header
-/// states none of its own) 1 px beyond its edge.
+/// reaches it, Space and Enter each toggle it once.
 #[test]
 fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult {
     let r = kde();
-    let header: Ours = Button::expander_header(
-        &r,
-        crate::styles::expander(&r)?,
-        iced_widget::text("Details").size(14.0),
-    )?
-    .on_press_maybe(Some(()))
-    .id(ID);
-    let ring = header.look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
-    let mut window = Window::new(framed(header), SIZE)?;
+    let mut window = header_window(expander(&r)?, 1.0)?;
     let none = mouse::Cursor::Unavailable;
     let _ = window.event(key_press(key::Named::Tab, false), none);
     window.operate_chained(focusable::focus_next());
@@ -639,10 +675,96 @@ fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult
         let pressed = window.event(key_press(key, false), none);
         assert_eq!(pressed.published, 1, "{key:?} toggles");
     }
-    let b = into_status(&mut window, Status::Active).ok_or("no header")?;
+    Ok(())
+}
+
+/// An open expander's header focused by Tab underlines its title as K201
+/// measured: one row, its centre 2 below the title's box, from the box's
+/// left edge to its right one, in the View set's DecorationFocus, and no
+/// ring (spec §2.6, `ExpanderWidget::header` focus; ruling 5).
+#[test]
+fn an_open_expanders_header_underlines_its_title() -> TestResult {
+    let r = kde();
+    let header = expander(&r)?.expanded(true);
+    assert_eq!(header.look.rings, (None, None), "no ring");
+    let line = header.look.underline.ok_or("no underline")?;
+    // K201: the View set's DecorationFocus, #3daee9 in Breeze Light.
+    assert!(
+        near(Some([0x3d, 0xae, 0xe9]), line.color),
+        "{:?}",
+        line.color
+    );
+    let mut window = header_window(header, 1.0)?;
+    tabbed(&mut window);
+    let title = title_bounds(&window).ok_or("no title")?;
     let shot = window.shot(1.0);
-    let outside = window.pixel(&shot, 1.0, b.x as u32 - 1, b.center_y() as u32);
-    assert!(near(outside, over(Color::WHITE, ring.color)), "ring");
+    let row = (title.y + title.height).ceil() as u32 + 2;
+    let (left, right) = (
+        title.x.floor() as u32,
+        (title.x + title.width).ceil() as u32,
+    );
+    for x in left..=right {
+        let got = window.pixel(&shot, 1.0, x, row);
+        assert!(near(got, line.color), "x {x} of {title:?}: {got:?}");
+    }
+    for (x, y) in [
+        (left - 1, row),
+        (right + 1, row),
+        (left, row - 1),
+        (left, row + 1),
+    ] {
+        assert!(
+            near(window.pixel(&shot, 1.0, x, y), Color::WHITE),
+            "({x}, {y})"
+        );
+    }
+    Ok(())
+}
+
+/// A closed expander ends at its header: at scale 1 the line falls on the
+/// first row below a header of the title's line and no padding and shows
+/// none; at scale 2 its upper device row shows, the lower one clipped
+/// (K201; spec §2.6).
+#[test]
+fn a_closed_expander_clips_its_underline_to_the_header() -> TestResult {
+    let r = kde();
+    let color = expander(&r)?.look.underline.ok_or("no underline")?.color;
+    for scale in [1.0, 2.0] {
+        let mut window = header_window(expander(&r)?, scale)?;
+        tabbed(&mut window);
+        let title = title_bounds(&window).ok_or("no title")?;
+        let shot = window.shot(scale);
+        let x = ((title.x + 2.0) * scale) as u32;
+        let below = ((title.y + title.height + 2.0) * scale) as u32;
+        let upper = below - 1;
+        if scale == 1.0 {
+            assert!(near(window.pixel(&shot, scale, x, below), Color::WHITE));
+        } else {
+            assert!(near(window.pixel(&shot, scale, x, upper), color), "row 43");
+            assert!(
+                near(window.pixel(&shot, scale, x, below), Color::WHITE),
+                "row 44"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The header's underline shows for a key's focus alone (K201,
+/// `KeyboardOnly`): a focus no key gave draws none.
+#[test]
+fn the_expander_underline_is_keyboard_only() -> TestResult {
+    let r = kde();
+    let mut window = header_window(expander(&r)?.expanded(true), 1.0)?;
+    window.focus(ID);
+    let _ = window.redraw_at(Instant::now());
+    let title = title_bounds(&window).ok_or("no title")?;
+    let shot = window.shot(1.0);
+    let row = (title.y + title.height).ceil() as u32 + 2;
+    assert!(near(
+        window.pixel(&shot, 1.0, title.x as u32 + 2, row),
+        Color::WHITE
+    ));
     Ok(())
 }
 
@@ -652,14 +774,7 @@ fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult
 #[test]
 fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     let r = kde();
-    let header: Ours = Button::expander_header(
-        &r,
-        crate::styles::expander(&r)?,
-        iced_widget::text("Details").size(14.0),
-    )?
-    .on_press_maybe(Some(()))
-    .id(ID);
-    let mut window = Window::new(framed(header), SIZE)?;
+    let mut window = Window::new(framed(expander(&r)?), SIZE)?;
     let b = bounds(&window).ok_or("no header")?;
     let on = mouse::Cursor::Available(b.center());
     let press = window.event(
