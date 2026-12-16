@@ -147,21 +147,83 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
-/// Home moves the focus to a tab that is not selected, for which kde-breeze
-/// states no indicator (`drawTabBarTabLabelControl` draws the line under the
-/// selected tab alone, K164, K203): neither the line nor a ring is drawn.
+/// Home and End select the first and the last tab, as the arrows select the
+/// next one, so the line shows under the label of the tab they reach; on
+/// that tab already, they ask for nothing.
+#[gpui::test]
+fn home_and_end_select_the_tab_they_reach_and_show_its_line(cx: &mut TestAppContext) {
+    let asked: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let log = asked.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let log = log.clone();
+            let at = log.borrow().last().copied();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at.unwrap_or_default())
+                .on_click(move |ix, _, _| log.borrow_mut().push(*ix))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    focus_next(cx);
+    let last = TAB_NAMES.len() - 1;
+    for (key, name, all) in [
+        ("end", "tab7", vec![last]),
+        ("end", "tab7", vec![last]),
+        ("home", "tab0", vec![last, 0]),
+        ("home", "tab0", vec![last, 0]),
+    ] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        settle(cx);
+        assert_eq!(*asked.borrow(), all, "{key}: the tabs asked for");
+        let label = cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR);
+        assert!(
+            label.is_some_and(|label| bounds(cx, name).contains(&label.center())),
+            "{key}: the line under {name}'s label: {label:?}"
+        );
+    }
+}
+
+/// An arrow moves the focus to a tab the application does not select, for
+/// which kde-breeze states no indicator (`drawTabBarTabLabelControl` draws
+/// the line under the selected tab alone, K164, K203): neither the line nor
+/// a ring is drawn.
 #[gpui::test]
 fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        let cx = underline_tab_window(cx, ctx);
+        let cx = window_with_resolved(
+            cx,
+            Preset::KdeBreeze,
+            ctx,
+            |_| {},
+            Box::new(|_, _| {
+                TabBar::new("t")
+                    .w_full()
+                    .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
         focus_next(cx);
         cx.simulate_keystrokes("right");
+        redraw(cx);
+        cx.simulate_keystrokes("left");
         redraw(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some(),
             "the line under the selected tab"
         );
-        cx.simulate_keystrokes("home");
+        cx.simulate_keystrokes("right");
         redraw(cx);
         settle(cx);
         assert!(

@@ -1094,11 +1094,13 @@ impl RenderOnce for TabBar {
 /// `FocusKind::Underline`: kde-breeze's, kde-more.md K164).
 pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underline";
 
-/// What Left and Right do while a tab of the bar has the focus, before
-/// gpui-base's `Tabs` takes them: they make the next tab, the one to the
-/// right of the focused one (to the left, right to left), the selected one,
-/// by the application's `on_click` where it gives one, and gpui-base then
-/// moves the focus onto it; at either end they do nothing, and the focus
+/// What Left, Right, Home and End do while a tab of the bar has the focus,
+/// before gpui-base's `Tabs` takes them: they make the next tab, the one to
+/// the right of the focused one (to the left, right to left), the first or
+/// the last, the selected one, by the application's `on_click` where it
+/// gives one, and gpui-base then moves the focus onto it. `QTabBar` ignores
+/// Home and End, which gpui-base has. At either end they do nothing, and the
+/// focus
 /// does not wrap round, which gpui-base's `Tabs` would do. So QTabBar does:
 /// its `keyPressEvent` takes Left and Right alone, mirrored right to left,
 /// and makes the next tab current, stopping at the ends (qtbase v6.12.1
@@ -1116,11 +1118,10 @@ fn arrows_select(
         if event.keystroke.modifiers.modified() {
             return;
         }
-        let next = match event.keystroke.key.as_str() {
-            "left" => rtl,
-            "right" => !rtl,
-            _ => return,
-        };
+        let key = event.keystroke.key.as_str();
+        if !matches!(key, "left" | "right" | "home" | "end") {
+            return;
+        }
         // The focused tab is the one whose probe alone is within the focus.
         let mut within = (0..probes.len()).filter(|&ix| {
             probes
@@ -1130,12 +1131,13 @@ fn arrows_select(
         let (Some(focused), None) = (within.next(), within.next()) else {
             return;
         };
-        let target = if next {
-            focused.checked_add(1).filter(|&ix| ix < probes.len())
-        } else {
-            focused.checked_sub(1)
+        let target = match key {
+            "home" => Some(0),
+            "end" => probes.len().checked_sub(1),
+            _ if (key == "right") != rtl => focused.checked_add(1),
+            _ => focused.checked_sub(1),
         };
-        let Some(target) = target else {
+        let Some(target) = target.filter(|&ix| ix != focused && ix < probes.len()) else {
             cx.stop_propagation();
             return;
         };
