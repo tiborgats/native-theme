@@ -2713,6 +2713,23 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
     }
 }
 
+/// A widget of the Layout page's disabled section, drawn by `widget` of
+/// the connector, each part at its state with `DISABLED`: `homes` are the
+/// parts it asks so, and `behaves` what it still answers.
+#[cfg(feature = "widgets")]
+pub fn disabled_widget(
+    kind: &'static str,
+    widget: &'static str,
+    homes: &'static str,
+    behaves: &'static str,
+) -> WidgetInfo {
+    WidgetInfo::new(kind)
+        .variant("disabled")
+        .config("drawn by", widget)
+        .config("state", format!("DISABLED on every part: {homes}"))
+        .instance("input", behaves)
+}
+
 /// The connector's `widgets::Sidebar` under `native`, whose items are
 /// `labels` in two sections; where no theme is installed, or it leaves the
 /// sidebar without a value the widget needs, gpui-component's own `Sidebar`

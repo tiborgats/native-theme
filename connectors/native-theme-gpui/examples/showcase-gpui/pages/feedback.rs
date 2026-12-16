@@ -236,6 +236,29 @@ const NOTIFICATIONS: [(&str, Severity, &str, &str); 3] = [
 ];
 
 impl Showcase {
+    /// Two of the connector's bars with the percent beside the groove, the
+    /// second disabled; none without an installed theme.
+    #[cfg(feature = "widgets")]
+    fn bars_with_their_value(&self, cx: &App) -> Option<gpui::AnyElement> {
+        let r = crate::support::resolved(cx)?;
+        let bars = [
+            ("feedback-progress-percent", "With its percent", 45.0, false),
+            ("feedback-progress-disabled", "Disabled", 45.0, true),
+        ]
+        .map(|(id, label, value, disabled)| {
+            demo::progress_with_value(&self.info_ui, cx, r, id, label, value, disabled)
+        });
+        let gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let bars = with_gap(v_flex(), gap).w(px(360.0)).children(bars);
+        Some(bars.into_any_element())
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn bars_with_their_value(&self, _: &App) -> Option<gpui::AnyElement> {
+        None
+    }
+
     // -----------------------------------------------------------------------
     // Page: Feedback
     // -----------------------------------------------------------------------
@@ -296,6 +319,7 @@ impl Showcase {
                             .child(demo::progress(ui, cx, id, label, Some(value)))
                     })),
             )
+            .children(self.bars_with_their_value(cx))
             // Indeterminate: the fill sweeps the track.
             .child(
                 with_gap(v_flex(), widget_gap)
