@@ -55,6 +55,9 @@ jobs:
       - name: Clippy (gpui connector, official GPUI alone)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre
+      - name: Clippy (gpui connector, default features but widgets)
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
       - name: Clippy (iced connector, iced_aw, watch, native)
         if: matrix.package == 'native-theme-iced'
         run: cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native
@@ -356,6 +359,13 @@ jobs:
       - name: Test the gpui connector with official GPUI alone
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --lib --no-default-features --features gpui-pre
+      # The default features but `widgets`: the showcase draws its menus itself
+      # there, and no other leg tests that code.
+      - name: Test the gpui connector with the default features but widgets
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
+        env:
+          NT_NO_GPU: "1"
       # `on_theme_change`'s tests and the showcase's `watch` code; the tests
       # start no OS watcher.
       - name: Test the gpui connector with native and watch
