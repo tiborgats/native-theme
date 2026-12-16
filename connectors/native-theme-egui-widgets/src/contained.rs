@@ -90,7 +90,11 @@ impl Room {
             egui::IdSalt::new("contained indicator"),
             egui::Vec2::splat(side),
         ));
-        style.frame.inner_margin = style.frame.inner_margin + margin;
+        let inner = &mut style.frame.inner_margin;
+        inner.left = inner.left.saturating_add(margin.left);
+        inner.right = inner.right.saturating_add(margin.right);
+        inner.top = inner.top.saturating_add(margin.top);
+        inner.bottom = inner.bottom.saturating_add(margin.bottom);
         style.min_size = least;
         let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
         style.apply(layout).show(ui).response

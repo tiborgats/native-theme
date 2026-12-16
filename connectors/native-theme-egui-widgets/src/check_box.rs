@@ -231,7 +231,11 @@ fn add_box(
     let room = Room::of(painted.r, &checkbox.container(WidgetState::NONE), &words);
     let mut margin = style.atom_layout.frame.total_margin();
     if let Some(room) = room {
-        margin = margin + room.margin();
+        let room = room.margin();
+        margin.left += room.left;
+        margin.right += room.right;
+        margin.top += room.top;
+        margin.bottom += room.bottom;
     } else if own_box {
         indicator::hide(ui, label);
     } else if mark.is_some() {

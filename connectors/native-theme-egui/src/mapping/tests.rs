@@ -572,7 +572,7 @@ fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
             ctx.set_theme(egui::Theme::Light);
             let r = atlas.resolved_for(egui::Theme::Light).ok_or("no theme")?;
             let id = egui::Id::unique("field");
-            let mut line = |ms: f64, focused: bool| {
+            let line = |ms: f64, focused: bool| {
                 let input = egui::RawInput {
                     time: Some(1.0 + ms / 1000.0),
                     focused: true,

@@ -531,7 +531,7 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
             egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
             shape => shape.visual_bounding_rect(),
         };
-        shape.translate(mirrored(rect, field).min - rect.min);
+        shape.translate(egui::vec2(mirrored(rect, field).left() - rect.left(), 0.0));
     });
 }
 

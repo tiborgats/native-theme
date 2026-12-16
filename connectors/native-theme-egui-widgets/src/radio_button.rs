@@ -98,7 +98,8 @@ fn radio_parts(
     let (mut small, mut big) = ui.spacing().icon_rectangles(atom);
     if room.is_some() {
         let moved = contained::on_points(big, response.rect);
-        small = small.translate(moved.min - big.min);
+        let by = egui::vec2(moved.left() - big.left(), moved.top() - big.top());
+        small = small.translate(by);
         big = moved;
     }
     let mut parts = Parts::default();

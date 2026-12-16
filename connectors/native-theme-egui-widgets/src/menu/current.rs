@@ -104,7 +104,7 @@ fn focused_row(ui: &egui::Ui) -> Option<Focused> {
 fn pointer_in(ui: &egui::Ui) -> bool {
     let (at, delta) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.delta()));
     at.is_some_and(|at| {
-        [at, at - delta]
+        [at, egui::pos2(at.x - delta.x, at.y - delta.y)]
             .into_iter()
             .any(|at| ui.ctx().layer_id_at(at) == Some(ui.layer_id()))
     })
