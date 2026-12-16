@@ -3182,25 +3182,25 @@ const COMBO_SWATCH_ROW_INSET: f32 = 3.0;
 const COMBO_SWATCH_RADIUS: f32 = 2.0;
 
 /// The distance of a colour combo box's highlighted row from the row's edges.
-// `combo_box.swatch` highlight margin: kde-more.md K213 (measured 2026-12-16): x 2 to 126, y 1 to
+// `combo_box.swatch.highlight_margin`: kde-more.md K213 (measured 2026-12-16): x 2 to 126, y 1 to
 // 22 of a row (0, 0, 129, 24): `PE_PanelItemViewItem` with Breeze's item margins whole, the
 // list's view having no frame (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons
 // v6.33.0; breezehelper.cpp `itemViewItemMargins` at breeze v6.8.4)
 const COMBO_SWATCH_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
 
 /// The start of a colour combo box's row text inside its swatch's room.
-// `combo_box.swatch` text inset: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
+// `combo_box.swatch.text_inset`: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
 // `innerrect.adjusted(1, 1, -1, -1)` (kcolorcombo.cpp `KColorComboDelegate::paint` at
 // kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_TEXT_INSET: f32 = 1.0;
 
 /// The HSV value above which the text over a swatch is black.
-// `combo_box.swatch` text colour: kde-more.md K214 (measured 2026-12-16, 128 white, 129 black):
+// `combo_box.swatch.dark_text_above`: kde-more.md K214 (measured 2026-12-16, 128 white, 129 black):
 // `v > 128` of 255 (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_DARK_TEXT_ABOVE: f32 = 128.0 / 255.0;
 
 /// How many rows a colour combo box's open list shows before it scrolls.
-// `combo_box.swatch` row limit: kde-more.md K213 (measured 2026-12-16, a list of 312 px):
+// `combo_box.swatch.max_rows`: kde-more.md K213 (measured 2026-12-16, a list of 312 px):
 // `setMaxVisibleItems(13)` (kcolorcombo.cpp `KColorCombo::KColorCombo` at kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_MAX_ROWS: u32 = 13;
 
@@ -6445,6 +6445,8 @@ fn button(
             ],
             [TextProp::Color(c.button_foreground)],
         )
+        // `button.label` in a primary button: platform-facts.md (§2.3), `primary_text_color`:
+        // Breeze has no primary variant; the accent's own text on the accent's fill.
         .rule(primary(), [TextProp::Color(roles.accent.foreground)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -6514,8 +6516,8 @@ fn indicator(
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
     let line = |color| {
-        // `checkbox.indicator` and `radio.indicator` stroke alignment: kde-more.md K211: the brush
-        // and the `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
+        // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
+        // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
         // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
         // v6.8.4)
         let stroke = Stroke::uniform_aligned(layout.border_width, color, StrokeAlign::Center);
