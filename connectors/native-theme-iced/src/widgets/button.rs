@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
-use iced_core::svg::{self, Svg};
+use iced_core::svg;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -21,6 +21,7 @@ use native_theme::{
     StyleQuery, WidgetState,
 };
 
+use super::mark::MarkPaint;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
@@ -28,7 +29,7 @@ use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
-use crate::{Mapped, RingHomes, part_ring_look, to_color};
+use crate::{Mapped, RingHomes, part_ring_look};
 
 /// A style function of iced's button.
 type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
@@ -210,10 +211,9 @@ pub(crate) struct StateLook {
     /// The body's line while it holds a focus that followed a key, its
     /// stroke and width, where a rule states it for `FOCUSED`.
     pub(crate) focus_line: Option<(Line, f32)>,
-    /// The icon's colour, where the theme states one; else the label's.
-    pub(crate) icon_color: Option<Color>,
-    /// The icon's opacity, where the theme states one; else iced's own.
-    pub(crate) icon_opacity: Option<f32>,
+    /// The icon's paint: in the label's colour where the theme states none,
+    /// at iced's own opacity where it states none.
+    pub(crate) icon: MarkPaint,
 }
 
 /// What a [`Button`] of a kind draws outside its style function, read once
@@ -252,8 +252,7 @@ impl ButtonLook {
         let state = StateLook {
             shadows: Arc::from([]),
             focus_line: None,
-            icon_color: None,
-            icon_opacity: None,
+            icon: MarkPaint::default(),
         };
         Self {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
@@ -301,18 +300,10 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         } else {
             None
         };
-        let icon = source.icon(r, flags);
         Ok(StateLook {
             shadows: shadows_of(&body, homes.shadows)?,
             focus_line,
-            icon_color: icon
-                .stated
-                .contains(IconStated::COLOR)
-                .then(|| to_color(icon.color)),
-            icon_opacity: icon
-                .stated
-                .contains(IconStated::OPACITY)
-                .then_some(icon.opacity),
+            icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
     let read = |flag: WidgetState| -> Mapped<[StateLook; 4]> {
@@ -369,7 +360,9 @@ impl Icon {
     /// An icon of one colour, drawn in the state's: `button.icon(state)`'s
     /// colour (`toolbar.button_icon(state)`'s on a toolbar's button) where
     /// the theme states one, else the label's in that state, at the state's
-    /// opacity. iced's `Svg::color` paints every visible pixel in it.
+    /// opacity, in that colour's grey where the theme states
+    /// `IconRenderingMode::Grayscale` for the state, as KDE does for a
+    /// disabled icon. iced's `Svg::color` paints every visible pixel in it.
     #[must_use]
     pub fn in_text_color(handle: svg::Handle) -> Self {
         Self {
@@ -378,7 +371,9 @@ impl Icon {
         }
     }
 
-    /// An icon that keeps its own colours, at the state's opacity alone.
+    /// An icon that keeps its own colours, at the state's opacity, each
+    /// turned to its grey where the theme states
+    /// `IconRenderingMode::Grayscale` for the state.
     #[must_use]
     pub fn in_own_colors(handle: svg::Handle) -> Self {
         Self {
@@ -388,39 +383,30 @@ impl Icon {
     }
 }
 
-/// What an icon is painted in: a colour for every visible pixel, none to
-/// keep its own, and an opacity, iced's own where none.
+/// What a row's icon is painted in: its colour where stated, else the
+/// label's, and its opacity, iced's own where none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct IconPaint {
     pub(crate) color: Option<Color>,
     pub(crate) opacity: Option<f32>,
 }
 
-impl IconPaint {
-    /// The paint as the renderers take it: both drop `Svg::color`'s alpha
-    /// (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
-    /// `src/vector.rs`), so a translucent colour's alpha goes into the
-    /// opacity. An icon in its own colours is at the opacity drawn at now
-    /// ([`crate::opacity`]), one in a colour has it in the colour.
-    pub(super) fn svg(self, handle: &svg::Handle) -> Svg {
-        let own = Svg::new(handle.clone());
-        let opacity = self.opacity.unwrap_or(own.opacity);
-        match self.color {
-            Some(color) => own
-                .color(Color { a: 1.0, ..color })
-                .opacity(opacity * color.a.clamp(0.0, 1.0)),
-            None => own.opacity(opacity * crate::opacity::current()),
-        }
-    }
-}
-
 /// Where an [`IconLeaf`] learns its paint.
 enum Paint {
-    /// From the button that holds it, before it draws its content: the
-    /// paint, and whether the button is hovered or pressed.
-    Button(Rc<Cell<(IconPaint, bool)>>),
+    /// From the button that holds it, before it draws its content.
+    Button(Rc<Cell<ButtonPaint>>),
     /// The text colour its surroundings hand down.
     TextColor,
+}
+
+/// What a button tells its icon as it draws.
+#[derive(Clone, Copy, Default)]
+struct ButtonPaint {
+    paint: MarkPaint,
+    /// Whether the icon keeps its own colours.
+    own_colors: bool,
+    /// Whether the button is hovered or pressed.
+    over: bool,
 }
 
 /// An svg laid out `size` square, or at its own size where `None`.
@@ -478,19 +464,16 @@ where
         _cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
-        let (paint, over) = match &self.paint {
-            Paint::Button(paint) => paint.get(),
-            Paint::TextColor => (
-                IconPaint {
-                    color: Some(style.text_color),
-                    opacity: None,
-                },
-                false,
-            ),
+        let told = match &self.paint {
+            Paint::Button(told) => told.get(),
+            Paint::TextColor => ButtonPaint::default(),
         };
-        let handle = self.over.as_ref().filter(|_| over).unwrap_or(&self.handle);
+        let handle = (self.over.as_ref())
+            .filter(|_| told.over)
+            .unwrap_or(&self.handle);
+        let text = (!told.own_colors).then_some(style.text_color);
         let bounds = layout.bounds();
-        renderer.draw_svg(paint.svg(handle), bounds, bounds);
+        told.paint.draw_icon(renderer, handle, text, bounds, bounds);
     }
 }
 
@@ -598,7 +581,9 @@ where
 
     /// A `kind` button of the theme `r` showing `icon` alone, as a
     /// toolbar's buttons do: its label colours reach the icon where the
-    /// theme states no icon colour ([`Icon`]).
+    /// theme states no icon colour ([`Icon`]). It is as wide as the icon in
+    /// the kind's padding: the part's least width (`min_size`) is a button's
+    /// that shows text, its least height holds here too.
     ///
     /// # Errors
     ///
@@ -666,7 +651,10 @@ where
             }
             _ => crate::button_padding(r)?,
         };
-        let min = rest.min_size;
+        // Breeze gives a button a least width only where it has text
+        // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
+        let [width, height] = rest.min_size;
+        let min = [width.filter(|_| label.is_some()), height];
         Ok(Self {
             kind,
             label,
@@ -901,9 +889,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     style: StyleFn<'a>,
     look: ButtonLook,
     padding: Padding,
-    /// The icon's paint and whether the button is hovered or pressed, which
-    /// it sets before its content draws.
-    icon: Rc<Cell<(IconPaint, bool)>>,
+    /// What the icon draws by, set before the content draws.
+    icon: Rc<Cell<ButtonPaint>>,
     /// Whether the icon keeps its own colours, at rest and hovered or
     /// pressed.
     own_colors: [bool; 2],
@@ -1295,11 +1282,11 @@ where
         let over = matches!(status, Status::Hovered | Status::Pressed);
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };
-        let paint = IconPaint {
-            color: (!own_colors).then(|| ink(look.icon_color.unwrap_or(style.text_color))),
-            opacity: look.icon_opacity,
-        };
-        self.icon.set((paint, over));
+        self.icon.set(ButtonPaint {
+            paint: look.icon,
+            own_colors,
+            over,
+        });
         if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
             self.content.as_widget().draw(
                 child,
@@ -1386,11 +1373,7 @@ where
     /// `button.icon_text_gap` from it and centred on it, the two at least
     /// the least content size.
     fn from(button: Button<'a, Message, Renderer>) -> Self {
-        let paint = IconPaint {
-            color: None,
-            opacity: None,
-        };
-        let paint = Rc::new(Cell::new((paint, false)));
+        let paint = Rc::new(Cell::new(ButtonPaint::default()));
         let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
         let own_colors = [
             at_rest,

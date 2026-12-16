@@ -1,7 +1,9 @@
 use super::*;
 
+use crate::geometry::Stroke;
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
 use crate::reader::FaceLineMetrics;
+use crate::roles::StatusKind;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -501,16 +503,16 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("Colors:View", "DecorationHover", |c| c.kde_decoration_hover),
     ("Colors:View", "ForegroundLink", |c| c.link),
     ("Colors:View", "ForegroundVisited", |c| c.link_visited),
-    ("Colors:View", "ForegroundNegative", |c| {
+    ("Colors:Window", "ForegroundNegative", |c| {
         c.status.and_then(|[s, ..]| s)
     }),
-    ("Colors:View", "ForegroundNeutral", |c| {
+    ("Colors:Window", "ForegroundNeutral", |c| {
         c.status.and_then(|[_, s, ..]| s)
     }),
-    ("Colors:View", "ForegroundPositive", |c| {
+    ("Colors:Window", "ForegroundPositive", |c| {
         c.status.and_then(|[_, _, s, _]| s)
     }),
-    ("Colors:View", "ForegroundActive", |c| {
+    ("Colors:Window", "ForegroundActive", |c| {
         c.status.and_then(|[.., s]| s)
     }),
     ("Colors:View", "BackgroundAlternate", |c| {
@@ -600,6 +602,51 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
     // minimal, missing-groups.
     assert_eq!(files, 11, "the fixtures of tests/fixtures/kde/");
     Ok(())
+}
+
+/// The status colours are the Window set's, on which Kirigami's message and badge stand, where the
+/// View set states others; a scheme that states only the View set's states none.
+#[test]
+fn the_status_colours_are_the_window_set_s() {
+    let view = "[Colors:View]\nBackgroundNormal=255,255,255\nForegroundNegative=1,2,3\n\
+        ForegroundNeutral=4,5,6\nForegroundPositive=7,8,9\nForegroundActive=10,11,12\n";
+    let window = "[Colors:Window]\nBackgroundNormal=239,240,241\n";
+    let own = "ForegroundNegative=200,10,20\nForegroundNeutral=210,120,30\n\
+        ForegroundPositive=40,150,60\nForegroundActive=50,70,220\n";
+    let status = |text: &str| os_colors(&parsed(text)).status;
+    assert_eq!(
+        status(&format!("{view}{window}{own}")),
+        Some(
+            [(200, 10, 20), (210, 120, 30), (40, 150, 60), (50, 70, 220)]
+                .map(|(r, g, b)| Some(Color::from_srgb8(r, g, b, u8::MAX)))
+        )
+    );
+    assert_eq!(status(&format!("{view}{window}")), None);
+
+    // The preset draws in them: the View set's are nowhere in the theme.
+    let theme = |text: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(expected(Scheme::Light, Some(os_colors(&parsed(text)))))
+            .resolve(&ThemeContext::light())
+    };
+    let drawn = theme(&format!("{view}{window}{own}"));
+    let view_ground = "[Colors:View]\nBackgroundNormal=255,255,255\n";
+    assert!(drawn == theme(&format!("{view_ground}{window}{own}")));
+    for (kind, role, color) in [
+        (StatusKind::Error, drawn.colors.error, rgb(200, 10, 20)),
+        (StatusKind::Warning, drawn.colors.warning, rgb(210, 120, 30)),
+        (StatusKind::Success, drawn.colors.success, rgb(40, 150, 60)),
+        (StatusKind::Information, drawn.colors.info, rgb(50, 70, 220)),
+    ] {
+        assert_eq!(Some(role.fill), color, "{kind:?}");
+        for part in [drawn.message.container(kind), drawn.badge.container(kind)] {
+            let line = match part.stroke {
+                Stroke::Uniform { color, .. } => Some(color),
+                _ => None,
+            };
+            assert_eq!(line, color, "{kind:?}");
+        }
+    }
 }
 
 /// The fonts of `QFont` strings as the clean-room parser reads them and

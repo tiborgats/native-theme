@@ -204,6 +204,42 @@ fn opened(r: &ResolvedTheme) -> Result<(Window<'static>, Vec<Rectangle>, Open), 
     Ok((window, titles, menu))
 }
 
+/// A disabled row's icon is drawn in its grey at half its alpha: in dark,
+/// one in the text's colour as measured of Breeze 6.8.4 (#8c8e8f on
+/// #1c1f22, kde-more.md K224), a red one in its own colours in the red's
+/// grey, 98, at half over the same panel; an enabled row's stays red.
+#[test]
+fn a_disabled_rows_icon_is_its_grey_at_half() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let square = svg::Handle::from_memory(
+        br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##
+            .as_slice(),
+    );
+    let entries = vec![
+        Entry::new(&r, "On")
+            .icon(Icon::in_own_colors(square.clone()))
+            .on_press_maybe(Some(())),
+        Entry::new(&r, "Text").icon(Icon::in_text_color(square.clone())),
+        Entry::new(&r, "Own").icon(Icon::in_own_colors(square)),
+    ];
+    let mut window = bar_of(&r, entries)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    let shot = shot(&mut window, mouse::Cursor::Unavailable);
+    for (row, want) in
+        menu.rows
+            .iter()
+            .zip([[0xd4, 0x22, 0x35], [0x8c, 0x8e, 0x8f], [0x3f, 0x41, 0x42]])
+    {
+        // kde-breeze's icon starts 12 in from the row (K41): 20 is inside.
+        let (x, y) = (row.x as u32 + 20, row.center_y() as u32);
+        let got = window.pixel(&shot, 1.0, x, y).ok_or("no pixel")?;
+        assert!(near(got, want), "{got:02x?}, not {want:02x?}");
+    }
+    Ok(())
+}
+
 /// The panel starts at its title's foot and its left edge (spec I9): its
 /// top padding and line lie between the title and the first row.
 #[test]

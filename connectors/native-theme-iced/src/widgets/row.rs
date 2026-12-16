@@ -479,3 +479,6 @@ impl<P: text::Paragraph> Label<P> {
         self.shown.content()
     }
 }
+
+#[cfg(test)]
+mod tests;

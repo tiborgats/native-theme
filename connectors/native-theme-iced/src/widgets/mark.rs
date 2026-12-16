@@ -13,8 +13,11 @@ use iced_core::{
     Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
     renderer, text,
 };
-use native_theme::{IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState};
+use native_theme::{
+    IconRenderingMode, IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState, icons,
+};
 
+use super::gray::gray_handle;
 use crate::fade::{Fades, FlagRuns, looks, mix_colors};
 use crate::opacity::ink;
 use crate::{Mapped, Unmapped, to_color};
@@ -220,27 +223,91 @@ impl Written {
     }
 }
 
-/// What a mark is painted in: its style's colour where stated, else the
-/// text colour handed down; its style's opacity where stated.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a mark or an icon is painted in: its style's colour where stated,
+/// else the text colour handed down, or an icon's own colours; its style's
+/// opacity where stated; all of it in its grey where the style states
+/// `IconRenderingMode::Grayscale`, as KDE's disabled icons are.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct MarkPaint {
+    /// The stated colour, its grey already where `gray`.
     pub(crate) color: Option<Color>,
     pub(crate) opacity: Option<f32>,
+    /// Whether any other colour it is drawn in turns to its grey.
+    pub(crate) gray: bool,
 }
 
 impl MarkPaint {
-    /// `style`'s colour and opacity where it states them.
+    /// `style`'s colour, opacity and grey where it states them.
     pub(crate) fn of(style: &IconStyle) -> Self {
+        let gray = style.stated.contains(IconStated::RENDERING_MODE)
+            && style.rendering_mode == IconRenderingMode::Grayscale;
         Self {
             color: style
                 .stated
                 .contains(IconStated::COLOR)
-                .then(|| to_color(style.color)),
+                .then(|| grayed(to_color(style.color), gray)),
             opacity: style
                 .stated
                 .contains(IconStated::OPACITY)
                 .then_some(style.opacity),
+            gray,
         }
+    }
+
+    /// The colour to draw in now: the stated one at the opacity drawn at
+    /// now, else `text`, which has that opacity already.
+    pub(crate) fn over(self, text: Color) -> Color {
+        self.color.map_or_else(|| grayed(text, self.gray), ink)
+    }
+
+    /// `icon` in `text`'s place in this paint, or in its own colours where
+    /// `text` is `None`, at `bounds`. Both renderers drop `Svg::color`'s
+    /// alpha (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
+    /// `src/vector.rs`), so a translucent colour's alpha goes into the
+    /// opacity.
+    pub(super) fn draw_icon<Renderer: svg::Renderer>(
+        self,
+        renderer: &mut Renderer,
+        icon: &svg::Handle,
+        text: Option<Color>,
+        bounds: Rectangle,
+        clip: Rectangle,
+    ) {
+        let svg = match text {
+            Some(text) => {
+                let color = self.over(text);
+                let own = Svg::new(icon.clone());
+                let opacity = self.opacity.unwrap_or(own.opacity);
+                own.color(Color { a: 1.0, ..color })
+                    .opacity(opacity * color.a.clamp(0.0, 1.0))
+            }
+            None => {
+                let icon = if self.gray {
+                    let side = bounds.width.max(bounds.height) * crate::scale::current();
+                    match gray_handle(icon, side.ceil() as u32) {
+                        Some(gray) => gray,
+                        None => return,
+                    }
+                } else {
+                    icon.clone()
+                };
+                let own = Svg::new(icon);
+                let opacity = self.opacity.unwrap_or(own.opacity);
+                own.opacity(opacity * crate::opacity::current())
+            }
+        };
+        renderer.draw_svg(svg, bounds, clip);
+    }
+}
+
+/// `color`, its grey where `gray`.
+fn grayed(color: Color, gray: bool) -> Color {
+    if gray {
+        to_color(icons::gray(native_theme::Color::new(
+            color.r, color.g, color.b, color.a,
+        )))
+    } else {
+        color
     }
 }
 
@@ -260,7 +327,8 @@ pub(crate) fn faded_paint(
         return now;
     };
     let colors = looks(&fades.states(runs, state, IconStated::COLOR), |x| {
-        Some(paint(x).color.unwrap_or(handed))
+        let paint = paint(x);
+        Some((paint.color).unwrap_or_else(|| grayed(handed, paint.gray)))
     });
     let opacity: Option<f32> = fades
         .states(runs, state, IconStated::OPACITY)
@@ -270,6 +338,7 @@ pub(crate) fn faded_paint(
     MarkPaint {
         color: mix_colors(&colors),
         opacity: opacity.or(now.opacity),
+        gray: now.gray,
     }
 }
 
@@ -310,7 +379,7 @@ where
         self.mark.draw(
             renderer,
             layout.bounds().center(),
-            self.paint.color.map_or(style.text_color, ink),
+            self.paint.over(style.text_color),
             self.paint.opacity,
             *viewport,
         );

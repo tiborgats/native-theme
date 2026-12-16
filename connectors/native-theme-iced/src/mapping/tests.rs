@@ -791,7 +791,7 @@ fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
     let patch = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().stroke(two_and_two())));
     for (preset, mut r) in every_preset_with(&patch) {
         r.tab.active_outward_corner_radius = Some(4.0);
-        let look = super::tab_flares_look(&r)?.ok_or("a radius of 4 draws flares")?;
+        let look = super::tab_flares_look(&r, true)?.ok_or("a radius of 4 draws flares")?;
         assert_eq!(look.width, 0.0, "{preset:?}");
         assert!(!look.strip, "{preset:?}");
         for radius in [
@@ -802,7 +802,11 @@ fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
             Some(f32::INFINITY),
         ] {
             r.tab.active_outward_corner_radius = radius;
-            assert_eq!(super::tab_flares_look(&r)?, None, "{preset:?} {radius:?}");
+            assert_eq!(
+                super::tab_flares_look(&r, true)?,
+                None,
+                "{preset:?} {radius:?}"
+            );
         }
     }
     Ok(())

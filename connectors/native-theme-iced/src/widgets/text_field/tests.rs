@@ -27,6 +27,44 @@ pub(crate) fn kde() -> ResolvedTheme {
     native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
 }
 
+/// A label `0` wide and high, filled with the text colour it is given: a
+/// pixel of it is the colour the widget round it draws its label in.
+pub(crate) struct Swatch(pub(crate) f32);
+
+impl iced_core::Widget<(), Theme, iced::Renderer> for Swatch {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fixed(self.0), Length::Fixed(self.0))
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &iced::Renderer,
+        _limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::Node::new(Size::new(self.0, self.0))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: layout.bounds(),
+                ..renderer::Quad::default()
+            },
+            style.text_color,
+        );
+    }
+}
+
 /// An element laid out on `size`, its tree, and the renderer it is drawn
 /// on: the frame of a window holding it alone.
 pub(crate) struct Window<'a> {
@@ -266,9 +304,10 @@ pub(crate) fn lined(
     part: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
 ) -> ResolvedTheme {
     let line = |r, g, b| {
-        PartPatch::new().stroke(native_theme::Stroke::uniform(
+        PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
             1.0,
             native_theme::Color::rgb(r, g, b),
+            native_theme::StrokeAlign::Center,
         ))
     };
     let patch = part(ThemePatch::new(), WidgetState::HOVER, line(1.0, 0.0, 0.0));

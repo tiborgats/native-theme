@@ -206,13 +206,19 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         for orientation in [Orientation::Horizontal, Orientation::Vertical] {
             let _ = super::slider::slider_look(r, orientation);
         }
-        for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+        for view in [
+            WidgetState::NONE,
+            WidgetState::UNFOCUSED_VIEW,
+            WidgetState::DISABLED,
+        ] {
             let _ = super::scroll::scroll_look(r, view);
         }
         let _ = super::list::list_look(r);
         let _ = super::table::table_look(r);
         let _ = super::side_bar::side_bar_look(r);
-        let _ = super::tab_bar::tab_bar_look(r);
+        for enabled in [true, false] {
+            let _ = super::tab_bar::tab_bar_look(r, enabled);
+        }
         let _ = super::progress_bar::progress_bar_look(r);
         let _ = super::drop_down::drop_down_look(r);
         let _ = super::text_field::FieldFades::input(r);

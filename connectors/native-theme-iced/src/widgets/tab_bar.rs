@@ -14,6 +14,7 @@ use iced_core::{
 use iced_widget::button;
 use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 
+use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
@@ -166,7 +167,8 @@ impl TabBarLook {
     }
 }
 
-/// The [`TabBarLook`] of `r`.
+/// The [`TabBarLook`] of `r`, every part asked with `DISABLED` too where
+/// not `enabled`; a disabled bar, which never holds the focus, shows none.
 ///
 /// Each tab is `tab.tab` and its label `tab.label` in its state
 /// ([`Look::of`]), the selected one's corners on its top alone; the bar
@@ -184,9 +186,15 @@ impl TabBarLook {
 ///
 /// [`crate::Unmapped`] where the theme states a part, the indicator, the
 /// flares or the focus in a form iced cannot draw, or the focus as a fill.
-pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
+pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
     let t = &r.tab;
+    let always = if enabled {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
     let tab = |flags: WidgetState| -> Mapped<Look> {
+        let flags = flags | always;
         let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;
         Ok(if flags.contains(WidgetState::SELECTED) {
             let [top_left, top_right, _, _] = look.radii();
@@ -200,7 +208,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
         .map(|(flags, _)| {
             Ok(TabLook {
                 look: tab(flags)?,
-                label: text_color_of(&t.label(flags)),
+                label: text_color_of(&t.label(flags | always)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -211,7 +219,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
         .filter(|radius| radius.is_finite() && *radius > 0.0)
         .unwrap_or_default();
     let focused = t.tab(WidgetState::SELECTED | WidgetState::FOCUSED);
-    let focus = match part_focus(r, &focused, RingHomes::TAB) {
+    let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
             FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
@@ -239,7 +247,15 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
         },
     };
     Ok(TabBarLook {
-        bar: Look::of(&t.bar(WidgetState::NONE), "tab.bar(NONE)", None)?,
+        bar: Look::of(
+            &t.bar(always),
+            if enabled {
+                "tab.bar(NONE)"
+            } else {
+                "tab.bar(DISABLED)"
+            },
+            None,
+        )?,
         tabs,
         fades: FadedPart::of(
             r,
@@ -252,8 +268,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme) -> Mapped<TabBarLook> {
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
         room,
-        flares: crate::tab_flares_look(r)?,
-        indicator: crate::tab_indicator_look(r)?,
+        flares: crate::tab_flares_look(r, enabled)?,
+        indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: r.typography.font_whole_pixels == Some(true),
@@ -424,7 +440,9 @@ pub struct TabBar<'a, Message, Renderer> {
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     width: Length,
     id: Option<widget::Id>,
-    look: Arc<TabBarLook>,
+    /// The look while `enabled` and the one while not.
+    looks: [Arc<TabBarLook>; 2],
+    enabled: bool,
 }
 
 impl<'a, Message, Renderer> TabBar<'a, Message, Renderer>
@@ -452,8 +470,22 @@ where
             on_select: Box::new(on_select),
             width: Length::Fill,
             id: None,
-            look: Arc::new(tab_bar_look(r)?),
+            looks: [
+                Arc::new(tab_bar_look(r, true)?),
+                Arc::new(tab_bar_look(r, false)?),
+            ],
+            enabled: true,
         })
+    }
+
+    /// Whether the bar takes the pointer and the keys. A disabled one is
+    /// drawn with `DISABLED` in every part's query, the bar, its tabs, their
+    /// labels and the indicator, chooses nothing and is no Tab stop; its
+    /// trailing element is the caller's to disable.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
     }
 
     /// An element at the bar's far end, after the strip: the right end,
@@ -487,7 +519,7 @@ where
     ///
     /// As [`TabBar::new`].
     pub fn shrink_width(r: &ResolvedTheme, labels: impl IntoIterator<Item = f32>) -> Mapped<f32> {
-        let look = tab_bar_look(r)?;
+        let look = tab_bar_look(r, true)?;
         let widths: Vec<f32> = labels.into_iter().map(|w| look.tab_width(w)).collect();
         Ok(look.strip_width(&widths))
     }
@@ -521,6 +553,12 @@ struct Shown {
 }
 
 impl<Message, Renderer> TabBar<'_, Message, Renderer> {
+    /// The look the bar is drawn in.
+    fn look(&self) -> &Arc<TabBarLook> {
+        let [enabled, disabled] = &self.looks;
+        if self.enabled { enabled } else { disabled }
+    }
+
     /// The strip's view in window coordinates.
     fn view(state: &State, layout: Layout<'_>) -> Rectangle {
         let bounds = layout.bounds();
@@ -546,8 +584,8 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
     fn neighbour(&self, key: keyboard::key::Named) -> Option<usize> {
         use keyboard::key::Named;
         let forward = match key {
-            Named::ArrowRight => !self.look.rtl,
-            Named::ArrowLeft => self.look.rtl,
+            Named::ArrowRight => !self.look().rtl,
+            Named::ArrowLeft => self.look().rtl,
             _ => return None,
         };
         let next = if forward {
@@ -576,11 +614,11 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         else {
             return Vec::new();
         };
-        let runs = self.look.fades.as_ref().map(|part| &part.runs);
+        let runs = self.look().fades.as_ref().map(|part| &part.runs);
         let settled = Fades::default();
         let fades = state.fades.get(self.selected).unwrap_or(&settled);
         let flags = self.tab_state(state, self.selected, hovered);
-        match self.look.focus {
+        match self.look().focus {
             TabFocus::None => Vec::new(),
             TabFocus::Underline(line) => {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
@@ -637,7 +675,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
     /// The look of tab `i` in `state`, with the pointer over tab `hovered`.
     fn tab_look(&self, state: &State, i: usize, hovered: Option<usize>) -> Option<&TabLook> {
         let (pointer, focus) = self.tab_indices(state, i, hovered);
-        self.look
+        self.look()
             .tabs
             .get(index_of(i == self.selected, pointer, focus)?)
     }
@@ -730,7 +768,7 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let look = Arc::clone(&self.look);
+        let look = Arc::clone(self.look());
         let pad = look.padding;
         let [_, min_h] = look.min;
         let count = self.labels.len();
@@ -829,7 +867,9 @@ where
         operation: &mut dyn Operation,
     ) {
         let count = self.labels.len();
-        if let Some(state) = state_mut::<State>(tree) {
+        if self.enabled
+            && let Some(state) = state_mut::<State>(tree)
+        {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }
         operation.container(self.id.as_ref(), layout.bounds());
@@ -882,13 +922,20 @@ where
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
         }
+        if !self.enabled {
+            state.focus.unfocus();
+            state.pressed = None;
+            state.wheel = 0.0;
+            state.lines = Vector::ZERO;
+        }
+        let answers = self.enabled || reaches_disabled(event);
         for ((label, child), tab) in self
             .labels
             .iter_mut()
             .zip(tree.children.iter_mut())
             .zip(layout.children())
         {
-            if let Some(content) = tab.children().next() {
+            if let Some(content) = tab.children().next().filter(|_| answers) {
                 label.as_widget_mut().update(
                     child, event, content, cursor, renderer, clipboard, shell, viewport,
                 );
@@ -923,7 +970,7 @@ where
         {
             state.focus.unfocus();
         }
-        if !shell.is_event_captured() {
+        if self.enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -993,7 +1040,7 @@ where
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Pixels { x, y },
                 }) if over_view => {
-                    let along = match (y.abs() > x.abs(), self.look.rtl) {
+                    let along = match (y.abs() > x.abs(), self.look().rtl) {
                         (true, _) => 0.0,
                         (false, false) => *x,
                         (false, true) => -*x,
@@ -1030,7 +1077,7 @@ where
         };
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
-            if let Some(part) = &self.look.fades {
+            if let Some(part) = &self.look().fades {
                 let states: Vec<WidgetState> =
                     (0..count).map(|i| self.tab_state(state, i, hit)).collect();
                 state.fades.resize_with(count, Fades::default);
@@ -1059,7 +1106,7 @@ where
         let Some(state) = state_of::<State>(tree) else {
             return;
         };
-        let look = &*self.look;
+        let look = self.look();
         let count = self.labels.len();
         paint_part(renderer, layout.bounds(), &look.bar);
         // As the last frame's update saw the pointer, whose state the fades
@@ -1190,7 +1237,8 @@ where
         renderer: &Renderer,
     ) -> mouse::Interaction {
         let count = self.labels.len();
-        if let Some(state) = state_of::<State>(tree)
+        if self.enabled
+            && let Some(state) = state_of::<State>(tree)
             && self.tab_at(state, layout, cursor).is_some()
         {
             return mouse::Interaction::Pointer;

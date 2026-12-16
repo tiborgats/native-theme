@@ -86,6 +86,30 @@ const UNFOCUSED_HOMES: [&str; 4] = [
     "scrollbar.thumb(HOVER|PRESSED|UNFOCUSED_VIEW|HOVER_WITHIN)",
 ];
 
+/// [`FOCUSED_HOMES`] in a disabled view, whose bar nothing holds.
+const DISABLED_HOMES: [&str; 4] = [
+    "scrollbar.thumb(DISABLED)",
+    "scrollbar.thumb(DISABLED|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|DISABLED|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|DISABLED|HOVER_WITHIN)",
+];
+
+/// Whether `event` reaches a disabled view: what tells it of the window, of
+/// the pointer's place and of the modifiers held. No press, key or turn of
+/// the wheel does; each goes on to what lies round the view.
+pub(crate) fn reaches_disabled(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Window(_)
+            | Event::Mouse(
+                mouse::Event::CursorEntered
+                    | mouse::Event::CursorLeft
+                    | mouse::Event::CursorMoved { .. }
+            )
+            | Event::Keyboard(keyboard::Event::ModifiersChanged(_))
+    )
+}
+
 /// What one scroll bar draws, read once from the theme ([`scroll_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BarLook {
@@ -121,6 +145,9 @@ pub(crate) struct ScrollLook {
     pub(crate) chaining: Option<bool>,
     /// The view it is for: `NONE` or `UNFOCUSED_VIEW`.
     view: WidgetState,
+    /// Whether the view is disabled: every part is read so, and the area
+    /// answers nothing.
+    disabled: bool,
     /// `scrollbar.idle_line_weight`.
     idle_line_weight: Option<f32>,
 }
@@ -181,7 +208,8 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 }
 
 /// The [`ScrollLook`] of `r` in the view `view` says: `view` is read for
-/// `UNFOCUSED_VIEW` alone, as `styles::scrollable` reads it. Each bar's
+/// `UNFOCUSED_VIEW`, as `styles::scrollable` reads it, and for `DISABLED`,
+/// which every part of a disabled view's bars is asked with. Each bar's
 /// groove is `scrollbar.track(NONE)` asked with its orientation, its line
 /// drawn on the sides the theme states (KDE: the inner edge); its handle
 /// `scrollbar.thumb` with the orientation and the view, off the bar, on the
@@ -222,21 +250,31 @@ fn scroll_look_with(
     other: Option<&ScrollLook>,
 ) -> Mapped<ScrollLook> {
     let s = &r.scrollbar;
+    let disabled = view.contains(WidgetState::DISABLED);
     let (view, homes) = if view.contains(WidgetState::UNFOCUSED_VIEW) {
         (WidgetState::UNFOCUSED_VIEW, UNFOCUSED_HOMES)
     } else {
         (WidgetState::NONE, FOCUSED_HOMES)
     };
+    let (always, homes, track_home) = if disabled {
+        (
+            WidgetState::DISABLED,
+            DISABLED_HOMES,
+            "scrollbar.track(DISABLED)",
+        )
+    } else {
+        (WidgetState::NONE, homes, "scrollbar.track(NONE)")
+    };
     let bar = |orientation: Orientation| -> Mapped<BarLook> {
-        let q = |flags: WidgetState| StyleQuery::new(flags).orientation(orientation);
+        let q = |flags: WidgetState| StyleQuery::new(always | flags).orientation(orientation);
         let vertical = orientation == Orientation::Vertical;
         let across = |[width, height]: [Option<f32>; 2]| if vertical { width } else { height };
         let track = s.track(q(WidgetState::NONE));
         let [rest, groove, handle, held] = homes;
         let thumb = |flags: WidgetState, home: &'static str| {
-            Look::of(&s.thumb(q(view | flags)), home, None).map(Look::filled_from_line_middle)
+            Look::of(&s.thumb(q(view | flags)), home, None)
         };
-        let track_look = Look::of(&track, "scrollbar.track(NONE)", None)?;
+        let track_look = Look::of(&track, track_home, None)?;
         let inside = if track_look.draws_line() {
             line_inside(&track, vertical)
         } else {
@@ -250,10 +288,7 @@ fn scroll_look_with(
                 &s.thumb(q(WidgetState::NONE)),
                 "scrollbar.thumb(NONE).fades",
                 &THUMB_FLAGS,
-                |flags| {
-                    Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None)
-                        .map(Look::filled_from_line_middle)
-                },
+                |flags| Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None),
             )?,
         };
         Ok(BarLook {
@@ -280,6 +315,7 @@ fn scroll_look_with(
         rtl: r.context.direction == Direction::Rtl,
         chaining: r.layout.scroll_chaining,
         view,
+        disabled,
         idle_line_weight: s.idle_line_weight,
     })
 }
@@ -287,7 +323,9 @@ fn scroll_look_with(
 /// An area of `r` that scrolls `content` the ways `direction` says, in the
 /// view `view` says: `NONE` where the area is itself the view that holds
 /// the keyboard focus (a list, a text area), `UNFOCUSED_VIEW` otherwise and
-/// in an inactive window, as Breeze asks the scroll area's own focus.
+/// in an inactive window, as Breeze asks the scroll area's own focus;
+/// `DISABLED` with either where the view is disabled: its bars are drawn so,
+/// and no press, key or turn of the wheel reaches it or its content.
 ///
 /// iced's `Scrollable` scrolls, clips and answers the wheel and the keys;
 /// the area lays it out smaller by a groove where the content is larger
@@ -970,6 +1008,12 @@ where
         let Some((state, child)) = parts::<State>(tree) else {
             return;
         };
+        if self.look.disabled {
+            state.held = None;
+            if !reaches_disabled(event) {
+                return;
+            }
+        }
         let area = layout.bounds();
         if let Some(offset) = self.reach(child, inner, renderer, None) {
             state.offset = offset;

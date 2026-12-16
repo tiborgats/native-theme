@@ -18,7 +18,8 @@ use iced_core::{
 use native_theme::{ResolvedTheme, WidgetState};
 
 use super::button::{Icon, IconPaint};
-use super::drop_down::Reveal;
+use super::drop_down::{Reveal, moved};
+use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook, inside, paint_row};
 use super::scroll::{Scroll, ScrollLook, offset_of, scroll_with};
 use super::text_field::{state_mut, state_of};
@@ -1075,7 +1076,7 @@ where
         let clip = *viewport;
         // The rows draw in the scroll area's content coordinates, the
         // window's moved by its translation.
-        let frame = self.view.frame.get() + self.view.scrolled.get();
+        let frame = moved(self.view.frame.get(), self.view.scrolled.get());
         let hovered = self.row_at(layout, cursor);
         let mut nodes = layout.children();
         let mut children = tree.children.iter();
@@ -1115,16 +1116,14 @@ where
                 );
             }
             if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
-                let ink = IconPaint {
-                    color: if icon.own_colors {
-                        None
-                    } else {
-                        Some(paint.icon.color.map_or(color, ink))
-                    },
+                let paint = MarkPaint {
+                    color: paint.icon.color,
                     opacity: paint.icon.opacity,
+                    ..MarkPaint::default()
                 };
+                let text = (!icon.own_colors).then_some(color);
                 let at = at.bounds();
-                renderer.draw_svg(ink.svg(&icon.handle), at, at);
+                paint.draw_icon(renderer, &icon.handle, text, at, at);
             }
         }
         let header_style = renderer::Style {

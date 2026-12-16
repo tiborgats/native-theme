@@ -22,6 +22,7 @@ mod dialog;
 mod drop_down;
 #[cfg(feature = "iced_aw")]
 mod frames;
+mod gray;
 mod group_box;
 mod list;
 mod mark;

@@ -1078,26 +1078,15 @@ impl<Message> EntryWidget<Message> {
         }
         if let Some(icon) = icon {
             let side = look.icon_side(renderer);
-            let paint = look.icons.get(i).copied().unwrap_or(MarkPaint {
-                color: None,
-                opacity: None,
-            });
-            let own = svg::Svg::new(icon.handle.clone());
-            let opacity = paint.opacity.unwrap_or(own.opacity);
-            let svg = if icon.own_colors {
-                own.opacity(opacity * crate::opacity::current())
-            } else {
-                let color = paint.color.map_or(color, ink);
-                own.color(Color { a: 1.0, ..color })
-                    .opacity(opacity * color.a.clamp(0.0, 1.0))
-            };
             let at = Rectangle {
                 x: item.x + columns.icon,
                 y: centre - side / 2.0,
                 width: side,
                 height: side,
             };
-            renderer.draw_svg(svg, at, clip);
+            let paint = look.icons.get(i).copied().unwrap_or_default();
+            let text = (!icon.own_colors).then_some(color);
+            paint.draw_icon(renderer, &icon.handle, text, at, clip);
         }
         look.label.draw(
             renderer,
@@ -1121,11 +1110,8 @@ impl<Message> EntryWidget<Message> {
                 Some([from, width]) => item.x + item.width - from - width / 2.0,
                 None => item.x + item.width - look.padding.right - side / 2.0,
             };
-            let paint = look.arrows.get(i).copied().unwrap_or(MarkPaint {
-                color: None,
-                opacity: None,
-            });
-            let arrow_color = paint.color.map_or(color, ink);
+            let paint = look.arrows.get(i).copied().unwrap_or_default();
+            let arrow_color = paint.over(color);
             match &look.arrow {
                 Some(arrow) => arrow.draw(
                     renderer,

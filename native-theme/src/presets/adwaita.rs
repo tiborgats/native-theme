@@ -392,7 +392,7 @@ const LIGHT: SchemeColors = SchemeColors {
     slider_thumb: srgb8(0xffff_ffff),
     // `slider.thumb_hover_color`, `slider.thumb(PRESSED).fill`: $slider_hover_color, white, under
     // `&:hover, &:active` (libadwaita 1.10.0 _scale.scss:62-76, _colors.scss:289), where 0.7.2
-    // adwaita.toml states #ebebeb (uncited)
+    // adwaita.toml states #ebebeb without a source
     slider_thumb_hover: srgb8(0xffff_ffff),
     // `splitter.handle` in every state: the separator's `box-shadow: inset 1px 0 $border_color`
     // with no :hover or :active rule (libadwaita 1.10.0 _paned.scss:1-36); $border_color is
@@ -548,7 +548,7 @@ const DARK: SchemeColors = SchemeColors {
     slider_thumb: srgb8(0xd2d2_d2ff),
     // `slider.thumb_hover_color`, `slider.thumb(PRESSED).fill`: $slider_hover_color, white, under
     // `&:hover, &:active` (libadwaita 1.10.0 _scale.scss:62-76, _colors.scss:289), where 0.7.2
-    // adwaita.toml states #3a3a3e (uncited)
+    // adwaita.toml states #3a3a3e without a source
     slider_thumb_hover: srgb8(0xffff_ffff),
     // `splitter.handle` in every state: the separator's $border_color line, as the light scheme's
     // (libadwaita 1.10.0 _paned.scss:1-36), currentColor #ffffff (_colors.scss:96) at 15 %
@@ -1619,6 +1619,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
+            menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
         },

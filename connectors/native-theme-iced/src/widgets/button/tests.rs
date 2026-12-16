@@ -2,10 +2,12 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Point, keyboard::key};
 use native_theme::{
-    ButtonRule, IconPatch, Preset, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+    ButtonRule, IconPatch, IconRenderingMode, IconStated, PartPatch, Preset, TextPatch,
+    ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::*;
+use crate::to_color;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const SIZE: Size = Size::new(320.0, 120.0);
@@ -391,6 +393,34 @@ fn an_icon_only_button_centres_its_icon() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze's least width, 82, is a push button's that shows text: one
+/// that shows an icon alone is the icon in the padding wide, its least
+/// height the part's.
+#[test]
+fn an_icon_only_button_takes_no_least_width() -> TestResult {
+    let [width, _] = kde().button.body(WidgetState::NONE).min_size;
+    let width = width.ok_or("no width")?;
+    assert_eq!(width, 82.0);
+    let height = 50.0;
+    let r =
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(ThemePatch::new().button(
+                ButtonRule::new().body(PartPatch::new().min_size([Some(width), Some(height)])),
+            ))
+            .resolve(&ThemeContext::light());
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let alone: Ours = Button::icon_only(&r, ButtonKind::Plain, Icon::in_text_color(handle))?;
+    let room = alone.look.icon_size.ok_or("no icon size")? + alone.padding.x();
+    let window = Window::new(framed(alone), SIZE)?;
+    let drawn = bounds(&window).ok_or("no button")?;
+    assert!(drawn.width < width);
+    assert_eq!(drawn.size(), Size::new(room, height));
+    let letter: Ours = Button::new(&r, ButtonKind::Plain, iced_widget::text("A").size(13.0))?;
+    let window = Window::new(framed(letter), SIZE)?;
+    assert_eq!(bounds(&window).ok_or("no button")?.width, width);
+    Ok(())
+}
+
 /// An icon in its own colours keeps them, whatever colour the theme states.
 #[test]
 fn an_icon_in_own_colors_keeps_them() -> TestResult {
@@ -406,6 +436,85 @@ fn an_icon_in_own_colors_keeps_them() -> TestResult {
     let shot = window.shot(1.0);
     let red = Color::from_rgb(1.0, 0.0, 0.0);
     assert!(count(&window, &shot, red) >= 14 * 14);
+    Ok(())
+}
+
+/// The most frequent colour in the middle 8 px of `window`'s button.
+fn middle(window: &Window<'_>, shot: &[u8]) -> Option<[u8; 3]> {
+    let at = bounds(window)?.center();
+    let (x, y) = (at.x as u32, at.y as u32);
+    let pixels: Vec<_> = (y - 4..y + 4)
+        .flat_map(|y| (x - 4..x + 4).map(move |x| (x, y)))
+        .filter_map(|(x, y)| window.pixel(shot, 1.0, x, y))
+        .collect();
+    let times = |color: &[u8; 3]| pixels.iter().filter(|p| *p == color).count();
+    pixels.iter().copied().max_by_key(times)
+}
+
+/// A disabled button's icon is drawn in its grey at half its alpha: the
+/// pixels measured of Breeze 6.8.4 (kde-more.md K224), an icon in the
+/// text's colour on a push button in light and dark, and a red one
+/// (#d42235) in its own colours in dark; on the light disabled body the red
+/// one's grey, 98, at half over that body's fill.
+#[test]
+fn a_disabled_buttons_icon_is_its_grey_at_half() -> TestResult {
+    let red = SQUARE.replace("#ff0000", "#d42235");
+    let handle = svg::Handle::from_memory(red.into_bytes());
+    for (ctx, own, want) in [
+        (ThemeContext::light(), false, [0x8a; 3]),
+        (ThemeContext::dark(), false, [0x92, 0x93, 0x95]),
+        (ThemeContext::light(), true, [0xa9; 3]),
+        (ThemeContext::dark(), true, [0x45, 0x46, 0x48]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let icon = if own {
+            Icon::in_own_colors(handle.clone())
+        } else {
+            Icon::in_text_color(handle.clone())
+        };
+        let button: Ours = Button::icon_only(&r, ButtonKind::Plain, icon)?.id(ID);
+        let mut window = Window::new(framed(button), SIZE)?;
+        let _ = into_status(&mut window, Status::Disabled);
+        let shot = window.shot(1.0);
+        let got = middle(&window, &shot);
+        assert!(
+            got.is_some_and(|got| got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1)),
+            "own colours {own}: {got:02x?}, not {want:02x?}"
+        );
+    }
+    Ok(())
+}
+
+/// Where a patch states `Grayscale` beside a red, at no opacity, an icon of
+/// one colour is drawn in the red's grey, not in the red; beside no colour,
+/// in the label's grey.
+#[test]
+fn a_stated_greyscale_greys_the_stated_colour_and_the_labels() -> TestResult {
+    let red = native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff);
+    let label = native_theme::Color::from_srgb8(0x22, 0x35, 0xd4, 0xff);
+    let gray = IconPatch::new()
+        .rendering_mode(IconRenderingMode::Grayscale)
+        .opacity(1.0);
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    for (icon, from) in [(gray.clone().color(red), red), (gray, label)] {
+        let patch = ThemePatch::new().button(
+            ButtonRule::new()
+                .icon(icon)
+                .label(TextPatch::new().color(label)),
+        );
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let button: Ours =
+            Button::icon_only(&r, ButtonKind::Plain, Icon::in_text_color(handle.clone()))?
+                .on_press_maybe(Some(()))
+                .id(ID);
+        let mut window = Window::new(framed(button), SIZE)?;
+        let _ = into_status(&mut window, Status::Active);
+        let shot = window.shot(1.0);
+        let [want, ..] = native_theme::icons::gray(from).to_srgb8();
+        assert_eq!(middle(&window, &shot), Some([want; 3]), "of {from:?}");
+    }
     Ok(())
 }
 
@@ -1021,7 +1130,7 @@ fn a_tool_buttons_icon_is_the_toolbars() -> TestResult {
     let look = button_look(&r, ButtonKind::Toolbar)?;
     assert_eq!(look.icon_size, Some(22.0));
     assert_eq!(
-        look.state(false, Status::Active).and_then(|s| s.icon_color),
+        look.state(false, Status::Active).and_then(|s| s.icon.color),
         Some(to_color(colour))
     );
     let plain = button_look(&r, ButtonKind::Plain)?;
@@ -1030,7 +1139,7 @@ fn a_tool_buttons_icon_is_the_toolbars() -> TestResult {
     assert_eq!(
         plain
             .state(false, Status::Active)
-            .and_then(|s| s.icon_color),
+            .and_then(|s| s.icon.color),
         None
     );
     Ok(())

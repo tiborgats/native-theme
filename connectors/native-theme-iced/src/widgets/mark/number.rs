@@ -487,7 +487,7 @@ where
                 style.text_color,
                 |x| MarkPaint {
                     color: self.colors.at(x).map(ink),
-                    opacity: None,
+                    ..MarkPaint::default()
                 },
             );
             let color = paint.color.unwrap_or(style.text_color);

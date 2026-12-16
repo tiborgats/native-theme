@@ -18,7 +18,7 @@ use native_theme::{
 };
 
 use super::button::IconPaint;
-use super::drop_down::Reveal;
+use super::drop_down::{Reveal, moved};
 use super::list::{frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
@@ -1229,11 +1229,11 @@ where
             };
             let selected = self.has_selection();
             let scrolled = state.scrolled;
+            let clip = moved(strip, Vector::new(scrolled, 0.0));
+            let frame = moved(frame, Vector::new(scrolled, 0.0));
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
-            let clip = strip + Vector::new(scrolled, 0.0);
-            let frame = frame + Vector::new(scrolled, 0.0);
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
                     for (i, ((header, child), node)) in self
@@ -1628,7 +1628,7 @@ where
         let clip = *viewport;
         // The cells draw in the scroll area's content coordinates, the
         // window's moved by its translation.
-        let frame = self.shared.frame.get() + self.shared.scrolled.get();
+        let frame = moved(self.shared.frame.get(), self.shared.scrolled.get());
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let mut children = tree.children.iter();

@@ -104,17 +104,15 @@ impl Look {
         })
     }
 
-    /// The look filled from its line's middle on, as Breeze fills a scroll
-    /// bar's handle on the rectangle its pen strokes, half a pen in
-    /// (`strokedRect`): the line's outer half lies over what is under the
-    /// part, its inner half over the fill, and at a scale where the middle
-    /// falls inside a device pixel that pixel holds the fill by its share
-    /// (kde-more.md K172: #b8baba at scale 1, light).
-    pub(crate) fn filled_from_line_middle(mut self) -> Self {
-        if let Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) = &mut self.line {
-            *align = LineAlign::Center;
-        }
-        self
+    /// Whether the line runs all round, opaque, in the fill's own colour, as
+    /// a selected row's: fill and line are then one shape on the part's box.
+    /// Drawn apart, the pixels of a round corner that both cover in part
+    /// would let what is under the part through.
+    fn line_is_fill(&self) -> bool {
+        matches!(
+            &self.line,
+            Some(Lines::Uniform { color, .. }) if color.a == 1.0 && self.fill == Some(*color)
+        )
     }
 
     /// How far in from the part's edge its fill ends on each side, top,
@@ -655,11 +653,18 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
         ..under
     };
     shadows(renderer, bounds, &outer, over_edge);
+    // An inner shadow lies between the fill and the line.
+    let one_shape = inner.is_empty() && look.line_is_fill();
     if let Some(fill) = fill {
-        body(renderer, bounds, radii, look.fill_insets(), fill);
+        let insets = if one_shape {
+            [0.0; 4]
+        } else {
+            look.fill_insets()
+        };
+        body(renderer, bounds, radii, insets, fill);
     }
     shadows(renderer, bounds, &inner, under);
-    if let Some(line) = &look.line {
+    if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
         stroke(renderer, bounds, radii, line, 1.0);
     }
 }

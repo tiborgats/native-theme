@@ -709,8 +709,8 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`) |
-| `spinner` | yes | `Spinner` widget (implies `widgets` and `svg-rasterize`) |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which turns an icon in its own colours to its grey |
+| `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
@@ -973,6 +973,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   more); and a part's line inside its box whatever its `StrokeAlign`, over a
   fill that is a shape of its own and ends where the alignment says: under
   the whole line, at its centre line or at its inner edge.
+  The other parts end their fill where iced does: those iced's own widgets
+  and `iced_aw`'s draw, `widgets::TextField` and `TextArea` among them, at
+  the line's inner edge on `wgpu` and under the whole line on `tiny-skia`;
+  `widgets::Button` and the segments, which draw their style function's
+  answer, under the whole of an opaque line. Under an opaque line that shows
+  on the pixels the line covers partly, the rim of a round corner, where
+  Breeze shows what lies behind the part (kde-more.md K215). With the fill
+  under the whole line a button is up to 20 steps of 255 off on 56 pixels,
+  a text field 7 on 40, a pressed menu item 71 on 64; with it ending at the
+  inner edge, 19 on 44, 5 on 28 and 56 on 52.
   A pixel the box's edge crosses holds the fill and the line over it and
   the shadow mixed by the areas they cover in it, as the shadow lies under
   no part of the box (a line on one side alone counts as none there). It
@@ -1071,7 +1081,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
-  colour); and minimum widths have no receiver on iced's own `PickList` or
+  colour); on `wgpu` the translucent pixels of an icon in its own colours are
+  darker than they are, as `iced_wgpu` lays an SVG's premultiplied pixels as
+  straight ones; and minimum widths have no receiver on iced's own `PickList` or
   `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and

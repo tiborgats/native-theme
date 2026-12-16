@@ -578,7 +578,7 @@ pub(crate) fn near(pixel: Option<[u8; 3]>, color: Color, steps: f32) -> bool {
 }
 
 /// `color` laid over the opaque `under`.
-fn over(under: Color, color: Color) -> Color {
+pub(crate) fn over(under: Color, color: Color) -> Color {
     let a = color.a;
     Color {
         r: color.r * a + under.r * (1.0 - a),
