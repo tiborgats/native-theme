@@ -3181,6 +3181,29 @@ const COMBO_SWATCH_ROW_INSET: f32 = 3.0;
 // `KColorComboDelegate::paint` at kwidgetsaddons v6.32.0; the rows' radius not measured)
 const COMBO_SWATCH_RADIUS: f32 = 2.0;
 
+/// The distance of a colour combo box's highlighted row from the row's edges.
+// `combo_box.swatch` highlight margin: kde-more.md K213 (measured 2026-12-16): x 2 to 126, y 1 to
+// 22 of a row (0, 0, 129, 24): `PE_PanelItemViewItem` with Breeze's item margins whole, the
+// list's view having no frame (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons
+// v6.33.0; breezehelper.cpp `itemViewItemMargins` at breeze v6.8.4)
+const COMBO_SWATCH_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
+
+/// The start of a colour combo box's row text inside its swatch's room.
+// `combo_box.swatch` text inset: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
+// `innerrect.adjusted(1, 1, -1, -1)` (kcolorcombo.cpp `KColorComboDelegate::paint` at
+// kwidgetsaddons v6.33.0)
+const COMBO_SWATCH_TEXT_INSET: f32 = 1.0;
+
+/// The HSV value above which the text over a swatch is black.
+// `combo_box.swatch` text colour: kde-more.md K214 (measured 2026-12-16, 128 white, 129 black):
+// `v > 128` of 255 (kcolorcombo.cpp `KColorComboDelegate::paint` at kwidgetsaddons v6.33.0)
+const COMBO_SWATCH_DARK_TEXT_ABOVE: f32 = 128.0 / 255.0;
+
+/// How many rows a colour combo box's open list shows before it scrolls.
+// `combo_box.swatch` row limit: kde-more.md K213 (measured 2026-12-16, a list of 312 px):
+// `setMaxVisibleItems(13)` (kcolorcombo.cpp `KColorCombo::KColorCombo` at kwidgetsaddons v6.33.0)
+const COMBO_SWATCH_MAX_ROWS: u32 = 13;
+
 /// The size of a combo box's arrow.
 // `combo_box.arrow_icon_size`: platform-facts.md (§2.24): renderArrow draws min(w, h, ArrowSize =
 // 10) in the 20px arrow column
@@ -6714,6 +6737,9 @@ fn checkbox(
     // `highlightBackgroundAlpha`, `Metrics::Blend_Value`, over the Button fill
     // (breezehelper.cpp `renderCheckBoxBackground` at breeze v6.8.4)
     checkbox.checked_fill_alpha = Some(BLEND_VALUE);
+    // `checkbox.hover_line_over`: kde-more.md K211: the hover line is a stroke of its own over the
+    // line (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
+    checkbox.hover_line_over = Some(true);
     checkbox
 }
 
@@ -6797,6 +6823,9 @@ fn radio(
     // `highlightBackgroundAlpha` over the Button fill (breezehelper.cpp
     // `renderRadioButtonBackground` at breeze v6.8.4)
     radio.checked_fill_alpha = Some(BLEND_VALUE);
+    // `radio.hover_line_over`: kde-more.md K211: as the check box's (breezehelper.cpp
+    // `renderRadioButton` at breeze v6.8.4)
+    radio.hover_line_over = Some(true);
     radio
 }
 
@@ -9102,7 +9131,10 @@ fn dialog(
 /// breezestyle.cpp `drawComboBoxComplexControl` at breeze v6.8.4) (0.7.2:
 /// `combo_box.disabled_opacity` is `defaults.disabled_opacity` where
 /// unstated). The open list is the menu's panel without padding, its rows
-/// over the line, at most 10 of them (kde-more.md K131, K132). The field's
+/// over the line, at most 10 of them (kde-more.md K131, K132). A colour combo
+/// box's list is at most 13 of the list view's rows, their highlight at
+/// Breeze's margins of a view without a frame, a text over a colour black or
+/// white (kde-more.md K133, K213, K214). The field's
 /// padding is on the physical sides of `direction`.
 fn combo_box(
     c: &SchemeColors,
@@ -9326,6 +9358,10 @@ fn combo_box(
         physical_edges(COMBO_SWATCH_FIELD_INSET, direction),
         COMBO_SWATCH_ROW_INSET,
         COMBO_SWATCH_RADIUS,
+        COMBO_SWATCH_HIGHLIGHT_MARGIN,
+        COMBO_SWATCH_TEXT_INSET,
+        COMBO_SWATCH_DARK_TEXT_ABOVE,
+        COMBO_SWATCH_MAX_ROWS,
     ));
     combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     combo_box

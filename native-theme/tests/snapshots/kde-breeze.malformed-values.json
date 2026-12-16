@@ -1270,6 +1270,7 @@
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
+    "hover_line_over": true,
     "indicator": {
       "exclusive": [
         [
@@ -1574,6 +1575,7 @@
     "label_gap": 6.0,
     "disabled_opacity": 1.0,
     "checked_fill_alpha": 0.3,
+    "hover_line_over": true,
     "indicator": {
       "exclusive": [
         [
@@ -4243,7 +4245,16 @@
         "left": 0.0
       },
       "row_inset": 3.0,
-      "radius": 2.0
+      "radius": 2.0,
+      "highlight_margin": {
+        "top": 1.0,
+        "right": 2.0,
+        "bottom": 1.0,
+        "left": 2.0
+      },
+      "text_inset": 1.0,
+      "dark_text_above": 0.5019608,
+      "max_rows": 13
     },
     "list_exit_transition": {
       "duration_ms": 600,

@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::platform::vectors;
 use crate::preset::Theme;
 use crate::query::{
     ButtonKind, ButtonQuery, Contrast, InputVariant, ListQuery, MotionPreference, StatusQuery,
@@ -8,7 +9,7 @@ use crate::query::{
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
 use crate::style::{
-    IconStated, IndicatorLine, PartStated, fade_states, indicator_line_states,
+    IconStated, IndicatorFill, IndicatorPass, PartStated, fade_states, indicator_passes,
     scrollbar_thumb_line_states,
 };
 
@@ -1844,6 +1845,174 @@ fn a_colour_combo_box_s_swatch_fills_the_label_s_room_and_a_pixel_more() -> Test
     Ok(())
 }
 
+/// Core C11 (design run 12): kde-more.md K213, K214 (measured 2026-12-16): a colour combo box's
+/// highlight lies 1 above and below and 2 at the sides inside its row, the same right to left; its
+/// text 1 inside the box's room; black above the value 128 of 255; 13 rows, where a text list
+/// keeps 10 (K131). No other preset states a swatch.
+#[test]
+fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for theme in both_schemes().into_iter().chain([rtl]) {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        assert_eq!(swatch.highlight_margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+        assert_eq!(swatch.text_inset, 1.0);
+        assert_eq!(swatch.dark_text_above, 128.0 / 255.0);
+        assert_eq!(swatch.max_rows, 13);
+        assert_eq!(theme.combo_box.max_rows, Some(10));
+    }
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            assert_eq!(
+                theme.combo_box.swatch.is_some(),
+                *preset == Preset::KdeBreeze,
+                "{preset:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Core C11 (design run 12, ruling 1; kde-more.md K213, `kde-measure/kcolorcombo/` `out_kc_*`,
+/// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
+/// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
+/// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
+/// over the list's panel each within one step of the measured pixel.
+#[test]
+fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
+    let (hover, pressed, selected) = (
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    );
+    for (theme, (panel, hovered_fill, hovered_line)) in both_schemes().into_iter().zip([
+        (0xf4f5f5, 0xbcdff1, 0x57b8ea),
+        (0x1c1f22, 0x264a5e, 0x399acd),
+    ]) {
+        let scheme = theme.context.scheme;
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!(solid(&list.fill), Some(hex(panel)), "{scheme:?}");
+        let look = |state| theme.list.highlight(ListQuery::new(state));
+        let rest = look(WidgetState::NONE);
+        assert_eq!((rest.fill, rest.stroke), (Paint::None, Stroke::None));
+        for state in [hover, pressed, hover | pressed] {
+            let row = look(state);
+            let fill = solid(&row.fill).ok_or("no fill")?;
+            let line = outline_color(&row.stroke).ok_or("no line")?;
+            assert_eq!(fill.to_srgb8(), srgb8(0x3dae_e94d).to_srgb8(), "{state:?}");
+            assert_eq!(line.to_srgb8(), srgb8(0x3dae_e9cc).to_srgb8(), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+            let filled = fill.composite_over(hex(panel));
+            assert!(near_pixel(filled, hovered_fill), "{scheme:?} {filled:?}");
+            let lined = line.composite_over(filled);
+            assert!(near_pixel(lined, hovered_line), "{scheme:?} {lined:?}");
+        }
+        for (state, color) in [
+            (selected, 0x3daee9),
+            (selected | hover, 0x44bfff),
+            (selected | hover | pressed, 0x44bfff),
+        ] {
+            let row = look(state);
+            assert_eq!(solid(&row.fill), Some(hex(color)), "{scheme:?} {state:?}");
+            assert_eq!(
+                outline_color(&row.stroke),
+                Some(hex(color)),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(uniform_width(&row.stroke), Some(1.0), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Core C11 (kde-more.md K214, `out_kc_*`, `out_kp_*`): the text of a colour combo box's text row
+/// is the list's: Text at rest and under the pointer, HighlightedText on the current row, hovered
+/// or not.
+#[test]
+fn a_colour_combo_box_s_row_text_is_the_list_s() {
+    let (hover, selected) = (WidgetState::HOVER, WidgetState::SELECTED);
+    for (theme, text, highlighted) in both_schemes()
+        .into_iter()
+        .zip([(0x232629, 0xffffff), (0xfcfcfc, 0xfcfcfc)])
+        .map(|(theme, (text, highlighted))| (theme, text, highlighted))
+    {
+        for (state, color) in [
+            (WidgetState::NONE, text),
+            (hover, text),
+            (selected, highlighted),
+            (selected | hover, highlighted),
+        ] {
+            assert_eq!(
+                theme.list.item_label(ListQuery::new(state)).color,
+                hex(color),
+                "{:?} {state:?}",
+                theme.context.scheme
+            );
+        }
+    }
+}
+
+/// Core C11 (kde-more.md K133, K213): in a row (0, 0, 129, 24) the highlight is (2, 1, 125, 22),
+/// the box over it (3, 3, 123, 18), so the highlight shows as a ring, 1 px at the sides and 2
+/// above and below; 13 rows of the body's line and twice the row inset are the measured 312.
+#[test]
+fn a_colour_combo_box_s_highlight_is_a_ring_round_the_box() -> TestResult {
+    const ROW: [f32; 2] = [129.0, 24.0];
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        let inside = |m: Edges| {
+            (
+                m.left,
+                m.top,
+                ROW[0] - m.left - m.right,
+                ROW[1] - m.top - m.bottom,
+            )
+        };
+        let margin = swatch.highlight_margin;
+        assert_eq!(inside(margin), (2.0, 1.0, 125.0, 22.0));
+        assert_eq!(
+            inside(Edges::all(swatch.row_inset)),
+            (3.0, 3.0, 123.0, 18.0)
+        );
+        let ring = |side: f32| swatch.row_inset - side;
+        assert_eq!(
+            [margin.top, margin.right, margin.bottom, margin.left].map(ring),
+            [2.0, 1.0, 2.0, 1.0]
+        );
+        let row = theme.typography.body.line_height + 2.0 * swatch.row_inset;
+        assert_eq!(row, ROW[1]);
+        let rows = u16::try_from(swatch.max_rows)?;
+        assert_eq!(f32::from(rows) * row, 312.0);
+    }
+    Ok(())
+}
+
+/// Core C11 (kde-more.md K214, `kc_custom.py`, `out_kcu_*`): the text over a custom colour is
+/// black where the colour's HSV value is above 128, white otherwise, in both schemes; the
+/// colour's alpha is not read.
+#[test]
+fn the_text_over_a_swatch_is_black_above_the_value_128() -> TestResult {
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        for (color, text) in [
+            (0x123456, Color::WHITE),
+            (0x800a0a, Color::WHITE),
+            (0x810a0a, Color::BLACK),
+            (0x008100, Color::BLACK),
+            (0xc86432, Color::BLACK),
+            (0xfafafa, Color::BLACK),
+            (0x050505, Color::WHITE),
+        ] {
+            assert_eq!(swatch.text_on(hex(color)), text, "{color:06x}");
+            let translucent = hex(color).with_alpha(0.25);
+            assert_eq!(swatch.text_on(translucent), text, "{color:06x}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn an_open_combo_box_ignores_the_pointer_and_a_disabled_one_both() {
     for theme in both_schemes() {
@@ -2950,6 +3119,36 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
                     pen(0x3dae_e933),
                     "{scheme:?} {state:?} {view:?}"
                 );
+            }
+        }
+    }
+}
+
+/// Core C10.1 (design run 11, ruling 2; kde-more.md K199): the bar's factor reaches the handle's
+/// fill alone: Breeze sets the pen's alpha absolutely (breezehelper.cpp `renderScrollBarHandle` at
+/// breeze v6.8.4), so the line is the same with and without the pointer on the bar in every state
+/// the handle's rules name.
+#[test]
+fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::HOVER | WidgetState::PRESSED,
+        ] {
+            for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+                let off_bar = theme.scrollbar.thumb(state | view);
+                let on_bar = theme
+                    .scrollbar
+                    .thumb(state | view | WidgetState::HOVER_WITHIN);
+                assert_ne!(off_bar.stroke, Stroke::None);
+                assert_eq!(
+                    off_bar.stroke, on_bar.stroke,
+                    "{:?} {state:?} {view:?}",
+                    theme.context.scheme
+                );
+                assert_ne!(off_bar.fill, on_bar.fill, "{state:?} {view:?}");
             }
         }
     }
@@ -7769,27 +7968,59 @@ fn line_sum(part: PartAt<'_>, states: &[(WidgetState, f32)]) -> Result<Color, &'
     Ok(Color::mix_weighted_srgb(&looks))
 }
 
-/// The scale 1 pixel of an indicator's 1 px line: the mean of the line's and the inner half's
-/// sums where `inner` is stated, else the line's.
-fn line_pixel(part: PartAt<'_>, lines: &IndicatorLine) -> Result<Color, &'static str> {
-    let line = line_sum(part, &lines.line)?;
-    Ok(match &lines.inner {
-        Some(inner) => line.mix_srgb(line_sum(part, inner)?, 0.5),
-        None => line,
-    })
+/// The sum of the solid fills of `part` at `states`, each by its weight.
+fn fill_sum(part: PartAt<'_>, states: &[(WidgetState, f32)]) -> Result<Color, &'static str> {
+    let looks = states
+        .iter()
+        .map(|&(state, weight)| {
+            solid(&part(state).fill)
+                .map(|color| (color, weight))
+                .ok_or("no solid fill")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Color::mix_weighted_srgb(&looks))
+}
+
+/// A pixel of `window` after `passes`, its share covered by the indicator's shape `shape`, the
+/// share covered by the line `line`: each pass's fill and then its line over what is there.
+fn passes_pixel(
+    part: PartAt<'_>,
+    passes: &[IndicatorPass],
+    window: Color,
+    [shape, line]: [f32; 2],
+) -> Result<Color, &'static str> {
+    let lay = |color: Color, alpha: f32, under: Color| {
+        color.with_alpha(color.a * alpha).composite_over(under)
+    };
+    let mut pixel = window;
+    for pass in passes {
+        pixel = match &pass.fill {
+            None => pixel,
+            Some(IndicatorFill::Looks(states)) => {
+                lay(fill_sum(part, states)?, pass.opacity * shape, pixel)
+            }
+            Some(IndicatorFill::LineColor { states, alpha }) => {
+                lay(line_sum(part, states)?, alpha * pass.opacity * shape, pixel)
+            }
+        };
+        pixel = lay(line_sum(part, &pass.line)?, pass.opacity * line, pixel);
+    }
+    Ok(pixel)
 }
 
 /// Core C9.2 test 1 (design run 10, G3; kde-more.md K186, K208; `kde-measure/run10-pre/`
 /// `out_g3_cb_test_x1.txt`, the test scheme: separator #c6c8c9, Highlight #0000ff,
-/// DecorationFocus #ff0000, scale 1): a check box checked by a click shows on its 1 px line the
-/// hover line at the check's progress over the unchecked line, the inner half mixed towards the
-/// checked line at `checked_fill_alpha`; a hover fade still running keeps its own weight; after
-/// the check ends the hover fade goes on over the checked line. Each frame within 2 steps.
+/// DecorationFocus #ff0000, scale 1): a check box checked by a click shows on its 1 px line,
+/// half of it over the fill, the hover line at the check's progress over the unchecked line and
+/// the checked layer; a hover fade still running keeps its own weight; after the check ends the
+/// hover fade goes on over the checked line. Each frame within 2 steps.
 #[test]
 fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResult {
     let theme = light_with(hover_roles_system());
     let part = |state| theme.checkbox.indicator(state);
     let alpha = theme.checkbox.checked_fill_alpha;
+    let over = theme.checkbox.hover_line_over;
+    let window = theme.colors.window.background.ok_or("no window")?;
     let fades = part(WidgetState::NONE)
         .stated_fades()
         .map(<[FlagFade]>::to_vec)
@@ -7811,62 +8042,204 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
         (hover, vec![], 0.3, 0xd3878e),
         (checked | hover, hover_at(0.3), 0.8, 0xd3898e),
     ] {
-        let lines = indicator_line_states(&fades, state, Some((checked, c)), &drawn, alpha);
-        assert!(lines.inner.is_some(), "{state:?} {c}");
-        let pixel = line_pixel(&part, &lines)?;
+        let passes = indicator_passes(&fades, state, Some((checked, c)), &drawn, alpha, over);
+        let pixel = passes_pixel(&part, &passes, window, [0.5, 1.0])?;
         assert!(
             within_two_steps(pixel, measured),
             "{state:?} {c}: {:?} against {measured:06x}",
             pixel.to_srgb8()
         );
     }
-    let lines = indicator_line_states(&fades, checked | hover, None, &hover_at(0.5), alpha);
-    assert_eq!(lines.inner, None);
-    let pixel = line_pixel(&part, &lines)?;
+    let passes = indicator_passes(&fades, checked | hover, None, &hover_at(0.5), alpha, over);
+    let pixel = passes_pixel(&part, &passes, window, [0.5, 1.0])?;
     assert!(within_two_steps(pixel, 0x7f0080), "{:?}", pixel.to_srgb8());
     Ok(())
 }
 
-/// Core C9.2 test 2 (design run 10, G2; kde-more.md K208; `kde-measure/run10-pre/`
-/// `out_g2_summary.txt`, scale 2): on Breeze Light and Dark, the check box's and the radio
-/// button's line halfway through the check fade without the pointer: the outer half the
-/// separator, the inner half laid with the checked line at `(1 - c) c 0.3`.
+/// Core C10.2 (design run 11b; kde-more.md K208, K211; `kde-measure/run10-pre/`
+/// `out_g2_summary.txt`): on a pixel the line covers whole, while the check fades without the
+/// pointer, the passes give the unchecked line `P` mixed towards the checked line `H` by
+/// `(1 - c) c 0.3` times the layer's share of the pixel: `P` on the line's outer half, the whole
+/// tint on its inner half, their mean on a 1 px line at scale 1; at `c` 0.5 the pixels measured.
 #[test]
-fn an_indicator_s_inner_half_line_while_the_check_fades_is_breeze_s() -> TestResult {
-    let checked = WidgetState::CHECKED;
-    for (theme, line_measured, inner_measured) in both_schemes()
-        .into_iter()
-        .zip([(0xc6c8c9, 0xbcc6cb), (0x4c4e51, 0x4b555c)])
-        .map(|(theme, (line, inner))| (theme, line, inner))
-    {
-        let parts: [(PartAt<'_>, Option<f32>); 2] = [
-            (
-                &|state| theme.checkbox.indicator(state),
+fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> TestResult {
+    let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);
+    // at `c` 0.5: the outer half, the inner half, the 1 px line at scale 1
+    let measured = [
+        [0xc6c8c9, 0xbcc6cb, 0xc1c7ca],
+        [0x4c4e51, 0x4b555c, 0x4c5257],
+    ];
+    for (theme, measured) in both_schemes().into_iter().zip(measured) {
+        let check: PartAt<'_> = &|state| theme.checkbox.indicator(state);
+        let radio: PartAt<'_> = &|state| theme.radio.indicator(state);
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let check_facts = (
+            theme.checkbox.checked_fill_alpha,
+            theme.checkbox.hover_line_over,
+        );
+        let radio_facts = (theme.radio.checked_fill_alpha, theme.radio.hover_line_over);
+        for (part, (alpha, over), flag) in [
+            (check, check_facts, checked),
+            (check, check_facts, partial),
+            (radio, radio_facts, checked),
+        ] {
+            let rest = part(WidgetState::NONE);
+            let fades = rest.stated_fades().ok_or("no fades")?;
+            let line = outline_color(&rest.stroke).ok_or("no uniform line")?;
+            let on = outline_color(&part(flag).stroke).ok_or("no uniform line")?;
+            for state in [flag, WidgetState::NONE] {
+                for tenth in 0..=10_u8 {
+                    let c = f32::from(tenth) / 10.0;
+                    let passes = indicator_passes(fades, state, Some((flag, c)), &[], alpha, over);
+                    for (share, measured) in [0.0, 1.0, 0.5].into_iter().zip(measured) {
+                        let pixel = passes_pixel(part, &passes, window, [share, 1.0])?;
+                        let want = line.mix_srgb(on, (1.0 - c) * c * 0.3 * share);
+                        assert!(
+                            steps_apart(pixel, want) <= 1,
+                            "{state:?} {c} {share}: {:?} against {:?}",
+                            pixel.to_srgb8(),
+                            want.to_srgb8()
+                        );
+                        assert!(
+                            tenth != 5 || near_pixel(pixel, measured),
+                            "{state:?} {share}: {:?} against {measured:06x}",
+                            pixel.to_srgb8()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The state whose flags the cell `cell` of `breeze_indicator.tsv` joins by `+`; `none`, none.
+fn indicator_state(cell: &str) -> Result<WidgetState, String> {
+    cell.split('+').try_fold(WidgetState::NONE, |state, flag| {
+        Ok(state
+            | match flag {
+                "none" => WidgetState::NONE,
+                "checked" => WidgetState::CHECKED,
+                "partial" => WidgetState::INDETERMINATE,
+                "hover" => WidgetState::HOVER,
+                "disabled" => WidgetState::DISABLED,
+                _ => return Err(format!("no flag `{flag}`")),
+            })
+    })
+}
+
+/// Core C10.2 and C10.3 (design run 11b; kde-more.md K211): `tests/vectors/breeze_indicator.tsv`,
+/// pixels Breeze's indicator covers partly, at rest, under the pointer, disabled and while the
+/// check fades: the passes are within 2 steps of each. A settled indicator that is not disabled is
+/// over 2 steps off by the first pass alone.
+#[test]
+fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
+    let [light, dark] = both_schemes();
+    let table = include_str!("../../../tests/vectors/breeze_indicator.tsv");
+    for row in vectors::rows(table)? {
+        let cell =
+            |column| vectors::color(row.get(column)?).map(|[r, g, b, a]| Color::new(r, g, b, a));
+        let theme = match row.get("scheme")? {
+            "light" => &light,
+            "dark" => &dark,
+            other => return Err(format!("no scheme `{other}`").into()),
+        };
+        let check: PartAt<'_> = &|state| theme.checkbox.indicator(state);
+        let radio: PartAt<'_> = &|state| theme.radio.indicator(state);
+        let (part, alpha, over) = match row.get("control")? {
+            "check" => (
+                check,
                 theme.checkbox.checked_fill_alpha,
+                theme.checkbox.hover_line_over,
             ),
-            (
-                &|state| theme.radio.indicator(state),
+            "radio" => (
+                radio,
                 theme.radio.checked_fill_alpha,
+                theme.radio.hover_line_over,
             ),
+            other => return Err(format!("no control `{other}`").into()),
+        };
+        let state = indicator_state(row.get("state")?)?;
+        let fading = match row.get("c")? {
+            "none" => None,
+            c => Some((indicator_state(row.get("check")?)?, vectors::number(c)?)),
+        };
+        let (window, measured) = (cell("window")?, cell("result")?);
+        let shares = [
+            vectors::number(row.get("s")?)?,
+            vectors::number(row.get("k")?)?,
         ];
-        for (part, alpha) in parts {
-            let fades = part(WidgetState::NONE)
-                .stated_fades()
-                .map(<[FlagFade]>::to_vec)
-                .ok_or("no fades")?;
-            for state in [checked, WidgetState::NONE] {
-                let lines = indicator_line_states(&fades, state, Some((checked, 0.5)), &[], alpha);
-                let line = line_sum(part, &lines.line)?;
-                let inner = line_sum(part, lines.inner.as_deref().ok_or("no inner half")?)?;
+        let rest = part(WidgetState::NONE);
+        let fades = rest.stated_fades().ok_or("no fades")?;
+        let passes = indicator_passes(fades, state, fading, &[], alpha, over);
+        let pixel = passes_pixel(part, &passes, window, shares)?;
+        assert!(
+            steps_apart(pixel, measured) <= 2,
+            "{:?}: {row:?}",
+            pixel.to_srgb8()
+        );
+        let first = passes.get(..1).ok_or("no pass")?;
+        let once = passes_pixel(part, first, window, shares)?;
+        assert!(
+            fading.is_some()
+                || state.contains(WidgetState::DISABLED)
+                || steps_apart(once, measured) > 2,
+            "{:?}: {row:?}",
+            once.to_srgb8()
+        );
+    }
+    Ok(())
+}
+
+/// The greatest difference of a channel of `a` and `b`, in 8-bit steps.
+fn steps_apart(a: Color, b: Color) -> u8 {
+    let ([a_r, a_g, a_b, _], [b_r, b_g, b_b, _]) = (a.to_srgb8(), b.to_srgb8());
+    [(a_r, b_r), (a_g, b_g), (a_b, b_b)]
+        .iter()
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap_or_default()
+}
+
+/// Core C10 (design run 11b, ruling Qa; kde-more.md K211): `checked_fill_alpha` is stated where
+/// that layer gives the stated checked fill: the line's colour without `HOVER`, at 0.3 over the
+/// fill of the state without `CHECKED` and `INDETERMINATE`, is within 1 step of the state's own
+/// fill, in every state the indicator's rules name, light, dark, with an application's accent and
+/// under a scheme whose every role is stated, as the reader states it.
+#[test]
+fn the_checked_layer_over_the_unchecked_fill_is_the_stated_checked_fill() -> TestResult {
+    let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);
+    let [light, dark] = both_schemes();
+    let accented = Theme::preset(Preset::KdeBreeze)
+        .with_accent(PORTAL_ACCENT)
+        .resolve(&ThemeContext::light());
+    for theme in [light, dark, accented, light_with(unlike_breeze_system())] {
+        let check: PartAt<'_> = &|state| theme.checkbox.indicator(state);
+        let radio: PartAt<'_> = &|state| theme.radio.indicator(state);
+        for (part, alpha, flag) in [
+            (check, theme.checkbox.checked_fill_alpha, checked),
+            (check, theme.checkbox.checked_fill_alpha, partial),
+            (radio, theme.radio.checked_fill_alpha, checked),
+        ] {
+            let alpha = alpha.ok_or("no alpha")?;
+            for with in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::HOVER | WidgetState::PRESSED,
+                WidgetState::FOCUSED,
+                WidgetState::DISABLED,
+            ] {
+                let state = flag | with;
+                let fill = |state| solid(&part(state).fill).ok_or("no solid fill");
+                let line = outline_color(&part(state.difference(WidgetState::HOVER)).stroke)
+                    .ok_or("no uniform line")?;
+                let layered = line.with_alpha(line.a * alpha).composite_over(fill(with)?);
                 assert!(
-                    within_two_steps(line, line_measured),
-                    "{:?} against {line_measured:06x}",
-                    line.to_srgb8()
-                );
-                assert!(
-                    within_two_steps(inner, inner_measured),
-                    "{:?} against {inner_measured:06x}",
-                    inner.to_srgb8()
+                    steps_apart(layered, fill(state)?) <= 1,
+                    "{state:?}: {:?} against {:?}",
+                    layered.to_srgb8(),
+                    fill(state)?.to_srgb8()
                 );
             }
         }
@@ -7885,6 +8258,21 @@ fn only_kde_breeze_states_a_checked_fill_alpha() {
             let expected = (*preset == Preset::KdeBreeze).then_some(0.3);
             assert_eq!(theme.checkbox.checked_fill_alpha, expected, "{preset:?}");
             assert_eq!(theme.radio.checked_fill_alpha, expected, "{preset:?}");
+        }
+    }
+}
+
+/// Core C10.3 (design run 11b; kde-more.md K211): kde-breeze states that the hover line lies over
+/// the indicator's line, on the check box and the radio button in both schemes; no other preset
+/// states it.
+#[test]
+fn only_kde_breeze_states_a_hover_line_over_the_line() {
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            let expected = (*preset == Preset::KdeBreeze).then_some(true);
+            assert_eq!(theme.checkbox.hover_line_over, expected, "{preset:?}");
+            assert_eq!(theme.radio.hover_line_over, expected, "{preset:?}");
         }
     }
 }
