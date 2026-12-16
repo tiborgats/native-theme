@@ -45,7 +45,7 @@ pub const LOADING_OPACITY: f32 = 0.8;
 
 /// The group the label's and the icon's colours follow the button's
 /// pointer state by.
-const GROUP: &str = "native-button";
+pub(super) const GROUP: &str = "native-button";
 
 /// What a button shows before its label: a named icon, drawn as the theme's
 /// icons draw it (`WidgetIcons::icon`), a mask in
@@ -90,7 +90,7 @@ impl From<AnyElement> for ButtonIcon {
 
 impl ButtonIcon {
     /// The icon at `size`.
-    fn drawn(self, size: Pixels) -> AnyElement {
+    pub(super) fn drawn(self, size: Pixels) -> AnyElement {
         match self.source {
             #[cfg(feature = "svg-rasterize")]
             IconSource::Named(name) => {

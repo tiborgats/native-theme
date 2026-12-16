@@ -1,0 +1,1107 @@
+//! Dialogs, sheets and toasts drawn by the theme (0.8.3 spec, the gpui
+//! part, G12): [`open_dialog`], [`open_sheet`] and [`show_toast`] over a
+//! host [`apply`](crate::apply) registers with every `gpui_base::Root`
+//! opened after it, and gpui-component's own overlays with the same title,
+//! body and buttons where there is none.
+
+mod sheet;
+mod toast;
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    Anchor, AnyElement, App, Context, Edges, Empty, Entity, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce,
+    ScrollHandle, SharedString, Size, StatefulInteractiveElement as _, Styled as _, Window, div,
+    point, prelude::FluentBuilder as _, px,
+};
+use gpui_base::actions::Confirm;
+use gpui_base::motion::Presence;
+use gpui_base::{GlobalState, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
+use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
+use gpui_component::dialog::{
+    ANIMATION_DURATION, Dialog as UpstreamDialog, DialogAction, DialogClose, DialogFooter,
+};
+use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
+use native_theme::icons::IconRole;
+use native_theme::{
+    ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
+    PartStated, PartStyle, ResolvedTheme,
+};
+
+use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
+use super::frame::Motion;
+use super::named_icon::{ByName, Named, named_icon};
+use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, scroll_area};
+use crate::{Mapped, Unmapped};
+
+pub use sheet::{Sheet, close_sheet, open_sheet};
+pub use toast::{Toast, show_toast};
+
+/// What a button of a [`Dialog`] does: whether the dialog closes after it.
+type Decide = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
+
+/// What closing does.
+type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The layer our first dialog takes. gpui-base draws a dialog at 10 and its
+/// layer (gpui-base `dialog.rs`, `RenderOnce for Dialog`), gpui-component
+/// gives its own dialogs the layers from 0 up (`root.rs`,
+/// `WindowState::dialog_layer`) with its notifications over them, and
+/// neither tells how many are open; so ours begin above any number an
+/// application opens, and a dialog keeps its layer while it is open.
+const FIRST_LAYER: usize = 40;
+
+/// The last layer a dialog may take, so that a drop-down list or a menu
+/// opened in a dialog ([`POPUP_PRIORITY`]) stays over it.
+const LAST_LAYER: usize = POPUP_PRIORITY - 12;
+
+/// gpui-component's dialog width where the theme states none
+/// (`dialog/dialog.rs`, `impl Default for DialogProps`).
+const UPSTREAM_WIDTH: f32 = 448.0;
+
+/// gpui-component's padding of a dialog's and a sheet's side the theme
+/// leaves unstated (`dialog/dialog.rs`, `RenderOnce for Dialog`).
+const UPSTREAM_PADDING: f32 = 16.0;
+
+/// The least space between a dialog's title, body and buttons where the
+/// theme states one padding round them all: gpui-component's
+/// `paddings.top.max(px(8.))` (`dialog/dialog.rs`, `RenderOnce for
+/// Dialog`).
+const LEAST_GAP: f32 = 8.0;
+
+/// How much lower gpui-component places each dialog over another one
+/// (`dialog/dialog.rs`, `RenderOnce for Dialog`, `layer_offset`).
+const STACK_OFFSET: f32 = 16.0;
+
+/// One of a [`Dialog`]'s two buttons.
+#[derive(Clone)]
+pub struct DialogButton {
+    label: SharedString,
+    decide: Decide,
+}
+
+impl DialogButton {
+    /// A button reading `label`, which closes its dialog.
+    #[must_use]
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            decide: Rc::new(|_, _| true),
+        }
+    }
+
+    /// What it does when pressed; the dialog closes where `f` returns
+    /// `true`, and stays open where it returns `false`.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
+        self.decide = Rc::new(f);
+        self
+    }
+}
+
+/// What [`open_dialog`]'s closure is given and returns: a title, a body
+/// (its children), an accepting and a rejecting button.
+///
+/// The theme draws it from `dialog.*` and `colors.scrim`. Escape, the close
+/// button, and the pointer pressed and released outside the panel reject
+/// it, as its rejecting button does; Enter accepts it, unless another
+/// button has the focus, which it then presses.
+#[derive(Default)]
+pub struct Dialog {
+    title: Option<SharedString>,
+    body: Vec<AnyElement>,
+    accept: Option<DialogButton>,
+    reject: Option<DialogButton>,
+    on_close: Option<Act>,
+    width: Option<Pixels>,
+    fixed: bool,
+}
+
+impl Dialog {
+    /// The text of its title row, its accessible name too.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Its two buttons, placed as `dialog.button_order` says: `accept`, the
+    /// dialog's default button, and `reject`.
+    #[must_use]
+    pub fn buttons(mut self, accept: DialogButton, reject: DialogButton) -> Self {
+        self.accept = Some(accept);
+        self.reject = Some(reject);
+        self
+    }
+
+    /// What is done after the user closed it, by whatever way; not after
+    /// [`close_dialog`].
+    #[must_use]
+    pub fn on_close(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_close = Some(Rc::new(f));
+        self
+    }
+
+    /// The panel's width, in place of the theme's or the content's.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Pixels>) -> Self {
+        self.width = Some(width.into());
+        self
+    }
+
+    /// Whether Escape, a close button and the pointer outside the panel
+    /// close it; they do by default.
+    #[must_use]
+    pub fn closable(mut self, closable: bool) -> Self {
+        self.fixed = !closable;
+        self
+    }
+
+    /// The same dialog as gpui-component's `dialog`, where ours cannot be
+    /// drawn.
+    fn upstream(self, dialog: UpstreamDialog) -> UpstreamDialog {
+        let (accept, reject) = (self.accept, self.reject);
+        let decide = |button: &Option<DialogButton>| button.as_ref().map(|b| b.decide.clone());
+        let (on_accept, on_reject) = (decide(&accept), decide(&reject));
+        let footer = (accept.is_some() || reject.is_some()).then(|| {
+            DialogFooter::new()
+                .children(
+                    reject.map(|b| DialogClose::new().trigger(move |close| close.label(b.label))),
+                )
+                .children(accept.map(|b| {
+                    DialogAction::new().child(
+                        UpstreamButton::new("native-dialog-accept")
+                            .primary()
+                            .label(b.label),
+                    )
+                }))
+        });
+        let closable = !self.fixed;
+        dialog
+            .when_some(self.title, |dialog, title| dialog.title(title))
+            .when_some(self.width, |dialog, width| dialog.w(width))
+            .close_button(closable)
+            .overlay_closable(closable)
+            .keyboard(closable)
+            .on_ok(move |_, window, cx| on_accept.as_ref().is_some_and(|f| f(window, cx)))
+            .on_cancel(move |_, window, cx| on_reject.as_ref().is_none_or(|f| f(window, cx)))
+            .when_some(self.on_close, |dialog, f| {
+                dialog.on_close(move |_, window, cx| f(window, cx))
+            })
+            .children(self.body)
+            .when_some(footer, |dialog, footer| dialog.footer(footer))
+    }
+}
+
+impl ParentElement for Dialog {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.body.extend(elements);
+    }
+}
+
+/// How a dialog moves as it opens and, backwards, as it closes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// It does not.
+    Still,
+    /// It fades in its place.
+    Fade,
+    /// It fades and rises by this many pixels, `None` by the toolkit's short
+    /// distance.
+    Rise(Option<f32>),
+    /// It fades and comes down from the window's top edge, gpui-component's
+    /// own entrance (`dialog/entrance.rs`, `DialogEntrance::SlideDown`).
+    Down,
+}
+
+/// What a [`Dialog`] is drawn with, from `DialogWidget`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct DialogLook {
+    /// `dialog.area_line`'s colour and width, under the title's row and
+    /// above the buttons' while the body scrolls.
+    pub area_line: Option<(Hsla, f32)>,
+    /// `dialog.button_gap`.
+    pub button_gap: f32,
+    /// Whether the accepting button comes before the rejecting one, as
+    /// `dialog.button_order` says.
+    pub accept_first: bool,
+    /// Whether the buttons carry icons, `dialog.button_icons`.
+    pub button_icons: bool,
+    /// Whether a closable dialog has a close button, `dialog.close_button`,
+    /// which it has where unstated, as gpui-component's.
+    pub close_button: bool,
+    /// `dialog.window_margin`; `None` for gpui-component's.
+    pub window_margin: Option<f32>,
+    /// `dialog.width_from_content`.
+    pub width_from_content: bool,
+    /// Whether it stands in the middle of the window, `dialog.placement`;
+    /// else a tenth of the window down, as gpui-component's.
+    pub centred: bool,
+    panel: PartStyle,
+    /// The panel's own sides, unstated ones gpui-component's 16 px.
+    padding: Edges<f32>,
+    /// How deep the panel's line lies inside its edge, on each side.
+    bands: Edges<f32>,
+    /// `dialog.header_padding` and `dialog.footer_padding`, where both are
+    /// stated.
+    rows: Option<(Edges<f32>, Edges<f32>)>,
+    way: Way,
+    /// `dialog.entrance_transition`; the outer `None` where unstated, for
+    /// gpui-component's time.
+    enter: Option<Option<Motion>>,
+    /// `dialog.exit_transition`; `None`, at once.
+    leave: Option<Motion>,
+    title: LabelFont,
+    title_colour: Option<Hsla>,
+    body: LabelFont,
+    body_colour: Option<Hsla>,
+}
+
+/// `v` as a length, or `Unmapped(home)` where it is not a finite,
+/// non-negative number.
+fn length(v: f32, home: &'static str) -> Mapped<f32> {
+    super::finite((v.is_finite() && v >= 0.0).then_some(v), home)
+}
+
+/// `edges`, each side a length ([`length`]).
+fn lengths(edges: native_theme::Edges, home: &'static str) -> Mapped<Edges<f32>> {
+    Ok(Edges {
+        top: length(edges.top, home)?,
+        right: length(edges.right, home)?,
+        bottom: length(edges.bottom, home)?,
+        left: length(edges.left, home)?,
+    })
+}
+
+/// `part`'s padding, each unstated side gpui-component's 16 px, and how
+/// deep its line lies inside its edge.
+fn panel_sides(part: &PartStyle, home: &'static str) -> Mapped<(Edges<f32>, Edges<f32>)> {
+    let side = |v: Option<f32>| length(v.unwrap_or(UPSTREAM_PADDING), home);
+    let [top, right, bottom, left] = crate::padding_of(part);
+    let padding = Edges {
+        top: side(top)?,
+        right: side(right)?,
+        bottom: side(bottom)?,
+        left: side(left)?,
+    };
+    let [top, right, bottom, left] = bands_inside(part, home).map(Option::unwrap_or_default);
+    let bands = Edges {
+        top,
+        right,
+        bottom,
+        left,
+    };
+    Ok((padding, bands))
+}
+
+impl DialogLook {
+    /// The look of a dialog of the 0.8.0 theme `r`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`], naming the home, where the title's or the body's text
+    /// leaves its family, size, weight or slant unstated, where the panel
+    /// states what a [`PartFrame`] cannot draw, where a length is not a
+    /// finite, non-negative number, where a transition's parameters draw no
+    /// curve, and where the theme states an entrance or a place this version
+    /// does not know. [`open_dialog`] opens gpui-component's dialog then.
+    pub fn of(r: &ResolvedTheme) -> Mapped<Self> {
+        let d = &r.dialog;
+        PartFrame::new(&d.panel, "dialog.panel")?;
+        let (padding, bands) = panel_sides(&d.panel, "dialog.panel.padding")?;
+        let rows = match (d.header_padding, d.footer_padding) {
+            (Some(header), Some(footer)) => Some((
+                lengths(header, "dialog.header_padding")?,
+                lengths(footer, "dialog.footer_padding")?,
+            )),
+            _ => None,
+        };
+        let way = match d.entrance {
+            None => Way::Down,
+            Some(DialogEntranceStyle::None) => Way::Still,
+            // No scale to start from is stated, so a scaling entrance is
+            // drawn as its fade (README, Limits).
+            Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => Way::Fade,
+            Some(DialogEntranceStyle::FadeRise) => Way::Rise(
+                d.entrance_distance
+                    .map(|v| length(v, "dialog.entrance_distance"))
+                    .transpose()?,
+            ),
+            Some(_) => return Err(Unmapped("dialog.entrance")),
+        };
+        let enter = d
+            .entrance_transition
+            .map(|t| Motion::of(Some(t)).ok_or(Unmapped("dialog.entrance_transition")))
+            .transpose()?;
+        let leave = Motion::of(d.exit_transition).ok_or(Unmapped("dialog.exit_transition"))?;
+        let centred = match d.placement {
+            None => false,
+            Some(DialogPlacement::Centered) => true,
+            Some(_) => return Err(Unmapped("dialog.placement")),
+        };
+        let area_line = match &d.area_line {
+            Some(line) => {
+                let mut part = PartStyle::default();
+                part.stroke = line.clone();
+                part.stated |= PartStated::STROKE;
+                let sides = super::stroke_sides_of(&part, "dialog.area_line")?;
+                sides.into_iter().flatten().next()
+            }
+            None => None,
+        };
+        let lines = r.typography.line_height_multiplier;
+        Ok(Self {
+            area_line,
+            button_gap: length(d.button_gap, "dialog.button_gap")?,
+            accept_first: d.button_order == Some(DialogButtonOrder::PrimaryLeft),
+            button_icons: d.button_icons == Some(true),
+            close_button: d.close_button != Some(false),
+            window_margin: d
+                .window_margin
+                .map(|v| length(v, "dialog.window_margin"))
+                .transpose()?,
+            width_from_content: d.width_from_content == Some(true),
+            centred,
+            panel: d.panel.clone(),
+            padding,
+            bands,
+            rows,
+            way,
+            enter,
+            leave,
+            title: LabelFont::of(&d.title, lines, "dialog.title")?,
+            title_colour: crate::text_color_of(&d.title),
+            body: LabelFont::of(&d.body, lines, "dialog.body")?,
+            body_colour: crate::text_color_of(&d.body),
+        })
+    }
+
+    /// The paddings of the title's row, the body and the buttons' row of a
+    /// dialog that has a title's row (`header`) and buttons (`footer`).
+    /// Where the theme states both rows' own, the panel's is the body's
+    /// alone, without its lower side above the buttons (`DialogWidget`,
+    /// `header_padding`); else the panel's goes round the whole dialog, and
+    /// the rows lie as far apart as gpui-component lays them.
+    fn paddings(&self, header: bool, footer: bool) -> [Edges<Pixels>; 3] {
+        let p = self.padding;
+        let sides = |top: f32, bottom: f32| Edges { top, bottom, ..p };
+        let below = if footer { 0.0 } else { p.bottom };
+        let rows = match self.rows {
+            Some((first, last)) => [first, sides(p.top, below), last],
+            None => [
+                sides(p.top, 0.0),
+                sides(if header { LEAST_GAP } else { p.top }, below),
+                sides(p.top.max(LEAST_GAP), p.bottom),
+            ],
+        };
+        rows.map(|e| e.map(|v| px(*v)))
+    }
+
+    /// The transition of the dialog's visibility, opening or leaving.
+    fn transition(&self, leaving: bool) -> gpui_base::Transition {
+        if self.way == Way::Still {
+            return Motion::policy(None);
+        }
+        match (leaving, self.enter) {
+            (true, _) => Motion::policy(self.leave),
+            (false, Some(enter)) => Motion::policy(enter),
+            // gpui-component's own time and curve (`dialog/dialog.rs`,
+            // `Dialog::motion_transition`).
+            (false, None) => gpui_base::Transition::new(*ANIMATION_DURATION).ease(
+                gpui_component::animation::cubic_bezier(1.0 / 3.0, 0.72, 2.0 / 3.0, 1.0),
+            ),
+        }
+    }
+}
+
+/// What builds a dialog anew for every frame.
+type Build = Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog>;
+
+/// A dialog of ours that is open, or leaving.
+#[derive(Clone)]
+struct OpenDialog {
+    id: u64,
+    layer: usize,
+    build: Build,
+    focus: FocusHandle,
+    /// What had the focus before it opened.
+    before: Option<FocusHandle>,
+    leaving: bool,
+    body: ScrollHandle,
+    /// Whether a press outside the panel is held.
+    pressed: Rc<Cell<bool>>,
+    /// Whether a drop-down or a menu was open as the press came down, which
+    /// the press closes then, and not the dialog.
+    popup: Rc<Cell<bool>>,
+}
+
+/// The overlays of ours in one window: a plugin of its `gpui_base::Root`.
+pub(crate) struct OverlayHost {
+    dialogs: Vec<OpenDialog>,
+    sheet: Option<sheet::OpenSheet>,
+    toasts: toast::Toasts,
+    next: u64,
+}
+
+impl OverlayHost {
+    pub(crate) fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            dialogs: Vec::new(),
+            sheet: None,
+            toasts: toast::Toasts::new(cx),
+            next: 0,
+        }
+    }
+
+    /// A number no overlay of this window had.
+    fn number(&mut self) -> u64 {
+        self.next = self.next.wrapping_add(1);
+        self.next
+    }
+
+    /// Takes the dialog `id` off and gives what the focus goes back to.
+    fn remove(&mut self, id: u64, window: &Window) -> Option<FocusHandle> {
+        let at = self.dialogs.iter().position(|d| d.id == id)?;
+        let gone = self.dialogs.remove(at);
+        // A dialog opened from this one, and open still, goes back to what
+        // this one would have.
+        for dialog in &mut self.dialogs {
+            let within = dialog
+                .before
+                .as_ref()
+                .is_some_and(|f| gone.focus.contains(f, window));
+            if within {
+                dialog.before.clone_from(&gone.before);
+            }
+        }
+        gone.before.or_else(|| {
+            let under = self.dialogs.iter().rev().find(|d| !d.leaving)?;
+            Some(under.focus.clone())
+        })
+    }
+}
+
+impl gpui_base::RootPlugin for OverlayHost {
+    fn has_open_layers(&self, _: &App) -> bool {
+        !self.dialogs.is_empty() || self.sheet.is_some() || !self.toasts.is_empty()
+    }
+}
+
+impl Render for OverlayHost {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let host = cx.entity();
+        let toasts = toast::drawn(self, window, cx);
+        div()
+            .children(
+                self.sheet
+                    .is_some()
+                    .then(|| sheet::SheetLayer { host: host.clone() }),
+            )
+            .children(self.dialogs.iter().map(|d| DialogLayer {
+                host: host.clone(),
+                id: d.id,
+            }))
+            .children(toasts)
+    }
+}
+
+/// The window's host, where its `Root` was opened after the first
+/// [`apply`](crate::apply).
+fn host(window: &Window, cx: &App) -> Option<Entity<OverlayHost>> {
+    window
+        .root::<gpui_base::Root>()
+        .flatten()?
+        .read(cx)
+        .plugin::<OverlayHost>()
+}
+
+/// Whether the window has a `Root` for gpui-component's own overlays, which
+/// panic without one (`root.rs`, `WindowState::update`).
+fn upstream_takes(window: &Window) -> bool {
+    window.root::<gpui_base::Root>().flatten().is_some()
+}
+
+/// Whether [`open_dialog`], [`open_sheet`] and [`show_toast`] draw their
+/// own overlays in `window`, where a theme is installed: its
+/// `gpui_base::Root` (`gpui_component::Root`) was opened after the first
+/// [`apply`](crate::apply). In a window opened before, they open
+/// gpui-component's, and in one without a `Root` nothing.
+#[must_use]
+pub fn has_overlay_host(window: &Window, cx: &App) -> bool {
+    host(window, cx).is_some()
+}
+
+/// Gives the focus back to `before` once what had it is gone, unless
+/// something took it meanwhile.
+fn give_back(before: Option<FocusHandle>, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        if let (None, Some(before)) = (window.focused(cx), before) {
+            before.focus(window, cx);
+        }
+    });
+}
+
+/// Opens a dialog over the window: `f` is given an empty [`Dialog`] and
+/// returns it filled, anew for every frame.
+///
+/// The installed theme draws it (`dialog.*`, [`DialogLook`]). Where the
+/// window has no host ([`has_overlay_host`]), no theme is installed, or the
+/// theme states what cannot be drawn, gpui-component's own dialog opens with
+/// the same title, body and buttons; for that, `gpui_component::init` must
+/// have run before the window was opened, as for every overlay of
+/// gpui-component. The dialog takes the focus and keeps it within, and gives
+/// it back when it is gone. It stands over every dialog of gpui-component's
+/// in the window, one opened after it too, so from a dialog of ours open
+/// another of ours.
+pub fn open_dialog(
+    window: &mut Window,
+    cx: &mut App,
+    f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
+) {
+    let build: Build = Rc::new(f);
+    let drawn = ThemeSource::of(cx).is_some_and(|t| t.look(DialogLook::of).is_some());
+    let Some(host) = host(window, cx).filter(|_| drawn) else {
+        open_upstream(build, window, cx);
+        return;
+    };
+    let before = window.focused(cx);
+    let focus = cx.focus_handle();
+    host.update(cx, |host, cx| {
+        let id = host.number();
+        let over = host
+            .dialogs
+            .iter()
+            .map(|d| d.layer.saturating_add(1))
+            .max()
+            .unwrap_or(FIRST_LAYER);
+        host.dialogs.push(OpenDialog {
+            id,
+            layer: over.min(LAST_LAYER),
+            build,
+            focus: focus.clone(),
+            before,
+            leaving: false,
+            body: ScrollHandle::new(),
+            pressed: Rc::default(),
+            popup: Rc::default(),
+        });
+        cx.notify();
+    });
+    focus.focus(window, cx);
+}
+
+/// `build`'s dialog as gpui-component's.
+fn open_upstream(build: Build, window: &mut Window, cx: &mut App) {
+    if upstream_takes(window) {
+        window.open_dialog(cx, move |dialog, window, cx| {
+            build(Dialog::default(), window, cx).upstream(dialog)
+        });
+    }
+}
+
+/// Closes the topmost open dialog of [`open_dialog`]'s, which leaves as the
+/// theme states (`dialog.exit_transition`); where none of ours is open,
+/// gpui-component's topmost.
+pub fn close_dialog(window: &mut Window, cx: &mut App) {
+    let ours = host(window, cx).and_then(|host| {
+        let open = host.read(cx).dialogs.iter().rev().find(|d| !d.leaving)?.id;
+        Some((host, open))
+    });
+    match ours {
+        Some((host, id)) => {
+            leave(&host, id, window, cx);
+        }
+        None if upstream_takes(window) => window.close_dialog(cx),
+        None => {}
+    }
+}
+
+/// Makes the dialog `id` leave: it gives up the focus now, and the window
+/// under it is free again once it is gone (K189). `false` where it is gone
+/// or leaving already.
+fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App) -> bool {
+    let focus = host.update(cx, |host, cx| {
+        let dialog = host.dialogs.iter_mut().find(|d| d.id == id && !d.leaving)?;
+        dialog.leaving = true;
+        cx.notify();
+        Some(dialog.focus.clone())
+    });
+    let Some(focus) = focus else {
+        return false;
+    };
+    if focus.contains_focused(window, cx) {
+        window.blur(cx);
+    }
+    true
+}
+
+/// The close button of an overlay: a flat tool button with
+/// `window-close-symbolic`, and `window-close` while the pointer is on it
+/// (K136, K191; DialogHeaderTopContent.qml), each by its name; where the
+/// icon set has neither, the theme's `IconRole::WindowClose`, and
+/// gpui-component's glyph where it has none of that either.
+fn close_button(id: &'static str, act: Act, window: &mut Window, cx: &mut App) -> AnyElement {
+    let size = ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| ButtonLook::of(r, ButtonQuery::default(), true)))
+        .and_then(|look| look.icon_size)
+        .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+    let mut named = |name| named_icon(Named::File(ByName(name)), size, window, cx);
+    let icon = match (named("window-close-symbolic"), named("window-close")) {
+        (Some(rest), Some(over)) => Some(swapped(rest, over, size)),
+        (one, other) => one
+            .or(other)
+            .or_else(|| named_icon(Named::Role(IconRole::WindowClose), size, window, cx)),
+    };
+    let icon = match icon {
+        Some(icon) => ButtonIcon::from(icon),
+        None => ButtonIcon::from(gpui_component::IconName::Close),
+    };
+    let key = act.clone();
+    div()
+        .flex_none()
+        .on_action(move |_: &Confirm, window, cx| key(window, cx))
+        .child(
+            Button::new(id)
+                .toolbar()
+                .icon(icon)
+                .accessibility_label("Close")
+                .on_click(move |_, window, cx| act(window, cx)),
+        )
+        .into_any_element()
+}
+
+/// `rest`, and `over` in its place while the button holding them is hovered
+/// or pressed.
+fn swapped(rest: AnyElement, over: AnyElement, size: Pixels) -> AnyElement {
+    let layer = |id: &'static str| div().id(id).absolute().top_0().left_0();
+    div()
+        .relative()
+        .size(size)
+        .child(
+            layer("rest")
+                .group_hover(GROUP, |s| s.opacity(0.0))
+                .group_active(GROUP, |s| s.opacity(0.0))
+                .child(rest),
+        )
+        .child(
+            layer("over")
+                .opacity(0.0)
+                .group_hover(GROUP, |s| s.opacity(1.0))
+                .group_active(GROUP, |s| s.opacity(1.0))
+                .child(over),
+        )
+        .into_any_element()
+}
+
+/// One dialog, drawn outside its host's own render, so the application's
+/// closure may open and close overlays.
+struct DialogLayer {
+    host: Entity<OverlayHost>,
+    id: u64,
+}
+
+into_element!(DialogLayer);
+
+impl RenderOnce for DialogLayer {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        match self.drawn(window, cx) {
+            Some(drawn) => drawn,
+            None => Empty.into_any_element(),
+        }
+    }
+}
+
+impl DialogLayer {
+    fn drawn(self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let id = self.id;
+        let host = self.host.read(cx);
+        let depth = host.dialogs.iter().position(|d| d.id == id)?;
+        let open = host.dialogs.get(depth)?.clone();
+        let topmost = host
+            .dialogs
+            .iter()
+            .rev()
+            .find(|d| !d.leaving)
+            .is_some_and(|top| top.id == id);
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(DialogLook::of)) else {
+            // The theme changed to one that cannot draw it, or is gone:
+            // gpui-component's dialog takes its place.
+            let before = self.host.update(cx, |host, _| host.remove(id, window));
+            if !open.leaving {
+                window.defer(cx, move |window, cx| {
+                    if let Some(before) = before {
+                        before.focus(window, cx);
+                    }
+                    open_upstream(open.build, window, cx);
+                });
+            }
+            return None;
+        };
+        let key = gpui::ElementId::from(("native-dialog", id));
+        let visible = Presence::new(key.clone(), !open.leaving)
+            .transition(look.transition(open.leaving))
+            .sample(window, cx);
+        if !visible.should_render() {
+            let before = self.host.update(cx, |host, _| host.remove(id, window));
+            give_back(before, window, cx);
+            return None;
+        }
+        let opacity = visible.progress.clamp(0.0, 1.0);
+
+        let dialog = (open.build)(Dialog::default(), window, cx);
+        let closable = !dialog.fixed;
+        let title = dialog.title.clone();
+        let accepts = dialog.accept.is_some();
+        let accept = self.act(dialog.accept.as_ref(), &dialog.on_close);
+        let reject = self.act(dialog.reject.as_ref(), &dialog.on_close);
+
+        let edge = window_paddings(window);
+        let view =
+            window.viewport_size() - gpui::size(edge.left + edge.right, edge.top + edge.bottom);
+        let margin = match look.window_margin {
+            Some(margin) => px(margin),
+            None => cx.theme().spacing_tokens().lg,
+        };
+        let lower = if look.centred {
+            px(0.0)
+        } else {
+            px(depth as f32 * STACK_OFFSET)
+        };
+        let room = |v: Pixels| (v - margin - margin).max(px(0.0));
+        let most = gpui::size(room(view.width), room(view.height - lower));
+        let rise = match look.way {
+            Way::Rise(distance) => {
+                let short = cx.theme().motion_tokens().distance_short;
+                let distance = match distance {
+                    Some(distance) => px(distance),
+                    None => short.to_pixels(window.rem_size()),
+                };
+                distance * (1.0 - opacity)
+            }
+            _ => px(0.0),
+        };
+
+        let panel = Panel {
+            look: &look,
+            dialog,
+            accept: accept.clone(),
+            reject: reject.clone(),
+            body: &open.body,
+            most,
+        }
+        .drawn(window, cx)?;
+        let panel = div()
+            .id(key)
+            .debug_selector(move || format!("native-dialog-{depth}"))
+            .flex_none()
+            .relative()
+            .top(rise)
+            .occlude()
+            .opacity(opacity)
+            .child(panel)
+            // It takes no input while it leaves.
+            .when(open.leaving, |panel| {
+                panel.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .occlude()
+                        .on_any_mouse_down(|_, _, cx| cx.stop_propagation()),
+                )
+            });
+
+        let scrim = div()
+            .id("native-dialog-scrim")
+            .size_full()
+            .occlude()
+            .bg(cx.theme().overlay.opacity(opacity))
+            .when(closable && topmost, |scrim| {
+                // KDE closes on the release outside (K189), of a press that
+                // came down outside too.
+                let (down, up, elsewhere) =
+                    (open.pressed.clone(), open.pressed.clone(), open.pressed);
+                let (before, popup) = (open.popup.clone(), open.popup);
+                let outside = reject.clone();
+                scrim
+                    .capture_any_mouse_down(move |_, _, cx| {
+                        before.set(GlobalState::is_in_deferred_context(cx));
+                    })
+                    .on_mouse_down(MouseButton::Left, move |_, _, _| down.set(!popup.get()))
+                    .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                        if up.replace(false) {
+                            outside(window, cx);
+                        }
+                    })
+                    .on_mouse_up_out(MouseButton::Left, move |_, _, _| elsewhere.set(false))
+            });
+
+        // The acts close the dialog themselves, so base is told not to.
+        let base = gpui_base::Dialog::new(cx)
+            .layer(open.layer, topmost)
+            .focus_handle(open.focus)
+            .when_some(title, |base, title| base.accessibility_label(title))
+            .top(edge.top)
+            .left(edge.left)
+            .w(view.width)
+            .h(view.height)
+            .close_on_backdrop_press(false)
+            .on_cancel(move |_, window, cx| {
+                if closable {
+                    reject(window, cx);
+                }
+                false
+            })
+            .on_ok(move |_, window, cx| {
+                if accepts {
+                    accept(window, cx);
+                }
+                false
+            })
+            .backdrop(scrim);
+        if look.centred {
+            return Some(base.popup(panel).into_any_element());
+        }
+        let down = view.height / 10.0 + lower;
+        let down = match look.way {
+            Way::Down => down * opacity,
+            _ => down,
+        };
+        let middle = point(edge.left + view.width / 2.0, edge.top + down);
+        Some(
+            base.items_start()
+                .popup(
+                    Positioner::corner(Anchor::TopCenter, middle)
+                        .margin(margin)
+                        .child(panel),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// What `button`, or a way to close the dialog without one, does: the
+    /// button's own handler decides whether the dialog closes.
+    fn act(&self, button: Option<&DialogButton>, on_close: &Option<Act>) -> Act {
+        let decide = button.map(|b| b.decide.clone());
+        let (host, id, on_close) = (self.host.clone(), self.id, on_close.clone());
+        Rc::new(move |window, cx| {
+            let mut dialogs = host.read(cx).dialogs.iter();
+            if !dialogs.any(|d| d.id == id && !d.leaving) {
+                return;
+            }
+            let closes = decide.as_ref().is_none_or(|f| f(window, cx));
+            if closes
+                && leave(&host, id, window, cx)
+                && let Some(on_close) = &on_close
+            {
+                on_close(window, cx);
+            }
+        })
+    }
+}
+
+/// A dialog's panel: its frame with the title's row, the body and the
+/// buttons' row.
+struct Panel<'a> {
+    look: &'a DialogLook,
+    dialog: Dialog,
+    accept: Act,
+    reject: Act,
+    body: &'a ScrollHandle,
+    /// The room the window leaves it.
+    most: Size<Pixels>,
+}
+
+impl Panel<'_> {
+    fn drawn(self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let look = self.look;
+        let Dialog {
+            title,
+            body,
+            accept,
+            reject,
+            width,
+            fixed,
+            ..
+        } = self.dialog;
+        let closes = look.close_button && !fixed;
+        let header = title.is_some() || closes;
+        let footer = accept.is_some() || reject.is_some();
+        let [first, middle, last] = look.paddings(header, footer);
+        let line = look
+            .area_line
+            .filter(|_| self.body.max_offset().y > px(0.0))
+            .map(|(colour, width)| (colour, px(width)));
+        let line = |id: &'static str| {
+            line.map(|(colour, width)| {
+                div()
+                    .debug_selector(move || id.into())
+                    .absolute()
+                    .left_0()
+                    .w_full()
+                    .h(width)
+                    .bg(colour)
+            })
+        };
+
+        let header = header.then(|| {
+            let close = closes
+                .then(|| close_button("native-dialog-close", self.reject.clone(), window, cx));
+            padded(div(), first)
+                .relative()
+                .flex_none()
+                .flex()
+                .flex_row_dir(cx)
+                .items_center()
+                .child(
+                    look.title
+                        .text()
+                        .debug_selector(|| "native-dialog-title".into())
+                        .when_some(look.title_colour, |text, colour| text.text_color(colour))
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .min_w_0()
+                        .truncate()
+                        .children(title),
+                )
+                .children(close)
+                .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
+        });
+        let content = look
+            .body
+            .text()
+            .when_some(look.body_colour, |text, colour| text.text_color(colour))
+            .debug_selector(|| "native-dialog-body".into())
+            .flex()
+            .flex_col()
+            .flex_shrink(1.0)
+            .min_h_0()
+            .child(
+                scroll_area(
+                    "native-dialog-body",
+                    self.body,
+                    padded(div(), middle).children(body),
+                )
+                .min_h_0(),
+            );
+        let footer = footer.then(|| {
+            let accept = accept.map(|b| {
+                let icon = look.button_icons.then_some("dialog-ok");
+                row_button(
+                    "native-dialog-accept",
+                    b,
+                    true,
+                    icon,
+                    self.accept,
+                    window,
+                    cx,
+                )
+            });
+            let reject = reject.map(|b| {
+                let icon = look.button_icons.then_some("dialog-cancel");
+                row_button(
+                    "native-dialog-reject",
+                    b,
+                    false,
+                    icon,
+                    self.reject,
+                    window,
+                    cx,
+                )
+            });
+            let (one, other) = if look.accept_first {
+                (accept, reject)
+            } else {
+                (reject, accept)
+            };
+            padded(div(), last)
+                .debug_selector(|| "native-dialog-footer".into())
+                .relative()
+                .flex_none()
+                .flex()
+                .flex_row_dir(cx)
+                .justify_end()
+                .items_center()
+                .gap(px(look.button_gap))
+                .children(one)
+                .children(other)
+                .children(line("native-dialog-footer-line").map(|line| line.top_0()))
+        });
+
+        let [least_w, least_h] = look.panel.min_size;
+        let [most_w, most_h] = look.panel.max_size;
+        let held = |v: f32, room: Pixels| px(v).min(room);
+        let max = Size {
+            width: most_w.map_or(self.most.width, |v| held(v, self.most.width)),
+            height: most_h.map_or(self.most.height, |v| held(v, self.most.height)),
+        };
+        let width = match width {
+            Some(width) => Some(width),
+            None if look.width_from_content => None,
+            None => Some(px(UPSTREAM_WIDTH)),
+        };
+        Some(
+            padded(
+                PartFrame::new(&look.panel, "dialog.panel").ok()?,
+                look.bands.map(|v| px(*v)),
+            )
+            .flex()
+            .flex_col()
+            .when_some(width, |frame, width| frame.w(width))
+            .when_some(least_w, |frame, v| frame.min_w(held(v, max.width)))
+            .when_some(least_h, |frame, v| frame.min_h(held(v, max.height)))
+            .max_w(max.width)
+            .max_h(max.height)
+            .children(header)
+            .child(content)
+            .children(footer)
+            .into_any_element(),
+        )
+    }
+}
+
+/// One of a dialog's buttons, which Enter presses while it has the focus,
+/// where gpui-base's `Dialog` would else take Enter as the accepting one's.
+fn row_button(
+    id: &'static str,
+    button: DialogButton,
+    accept: bool,
+    icon: Option<&'static str>,
+    act: Act,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let icon = icon.and_then(|name| {
+        let query = ButtonQuery::from(ButtonVariant::Standard);
+        let size = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| ButtonLook::of(r, query, false)))
+            .and_then(|look| look.icon_size)
+            .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+        named_icon(Named::File(ByName(name)), size, window, cx)
+    });
+    let key = act.clone();
+    div()
+        .flex_none()
+        .on_action(move |_: &Confirm, window, cx| key(window, cx))
+        .child(
+            Button::new(id)
+                .label(button.label)
+                .default_button(accept)
+                .when_some(icon, |b, icon| b.icon(icon))
+                .on_click(move |_, window, cx| act(window, cx)),
+        )
+        .into_any_element()
+}
+
+/// `element` padded by `edges`.
+fn padded<E: gpui::Styled>(element: E, edges: Edges<Pixels>) -> E {
+    element
+        .pt(edges.top)
+        .pr(edges.right)
+        .pb(edges.bottom)
+        .pl(edges.left)
+}

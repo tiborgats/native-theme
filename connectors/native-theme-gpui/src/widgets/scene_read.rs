@@ -198,6 +198,24 @@ pub(super) fn scene_sprite_turns(window: &gpui::Window) -> Vec<[[f32; 2]; 2]> {
     turns
 }
 
+/// The box, in device pixels, and the opacity of each image the window's
+/// last frame painted, read as [`scene_quads`] reads the quads. GPUI Fast
+/// only, as [`scene_glyphs`].
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read no image")]
+pub(super) fn scene_images(window: &gpui::Window) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, f32)> {
+    let mut images = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        images.extend(
+            scene
+                .polychrome_sprites
+                .iter()
+                .map(|s| (s.bounds, s.opacity)),
+        )
+    });
+    images
+}
+
 /// Every shadow the window's last frame painted, read as [`scene_quads`]
 /// reads the quads. GPUI Fast only: official GPUI gives a test no read of its
 /// scene's shadows (gpui-pre 0.3.12 src/window.rs has `painted_quads` and

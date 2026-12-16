@@ -667,6 +667,8 @@ pub(crate) fn apply_inner(
     install_variant_tooltip_delay(cx);
     install_observer_once(cx);
     gpui_base::Root::register_plugin::<FocusBand>(cx, |_, _| FocusBand::default());
+    #[cfg(feature = "widgets")]
+    gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
     // D37: paint now. A change from a timer, portal signal or menu action must
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream

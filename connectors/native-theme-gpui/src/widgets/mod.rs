@@ -1158,3 +1158,13 @@ pub use drop_down::{
 
 // The focus underline (design run 9 ruling 5): a tab's, an expander's.
 mod underline;
+
+// Dialogs, sheets and toasts (0.8.3 spec, the gpui part, G12).
+mod named_icon;
+mod overlay;
+
+pub(crate) use overlay::OverlayHost;
+pub use overlay::{
+    Dialog, DialogButton, DialogLook, Sheet, Toast, close_dialog, close_sheet, has_overlay_host,
+    open_dialog, open_sheet, show_toast,
+};

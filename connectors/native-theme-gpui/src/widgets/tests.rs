@@ -32,6 +32,7 @@ mod input_token;
 mod line_height;
 mod link;
 mod lists;
+mod overlay;
 mod part_frame;
 mod progress;
 mod root_text;
