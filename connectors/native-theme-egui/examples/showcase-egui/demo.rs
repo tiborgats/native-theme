@@ -2299,31 +2299,100 @@ fn focus_lines(
     ]
 }
 
-/// A focused tab's focus line ([`TabLook::focus`]) under its label, laid out as egui's `Button`
-/// lays it: the label's advance by its line box, centred in the tab inside its padding (the tab
-/// scope's `button_padding`, which the connector writes from `tab.tab`'s), each edge moved
-/// outward to a whole logical pixel (`FocusKind::Underline`), the line's device rectangle
+/// The fades `tab.tab` states for the tab `id` of the bar `bar` in this pass
+/// (`native_theme_egui::FlagFades`), at the state its response had when the pass began, `SELECTED`
+/// for the selected tab; none where no 0.8.0 theme is installed or it states none, so each change
+/// is at once (kde-breeze K198, K203: an unselected tab's hover fill and the focus line).
+fn tab_fades(
+    ui: &egui::Ui,
+    (id, bar): (egui::Id, egui::Id),
+    selected: bool,
+) -> Option<native_theme_egui::FlagFades> {
+    use native_theme::WidgetState as S;
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx())?;
+    let r = atlas.resolved(ui.ctx())?;
+    let mut state = S::NONE;
+    if selected {
+        state |= S::SELECTED;
+    }
+    if let Some(last) = ui.ctx().read_response(id) {
+        if last.hovered() {
+            state |= S::HOVER;
+        }
+        if last.is_pointer_button_down_on() {
+            state |= S::PRESSED;
+        }
+        if last.has_focus() {
+            state |= S::FOCUSED;
+            if native_theme_egui::focus_by_key(ui.ctx(), id) {
+                state |= S::FOCUS_VISIBLE;
+            }
+        }
+    }
+    Some(native_theme_egui::FlagFades::of(
+        ui.ctx(),
+        (id.with("fades"), Some(bar)),
+        r,
+        r.tab.tab(S::NONE).stated_fades().unwrap_or_default(),
+        state,
+    ))
+}
+
+/// The fill of an unselected tab on its way between two states' ([`tab_fades`]), the states'
+/// the scope's entries as egui's `Button` picks among them, in every entry of `ui`.
+fn lay_tab_fill(ui: &mut egui::Ui, fades: &native_theme_egui::FlagFades) {
+    use native_theme::{PartStated, WidgetState as S};
+    let w = &ui.visuals().widgets;
+    let fill = fades.color(PartStated::FILL, |state| {
+        let entry = if state.intersects(S::PRESSED | S::FOCUSED) {
+            &w.active
+        } else if state.contains(S::HOVER) {
+            &w.hovered
+        } else {
+            &w.inactive
+        };
+        Some(entry.weak_bg_fill)
+    });
+    if let Some(fill) = fill {
+        let w = &mut ui.visuals_mut().widgets;
+        for entry in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            entry.weak_bg_fill = fill;
+        }
+    }
+}
+
+/// A tab's focus line ([`TabLook::focus`]) under its label, its colour by the tab's `fades`
+/// ([`tab_fades`]), laid out as egui's `Button` lays it: the label's advance by its line box,
+/// centred in the tab inside its padding (the tab scope's `button_padding`, which the connector
+/// writes from `tab.tab`'s), each edge moved outward to a whole logical pixel
+/// (`FocusKind::Underline`), the line's device rectangle
 /// `native_theme_egui::focus_underline_rect`'s.
 fn tab_focus_line(
     ui: &egui::Ui,
     look: &TabLook,
     label: &'static str,
     selected: bool,
-    tab: &egui::Response,
+    (tab, fades): (&egui::Response, &native_theme_egui::FlagFades),
 ) {
-    if !tab.has_focus() {
-        return;
-    }
-    let by_key = native_theme_egui::focus_by_key(ui.ctx(), tab.id);
-    let line = look
-        .focus
-        .get(usize::from(selected))
-        .and_then(|row| row.get(usize::from(by_key)))
-        .copied()
-        .flatten();
-    let Some(line) = line.filter(|l| by_key || !l.keyboard_only) else {
+    use native_theme::{PartStated, WidgetState as S};
+    let [idle, chosen] = look.focus;
+    let [by_program, by_key] = if selected { chosen } else { idle };
+    let color = fades.color(PartStated::FOCUS, |state| {
+        let line = if state.contains(S::FOCUS_VISIBLE) {
+            by_key
+        } else if state.contains(S::FOCUSED) {
+            by_program.filter(|line| !line.keyboard_only)
+        } else {
+            None
+        };
+        Some(line.map_or(egui::Color32::TRANSPARENT, |line| line.color))
+    });
+    let Some((line, color)) = by_key.or(by_program).zip(color) else {
         return;
     };
+    if color == egui::Color32::TRANSPARENT {
+        return;
+    }
     let galley = egui::WidgetText::from((look.label)(ui, label)).into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
@@ -2337,7 +2406,7 @@ fn tab_focus_line(
         native_theme_egui::focus_underline_rect(text, &line, tab.rect, ui.pixels_per_point())
     {
         ui.painter()
-            .rect_filled(rect, egui::CornerRadius::ZERO, line.color);
+            .rect_filled(rect, egui::CornerRadius::ZERO, color);
     }
 }
 
@@ -2702,6 +2771,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         ui.add_space(r);
                     }
                     let mut selected_tab = None;
+                    // of the bar's tabs only the one left last fades out
+                    let among = ui.scope_id().with(bar.kind);
                     for (index, (value, label)) in bar.tabs.iter().enumerate() {
                         let selected = *value == bar.current;
                         let button = egui::Button::new((look.label)(ui, label))
@@ -2711,6 +2782,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 ..egui::Vec2::ZERO
                             })
                             .corner_radius(top);
+                        let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
                             if selected {
                                 return ui.add(button);
@@ -2728,11 +2800,16 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
                                 state.bg_stroke.color = egui::Color32::TRANSPARENT;
                             }
+                            if let Some(fades) = fades.as_ref().filter(|f| f.is_drawn()) {
+                                lay_tab_fill(ui, fades);
+                            }
                             let response = ui.add(button);
                             ui.visuals_mut().widgets = kept;
                             response
                         });
-                        tab_focus_line(ui, look, label, selected, &r);
+                        if let Some(fades) = &fades {
+                            tab_focus_line(ui, look, label, selected, (&r, fades));
+                        }
                         if selected {
                             tab_indicator(ui, r.rect, top, look.line);
                             selected_tab = Some(r.rect);

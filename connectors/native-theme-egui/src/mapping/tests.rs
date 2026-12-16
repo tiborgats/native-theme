@@ -493,6 +493,40 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+/// A field's fades this connector cannot draw are noted at their home: one of a property other
+/// than the line, or whose timing draws no curve; kde-breeze's own, the line's, are not.
+#[test]
+fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Error>> {
+    let noted = |patch: &str, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
+        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+        let at =
+            |note: &&crate::Note| matches!(note, crate::Note::Unmapped { path } if *path == home);
+        Ok(atlas.notes().iter().filter(at).count())
+    };
+    for (widget, home) in [
+        ("input", "input.field(NONE).fades"),
+        ("text_area", "text_area.field(NONE).fades"),
+    ] {
+        assert_eq!(noted("", home)?, 0, "{home}: kde-breeze's own");
+        let of = |property: &str, timing: &str| {
+            format!(
+                "[[widgets.{widget}.rules]]\nstates = []\nfield.fades = [{{ flags = [\"hover\"], \
+                 unless = [], properties = [\"{property}\"], drawn = \"both\", transition = \
+                 {{ duration_ms = 100, delay_ms = 0, timing = {timing} }} }}]\n"
+            )
+        };
+        for (property, timing, count) in [
+            ("stroke", "\"linear\"", 0),
+            ("fill", "\"linear\"", 1),
+            ("stroke", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }", 1),
+        ] {
+            let got = noted(&of(property, timing), home)?;
+            assert_eq!(got, count, "{home}: {property}, {timing}");
+        }
+    }
+    Ok(())
+}
+
 /// `to_theme` builds each scheme from its own theme, which the atlas then holds
 /// (`resolved_for`; `resolved_for` is `None`): the scheme's focus ring is
 /// the one its theme's ring source builds, and its title bar frame fills from

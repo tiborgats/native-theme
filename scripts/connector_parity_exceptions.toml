@@ -365,6 +365,18 @@ reason = "the corners `shadow_shape` takes (connectors/native-theme-egui/src/sha
 
 [[exception]]
 connector = ["gpui", "iced"]
+name = "edge_cover"
+kind = "absent"
+reason = "the alpha of a box's fill and line over the pixels of its own edge (connectors/native-theme-egui/src/shadow.rs, `edge_cover`), what `shadow_shape`'s `Under::cover` takes to end the shadow's mesh under them, public beside it for a caller that paints its own frame, the widgets crate among them. gpui and iced draw a part's shadow inside the connectors, so no caller hands one its edge"
+
+[[exception]]
+connector = ["gpui", "iced"]
+name = "fill_insets_of"
+kind = "absent"
+reason = "how far in from each side of its box a part's fill ends under its lines, as the stroke's `StrokeAlign` says (connectors/native-theme-egui/src/mapping.rs, `fill_insets_of`), public beside `paint_edges` for the box an application or the widgets crate fills itself before `paint_edges` draws the lines over it. gpui and iced draw a part's fill and lines in one painter of their own, crate-private, which insets the fill itself"
+
+[[exception]]
+connector = ["gpui", "iced"]
 name = "fade"
 kind = "absent"
 reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"

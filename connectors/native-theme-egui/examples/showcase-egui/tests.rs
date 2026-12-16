@@ -10430,6 +10430,139 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
     Ok(())
 }
 
+/// Under kde-breeze a tab changes by the fades `tab.tab` states (`demo::tab_fades`), 100 ms linear,
+/// read 25 ms apart: an unselected tab's hover fill comes in through a quarter, a half and three
+/// quarters (K198); of two tabs left one after the other only the last still fades out, the
+/// first at rest at once; the focus line under the selected tab's label goes out the same way
+/// when Tab takes the focus on (K203).
+#[test]
+fn a_tabs_hover_fill_and_focus_line_fade() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    use native_theme_egui::{Blend as _, fill_of};
+    const KIND: &str = "Tab · Basic";
+    const SHARES: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let cli = cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]);
+    let mut harness = Harness::builder()
+        .with_context_setup(emoji_fallbacks)
+        .with_theme(egui::Theme::Light)
+        .with_size(crate::WINDOW_SIZE)
+        .with_step_dt(0.025)
+        .build_eframe(move |cc| {
+            App::new(cc, &cli).expect("the showcase starts under a bundled preset")
+        });
+    harness.run_steps(SETTLE);
+    install_under(&mut harness, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    if r.context.motion != native_theme::MotionPreference::Full {
+        // the desktop the test runs on asks for less motion, so nothing fades
+        return Ok(());
+    }
+    /// The share of the way from `from` to `to` that `got` is at, of [`SHARES`].
+    fn share(from: egui::Color32, to: egui::Color32, got: egui::Color32) -> Option<f32> {
+        SHARES.into_iter().find(|share| {
+            let want = from.part_way(&to, *share).to_array();
+            want.iter()
+                .zip(got.to_array())
+                .all(|(a, b)| a.abs_diff(b) <= 2)
+        })
+    }
+    /// The fill of the one rectangle at `place`, transparent where none is drawn there.
+    fn fill_at(harness: &Harness<'_, App>, place: egui::Rect) -> egui::Color32 {
+        flat_shapes(harness)
+            .iter()
+            .find_map(|s| match s {
+                egui::Shape::Rect(r) if near_rect(r.rect, place) => Some(r.fill),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+    let fill = |state| {
+        fill_of(&r.tab.tab(state), "tab.tab.fill")
+            .map(Option::unwrap_or_default)
+            .map_err(|e| format!("{e:?}"))
+    };
+    let (rest, hover) = (fill(S::NONE)?, fill(S::HOVER)?);
+    let tabs: Vec<egui::Rect> = harness
+        .state()
+        .registry
+        .records()
+        .iter()
+        .filter(|r| r.info.kind == "Tab · Page")
+        .map(|r| r.rect)
+        .collect();
+    let idle: Vec<egui::Rect> = tabs
+        .into_iter()
+        .filter(|tab| fill_at(&harness, *tab) == rest)
+        .collect();
+    let [first, second, ..] = idle[..] else {
+        return Err(format!("two tabs at rest: {idle:?}"));
+    };
+    // the fill at each pass, the repeated ones of its ends once
+    let mut coming = Vec::new();
+    harness.hover_at(first.center());
+    for _ in 0..8 {
+        harness.step();
+        let got = fill_at(&harness, first);
+        coming.push(share(rest, hover, got).ok_or(format!("{got:?} is on no way"))?);
+    }
+    coming.dedup();
+    assert!(
+        coming.ends_with(&[0.25, 0.5, 0.75, 1.0]),
+        "the hover fill comes in: {coming:?}"
+    );
+    // the first left for the second, and that one on the next pass
+    harness.hover_at(second.center());
+    harness.step();
+    harness.remove_cursor();
+    // egui lets the hover go in the pass after the pointer's; by its own time the first would
+    // be three quarters out in the one after that
+    harness.run_steps(3);
+    assert_eq!(fill_at(&harness, first), rest, "the earlier one at rest");
+    assert_eq!(
+        share(rest, hover, fill_at(&harness, second)),
+        Some(0.75),
+        "the last one on its way out, from its end"
+    );
+
+    let tab = tab_to(&mut harness, KIND)?;
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(8);
+    let line = native_theme_egui::focus_underline_of(
+        &r.tab.tab(S::FOCUSED | S::FOCUS_VISIBLE | S::SELECTED),
+    )
+    .ok_or("kde-breeze states a focus line on a tab")?;
+    let place = flat_shapes(&harness)
+        .iter()
+        .find_map(|s| match s {
+            egui::Shape::Rect(r)
+                if r.fill == line.color && tab.contains_rect(r.rect) && r.rect != tab =>
+            {
+                Some(r.rect)
+            }
+            _ => None,
+        })
+        .ok_or("no focus line under the selected tab's label")?;
+    let mut going = Vec::new();
+    harness.key_press(egui::Key::Tab);
+    for _ in 0..8 {
+        harness.step();
+        let got = fill_at(&harness, place);
+        let gone = share(line.color, egui::Color32::TRANSPARENT, got);
+        going.push(gone.ok_or(format!("{got:?} is on no way"))?);
+    }
+    going.dedup();
+    assert!(
+        going.ends_with(&[0.25, 0.5, 0.75, 1.0]),
+        "the focus line goes out: {going:?}"
+    );
+    Ok(())
+}
+
 /// An `EmbeddedView` takes the keyboard focus, and the ring round it is the theme's, as round any
 /// other widget in no scope: on the Containers page, reached by Tab, under kde-breeze and under
 /// windows-11, whose ring states an inner line, the view's ring and the base style's drag source's

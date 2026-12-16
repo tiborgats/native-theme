@@ -236,6 +236,7 @@ fn a_check_box_toggles_on_spaces_release_and_held_has_no_hover_line() -> TestRes
         Some(line),
         "the box's edge, held by Space alone"
     );
+    assert_eq!(drawn.line, at_rest.line, "the edge it has at rest");
     assert_eq!(
         drawn.fill,
         reads::fill_of(&part, "checkbox.indicator(PRESSED).fill")?,
@@ -296,6 +297,7 @@ fn a_held_radio_button_has_no_hover_line() -> TestResult {
     let line = drawn.line.ok_or("the line")?;
     let part = r.radio.indicator(S::PRESSED);
     assert_eq!(Some(line.color), reads::stroke_color_of(&part), "the line");
+    assert_eq!(drawn.line, at_rest.line, "the line it has at rest");
     assert_ne!(
         reads::stroke_color_of(&part),
         reads::stroke_color_of(&r.radio.indicator(S::HOVER | S::PRESSED)),

@@ -1265,7 +1265,7 @@ pub(crate) const TOOL_REST_EDGE: &str = "not drawn: egui's toolbar scope reads n
 /// The homes of a toolbar button the toolbar scope or the showcase applies from the installed
 /// 0.8.0 theme, which no `mapping.toml` row holds, each with its route: the rest capsule, the
 /// hovered and pressed outline widths and labels, the edit switch's checked looks
-/// (`pages::basic::edit_look_at`) and the icon's colour (`demo::tool_icon_color`). Only the tool
+/// (`pages::basic::edit_look`) and the icon's colour (`demo::tool_icon_color`). Only the tool
 /// buttons and their icons ([`TOOL_BUTTONS`]) take them.
 pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 19] = [
     ("toolbar.button(NONE).stroke.color", TOOL_REST_EDGE),
