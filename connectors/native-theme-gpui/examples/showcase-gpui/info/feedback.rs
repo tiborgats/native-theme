@@ -7,11 +7,14 @@ use gpui_base::TooltipDefaults;
 use gpui_component::{Colorize as _, Size, theme::Theme};
 use native_theme::ResolvedTheme as NtTheme;
 #[cfg(feature = "widgets")]
-use native_theme_gpui::widgets::{ProgressBarLook, SpinnerLook};
+use native_theme_gpui::{
+    fill_of, text_color_of,
+    widgets::{ProgressBarLook, SpinnerLook},
+};
 
 use super::{ColorClaim, WidgetInfo, claim, px_text, stated};
 #[cfg(feature = "widgets")]
-use super::{edge_claim, stated_claim};
+use super::{edge_claim, stated_claim, stroke_color_of, stroke_width_of};
 use crate::demo::{
     ButtonKind, CircleKind, MarkerKind, Severity, ShimmerKind, SpinnerKind, TagKind,
 };
@@ -1168,4 +1171,51 @@ pub fn live_region(t: &Theme, count: usize) -> WidgetInfo {
             format!("Counted {count}: the Count button beside it, a Secondary Button with its own info, raises the count by one on each press")
         })
         .not_themeable("style", "it reads no theme value: it is styled as a div, and its text inherits the window's colour and font (gpui-component/live_region.rs, LiveRegion)")
+}
+
+/// The toast of `severity` a Standard Button reading `label` shows, reading
+/// `message`, as `widgets::show_toast` draws it under `r`; it reports
+/// through the Button, as [`notification`]'s.
+#[cfg(feature = "widgets")]
+pub fn drawn_toast(
+    t: &Theme,
+    r: &NtTheme,
+    severity: Severity,
+    label: &str,
+    message: &str,
+) -> WidgetInfo {
+    let icon = match severity {
+        Severity::Info => claim("icon", "info", t.info, "showcase"),
+        Severity::Success => claim("icon", "success", t.success, "showcase"),
+        Severity::Warning => claim("icon", "warning", t.warning, "showcase"),
+        Severity::Error => claim("icon", "danger", t.danger, "showcase"),
+    };
+    WidgetInfo::new("Toast")
+        .variant(severity.name())
+        .colors(stated_claim(
+            "fill",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "popover.panel.stroke.color",
+            stroke_color_of(&r.popover.panel),
+            stroke_width_of(&r.popover.panel),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "popover.text.color",
+            text_color_of(&r.popover.text),
+            "showcase",
+        ))
+        .color(icon)
+        .config("drawn by", "native_theme_gpui::widgets::show_toast, on gpui-base's toast stack: popover.panel with its shadows, its text in popover.text (native-theme-gpui/widgets/overlay/toast.rs)")
+        .config("font", super::drawn_font(&r.popover.text, super::LINE_AT_THE_MULTIPLIER))
+        .config("place", "Theme::notification's placement, margins, width and greatest number, gpui-component's settings")
+        .not_themeable("motion and time", "gpui-component's: 400ms in, 200ms out, gone after 5s unless the pointer is on the stack; native-theme states none")
+        .instance("trigger", format!("a Standard Button reading {label}: a click shows the toast"))
+        .instance("message", message.to_string())
 }

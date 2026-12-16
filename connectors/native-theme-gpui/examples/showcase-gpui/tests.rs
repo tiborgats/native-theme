@@ -50,15 +50,14 @@ use crate::{
     LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
     LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
     OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
-    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
-    OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
-    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
-    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
-    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
-    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
-    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
+    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
+    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
+    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
+    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
+    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
+    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -1158,11 +1157,17 @@ fn interactive_controls_respond(cx: &mut TestAppContext) {
     // --- Feedback page ------------------------------------------------
     show(&mut cx, &showcase, Page::Feedback);
 
-    // Notification: the button pushes one onto the window's notification layer.
-    let before = cx.update(|window, cx| window.notifications(cx).len());
+    // Notification: the button pushes one onto the window's notification
+    // layer, or shows the connector's toast.
+    let count = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.notifications(cx).len())
+            + usize::from(cx.debug_bounds("native-toast").is_some())
+    };
+    let before = count(&mut cx);
     click(&mut cx, PROBE_NOTIFICATION);
+    draw(&mut cx);
     assert_eq!(
-        cx.update(|window, cx| window.notifications(cx).len()),
+        count(&mut cx),
         before + 1,
         "Notification: nothing was pushed"
     );
@@ -10973,8 +10978,10 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
 /// Button in the Overlays page's Dialog shows the Button, and over the
 /// Dialog's surface beside it, the Dialog. Motion is reduced, so the
 /// Dialog's note about its entrance says it does not slide in.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog(cx: &mut TestAppContext) {
+    use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Overlays);
@@ -11016,6 +11023,34 @@ fn a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog(cx: &m
         animation.as_deref().is_some_and(|t| t.starts_with("none")),
         "motion is reduced, and the Dialog's animation note does not say it appears at once: {animation:?}"
     );
+}
+
+/// The Overlays page's Dialog is the connector's, drawn from the theme, and
+/// its body reports it; OK and Cancel close it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    for button in ["native-dialog-accept", "native-dialog-reject"] {
+        click(&mut cx, OVERLAYS_DIALOG_TRIGGER);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds("native-dialog-0").is_some(),
+            "the connector's Dialog did not open"
+        );
+        let info = settle_on(&mut cx, &showcase, "overlays-dialog-content");
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title() == "Dialog · Confirm Action"
+                    && info.config.iter().any(|n| n.what == "drawn by")),
+            "the body does not report the connector's Dialog: {info:?}"
+        );
+        click(&mut cx, button);
+        draw(&mut cx);
+        assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+    }
 }
 
 /// The showcase applies the theme's dialog entrance and tooltip delay, and
@@ -11079,13 +11114,16 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
             );
         }
 
-        // Every kind of dialog the showcase opens: the Dialog (the palette's
-        // and the About dialog's take the same `demo::dialog_frame`) and the
-        // AlertDialog, which applies the entrance itself.
-        for (trigger, selector) in [
+        // Every kind of dialog of gpui-component's the showcase opens: the
+        // Dialog without `widgets` (the palette's and the About dialog's
+        // take the same `demo::dialog_frame`) and the AlertDialog, which
+        // applies the entrance itself.
+        let dialogs: &[(&str, &str)] = &[
+            #[cfg(not(feature = "widgets"))]
             (OVERLAYS_DIALOG_TRIGGER, "overlays-dialog-title"),
             (PROBE_ALERT_DIALOG, "overlays-alert-dialog-title"),
-        ] {
+        ];
+        for &(trigger, selector) in dialogs {
             show(&mut cx, &showcase, Page::Overlays);
             click(&mut cx, trigger);
             draw(&mut cx);
@@ -11183,7 +11221,7 @@ fn a_dialog_entrance_stated_without_motion_says_the_dialog_appears_at_once() {
 /// Each dialog the showcase builds reads the theme's entrance once
 /// (`demo::themed_entrance`), and its info and its drawing take that one
 /// value: the command palette, the About dialog, the Overlays page's Dialog
-/// and its AlertDialog, each built once.
+/// without `widgets`, and its AlertDialog, each built once.
 #[gpui::test]
 fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -11203,7 +11241,7 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
         )
     });
     type Build = fn(&Parts, &mut App);
-    let builds: [(&str, Build); 4] = [
+    let builds: &[(&str, Build)] = &[
         ("the command palette", |(ui, state, ..), cx| {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::command_palette(ui, cx, dialog, state, Vec::new(), "set".into());
@@ -11212,6 +11250,7 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::about(ui, cx, dialog, "name", "url");
         }),
+        #[cfg(not(feature = "widgets"))]
         ("the Overlays page's Dialog", |(ui, _, icon, _), cx| {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::confirm_dialog(ui, cx, dialog, icon);
@@ -11232,9 +11271,8 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
     }
 }
 
-/// The Overlays page's two Sheets show different infos (showcase-app spec §4.3.2): the
-/// one at the right edge and the one at the bottom edge are edged on
-/// different sides, and only the right one clears the title bar.
+/// The Overlays page's two Sheets show different infos (showcase-app spec §4.3.2):
+/// one at the right edge and one at the bottom edge.
 #[gpui::test]
 fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -11256,9 +11294,7 @@ fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext
         click(&mut cx, trigger);
         draw(&mut cx);
         texts.extend(settle_on_each(&mut cx, &showcase, &[(title, expected)]));
-        cx.update(|window, cx| window.close_sheet(cx));
-        cx.run_until_parked();
-        draw(&mut cx);
+        press(&mut cx, "escape");
     }
     assert!(
         texts.first() != texts.get(1),
@@ -20659,9 +20695,10 @@ fn without_motion(cx: &mut VisualTestContext) {
 }
 
 /// Whether a dialog is on screen: upstream names each dialog's surface
-/// `dialog-<layer>` (dialog/dialog.rs, Dialog::render).
+/// `dialog-<layer>` (dialog/dialog.rs, Dialog::render), the connector's
+/// `widgets::open_dialog` each of its own `native-dialog-<number>`.
 fn a_dialog_is_open(cx: &mut VisualTestContext) -> bool {
-    cx.debug_bounds("dialog-0").is_some()
+    cx.debug_bounds("dialog-0").is_some() || cx.debug_bounds("native-dialog-0").is_some()
 }
 
 /// Ctrl+K opens the command palette (showcase-app spec §2.2, §2.8): a Dialog, with the

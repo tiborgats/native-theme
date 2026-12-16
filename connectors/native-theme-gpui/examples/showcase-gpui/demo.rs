@@ -2,6 +2,8 @@
 
 use std::{cell::RefCell, num::NonZeroU32, ops::Range, rc::Rc, time::Duration};
 
+#[cfg(not(feature = "widgets"))]
+use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
 use gpui::DefiniteLength;
 use gpui::{
     Action, AnyElement, App, Axis, ClickEvent, ClipboardItem, Context, Div, ElementId, Entity,
@@ -42,8 +44,7 @@ use gpui_component::{
     date_picker::{DatePicker, DatePickerState},
     description_list::DescriptionList,
     dialog::{
-        AlertDialog, Dialog, DialogButtonProps, DialogClose, DialogDescription, DialogEntrance,
-        DialogFooter, DialogTitle,
+        AlertDialog, Dialog, DialogButtonProps, DialogDescription, DialogEntrance, DialogTitle,
     },
     diff::{
         Diff, DiffDecoration, DiffHoverHighlight, DiffLinePosition, DiffLineRange, DiffSide,
@@ -73,7 +74,6 @@ use gpui_component::{
     menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
     message::{Message, MessageAlignment, MessageContent},
     message_scroller::{MessageScroller, MessageScrollerState},
-    notification::Notification,
     pagination::Pagination,
     plot::shape::SankeyLink,
     popover::Popover,
@@ -106,6 +106,11 @@ use gpui_component::{
     tree::{Tree, TreeState},
     v_flex,
 };
+#[cfg(not(feature = "widgets"))]
+use gpui_component::{
+    dialog::{DialogClose, DialogFooter},
+    notification::Notification,
+};
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
 use native_theme::icons::IconSet;
@@ -130,9 +135,9 @@ use crate::{
     CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
     INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP, OVERLAY_ABOUT_LINK,
     OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
-    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST,
-    PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION,
+    PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT,
+    STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -5553,10 +5558,7 @@ pub(crate) fn input_groups(
         move |_, window, cx| {
             let value = copied.read(cx).value();
             cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
-            window.push_notification(
-                Notification::success(value).title("Copied").autohide(true),
-                cx,
-            );
+            show_message(Severity::Success, "Copied", value, window, cx);
         }
     });
     with_gap(v_flex(), gap)
@@ -8531,10 +8533,50 @@ pub(crate) fn built_tooltip_button(
 /// (notification.rs, `first_line_height`).
 pub(crate) const NOTIFICATION_FIRST_LINE: Rems = rems(1.25);
 
+/// Shows `message` under `title` as a message of `severity` that goes by
+/// itself: the connector's toast, `widgets::show_toast`.
+#[cfg(feature = "widgets")]
+fn show_message(
+    severity: Severity,
+    title: &'static str,
+    message: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let toast = widgets::Toast::new(title)
+        .body(message)
+        .kind(match severity {
+            Severity::Info => native_theme::StatusKind::Information,
+            Severity::Success => native_theme::StatusKind::Success,
+            Severity::Warning => native_theme::StatusKind::Warning,
+            Severity::Error => native_theme::StatusKind::Error,
+        });
+    widgets::show_toast(toast, window, cx);
+}
+
+/// Shows `message` under `title` as a message of `severity` that goes by
+/// itself: a `Notification`.
+#[cfg(not(feature = "widgets"))]
+fn show_message(
+    severity: Severity,
+    title: &'static str,
+    message: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let notification = match severity {
+        Severity::Info => Notification::info(message),
+        Severity::Success => Notification::success(message),
+        Severity::Warning => Notification::warning(message),
+        Severity::Error => Notification::error(message),
+    };
+    window.push_notification(notification.title(title).autohide(true), cx);
+}
+
 /// A Default Button reading `label`, refined by `geometry::button`, whose
-/// click pushes a `Notification` of `severity` reading `message`, titled
-/// with the severity's name. The notification reports through the Button:
-/// upstream draws it on the Root's layer, where nothing can wrap it.
+/// click shows a message of `severity` reading `message`, titled with the
+/// severity's name ([`show_message`]). It reports through the Button: it is
+/// drawn on the Root's layer, where nothing can wrap it.
 pub(crate) fn notification_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8544,17 +8586,14 @@ pub(crate) fn notification_button(
     message: &'static str,
 ) -> Stateful<Div> {
     let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-        let notification = match severity {
-            Severity::Info => Notification::info(message),
-            Severity::Success => Notification::success(message),
-            Severity::Warning => Notification::warning(message),
-            Severity::Error => Notification::error(message),
-        };
-        window.push_notification(notification.title(severity.name()).autohide(true), cx);
+        show_message(severity, severity.name(), message.into(), window, cx);
     };
     let mut button_info = info::feedback::notification(cx.theme(), severity, label, message);
     #[cfg(feature = "widgets")]
-    if resolved(cx).is_some() {
+    if let Some(r) = resolved(cx) {
+        if widgets::PartFrame::new(&r.popover.panel, "popover.panel").is_ok() {
+            button_info = info::feedback::drawn_toast(cx.theme(), r, severity, label, message);
+        }
         return widgets::Button::new(id)
             .label(label)
             .on_click(push)
@@ -10452,6 +10491,7 @@ pub(crate) fn overlay_button(
 ///
 /// The Dialog reports itself on its title, its content and its footer; the
 /// Button in the footer reports itself (showcase-app spec §4.3.1).
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn confirm_dialog(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -10640,8 +10680,86 @@ pub(crate) fn alert_dialog(
         )
 }
 
+/// The Overlays page's Dialog as the connector's: `dialog`, titled, holding
+/// `icon`, of the chosen icon theme, beside a line of text, the installed
+/// 0.8.0 theme's `layout.widget_gap` apart, with OK and Cancel. It reports
+/// itself on its body, the part the showcase builds.
+#[cfg(feature = "widgets")]
+pub(crate) fn confirm_dialog(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    dialog: widgets::Dialog,
+    icon: &SampleIcon,
+) -> widgets::Dialog {
+    let drawn = resolved(cx).and_then(|r| Some((r, widgets::DialogLook::of(r).ok()?)));
+    let mut body_info = match &drawn {
+        Some((r, look)) => info::overlays::drawn_dialog(cx.theme(), r, look, icon),
+        None => info::overlays::dialog(
+            cx.theme(),
+            cx.reduce_motion(),
+            info::chrome::ThemedEntrance::Unstated,
+            false,
+            true,
+            icon,
+        ),
+    };
+    let size = info::built(
+        cx,
+        native_theme_gpui::geometry::icon_size_dialog,
+        "icon_size_dialog",
+    );
+    let glyph = icon.glyph_at(size.value());
+    if icon.shown() {
+        let _ = size.record(&mut body_info);
+    }
+    dialog
+        .title("Confirm Action")
+        .buttons(
+            widgets::DialogButton::new("OK"),
+            widgets::DialogButton::new("Cancel"),
+        )
+        .child(
+            with_gap(
+                h_flex(),
+                metric(cx, native_theme_gpui::geometry::widget_gap),
+            )
+            .items_start()
+            .children(glyph)
+            .child("This cannot be undone.")
+            .info(ui, "overlays-dialog-content", body_info)
+            .debug_selector(|| "overlays-dialog-content".into()),
+        )
+}
+
+/// The connector's `sheet`, at the window's `side` edge, titled `title`,
+/// over a line of text the Sheet reports itself on, as `id`.
+#[cfg(feature = "widgets")]
+pub(crate) fn sheet(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    sheet: widgets::Sheet,
+    side: SheetSide,
+    id: &'static str,
+    title: &'static str,
+) -> widgets::Sheet {
+    let drawn = resolved(cx).filter(|r| {
+        let part = r.card.container(WidgetState::NONE);
+        widgets::PartFrame::new(&part, "card.container").is_ok()
+    });
+    let body_info = match drawn {
+        Some(r) => info::overlays::drawn_sheet(cx.theme(), r, side),
+        None => info::overlays::sheet(cx.theme(), side, cx.reduce_motion()),
+    };
+    sheet.title(title).child(
+        "A panel along one edge of the window."
+            .info(ui, id, body_info)
+            .debug_selector(move || id.into()),
+    )
+}
+
 /// `sheet`, at the window's `side` edge, titled `title`: the one part of it
 /// the showcase builds, so the Sheet reports itself there, as `id`.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn sheet(
     ui: &Entity<InfoRegistry>,
     cx: &App,
