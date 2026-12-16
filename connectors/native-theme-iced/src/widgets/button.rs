@@ -1,6 +1,7 @@
 //! [`Button`]: a push button in the theme's look that takes the keyboard
 //! focus, draws the theme's shadow under it and its icon in each state's
-//! colour; [`text_icon`], an icon in the text colour round it.
+//! colour; [`text_icon`], an icon in the text colour round it, and
+//! [`own_colors_icon`], one in its own.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,7 +14,7 @@ use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
-    keyboard, mouse, overlay, touch, window,
+    image, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button::{Status, Style};
 use native_theme::{
@@ -389,6 +390,8 @@ enum Paint {
     Button(Rc<Cell<ButtonPaint>>),
     /// The text colour its surroundings hand down.
     TextColor,
+    /// Its own colours, at the opacity stated.
+    OwnColors(Option<f32>),
 }
 
 /// What a button tells its icon as it draws.
@@ -424,7 +427,7 @@ pub(crate) struct PushButton {
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for IconLeaf
 where
-    Renderer: svg::Renderer,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle>,
 {
     fn size(&self) -> Size<Length> {
         Size::new(Length::Shrink, Length::Shrink)
@@ -454,18 +457,26 @@ where
         style: &renderer::Style,
         layout: Layout<'_>,
         _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
+        viewport: &Rectangle,
     ) {
         let told = match &self.paint {
             Paint::Button(told) => told.get(),
             Paint::TextColor => ButtonPaint::default(),
+            Paint::OwnColors(opacity) => ButtonPaint {
+                paint: MarkPaint {
+                    opacity: *opacity,
+                    ..MarkPaint::default()
+                },
+                own_colors: true,
+                over: false,
+            },
         };
         let handle = (self.over.as_ref())
             .filter(|_| told.over)
             .unwrap_or(&self.handle);
         let text = (!told.own_colors).then_some(style.text_color);
-        let bounds = layout.bounds();
-        told.paint.draw_icon(renderer, handle, text, bounds, bounds);
+        told.paint
+            .draw_icon(renderer, handle, text, layout.bounds(), *viewport);
     }
 }
 
@@ -477,19 +488,54 @@ where
 /// renderers drop `Svg::color`'s alpha.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
-/// svgs (iced's `svg` feature).
+/// svgs and images (iced's `svg` and `image` features).
 pub fn text_icon<'a, Message, Renderer>(
     handle: svg::Handle,
     size: f32,
 ) -> Element<'a, Message, Theme, Renderer>
 where
-    Renderer: svg::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     Element::new(IconLeaf {
         handle,
         over: None,
         size: Some(size),
         paint: Paint::TextColor,
+    })
+}
+
+/// An svg `size` logical pixels square, or at its own size where `None`, in
+/// its own colours. Under [`crate::window_scale`] it is drawn as its pixels
+/// at the window's scale, each by its alpha; iced's own `Svg` lays the
+/// translucent ones darker than they are on `wgpu` (iced_wgpu 0.14.0
+/// `src/image/vector.rs`, `upload`).
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// svgs and images (iced's `svg` and `image` features).
+pub fn own_colors_icon<'a, Message, Renderer>(
+    handle: svg::Handle,
+    size: Option<f32>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
+{
+    own_colors_at(handle, size, None)
+}
+
+/// [`own_colors_icon`] at `opacity`, the svg's own where `None`.
+pub(crate) fn own_colors_at<'a, Message, Renderer>(
+    handle: svg::Handle,
+    size: Option<f32>,
+    opacity: Option<f32>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
+{
+    Element::new(IconLeaf {
+        handle,
+        over: None,
+        size,
+        paint: Paint::OwnColors(opacity),
     })
 }
 
@@ -522,7 +568,7 @@ where
 /// it ([`crate::button_content_min_size`]).
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
-/// svgs (iced's `svg` feature).
+/// svgs and images (iced's `svg` and `image` features).
 pub struct Button<'a, Message, Renderer> {
     kind: ButtonKind,
     /// The label; none on a button that shows its icon alone.
@@ -553,7 +599,7 @@ pub struct Button<'a, Message, Renderer> {
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: svg::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     /// A `kind` button of the theme `r` showing `label`, a
     /// [`super::TextLine`] or any element, disabled until
@@ -983,7 +1029,7 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for ButtonWidget<'_, Message, Renderer>
 where
     Message: Clone,
-    Renderer: svg::Renderer,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -1360,7 +1406,7 @@ impl<'a, Message, Renderer> From<Button<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: svg::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     /// The button's widget: its icon, where set, before the label,
     /// `button.icon_text_gap` from it and centred on it, the two at least

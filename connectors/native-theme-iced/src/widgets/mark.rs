@@ -10,14 +10,14 @@ use iced_core::layout::{self, Layout};
 use iced_core::svg::{self, Svg};
 use iced_core::widget::Tree;
 use iced_core::{
-    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
-    renderer, text,
+    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Vector, Widget, alignment,
+    image, mouse, renderer, text,
 };
 use native_theme::{
     IconRenderingMode, IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState, icons,
 };
 
-use super::gray::gray_handle;
+use super::gray::{gray_handle, own_pixels};
 use crate::fade::{Fades, FlagRuns, looks, mix_colors};
 use crate::opacity::ink;
 use crate::{Mapped, Unmapped, to_color};
@@ -205,13 +205,7 @@ impl Written {
     ) {
         let scale = crate::scale::current();
         let side = (self.size * scale).round().max(1.0);
-        let at = |c: f32| (c * scale - side / 2.0).round() / scale;
-        let bounds = Rectangle {
-            x: at(centre.x),
-            y: at(centre.y),
-            width: side / scale,
-            height: side / scale,
-        };
+        let bounds = on_pixels(centre, side, scale);
         let own = Svg::new(self.handle.clone());
         let opacity = opacity.unwrap_or(own.opacity);
         let svg = own
@@ -220,6 +214,18 @@ impl Written {
         if let Some(clip) = clip.intersection(&bounds) {
             renderer.draw_svg(svg, bounds, clip);
         }
+    }
+}
+
+/// The square of `side` physical pixels round `centre` at `scale`, its corner
+/// rounded to a pixel.
+fn on_pixels(centre: Point, side: f32, scale: f32) -> Rectangle {
+    let at = |c: f32| (c * scale - side / 2.0).round() / scale;
+    Rectangle {
+        x: at(centre.x),
+        y: at(centre.y),
+        width: side / scale,
+        height: side / scale,
     }
 }
 
@@ -265,14 +271,47 @@ impl MarkPaint {
     /// alpha (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
     /// `src/vector.rs`), so a translucent colour's alpha goes into the
     /// opacity.
-    pub(super) fn draw_icon<Renderer: svg::Renderer>(
+    ///
+    /// In its own colours iced_wgpu lays an SVG's premultiplied pixels as
+    /// straight ones (`upload` there), the translucent ones darker than they
+    /// are. So where [`crate::window_scale`] states the scale the icon is
+    /// drawn as its pixels ([`own_pixels`]), an image, which both renderers
+    /// take as straight ones; at an unstated scale its pixels would be
+    /// blurred, and it stays an SVG.
+    pub(super) fn draw_icon<Renderer>(
         self,
         renderer: &mut Renderer,
         icon: &svg::Handle,
         text: Option<Color>,
         bounds: Rectangle,
         clip: Rectangle,
-    ) {
+    ) where
+        Renderer: svg::Renderer + image::Renderer<Handle = image::Handle>,
+    {
+        if text.is_none()
+            && let Some(scale) = crate::scale::stated()
+        {
+            let side = (bounds.width.max(bounds.height) * scale).round();
+            if let Some(handle) = own_pixels(icon, side, self.gray) {
+                let image = image::Image::new(handle)
+                    .filter_method(image::FilterMethod::Nearest)
+                    .snap(true);
+                let opacity = self.opacity.unwrap_or(image.opacity);
+                let at = on_pixels(bounds.center(), side, scale);
+                // iced_tiny_skia 0.14.1 cuts an image's place down to a
+                // whole pixel (`src/raster.rs`, `Pipeline::draw`).
+                let past = 1.0 / 64.0 / scale;
+                renderer.draw_image(
+                    image.opacity(opacity * crate::opacity::current()),
+                    at + Vector::new(past, past),
+                    clip,
+                );
+                return;
+            }
+        }
+        let Some(clip) = clip.intersection(&bounds) else {
+            return;
+        };
         let svg = match text {
             Some(text) => {
                 let color = self.over(text);

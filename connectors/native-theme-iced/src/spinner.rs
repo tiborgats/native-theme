@@ -26,7 +26,7 @@ use crate::fade::{Fade, Motion};
 use crate::icons::{
     animated_frames_to_svg_handles_for, set_svg_handle, spin_rotation_radians, to_image_handle,
 };
-use crate::widgets::{state_mut, state_of};
+use crate::widgets::{own_colors_at, state_mut, state_of};
 
 /// The painted arc's sweep, in degrees: the widest egui's `Spinner` draws
 /// (egui 0.36.2 `src/widgets/spinner.rs:48-49`, `240°` times the sine of the
@@ -405,8 +405,9 @@ fn on_pixel(at: f32, pixel: f32) -> f32 {
 }
 
 impl Shown {
-    /// The picture not turned, at `opacity`, `diameter` across.
-    fn picture<'a, Renderer>(&self, opacity: f32) -> Element<'a, (), Theme, Renderer>
+    /// The picture not turned, `diameter` across, at `own`, its opacity
+    /// before the one drawn at now.
+    fn picture<'a, Renderer>(&self, own: f32) -> Element<'a, (), Theme, Renderer>
     where
         Renderer: iced_core::svg::Renderer
             + iced_core::image::Renderer<Handle = iced_core::image::Handle>
@@ -414,13 +415,10 @@ impl Shown {
             + 'a,
     {
         let size = Length::Fixed(self.diameter);
+        let opacity = own * crate::opacity::current();
         match &self.picture {
             Picture::Still(Frame::Svg(handle)) | Picture::Turned(Frame::Svg(handle), _) => {
-                iced_widget::svg(handle.clone())
-                    .width(size)
-                    .height(size)
-                    .opacity(opacity)
-                    .into()
+                own_colors_at(handle.clone(), Some(self.diameter), Some(own))
             }
             Picture::Still(Frame::Image(handle)) | Picture::Turned(Frame::Image(handle), _) => {
                 iced_widget::image(handle.clone())
@@ -558,12 +556,12 @@ where
         let Some(kept) = state_of::<Kept>(tree) else {
             return;
         };
-        let opacity = match &kept.opacity {
+        let own = match &kept.opacity {
             Some((fade, now)) if self.fade.is_some() => fade.look(*now),
             _ => self.opacity,
         }
-        .clamp(0.0, 1.0)
-            * crate::opacity::current();
+        .clamp(0.0, 1.0);
+        let opacity = own * crate::opacity::current();
         if opacity <= 0.0 {
             return;
         }
@@ -581,7 +579,7 @@ where
         {
             return;
         }
-        let picture = self.picture::<Renderer>(opacity);
+        let picture = self.picture::<Renderer>(own);
         let node = layout::Node::new(Size::new(self.diameter, self.diameter)).move_to(at);
         picture.as_widget().draw(
             &Tree::new(&picture),

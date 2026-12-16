@@ -93,9 +93,9 @@ fn an_icon_in_a_file_turns_to_its_grey() -> TestResult {
 /// longest; one it keeps is not made again.
 #[test]
 fn the_greys_kept_are_bounded() {
-    let mut grays = Grays::default();
+    let mut grays = Kept::new();
     let mut made = 0;
-    let mut ask = |grays: &mut Grays, id: u64| {
+    let mut ask = |grays: &mut Kept<Handle>, id: u64| {
         let before = made;
         let _ = grays.get((id, 16), || {
             made += 1;

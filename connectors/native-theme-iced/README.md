@@ -418,12 +418,14 @@ let controls: Column<'_, Message> = column![
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
-  (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
-  `svg` feature). `Button::expander_header` is an expander's header in
+  (`Icon::in_own_colors`). It needs a renderer that draws SVGs and images,
+  which the `widgets` feature makes iced's own do. `Button::expander_header` is an expander's header in
   `styles::expander`: a Tab stop that Space and Enter toggle at the key's
   press and a pointer's press toggles at once without giving it the focus,
   as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
   the theme states one, else the theme's `focus_ring`.
+- `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
+  colours or in the text colour round it.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
@@ -738,7 +740,7 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which turns an icon in its own colours to its grey |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
@@ -865,11 +867,12 @@ last argument is the size the system set's loader takes (at most
 
 ```rust,no_run
 use iced::Element;
-use iced::widget::{image, svg};
+use iced::widget::image;
 use native_theme_iced::icon_sizes;
 use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
 use native_theme_iced::native_theme::ResolvedTheme;
 use native_theme_iced::native_theme::icons::IconRole;
+use native_theme_iced::widgets::own_colors_icon;
 
 # #[derive(Debug, Clone)]
 # enum Message {}
@@ -883,7 +886,7 @@ let colour = Some(iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a));
 let role = IconRole::ActionCopy;
 let _icon: Option<Element<'_, Message>> =
     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
-        Some(h) => Some(svg(h).width(size).height(size).into()),
+        Some(h) => Some(own_colors_icon(h, Some(size))),
         None => custom_icon_to_image_handle(&role, set, icon_theme, colour, None)
             .map(|h| image(h).width(size).height(size).into()),
     };
@@ -1112,9 +1115,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
-  colour); on `wgpu` the translucent pixels of an icon in its own colours are
-  darker than they are, as `iced_wgpu` lays an SVG's premultiplied pixels as
-  straight ones; and minimum widths have no receiver on iced's own `PickList` or
+  colour); on `wgpu` the translucent pixels of an SVG in its own colours are
+  darker than they are in iced's own `Svg`, as `iced_wgpu` lays its
+  premultiplied pixels as straight ones, and in the connector's widgets where
+  no `widgets::window_scale` states the scale, under which they draw such an
+  icon as an image of its pixels (`widgets::own_colors_icon` alone); and
+  minimum widths have no receiver on iced's own `PickList` or
   `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use iced_core::widget;
-use iced_core::{Length, Padding, svg, text};
+use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
@@ -226,7 +226,7 @@ pub struct List<'a, Message, Renderer> {
 impl<'a, Message, Renderer> List<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: svg::Renderer + text::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     /// The list of the theme `r` showing `rows`, the one at `selected`
     /// chosen; `on_select` makes the message that chooses a row.
@@ -302,7 +302,7 @@ impl<'a, Message, Renderer> From<List<'a, Message, Renderer>>
     for iced_core::Element<'a, Message, iced_core::Theme, Renderer>
 where
     Message: 'a,
-    Renderer: svg::Renderer + text::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(list: List<'a, Message, Renderer>) -> Self {
         let (look, scroll, unfocused) = if list.enabled {

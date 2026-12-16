@@ -9,7 +9,7 @@ use iced_core::renderer::{self, Quad};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, Widget, input_method, keyboard, mouse, overlay, svg, text, touch,
+    Vector, Widget, image, input_method, keyboard, mouse, overlay, svg, text, touch,
 };
 use iced_widget::Space;
 use native_theme::icons::IconSet;
@@ -230,7 +230,10 @@ pub struct Dialog<'a, Message, Renderer> {
 impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     /// `content` in the dialog of `r` over `base`, open.
     ///
@@ -424,7 +427,10 @@ fn scrolls(body: Layout<'_>) -> bool {
 impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     /// Whether the dialog is there: open, or on its way out.
     fn is_shown(&self, state: &State) -> bool {
@@ -620,7 +626,10 @@ where
 impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -1029,7 +1038,10 @@ impl<'a, Message, Renderer> From<Dialog<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     fn from(dialog: Dialog<'a, Message, Renderer>) -> Self {
         Element::new(dialog)

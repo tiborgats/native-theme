@@ -12,11 +12,12 @@
 //!
 //! ```no_run
 //! use iced::Element;
-//! use iced::widget::{image, svg};
+//! use iced::widget::image;
 //! use native_theme_iced::icon_sizes;
 //! use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
 //! use native_theme_iced::native_theme::ResolvedTheme;
 //! use native_theme_iced::native_theme::icons::IconRole;
+//! use native_theme_iced::widgets::own_colors_icon;
 //!
 //! # fn f(resolved: &ResolvedTheme) {
 //! let (set, icon_theme) = (resolved.icons.set, resolved.icons.theme.as_deref());
@@ -28,7 +29,7 @@
 //! let role = IconRole::ActionCopy;
 //! let icon: Option<Element<'_, ()>> =
 //!     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
-//!         Some(h) => Some(svg(h).width(size).height(size).into()),
+//!         Some(h) => Some(own_colors_icon(h, Some(size))),
 //!         None => custom_icon_to_image_handle(&role, set, icon_theme, colour, None)
 //!             .map(|h| image(h).width(size).height(size).into()),
 //!     };

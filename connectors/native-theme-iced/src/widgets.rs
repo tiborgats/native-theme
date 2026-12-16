@@ -54,7 +54,9 @@ pub use boxes::{card, close_button, dialog, status_bar, tool_bar};
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use button::button_look;
-pub use button::{Button, ButtonKind, Icon, text_icon};
+#[cfg(feature = "spinner")]
+pub(crate) use button::own_colors_at;
+pub use button::{Button, ButtonKind, Icon, own_colors_icon, text_icon};
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]

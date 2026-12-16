@@ -89,7 +89,7 @@ use native_theme::{
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
-use native_theme_iced::widgets::{Checked, TextLine};
+use native_theme_iced::widgets::{Checked, TextLine, own_colors_icon};
 use native_theme_iced::{AccessibilityPreferences, at_least};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
@@ -5314,7 +5314,7 @@ fn recoloured_icon<'a>(
     let side = size.map_or(Length::Shrink, Length::Fixed);
     match icon {
         IconData::Svg(_) => native_theme_iced::icons::to_svg_handle(icon, recolour)
-            .map(|handle| svg(handle).width(side).height(side).into()),
+            .map(|handle| own_colors_icon(handle, size)),
         IconData::Rgba { .. } => native_theme_iced::icons::to_image_handle(icon)
             .map(|handle| iced::widget::image(handle).width(side).height(side).into()),
         _ => None,
@@ -23943,11 +23943,7 @@ fn build_icon_cell<'a>(
     let caption = &native_theme_iced::text_scale(r).caption;
 
     let icon_element: Element<'a, Message> = match (loaded.handle.clone(), icon_px) {
-        (Some(IconHandle::Svg(handle)), Some(px)) => svg(handle)
-            .width(Length::Fixed(px))
-            .height(Length::Fixed(px))
-            .into(),
-        (Some(IconHandle::Svg(handle)), None) => svg(handle).into(),
+        (Some(IconHandle::Svg(handle)), _) => own_colors_icon(handle, icon_px),
         (Some(IconHandle::Image(handle)), Some(px)) => iced::widget::image(handle)
             .width(Length::Fixed(px))
             .height(Length::Fixed(px))

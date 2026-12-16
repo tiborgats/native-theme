@@ -19,7 +19,7 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
-    Theme, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch, window,
+    Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg, touch, window,
 };
 use native_theme::{
     Corners, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme, TextStyle,
@@ -1056,7 +1056,9 @@ impl<Message> EntryWidget<Message> {
         text_color: Color,
         viewport: &Rectangle,
     ) where
-        Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer,
+        Renderer: text::Renderer<Font = iced_core::Font>
+            + svg::Renderer
+            + image::Renderer<Handle = image::Handle>,
     {
         let Drawn::Row {
             label,
@@ -1193,7 +1195,9 @@ impl<Message> EntryWidget<Message> {
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for EntryWidget<Message>
 where
     Message: Clone,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<RowState>()
@@ -1493,7 +1497,10 @@ fn menu_of<'a, Message, Renderer>(
 ) -> Menu<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     let texts: Vec<Texts> = entries
         .iter()
@@ -1626,7 +1633,10 @@ pub fn panel<'a, Message, Renderer>(
 ) -> Mapped<Menu<'a, Message, Theme, Renderer>>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     let look = Rc::new(menu_look(r)?);
     let [top, _] = look.vertical;
@@ -1758,7 +1768,10 @@ pub fn bar<'a, Message, Renderer>(
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     bar_recording(r, menus, Spots::default())
 }
@@ -1771,7 +1784,10 @@ fn bar_recording<'a, Message, Renderer>(
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     let look = Rc::new(menu_look(r)?);
     let open = Rc::new(Cell::new(None));
@@ -1806,7 +1822,10 @@ fn title_button<'a, Message, Renderer>(
 ) -> Mapped<Button<'a, Message, Renderer>>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
     let style = title_style(r, index, Rc::clone(open))?;
@@ -1828,7 +1847,10 @@ pub fn bar_disabled<'a, Message, Renderer>(
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     let look = menu_look(r)?;
     let pointed = Rc::new(Cell::new(None));
