@@ -2,10 +2,12 @@
 //! side bar by its state, its fill, margin, corners and line cut by the
 //! view; and a label shortened with "…" to the room it is given.
 
+use iced_core::renderer::Quad;
 use iced_core::text::{self, Difference, paragraph};
-use iced_core::{Color, Rectangle};
+use iced_core::{Border, Color, Rectangle, border};
 use native_theme::{PartStated, PartStyle, TextStyle};
 
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, text_color_of};
 
@@ -128,38 +130,157 @@ impl RowLook {
     }
 }
 
-/// `radius` on the corners `[top_left, top_right, bottom_right,
-/// bottom_left]` marks, square on the others.
-fn rounded_at(radius: f32, marks: [bool; 4]) -> [f32; 4] {
-    marks.map(|rounded| if rounded { radius } else { 0.0 })
+/// The inside of the frame `bounds` whose line on each side is `lines`, top,
+/// right, bottom, left.
+pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
+    let [top, right, bottom, left] = lines;
+    Rectangle {
+        x: bounds.x + left,
+        y: bounds.y + top,
+        width: (bounds.width - left - right).max(0.0),
+        height: (bounds.height - top - bottom).max(0.0),
+    }
 }
 
-/// The part of `row` that `view` shows and its corners: rounded by
-/// `radius` where they meet a corner of `frame`, the frame's inside, square
-/// elsewhere; `None` where the view shows none of it. An edge meets the
+/// The least radius that keeps a corner inside a corner rounded by `radius`
+/// which it stands `x` and `y` in from: `radius` where the two meet, 0 where
+/// a square corner stays inside the arc. The arc of that radius touches the
+/// rounded corner's from within: with `a = radius - x` and `b = radius - y`
+/// it solves `(a - r)² + (b - r)² = (radius - r)²`.
+fn corner_within(radius: f32, x: f32, y: f32) -> f32 {
+    let (a, b) = (radius - x, radius - y);
+    if a <= 0.0 || b <= 0.0 || a * a + b * b <= radius * radius {
+        return 0.0;
+    }
+    (a + b - radius - (2.0 * x * y).sqrt()).max(0.0)
+}
+
+/// The radii of the corners of `part`, top left, top right, bottom right,
+/// bottom left, that keep it inside `frame`, the frame's inside, whose
+/// corners are rounded by `radius` ([`corner_within`]). An edge meets the
 /// frame's within half a pixel: a scrolled view rounds its translation to
 /// whole pixels (iced_widget 0.14.2 `src/scrollable.rs`, `translation`), so
 /// a row scrolled flush with the frame can lie that far off it; a
 /// thousandth of a pixel more holds that case against f32's rounding.
-fn shown_fill(
-    row: Rectangle,
+fn radii_within(part: Rectangle, frame: Rectangle, radius: f32) -> [f32; 4] {
+    let inset = |past: f32| if past <= 0.5 + 1e-3 { 0.0 } else { past };
+    let top = inset(part.y - frame.y);
+    let bottom = inset(frame.y + frame.height - part.y - part.height);
+    let left = inset(part.x - frame.x);
+    let right = inset(frame.x + frame.width - part.x - part.width);
+    [(left, top), (right, top), (right, bottom), (left, bottom)]
+        .map(|(x, y)| corner_within(radius, x, y))
+}
+
+/// Paints `look` on `bounds`, a part of a scroll bar of a view whose frame's
+/// inside is `frame`, its corners rounded by `inner_radius`: each corner as
+/// round as the part's own and at least as keeps it inside
+/// ([`radii_within`]).
+pub(crate) fn paint_inside<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &Look,
+) {
+    let needed = radii_within(bounds, frame, inner_radius);
+    if needed == [0.0; 4] {
+        paint_part(renderer, bounds, look);
+        return;
+    }
+    let own = look.radii();
+    if own == [0.0; 4] {
+        let drawn = look.clone().with_radii(needed);
+        paint_square(renderer, bounds, needed, drawn);
+        return;
+    }
+    let [a, b, c, d] = own;
+    let [top_left, top_right, bottom_right, bottom_left] = needed;
+    let radii = [
+        a.max(top_left),
+        b.max(top_right),
+        c.max(bottom_right),
+        d.max(bottom_left),
+    ];
+    paint_part(renderer, bounds, &look.clone().with_radii(radii));
+}
+
+/// Paints `drawn`, a square part's look with its corners rounded by
+/// `radii`, on `bounds`. iced draws a part no rounder than half its shorter
+/// side: a fill alone, with no line and no shadow, that needs more is drawn
+/// [`roomier`] and cut to `bounds`.
+fn paint_square<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    drawn: Look,
+) {
+    let fill_alone = !drawn.draws_line() && !drawn.has_shadows();
+    match roomier(bounds, radii).filter(|_| fill_alone) {
+        Some(roomier) => {
+            renderer.with_layer(bounds, |renderer| paint_part(renderer, roomier, &drawn));
+        }
+        None => paint_part(renderer, bounds, &drawn),
+    }
+}
+
+/// Fills the part of `bounds` that `view` shows with `color`, a square part
+/// of a view whose frame's inside is `frame`, its corners rounded by
+/// `inner_radius`: a line of a grid, the corner between two bars; what of
+/// it lies outside the frame's corners is left out.
+pub(crate) fn fill_inside<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
     view: Rectangle,
     frame: Rectangle,
-    radius: f32,
-) -> Option<(Rectangle, [f32; 4])> {
-    let shown = row.intersection(&view)?;
-    let meets = |a: f32, b: f32| (a - b).abs() <= 0.5 + 1e-3;
-    let top = meets(shown.y, frame.y);
-    let bottom = meets(shown.y + shown.height, frame.y + frame.height);
-    let left = meets(shown.x, frame.x);
-    let right = meets(shown.x + shown.width, frame.x + frame.width);
-    Some((
-        shown,
-        rounded_at(
-            radius,
-            [top && left, top && right, bottom && right, bottom && left],
-        ),
-    ))
+    inner_radius: f32,
+    color: Color,
+) {
+    let Some(bounds) = bounds.intersection(&view) else {
+        return;
+    };
+    let needed = radii_within(bounds, frame, inner_radius);
+    let [top_left, top_right, bottom_right, bottom_left] = needed;
+    let quad = |bounds: Rectangle| Quad {
+        bounds,
+        border: Border {
+            radius: border::Radius {
+                top_left,
+                top_right,
+                bottom_right,
+                bottom_left,
+            },
+            ..Border::default()
+        },
+        ..Quad::default()
+    };
+    match roomier(bounds, needed) {
+        Some(roomier) => renderer.with_layer(bounds, |renderer| {
+            renderer.fill_quad(quad(roomier), ink(color));
+        }),
+        None => renderer.fill_quad(quad(bounds), ink(color)),
+    }
+}
+
+/// `bounds` grown, away from the corners `radii` rounds, to where each of
+/// its sides is twice the largest radius, since iced draws a corner no
+/// rounder than half the shorter side; `None` where it is that large.
+fn roomier(bounds: Rectangle, radii: [f32; 4]) -> Option<Rectangle> {
+    let [top_left, top_right, _, bottom_left] = radii;
+    let least = 2.0 * radii.into_iter().fold(0.0, f32::max);
+    if least <= bounds.width.min(bounds.height) {
+        return None;
+    }
+    let wider = (least - bounds.width).max(0.0);
+    let taller = (least - bounds.height).max(0.0);
+    let at_left = top_left.max(bottom_left) > 0.0;
+    let at_top = top_left.max(top_right) > 0.0;
+    Some(Rectangle {
+        x: if at_left { bounds.x } else { bounds.x - wider },
+        y: if at_top { bounds.y } else { bounds.y - taller },
+        width: bounds.width + wider,
+        height: bounds.height + taller,
+    })
 }
 
 /// `shown`, the part of `row` the view shows, pushed out on each side the
@@ -188,10 +309,8 @@ fn past_the_cut(shown: Rectangle, row: Rectangle, width: f32) -> Rectangle {
 /// `inner_radius`: the row inset by the part's margin
 /// ([`RowLook::highlight_box`]). Where the part states its corners the
 /// whole box is drawn, rounded by them, and the view's clip cuts it, as
-/// Breeze clips a row to its view; elsewhere the part of the box the view
-/// shows, rounded by `inner_radius` where it meets a corner of the frame's
-/// inside, pushed past each side the view cuts by at most the line's
-/// width. Nothing where the box lies outside the view.
+/// Breeze clips a row to its view; elsewhere as [`paint_fitted`] draws it.
+/// Nothing where the box lies outside the view.
 pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     row: Rectangle,
@@ -207,12 +326,70 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
         }
         return;
     }
-    let Some((shown, radii)) = shown_fill(highlight, view, frame, inner_radius) else {
+    paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
+}
+
+/// A part drawn in a framed view beside its rows' highlights: a row's own
+/// part, a column header.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fitted {
+    pub(crate) look: Look,
+    /// Whether the part states its corners, which are then drawn.
+    pub(crate) corners: bool,
+}
+
+impl Fitted {
+    /// The look of `part` at `home`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] at `home` where the part states a value the
+    /// painter cannot draw ([`Look::of`]).
+    pub(crate) fn of(part: &PartStyle, home: &'static str) -> Mapped<Self> {
+        Ok(Self {
+            look: Look::of(part, home, None)?,
+            corners: part.stated.contains(PartStated::CORNERS),
+        })
+    }
+
+    /// Paints the part on `bounds` by its own corners where it states them,
+    /// else as [`paint_fitted`] does.
+    pub(crate) fn paint<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        view: Rectangle,
+        frame: Rectangle,
+        inner_radius: f32,
+    ) {
+        if self.corners {
+            paint_part(renderer, bounds, &self.look);
+        } else {
+            paint_fitted(renderer, bounds, view, frame, inner_radius, &self.look);
+        }
+    }
+}
+
+/// Paints `look`, of a part that states no corners, on the part of `bounds`
+/// that `view` shows, its corners rounded as far as keeps it inside `frame`,
+/// whose corners are rounded by `inner_radius` ([`radii_within`]), pushed past
+/// each side the view cuts by at most the line's width. Nothing where
+/// `bounds` lies outside the view.
+fn paint_fitted<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &Look,
+) {
+    let Some(shown) = bounds.intersection(&view) else {
         return;
     };
-    let drawn = look.look.clone().with_radii(radii);
-    let bounds = past_the_cut(shown, highlight, drawn.line_width());
-    paint_part(renderer, bounds, &drawn);
+    let radii = radii_within(shown, frame, inner_radius);
+    let drawn = look.clone().with_radii(radii);
+    let bounds = past_the_cut(shown, bounds, drawn.line_width());
+    paint_square(renderer, bounds, radii, drawn);
 }
 
 /// The longest start of `text`'s content, cut at a character's boundary,
@@ -302,3 +479,6 @@ impl<P: text::Paragraph> Label<P> {
         self.shown.content()
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -58,7 +58,7 @@ fn svg_of_pixels(icon: &IconData) -> Option<String> {
     let mut paths: BTreeMap<(u8, u8), String> = BTreeMap::new();
     let rows = pixels.data().as_chunks::<4>().0.chunks(width.max(1));
     for (y, row) in rows.enumerate() {
-        let mut x = 0;
+        let mut x = 0_usize;
         for run in row.chunk_by(|a, b| a == b) {
             if let Some([gray, _, _, alpha]) = run.first()
                 && *alpha > 0
@@ -66,7 +66,7 @@ fn svg_of_pixels(icon: &IconData) -> Option<String> {
                 let path = paths.entry((*gray, *alpha)).or_default();
                 write!(path, "M{x} {y}h{0}v1h-{0}z", run.len()).ok()?;
             }
-            x += run.len();
+            x = x.checked_add(run.len())?;
         }
     }
     let mut svg = format!(

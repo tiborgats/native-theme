@@ -18,14 +18,14 @@ use native_theme::{
 };
 
 use super::button::IconPaint;
-use super::drop_down::Reveal;
+use super::drop_down::{Reveal, moved};
 use super::list::{frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
-use super::row::{RowLook, paint_row};
+use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
 };
-use super::scroll::{Scroll, ScrollLook, scroll_looks, scroll_with};
+use super::scroll::{Scroll, ScrollLook, offset_of, scroll_looks, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -152,7 +152,7 @@ fn header_index(selected: bool, pointer: usize) -> Option<usize> {
 /// and its sort arrow's paint.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeaderPaint {
-    pub(crate) look: Look,
+    pub(crate) part: Fitted,
     pub(crate) text: Option<Color>,
     pub(crate) arrow: MarkPaint,
 }
@@ -278,7 +278,7 @@ pub(crate) fn table_look(r: &ResolvedTheme) -> Mapped<TableLook> {
         .zip(HEADER_HOMES)
         .map(|((flags, _), home)| {
             Ok(HeaderPaint {
-                look: Look::of(&l.header(q(flags)), home, None)?,
+                part: Fitted::of(&l.header(q(flags)), home)?,
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
             })
@@ -542,6 +542,11 @@ struct Shared {
     natural: Cell<Vec<f32>>,
     /// Each column's width as laid out; empty while the panel measures.
     widths: Cell<Vec<f32>>,
+    /// The frame's inside in the window at the last draw, where the cells'
+    /// corners round.
+    frame: Rc<Cell<Rectangle>>,
+    /// The cells' scroll translation at the last draw.
+    scrolled: Cell<Vector>,
 }
 
 /// A copy of the list `cell` holds.
@@ -678,7 +683,8 @@ where
             .width(Length::Fill)
             .height(tall)
             .following(unfocused, Rc::clone(&shared.focused))
-            .telling_presses(Rc::clone(&shared.hit));
+            .telling_presses(Rc::clone(&shared.hit))
+            .framed(Rc::clone(&shared.frame), look.inner_radius);
         // From right to left the first column stands at the right end.
         let area = if look.rtl {
             area.anchored_right()
@@ -1201,7 +1207,12 @@ where
             &look.frame.look(&state.frame, focused, state.over),
         );
         let count = self.headers.len();
+        let frame = inside(bounds, look.frame.rest().line_sides());
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
+            self.shared.frame.set(frame);
+            self.shared
+                .scrolled
+                .set(offset_of(child).unwrap_or(Vector::ZERO));
             self.area
                 .as_widget()
                 .draw(child, renderer, theme, style, area, cursor, viewport);
@@ -1218,13 +1229,11 @@ where
             };
             let selected = self.has_selection();
             let scrolled = state.scrolled;
+            let clip = moved(strip, Vector::new(scrolled, 0.0));
+            let frame = moved(frame, Vector::new(scrolled, 0.0));
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
-            let clip = Rectangle {
-                x: strip.x + scrolled,
-                ..strip
-            };
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
                     for (i, ((header, child), node)) in self
@@ -1241,14 +1250,18 @@ where
                             continue;
                         };
                         let section = node.bounds();
-                        match (&look.header_fades, state.headers.get(i)) {
-                            (Some(part), Some(fades)) => {
-                                let at = header_state(selected, pointer);
-                                let faded = part.look(fades, at, &paint.look);
-                                paint_part(renderer, section, &faded);
-                            }
-                            _ => paint_part(renderer, section, &paint.look),
-                        }
+                        let part = match (&look.header_fades, state.headers.get(i)) {
+                            (Some(part), Some(fades)) => &Fitted {
+                                look: part.look(
+                                    fades,
+                                    header_state(selected, pointer),
+                                    &paint.part.look,
+                                ),
+                                corners: paint.part.corners,
+                            },
+                            _ => &paint.part,
+                        };
+                        part.paint(renderer, section, clip, frame, look.inner_radius);
                         if let Some((color, width)) = look.section_line
                             && i.saturating_add(1) < count
                         {
@@ -1257,16 +1270,11 @@ where
                             } else {
                                 section.x + section.width - width
                             };
-                            renderer.fill_quad(
-                                renderer::Quad {
-                                    bounds: Rectangle::new(
-                                        Point::new(x, section.y),
-                                        Size::new(width, section.height),
-                                    ),
-                                    ..renderer::Quad::default()
-                                },
-                                ink(color),
+                            let line = Rectangle::new(
+                                Point::new(x, section.y),
+                                Size::new(width, section.height),
                             );
+                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);
                         if let Some(title) = node.children().next() {
@@ -1618,6 +1626,9 @@ where
         };
         let look = &*self.look;
         let clip = *viewport;
+        // The cells draw in the scroll area's content coordinates, the
+        // window's moved by its translation.
+        let frame = moved(self.shared.frame.get(), self.shared.scrolled.get());
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let mut children = tree.children.iter();
@@ -1646,9 +1657,16 @@ where
                 let cell = column.bounds();
                 let inside = self.cell_box(cell);
                 if let Some(under) = &paint.under {
-                    paint_part(renderer, inside, under);
+                    under.paint(renderer, inside, clip, frame, look.inner_radius);
                 }
-                paint_row(renderer, inside, clip, clip, look.inner_radius, &paint.look);
+                paint_row(
+                    renderer,
+                    inside,
+                    clip,
+                    frame,
+                    look.inner_radius,
+                    &paint.look,
+                );
                 if let (Some((element, child)), Some(content)) = (content, column.children().next())
                 {
                     element.as_widget().draw(
@@ -1676,12 +1694,13 @@ where
                             Size::new(cell.width, line),
                         ),
                     ] {
-                        renderer.fill_quad(
-                            renderer::Quad {
-                                bounds,
-                                ..renderer::Quad::default()
-                            },
-                            ink(look.grid_color),
+                        fill_inside(
+                            renderer,
+                            bounds,
+                            clip,
+                            frame,
+                            look.inner_radius,
+                            look.grid_color,
                         );
                     }
                 }

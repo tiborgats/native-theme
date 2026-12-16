@@ -8,6 +8,7 @@ use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, ke
 use native_theme::{ListRule, Preset, ThemeContext};
 
 use super::*;
+use crate::paint::paint_part;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
 use crate::widgets::rows::content;
@@ -96,10 +97,15 @@ fn press() -> Event {
 
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
 fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    shot_within(window, cursor, viewport)
+}
+
+/// [`shot_at`], the list drawn in what shows `viewport` of it.
+fn shot_within(window: &mut Window<'_>, cursor: mouse::Cursor, viewport: Rectangle) -> Vec<u8> {
     use iced::advanced::renderer::Headless as _;
     use iced_core::Renderer as _;
-    let viewport = Rectangle::with_size(window.size);
-    window.renderer.reset(viewport);
+    window.renderer.reset(Rectangle::with_size(window.size));
     window.element.as_widget().draw(
         &window.tree,
         &mut window.renderer,
@@ -464,6 +470,151 @@ fn page_keys_move_by_the_view() -> TestResult {
     let foot = Point::new(first.center_x(), list.y + list.height - 4.0);
     let _ = send(&mut window, press(), at(foot));
     assert_eq!(*chosen.borrow(), vec![19, 19]);
+    Ok(())
+}
+
+/// Asserts that the view in `window` keeps what it draws inside its frame's
+/// rounded corners, with the pointer away and over its middle, as `what`
+/// names it: at scale 4, each pixel of the box of a corner's arc that the
+/// arc leaves out whole is as the frame, `looks` (the first two states of
+/// [`super::super::rows::FRAME`]), alone draws it.
+pub(crate) fn assert_kept_in_the_corners(
+    window: &mut Window<'_>,
+    looks: &[Look],
+    what: &str,
+) -> TestResult {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+    const SCALE: f32 = 4.0;
+    let physical = Size::new(
+        (window.size.width * SCALE) as u32,
+        (window.size.height * SCALE) as u32,
+    );
+    let bounds = window.node.bounds();
+    let cursors = [mouse::Cursor::Unavailable, at(bounds.center())];
+    for (cursor, look) in cursors.into_iter().zip(looks) {
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: bounds.center(),
+        });
+        let _ = window.event(moved, cursor);
+        let drawn = window.shot_under(SCALE, cursor);
+        window.renderer.reset(Rectangle::with_size(window.size));
+        paint_part(&mut window.renderer, bounds, look);
+        let alone = window.renderer.screenshot(physical, SCALE, Color::WHITE);
+        let [top, right, bottom, left] = look.line_sides();
+        let radius = look.radius() - top.max(left);
+        let edge = (radius * SCALE).floor().max(0.0) as u32;
+        let (x1, y1) = (bounds.x + left, bounds.y + top);
+        let x2 = bounds.x + bounds.width - right;
+        let y2 = bounds.y + bounds.height - bottom;
+        for (x, y, sx, sy) in [
+            (x1, y1, 1.0, 1.0),
+            (x2, y1, -1.0, 1.0),
+            (x1, y2, 1.0, -1.0),
+            (x2, y2, -1.0, -1.0),
+        ] {
+            for i in 0..edge {
+                for j in 0..edge {
+                    let (dx, dy) = ((i as f32 + 0.5) / SCALE, (j as f32 + 0.5) / SCALE);
+                    // Half a pixel's diagonal, and as much for the edge's
+                    // softening.
+                    if (radius - dx).hypot(radius - dy) < radius + 1.42 / SCALE {
+                        continue;
+                    }
+                    let (px, py) = ((x + sx * dx) * SCALE, (y + sy * dy) * SCALE);
+                    let of = |shot: &[u8]| window.pixel(shot, SCALE, px as u32, py as u32);
+                    let (got, want) = (of(&drawn).ok_or("no pixel")?, of(&alone));
+                    assert!(
+                        want.is_some_and(|want| got
+                            .iter()
+                            .zip(want)
+                            .all(|(a, b)| a.abs_diff(b) <= 2)),
+                        "{what}, {cursor:?}: {got:?} for {want:?}, {dx} and {dy} in from \
+                         ({x}, {y}), the arc {radius}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every preset's list keeps its rows and its bar inside its frame's
+/// rounded corners, the first row selected and the last, the second scrolled
+/// part of the way into the corners, the bar beside the rows and over them.
+#[test]
+fn every_list_keeps_inside_its_frames_corners() -> TestResult {
+    for preset in Preset::ALL {
+        for overlay in [false, true] {
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+            r.scrollbar.overlay_mode = overlay;
+            let look = list_look(&r)?;
+            for (rows, selected, scrolled, height) in [
+                (20, 0, 0.0, Length::Fixed(100.0)),
+                (20, 1, 4.0, Length::Fixed(100.0)),
+                (2, 1, 0.0, Length::Shrink),
+            ] {
+                // iced clips a text to a rectangle alone: no text.
+                let blank = (0..rows).map(|_| ListRow::new(label(" "))).collect();
+                let (mut window, _) = list_of(&r, blank, Some(selected), height)?;
+                let (_, laid) = nodes(&window);
+                let row = laid.first().ok_or("no row")?.bounds().height;
+                let down = if scrolled > 0.0 { scrolled - row } else { 0.0 };
+                let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: down },
+                });
+                let middle = window.node.bounds().center();
+                let _ = send(&mut window, wheel, at(middle));
+                let what = format!("{preset:?}, overlay {overlay}, {rows} rows, at {down}");
+                assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A highlight with no corners of its own is rounded where it meets a
+/// corner of the frame's inside and nowhere else: not beside a scroll bar,
+/// which stands between it and the frame, nor where what holds the list
+/// cuts it. adwaita's list, its bar beside the rows and its frame 12 round.
+#[test]
+fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
+    let frame = native_theme::PartPatch::new()
+        .corners(native_theme::Corners::uniform(12.0))
+        .stroke(native_theme::Stroke::uniform(
+            1.0,
+            native_theme::Color::BLACK,
+        ))
+        .padding(native_theme::Edges::all(0.0));
+    let mut r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(native_theme::ThemePatch::new().list(ListRule::new().container(frame)))
+        .resolve(&ThemeContext::light());
+    r.scrollbar.overlay_mode = false;
+    let highlight = r
+        .list
+        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
+    assert_eq!(
+        crate::mapping::radius_of(&highlight),
+        None,
+        "its own corners"
+    );
+    let selected = fill(&highlight)?;
+    let (mut window, _) = rows_of(&r, 20, Some(0), Length::Fixed(100.0))?;
+    let (list, rows) = nodes(&window);
+    let row = rows.first().ok_or("no row")?.bounds();
+    assert!(row.width < list.width - 2.0, "a bar beside the rows");
+    let right = row.x + row.width - 1.0;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(!near(px(&window, &shot, row.x, row.y), selected, 2.0));
+    assert!(near(px(&window, &shot, right, row.y), selected, 2.0));
+    // What holds the list shows it from under the frame's corner.
+    assert!(row.height > 14.0);
+    let cut = Rectangle {
+        y: row.y + 13.0,
+        ..Rectangle::with_size(SIZE)
+    };
+    let shot = shot_within(&mut window, mouse::Cursor::Unavailable, cut);
+    assert!(near(px(&window, &shot, row.x, cut.y), selected, 2.0));
     Ok(())
 }
 
