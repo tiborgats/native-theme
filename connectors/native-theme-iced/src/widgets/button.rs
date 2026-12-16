@@ -3,6 +3,8 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod even;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,6 +24,7 @@ use native_theme::{
     StyleQuery, WidgetState,
 };
 
+use self::even::EvenBox;
 use super::mark::MarkPaint;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
@@ -689,6 +692,14 @@ where
                 crate::padding_with(&rest, 0.0, iced_widget::button::DEFAULT_PADDING)
             }
             _ => crate::button_padding(r)?,
+        };
+        // Breeze's tool button takes its text's own height, its push button,
+        // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
+        let label = match r.button.even_label_box {
+            Some(true) if kind != ButtonKind::Toolbar => {
+                label.map(|label| Element::new(EvenBox(label)))
+            }
+            _ => label,
         };
         // Breeze gives a button a least width only where it has text
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
