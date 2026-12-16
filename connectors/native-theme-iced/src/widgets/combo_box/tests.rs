@@ -136,6 +136,17 @@ fn closed_keys_choose_open_type_or_pass_on() -> TestResult {
             assert!(captured, "{name}: passed on");
         }
     }
+    // A held Down chooses again on its repeat, as Qt's does.
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "Charlie", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let repeat = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, true);
+    assert!(
+        send(&mut window, repeat, mouse::Cursor::Unavailable),
+        "captured"
+    );
+    assert_eq!(*picked.borrow(), ["Delta"], "a repeat chooses");
     Ok(())
 }
 

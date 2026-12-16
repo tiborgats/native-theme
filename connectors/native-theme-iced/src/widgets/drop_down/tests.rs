@@ -737,6 +737,15 @@ fn closed_keys_choose_open_or_pass_on() -> TestResult {
         assert_eq!(open, opens, "{name}: the list open");
         assert_eq!(captured, captures, "{name}: captured");
     }
+    // A held Down chooses again on its repeat, as Qt's does.
+    let picked = Picked::default();
+    let mut window = Window::new(
+        framed(drop_down(&r, &all, all.get(2), &picked)?, None),
+        SIZE,
+    )?;
+    window.focus(ID);
+    assert!(repeated(&mut window, key::Named::ArrowDown), "captured");
+    assert_eq!(*picked.borrow(), ["Delta"], "a repeat chooses");
     Ok(())
 }
 

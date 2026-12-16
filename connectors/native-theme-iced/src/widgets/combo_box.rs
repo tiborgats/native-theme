@@ -425,8 +425,8 @@ where
                     ListKeys::Arrows,
                     true,
                 ) {
-                    if !repeat
-                        && self.selected != Some(row)
+                    // A held key moves on every repeat, as Qt's does.
+                    if self.selected != Some(row)
                         && let Some(option) = self.options.get(row)
                     {
                         shell.publish((self.on_select)(option.clone()));
