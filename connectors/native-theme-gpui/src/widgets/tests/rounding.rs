@@ -431,6 +431,195 @@ mod baselines {
         }
     }
 
+    /// What the field tests fill a field with.
+    #[derive(Clone, Copy)]
+    enum Shown {
+        Text,
+        Placeholder,
+    }
+
+    /// A single-line field's baselines beside Qt's (kde-more.md K240): the
+    /// text stands in a box `input.text_box_height` high whose top is on a
+    /// whole logical pixel, its baseline `centre_baseline` below that box's
+    /// middle, then scaled and rounded; asserted at every scale.
+    fn fields_on_qts(base: &mut TestAppContext, shown: Shown, build: Content) {
+        let mut off = Vec::new();
+        let mut read = 0;
+        for points in [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+            let r = breeze_at(points);
+            let text = match shown {
+                Shown::Text => r.input.text(WidgetState::NONE),
+                Shown::Placeholder => r.input.placeholder(WidgetState::NONE),
+            };
+            let offset = text.centre_baseline.expect("the theme states the offset");
+            let text_box = r.input.text_box_height.expect("the theme states the box");
+            let drawn = drawn(base, &r, crate::to_hsla(text.color), build);
+            for (scale, (high, mut drawn)) in SCALES.into_iter().zip(drawn) {
+                drawn.dedup();
+                read += 1;
+                let high = high.round();
+                let top = ((high - text_box) / 2.0).ceil();
+                let qt = ((top + text_box / 2.0 + offset) * scale + 0.5).floor();
+                if drawn != [qt] {
+                    off.push(format!(
+                        "{points} pt at {scale}, {high} high: row {drawn:?}, Qt's {qt}"
+                    ));
+                }
+            }
+        }
+        assert!(off.is_empty(), "of {read}: {off:#?}");
+    }
+
+    /// An `Input` over `state` with the theme's refinement, `more` logical
+    /// pixels higher than it states.
+    fn input_higher(
+        state: &Entity<gpui_component::input::InputState>,
+        more: f32,
+        cx: &App,
+    ) -> gpui_component::input::Input {
+        let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme is installed");
+        let style = crate::geometry::input(r).expect("the field maps");
+        // As high as Breeze's: the text's line, the padding and the two
+        // lines, the least height a floor (K174).
+        let part = r.input.field(WidgetState::NONE);
+        let line = crate::stated_line(&r.input.text(WidgetState::NONE)).expect("a stated line");
+        let band = crate::stroke_width_of(&part).expect("a stated frame line");
+        let least = part.min_size[1].expect("a stated least height");
+        let high = (line + part.padding.top + part.padding.bottom + band + band).max(least);
+        let mut input = gpui_component::input::Input::new(state);
+        gpui::Refineable::refine(input.style(), &style);
+        input.h(px(high + more))
+    }
+
+    /// A [`TextField`] 100 wide, `MORE` logical pixels higher than stated,
+    /// holding "L" or, where `!TEXT`, its placeholder "L".
+    fn field<const MORE: u8, const TEXT: bool>(window: &mut Window, cx: &mut App) -> AnyElement {
+        let state = window.use_keyed_state("state", cx, |window, cx| {
+            let state = gpui_component::input::InputState::new(window, cx);
+            if TEXT {
+                state.default_value("L")
+            } else {
+                state.placeholder("L")
+            }
+        });
+        let input = input_higher(&state, f32::from(MORE), cx);
+        div()
+            .w(px(100.))
+            .child(TextField::input(&state, input))
+            .into_any_element()
+    }
+
+    #[gpui::test]
+    fn a_fields_texts_baseline_is_qts(base: &mut TestAppContext) {
+        fields_on_qts(base, Shown::Text, field::<0, true>);
+        fields_on_qts(base, Shown::Text, field::<1, true>);
+    }
+
+    #[gpui::test]
+    fn a_fields_placeholders_baseline_is_qts(base: &mut TestAppContext) {
+        fields_on_qts(base, Shown::Placeholder, field::<0, false>);
+        fields_on_qts(base, Shown::Placeholder, field::<1, false>);
+    }
+
+    /// A field between device pixels: centred in a row that leaves it an odd
+    /// spare height.
+    #[gpui::test]
+    fn a_field_centred_in_a_row_keeps_its_texts_baseline(base: &mut TestAppContext) {
+        fn centred<const MORE: u8>(window: &mut Window, cx: &mut App) -> AnyElement {
+            div()
+                .relative()
+                .top(gpui::relative(0.5))
+                .child(field::<MORE, true>(window, cx))
+                .into_any_element()
+        }
+        fields_on_qts(base, Shown::Text, centred::<0>);
+        fields_on_qts(base, Shown::Text, centred::<1>);
+    }
+
+    #[gpui::test]
+    fn a_number_fields_texts_baseline_is_qts(base: &mut TestAppContext) {
+        fields_on_qts(base, Shown::Text, |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx).default_value("5")
+            });
+            div()
+                .w(px(100.))
+                .child(TextField::number(&state))
+                .into_any_element()
+        });
+    }
+
+    #[gpui::test]
+    fn a_time_fields_texts_baseline_is_qts(base: &mut TestAppContext) {
+        fields_on_qts(base, Shown::Text, |window, cx| {
+            let state = window.use_keyed_state("state", cx, gpui_base::TimeFieldState::new);
+            div()
+                .w(px(100.))
+                .child(TextField::time(&state))
+                .into_any_element()
+        });
+    }
+
+    #[gpui::test]
+    fn an_editable_drop_downs_texts_baseline_is_qts(base: &mut TestAppContext) {
+        fields_on_qts(base, Shown::Text, |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                DropDownState::new(
+                    gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                    vec![gpui_component::IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let input = window.use_keyed_state("input", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx).default_value("L")
+            });
+            EditableDropDown::new(&state, &input).into_any_element()
+        });
+    }
+
+    /// A text area's line stands at the text line of its style (K173), the
+    /// baseline by K188 in that line: no theme states it a text box (K240 is
+    /// a single-line field's).
+    #[gpui::test]
+    fn a_text_areas_first_baseline_is_its_lines(base: &mut TestAppContext) {
+        let mut off = Vec::new();
+        for points in [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+            let r = breeze_at(points);
+            let (text, part) = (
+                r.text_area.text(WidgetState::NONE),
+                r.text_area.field(WidgetState::NONE),
+            );
+            assert_eq!(r.text_area.text_box_height, None, "precondition");
+            let offset = text.centre_baseline.expect("the theme states the offset");
+            let line = crate::stated_line(&text).expect("the theme states the line");
+            let drawn = drawn(base, &r, crate::to_hsla(text.color), |window, cx| {
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    gpui_component::input::TextareaState::new(window, cx).default_value("L")
+                });
+                let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme is installed");
+                let style = crate::geometry::text_area(r).expect("the field maps");
+                let mut area = gpui_component::input::Textarea::new(&state);
+                gpui::Refineable::refine(area.style(), &style);
+                div()
+                    .w(px(100.))
+                    .child(TextField::area(&state, area))
+                    .into_any_element()
+            });
+            let band = crate::stroke_width_of(&part).expect("the theme states the line");
+            let top = part.padding.top + band;
+            for (scale, (_, drawn)) in SCALES.into_iter().zip(drawn) {
+                let qt = ((top + line / 2.0 + offset) * scale + 0.5).floor();
+                if scale.fract() == 0.0 && drawn != [qt] {
+                    off.push(format!(
+                        "{points} pt at {scale}: {drawn:?}, the rule's {qt}"
+                    ));
+                }
+            }
+        }
+        assert!(off.is_empty(), "{off:#?}");
+    }
+
     #[gpui::test]
     fn the_list_rows_baseline_is_qts(base: &mut TestAppContext) {
         on_qts(&rows(

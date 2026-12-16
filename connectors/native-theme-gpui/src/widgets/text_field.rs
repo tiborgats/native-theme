@@ -17,6 +17,7 @@ use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
+use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
     focus_seen, focus_state,
@@ -37,6 +38,13 @@ use super::{
 ///   `input.placeholder`, the caret in `colors.caret`, a misspelled word's
 ///   wave in `colors.spelling_error` where stated. The entered text takes
 ///   `input.text`.
+/// * **The text's row** in a single-line, a number and a time field: where
+///   the theme states `input.text_box_height` and the text's
+///   `centre_baseline`, the baseline they give, the placeholder's by its
+///   own; the content moves there as a whole, a prefix and a suffix of the
+///   `Input` too, one device pixel at most in a field of the platform's
+///   height. The `Input` has to take `geometry::input`'s refinement, which
+///   lays its text in the theme's font.
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
@@ -197,6 +205,8 @@ trait FieldState: 'static + Sized {
     fn is_off(&self) -> bool;
     fn selection_focused(&self, window: &Window, cx: &App) -> bool;
     fn selected(&self) -> std::ops::Range<usize>;
+    /// Whether the field is empty, so that its placeholder is drawn.
+    fn shows_placeholder(&self) -> bool;
     /// Whether the field masks its text and the whole of it is selected.
     fn masked_all_selected(&self) -> bool;
     fn restyle(&mut self, style: InputEditorStyle);
@@ -228,6 +238,9 @@ impl FieldState for InputState {
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
     }
+    fn shows_placeholder(&self) -> bool {
+        self.text().len() == 0
+    }
     fn masked_all_selected(&self) -> bool {
         let range = self.selected_range();
         self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
@@ -257,6 +270,9 @@ impl FieldState for TextareaState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn shows_placeholder(&self) -> bool {
+        self.text().len() == 0
     }
     fn masked_all_selected(&self) -> bool {
         let range = self.selected_range();
@@ -356,6 +372,9 @@ impl Kind {
 /// the theme states none, the selected text's, the caret's and a misspelled
 /// word's wave's where stated.
 struct Letters {
+    /// The row the text the field shows stands on, its placeholder's own
+    /// while it is empty.
+    row: Option<TextRow>,
     text: Option<Hsla>,
     placeholder: Option<Hsla>,
     selected: Hsla,
@@ -364,10 +383,16 @@ struct Letters {
 }
 
 impl Letters {
-    fn of(r: &ResolvedTheme, kind: Kind, state: WidgetState) -> Self {
+    fn of(r: &ResolvedTheme, kind: Kind, state: WidgetState, empty: bool) -> Self {
         let off = state.contains(WidgetState::DISABLED);
         let shown = |colour: Hsla| if off { doubled(colour) } else { colour };
+        let row = match kind {
+            Kind::Line if empty => TextRow::of(&r.input, &kind.placeholder(r, state)),
+            Kind::Line => TextRow::of(&r.input, &kind.text(r, state)),
+            Kind::Area => None,
+        };
         Self {
+            row,
             text: crate::text_color_of(&kind.text(r, state)).map(shown),
             placeholder: crate::text_color_of(&kind.placeholder(r, state)).map(shown),
             selected: shown(crate::hsla(r.colors.text_selection.foreground)),
@@ -604,12 +629,15 @@ impl RenderOnce for TextField {
                     .disabled(disabled);
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 layered(&state, Kind::Line, own, window, cx, |letters| {
-                    let input = input
+                    let mut input = input
                         .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
                         .when_some(letters.and_then(|l| l.text), |input, colour| {
                             input.text_color(colour)
                         });
+                    let style = input.style().clone();
+                    let row = letters.and_then(|l| l.row);
+                    let input = on_row(input, &style, Laid::Editor, row);
                     match trailing.filter(|_| letters.is_some()) {
                         Some(trailing) => div()
                             .flex()
@@ -618,7 +646,7 @@ impl RenderOnce for TextField {
                             .child(div().flex_1().min_w_0().child(input))
                             .child(trailing)
                             .into_any_element(),
-                        None => input.into_any_element(),
+                        None => input,
                     }
                 })
             }
@@ -654,7 +682,7 @@ impl RenderOnce for TextField {
                 let field = state.clone();
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 layered(&state, Kind::Line, own, window, cx, move |letters| {
-                    let input = Input::new(&field)
+                    let mut input = Input::new(&field)
                         .appearance(false)
                         .h_full()
                         .gap_0()
@@ -667,6 +695,9 @@ impl RenderOnce for TextField {
                         .when_some(letters.and_then(|l| l.text), |input, colour| {
                             input.text_color(colour)
                         });
+                    let style = input.style().clone();
+                    let row = letters.and_then(|l| l.row);
+                    let input = on_row(input, &style, Laid::Editor, row);
                     let spin = gpui_base::NumberInput::new(&field)
                         .when_some(label, |spin, label| spin.accessibility_label(label))
                         .size_full()
@@ -959,6 +990,7 @@ fn layered<S: FieldState>(
     // A masked field draws no decoration (gpui-base): its whole text takes
     // the selected text's colour while all of it is selected (*Open* 12).
     let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
+    let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
@@ -1000,7 +1032,7 @@ fn layered<S: FieldState>(
             kind.rings(),
         )
     });
-    let mut letters = Letters::of(r, kind, at);
+    let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
         letters.text = Some(letters.selected);
     }
@@ -1100,13 +1132,17 @@ fn time_field(
                 .into_any_element()
         });
     field.style().refine(&refinement);
-    let text = crate::text_color_of(&kind.text(r, at));
+    let text = kind.text(r, at);
     let field = field
         .flex()
         .w_full()
         .items_center()
         .border_color(gpui::transparent_black())
-        .when_some(text, |field, colour| field.text_color(colour));
+        .when_some(crate::text_color_of(&text), |field, colour| {
+            field.text_color(colour)
+        });
+    let row = TextRow::of(&r.input, &text);
+    let field = on_row(field, &refinement, Laid::Text, row);
     let framed = frame
         .relative()
         .flex()

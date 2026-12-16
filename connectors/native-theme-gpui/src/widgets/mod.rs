@@ -1133,6 +1133,7 @@ fn shown_focus(
 
 // The text fields (0.8.3 spec, the gpui part, G4).
 mod text_field;
+mod text_row;
 
 pub use text_field::{InputMenuLabels, TextField};
 
