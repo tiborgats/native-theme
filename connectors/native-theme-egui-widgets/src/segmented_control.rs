@@ -884,7 +884,8 @@ fn mirrored(
         .map(|label| {
             let room = ui.available_width() - margin.x;
             let galley = label.into_galley(ui, None, room, font.clone());
-            let (_, rect) = ui.allocate_space((galley.size() + margin).max(least));
+            let size = egui::vec2(galley.size().x + margin.x, galley.size().y + margin.y);
+            let (_, rect) = ui.allocate_space(size.max(least));
             row = row.union(rect);
             (galley.into(), rect)
         })

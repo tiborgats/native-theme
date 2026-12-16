@@ -877,12 +877,6 @@ impl ThemeAtlas {
     pub(crate) fn fonts(&self) -> Option<&egui::FontDefinitions> {
         self.0.fonts.as_ref()
     }
-
-    /// The families the atlas named for its texts (the 0.8.3 spec, E2).
-    #[cfg(test)]
-    pub(crate) fn names(&self) -> &crate::fonts::FontNames {
-        &self.0.names
-    }
 }
 
 impl ThemeAtlas {
