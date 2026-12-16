@@ -11,6 +11,12 @@ use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::{keys, layers, look as pass, motion, reads, scope};
 
+mod edit;
+mod items;
+
+pub use edit::Edited;
+pub use items::Item;
+
 /// The states egui draws the drop-down's button in its active entry in (`Response::widget_state`).
 const ACTIVE: WidgetState = WidgetState::PRESSED
     .union(WidgetState::FOCUSED)
@@ -45,13 +51,15 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 /// `combo_box.field` states, else over its `transition`; with neither, at once.
 ///
 /// Layout, interaction, popup management, keyboard handling, and accessibility
-/// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`].
+/// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`], a list of texts
+/// with [`ComboBox::show_index`], which has the platform's keys, and one whose text can be typed
+/// with [`ComboBox::show_editable`].
 ///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
 ///
 /// With no atlas installed, it behaves identically to `egui::ComboBox`.
-#[must_use = "You should call .show_ui()"]
+#[must_use = "You should call .show_ui(), .show_index() or .show_editable()"]
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
@@ -119,6 +127,17 @@ impl ComboBox {
         ui: &mut egui::Ui,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
+        self.drop_down(ui, |_, _| None, contents)
+    }
+
+    /// [`Self::show_ui`], an enabled drop-down of an atlas reading its `keys` first: they are
+    /// given the button's id, may open or close its list, and answer the text it then shows.
+    fn drop_down<R>(
+        self,
+        ui: &mut egui::Ui,
+        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<egui::WidgetText>,
+        contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
         let ComboBox {
             id_salt,
             selected_text,
@@ -159,6 +178,12 @@ impl ComboBox {
             .resolved(ui.ctx())
             .map(|r| Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)));
         scope::open(ui, Role::ComboBox, enabled, |ui| {
+            // egui's id of the button: `from_id_salt` takes the salt it is given as the source
+            // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
+            // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
+            let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
+            let keyed = ui.is_enabled().then(|| keys(ui.ctx(), button_id));
+            let selected_text = keyed.flatten().unwrap_or(selected_text);
             // The border's width: the stated one, else the scope's resting outline's, the one
             // egui draws.
             let border = sides
@@ -201,10 +226,6 @@ impl ComboBox {
             // shift, whose total margin is not `button_padding` where the stroke's width is
             // fractional; none where `button_frame` is off, as no class of this drop-down asks
             // for a frame.
-            // egui's id of the button: `from_id_salt` takes the salt it is given as the source
-            // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
-            // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
-            let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
             let open = egui::ComboBox::is_open(ui.ctx(), button_id);
             let look = if open {
                 ui.visuals().widgets.open
@@ -335,19 +356,8 @@ impl ComboBox {
             // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on
             let ctx = ui.ctx().clone();
             let closed_focus = !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id));
-            if closed_focus {
-                let opening = |event: &egui::Event| {
-                    matches!(event, egui::Event::Key { key: egui::Key::ArrowDown, pressed: true, modifiers, .. } if modifiers.alt)
-                        || matches!(event, egui::Event::Key { key: egui::Key::F4, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::NONE)
-                };
-                let opens = ctx.input_mut(|i| {
-                    let before = i.events.len();
-                    i.events.retain(|event| !opening(event));
-                    i.events.len() < before
-                });
-                if opens {
-                    egui::Popup::open_id(&ctx, popup_id(button_id));
-                }
+            if closed_focus && items::opening(&ctx) {
+                egui::Popup::open_id(&ctx, popup_id(button_id));
             }
             let contents = |ui: &mut egui::Ui| {
                 register_popup(ui, Role::ComboBoxList);
@@ -432,35 +442,67 @@ pub fn row<'a>(
     else {
         return ui.add(egui::Button::selectable(selected, atoms));
     };
+    tracked(ui, Some(r), selected, atoms)
+}
+
+/// [`row`] in a list with one current row, drawn as `r` states it; without `r` the current row
+/// is in egui's look of a chosen one.
+fn tracked<'a>(
+    ui: &mut egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
     let key = current_key(ui.layer_id().id);
     ui.scope(|ui| {
         // The id egui's `Button::atom_ui` gives the row: the scope's next.
         let id = ui.next_auto_id();
         let pass = ui.ctx().cumulative_pass_nr();
-        let mut current: Current = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+        let mut current: Current = ui
+            .ctx()
+            .data(|d| d.get_temp(key))
+            .unwrap_or_else(Current::opened);
         // a list not drawn in the last pass was closed: opened again, in a stock
         // `egui::ComboBox` too, it starts at the chosen row
         if current.pass.saturating_add(1) < pass {
-            current = Current::default();
+            current = Current::opened();
         }
         if current.pass != pass {
             current.rows = std::mem::take(&mut current.seen);
             current.pass = pass;
+            let pointer = ui.input(|i| i.pointer.latest_pos());
+            if current.led.is_some_and(|at| at != pointer) {
+                current.led = None;
+            }
             // egui hit-tests this pass's pointer against the last pass's rectangles before any
             // widget is added (`Context::read_response`), so the row under it is known here,
             // before the rows above it are drawn
-            if let Some(hovered) = current
+            let hovered = current
                 .rows
                 .iter()
-                .copied()
-                .find(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()))
-            {
-                current.row = Some(hovered);
+                .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
+            if current.led.is_none() && hovered.is_some() {
+                current.row = hovered;
             }
         }
+        let is_current = current
+            .row
+            .map_or(selected, |row| row == current.seen.len());
         current.seen.push(id);
-        let is_current = current.row.map_or(selected, |row| row == id);
+        let shown = is_current && current.reveal && !ui.is_sizing_pass();
+        if shown {
+            current.reveal = false;
+        }
         ui.ctx().data_mut(|d| d.insert_temp(key, current));
+        let reveal = |response: egui::Response| {
+            if shown {
+                response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+            }
+            response
+        };
+        let Some(r) = r else {
+            return reveal(ui.add(egui::Button::selectable(is_current, atoms)));
+        };
         let state = if !ui.is_enabled() {
             WidgetState::DISABLED
         } else if is_current
@@ -484,7 +526,7 @@ pub fn row<'a>(
             look.line = look.line.or(Some(egui::Color32::TRANSPARENT));
         }
         look.lay(ui.visuals_mut());
-        ui.add(egui::Button::selectable(selected, atoms).frame_when_inactive(is_current))
+        reveal(ui.add(egui::Button::selectable(selected, atoms).frame_when_inactive(is_current)))
     })
     .inner
 }
@@ -532,13 +574,38 @@ fn current_key(popup: egui::Id) -> egui::Id {
     popup.with("native_theme_egui_widgets::combo_box::Current")
 }
 
-/// An open list's current row, and its rows of the last pass and of this one.
+/// An open list's current row, by its number, and its rows of the last pass and of this one.
 #[derive(Clone, Debug, Default)]
 struct Current {
-    row: Option<egui::Id>,
+    /// `None` until the pointer or a key has moved it: the chosen row.
+    row: Option<usize>,
     rows: Vec<egui::Id>,
     seen: Vec<egui::Id>,
     pass: u64,
+    /// Where the pointer stood when a key moved the row, which the pointer takes over once it
+    /// has moved.
+    led: Option<Option<egui::Pos2>>,
+    /// The current row is to be scrolled into view.
+    reveal: bool,
+}
+
+impl Current {
+    /// A list just opened: at the chosen row, in view.
+    fn opened() -> Self {
+        Self {
+            reveal: true,
+            ..Self::default()
+        }
+    }
+
+    /// A key moves the row to `row` before the rows of pass `pass` are drawn, the pointer at
+    /// `pointer`.
+    fn go(&mut self, row: Option<usize>, pointer: Option<egui::Pos2>, pass: u64) {
+        self.row = row;
+        self.led = Some(pointer);
+        self.reveal = true;
+        self.pass = self.pass.max(pass.saturating_sub(1));
+    }
 }
 
 /// The look of a row of the open list in one state ([`row`]): each value where the theme states
@@ -661,6 +728,7 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
             let _ = RowLook::of(r, state, unmapped);
         }
     }
+    edit::noted(r, unmapped);
 }
 
 /// The drop-down's stated sides, from `combo_box`: its field's padding left and right, its

@@ -3,6 +3,7 @@
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
 use native_theme_egui_widgets::check_box::CheckBox;
+use native_theme_egui_widgets::combo_box::ComboBox;
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
@@ -180,6 +181,38 @@ pub(crate) fn show(
             },
         );
     });
+
+    caption(
+        reg,
+        ui,
+        "ComboBox of native-theme-egui-widgets, with the platform's keys (Role::ComboBox), and \
+         its editable form (Role::Input), which egui does not have",
+    );
+    ui.horizontal_wrapped(|ui| {
+        demo::widget(reg, ui, Role::ComboBox, normal, "themed ComboBox", |ui| {
+            ComboBox::from_id_salt("selection/themed-combo")
+                .show_index(ui, &mut state.combo, FRUITS.len(), fruit)
+                .accessible_name("themed ComboBox")
+        });
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            normal,
+            "themed ComboBox (editable)",
+            |ui| {
+                ComboBox::from_id_salt("selection/editable-combo")
+                    .show_editable(ui, &mut state.fruit, FRUITS.len(), fruit)
+                    .response
+                    .accessible_name("themed ComboBox (editable)")
+            },
+        );
+    });
+}
+
+/// The fruit of the row `row`; every row has one.
+fn fruit(row: usize) -> &'static str {
+    FRUITS.get(row).copied().unwrap_or_default()
 }
 
 /// The *Not themeable* line of the mixed box: what it draws where the theme states nothing for

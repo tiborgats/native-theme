@@ -163,6 +163,15 @@ pub(crate) fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
     ctx.memory_mut(|m| m.request_focus(id));
 }
 
+/// Puts the cursor of the field `id` behind all of `text`.
+pub(crate) fn cursor_at_end(ctx: &egui::Context, id: egui::Id, text: &str) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let all = egui::text::CCursorRange::select_all_str(text);
+    let end = egui::text::CCursorRange::one(all.primary);
+    state.cursor.set_char_range(Some(end));
+    state.store(ctx, id);
+}
+
 /// Whether Enter left the field of `response` in this pass; the key is used.
 #[cfg(feature = "datepicker")]
 pub(crate) fn entered(ui: &egui::Ui, response: &egui::Response) -> bool {

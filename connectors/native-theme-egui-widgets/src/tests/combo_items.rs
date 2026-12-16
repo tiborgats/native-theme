@@ -1,0 +1,522 @@
+//! The drop-down that knows its rows, and its editable form
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K160, K185).
+
+use super::*;
+
+use native_theme_egui::native_theme::{Direction, WidgetState};
+
+use crate::combo_box::Item;
+use crate::reads;
+
+const FRUITS: [&str; 5] = ["Apple", "Banana", "Blueberry", "Cherry", "Banana split"];
+
+/// A drop-down of `rows`, driven pass by pass, `text` its field's where `editable`; the clock
+/// goes a quarter of a second on at each pass.
+struct Combo {
+    ctx: egui::Context,
+    rows: Vec<Item>,
+    editable: bool,
+    enabled: bool,
+    selected: usize,
+    text: String,
+    time: f64,
+    out: egui::FullOutput,
+    id: egui::Id,
+    rect: egui::Rect,
+    changed: bool,
+    activated: bool,
+    /// The keys pressed in the last pass that the drop-down did not use.
+    passed: Vec<egui::Key>,
+}
+
+impl Combo {
+    fn of(ctx: egui::Context, editable: bool) -> Self {
+        let mut combo = Self {
+            ctx,
+            rows: FRUITS.map(Item::from).to_vec(),
+            editable,
+            enabled: true,
+            selected: 1,
+            text: FRUITS[1].to_owned(),
+            time: 0.0,
+            out: egui::FullOutput::default(),
+            id: egui::Id::NULL,
+            rect: egui::Rect::NOTHING,
+            changed: false,
+            activated: false,
+            passed: Vec::new(),
+        };
+        combo.frame(idle());
+        combo.frame(idle());
+        combo
+    }
+
+    fn breeze(editable: bool) -> Self {
+        Self::of(installed(&NtTheme::preset(Preset::KdeBreeze)), editable)
+    }
+
+    fn frame(&mut self, mut input: egui::RawInput) {
+        self.time += 0.25;
+        input.time = Some(self.time);
+        let Self {
+            ctx,
+            rows,
+            editable,
+            enabled,
+            selected,
+            text,
+            activated,
+            passed,
+            ..
+        } = self;
+        let (out, response) = response(ctx, input, |ui| {
+            let combo = ComboBox::from_id_salt("fruits")
+                .width(150.0)
+                .enabled(*enabled);
+            let get = |row: usize| rows[row].clone();
+            let response = if *editable {
+                let edited = combo.show_editable(ui, text, rows.len(), get);
+                *activated = edited.activated;
+                edited.response
+            } else {
+                combo.show_index(ui, selected, rows.len(), get)
+            };
+            *passed = ui.input(|i| {
+                let pressed = |event: &egui::Event| match event {
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                };
+                i.events.iter().filter_map(pressed).collect()
+            });
+            response
+        });
+        self.out = out;
+        self.id = response.id;
+        self.rect = response.rect;
+        self.changed = response.changed();
+    }
+
+    fn focused(mut self) -> Self {
+        self.ctx.memory_mut(|m| m.request_focus(self.id));
+        self.frame(idle());
+        self
+    }
+
+    fn press_with(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+        self.frame(egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..idle()
+        });
+    }
+
+    fn press(&mut self, key: egui::Key) {
+        self.press_with(key, egui::Modifiers::NONE);
+    }
+
+    fn letter(&mut self, text: &str) {
+        self.frame(egui::RawInput {
+            events: vec![egui::Event::Text(text.to_owned())],
+            ..idle()
+        });
+    }
+
+    fn click(&mut self, at: egui::Pos2) {
+        self.frame(moved(at));
+        self.frame(pointer(at, true));
+        self.frame(pointer(at, false));
+    }
+
+    fn is_open(&self) -> bool {
+        egui::ComboBox::is_open(&self.ctx, self.id)
+    }
+
+    fn has_focus(&self) -> bool {
+        self.ctx.memory(|m| m.has_focus(self.id))
+    }
+
+    /// Opens the list by F4, drawn at rest.
+    fn open(&mut self) {
+        self.press(egui::Key::F4);
+        for _ in 0..3 {
+            self.frame(idle());
+        }
+        assert!(self.is_open(), "F4 opens the list");
+    }
+
+    /// The text of the row drawn in the current row's fill, every one there is.
+    fn current(&self) -> Result<Vec<String>, String> {
+        let r = light(&NtTheme::preset(Preset::KdeBreeze));
+        let fill = native_theme_egui::fill_of(
+            &r.combo_box.item(WidgetState::HOVER),
+            "combo_box.item(HOVER).fill",
+        )
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("no fill")?;
+        let lit: Vec<egui::Rect> = rects(&self.out)
+            .into_iter()
+            .filter(|s| s.fill == fill && s.rect.top() > self.rect.bottom() - 1.0)
+            .map(|s| s.rect)
+            .collect();
+        Ok(flat(&self.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(text) => {
+                    let at = text.visual_bounding_rect().center();
+                    lit.iter()
+                        .any(|rect| rect.contains(at))
+                        .then(|| text.galley.text().to_owned())
+                }
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// The middle of the text `text` as drawn in the list.
+    fn row(&self, text: &str) -> Result<egui::Pos2, String> {
+        flat(&self.out.shapes)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(t)
+                    if t.galley.text() == text
+                        && t.visual_bounding_rect().top() > self.rect.bottom() =>
+                {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .ok_or(format!("no row {text}"))
+    }
+}
+
+#[test]
+fn the_keys_of_a_closed_drop_down_choose_without_opening() {
+    let mut combo = Combo::breeze(false).focused();
+    for (key, to) in [
+        (egui::Key::ArrowDown, 2),
+        (egui::Key::PageDown, 3),
+        (egui::Key::ArrowUp, 2),
+        (egui::Key::PageUp, 1),
+        (egui::Key::End, 4),
+        (egui::Key::ArrowDown, 4),
+        (egui::Key::Home, 0),
+        (egui::Key::ArrowUp, 0),
+    ] {
+        let from = combo.selected;
+        combo.press(key);
+        assert_eq!(combo.selected, to, "{key:?} from {from}");
+        assert_eq!(combo.changed, from != to, "{key:?} from {from}");
+        assert!(!combo.is_open() && combo.has_focus(), "{key:?}");
+        assert!(combo.passed.is_empty(), "{key:?} is used");
+    }
+    // a letter goes round the rows that start with it
+    for to in [1, 2, 4, 1] {
+        combo.letter("b");
+        assert_eq!(combo.selected, to);
+    }
+    combo.letter("x");
+    assert_eq!(combo.selected, 1);
+    // Enter does nothing and passes on
+    combo.press(egui::Key::Enter);
+    assert!(!combo.is_open());
+    assert_eq!(
+        (combo.selected, combo.passed.as_slice()),
+        (1, &[egui::Key::Enter][..])
+    );
+}
+
+#[test]
+fn the_keys_pass_over_a_disabled_row() {
+    let mut combo = Combo::breeze(false).focused();
+    combo.rows[2] = Item::new("Blueberry").enabled(false);
+    combo.rows[4] = Item::new("Banana split").enabled(false);
+    combo.press(egui::Key::ArrowDown);
+    assert_eq!(combo.selected, 3);
+    combo.press(egui::Key::End);
+    assert_eq!(combo.selected, 3);
+    combo.press(egui::Key::ArrowUp);
+    assert_eq!(combo.selected, 1);
+    combo.letter("b");
+    assert_eq!(combo.selected, 1, "the one enabled row that starts with it");
+}
+
+#[test]
+fn a_list_is_opened_by_space_alt_down_and_f4() {
+    for (key, modifiers) in [
+        (egui::Key::Space, egui::Modifiers::NONE),
+        (egui::Key::ArrowDown, egui::Modifiers::ALT),
+        (egui::Key::F4, egui::Modifiers::NONE),
+    ] {
+        let mut combo = Combo::breeze(false).focused();
+        combo.press_with(key, modifiers);
+        assert!(combo.is_open(), "{key:?}");
+        assert_eq!(combo.selected, 1, "{key:?}");
+    }
+}
+
+#[test]
+fn the_keys_of_an_open_list_move_its_highlight_and_enter_chooses() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    assert_eq!(combo.current()?, ["Banana"]);
+    for (key, to) in [
+        (egui::Key::ArrowDown, "Blueberry"),
+        (egui::Key::ArrowDown, "Cherry"),
+        (egui::Key::ArrowUp, "Blueberry"),
+        (egui::Key::End, "Banana split"),
+        (egui::Key::Home, "Apple"),
+        // nothing to these, the list as it was
+        (egui::Key::Space, "Apple"),
+        (egui::Key::Tab, "Apple"),
+    ] {
+        combo.press(key);
+        assert_eq!(combo.current()?, [to], "{key:?}");
+        assert!(combo.is_open() && combo.has_focus(), "{key:?}");
+        assert!(combo.passed.is_empty(), "{key:?} is used");
+        assert_eq!((combo.selected, combo.changed), (1, false), "{key:?}");
+    }
+    combo.press_with(egui::Key::Tab, egui::Modifiers::SHIFT);
+    assert!(combo.is_open() && combo.has_focus(), "Shift+Tab");
+    combo.letter("c");
+    assert_eq!(combo.current()?, ["Cherry"]);
+    combo.press(egui::Key::Enter);
+    assert!(!combo.is_open() && combo.has_focus());
+    assert_eq!((combo.selected, combo.changed), (3, true));
+    Ok(())
+}
+
+#[test]
+fn a_key_that_comes_before_the_lists_first_pass_is_not_lost() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.press(egui::Key::F4);
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Blueberry"]);
+    Ok(())
+}
+
+#[test]
+fn escape_closes_the_list_as_it_was() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.press(egui::Key::Escape);
+    assert!(!combo.is_open() && combo.has_focus());
+    assert!(combo.passed.is_empty(), "Escape is used");
+    assert_eq!((combo.selected, combo.changed), (1, false));
+    combo.open();
+    assert_eq!(combo.current()?, ["Banana"], "opened again");
+    Ok(())
+}
+
+#[test]
+fn a_resting_pointer_does_not_take_the_highlight_back() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    let apple = combo.row("Apple")?;
+    combo.frame(moved(apple));
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Apple"], "the pointer's row");
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana"], "the key's row");
+    combo.frame(moved(apple + egui::vec2(1.0, 0.0)));
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Apple"], "the pointer moved");
+    Ok(())
+}
+
+#[test]
+fn a_press_on_a_row_chooses_it_and_the_focus_comes_back() -> TestResult {
+    let mut combo = Combo::breeze(false);
+    combo.click(combo.rect.center());
+    combo.frame(idle());
+    combo.frame(idle());
+    assert!(combo.is_open(), "a press opens the list");
+    combo.click(combo.row("Cherry")?);
+    assert_eq!((combo.selected, combo.changed), (3, true));
+    combo.frame(idle());
+    assert!(!combo.is_open() && combo.has_focus());
+    // a press outside closes the list, nothing chosen
+    combo.open();
+    combo.click(egui::pos2(combo.rect.right() + 60.0, combo.rect.top()));
+    combo.frame(idle());
+    assert_eq!(combo.selected, 3);
+    assert!(!combo.is_open() && combo.has_focus(), "a press outside");
+    Ok(())
+}
+
+#[test]
+fn a_long_list_shows_the_current_row() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.rows = (0..40).map(|row| Item::new(format!("Row {row}"))).collect();
+    combo.selected = 30;
+    combo.open();
+    assert_eq!(combo.current()?, ["Row 30"], "opened");
+    combo.press(egui::Key::Home);
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Row 0"], "Home");
+    Ok(())
+}
+
+#[test]
+fn an_editable_drop_down_takes_a_typed_text_and_its_rows() -> TestResult {
+    let mut combo = Combo::breeze(true).focused();
+    combo.press(egui::Key::ArrowDown);
+    assert_eq!((combo.text.as_str(), combo.changed), ("Blueberry", true));
+    combo.press(egui::Key::ArrowUp);
+    assert_eq!(combo.text, "Banana");
+    // a letter and Space are typed, behind the text; the list stays closed
+    combo.letter("s");
+    combo.letter(" ");
+    assert_eq!((combo.text.as_str(), combo.changed), ("Bananas ", true));
+    assert!(!combo.is_open());
+    // Enter takes the text as typed and passes on
+    combo.press(egui::Key::Enter);
+    assert!(combo.activated);
+    assert_eq!(combo.text, "Bananas ");
+    assert_eq!(combo.passed, [egui::Key::Enter]);
+    combo.frame(idle());
+    assert!(combo.has_focus() && !combo.activated);
+    // the rows go on from the one chosen last
+    combo.press(egui::Key::ArrowDown);
+    assert_eq!(combo.text, "Blueberry");
+    // the open list's keys are not the field's
+    combo.open();
+    combo.letter("c");
+    assert_eq!(combo.text, "Blueberry");
+    assert_eq!(combo.current()?, ["Cherry"]);
+    combo.press(egui::Key::Backspace);
+    assert_eq!(combo.text, "Blueberry");
+    combo.press(egui::Key::Enter);
+    assert!(!combo.activated && !combo.is_open());
+    assert_eq!((combo.text.as_str(), combo.changed), ("Cherry", true));
+    // Escape leaves the text
+    combo.open();
+    combo.press(egui::Key::Home);
+    combo.press(egui::Key::Escape);
+    assert!(combo.has_focus() && !combo.is_open());
+    assert_eq!(combo.text, "Cherry");
+    Ok(())
+}
+
+#[test]
+fn the_arrow_of_an_editable_drop_down_opens_and_closes_its_list() -> TestResult {
+    let mut combo = Combo::breeze(true);
+    let arrow = combo.ctx.read_response(combo.id.with("arrow"));
+    let arrow = arrow.ok_or("no arrow")?.rect;
+    // K160: a column of 20, its right edge 2 from the widget's
+    assert!((arrow.width() - 20.0).abs() < 1e-3, "{arrow:?}");
+    assert!(
+        (combo.rect.right() - arrow.right() - 2.0).abs() < 1e-3,
+        "{arrow:?} in {:?}",
+        combo.rect
+    );
+    combo.click(combo.rect.left_center() + egui::vec2(20.0, 0.0));
+    assert!(!combo.is_open(), "a press on the text");
+    combo.click(arrow.center());
+    combo.frame(idle());
+    combo.frame(idle());
+    assert!(combo.is_open() && combo.has_focus());
+    combo.click(arrow.center());
+    combo.frame(idle());
+    assert!(!combo.is_open() && combo.has_focus(), "a second press");
+    combo.click(arrow.center());
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.click(combo.row("Cherry")?);
+    combo.frame(idle());
+    assert_eq!(combo.text, "Cherry");
+    assert!(!combo.is_open() && combo.has_focus());
+    Ok(())
+}
+
+#[test]
+fn the_arrow_of_an_editable_drop_down_has_its_own_states() -> TestResult {
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let want = |state: WidgetState| {
+        reads::icon(&r.combo_box.edit_chevron(state)).ok_or(format!("no colour at {state:?}"))
+    };
+    let (rest, hover) = (want(WidgetState::NONE)?, want(WidgetState::HOVER)?);
+    let disabled = want(WidgetState::DISABLED)?;
+    assert!(rest != hover && rest != disabled, "the case");
+    let drawn = |combo: &Combo| -> Result<egui::Color32, String> {
+        let arrow = combo.ctx.read_response(combo.id.with("arrow"));
+        let arrow = arrow.ok_or("no arrow")?.rect;
+        flat(&combo.out.shapes)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Mesh(mesh) if arrow.contains(mesh.calc_bounds().center()) => {
+                    mesh.vertices.iter().map(|v| v.color).max_by_key(|c| c.a())
+                }
+                _ => None,
+            })
+            .ok_or("no arrow drawn".to_owned())
+    };
+    let mut combo = Combo::breeze(true);
+    let text = combo.rect.left_center() + egui::vec2(20.0, 0.0);
+    let arrow = combo.rect.right_center() - egui::vec2(12.0, 0.0);
+    for (at, color, case) in [
+        (egui::pos2(0.0, 0.0), rest, "at rest"),
+        (text, rest, "the pointer on the text"),
+        (arrow, hover, "the pointer on the arrow"),
+    ] {
+        combo.frame(moved(at));
+        combo.frame(idle());
+        combo.frame(idle());
+        assert_eq!(drawn(&combo)?, color, "{case}");
+    }
+    combo.rows.clear();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(drawn(&combo)?, disabled, "no rows");
+    combo.click(arrow);
+    assert!(!combo.is_open(), "no rows");
+    let mut combo = Combo::breeze(true);
+    combo.enabled = false;
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(drawn(&combo)?, disabled, "disabled");
+    combo.click(arrow);
+    assert!(!combo.is_open(), "disabled");
+    Ok(())
+}
+
+#[test]
+fn the_arrow_of_an_editable_drop_down_stands_left_from_right_to_left() -> TestResult {
+    let breeze = NtTheme::preset(Preset::KdeBreeze);
+    let atlas = atlas_of(&breeze, |c| c.with_direction(Direction::Rtl));
+    let combo = Combo::of(installed_atlas(&atlas), true);
+    let arrow = combo.ctx.read_response(combo.id.with("arrow"));
+    let arrow = arrow.ok_or("no arrow")?.rect;
+    assert!((arrow.left() - combo.rect.left() - 2.0).abs() < 1e-3);
+    Ok(())
+}
+
+#[test]
+fn a_drop_down_that_knows_its_rows_works_without_an_atlas() -> TestResult {
+    let ctx = egui::Context::default();
+    let mut combo = Combo::of(ctx, false);
+    combo.click(combo.rect.center());
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.click(combo.row("Cherry")?);
+    assert_eq!((combo.selected, combo.changed), (3, true));
+    let mut combo = Combo::of(egui::Context::default(), true).focused();
+    combo.press(egui::Key::ArrowDown);
+    assert_eq!(combo.text, "Blueberry");
+    combo.open();
+    combo.press(egui::Key::Home);
+    combo.press(egui::Key::Enter);
+    assert_eq!(combo.text, "Apple");
+    Ok(())
+}
