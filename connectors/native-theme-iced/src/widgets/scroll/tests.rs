@@ -1,6 +1,6 @@
 use iced_core::time::Instant;
 use iced_widget::Space;
-use native_theme::{MotionPreference, Preset, ThemeContext, ThemePatch};
+use native_theme::{MotionPreference, Preset, StrokeAlign, ThemeContext, ThemePatch};
 
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};

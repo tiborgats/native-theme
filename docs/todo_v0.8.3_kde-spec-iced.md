@@ -148,13 +148,15 @@ query, or from a style function's `Background` and `Border` with a part's shadow
   turns on already; `widgets` then turns it on as well.
 - **If neither way meets §4** the numbers of both go to the session, which decides what is drawn. Until then `styles::shadow`
   stays, our boxes draw no shadow, and the rest of this unit and of the lane goes on.
-- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke stays one quad with a border. A
+- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke is one quad with a border and no fill. A
   per-side stroke that `Stroke::prevailing` does not reduce and that meets a rounded corner draws no line; the fill, the
   corners and the shadows stay, nothing is `Unmapped`, and the README's *Limits* names it.
-- **A translucent outline** (L125): the fill is a quad of its own, inset by the stroke's width, and the outline a quad with no
-  fill, in the colour the module `mapping` computes today. So nothing lies under it on either renderer.
-- `styles::*` keep one quad, since iced draws it. Under KDE only `progress_bar.track` and `scrollbar.thumb` have a
-  translucent centred stroke (the two snapshots); both get widgets of ours (I16, I7).
+- **Where a part's fill ends under its line** (L125; design run 13). A line lies inside its part's box whatever its `align`;
+  `align` says where the fill ends (`StrokeAlign`): the painter draws the fill first, a shape of its own on the box inset by 0,
+  half or the whole line's width with its corners' radii less by the same, then the line over it in its own colour, one
+  path for opaque and translucent lines. A line narrower than a device pixel is one device pixel at its share of the alpha.
+- `styles::*` keep one quad, since iced draws it, in the colour the module `mapping` computes; a `widgets::Button` draws its
+  style function's answer, which holds the fill in a translucent line's colour already, so that fill ends at the line's inner edge.
 
 *Not used:* gradients, which differ between the renderers: iced_wgpu eases between two stops, iced_tiny_skia does not.
 

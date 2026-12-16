@@ -925,6 +925,174 @@ fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
     Ok(())
 }
 
+/// A part's line lies inside its box at every alignment, which says where
+/// the fill ends (design run 13): under an opaque and a translucent line 2
+/// wide, all round and on the left side alone, the line's outer pixel and
+/// its inner one show the line over the fill where the fill reaches them,
+/// both at `Inside`, the inner one at `Center`, none at `Outside`, and over
+/// what is under the part where it does not; the pixel outside the box
+/// stays as it was and the one inside the line is the fill.
+#[test]
+fn a_parts_fill_ends_where_its_line_is_aligned() -> Mapped<()> {
+    let fill = ModelColor::new(0.0, 0.0, 1.0, 1.0);
+    let size = Size::new(20.0, 20.0);
+    let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+    let mut renderer = renderer();
+    for alpha in [1.0, 0.4] {
+        let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+        for (align, reached) in [
+            (StrokeAlign::Inside, [true, true]),
+            (StrokeAlign::Center, [false, true]),
+            (StrokeAlign::Outside, [false, false]),
+        ] {
+            let side = StrokeSide {
+                width: 2.0,
+                paint: Paint::Solid(line),
+            };
+            let none = StrokeSide::default();
+            for stroke in [
+                Stroke::uniform_aligned(2.0, line, align),
+                Stroke::sides(none.clone(), none.clone(), none, side, align),
+            ] {
+                let mut part = PartStyle::default();
+                part.fill = Paint::Solid(fill);
+                part.stroke = stroke.clone();
+                part.stated = PartStated::FILL | PartStated::STROKE;
+                renderer.reset(Rectangle::with_size(size));
+                paint_part(&mut renderer, bounds, &Look::of(&part, "test", None)?);
+                let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+                let red_at = |x: usize| rgba.get((10 * 20 + x) * 4).copied().map(f32::from);
+                // White is red 255, the fill and the line red 0.
+                let over = |reached: bool| if reached { 0.0 } else { 255.0 * (1.0 - alpha) };
+                let [outer, inner] = reached.map(over);
+                for (x, want) in [(3, 255.0), (4, outer), (5, inner), (6, 0.0)] {
+                    let red = red_at(x);
+                    assert!(
+                        red.is_some_and(|red| (red - want).abs() <= 1.0),
+                        "{align:?}, alpha {alpha}, {stroke:?}, x {x}: {red:?}, not {want}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// No quad of a part reaches outside its box, whatever its line's width,
+/// alignment and alpha, all round and side by side; and the fill, where
+/// the line's sides differ, ends on each side by that side's own width.
+#[test]
+fn no_quad_reaches_outside_the_box() {
+    let outer = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let aligns = [
+        (StrokeAlign::Inside, 0.0),
+        (StrokeAlign::Center, 0.5),
+        (StrokeAlign::Outside, 1.0),
+    ];
+    for (align, share) in aligns {
+        for alpha in [1.0, 0.3] {
+            let line = ModelColor::new(0.2, 0.3, 0.4, alpha);
+            let side = |width: f32| StrokeSide {
+                width,
+                paint: Paint::Solid(line),
+            };
+            for (stroke, widths) in [
+                (Stroke::uniform_aligned(1.0, line, align), [1.0; 4]),
+                (Stroke::uniform_aligned(3.0, line, align), [3.0; 4]),
+                (
+                    Stroke::sides(side(1.0), side(0.0), side(2.0), side(4.0), align),
+                    [1.0, 0.0, 2.0, 4.0],
+                ),
+            ] {
+                let mut part = PartStyle::default();
+                part.fill = Paint::Solid(ModelColor::WHITE);
+                part.stroke = stroke.clone();
+                part.stated = PartStated::FILL | PartStated::STROKE;
+                let quads = quads_of(&part, None);
+                for (quad, _) in &quads {
+                    assert!(quad.bounds.is_within(&outer), "{stroke:?}: {quad:?}");
+                }
+                let [(body, _), ..] = quads.as_slice() else {
+                    panic!("no quad: {stroke:?}")
+                };
+                assert_eq!(
+                    body.bounds,
+                    grown(outer, widths.map(|w| -w * share)),
+                    "{stroke:?}"
+                );
+                assert_eq!(body.border.width, 0.0, "{stroke:?}");
+            }
+        }
+    }
+}
+
+/// A line narrower than a device pixel is drawn one device pixel wide, its
+/// alpha times its share of that pixel (design run 13), the fill ending by
+/// the width stated.
+#[test]
+fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
+    let line = ModelColor::new(0.2, 0.3, 0.4, 0.8);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::WHITE);
+    part.stroke = Stroke::uniform_aligned(0.5, line, StrokeAlign::Center);
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    for (scale, width, share) in [(1.0, 1.0, 0.5), (1.25, 0.8, 0.625), (2.0, 0.5, 1.0)] {
+        let quads = quads_of(&part, Some(scale));
+        let [(body, _), (outline, _)] = quads.as_slice() else {
+            panic!("two quads: {quads:?}")
+        };
+        assert_eq!(
+            body.bounds,
+            Rectangle::new(Point::new(10.25, 10.25), Size::new(99.5, 39.5))
+        );
+        assert_eq!(outline.border.width, width, "at {scale}");
+        let alpha = outline.border.color.a;
+        assert!((alpha - 0.8 * share).abs() < 1e-6, "at {scale}: {alpha}");
+    }
+}
+
+/// A look faded as one over a backdrop shows, at every alignment of its
+/// line, each pixel of the look at full strength mixed towards the
+/// backdrop by the opacity (S §2.3's whole-widget fade).
+#[test]
+fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
+    let size = Size::new(20.0, 20.0);
+    let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+    let mut renderer = renderer();
+    let opacity = 0.5;
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        let mut part = PartStyle::default();
+        part.fill = Paint::Solid(ModelColor::new(0.2, 0.4, 0.8, 0.7));
+        part.stroke = Stroke::uniform_aligned(2.0, ModelColor::new(0.9, 0.1, 0.1, 0.4), align);
+        part.stated = PartStated::FILL | PartStated::STROKE;
+        let look = Look::of(&part, "test", None)?;
+        let mut row = |look: &Look| {
+            renderer.reset(Rectangle::with_size(size));
+            paint_part(&mut renderer, bounds, look);
+            let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+            rgba.get(10 * 20 * 4..11 * 20 * 4).map(<[u8]>::to_vec)
+        };
+        let whole = row(&look);
+        let faded = row(&look.faded_over(Color::WHITE, opacity));
+        for (i, (whole, faded)) in whole
+            .iter()
+            .flatten()
+            .zip(faded.iter().flatten())
+            .enumerate()
+        {
+            let want = 255.0 + (f32::from(*whole) - 255.0) * opacity;
+            let off = (f32::from(*faded) - want).abs();
+            assert!(off <= 2.0, "{align:?}, byte {i}: {faded}, not {want}");
+        }
+        assert!(whole.is_some_and(|row| row.iter().any(|v| *v < 200)));
+    }
+    Ok(())
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`; `None` where no cell lies there.
 fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {
@@ -985,44 +1153,64 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
     println!("the edge row within {worst:.3} steps of the area mix");
 }
 
-/// A uniform opaque stroke on a fill is one quad with a border; a
-/// translucent one is a fill inset by the stroke's width and an outline
-/// over no fill, in the colour the stroke shows over the fill.
+/// A uniform stroke on a fill, opaque or translucent, is a fill that ends
+/// where the alignment says, its corners rounded less by as much, and an
+/// outline on the box in the stroke's own colour.
 #[test]
-fn a_translucent_outline_lies_on_no_fill() {
+fn a_fill_is_a_shape_of_its_own_under_its_outline() {
     let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
     let mut part = PartStyle::default();
     part.fill = Paint::Solid(fill);
     part.corners = Corners::uniform(3.0);
     part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
-    part.stroke = Stroke::uniform(1.0, ModelColor::new(0.0, 0.0, 0.0, 1.0));
-    let opaque = quads_of(&part, None);
-    assert_eq!(opaque.len(), 1, "{opaque:?}");
-    let translucent = ModelColor::new(0.0, 0.0, 0.0, 0.25);
-    part.stroke = Stroke::uniform(1.0, translucent);
-    let quads = quads_of(&part, None);
-    let [(body, body_fill), (outline, outline_fill)] = quads.as_slice() else {
-        panic!("two quads: {quads:?}")
-    };
-    assert_eq!(
-        body.bounds,
-        Rectangle::new(Point::new(11.0, 11.0), Size::new(98.0, 38.0))
-    );
-    assert_eq!(body.border.radius, Radius::from(2.0));
-    assert_eq!(*body_fill, Background::Color(to_color(fill)));
-    assert_eq!(
-        outline.bounds,
-        Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0))
-    );
-    assert_eq!(*outline_fill, Background::Color(Color::TRANSPARENT));
-    assert_eq!(outline.border.width, 1.0);
-    let over = Line {
-        color: to_color(translucent),
-        align: LineAlign::Inside,
-        drawn: true,
+    for alpha in [1.0, 0.25] {
+        for (align, inset) in [
+            (StrokeAlign::Inside, 0.0),
+            (StrokeAlign::Center, 0.5),
+            (StrokeAlign::Outside, 1.0),
+        ] {
+            let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+            part.stroke = Stroke::uniform_aligned(1.0, line, align);
+            let quads = quads_of(&part, None);
+            let [(body, body_fill), (outline, outline_fill)] = quads.as_slice() else {
+                panic!("two quads: {quads:?}")
+            };
+            let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+            assert_eq!(body.bounds, grown(edge, [-inset; 4]), "{align:?}");
+            assert_eq!(body.border.radius, Radius::from(3.0 - inset), "{align:?}");
+            assert_eq!(*body_fill, Background::Color(to_color(fill)));
+            assert_eq!(outline.bounds, edge, "{align:?}");
+            assert_eq!(outline.border.radius, Radius::from(3.0), "{align:?}");
+            assert_eq!(*outline_fill, Background::Color(Color::TRANSPARENT));
+            assert_eq!(outline.border.width, 1.0);
+            assert_eq!(outline.border.color, to_color(line), "{align:?}");
+        }
     }
-    .over(to_color(fill));
-    assert_eq!(outline.border.color, over);
+}
+
+/// A style function's answer holds the fill in its line's colour already:
+/// a translucent line lies on no fill, which ends at its inner edge, and an
+/// opaque one on the whole fill.
+#[test]
+fn a_styles_translucent_line_lies_on_no_fill() {
+    let fill = Color::from_rgb(0.9, 0.9, 0.9);
+    let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    for (alpha, inset) in [(1.0, 0.0), (0.25, 1.0)] {
+        let border = Border {
+            color: Color { a: alpha, ..fill },
+            width: 1.0,
+            radius: Radius::from(3.0),
+        };
+        let mut recorder = Recorder::default();
+        let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]));
+        paint_part(&mut recorder, edge, &look);
+        let [(body, _), (outline, _)] = recorder.0.as_slice() else {
+            panic!("two quads: {:?}", recorder.0)
+        };
+        assert_eq!(body.bounds, grown(edge, [-inset; 4]), "alpha {alpha}");
+        assert_eq!(outline.bounds, edge);
+        assert_eq!(outline.border, border);
+    }
 }
 
 /// The largest difference between the screenshots `a` and `b` of a

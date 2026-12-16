@@ -38,23 +38,8 @@ pub(crate) struct Look {
     /// The colour of the content's text; `None` where the part states none.
     text: Option<Color>,
     /// The stroke's colour is the one iced is handed, already laid over the
-    /// fill ([`Look::of_style`]), so it is not laid over it again.
+    /// fill ([`Look::of_style`]): a translucent one lies on no fill.
     given: bool,
-    fill_end: FillEnd,
-}
-
-/// Where a look's fill ends under a line of one width all round.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum FillEnd {
-    /// Under the whole of an opaque line; at a translucent one's inner
-    /// edge, the line drawn in the colour it shows over the fill.
-    Line,
-    /// At a translucent line's middle, the line laid over what is drawn
-    /// ([`Look::filled_from_line_middle`]).
-    Middle,
-    /// This far in from the part's edge, the line laid over what is drawn
-    /// ([`Look::of_indicator`]).
-    Within(f32),
 }
 
 /// A part's stroke as the painter draws it.
@@ -115,40 +100,37 @@ impl Look {
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
-            fill_end: FillEnd::Line,
         })
     }
 
-    /// The look filled under a translucent line from the line's middle on,
-    /// as Breeze fills a scroll bar's handle on the rectangle its pen
-    /// strokes, half a pen in (`strokedRect`): the line's outer half lies
-    /// over what is under the part, its inner half over the fill, and at a
-    /// scale where the middle falls inside a device pixel that pixel holds
-    /// the fill by its share (kde-more.md K172: #b8baba at scale 1, light).
+    /// The look filled from its line's middle on, as Breeze fills a scroll
+    /// bar's handle on the rectangle its pen strokes, half a pen in
+    /// (`strokedRect`): the line's outer half lies over what is under the
+    /// part, its inner half over the fill, and at a scale where the middle
+    /// falls inside a device pixel that pixel holds the fill by its share
+    /// (kde-more.md K172: #b8baba at scale 1, light).
     pub(crate) fn filled_from_line_middle(mut self) -> Self {
-        self.fill_end = FillEnd::Middle;
+        if let Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) = &mut self.line {
+            *align = LineAlign::Center;
+        }
         self
     }
 
-    /// The look as an indicator's pass draws it
-    /// ([`native_theme::indicator_passes`]): the line inside the part's
-    /// edge whatever its alignment, which says where the fill ends: under
-    /// the whole line at `Inside`, at its centre line at `Center`, at its
-    /// inner edge at `Outside`. A line whose sides differ, which no preset
-    /// gives an indicator, lies on the fill whole.
-    fn of_indicator(mut self) -> Self {
-        let inset = match &mut self.line {
-            Some(Lines::Uniform { width, align, .. }) => {
-                outward(*width, std::mem::replace(align, LineAlign::Inside))
+    /// How far in from the part's edge its fill ends on each side, top,
+    /// right, bottom, left: on a side with a line by the line's width and
+    /// alignment ([`under_line`]), on the others at the edge. A line in the
+    /// colour iced is handed holds the fill already: the fill runs under an
+    /// opaque one and ends at a translucent one's inner edge.
+    fn fill_insets(&self) -> [f32; 4] {
+        match &self.line {
+            Some(Lines::Uniform { width, color, .. }) if self.given => {
+                [if color.a < 1.0 { *width } else { 0.0 }; 4]
             }
-            Some(Lines::Sides { align, .. }) => {
-                *align = LineAlign::Inside;
-                0.0
+            Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) => {
+                self.line_sides().map(|width| under_line(width, *align))
             }
-            None => 0.0,
-        };
-        self.fill_end = FillEnd::Within(inset);
-        self
+            None => [0.0; 4],
+        }
     }
 
     /// The look of a style function's answer: its fill `background`, its
@@ -176,7 +158,6 @@ impl Look {
             shadows,
             text: None,
             given: true,
-            fill_end: FillEnd::Line,
         }
     }
 
@@ -317,9 +298,11 @@ impl Look {
 
     /// This look faded by `opacity` as one with the widget it is part of
     /// over `backdrop`, the opaque colour under the widget: the fill mixed
-    /// towards the backdrop, the stroke over that fill and then mixed, each
-    /// shadow's alpha multiplied (`faded_as_one`). Where `opacity` is 1 or
-    /// not a number, the look as it is.
+    /// towards the backdrop, the stroke's colour too, its alpha kept, which
+    /// over the faded fill and over the backdrop alike shows the stroke
+    /// over what is under it, then mixed; each shadow's alpha multiplied
+    /// (`faded_as_one`). Where `opacity` is 1 or not a number, the look as
+    /// it is.
     pub(crate) fn faded_over(self, backdrop: Color, opacity: f32) -> Self {
         if !(opacity.is_finite() && opacity < 1.0) {
             return self;
@@ -327,6 +310,10 @@ impl Look {
         let fade = |under: Color, color: Color| faded_as_one(backdrop, under, color, opacity);
         let fill = self.fill.map(|fill| fade(backdrop, fill));
         let under = fill.unwrap_or(backdrop);
+        let stroke = |color: Color| Color {
+            a: color.a,
+            ..fade(backdrop, Color { a: 1.0, ..color })
+        };
         let line = self.line.map(|line| match line {
             Lines::Uniform {
                 width,
@@ -334,7 +321,7 @@ impl Look {
                 align,
             } => Lines::Uniform {
                 width,
-                color: fade(under, color),
+                color: stroke(color),
                 align,
             },
             Lines::Sides {
@@ -343,7 +330,7 @@ impl Look {
                 align,
             } => Lines::Sides {
                 widths,
-                colors: colors.map(|color| color.map(|color| fade(under, color))),
+                colors: colors.map(|color| color.map(stroke)),
                 align,
             },
         });
@@ -361,7 +348,6 @@ impl Look {
             line,
             shadows,
             text: self.text.map(|text| fade(under, text)),
-            given: true,
             ..self
         }
     }
@@ -554,9 +540,13 @@ fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<
     }
 }
 
-/// How far a stroke of `width` aligned `align` lies outside the part's
-/// edge.
-fn outward(width: f32, align: LineAlign) -> f32 {
+/// How far in from the part's edge a fill ends under a stroke of `width`
+/// aligned `align`. The stroke itself lies inside the edge at every
+/// alignment, which says how far the fill runs under it
+/// (`docs/archive/v0.8.0-spec.md` §2, "Fill and stroke"): under the whole
+/// stroke at `Inside`, to its centre line at `Center`, to its inner edge
+/// at `Outside`.
+fn under_line(width: f32, align: LineAlign) -> f32 {
     match align {
         LineAlign::Inside => 0.0,
         LineAlign::Center => width / 2.0,
@@ -572,19 +562,6 @@ fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
         y: bounds.y - top,
         width: (bounds.width + left + right).max(0.0),
         height: (bounds.height + top + bottom).max(0.0),
-    }
-}
-
-/// `radii` grown by `by` (shrunk where negative), a radius of 0 kept
-/// square and none below 0.
-fn radii_grown(radii: [f32; 4], by: f32) -> Radius {
-    let [top_left, top_right, bottom_right, bottom_left] =
-        radii.map(|r| if r > 0.0 { (r + by).max(0.0) } else { 0.0 });
-    Radius {
-        top_left,
-        top_right,
-        bottom_right,
-        bottom_left,
     }
 }
 
@@ -624,83 +601,91 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
         ..under
     };
     shadows(renderer, bounds, &outer, over_edge);
-    let background = |fill: Option<Color>| Background::Color(fill.unwrap_or(Color::TRANSPARENT));
-    match &look.line {
-        Some(Lines::Uniform {
-            width,
-            color,
-            align,
-        }) => {
-            let out = outward(*width, *align);
-            let band = Border {
-                width: *width,
-                color: *color,
-                radius: radii_grown(radii, out),
+    if let Some(fill) = fill {
+        body(renderer, bounds, radii, look.fill_insets(), fill);
+    }
+    shadows(renderer, bounds, &inner, under);
+    if let Some(line) = &look.line {
+        stroke(renderer, bounds, radii, line, 1.0);
+    }
+}
+
+/// The fill `fill` of a part on `bounds` with corners of `radii`, a shape
+/// of its own that ends `insets` in from the part's edge (top, right,
+/// bottom, left), each corner's radius less by the wider of the two sides
+/// it joins; nothing where they leave no room.
+fn body<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    insets: [f32; 4],
+    fill: Color,
+) {
+    let shape = grown(bounds, insets.map(|inset| -inset));
+    if !(shape.width > 0.0 && shape.height > 0.0) {
+        return;
+    }
+    let [top, right, bottom, left] = insets;
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+    let border = Border {
+        radius: Radius {
+            top_left: less(top_left, left, top),
+            top_right: less(top_right, top, right),
+            bottom_right: less(bottom_right, right, bottom),
+            bottom_left: less(bottom_left, bottom, left),
+        },
+        ..Border::default()
+    };
+    renderer.fill_quad(quad(shape, border), fill);
+}
+
+/// The stroke `line` of a part on `bounds` with corners of `radii`, over
+/// what is drawn, its alphas times `opacity`: a band of its width along the
+/// inside of the edge, whatever its alignment ([`under_line`]).
+fn stroke<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    line: &Lines,
+    opacity: f32,
+) {
+    let scale = crate::scale::current();
+    match line {
+        Lines::Uniform { width, color, .. } => {
+            let (width, share) = band(*width, scale);
+            let [top_left, top_right, bottom_right, bottom_left] = radii;
+            let border = Border {
+                width,
+                color: color.scale_alpha(opacity * share),
+                radius: Radius {
+                    top_left,
+                    top_right,
+                    bottom_right,
+                    bottom_left,
+                },
             };
-            let opaque = color.a >= 1.0 || fill.is_none();
-            // How far in from the edge a fill ends that the line is laid over.
-            let laid = match look.fill_end {
-                FillEnd::Middle if !opaque => Some(width / 2.0 - out),
-                FillEnd::Within(inset) if inset > 0.0 && fill.is_some() => Some(inset),
-                _ => None,
-            };
-            if opaque && inner.is_empty() && laid.is_none() {
-                renderer.fill_quad(quad(grown(bounds, [out; 4]), band), background(fill));
-                return;
-            }
-            if let Some(fill) = fill {
-                // A translucent line lies on no fill: the fill ends at the
-                // band's inner edge and the line is drawn in the colour it
-                // shows over the fill ([`Line::over`]), unless it is laid
-                // over what is drawn.
-                let inset = laid.unwrap_or(if opaque { 0.0 } else { width - out });
-                let body = grown(bounds, [-inset; 4]);
-                let border = Border {
-                    radius: radii_grown(radii, -inset),
-                    ..Border::default()
-                };
-                renderer.fill_quad(quad(body, border), fill);
-            }
-            shadows(renderer, bounds, &inner, under);
-            let color = match fill {
-                Some(fill) if !opaque && !look.given && laid.is_none() => Line {
-                    color: *color,
-                    align: *align,
-                    drawn: true,
-                }
-                .over(fill),
-                _ => *color,
-            };
-            renderer.fill_quad(
-                quad(grown(bounds, [out; 4]), Border { color, ..band }),
-                Color::TRANSPARENT,
-            );
+            renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
         }
-        Some(Lines::Sides {
-            widths,
-            colors,
-            align,
-        }) => {
-            if let Some(fill) = fill {
-                let border = Border {
-                    radius: radii_grown(radii, 0.0),
-                    ..Border::default()
-                };
-                renderer.fill_quad(quad(bounds, border), fill);
-            }
-            shadows(renderer, bounds, &inner, under);
-            sides(renderer, bounds, *widths, *colors, *align);
-        }
-        None => {
-            if let Some(fill) = fill {
-                let border = Border {
-                    radius: radii_grown(radii, 0.0),
-                    ..Border::default()
-                };
-                renderer.fill_quad(quad(bounds, border), fill);
-            }
-            shadows(renderer, bounds, &inner, under);
-        }
+        Lines::Sides { widths, colors, .. } => sides(
+            renderer,
+            bounds,
+            widths.map(|width| band(width, scale)),
+            colors.map(|color| color.map(|color| color.scale_alpha(opacity))),
+        ),
+    }
+}
+
+/// How wide a line of `width` is drawn at `scale` physical pixels per
+/// logical one, and the share of its alpha it is drawn at: one narrower
+/// than a physical pixel as one pixel at its share of it, every other as
+/// it is.
+fn band(width: f32, scale: f32) -> (f32, f32) {
+    let share = width * scale;
+    if share > 0.0 && share < 1.0 {
+        (1.0 / scale, share)
+    } else {
+        (width, 1.0)
     }
 }
 
@@ -709,9 +694,8 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
 /// `look` giving its look at any of their states and `now` the look of the
 /// state it is in, whose corners and shadows it has: the first pass as a
 /// part of its own ([`paint_part`]), each further one over what is drawn,
-/// its fill and then its line, their alphas times its opacity. Every line
-/// lies inside `bounds`, and the line's alignment says where the fills end
-/// ([`Look::of_indicator`]).
+/// its fill, ending where its line's alignment says, and then its line,
+/// their alphas times its opacity.
 pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -723,29 +707,16 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         Some(IndicatorFill::Looks(states)) => looks(states, &look),
         _ => Vec::new(),
     };
-    let mixed = |pass: &IndicatorPass| {
-        now.clone()
-            .mixed(&fill(pass), &looks(&pass.line, &look))
-            .of_indicator()
-    };
+    let mixed = |pass: &IndicatorPass| now.clone().mixed(&fill(pass), &looks(&pass.line, &look));
     let Some((first, over)) = passes.split_first() else {
-        paint_part(renderer, bounds, &now.clone().of_indicator());
+        paint_part(renderer, bounds, now);
         return;
     };
     paint_part(renderer, bounds, &mixed(first));
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = now.radii.map(|r| r.min(half).max(0.0));
     for pass in over {
-        let Look {
-            fill,
-            line,
-            fill_end,
-            ..
-        } = mixed(pass);
-        let inset = match fill_end {
-            FillEnd::Within(inset) => inset,
-            FillEnd::Line | FillEnd::Middle => 0.0,
-        };
+        let drawn = mixed(pass);
         let fill = match &pass.fill {
             Some(IndicatorFill::LineColor { states, alpha }) => {
                 // A line whose sides differ has no one colour to lay.
@@ -758,36 +729,14 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
                     .collect();
                 mix_colors(&colors).map(|color| color.scale_alpha(*alpha))
             }
-            _ => fill,
+            _ => drawn.fill,
         };
         if let Some(fill) = fill {
-            let border = Border {
-                radius: radii_grown(radii, -inset),
-                ..Border::default()
-            };
-            renderer.fill_quad(
-                quad(grown(bounds, [-inset; 4]), border),
-                fill.scale_alpha(pass.opacity),
-            );
+            let fill = fill.scale_alpha(pass.opacity);
+            body(renderer, bounds, radii, drawn.fill_insets(), fill);
         }
-        match line {
-            Some(Lines::Uniform { width, color, .. }) => {
-                let border = Border {
-                    width,
-                    color: color.scale_alpha(pass.opacity),
-                    radius: radii_grown(radii, 0.0),
-                };
-                renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
-            }
-            Some(Lines::Sides {
-                widths,
-                colors,
-                align,
-            }) => {
-                let colors = colors.map(|color| color.map(|c| c.scale_alpha(pass.opacity)));
-                sides(renderer, bounds, widths, colors, align);
-            }
-            None => {}
+        if let Some(line) = &drawn.line {
+            stroke(renderer, bounds, radii, line, pass.opacity);
         }
     }
 }
@@ -809,7 +758,7 @@ fn edge_cover(look: &Look, fill: Option<Color>, scale: f32) -> Option<f32> {
     else {
         return fill.map(|fill| fill.a);
     };
-    let inside = (width - outward(*width, *align)) * scale;
+    let inside = (width - under_line(*width, *align)) * scale;
     if inside.is_nan() || inside < 1.0 {
         return fill.map(|fill| fill.a);
     }
@@ -829,20 +778,19 @@ fn edge_cover(look: &Look, fill: Option<Color>, scale: f32) -> Option<f32> {
     })
 }
 
-/// One quad for each side of `widths` drawn in `colors`, top, right,
-/// bottom, left, aligned `align`: the top and bottom bands across the
-/// whole width, the left and right between them, so no two overlap.
+/// One quad for each side of `bands`, its width and the share of its alpha
+/// it is drawn at ([`band`]), drawn in `colors`, top, right, bottom, left,
+/// inside `outer`: the top and bottom bands across the whole width, the
+/// left and right between them, so no two overlap.
 fn sides<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
-    bounds: Rectangle,
-    widths: [f32; 4],
+    outer: Rectangle,
+    bands: [(f32, f32); 4],
     colors: [Option<Color>; 4],
-    align: LineAlign,
 ) {
-    let outer = grown(bounds, widths.map(|w| outward(w, align)));
-    let [top, right, bottom, left] = widths;
+    let [top, right, bottom, left] = bands.map(|(width, _)| width);
     let inner = grown(outer, [-top, -right, -bottom, -left]);
-    let bands = [
+    let quads = [
         Rectangle {
             x: outer.x,
             y: outer.y,
@@ -868,9 +816,9 @@ fn sides<Renderer: iced_core::Renderer>(
             height: inner.height,
         },
     ];
-    for ((band, width), color) in bands.into_iter().zip(widths).zip(colors) {
+    for ((side, (width, share)), color) in quads.into_iter().zip(bands).zip(colors) {
         if let Some(color) = color.filter(|_| width > 0.0) {
-            renderer.fill_quad(quad(band, Border::default()), color);
+            renderer.fill_quad(quad(side, Border::default()), color.scale_alpha(share));
         }
     }
 }
@@ -891,18 +839,10 @@ fn physical_layers(layers: &[ShadowLayer], scale: f64) -> Vec<shadow::Layer> {
         .collect()
 }
 
-/// Where [`paint_part`] may draw `look` on `bounds`: the box, grown by the
-/// stroke beyond its edge and by each outer shadow's offset, spread and
-/// blur's reach, and a pixel more for the cells' rounding.
+/// Where [`paint_part`] may draw `look` on `bounds`: the box, grown by each
+/// outer shadow's offset, spread and blur's reach, and a pixel more for the
+/// cells' rounding.
 fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
-    let stroke = match &look.line {
-        Some(Lines::Uniform { width, align, .. }) => outward(*width, *align),
-        Some(Lines::Sides { widths, align, .. }) => widths
-            .iter()
-            .map(|width| outward(*width, *align))
-            .fold(0.0, f32::max),
-        None => 0.0,
-    };
     let shadow = look
         .shadows
         .iter()
@@ -912,7 +852,7 @@ fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
             layer.offset_x.abs().max(layer.offset_y.abs()) + layer.spread.max(0.0) + blur + 1.0
         })
         .fold(0.0, f32::max);
-    grown(bounds, [stroke.max(shadow); 4])
+    grown(bounds, [shadow; 4])
 }
 
 /// What the shadows of a box are drawn with besides their layers.

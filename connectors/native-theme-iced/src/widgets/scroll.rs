@@ -16,8 +16,8 @@ use iced_core::{
 };
 use iced_widget::scrollable::{self, Scrollable, Scrollbar, Viewport};
 use native_theme::{
-    Direction, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeAlign,
-    StrokeSide, StyleQuery, WidgetState, scrollbar_thumb_line_states,
+    Direction, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
 use super::text_field::state_of;
@@ -155,16 +155,8 @@ impl ScrollLook {
     }
 }
 
-/// How far a line of `width` aligned `align` lies inside the part's edge.
-fn inward(width: f32, align: StrokeAlign) -> f32 {
-    match align {
-        StrokeAlign::Inside => width,
-        StrokeAlign::Center => width / 2.0,
-        _ => 0.0,
-    }
-}
-
-/// [`BarLook::inside`] of the groove `track` of a bar, vertical or not.
+/// [`BarLook::inside`] of the groove `track` of a bar, vertical or not: its
+/// line lies inside its edge, whatever its alignment.
 fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
     if !track.stated.contains(PartStated::STROKE) {
         return [0.0; 2];
@@ -174,17 +166,14 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
         _ => side.width.max(0.0),
     };
     match track.stroke.prevailing() {
-        Stroke::Uniform { width, align, .. } => [inward(width, align); 2],
+        Stroke::Uniform { width, .. } => [width; 2],
         Stroke::Complex(sides) => {
             let (start, end) = if vertical {
                 (&sides.left, &sides.right)
             } else {
                 (&sides.top, &sides.bottom)
             };
-            [
-                inward(drawn(start), sides.align),
-                inward(drawn(end), sides.align),
-            ]
+            [drawn(start), drawn(end)]
         }
         _ => [0.0; 2],
     }

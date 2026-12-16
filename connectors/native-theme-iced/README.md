@@ -826,7 +826,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `part_box` draws every shadow layer within one colour step of the CSS
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by
-  more); and a translucent outline with its fill beside it, never under it.
+  more); and a part's line inside its box whatever its `StrokeAlign`, over a
+  fill that is a shape of its own and ends where the alignment says: under
+  the whole line, at its centre line or at its inner edge.
   A pixel the box's edge crosses holds the fill and the line over it and
   the shadow mixed by the areas they cover in it, as the shadow lies under
   no part of the box (a line on one side alone counts as none there). It
