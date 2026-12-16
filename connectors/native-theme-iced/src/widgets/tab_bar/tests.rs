@@ -405,7 +405,7 @@ fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
             let page = iced_widget::column![bar, rule, filled(20.0, fill)];
             let page = iced_widget::container(page).padding(f32::from(off));
             let page = crate::widgets::window_scale(Some(scale), page);
-            let mut window = Window::new(page.into(), SIZE)?;
+            let mut window = Window::new(page, SIZE)?;
             let tabs: Vec<Rectangle> = Layout::new(&window.node)
                 .children()
                 .next()
