@@ -215,6 +215,21 @@ impl FramePointer {
             FrameLook::Rest
         }
     }
+
+    /// The flags the pointer adds to the state of the frame showing
+    /// `picked`: `HOVER` with `PRESSED` only where it is over the hitbox.
+    fn flags(&self, picked: FrameLook, window: &Window) -> WidgetState {
+        let pointed = || {
+            let hitbox = self.hitbox.borrow();
+            hitbox.as_ref().is_some_and(|h| h.is_hovered(window))
+        };
+        match picked {
+            FrameLook::Rest => WidgetState::NONE,
+            FrameLook::Hovered => WidgetState::HOVER,
+            FrameLook::Pressed if pointed() => WidgetState::HOVER | WidgetState::PRESSED,
+            FrameLook::Pressed => WidgetState::PRESSED,
+        }
+    }
 }
 
 /// An absolute box over the whole of its parent that lays the hitbox of
@@ -336,12 +351,17 @@ impl PartFrame {
         if let Some(told) = self.told {
             return told;
         }
-        let pointer = FramePointer {
+        self.answered().look(window)
+    }
+
+    /// The pointer this frame answers, its hitbox and its press in this
+    /// frame alone.
+    fn answered(&self) -> FramePointer {
+        FramePointer {
             hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
             pressed: Rc::new(RefCell::new(self.pressed.clone())),
             through_keys: self.shared.as_ref().is_some_and(|p| p.through_keys),
-        };
-        pointer.look(window)
+        }
     }
 
     /// Follows the pointer through `pointer`, shared with an element round
@@ -470,19 +490,13 @@ impl PartFrame {
     }
 
     /// The flags the pointer adds to the state of this frame showing
-    /// `picked`: `HOVER` with `PRESSED` only where it is over the frame, and
-    /// always where the look is told, its owner's press being the pointer's.
+    /// `picked` ([`FramePointer::flags`]): always `HOVER` with `PRESSED`
+    /// where the look is told, its owner's press being the pointer's.
     fn pointer(&self, picked: FrameLook, window: &Window) -> WidgetState {
-        let pointed = || match &self.hitbox {
-            Some(hitbox) => hitbox.is_hovered(window),
-            None => self.told.is_some(),
-        };
-        match picked {
-            FrameLook::Rest => WidgetState::NONE,
-            FrameLook::Hovered => WidgetState::HOVER,
-            FrameLook::Pressed if pointed() => WidgetState::HOVER | WidgetState::PRESSED,
-            FrameLook::Pressed => WidgetState::PRESSED,
+        if self.told.is_some() && picked == FrameLook::Pressed {
+            return WidgetState::HOVER | WidgetState::PRESSED;
         }
+        self.answered().flags(picked, window)
     }
 
     /// Paints the look at rest on `bounds`, which gpui's layout would first
@@ -630,6 +644,9 @@ impl Element for PartFrame {
                     }
                     self.hitbox = Some(hitbox);
                     self.pressed = Some(memory.pressed);
+                    if let Some(fading) = &self.fading {
+                        fading.wait(self.answered(), &memory.clocks);
+                    }
                 }
                 Some((memory.colours, memory.clocks))
             }

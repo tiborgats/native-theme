@@ -317,11 +317,10 @@ Not read from a comment: what is left of L175 once our own tooltips keep the pla
 
 ## gpui's fades and framed views (their review, 2026-12-16)
 
-Not read from a comment: what the fading engine and `ViewFrame` leave.
+Not read from a comment: what `ViewFrame` leaves.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| the gpui connector, parts that share one outgoing fade (a tab strip, a table's header) | The part whose fade another's takes over is painted one frame too long where it lies before the new one | E | For one frame the replaced part still shows its hovered fill at the progress it had; Breeze ends it as the new one leaves. The parts are painted in order, so the earlier one is drawn before the later one knows that it goes off; ending it in time needs the hitboxes of all the group's parts before the first is painted | gpui | M | NEW | `frame/fades.rs`, `Clocks::frame` and `Group` (read) | - |
 | native-theme-gpui README.md, *Lists and tables* | `[toolkit]`: official GPUI clips to a rectangle only | E | A list or a table fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner edge: 2.3 px on each side under Adwaita (radius 9, line 1). GPUI Fast cuts the view by the round edge | gpui | L | NEW | gpui 0.3.0 `window.rs` `ContentMask` (a `Bounds`); the connector's test `a_view_stays_inside_its_frames_round_corners` | closed when official GPUI clips by corner radii |
 
 ## Counts
@@ -330,13 +329,13 @@ The second row of design run 13 is sized by part, so it stands in no size column
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 136 | 85 | 34 | 38 | 12 |
+| E | 135 | 84 | 34 | 37 | 12 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 2 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 24 | 2 | 0 | 0 | 0 |
-| all | 203 | 109 | 51 | 41 | 13 |
+| all | 202 | 108 | 51 | 40 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
