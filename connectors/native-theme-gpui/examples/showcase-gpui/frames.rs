@@ -321,12 +321,13 @@ fn colour_claims(info: WidgetInfo, r: &ResolvedTheme, home: &str) -> WidgetInfo 
     }
 }
 
-/// `align` as the model names it.
+/// Where the fill ends under a line aligned `align`, which lies inside the
+/// part's edge at every alignment.
 fn align_name(align: StrokeAlign) -> &'static str {
     match align {
-        StrokeAlign::Center => "across the edge",
-        StrokeAlign::Outside => "outside the edge",
-        _ => "inside the edge",
+        StrokeAlign::Center => "inside the edge, the fill to its centre line",
+        StrokeAlign::Outside => "inside the edge, the fill to its inner edge",
+        _ => "inside the edge, the fill under all of it",
     }
 }
 

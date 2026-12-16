@@ -160,8 +160,11 @@ front:
    empty box at scale 1 is `Unmapped`; one that passes it while painting is drawn without its outer shadows and named
    by `widgets::dropped_shadows() -> Vec<Unmapped>`. K11 to K13 are
    tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
-2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
-   showcase's `faded_surface` does. So Windows' edge is right as well.
+2. **The fill**, a shape of its own on the box inset by 0, half or the whole line's width, as the line's `align` says
+   (L26; design run 13), its corners' radii less by the same; the line then lies over it as stated, in no computed
+   colour, inside the box at every alignment. A line narrower than a device pixel is one device pixel at its alpha
+   times its share. Where a toolkit's own widget draws the part, the contract's border colour, and the limit is
+   recorded.
 3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
    lacks; beside a round corner, sides of different colours are drawn as `Stroke::prevailing` where it reduces to
    one line (§10, rule 2: windows-11's `button.body`, as 0.8.2 drew it), and stay `Unmapped` where it does not; each

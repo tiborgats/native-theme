@@ -370,7 +370,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color` |
-| `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
+| `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
@@ -800,9 +800,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   bar's and the sidebar's take the stated side's colour, the toolbar draws its
   bottom side); the theme-drawn controls draw one whose sides share one
   colour on those sides, and report one of several colours `Unmapped`.
-  `widgets::PartFrame` draws a part's box itself: its fill ends at the inner
-  edge of a line laid across or outside the edge, and a per-side stroke is a
-  quad per side, each in its own colour; beside a round corner it draws the
+  `widgets::PartFrame` draws a part's box itself: its line lies inside the box
+  and its fill ends where the line's alignment says (under the whole line, at
+  its centre line or at its inner edge), and a per-side stroke is a quad per
+  side, each in its own colour; beside a round corner it draws the
   prevailing line (`Stroke::prevailing`) where the sides reduce to one, the
   fourth side's colour not drawn (Windows' darker bottom edge on its round
   buttons, combo boxes and text fields), and reports the part `Unmapped`
