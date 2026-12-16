@@ -735,10 +735,18 @@ impl RenderOnce for TabBar {
             tab_ring(native_theme::WidgetState::SELECTED),
         );
         // Where the tab's indicator is an underline, the line under the
-        // focused tab's label in place of the ring.
+        // focused tab's label in place of the ring: `tab.tab` at the focused
+        // state, selected or not (kde-breeze states it on a selected tab
+        // alone, K164).
+        let underline = |at| {
+            let ThemeSource::Next(r) = theme;
+            super::underline::Underline::shown(r, by_key, at, super::RingHomes::TAB, |r, s| {
+                r.tab.tab(s)
+            })
+        };
         let (idle_underline, selected_underline) = (
-            FocusUnderline::of_tab(theme, by_key, native_theme::WidgetState::NONE),
-            FocusUnderline::of_tab(theme, by_key, native_theme::WidgetState::SELECTED),
+            underline(native_theme::WidgetState::NONE),
+            underline(native_theme::WidgetState::SELECTED),
         );
         // An unselected tab's fill, at rest and under the pointer, and its
         // fade between them (K57): `tab.tab`'s fill and transition alone, as
@@ -782,7 +790,15 @@ impl RenderOnce for TabBar {
                 look.border_width
             };
             let recorded = selected_bounds.clone();
+            let line = if is_selected {
+                selected_underline
+            } else {
+                idle_underline
+            }
+            .filter(|_| focused == Some(ix));
+            let label_box = super::underline::TextBox::default();
             BaseTab::new(ix)
+                .relative()
                 .selected(is_selected)
                 .set_position(ix.saturating_add(1), total)
                 .accessibility_label(tab.label.clone())
@@ -841,17 +857,20 @@ impl RenderOnce for TabBar {
                         .border_color(transparent_black())
                     }
                 })
-                .child(
-                    font.text().child(tab.label).when_some(
-                        if is_selected {
-                            selected_underline
-                        } else {
-                            idle_underline
-                        }
-                        .filter(|_| focused == Some(ix)),
-                        |label, line| label.relative().child(line.under()),
-                    ),
-                )
+                .child(font.text().child(tab.label).when(line.is_some(), |label| {
+                    label.relative().child(super::underline::text_box(
+                        label_box.clone(),
+                        TAB_FOCUS_UNDERLINE_SELECTOR,
+                    ))
+                }))
+                .when_some(line, |tab, line| {
+                    // The tab's border, as `edged` sets it and a selected
+                    // tab that curves out clears its bottom.
+                    let [top, right, edge, left] =
+                        look.border_sides.unwrap_or([look.border_width; 4]);
+                    let under = if curves_out { px(0.) } else { edge };
+                    tab.child(line.painter(label_box, [top, right, under, left]))
+                })
                 .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
                     tab.relative().child(indicator(line, &look, bottom))
                 })
@@ -1009,93 +1028,11 @@ impl RenderOnce for TabBar {
     }
 }
 
-/// The debug selector of the box [`FocusUnderline::under`] lays over a
-/// focused tab's label, the label's own.
+/// The debug selector of the box laid over a focused tab's label, the
+/// label's own, whose line the tab paints under it
+/// ([`Underline`](super::underline::Underline), native-theme
+/// `FocusKind::Underline`: kde-breeze's, kde-more.md K164).
 pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underline";
-
-/// The line a focused tab draws under its label where the theme's indicator
-/// for the tab is an underline (`FocusKind::Underline`: kde-breeze's,
-/// kde-more.md K164), as the model places it (native-theme `FocusKind`): the
-/// label's box with each edge moved outward to a whole logical pixel, the
-/// line `width` high, its upper edge `offset` below the box's lower edge,
-/// from the box's left edge to `width` past its right edge, in both
-/// directions of writing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct FocusUnderline {
-    /// The stroke's colour.
-    color: Hsla,
-    /// The stroke's width: positive and finite.
-    width: f32,
-    /// `offset`: finite.
-    offset: f32,
-}
-
-impl FocusUnderline {
-    /// The line `f` states: `None` where it is no underline, or its stroke
-    /// is none, per side, or of a width that is not positive, or its width or
-    /// offset is not finite ([`TabLook::ring_unmapped`] names a stroke stated
-    /// per side).
-    fn of(f: &native_theme::FocusIndicator) -> Option<Self> {
-        if f.kind != native_theme::FocusKind::Underline {
-            return None;
-        }
-        let native_theme::Stroke::Uniform { width, color, .. } = f.stroke else {
-            return None;
-        };
-        (width.is_finite() && width > 0.0 && f.offset.is_finite()).then(|| Self {
-            color: crate::hsla(color),
-            width,
-            offset: f.offset,
-        })
-    }
-
-    /// The line a tab draws while it has the focus, `by_key` whether the
-    /// focus followed a key press: the underline [`super::part_focus`] picks
-    /// for `tab.tab` at the focused state and `at`, where the theme shows it
-    /// for that focus, by the trigger rule of the ring
-    /// (`ThemeSource::ring`; an unstated trigger is the tab's own,
-    /// keyboard only).
-    fn of_tab(theme: ThemeSource<'_>, by_key: bool, at: native_theme::WidgetState) -> Option<Self> {
-        let ThemeSource::Next(r) = theme;
-        let part = r.tab.tab(super::focus_state(by_key) | at);
-        let (f, _) = super::part_focus(r, &part, super::RingHomes::TAB)?;
-        let line = Self::of(f)?;
-        let keyboard_only = f
-            .trigger
-            .is_none_or(|trigger| trigger == native_theme::FocusTrigger::KeyboardOnly);
-        (by_key || !keyboard_only).then_some(line)
-    }
-
-    /// An absolute box over the label, as large as it, that paints the line
-    /// under it.
-    fn under(self) -> impl IntoElement {
-        let line = self;
-        let paint = canvas(
-            |_, _, _| (),
-            move |label, _, window, _| {
-                let left = f32::from(label.left()).floor();
-                let right = f32::from(label.right()).ceil();
-                let bottom = f32::from(label.bottom()).ceil();
-                let top = bottom + line.offset;
-                window.paint_quad(gpui::fill(
-                    Bounds::new(
-                        point(px(left), px(top)),
-                        size(px(right - left + line.width), px(line.width)),
-                    ),
-                    line.color,
-                ));
-            },
-        )
-        .size_full();
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .debug_selector(|| TAB_FOCUS_UNDERLINE_SELECTOR.into())
-            .child(paint)
-    }
-}
 
 /// What Left and Right do while a tab of the bar has the focus, before
 /// gpui-base's `Tabs` takes them: they make the next tab, the one to the

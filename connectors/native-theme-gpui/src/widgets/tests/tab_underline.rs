@@ -4,29 +4,30 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::Modifiers;
+use gpui::{Modifiers, ScaledPixels};
 use native_theme::{FocusKind, Stroke};
 
 use super::scene_read::scene_quads;
 use super::*;
 use crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR;
 
-/// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected, in the
-/// scheme `ctx`.
+/// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected at first,
+/// then the one last activated, in the scheme `ctx`.
 fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut VisualTestContext {
-    let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let selected: Rc<RefCell<usize>> = Rc::default();
     let cx = window_with_resolved(
         cx,
         Preset::KdeBreeze,
         ctx,
         |_| {},
         Box::new(move |_, _| {
-            let activated = activated.clone();
+            let selected = selected.clone();
+            let at = *selected.borrow();
             TabBar::new("t")
                 .w_full()
                 .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
-                .selected_index(0)
-                .on_click(move |ix, _, _| activated.borrow_mut().push(*ix))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *selected.borrow_mut() = *ix)
                 .into_any_element()
         }),
     );
@@ -36,15 +37,20 @@ fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut Visu
 }
 
 /// Under kde-breeze, light and dark, no tab draws the line at rest; after an
-/// arrow key the focused tab draws it under its label, the label's box each
-/// edge moved out to a whole logical pixel, `stroke.width` high, `offset`
-/// below the box, from its left edge to `stroke.width` past its right; a
-/// click, as kde-breeze says keyboard only, leaves none.
+/// arrow key the focused tab, selected, draws the line the core states at
+/// `tab.tab(SELECTED|FOCUS_VISIBLE)` under its label (design run 9 ruling
+/// 5): the label's box each edge moved out to a whole logical pixel, the
+/// line `stroke.width` thick, its centre `offset` below the box, reaching
+/// half the width past the box on either side, each edge times the scale
+/// rounded to a whole device pixel, halves up, and clipped to the tab's box
+/// so rounded; a click, as kde-breeze says keyboard only, leaves none.
 #[gpui::test]
 fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::KdeBreeze, &ctx);
-        let tab = r.tab.tab(WidgetState::FOCUS_VISIBLE);
+        let tab = r
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
         let indicator = crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
             .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset));
         assert!(
@@ -72,20 +78,42 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
             bounds(cx, "tab1").contains(&label.center()),
             "the line is under the focused tab's label"
         );
-        let left = f32::from(label.left()).floor();
-        let right = f32::from(label.right()).ceil();
-        let top = f32::from(label.bottom()).ceil() + offset;
-        let want = Bounds::new(
-            point(px(left), px(top)),
-            gpui::size(px(right - left + width), px(width)),
-        );
         let (scale, quads) = cx.update(|window, _| (window.scale_factor(), scene_quads(window)));
-        let want = want.scale(scale);
-        // The selected tab's indicator is drawn in the same colour.
-        let tab1 = bounds(cx, "tab1").scale(scale);
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let tab1 = bounds(cx, "tab1");
+        let centre = f32::from(label.bottom()).ceil() + offset;
+        let want = Bounds::from_corners(
+            point(
+                ScaledPixels(
+                    device(f32::from(label.left()).floor() - width / 2.)
+                        .max(device(f32::from(tab1.left()))),
+                ),
+                ScaledPixels(device(centre - width / 2.).max(device(f32::from(tab1.top())))),
+            ),
+            point(
+                ScaledPixels(
+                    device(f32::from(label.right()).ceil() + width / 2.)
+                        .min(device(f32::from(tab1.right()))),
+                ),
+                ScaledPixels(device(centre + width / 2.).min(device(f32::from(tab1.bottom())))),
+            ),
+        );
+        assert!(
+            want.size.width.0 > 0. && want.size.height.0 > 0.,
+            "the clip leaves the line: {want:?}"
+        );
+        // The selected tab's indicator is drawn in the same colour, along
+        // its top edge, above the label: what is drawn from the label's top
+        // down is the focus line alone.
+        let tab1 = tab1.scale(scale);
+        let label_top = ScaledPixels(f32::from(label.top()) * scale);
         let lines: Vec<_> = quads
             .iter()
-            .filter(|q| q.background.as_solid() == Some(color) && q.bounds.intersects(&tab1))
+            .filter(|q| {
+                q.background.as_solid() == Some(color)
+                    && q.bounds.intersects(&tab1)
+                    && q.bounds.bottom() > label_top
+            })
             .map(|q| q.bounds)
             .collect();
         assert_eq!(

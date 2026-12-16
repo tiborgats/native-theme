@@ -417,6 +417,18 @@ impl RenderOnce for Expander {
                 .flatten()
         };
         let (pointer_ring, key_ring) = (ring(false), ring(true));
+        // Where the title row's indicator is an underline, the line under
+        // its title in place of the ring (kde-more.md K201).
+        let underline = |by_key: bool| {
+            super::underline::Underline::shown(
+                r,
+                by_key,
+                WidgetState::NONE,
+                super::RingHomes::EXPANDER,
+                |r, s| r.expander.header(s),
+            )
+        };
+        let (pointer_line, key_line) = (underline(false), underline(true));
         let line = look.line.unwrap_or(border);
         let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
@@ -463,11 +475,12 @@ impl RenderOnce for Expander {
                     window,
                     cx,
                 );
-                let row_ring = match seen {
-                    Some(true) => key_ring,
-                    Some(false) => pointer_ring,
-                    None => None,
+                let (row_ring, row_line) = match seen {
+                    Some(true) => (key_ring, key_line),
+                    Some(false) => (pointer_ring, pointer_line),
+                    None => (None, None),
                 };
+                let title_box = super::underline::TextBox::default();
                 let colour = match look.arrow_hovered {
                     Some(hover) if is_hovered => hover,
                     _ => look.arrow.unwrap_or(muted),
@@ -513,7 +526,13 @@ impl RenderOnce for Expander {
                 }
                 .relative()
                 .child(item.title)
-                .children(observed(&parts, Part::ExpanderTitle(ix)));
+                .children(observed(&parts, Part::ExpanderTitle(ix)))
+                .when(row_line.is_some(), |title| {
+                    title.child(super::underline::text_box(
+                        title_box.clone(),
+                        EXPANDER_FOCUS_UNDERLINE_SELECTOR,
+                    ))
+                });
                 let row = PartFrame::answering((id.clone(), ix), &header_parts, "expander.header")
                     .map(|frame| {
                         let frame = padded(frame, look.padding)
@@ -629,7 +648,13 @@ impl RenderOnce for Expander {
                         };
                         let bottom = if parted { line_width } else { side };
                         part_bounds_above(Part::ExpanderItem(ix), observer, side, bottom)
-                    }));
+                    }))
+                    // The line under the focused title, clipped to the item's
+                    // box: a closed item's ends at its header.
+                    .when_some(row_line, |item, line| {
+                        let under = if parted { line_width } else { px(0.) };
+                        item.child(line.painter(title_box, [px(0.), px(0.), under, px(0.)]))
+                    });
                 if own_frames {
                     framed_by(
                         &container,
@@ -717,20 +742,35 @@ fn observed(parts: &Option<PartBounds>, part: Part) -> Option<impl IntoElement +
         .map(|observer| part_bounds(part, observer, px(0.)))
 }
 
+/// The debug selector of the box laid over a focused title, the title's
+/// own, whose line its item paints under it
+/// ([`Underline`](super::underline::Underline), native-theme
+/// `FocusKind::Underline`: kde-breeze's, kde-more.md K201).
+pub(crate) const EXPANDER_FOCUS_UNDERLINE_SELECTOR: &str = "native-expander-focus-underline";
+
 impl ExpanderLook {
     /// Where the focused title row draws no focus indicator of the theme's,
     /// its home: the row draws its own ring, `expander.header(FOCUSED).focus`
-    /// ([`RingHomes::EXPANDER`](super::RingHomes::EXPANDER)), and none where
-    /// the theme states none for it, which is reported here at
+    /// ([`RingHomes::EXPANDER`](super::RingHomes::EXPANDER)), or the line
+    /// under its title where that is an underline, and none where the theme
+    /// states none for it, which is reported here at
     /// `expander.header(FOCUSED).focus`, or states one the theme-drawn
-    /// controls cannot draw ([`part_ring_unmapped`](super::part_ring_unmapped)).
-    /// `None` where it draws the stated one, or the theme states that the row
-    /// has none.
+    /// controls cannot draw ([`part_ring_unmapped`](super::part_ring_unmapped);
+    /// of an underline, a stroke stated per side). `None` where it draws the
+    /// stated one, or the theme states that the row has none.
     #[must_use]
     pub fn ring_unmapped(r: &native_theme::ResolvedTheme) -> Option<crate::Unmapped> {
         let header = r.expander.header(WidgetState::FOCUSED);
         if !header.stated.contains(native_theme::PartStated::FOCUS) {
             return Some(crate::Unmapped("expander.header(FOCUSED).focus"));
+        }
+        if let Some((f, homes)) = super::part_focus(r, &header, super::RingHomes::EXPANDER)
+            && f.kind == native_theme::FocusKind::Underline
+        {
+            return match f.stroke {
+                native_theme::Stroke::None | native_theme::Stroke::Uniform { .. } => None,
+                _ => Some(crate::Unmapped(homes.stroke)),
+            };
         }
         super::part_ring_unmapped(r, &header, super::RingHomes::EXPANDER)
     }

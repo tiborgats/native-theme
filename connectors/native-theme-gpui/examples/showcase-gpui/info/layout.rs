@@ -926,16 +926,7 @@ pub fn native_expander(
         .filter(|(_, open)| *open)
         .map(|(title, _)| *title)
         .collect();
-    let info = super::own_focus_not_drawn(
-        info,
-        &r.expander.header(WidgetState::FOCUSED),
-        "expander.header(FOCUSED).focus",
-        "which the Expander's title row does not draw",
-    )
-    .not_themeable(
-        "focus look",
-        "none: the Expander's title row is no Tab stop and takes no focus, a click alone opening it (native-theme-gpui/widgets/expander.rs, Expander: gpui-base's AccordionTrigger with no focus handle), so it draws no focus look",
-    );
+    let info = expander_focus(info, r);
     let fill = stated_claim(
         "fill",
         "expander.container(NONE).fill",
@@ -1360,6 +1351,14 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
 fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
     use native_theme::{FocusTrigger, Stroke};
     use native_theme_gpui::widgets::{RingHomes, part_focus, part_ring_unmapped};
+    let selected = r
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+    if let Some((f, homes)) = part_focus(r, &selected, RingHomes::TAB)
+        && f.kind == native_theme::FocusKind::Underline
+    {
+        return tab_bar_underline(info, r, f, homes, &selected);
+    }
     let part = r.tab.tab(WidgetState::FOCUSED);
     let Some((f, homes)) = part_focus(r, &part, RingHomes::TAB) else {
         return info.config(
@@ -1368,7 +1367,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         );
     };
     if f.kind == native_theme::FocusKind::Underline {
-        return tab_bar_underline(info, r, f, homes);
+        return tab_bar_underline(info, r, f, homes, &part);
     }
     if let Some(unmapped) = part_ring_unmapped(r, &part, RingHomes::TAB) {
         return info.config(
@@ -1469,20 +1468,20 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 }
 
 /// `info` with the line `widgets::TabBar` draws under a focused tab's label
-/// where the tab's indicator `f`, at `homes`, is an underline (kde-breeze's,
-/// kde-more.md K164), as `FocusUnderline` reads it
-/// (native-theme-gpui/widgets/tab_bar.rs); a stroke it cannot draw is named
-/// at its home (`TabLook::ring_unmapped`).
+/// where the tab's indicator `f` at `part`, at `homes`, is an underline
+/// (kde-breeze's on a selected tab, kde-more.md K164), as `Underline` reads
+/// it (native-theme-gpui/widgets/underline.rs); a stroke it cannot draw is
+/// named at its home (`TabLook::ring_unmapped`).
 #[cfg(feature = "widgets")]
 fn tab_bar_underline(
     info: WidgetInfo,
     r: &NtTheme,
     f: &native_theme::FocusIndicator,
     homes: native_theme_gpui::widgets::RingHomes,
+    part: &native_theme::PartStyle,
 ) -> WidgetInfo {
-    use native_theme::{FocusTrigger, Stroke};
-    let part = r.tab.tab(WidgetState::FOCUSED);
-    if let Some(unmapped) = TabLook::ring_unmapped(r, &part).first() {
+    use native_theme::Stroke;
+    if let Some(unmapped) = TabLook::ring_unmapped(r, part).first() {
         return info.config(
             "focus line",
             format!(
@@ -1502,26 +1501,91 @@ fn tab_bar_underline(
             return info.config(
                 "focus line",
                 format!(
-                    "none: the theme states no line, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/tab_bar.rs, FocusUnderline::of)"
+                    "none: the theme states no line, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/underline.rs, Underline::of)"
                 ),
             );
         }
     };
+    info.config("focus line", underline_text(f, at, width, "tab", "label"))
+}
+
+/// What a focus underline `f` stated at `at`, `width` wide, draws on the
+/// focused `widget` under its `text` (native-theme `FocusKind::Underline`,
+/// design run 9 ruling 5).
+#[cfg(feature = "widgets")]
+fn underline_text(
+    f: &native_theme::FocusIndicator,
+    at: &str,
+    width: f32,
+    widget: &str,
+    text: &str,
+) -> String {
+    use native_theme::FocusTrigger;
     let trigger = match f.trigger {
         Some(FocusTrigger::KeyboardOnly) | None => {
-            "on the focused tab, for a focus that followed a key press only"
+            format!("on the focused {widget}, for a focus that followed a key press only")
         }
-        Some(_) => "on the focused tab",
+        Some(_) => format!("on the focused {widget}"),
     };
-    info.config(
-        "focus line",
-        format!(
-            "{trigger}: a line under the label in {at}.stroke.color, {at}.stroke.width, {}px, high, its top {at}.offset, {}px, below the label's box with each edge moved out to a whole logical pixel, from the box's left edge to {}px past its right, in place of a ring (native-theme FocusKind::Underline; native-theme-gpui/widgets/tab_bar.rs, FocusUnderline)",
-            px_text(width),
-            px_text(f.offset),
-            px_text(width)
-        ),
+    format!(
+        "{trigger}: a line under the {text} in {at}.stroke.color, {at}.stroke.width, {}px, thick, its centre {at}.offset, {}px, below the {text}'s box with each edge moved out to a whole logical pixel, reaching {}px past the box on either side, each edge times the window's scale rounded to a whole device pixel, halves up, and clipped to the {widget}'s box, in place of a ring (native-theme FocusKind::Underline; native-theme-gpui/widgets/underline.rs, Underline::rect)",
+        px_text(width),
+        px_text(f.offset),
+        px_text(width / 2.)
     )
+}
+
+/// `info` with the focus look `widgets::Expander`'s title row draws, a Tab
+/// stop: the line under its title where the theme's indicator for
+/// `expander.header` is an underline (kde-breeze's, kde-more.md K201), else
+/// the row's own ring where the theme states one; what it cannot draw is
+/// named at its home (`ExpanderLook::ring_unmapped`).
+#[cfg(feature = "widgets")]
+fn expander_focus(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    use native_theme::Stroke;
+    use native_theme_gpui::widgets::{ExpanderLook, RingHomes, part_focus};
+    if let Some(unmapped) = ExpanderLook::ring_unmapped(r) {
+        return info.config(
+            "focus look",
+            format!(
+                "not mapped: {}: no indicator of the title row's own the theme-drawn controls can draw, and the row draws no other (native-theme-gpui/widgets/expander.rs, ExpanderLook::ring_unmapped)",
+                unmapped.home()
+            ),
+        );
+    }
+    let part = r.expander.header(WidgetState::FOCUS_VISIBLE);
+    match part_focus(r, &part, RingHomes::EXPANDER) {
+        Some((f, homes)) if f.kind == native_theme::FocusKind::Underline => {
+            let at = homes.kind.strip_suffix(".kind").unwrap_or(homes.kind);
+            match &f.stroke {
+                Stroke::Uniform { width, .. }
+                    if width.is_finite() && f.offset.is_finite() && *width > 0.0 =>
+                {
+                    info.config(
+                        "focus line",
+                        underline_text(f, at, *width, "title row", "title"),
+                    )
+                }
+                _ => info.config(
+                    "focus line",
+                    format!(
+                        "none: the theme states no line, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/underline.rs, Underline::of)"
+                    ),
+                ),
+            }
+        }
+        Some((_, homes)) => info.config(
+            "focus look",
+            format!(
+                "the title row's own ring, {} and, where stated, {}, round the row (native-theme-gpui/widgets/expander.rs, Expander)",
+                homes.stroke, homes.inner_stroke
+            ),
+        ),
+        None => info.config(
+            "focus look",
+            "none: the theme states expander.header's focus with no indicator, so the title row has none (native-theme-gpui/widgets/mod.rs, part_focus)",
+        ),
+    }
 }
 
 /// Each side of a segment's padding as `widgets::SegmentedControl` draws it: a side
