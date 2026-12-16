@@ -1404,10 +1404,22 @@ impl Render for Menu {
             .flex()
             .flex_col()
             .children(children);
+        // The panel's padding from its line's inner edge (K88: Breeze's
+        // items 3 inside the 1 px line); the frame paints the line without
+        // taking room in the layout.
         let themed_panel = skin.look().and_then(|look| {
             let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
-            let [top, right, bottom, left] = crate::padding_of(&look.panel);
-            Some((frame, [top, right, bottom, left]))
+            let lines = super::frame::stroke_sides_of(&look.panel, "menu.panel").ok()?;
+            let padding = crate::padding_of(&look.panel);
+            let mut inside = [None; 4];
+            for ((side, pad), line) in inside.iter_mut().zip(padding).zip(lines) {
+                let width = line.map(|(_, width)| width);
+                *side = match (pad, width) {
+                    (None, None) => None,
+                    (pad, width) => Some(pad.unwrap_or_default() + width.unwrap_or_default()),
+                };
+            }
+            Some((frame, inside))
         });
         let around = match &themed_panel {
             Some((_, [top, _, bottom, _])) => top.unwrap_or_default() + bottom.unwrap_or_default(),
@@ -1449,7 +1461,9 @@ impl Render for Menu {
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .capture_any_mouse_up(cx.listener(Self::released))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::released))
-            .occlude()
+            // A popup takes the pointer from what lies under it; a menu laid
+            // in place lets its own elements see it.
+            .when(!self.inline, |menu| menu.occlude())
             .debug_selector({
                 let depth = self.depth;
                 move || format!("native-menu-panel-{depth}")

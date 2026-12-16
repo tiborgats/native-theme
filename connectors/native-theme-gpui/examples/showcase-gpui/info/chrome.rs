@@ -2,17 +2,22 @@
 
 use std::time::Duration;
 
-use gpui::{Hsla, Pixels};
+#[cfg(not(feature = "widgets"))]
+use gpui::Hsla;
+use gpui::Pixels;
 use gpui_component::{Colorize as _, theme::Theme};
 use native_theme::{ResolvedTheme as NtTheme, WidgetState, WindowState};
-use native_theme_gpui::{self, fill_of, state_fill_of, state_text_color_of, text_color_of};
+#[cfg(not(feature = "widgets"))]
+use native_theme_gpui::state_text_color_of;
+use native_theme_gpui::{self, fill_of, state_fill_of, text_color_of};
 
-use super::{
-    ColorClaim, WidgetInfo, buttons::ToolSize, claim, edge_claim, px_text, radius_of,
-    state_stroke_color_of, stated_claim, stroke_color_of, stroke_width_of,
-};
+use super::{ColorClaim, WidgetInfo, buttons::ToolSize, claim, px_text, stated_claim};
+#[cfg(not(feature = "widgets"))]
+use super::{edge_claim, radius_of, state_stroke_color_of, stroke_color_of, stroke_width_of};
 use crate::demo::{PanelToggle, Severity, SheetSide};
-use crate::support::{ChromeIcon, drawn_state_fill};
+use crate::support::ChromeIcon;
+#[cfg(not(feature = "widgets"))]
+use crate::support::drawn_state_fill;
 
 /// The window's `TitleBar` (showcase-app spec §2.1; unstated-sizes spec §3.4; showcase-layout S8),
 /// reading `label`: the window's title bar where the window was granted client-side decorations.
@@ -343,6 +348,37 @@ pub fn menu_bar(
 /// The application's menus as the showcase draws them (showcase-app spec §2.2), in
 /// `host`: their titles, and the popups they open, in `native`'s menu theme
 /// where a native theme is installed (`demo::app_menus`).
+#[cfg(feature = "widgets")]
+pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("Menus").variant("native_theme_gpui::widgets::MenuBar");
+    widget_menu(info, t, native, false)
+        .config(
+            "titles",
+            "menu_bar.item(state) and menu_bar.item_label(state): at rest, under the pointer, and OPEN while its menu is open, under the pointer too; menu_bar.item_gap apart (widgets/menu.rs, MenuBar)",
+        )
+        .instance(
+            "keyboard",
+            "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu; Escape closes the menu and hands the focus back, the bar keeping no title current (widgets/menu.rs, Menu, MenuBar)",
+        )
+        .not_themeable(
+            "fill",
+            match host {
+                MenuHost::Row if native.is_some() => "the bar's own, menu_bar.bar(NONE).fill where the theme states one (platform-facts §2.6, §2.13)",
+                MenuHost::Row => "none behind the titles: the window's background shows through, as no native theme is installed",
+                MenuHost::TitleBar => "the bar's own, menu_bar.bar(NONE).fill where the theme states one, over the title bar's fill",
+            },
+        )
+        .instance(
+            "menus",
+            "File, View, Theme and Help, built from the application's gpui::Menus (MenuBar::new); each item runs a gpui action, and where the item has a key binding it shows it, and the binding runs the same action",
+        )
+}
+
+/// The application's menus as the showcase draws them without `widgets`
+/// (showcase-app spec §2.2), in `host`: their titles, and the popups they
+/// open, in `native`'s menu theme where a native theme is installed
+/// (`demo::app_menus`).
+#[cfg(not(feature = "widgets"))]
 pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Menus").variant("drawn by the showcase");
     let info = match native {
@@ -390,6 +426,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
 /// The padding sides `sides` states (top, right, bottom, left, as
 /// `native_theme_gpui::padding_of` gives them), each as `<home>.padding.<side>, <v>px`,
 /// joined; `None` where it states none.
+#[cfg(not(feature = "widgets"))]
 fn stated_sides(home: &str, sides: [Option<f32>; 4]) -> Option<String> {
     let [top, right, bottom, left] = sides;
     let named: Vec<String> = [
@@ -407,6 +444,7 @@ fn stated_sides(home: &str, sides: [Option<f32>; 4]) -> Option<String> {
 /// Where a hovered menu row's text is from (`demo::menu_hover_of`): the
 /// colour a rule states for `menu.item_label(HOVER)`; over a hover fill a
 /// rule states, the text at rest; else gpui-component's `accent_foreground`.
+#[cfg(not(feature = "widgets"))]
 #[derive(Clone, Copy)]
 pub(super) enum HoverText {
     Stated,
@@ -416,6 +454,7 @@ pub(super) enum HoverText {
 
 /// What the menus painted in the menu look the installed 0.8.0 theme `r`
 /// states (`demo::MenuLook::of`) claim and say.
+#[cfg(not(feature = "widgets"))]
 fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     let (m, bar) = (&r.menu, &r.menu_bar);
     let hovered = m.item(WidgetState::HOVER);
@@ -795,6 +834,137 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
         })
         .config("menu shadow", shadow)
         .config("menu separator", format!("separator.thickness, {}px, one device pixel at least (widgets::Separator)", px_text(r.separator.thickness)))
+}
+
+/// What a menu `native_theme_gpui::widgets::Menu` draws paints under the
+/// installed 0.8.0 theme `native`, home by home (widgets/menu.rs,
+/// `MenuLook::of`), or in gpui-component's tokens where none is installed
+/// or it states what gpui cannot draw (`Skin::Kit`).
+#[cfg(feature = "widgets")]
+pub(super) fn widget_menu(
+    info: WidgetInfo,
+    t: &Theme,
+    native: Option<&NtTheme>,
+    danger: bool,
+) -> WidgetInfo {
+    let look = native.map(|r| native_theme_gpui::widgets::MenuLook::of(r).map(|_| r));
+    let Some(Ok(r)) = look else {
+        let info = if danger {
+            info.color(claim(
+                "danger item text",
+                "danger",
+                t.danger,
+                "native-theme-gpui/widgets/menu.rs:1888",
+            ))
+            .color(claim(
+                "danger item, hovered",
+                "danger",
+                t.danger.opacity(0.12),
+                "native-theme-gpui/widgets/menu.rs:1895",
+            ))
+        } else {
+            info
+        };
+        return info
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:1543"))
+            .color(claim(
+                "menu item text",
+                "popover_foreground",
+                t.popover_foreground,
+                "native-theme-gpui/widgets/menu.rs:1892",
+            ))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:1896"))
+            .config(
+                "look",
+                match look {
+                    Some(Err(e)) => format!("gpui-component's tokens, as the whole menu is: {e} (widgets/menu.rs, Skin::Kit)"),
+                    _ => "gpui-component's tokens: no native theme is installed (widgets/menu.rs, Skin::Kit)".to_string(),
+                },
+            );
+    };
+    let m = &r.menu;
+    let info = if matches!(
+        fill_of(&m.panel(WidgetState::NONE), "menu.panel(NONE).fill"),
+        Ok(Some(_))
+    ) {
+        info.colors(stated_claim(
+            "menu bg",
+            "menu.panel(NONE).fill",
+            fill_of(&r.menu.panel(WidgetState::NONE), "menu.panel(NONE).fill"),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "menu bg",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+    };
+    let info = match (danger, m.is_native()) {
+        (false, _) => info,
+        (true, true) => info.config(
+            "danger row",
+            "drawn as any other row: the theme's menu is the platform's, whose menus have no such look (Qt's QMenu, Breeze)",
+        ),
+        (true, false) => info
+            .color(claim(
+                "danger item text",
+                "danger",
+                t.danger,
+                "native-theme-gpui/widgets/menu.rs:1695",
+            ))
+            .color(claim(
+                "danger item, hovered",
+                "danger",
+                t.danger.opacity(0.12),
+                "native-theme-gpui/widgets/menu.rs:1745",
+            ))
+            .config(
+                "danger row",
+                "in the theme's danger role as gpui-component's PopupMenu draws it: its text in danger, its highlighted fill danger at 12% (menu/menu_item.rs, MenuItemElement::render)",
+            ),
+    };
+    info.colors(stated_claim(
+        "menu item text",
+        "menu.item_label(NONE).color",
+        text_color_of(&r.menu.item_label(WidgetState::NONE)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "menu item hover",
+        "menu.item(HOVER).fill",
+        state_fill_of(&r.menu.item(WidgetState::HOVER), "menu.item(HOVER).fill"),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "menu separator",
+        "menu.separator(NONE).fill",
+        fill_of(&r.menu.separator(WidgetState::NONE), "menu.separator(NONE).fill"),
+        "showcase",
+    ))
+    .config(
+        "panel",
+        "menu.panel(NONE) property by property over popover.panel: its fill, line, corners, padding and shadows, the popover's where the menu states none (widgets/menu.rs, part_over)",
+    )
+    .config(
+        "rows",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), a submenu's arrow marks.arrow at menu.submenu_arrow(state)",
+    )
+    .config(
+        "font",
+        format!(
+            "menu.item_label(NONE): {}, on the titles and the items (widgets/menu.rs, MenuLook::of)",
+            super::drawn_font(
+                &m.item_label(WidgetState::NONE),
+                super::LINE_AT_THE_MULTIPLIER
+            )
+        ),
+    )
+    .config(
+        "separator",
+        "menu.separator(NONE)'s fill as a line, its margins round it",
+    )
 }
 
 /// What every `PopupMenu` the showcase opens paints -- the Overlays page's
@@ -1856,6 +2026,7 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
 /// `info` saying where a rule states `hovered`'s stroke (`menu.item(HOVER)`)
 /// in a form gpui cannot draw, which no outline then takes: the home is
 /// unmapped, not unstated (`demo::state_stroke_unmapped`).
+#[cfg(not(feature = "widgets"))]
 pub(super) fn hovered_menu_edge_unmapped(
     info: WidgetInfo,
     hovered: &native_theme::PartStyle,
@@ -1874,6 +2045,7 @@ pub(super) fn hovered_menu_edge_unmapped(
 /// `edge` is `demo::menu_pressed_edge`'s: the stroke a rule states for
 /// `menu.item(PRESSED)`, or where none does, the hover outline, which
 /// `hovered` says the row has.
+#[cfg(not(feature = "widgets"))]
 pub(super) fn pressed_menu_edge(
     info: WidgetInfo,
     edge: Option<(Hsla, Pixels)>,

@@ -281,6 +281,48 @@ fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {
     assert!(outlined, "the panel is not outlined in {edge:?}");
 }
 
+/// K88: the rows stand `menu.panel`'s padding inside its line, which the
+/// frame paints without taking room: kde-breeze's 3 inside the 1 px line,
+/// 4 from the panel's outer edge on every side.
+#[gpui::test]
+fn the_panels_padding_starts_inside_its_line(cx: &mut TestAppContext) {
+    let r = kde();
+    let part = r.menu.panel(WidgetState::NONE);
+    let pad = crate::padding_of(&part);
+    let line = crate::stroke_sides(&part, "menu.panel")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut room = [0f32; 4];
+    for ((side, pad), line) in room.iter_mut().zip(pad).zip(line) {
+        *side = pad.unwrap_or_default() + line.map(|(_, width)| width).unwrap_or_default();
+    }
+    assert_eq!(room, [4.; 4], "kde-breeze's menu panel is not K88's");
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.item(MenuItem::new("Open").action(Box::new(Ping)))
+            .item(MenuItem::new("Close").action(Box::new(Ping)))
+    });
+    let Some(b) = panel(cx, 0) else {
+        panic!("the panel was not laid out");
+    };
+    let (first, last) = (row(cx, 0, 0), row(cx, 0, 1));
+    let [top, right, bottom, left] = room;
+    assert!(near(first.top() - b.top(), top), "top: {first:?} in {b:?}");
+    assert!(
+        near(b.right() - first.right(), right),
+        "right: {first:?} in {b:?}"
+    );
+    assert!(
+        near(b.bottom() - last.bottom(), bottom),
+        "bottom: {last:?} in {b:?}"
+    );
+    assert!(
+        near(first.left() - b.left(), left),
+        "left: {first:?} in {b:?}"
+    );
+}
+
 /// K41, K89: in a menu with checkable rows the box stands 6 from the row's
 /// leading edge and every label at 35; in a menu without, the label at 16
 /// (`menu.label_inset`). Right to left (the theme resolved so and the

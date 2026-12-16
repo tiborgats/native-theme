@@ -1576,7 +1576,9 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
 /// whose line says upstream's none is drawn; the menus' panel, with the
 /// popup's own swatch beside the line (`FillClaim::or_own`); and the
 /// hovered menu item, which the info decides on (`WidgetInfo::fill_read`),
-/// its accent swatch not called unstated.
+/// its accent swatch not called unstated. With `widgets` the menus are
+/// `widgets::Menu`s, drawn wholly in gpui-component's tokens then, and the
+/// info names the part they could not take.
 #[test]
 fn an_all_gradient_fill_the_showcase_alone_reads_is_named_in_widget_info() {
     use native_theme::{
@@ -1619,28 +1621,46 @@ fn an_all_gradient_fill_the_showcase_alone_reads_is_named_in_widget_info() {
     );
 
     let menus = crate::info::app_menus(&t, crate::info::MenuHost::Row, Some(&r)).to_text();
-    assert!(
-        menus.contains(&format!(
-            "fill: menu bg, {}",
-            unmapped("menu.panel(NONE).fill")
-        )),
-        "{menus}"
-    );
-    assert!(
-        menus.contains("menu bg, the popup's own: popover "),
-        "no swatch of the popup's own fill beside the line: {menus}"
-    );
-    assert!(
-        menus.contains(&format!(
-            "fill: hovered item, {}",
-            unmapped("menu.item(HOVER).fill")
-        )),
-        "{menus}"
-    );
-    assert!(
-        !menus.contains("hovered item, none stated"),
-        "a hover fill stated as gradients is called unstated: {menus}"
-    );
+    // `widgets::Menu` draws a menu whose part gpui cannot draw wholly in
+    // gpui-component's tokens, and its info names the part.
+    #[cfg(feature = "widgets")]
+    {
+        assert!(
+            menus.contains(
+                "gpui-component's tokens, as the whole menu is: the theme states no value gpui can take at menu.panel"
+            ),
+            "{menus}"
+        );
+        assert!(
+            menus.contains("menu bg: popover "),
+            "no swatch of the popup's own fill: {menus}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        assert!(
+            menus.contains(&format!(
+                "fill: menu bg, {}",
+                unmapped("menu.panel(NONE).fill")
+            )),
+            "{menus}"
+        );
+        assert!(
+            menus.contains("menu bg, the popup's own: popover "),
+            "no swatch of the popup's own fill beside the line: {menus}"
+        );
+        assert!(
+            menus.contains(&format!(
+                "fill: hovered item, {}",
+                unmapped("menu.item(HOVER).fill")
+            )),
+            "{menus}"
+        );
+        assert!(
+            !menus.contains("hovered item, none stated"),
+            "a hover fill stated as gradients is called unstated: {menus}"
+        );
+    }
 }
 
 /// The Theme tab's Window section names the decorations the window was
@@ -2880,6 +2900,75 @@ fn the_macos_menus_keys_are_the_higs(cx: &mut TestAppContext) {
 /// move to the neighbouring menu, wrapping; Down and Up move between its
 /// items over the separators; Enter runs the highlighted one and closes the
 /// menu; Escape closes it and hands the focus back.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_menus_answer_the_keyboard(cx: &mut TestAppContext) {
+    const VIEW: &str = "native-menu-title-1";
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let open_menu = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| this.menus.read(cx).open_menu(cx))
+    };
+    let highlighted = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let bar = this.menus.read(cx).bar().read(cx);
+            bar.open_menu()
+                .and_then(|(_, menu)| menu.read(cx).highlighted())
+        })
+    };
+    let names: Vec<String> = menus().into_iter().map(|m| m.name.to_string()).collect();
+    let at = |name: &str| names.iter().position(|n| n == name);
+    assert_eq!(at("View"), Some(1), "View is not the second menu");
+
+    click(&mut cx, VIEW);
+    assert_eq!(open_menu(&mut cx), at("View"), "a click did not open View");
+    cx.simulate_keystrokes("right");
+    draw(&mut cx);
+    assert_eq!(
+        open_menu(&mut cx),
+        at("Theme"),
+        "Right did not move to Theme"
+    );
+    cx.simulate_keystrokes("left left left");
+    draw(&mut cx);
+    assert_eq!(
+        open_menu(&mut cx),
+        at("Help"),
+        "Left did not wrap from File to Help"
+    );
+    cx.simulate_keystrokes("escape");
+    draw(&mut cx);
+    assert_eq!(open_menu(&mut cx), None, "Escape did not close the menu");
+
+    // View's items: Basic, Buttons, ... -- Down twice highlights the second.
+    click(&mut cx, VIEW);
+    cx.simulate_keystrokes("down down");
+    draw(&mut cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(open_menu(&mut cx), None, "Enter did not close the menu");
+    assert_eq!(
+        read(&mut cx, &showcase, |this, _| this.active_page),
+        Page::ALL[1],
+        "View > Down, Down, Enter did not run the second item"
+    );
+
+    // Up from nothing highlighted wraps to the last item, over the
+    // separator before it: View's last is Command Palette.
+    click(&mut cx, VIEW);
+    cx.simulate_keystrokes("up");
+    draw(&mut cx);
+    assert_eq!(
+        highlighted(&mut cx),
+        Some(Page::ALL.len() + 2),
+        "Up from none did not highlight View's last item"
+    );
+    cx.simulate_keystrokes("escape");
+}
+
+/// The showcase's own menus answer the keyboard as upstream's `AppMenuBar`
+/// and `PopupMenu` do, built without `widgets`.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_menus_answer_the_keyboard(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -8440,7 +8529,8 @@ fn only_an_interactive_run_follows_the_os() {
 /// The chrome takes what the theme states: the side panel is filled with
 /// `sidebar.container(NONE).fill`; the splitter is `splitter.divider_width`
 /// wide in `splitter.handle(NONE).fill`; a menu title under the pointer fills
-/// with `menu_bar.item(HOVER).fill`, else `menu.item(HOVER).fill`, opens its
+/// with `menu_bar.item(HOVER).fill` (without `widgets`, else
+/// `menu.item(HOVER).fill`), opens its
 /// menu, and a row of it runs its action; and a page tab is at least
 /// `tab.tab(NONE).min_size`, where stated.
 /// Under material-3 dark, whose splitter is wider than upstream's 1px line.
@@ -8511,26 +8601,42 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
         );
     }
 
-    let title = bounds_of(&mut cx, "menu-title-View");
+    // View is the second menu, Buttons its second item.
+    #[cfg(feature = "widgets")]
+    let (view, buttons) = ("native-menu-title-1", "native-menu-row-0-1");
+    #[cfg(not(feature = "widgets"))]
+    let (view, buttons) = ("menu-title-View", "menu-row-Buttons");
+    let title = bounds_of(&mut cx, view);
+    // A theme-drawn title fades its hover fill in, and the test platform's
+    // clock stands still.
+    without_motion(&mut cx);
     hover(&mut cx, title.center());
     draw(&mut cx);
-    // A title's hover fill: menu_bar.item(HOVER).fill where a rule states
-    // it, else the menu row's (`MenuLook::of`).
+    // A `widgets::MenuBar` title's hover fill is menu_bar.item(HOVER).fill
+    // alone (G9), none where the theme states none, as material-3 does.
+    #[cfg(feature = "widgets")]
+    let title_hover = next
+        .as_ref()
+        .and_then(|r| drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER)));
+    // The showcase's own title's: menu_bar.item(HOVER).fill where a rule
+    // states it, else the menu row's (`MenuLook::of`).
+    #[cfg(not(feature = "widgets"))]
     let title_hover = next.as_ref().and_then(|r| {
         drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
             .or_else(|| drawn_fill(&r.menu.item(native_theme::WidgetState::HOVER)))
     });
+    #[cfg(not(feature = "widgets"))]
     assert!(
         title_hover.is_some(),
         "material-3 dark states no hover fill for a menu title or a menu row"
     );
     assert_eq!(
-        painted_fill(&mut cx, "menu-title-View"),
+        painted_fill(&mut cx, view),
         title_hover,
-        "a hovered menu title is not filled with menu_bar.item(HOVER).fill, else menu.item(HOVER).fill"
+        "a hovered menu title is not filled as the theme states it"
     );
-    click(&mut cx, "menu-title-View");
-    click(&mut cx, "menu-row-Buttons");
+    click(&mut cx, view);
+    click(&mut cx, buttons);
     assert_eq!(
         read(&mut cx, &showcase, |this, _| this.active_page),
         Page::Buttons,
@@ -11934,9 +12040,17 @@ const PAGE_SAMPLE_ICONS: [(Page, &str, IconName); 15] = [
         "layout-stepper-horizontal",
         IconName::CircleCheck,
     ),
-    (Page::Overlays, "overlays-menu-row-undo", IconName::Undo),
-    (Page::Overlays, "overlays-menu-row-delete", IconName::Delete),
+    (Page::Overlays, OVERLAYS_MENU_ROW_INFOS[0], IconName::Undo),
+    (Page::Overlays, OVERLAYS_MENU_ROW_INFOS[1], IconName::Delete),
 ];
+
+/// The infos that report the Overlays page's Undo and Delete menu rows'
+/// icons: the one the rows' `widgets::Menu` reports, or each row's own
+/// without `widgets`.
+#[cfg(feature = "widgets")]
+const OVERLAYS_MENU_ROW_INFOS: [&str; 2] = ["overlays-menu-rows", "overlays-menu-rows"];
+#[cfg(not(feature = "widgets"))]
+const OVERLAYS_MENU_ROW_INFOS: [&str; 2] = ["overlays-menu-row-undo", "overlays-menu-row-delete"];
 
 /// How a Widget Info's note on `drawn`, of the icon theme named `set`,
 /// begins (`info::chrome::chrome_icon_note`).
@@ -13808,12 +13922,95 @@ fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext
     app.run_until_parked();
 }
 
-/// The menus the Overlays page opens, as `(selector, how)`: its ContextMenu
-/// area, right-clicked at its middle, and its Click for Menu Button, clicked.
+/// The `PopupMenu`s the Overlays page opens, as `(selector, how)`: its
+/// ContextMenu area, right-clicked at its middle, and its Click for Menu
+/// Button, clicked. With `widgets` the area's menu is a `widgets::Menu`
+/// ([`the_context_menus_danger_row_follows_the_menus_origin`]).
+#[cfg(not(feature = "widgets"))]
 const OVERLAYS_MENUS: [(&str, MouseButton); 2] = [
     ("overlays-context-menu", MouseButton::Right),
     ("overlays-dropdown-menu", MouseButton::Left),
 ];
+#[cfg(feature = "widgets")]
+const OVERLAYS_MENUS: [(&str, MouseButton); 1] = [("overlays-dropdown-menu", MouseButton::Left)];
+
+/// The colours of the solid quads the last frame painted inside the
+/// element tagged `selector`.
+#[cfg(feature = "widgets")]
+fn fills_inside(cx: &mut VisualTestContext, selector: &'static str) -> Vec<gpui::Hsla> {
+    quads_inside(cx, selector)
+        .into_iter()
+        .filter_map(|q| q.background.as_solid())
+        .collect()
+}
+
+/// G9 (design answer 7): the Overlays page's context menu, a
+/// `widgets::Menu`, draws its danger row, Delete, as any other row where the
+/// theme's menu is the platform's (kde-breeze light): highlighted by Up from
+/// none, it is filled as Select All is highlighted, no quad inside it is
+/// filled `danger` at 12%, and the area's info claims no danger colour.
+/// Where the menu is not the platform's (kde-breeze with `menu.origin`
+/// `Synthesized`), the highlighted row is filled `danger` at 12%, the colour
+/// the info claims, as gpui-component's `PopupMenu` draws it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext) {
+    const ROLE: &str = "danger item, hovered";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    for native in [true, false] {
+        use_light_preset(&mut cx, &showcase, "kde-breeze");
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "no 0.8.0 theme is installed");
+        let Some(mut r) = r else { return };
+        assert!(r.menu.is_native(), "kde-breeze's menu is not native");
+        if !native {
+            r.menu.origin = native_theme::WidgetOrigin::Synthesized;
+            install_next(&mut cx, &r);
+        }
+        show(&mut cx, &showcase, Page::Overlays);
+        let danger = read(&mut cx, &showcase, |_, cx| {
+            Theme::global(cx).danger.opacity(0.12)
+        });
+        assert_eq!(
+            settled_claim(&mut cx, &showcase, "overlays-context-menu", ROLE),
+            (!native).then_some(danger),
+            "native {native}: the context menu's info claim for `{ROLE}`"
+        );
+        let at = bounds_of(&mut cx, "overlays-context-menu").center();
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        draw(&mut cx);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_some(),
+            "native {native}: the context menu did not open"
+        );
+        press(&mut cx, "up");
+        let delete = fills_inside(&mut cx, "native-menu-row-0-6");
+        press(&mut cx, "up");
+        let select_all = fills_inside(&mut cx, "native-menu-row-0-4");
+        if native {
+            assert!(
+                !delete.contains(&danger),
+                "the highlighted danger row is filled danger at 12% under a native menu"
+            );
+            assert_eq!(
+                delete, select_all,
+                "the highlighted danger row is not filled as a highlighted plain row"
+            );
+        } else {
+            assert!(
+                delete.contains(&danger),
+                "the highlighted danger row is not filled danger at 12% {danger:?}: {delete:?}"
+            );
+        }
+        press(&mut cx, "escape");
+    }
+}
 
 /// The bounds of the quads of the last frame filled `fill`, in scaled
 /// pixels.
@@ -14388,6 +14585,7 @@ fn open_menu(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, name: &str
 /// at rest it is not: under kde-breeze light, the Theme menu's "System" row,
 /// lit by the pointer, and the Overlays page's first application-drawn row.
 /// Under adwaita, which states no outline, a hovered row draws none.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_hovered_menu_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_width_of};
@@ -14502,6 +14700,7 @@ fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
 /// (0.8.0 spec §10 rule 0): filled `secondary_active`, lettered in its text at
 /// rest. Each text colour is the one the frame laid the title's text out in
 /// (`elements::label_probe`).
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     use native_theme::{Edges, MenuBarRule, MenuRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -14663,6 +14862,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 /// with both strokes patched to 0 wide in their own colours, and with both
 /// stated as `Stroke::None` (0.8.0 spec §10 rule 2: width 0, transparent), each
 /// draws none, filled as before, so the pointer is on it.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppContext) {
     use native_theme::{ListRule, MenuRule, PartPatch, Stroke, ThemePatch, WidgetState};
@@ -14774,6 +14974,7 @@ fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppC
 /// System row follow the patch, and the row's info claims the pressed
 /// outline; with the pressed stroke patched to none,
 /// they draw no outline while pressed.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
     use native_theme::{MenuRule, Paint, PartPatch, Stroke, TextPatch, ThemePatch, WidgetState};
@@ -15008,7 +15209,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
 /// pressed row's shortcut takes it, the fallback. The press only, let go
 /// off the row, as `a_pressed_menu_row_takes_the_pressed_look` does. Read
 /// in the GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
-#[cfg(feature = "gpui-fast")]
+#[cfg(all(feature = "gpui-fast", not(feature = "widgets")))]
 #[gpui::test]
 fn the_menu_shortcut_is_painted_in_its_own_colour(base: &mut TestAppContext) {
     use crate::demo::{MenuRowsLook, MenuRowsParts};
@@ -15142,6 +15343,7 @@ fn the_menu_shortcut_is_painted_in_its_own_colour(base: &mut TestAppContext) {
 /// and no pressed look, so its Overlays menu row keeps its hover look while
 /// pressed and its info claims no pressed look; kde-breeze light states an
 /// `on(PRESSED)` fill and text, which the row takes and claims.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_menu_rows_pressed_look_is_asked_of_the_pressed_state_alone(cx: &mut TestAppContext) {
     use crate::demo::{MenuRowsLook, MenuRowsParts};
@@ -15201,9 +15403,10 @@ fn a_menu_rows_pressed_look_is_asked_of_the_pressed_state_alone(cx: &mut TestApp
 /// `menu.panel(NONE)`'s top padding, 3, below the frame's inner edge
 /// (`popover.panel`'s stroke), every row touching the next (no gap where the
 /// panel padding is stated), each item 29 high (`menu.item(NONE).min_size[1]` over
-/// its 17.68 line and `menu.item(NONE)`'s 4 above and below), the label 14 from
-/// the row's left (`padding_left`) and the Preferences shortcut ending 27
-/// from its row's right (`padding_right`).
+/// its 17.68 line and `menu.item(NONE)`'s 4 above and below), the label 16 from
+/// the row's left (`menu.label_inset`; without `widgets` 14, the showcase's
+/// own rows at `padding_left`) and the Preferences shortcut ending 27 from
+/// its row's right (`padding_right`).
 #[gpui::test]
 fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -15286,12 +15489,22 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
         assert!(near(height, 29.), "{id} is {height:?} high, not 29");
     }
     let system = at("chrome.menu.theme.system");
-    let label = bounds_of(&mut cx, "menu-row-label-System");
+    // The widget's label stands at `menu.label_inset` (K41: 16), the
+    // showcase's own rows at the row's left padding.
+    #[cfg(feature = "widgets")]
+    let (label, inset) = (
+        bounds_of(&mut cx, "native-menu-label-0-2"),
+        r.menu.label_inset,
+    );
+    #[cfg(not(feature = "widgets"))]
+    let (label, inset) = (bounds_of(&mut cx, "menu-row-label-System"), item_left);
+    assert!(inset.is_some(), "kde-breeze light states no label inset");
+    let inset = inset.unwrap_or_default();
     let left = label.left() - system.left();
     println!("System's label from the row's left: {left:?}");
     assert!(
-        near(left, 14.),
-        "System's label is {left:?} from the row's left, not 14"
+        near(left, inset),
+        "System's label is {left:?} from the row's left, not {inset}"
     );
     let preferences = at("chrome.menu.theme.preferences");
     let shortcut = at("chrome.menu.theme.preferences.shortcut");
@@ -16568,6 +16781,7 @@ fn a_native_selects_info_claims_no_upstream_trigger_text(cx: &mut TestAppContext
 /// the other, and the frame is edged in the stroke of the panel its width
 /// is from (`demo::menu_frame_value`). A reader of the 0.7.2 theme, or of
 /// the popover and accent tokens, would paint the unpatched colours.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_application_drawn_menu_rows_take_the_menu_theme(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, MENU_ROWS_FRAME, menu_frame_value};
@@ -16639,6 +16853,7 @@ fn the_application_drawn_menu_rows_take_the_menu_theme(cx: &mut TestAppContext) 
 /// states one, else from the popover's, and from neither where neither
 /// does (`demo::menu_frame_value`), read on parts of a bundled theme and on
 /// a part that states nothing.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_menu_rows_frame_falls_back_to_the_popovers(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, menu_frame_value};
@@ -16667,6 +16882,7 @@ fn the_menu_rows_frame_falls_back_to_the_popovers(cx: &mut TestAppContext) {
 /// What a menu-rows look draws, property by property: the frame's fill, the
 /// text, the hover fill and text, the frame's edge width, colour and corner
 /// radius, the rows' corners.
+#[cfg(not(feature = "widgets"))]
 type MenuRowsDrawn = (
     gpui::Hsla,
     gpui::Hsla,
@@ -16682,6 +16898,7 @@ type MenuRowsDrawn = (
 /// the property's home, how it is cleared from the parts, its place in
 /// [`MenuRowsDrawn`] and the showcase's own token it takes (empty where it
 /// is not a colour).
+#[cfg(not(feature = "widgets"))]
 type MenuRowsCase = (
     &'static str,
     fn(&mut crate::demo::MenuRowsParts),
@@ -16689,6 +16906,7 @@ type MenuRowsCase = (
     &'static str,
 );
 
+#[cfg(not(feature = "widgets"))]
 fn menu_rows_drawn(look: &crate::demo::MenuRowsLook) -> MenuRowsDrawn {
     (
         look.background,
@@ -16722,6 +16940,7 @@ fn menu_rows_drawn(look: &crate::demo::MenuRowsLook) -> MenuRowsDrawn {
 /// the theme itself, so a cleared part cannot be fed to it).
 /// The showcase's own tokens are adwaita dark's, so each differs from the
 /// value kde-breeze light states.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_menu_row_property_the_theme_leaves_unstated_alone_takes_the_showcases_own(
     cx: &mut TestAppContext,
@@ -16885,6 +17104,7 @@ fn a_menu_row_property_the_theme_leaves_unstated_alone_takes_the_showcases_own(
 /// where the theme strokes one (adwaita), and where it states the stroke as
 /// none (material-3) a line saying so that names the corners still
 /// rounding the frame.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_menu_rows_info_claims_the_menu_leaves(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, MenuRowsLook, MenuRowsParts};
@@ -17010,6 +17230,7 @@ fn the_menu_rows_info_claims_the_menu_leaves(cx: &mut TestAppContext) {
 /// sides of the comparison are that builder's, so it does not show that the
 /// builder's font and height are the theme's: the connector's own geometry
 /// tests (`src/geometry.rs`) hold that.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
     use native_theme::{
@@ -17824,6 +18045,7 @@ fn the_fallback_stack_copy_is_gpuis() {
 /// right by `MENU_ROW_PADDING_X`, upstream's row padding, and on an
 /// unstated top or bottom by nothing, under every bundled preset in both
 /// modes, lit or not.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_menu_popup_row_pads_each_side_as_the_theme_states_it() {
     use gpui::DefiniteLength;
@@ -17864,6 +18086,7 @@ fn a_menu_popup_row_pads_each_side_as_the_theme_states_it() {
 /// sides as `MenuLook::row` pads them: `MENU_ROW_PADDING_X` at the left and
 /// right, and nothing above or below, the row's height being the item-height
 /// line's, under every bundled preset in both modes.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn the_menus_padding_line_names_what_pads_a_rows_unstated_sides() {
     for (name, r, t) in every_next_variant() {
@@ -17889,6 +18112,7 @@ fn the_menus_padding_line_names_what_pads_a_rows_unstated_sides() {
 /// connector's control-height rule (`geometry.rs`, `height_rule`): that
 /// height at text scale 1, a minimum with an automatic height above it, so a
 /// scaled font grows the row.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
     use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
@@ -26306,6 +26530,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
 /// (`demo::MenuLook`'s rows, the menu's panel or the popover's) where that
 /// stroke is above 0 wide, and none where it is 0, its config line then
 /// saying so -- over every bundled preset in both modes.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn the_app_menus_claim_a_menu_edge_only_where_one_is_drawn() {
     use crate::demo::{FrameFrom, MenuLook};
@@ -30021,8 +30246,8 @@ fn a_raster_sets_icons_on_the_other_pages(cx: &mut TestAppContext) {
             "feedback-marker-plain",
             "raster-CircleCheck",
         ),
-        (Page::Overlays, "overlays-menu-row-undo", "raster-Undo"),
-        (Page::Overlays, "overlays-menu-row-delete", "raster-Delete"),
+        (Page::Overlays, OVERLAYS_MENU_ROW_INFOS[0], "raster-Undo"),
+        (Page::Overlays, OVERLAYS_MENU_ROW_INFOS[1], "raster-Delete"),
         (Page::Buttons, "buttons-toolbar-copy", "raster-Copy"),
         (Page::Icons, "icons-size-panel", "raster-Folder"),
     ] {
@@ -31443,6 +31668,7 @@ fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
 /// The menus' look under `r` over the gpui theme the connector builds from
 /// it (`native_theme_gpui::to_theme`), as the showcase draws them with that theme
 /// installed; the home `to_theme` leaves without a value gpui can take.
+#[cfg(not(feature = "widgets"))]
 fn menu_look_of(r: &native_theme::ResolvedTheme) -> Result<crate::demo::MenuLook, &'static str> {
     let t = native_theme_gpui::to_theme(r).map_err(|unmapped| unmapped.home())?;
     Ok(crate::demo::MenuLook::of(r, &t))
@@ -31460,6 +31686,7 @@ fn menu_look_of(r: &native_theme::ResolvedTheme) -> Result<crate::demo::MenuLook
 /// kde-breeze light states for the hover state, and its resting row the
 /// text it states when nothing is cleared. The gpui theme is adwaita
 /// dark's, so its tokens differ from what kde-breeze light states.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Result<(), String> {
     use crate::demo::{MenuLook, MenuRowsParts};
@@ -31527,6 +31754,7 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
 /// `menu.item(PRESSED)` stroked per side by a rule for the state draw no
 /// hover outline and no pressed one, and the Overlays row's info says each
 /// is not mapped; the parts as stated say neither.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Result<(), String> {
     use crate::demo::{MenuRowsLook, MenuRowsParts, state_stroke_unmapped};
@@ -31608,6 +31836,7 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 /// for the hover state, the drop-down's fill and a table row's info each
 /// say "not mapped" with the home. A text field's frame draws a line per
 /// side (`widgets::PartFrame`).
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
     use crate::info::{WidgetInfo, data, inputs};
@@ -31686,6 +31915,7 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
 /// a value but no longer one stated for the state (0.8.0 spec §2: a later rule
 /// without required states clears the `from_state` bit), and the rows do
 /// not take it.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result<(), String> {
     use crate::demo::{MenuRowsLook, MenuRowsParts};

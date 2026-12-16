@@ -27,10 +27,16 @@ impl Showcase {
     // -----------------------------------------------------------------------
     pub(crate) fn render_overlays_page(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
+        let menu_rows = demo::menu_rows(
+            ui,
+            window,
+            cx,
+            &MENU_ROWS.map(|(id, icon, label)| (id, self.sample_icon(icon), label)),
+        );
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         // A dialog's icon is read as each frame builds it
         // (`Showcase::dialog_icons`), and is the one it opened with only
@@ -205,11 +211,7 @@ impl Showcase {
                 "overlays-heading-menu-rows",
                 "Menu rows (drawn by the application)",
             ))
-            .child(demo::menu_rows(
-                ui,
-                cx,
-                &MENU_ROWS.map(|(id, icon, label)| (id, self.sample_icon(icon), label)),
-            ))
+            .child(menu_rows)
             .map(|page| self.part_frames_section(page, cx))
     }
 
