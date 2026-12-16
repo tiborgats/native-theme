@@ -838,9 +838,11 @@ for crate in $WORKSPACE_CRATES; do
     CACHE_INPUTS["strict-panic ($crate)"]="@rust:$crate $STRICT_PANIC_INPUTS"
     CACHE_INPUTS["docs, private items ($crate)"]="@rust:$crate"
 done
-# The release check reads every workspace crate; on GPUI Fast, the gpui connector.
+# The release check reads every workspace crate; on GPUI Fast the gpui
+# connector, with iced_aw the iced connector.
 CACHE_INPUTS["release check (workspace, examples)"]="@rust:$(paste -sd, <<<"$WORKSPACE_CRATES")"
 CACHE_INPUTS["release check (native-theme-gpui, gpui-fast, examples)"]="@rust:native-theme-gpui"
+CACHE_INPUTS["release check (native-theme-iced, iced_aw, examples)"]="@rust:native-theme-iced"
 
 # The tool versions every key's base holds. Returns 1 where a tool's version
 # cannot be read: no key may hold its error in place of its version.
@@ -1505,10 +1507,12 @@ done
 # code that compiles only with them passes them all and fails in a user's
 # release build (native-theme-iced used iced's renderer for `()`, which iced
 # has in debug builds alone, for a day, 2026-12-16). Every workspace crate and
-# the three showcases with the default features, and the gpui connector and its
-# showcase again on GPUI Fast, the core the default features leave out. Only a
-# check: nothing is optimised or linked. Its artifacts are the release
-# profile's own, shared with no step above, so --quick leaves it to --commit.
+# the showcases with the default features, the gpui connector and its showcase
+# again on GPUI Fast, the core the default features leave out, and the iced
+# showcase with iced_aw, which they leave out too: cargo skips, unasked, an
+# example whose required features are off. Only a check: nothing is optimised
+# or linked. Its artifacts are the release profile's own, shared with no step
+# above, so --quick leaves it to --commit.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Release check"
 if [[ $QUICK_MODE ]]; then
@@ -1518,6 +1522,8 @@ else
         cargo check --release --workspace --lib --bins --examples
     run_check "release check (native-theme-gpui, gpui-fast, examples)" \
         cargo check --release -p native-theme-gpui --lib --examples --features gpui-fast
+    run_check "release check (native-theme-iced, iced_aw, examples)" \
+        cargo check --release -p native-theme-iced --examples --features iced_aw
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────

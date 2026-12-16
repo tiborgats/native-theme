@@ -318,8 +318,8 @@ Windows and macOS targets), `cargo fmt`, clippy, the strict
 panic lints, the tests, the connectors' other configurations, the showcases'
 tests in CI's runner environment (`run_in_runner_env.sh`, below), the examples,
 the release check (`cargo check --release` of every workspace crate and the
-showcases with the default features, and of `native-theme-gpui` and its
-showcase on GPUI Fast; not in `--quick`),
+showcases with the default features, of `native-theme-gpui` and its showcase
+on GPUI Fast, and of the iced showcase with `iced_aw`; not in `--quick`),
 widget coverage, connector parity, the README versions, the showcase-parity comparator's static modes, the
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
 packaging, `cargo semver-checks`, `cargo audit`, `cargo outdated`, and the
