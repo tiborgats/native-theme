@@ -537,6 +537,7 @@ impl RenderOnce for Sidebar {
             &scroll,
             div().flex().flex_col().w_full().children(groups),
         )
+        .of_view(&focus)
         .size_full();
         let name = id.clone();
         div()

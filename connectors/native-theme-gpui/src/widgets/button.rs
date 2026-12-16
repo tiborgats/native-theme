@@ -14,6 +14,7 @@ use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, 
 use native_theme::icons::IconSet;
 use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
 
+use super::frame::Fading;
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
     focus_seen, keys, menu::ButtonMenu,
@@ -714,39 +715,33 @@ impl Button {
         let inert = self.disabled || self.loading;
         // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
         let held = !inert && (open || focused && held_now);
+        let home = if toolbar {
+            "toolbar.button"
+        } else {
+            "button.body"
+        };
         let frame = if inert {
-            PartFrame::new(
-                &body_at(r, query, toolbar),
-                if toolbar {
-                    "toolbar.button"
-                } else {
-                    "button.body"
-                },
-            )
+            PartFrame::new(&body_at(r, query, toolbar), home)
         } else if held {
             PartFrame::answering(
                 (self.id.clone(), "body"),
                 &FrameParts::held(query.state, |s| body_at(r, query.state(s), toolbar)),
-                if toolbar {
-                    "toolbar.button"
-                } else {
-                    "button.body"
-                },
+                home,
             )
         } else {
-            PartFrame::answering(
-                (self.id.clone(), "body"),
-                &look.body,
-                if toolbar {
-                    "toolbar.button"
-                } else {
-                    "button.body"
-                },
-            )
+            PartFrame::answering((self.id.clone(), "body"), &look.body, home)
         };
         let Ok(frame) = frame else {
             return Err(self.fallback(menu));
         };
+        let shown = if held {
+            query.state | WidgetState::PRESSED
+        } else {
+            query.state
+        };
+        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), toolbar);
+        let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
+        let frame = frame.fading(fading);
         let at = resting.state;
         let variant = self.variant;
         let ring = seen.and_then(|by_key| {

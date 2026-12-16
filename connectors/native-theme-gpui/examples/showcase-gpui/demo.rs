@@ -5,6 +5,7 @@ use std::{cell::RefCell, num::NonZeroU32, ops::Range, rc::Rc, time::Duration};
 #[cfg(not(feature = "widgets"))]
 use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
 use gpui::DefiniteLength;
+use gpui::Focusable as _;
 use gpui::{
     Action, AnyElement, App, Axis, ClickEvent, ClipboardItem, Context, Div, ElementId, Entity,
     FontWeight, Global, Hsla, ImageSource, Keystroke, Length, Pixels, Rems, RenderOnce,
@@ -6870,15 +6871,16 @@ pub(crate) fn data_table(
     let table = DataTable::new(state)
         .with_size(size.unwrap_or_default())
         .when_some(header, DataTable::header_row_height)
-        .stripe(crate::support::data_table_stripes(cx))
-        .bordered(true);
-    // The connector's scroll bars round the table, on the table's own
-    // handles, in place of gpui-base's, which the table lays in a 16px box
-    // (table/state.rs, TableState): `widgets::ScrollBars`. The table is in
-    // one `widgets::TableLayer`, its header's separators over
-    // gpui-component's resize lines.
+        .stripe(crate::support::data_table_stripes(cx));
+    // The connector's frame round the table and its scroll bars, in place
+    // of gpui-component's line and focus ring: `widgets::ViewFrame`. The
+    // bars are on the table's own handles, in place of gpui-base's, which
+    // the table lays in a 16px box (table/state.rs, TableState):
+    // `widgets::ScrollBars`. The table is in one `widgets::TableLayer`, its
+    // header's separators over gpui-component's resize lines.
     #[cfg(feature = "widgets")]
     {
+        use gpui_component::FocusableExt as _;
         let (vertical, horizontal) = {
             let state = state.read(cx);
             (
@@ -6886,31 +6888,41 @@ pub(crate) fn data_table(
                 state.horizontal_scroll_handle.clone(),
             )
         };
+        let framed = info::data::framed_view(resolved(cx)).is_some();
+        let focus = state.focus_handle(cx);
         let table = refined(
             table
+                .bordered(!framed)
+                .focus_ring(!framed)
                 .scrollbar_visible(false, false)
                 .info(ui, id, table_info),
             style.as_ref(),
         )
         .size_full()
         .debug_selector(move || id.into());
+        let barred =
+            widgets::ScrollBars::new(format!("{id}-scroll-bars"), widgets::TableLayer::new(table))
+                .vertical(&vertical)
+                .horizontal(&horizontal)
+                .of_view(&focus);
         div()
             .id(SharedString::from(format!("{id}-bars")))
             .h(height)
             .debug_selector(move || format!("{id}-bars"))
             .child(
-                native_theme_gpui::widgets::ScrollBars::new(
-                    format!("{id}-scroll-bars"),
-                    native_theme_gpui::widgets::TableLayer::new(table),
-                )
-                .vertical(&vertical)
-                .horizontal(&horizontal),
+                widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
+                    .of_view(&focus)
+                    .size_full()
+                    .child(div().flex_1().min_h_0().w_full().child(barred)),
             )
     }
     #[cfg(not(feature = "widgets"))]
-    refined(table.info(ui, id, table_info), style.as_ref())
-        .h(height)
-        .debug_selector(move || id.into())
+    refined(
+        table.bordered(true).info(ui, id, table_info),
+        style.as_ref(),
+    )
+    .h(height)
+    .debug_selector(move || id.into())
 }
 
 /// What a row of the Data page's `DataTable` is, as the table paints it.
@@ -7172,37 +7184,74 @@ pub(crate) fn list(
     height: Pixels,
 ) -> Stateful<Div> {
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
+    let focus = state.focus_handle(cx);
+    let rows = list_with_bars(id, state, cx);
+    framed_rows(cx, id, &focus, [width, height], rows, &mut list_info)
+        .info(ui, id, list_info)
+        .self_start()
+        .debug_selector(move || selector.into())
+}
+
+/// A box `size` around `rows`, a list's or a tree's, which take the focus by
+/// `focus`: the connector's `widgets::ViewFrame`.
+#[cfg(feature = "widgets")]
+fn framed_rows(
+    _: &App,
+    id: &'static str,
+    focus: &gpui::FocusHandle,
+    [width, height]: [Pixels; 2],
+    rows: impl IntoElement,
+    _: &mut WidgetInfo,
+) -> Div {
+    div().w(width).h(height).child(
+        widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
+            .of_view(focus)
+            .size_full()
+            .child(div().flex_1().min_h_0().w_full().child(rows)),
+    )
+}
+
+/// A box `size` around `rows`, refined by `native_theme_gpui::geometry::list`.
+#[cfg(not(feature = "widgets"))]
+fn framed_rows(
+    cx: &App,
+    _: &'static str,
+    _: &gpui::FocusHandle,
+    [width, height]: [Pixels; 2],
+    rows: impl IntoElement,
+    rows_info: &mut WidgetInfo,
+) -> Div {
     native_info(
         div().w(width).h(height),
         cx,
         native_theme_gpui::geometry::list,
         "list",
-        &mut list_info,
+        rows_info,
     )
-    .child(list_with_bars(id, state, cx))
-    .info(ui, id, list_info)
-    .self_start()
-    .debug_selector(move || selector.into())
+    .child(rows)
 }
 
 /// The connector's scroll bars for a text area or the code editor, lying
 /// over the editor's viewport as gpui-base's own do, through gpui-base's
-/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState); without
-/// the `widgets` feature none, which keeps gpui-base's.
+/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState), the bars
+/// of the view that takes the focus by `focus`; without the `widgets`
+/// feature none, which keeps gpui-base's.
 #[cfg(feature = "widgets")]
-pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+pub(crate) fn editor_scroll_bar(
+    focus: gpui::FocusHandle,
+) -> Option<gpui_base::input::EditorScrollbarRenderer> {
     use native_theme_gpui::widgets::ScrollBar;
-    Some(Rc::new(|context, _, _| {
+    Some(Rc::new(move |context, _, _| {
         let vertical = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Vertical | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::vertical(&context));
+        .then(|| ScrollBar::vertical(&context).of_view(&focus));
         let horizontal = matches!(
             context.axis(),
             gpui_base::ScrollbarAxis::Horizontal | gpui_base::ScrollbarAxis::Both
         )
-        .then(|| ScrollBar::horizontal(&context));
+        .then(|| ScrollBar::horizontal(&context).of_view(&focus));
         div()
             .size_full()
             .children(vertical)
@@ -7213,7 +7262,9 @@ pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRen
 
 /// Without the `widgets` feature, gpui-base's own bars.
 #[cfg(not(feature = "widgets"))]
-pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+pub(crate) fn editor_scroll_bar(
+    _: gpui::FocusHandle,
+) -> Option<gpui_base::input::EditorScrollbarRenderer> {
     None
 }
 
@@ -7231,6 +7282,7 @@ fn list_with_bars(
         List::new(state).scrollbar_visible(false),
     )
     .vertical(&handle)
+    .of_view(&state.focus_handle(cx))
 }
 
 /// The `List` over `state`, with gpui-base's scroll bar.
@@ -7781,19 +7833,14 @@ pub(crate) fn tree(
 ) -> Stateful<Div> {
     let mut tree_info = info::data::tree(resolved(cx));
     let rows = ui.clone();
-    native_info(
-        div().w(width).h(height),
-        cx,
-        native_theme_gpui::geometry::list,
-        "list",
-        &mut tree_info,
-    )
-    .child(Tree::new(state, move |ix, entry, selected, _window, cx| {
+    let focus = state.focus_handle(cx);
+    let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
         tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
-    }))
-    .info(ui, id, tree_info)
-    .self_start()
-    .debug_selector(|| TREE_DEMO.into())
+    });
+    framed_rows(cx, id, &focus, [width, height], tree, &mut tree_info)
+        .info(ui, id, tree_info)
+        .self_start()
+        .debug_selector(|| TREE_DEMO.into())
 }
 
 /// Row `ix` of the Tree, reading `label`, `selected` or not: a `ListItem`

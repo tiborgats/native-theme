@@ -411,7 +411,8 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not) |
-| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
+| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus |
+| `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
 
 ```rust,no_run
 use gpui_kit::SharedString;
@@ -787,7 +788,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`widgets::DropDown`, `DateField`, `Pagination`), and the scroll bars
   round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
-  `set_scrollbar_renderer`). A `MessageScroller` (its list's handle is
+  `set_scrollbar_renderer`, each bar told the editor's focus handle by
+  `ScrollBar::of_view`). A `MessageScroller` (its list's handle is
   private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
   `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
@@ -839,6 +841,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
+- **Fades by state:** where a theme states a part's `fades`, each following
+  some of the part's states with a progress of its own, the widgets mix its
+  fill, line, opacity and shadows, a tab's and a check label's focus line and
+  a step arrow's and an editable combo box's arrow's colour. A part that
+  states fades, an empty list too, does not read its `transition`: a fade of
+  any other property, or of a part the widgets draw by its `transition`
+  alone, is a change at once, and `widgets::fades_unmapped` names each.
 - **A dock's small buttons** (zoom, the panel's menu, a tab's close button,
   the buttons that fold a dock) are gpui-component's ghost buttons, hovered in
   `accent`. Its tab groups build them with no hook, and a panel hands in
@@ -893,6 +902,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   shows two lines there. A row's
   hover fill is gpui-component's, in the `table_hover` token
   (`list.highlight(HOVER)`'s fill).
+  `widgets::ViewFrame` draws `list.container` round a view and its scroll
+  bars: give it, and the bars by `of_view`, the view's focus handle, and turn
+  a `DataTable`'s own line and ring off (`bordered(false)`,
+  `FocusableExt::focus_ring(false)`), as its frame shows the keyboard focus
+  under every theme that states a way to. Where the frame's corners are too
+  round for a square view (`adwaita`) GPUI Fast cuts the view by the line's
+  inner edge; official GPUI clips to a rectangle only, so there the view is
+  moved in until its corners touch that edge, by 2.3 px under `adwaita`.
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width

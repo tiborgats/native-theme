@@ -36,6 +36,14 @@ fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut Visu
     cx
 }
 
+/// The line's fade, 100 ms (K203), has ended.
+fn settle(cx: &mut VisualTestContext) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+}
+
 /// Under kde-breeze, light and dark, no tab draws the line at rest; after an
 /// arrow key the focused tab, selected, draws the line the core states at
 /// `tab.tab(SELECTED|FOCUS_VISIBLE)` under its label (design run 9 ruling
@@ -73,6 +81,7 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
         focus_next(cx);
         cx.simulate_keystrokes("right");
         redraw(cx);
+        settle(cx);
         let label = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
         assert!(
             bounds(cx, "tab1").contains(&label.center()),
@@ -129,6 +138,7 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
         let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
         cx.simulate_click(visible, Modifiers::default());
         redraw(cx);
+        settle(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
             "{:?}: no line after a click, keyboard only",
@@ -153,6 +163,7 @@ fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) 
         );
         cx.simulate_keystrokes("home");
         redraw(cx);
+        settle(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
             "no line under a tab that is not selected"

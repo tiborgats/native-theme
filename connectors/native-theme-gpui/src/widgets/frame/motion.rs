@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{App, ElementId, Hsla, Rgba, Window};
 use gpui_base::{MotionStatus, TransitionState};
-use native_theme::{Timing, Transition};
+use native_theme::{PartStyle, Timing, Transition};
 
 /// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
 /// ([kcolorutils.cpp:144-165](https://invent.kde.org/frameworks/kguiaddons/-/blob/7c766f6f99238c13acb8c50d8391600e964f3b8a/src/colors/kcolorutils.cpp#L144-L165)):
@@ -101,6 +101,17 @@ impl Motion {
         }))
     }
 
+    /// The motion `part` changes by where no fades are drawn for it:
+    /// [`Self::of`] its transition, and at once where the theme states fades
+    /// for it, its transition then not read (native-theme's shared
+    /// specification §2.5, R13).
+    pub(crate) fn of_part(part: &PartStyle) -> Option<Option<Self>> {
+        match part.stated_fades() {
+            Some(_) => Some(None),
+            None => Self::of(part.transition),
+        }
+    }
+
     /// The motion of `transition`, at once where [`Self::of`] refuses its
     /// curve: a part keeps its look without a fade, and
     /// [`transitions_unmapped`](super::super::transitions_unmapped) names
@@ -119,6 +130,17 @@ impl Motion {
                 .delay(m.delay)
                 .ease(move |t| at(m.timing, t, m.duration)),
         }
+    }
+
+    /// The share of the duration passed `elapsed` after the start, which
+    /// the delay puts off.
+    pub(super) fn passed(self, elapsed: Duration) -> f32 {
+        elapsed.saturating_sub(self.delay).as_secs_f32() / self.duration.as_secs_f32()
+    }
+
+    /// How far the look has gone at `t`, the share of the duration passed.
+    pub(super) fn curve(self, t: f32) -> f32 {
+        at(self.timing, t, self.duration)
     }
 }
 

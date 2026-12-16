@@ -13,7 +13,13 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
-use super::{A11yDisabled, Part, PartBounds, ThemeSource, faded, length, over, part_bounds};
+use native_theme::WidgetState;
+
+use super::frame::Fading;
+use super::{
+    A11yDisabled, FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, length, over,
+    part_bounds,
+};
 use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
@@ -139,7 +145,7 @@ impl ThumbOutline {
     /// [`Unmapped`](crate::Unmapped) where a stroke is stated per side in different colours
     /// or in gradients alone, or its width is not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
-        use native_theme::{PartStated, Stroke, WidgetState};
+        use native_theme::{PartStated, Stroke};
         let s = &r.slider;
         let rest = s.thumb(WidgetState::NONE);
         if !rest.stated.contains(PartStated::STROKE) {
@@ -227,7 +233,6 @@ impl SliderLook {
     /// unstated, states a fill gpui cannot draw, or gives a length that is
     /// not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use native_theme::WidgetState;
         let s = &r.slider;
         let state = if disabled {
             WidgetState::DISABLED
@@ -536,7 +541,7 @@ impl TickMarks {
         vertical: bool,
         disabled: bool,
     ) -> Option<Self> {
-        use native_theme::{Orientation, StyleQuery, WidgetState};
+        use native_theme::{Orientation, StyleQuery};
         let range = max - min;
         if !(range.is_finite() && range > 0.0) {
             return None;
@@ -672,12 +677,41 @@ impl TickMarks {
     }
 }
 
+/// The part of an enabled thumb at `state` by the fades the theme states for
+/// it, which hold each flag's own progress; `None` where it states none. A
+/// held thumb keeps its hovered look wherever the pointer is, as Breeze's
+/// does; and it is gpui-component's circle, here `size` across, where the
+/// theme states no corners.
+fn fading_thumb(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    size: Pixels,
+) -> Option<PartFrame> {
+    let radius = f32::from(size) / 2.;
+    let part = move |r: &native_theme::ResolvedTheme, state| {
+        use native_theme::{Corners, PartStated};
+        let mut part = r.slider.thumb(state);
+        if !part.stated.contains(PartStated::CORNERS) {
+            // The radius itself: a pill's is one no shade is computed at
+            // (`shadows_fit`).
+            part.corners = Corners::uniform(radius);
+            part.stated |= PartStated::CORNERS;
+        }
+        part
+    };
+    let fading = Fading::of(r, state, part)?;
+    let parts = FrameParts::pointed(state, |state| part(r, state));
+    let frame = PartFrame::answering("thumb", &parts, "slider.thumb").ok()?;
+    Some(frame.fading(Some(fading.holding_hover())))
+}
+
 /// A thumb of `state` at `position` of the travel along `axis`, from its
-/// start edge, the range's start thumb if `start`: the thumb's colour inside
-/// its outline, centred across the rail. The outline is `outline`'s, in its
-/// focus colour where `focused` and its hover colour under the pointer (the
-/// thumb's own hover colour where the outline has none), where the theme
-/// states one; else gpui-component's ring, [`SliderLook::outline`].
+/// start edge, the range's start thumb if `start`: `framed` where it is
+/// drawn by its fades; else the thumb's colour inside its outline, centred
+/// across the rail. The outline is `outline`'s, in its focus colour where
+/// `focused` and its hover colour under the pointer (the thumb's own hover
+/// colour where the outline has none), where the theme states one; else
+/// gpui-component's ring, [`SliderLook::outline`].
 #[allow(
     clippy::too_many_arguments,
     reason = "each is one of the thumb's own inputs"
@@ -685,6 +719,7 @@ impl TickMarks {
 fn thumb(
     state: &Entity<SliderState>,
     look: &SliderLook,
+    framed: Option<PartFrame>,
     outline: Option<&ThumbOutline>,
     axis: Axis,
     position: f32,
@@ -695,7 +730,7 @@ fn thumb(
 ) -> SliderThumb {
     let across = px((f32::from(look.track_height) - f32::from(look.thumb)) / 2.);
     let back = px(-f32::from(look.thumb) / 2.);
-    SliderThumb::new(state)
+    let thumb = SliderThumb::new(state)
         .axis(axis)
         .start(start)
         .disabled(disabled)
@@ -709,7 +744,11 @@ fn thumb(
                 .ms(back, cx),
         })
         .size(look.thumb)
-        .rounded_full()
+        .rounded_full();
+    if let Some(frame) = framed {
+        return thumb.child(frame.size_full());
+    }
+    thumb
         .map(|thumb| match outline {
             Some(o) => match o.sides {
                 Some([top, right, bottom, left]) => thumb.pt(top).pr(right).pb(bottom).pl(left),
@@ -794,17 +833,24 @@ impl RenderOnce for Slider {
         // The thumb's own ring where the theme states one, else the global
         // ring, round the thumb.
         let at = super::checked_disabled(false, disabled);
-        let ring = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx).and_then(
-            |by_key| {
-                // Read again: the keyed states took `cx` mutably.
-                ThemeSource::of(cx)?.ring(
-                    by_key,
-                    super::OwnTrigger::AnyFocus,
-                    move |r, focus| r.slider.thumb(focus | at),
-                    super::RingHomes::SLIDER,
-                )
-            },
-        );
+        let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let ring = seen.and_then(|by_key| {
+            // Read again: the keyed states took `cx` mutably.
+            ThemeSource::of(cx)?.ring(
+                by_key,
+                super::OwnTrigger::AnyFocus,
+                move |r, focus| r.slider.thumb(focus | at),
+                super::RingHomes::SLIDER,
+            )
+        });
+        let framed = |state: WidgetState| {
+            let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+            (!disabled)
+                .then(|| fading_thumb(r, state, look.thumb))
+                .flatten()
+        };
+        let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
+        let start_frame = framed(WidgetState::NONE);
         let radius = px(f32::from(look.thumb) / 2.);
         let beyond = px(-f32::from(radius));
         // The rail is a pill unless the theme squares its corners
@@ -815,6 +861,7 @@ impl RenderOnce for Slider {
         let end_thumb = thumb(
             &state,
             &look,
+            end_frame,
             outline.as_ref(),
             axis,
             end,
@@ -830,6 +877,7 @@ impl RenderOnce for Slider {
             thumb(
                 &state,
                 &look,
+                start_frame,
                 outline.as_ref(),
                 axis,
                 start,

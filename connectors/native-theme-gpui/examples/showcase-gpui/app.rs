@@ -1610,7 +1610,8 @@ impl Showcase {
             let mut state = TextareaState::new(window, cx)
                 .auto_grow(BASIC_TEXTAREA_ROWS, BASIC_TEXTAREA_ROWS)
                 .default_value(BASIC_TEXTAREA_TEXT);
-            state.set_scrollbar_renderer(demo::editor_scroll_bar());
+            let focus = gpui::Focusable::focus_handle(&state, cx);
+            state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
         let basic_number_state =
@@ -1721,7 +1722,8 @@ impl Showcase {
         let input_group_textarea_state = cx.new(|cx| {
             let mut state = TextareaState::new(window, cx).auto_grow(3, 8);
             state.set_placeholder("Describe what the theme should look like…", window, cx);
-            state.set_scrollbar_renderer(demo::editor_scroll_bar());
+            let focus = gpui::Focusable::focus_handle(&state, cx);
+            state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
 
@@ -2056,7 +2058,8 @@ impl Showcase {
                 .language("rust")
                 .default_value(EDITOR_SAMPLE);
             state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
-            state.set_scrollbar_renderer(demo::editor_scroll_bar());
+            let focus = gpui::Focusable::focus_handle(&state, cx);
+            state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
         let diff_state =

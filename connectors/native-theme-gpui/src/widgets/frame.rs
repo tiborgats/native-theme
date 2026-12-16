@@ -11,6 +11,7 @@
 //! draws the outer shadows as CSS Backgrounds and Borders Level 3 §6.1
 //! draws a box shadow, as a mesh of quads outside the part.
 
+mod fades;
 mod mesh;
 mod motion;
 mod passes;
@@ -27,6 +28,7 @@ use gpui::{
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
 
+pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
 pub(crate) use motion::{Fade, Motion};
@@ -148,6 +150,10 @@ pub struct PartFrame {
     /// An indicator's passes, whose fills and lines are painted in place of
     /// the looks' ([`PartFrame::in_passes`]).
     passes: Option<Passes>,
+    /// The fades the part states ([`PartFrame::fading`]).
+    fading: Option<Fading>,
+    /// The colour the content is lettered in ([`PartFrame::tinting`]).
+    tint: Option<Tint>,
 }
 
 /// The pointer an answering [`PartFrame`] follows, shared with an element
@@ -254,7 +260,10 @@ impl PartFrame {
     /// rest. Between two looks the colours are mixed over the new look's
     /// `transition`; with 0 ms or none stated the look changes at once, and
     /// so it does where the application asks for less motion
-    /// (`App::reduce_motion`).
+    /// (`App::reduce_motion`). A part that states fades of its own
+    /// (`PartStyle::fades`) goes by its `transition` here all the same: the
+    /// three looks do not tell the states its fades mix, which this
+    /// connector's widgets read of the theme.
     ///
     /// # Errors
     ///
@@ -388,6 +397,49 @@ impl PartFrame {
         self
     }
 
+    /// Goes from look to look by `fading`, the fades its part states, in
+    /// place of its looks' transitions; `None` where it states none.
+    #[must_use]
+    pub(crate) fn fading(mut self, fading: Option<Fading>) -> Self {
+        self.fading = fading;
+        self
+    }
+
+    /// An answering frame that paints nothing of its own, for one that
+    /// [tints](Self::tinting) what it holds.
+    pub(crate) fn clear(id: impl Into<ElementId>) -> Self {
+        let look = || {
+            Box::new(Look {
+                fill: None,
+                sides: StrokeSides::default(),
+                align: StrokeAlign::Inside,
+                radii: [0.0; 4],
+                fill_radii: None,
+                shadows: Vec::new(),
+                opacity: 1.0,
+                motion: None,
+                by_fades: false,
+                fine: false,
+                home: "",
+            })
+        };
+        Self::with(Looks::Three {
+            id: id.into(),
+            rest: look(),
+            hovered: look(),
+            pressed: look(),
+        })
+    }
+
+    /// Letters what an answering frame holds in `tint`, the colour of an
+    /// icon by the fades it states, as it is painted: for a
+    /// [`Mark::in_text_colour`](super::Mark::in_text_colour).
+    #[must_use]
+    pub(crate) fn tinting(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
+        self
+    }
+
     fn with(looks: Looks) -> Self {
         Self {
             looks,
@@ -400,6 +452,24 @@ impl PartFrame {
             shared: None,
             held_line: None,
             passes: None,
+            fading: None,
+            tint: None,
+        }
+    }
+
+    /// The flags the pointer adds to the state of this frame showing
+    /// `picked`: `HOVER` with `PRESSED` only where it is over the frame, and
+    /// always where the look is told, its owner's press being the pointer's.
+    fn pointer(&self, picked: FrameLook, window: &Window) -> WidgetState {
+        let pointed = || match &self.hitbox {
+            Some(hitbox) => hitbox.is_hovered(window),
+            None => self.told.is_some(),
+        };
+        match picked {
+            FrameLook::Rest => WidgetState::NONE,
+            FrameLook::Hovered => WidgetState::HOVER,
+            FrameLook::Pressed if pointed() => WidgetState::HOVER | WidgetState::PRESSED,
+            FrameLook::Pressed => WidgetState::PRESSED,
         }
     }
 
@@ -450,11 +520,18 @@ impl ParentElement for PartFrame {
 struct Memory {
     pressed: Rc<Cell<bool>>,
     colours: TransitionState<Look>,
-    /// How far an indicator's fades are on ([`Passes`]).
-    clocks: passes::Clocks,
+    /// How far each fade the part states is on ([`Fading`], [`Passes`]).
+    clocks: Clocks,
     /// The theme the colours were last drawn under
     /// ([`crate::NativeTheme::shown`]).
     theme: Option<(u64, bool)>,
+}
+
+/// The theme shown ([`crate::NativeTheme::shown`]), which what a part keeps
+/// from frame to frame is dropped with: a new one is drawn at once.
+pub(crate) fn theme_shown(cx: &App) -> Option<(u64, bool)> {
+    use crate::ActiveNativeTheme as _;
+    cx.native_theme().map(|nt| nt.shown(cx))
 }
 
 /// A [`PartFrame`]'s content laid out, and the share of its appearing fade
@@ -465,8 +542,8 @@ pub struct Laid {
 }
 
 /// An answering [`PartFrame`]'s colours on their way to the look it shows,
-/// and its passes' clocks.
-pub struct Colours(Option<(TransitionState<Look>, passes::Clocks)>);
+/// and the clocks of its fades.
+pub struct Colours(Option<(TransitionState<Look>, Clocks)>);
 
 impl Element for PartFrame {
     type RequestLayoutState = Laid;
@@ -518,14 +595,12 @@ impl Element for PartFrame {
     ) -> Self::PrepaintState {
         let colours = match (&self.looks, id) {
             (Looks::Three { .. }, Some(id)) => {
-                use crate::ActiveNativeTheme as _;
-                let theme = cx.native_theme().map(|nt| nt.shown(cx));
+                let theme = theme_shown(cx);
                 let memory = window.with_element_state(id, |memory: Option<Memory>, _| {
                     let mut memory = memory.unwrap_or_default();
                     // A new theme is drawn at once, its colours not faded to.
                     if memory.theme != theme {
                         memory.colours = TransitionState::default();
-                        memory.clocks = passes::Clocks::default();
                         memory.theme = theme;
                     }
                     (memory.clone(), memory)
@@ -576,12 +651,16 @@ impl Element for PartFrame {
                     FrameLook::Hovered => hovered,
                     FrameLook::Pressed => pressed,
                 });
-                match colours.0.as_ref().filter(|_| self.passes.is_none()) {
-                    Some((colours, _)) => {
-                        let policy = Motion::policy(target.motion);
+                match (&colours.0, &self.passes, &self.fading) {
+                    (Some((_, clocks)), None, Some(fading)) => {
+                        let pointer = self.pointer(picked, window);
+                        fading.look(target, pointer, clocks, window, cx)
+                    }
+                    (Some((colours, _)), None, None) => {
+                        let policy = Motion::policy(target.change());
                         colours.sample(target, policy, window, cx).value
                     }
-                    None => target,
+                    _ => target,
                 }
             }
         };
@@ -604,13 +683,7 @@ impl Element for PartFrame {
         }
         let looks = match &self.passes {
             Some(passes) => {
-                let pointed = self.hitbox.as_ref().is_some_and(|h| h.is_hovered(window));
-                let pointer = match picked {
-                    FrameLook::Rest => WidgetState::NONE,
-                    FrameLook::Hovered => WidgetState::HOVER,
-                    FrameLook::Pressed if pointed => WidgetState::HOVER | WidgetState::PRESSED,
-                    FrameLook::Pressed => WidgetState::PRESSED,
-                };
+                let pointer = self.pointer(picked, window);
                 let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
                 passes.looks(&look, pointer, clocks, window, cx)
             }
@@ -622,7 +695,18 @@ impl Element for PartFrame {
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
             listen(hitbox, pressed, picked, window);
         }
-        laid.content.paint(window, cx);
+        let lettered = match (&self.tint, &colours.0) {
+            (Some(tint), Some((_, clocks))) => {
+                let pointer = self.pointer(picked, window);
+                tint.colour(pointer, clocks, window, cx)
+            }
+            _ => None,
+        };
+        let lettered = lettered.map(|colour| gpui::TextStyleRefinement {
+            color: Some(colour),
+            ..Default::default()
+        });
+        window.with_text_style(lettered, |window| laid.content.paint(window, cx));
     }
 }
 
@@ -681,7 +765,12 @@ struct Look {
     /// The model's list, the front one first.
     shadows: Vec<ShadowLayer>,
     opacity: f32,
+    /// The part's `transition`, which a panel appears by and, where it
+    /// states no fades, its looks change by ([`Look::change`]).
     motion: Option<Motion>,
+    /// Whether the theme states fades for the part, none of them too
+    /// (`PartStyle::stated_fades`).
+    by_fades: bool,
     /// Whether a fill that ends within a device pixel is drawn as a path
     /// that ends there, not as a whole pixel's share of it: on a ring 1 px
     /// wide that share shows outside the line.
@@ -726,9 +815,18 @@ impl Look {
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::drawn(part.transition),
+            by_fades: part.stated_fades().is_some(),
             fine: false,
             home,
         })
+    }
+
+    /// What a frame that draws no fades goes to this look by: the part's
+    /// transition, and at once where the theme states fades for it, which
+    /// its transition then stays out of (native-theme's shared
+    /// specification §2.5, R13).
+    fn change(&self) -> Option<Motion> {
+        self.motion.filter(|_| !self.by_fades)
     }
 
     /// The lines of `part`'s sides and the stroke they come from. Beside a

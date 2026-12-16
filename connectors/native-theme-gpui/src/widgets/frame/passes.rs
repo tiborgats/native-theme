@@ -3,17 +3,13 @@
 //! twice and the line under the pointer over it (kde-more.md K211), which
 //! shows on the pixels the line covers partly.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use gpui::{App, Hsla, Window};
-use gpui_base::TransitionState;
 use native_theme::{
-    Color, FlagFade, IndicatorFill, IndicatorPass, PartStyle, ResolvedTheme, WidgetState,
-    indicator_passes,
+    IndicatorFill, IndicatorPass, PartStyle, ResolvedTheme, WidgetState, indicator_passes,
 };
 
-use super::{Look, Motion, stroke_sides_of};
+use super::fades::{Clocks, Runs, summed, summed_sides};
+use super::{Look, stroke_sides_of};
 use crate::{Mapped, StrokeSides, fill_of};
 
 /// What a frame paints an indicator's passes from.
@@ -23,14 +19,11 @@ pub(crate) struct Passes {
     part: fn(&ResolvedTheme, WidgetState) -> PartStyle,
     /// The indicator's state but for the pointer on it.
     state: WidgetState,
-    fades: Vec<FlagFade>,
+    runs: Runs,
     checked_fill_alpha: Option<f32>,
     hover_line_over: Option<bool>,
     check: Option<(WidgetState, f32)>,
 }
-
-/// The progress of each of an indicator's fades, kept from frame to frame.
-pub(super) type Clocks = Rc<RefCell<Vec<TransitionState<f32>>>>;
 
 impl Passes {
     /// The passes of `r`'s radio button at `state`, or of its check box
@@ -51,7 +44,7 @@ impl Passes {
         Some(Self {
             part,
             state,
-            fades: part(r, WidgetState::NONE).stated_fades()?.to_vec(),
+            runs: Runs::of(part(r, WidgetState::NONE).stated_fades()?),
             checked_fill_alpha,
             hover_line_over,
             check: None,
@@ -79,17 +72,10 @@ impl Passes {
     ) -> Vec<Look> {
         let state = self.state | pointer;
         let drawn = match clocks {
-            Some(clocks) => self.drawn(state, clocks, window, cx),
+            Some(clocks) => clocks.sample(&self.runs, state, None, window, cx),
             None => Vec::new(),
         };
-        let passes = indicator_passes(
-            &self.fades,
-            state,
-            self.check,
-            &drawn,
-            self.checked_fill_alpha,
-            self.hover_line_over,
-        );
+        let passes = self.list(state, &drawn);
         let Some(crate::widgets::ThemeSource::Next(r)) = crate::widgets::ThemeSource::of(cx) else {
             return vec![look.clone()];
         };
@@ -114,27 +100,16 @@ impl Passes {
         painted.unwrap_or_else(|_| vec![look.clone()])
     }
 
-    /// For each fade the curve of its progress where it is drawn at `state`.
-    fn drawn(
-        &self,
-        state: WidgetState,
-        clocks: &Clocks,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Vec<Option<f32>> {
-        let mut clocks = clocks.borrow_mut();
-        clocks.resize_with(self.fades.len(), TransitionState::default);
-        self.fades
-            .iter()
-            .zip(clocks.iter())
-            .map(|(fade, clock)| {
-                let on = fade.is_on(state);
-                let goal = if on { 1.0 } else { 0.0 };
-                let policy = Motion::policy(Motion::drawn(Some(fade.transition)));
-                let progress = clock.sample(goal, policy, window, cx).value;
-                fade.runs(on, progress).then_some(progress)
-            })
-            .collect()
+    /// The passes at `state`, the back one first, its fades `drawn`.
+    pub(super) fn list(&self, state: WidgetState, drawn: &[Option<f32>]) -> Vec<IndicatorPass> {
+        indicator_passes(
+            self.runs.fades(),
+            state,
+            self.check,
+            drawn,
+            self.checked_fill_alpha,
+            self.hover_line_over,
+        )
     }
 
     /// The fill and the line `pass` lays, at its looks' weights.
@@ -149,15 +124,13 @@ impl Passes {
                 let fills: Mapped<Vec<_>> = states
                     .iter()
                     .map(|&(state, weight)| {
-                        let fill = fill_of(&(self.part)(r, state), look.home)?;
-                        Ok((fill.unwrap_or_default(), weight))
+                        Ok((fill_of(&(self.part)(r, state), look.home)?, weight))
                     })
                     .collect();
-                Some(summed(&fills?))
+                summed(fills?)
             }
             Some(IndicatorFill::LineColor { states, alpha }) => {
-                let [first, ..] = self.line(r, look, states)?;
-                first.map(|(colour, _)| Hsla {
+                one_colour(&self.line(r, look, states)?).map(|colour| Hsla {
                     a: colour.a * alpha,
                     ..colour
                 })
@@ -182,36 +155,67 @@ impl Passes {
                 Ok((sides, weight))
             })
             .collect();
-        let lines = lines?;
-        let mut out = StrokeSides::default();
-        for (at, side) in out.iter_mut().enumerate() {
-            let of_side: Vec<_> = lines
-                .iter()
-                .filter_map(|(sides, weight)| Some(((*sides.get(at)?)?, *weight)))
-                .collect();
-            if of_side.is_empty() {
-                continue;
-            }
-            let colours: Vec<_> = of_side.iter().map(|&((c, _), w)| (c, w)).collect();
-            let width = of_side.iter().map(|((_, width), w)| width * w).sum();
-            *side = Some((summed(&colours), width));
-        }
-        Ok(out)
+        Ok(summed_sides(&lines?))
     }
 }
 
-/// The sum of `colours`, each by its weight (`Color::mix_weighted_srgb`);
-/// one alone as it is, not carried through sRGB and back.
-fn summed(colours: &[(Hsla, f32)]) -> Hsla {
-    if let [(colour, _)] = colours {
-        return *colour;
+/// The colour of a line whose drawn sides share one, whatever their widths.
+fn one_colour(sides: &StrokeSides) -> Option<Hsla> {
+    let mut colours = sides.iter().flatten().map(|(colour, _)| *colour);
+    let first = colours.next()?;
+    colours.all(|colour| colour == first).then_some(first)
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use native_theme::{
+        Color, Paint, PartStated, Preset, Stroke, StrokeAlign, StrokeSide, ThemeContext,
+    };
+
+    use super::*;
+
+    /// The fill laid in the line's colour while a check comes: in the one
+    /// colour of sides of two widths, and none under sides of two colours.
+    #[test]
+    fn a_line_of_two_colours_lays_no_fill() {
+        fn sided(bottom: Color) -> PartStyle {
+            let side = |width, color: Color| StrokeSide {
+                width,
+                paint: Paint::Solid(color),
+            };
+            let red = Color::new(1.0, 0.0, 0.0, 1.0);
+            let mut part = PartStyle::default();
+            part.stroke = Stroke::sides(
+                side(1.0, red),
+                side(1.0, red),
+                side(2.0, bottom),
+                side(1.0, red),
+                StrokeAlign::Inside,
+            );
+            part.stated |= PartStated::STROKE;
+            part
+        }
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let laid = |part: fn(&ResolvedTheme, WidgetState) -> PartStyle| {
+            let mut passes = Passes::of(&r, false, WidgetState::CHECKED).expect("stated fades");
+            passes.part = part;
+            let passes = passes.changing(Some((WidgetState::CHECKED, 0.5)));
+            let Ok(look) = Look::of(&part(&r, WidgetState::CHECKED), "checkbox.indicator") else {
+                return Vec::new();
+            };
+            passes
+                .list(WidgetState::CHECKED, &[None])
+                .iter()
+                .filter(|pass| matches!(pass.fill, Some(IndicatorFill::LineColor { .. })))
+                .filter_map(|pass| passes.pass(&r, &look, pass).ok())
+                .map(|(fill, _)| fill.map(|fill| fill.h))
+                .collect()
+        };
+        let one = laid(|_, _| sided(Color::new(1.0, 0.0, 0.0, 1.0)));
+        assert!(!one.is_empty(), "the passes of a changing check");
+        assert!(one.iter().all(|hue| *hue == Some(0.0)), "{one:?}");
+        let two = laid(|_, _| sided(Color::new(0.0, 0.0, 1.0, 1.0)));
+        assert_eq!(two, vec![None; one.len()]);
     }
-    let colours: Vec<_> = colours
-        .iter()
-        .map(|&(colour, weight)| {
-            let c = colour.to_rgb();
-            (Color::new(c.r, c.g, c.b, c.a), weight)
-        })
-        .collect();
-    crate::hsla(Color::mix_weighted_srgb(&colours))
 }

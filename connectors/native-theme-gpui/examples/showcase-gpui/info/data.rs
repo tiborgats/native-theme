@@ -67,32 +67,39 @@ pub fn data_table(
 ) -> WidgetInfo {
     let parted = table_parts_theme(native);
     let striped = parted.is_none_or(|r| r.list.alternate_rows == Some(true));
-    let info = WidgetInfo::new("DataTable")
-        .variant(if striped {
-            "striped, bordered"
-        } else {
-            "bordered"
-        })
-        .color(claim(
+    let info = WidgetInfo::new("DataTable").variant(if striped {
+        "striped, bordered"
+    } else {
+        "bordered"
+    });
+    #[cfg(feature = "widgets")]
+    let framed = framed_view(native);
+    #[cfg(not(feature = "widgets"))]
+    let framed: Option<&NtTheme> = None;
+    let info = match framed {
+        #[cfg(feature = "widgets")]
+        Some(r) => view_frame(info, r),
+        _ => info.color(claim(
             "frame",
             "border",
             t.border,
             "gpui-component/table/data_table.rs:264",
-        ))
-        .color(claim(
-            "bg",
-            "table",
-            t.table,
-            "gpui-component/table/data_table.rs:260",
-        ));
+        )),
+    }
+    .color(claim(
+        "bg",
+        "table",
+        t.table,
+        "gpui-component/table/data_table.rs:260",
+    ));
     if parted.is_some() {
         return data_table_rest(
             info.config("parts", "the header cells, rows and cells are native_theme_gpui::widgets::TableParts' (native-theme-gpui/widgets/table_parts.rs, TableParts), each reporting itself; striped where list.alternate_rows is true (TableParts::stripes)")
                 .instance("sortable", "every column, by a click anywhere on its header cell: the first click sorts it ascending, each further one the other way, never back to unsorted, one column at a time, as a Qt header section steps its sort (qheaderview.cpp, flipSortIndicator), and the showcase sorts its rows to match (SampleTableDelegate::step_sort); a sorting click selects no column, as a QTableView with sorting on does not (qtableview.cpp, setSortingEnabled); gpui-component's own sort buttons, and its sort by several keys, are left out, as no column is sortable for it"),
-            rows,
-            columns,
+            [rows, columns],
             styled,
             header,
+            framed.is_some(),
         );
     }
     let info = info
@@ -129,17 +136,17 @@ pub fn data_table(
         .not_themeable("sort priority", "the sort key's place, 1 for the first, beside the button's icon while its column is sorted: text_xs, a literal, in the header cell's own text colour (table/state.rs, render_sort_icon)")
         .not_themeable("own icons", super::own_icons("the sort button's ChevronsUpDown, SortAscending and SortDescending (table/state.rs, render_sort_icon)"))
         .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)");
-    data_table_rest(info, rows, columns, styled, header)
+    data_table_rest(info, [rows, columns], styled, header, framed.is_some())
 }
 
 /// What [`data_table`] says of every `DataTable`, its sort as it may be:
 /// its geometry, its scroll bars, its focus, its rows and its columns.
 fn data_table_rest(
     info: WidgetInfo,
-    rows: usize,
-    columns: usize,
+    [rows, columns]: [usize; 2],
     styled: bool,
     header: bool,
+    framed: bool,
 ) -> WidgetInfo {
     let info = info.not_themeable(
         "geometry",
@@ -159,12 +166,16 @@ fn data_table_rest(
     };
     #[cfg(feature = "widgets")]
     let info = info.config("scroll bars", if styled {
-        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(UNFOCUSED_VIEW; orientation=…), HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(NONE; orientation=…), with UNFOCUSED_VIEW while the table has not the focus, which a press on the bar gives it, HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     } else {
         "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     });
-    info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
-        .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
+    let info = if framed {
+        info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
+    } else {
+        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
+    };
+    info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
         .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 3029), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 539) because selecting cells instead of rows would change the row panels")
 }
@@ -313,7 +324,7 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
                 "showcase",
             ))
             .config("cells", "each a native_theme_gpui::widgets::TableParts::head_cell over the whole of gpui-component's cell, its padding included, which a click anywhere on sorts: list.header, hovered and pressed as it sorts, at list.header(SELECTED) while a row is selected, as a QTableView highlights its sections; list.header_separator down its right edge, separator.thickness wide and at least one device pixel, after every section but the last, as Breeze draws it; the title in list.header_label, aligned by list.header_align; a sorted column's arrow marks.arrow at list.sort_arrow's size and stroke, else combo_box.chevron's, in list.sort_arrow's colour, else the title's, list.sort_arrow_gap after the title, pointing up for an ascending sort where list.ascending_arrow_up is true (native-theme-gpui/widgets/table_parts.rs, HeadCell)")
-            .not_themeable("separator at a resizable column's edge", if cfg!(feature = "gpui-fast") { "gpui-component paints its own 1px line in table_row_border, the grid's colour, border under the pointer, at a resizable column's right edge after the cell (table/state.rs, render_resize_handle), and on this engine, GPUI Fast, it lies over list.header_separator, though the table is in a widgets::TableLayer: a bordered table rounds its header's clip, which GPUI Fast draws as a scene of its own, outside the layers open round it; in a table without gpui-component's border the separator lies over the line" } else { "gpui-component paints its own 1px line in table_row_border, the grid's colour, border under the pointer, at a resizable column's right edge after the cell (table/state.rs, render_resize_handle); the table is in a widgets::TableLayer, so official GPUI draws list.header_separator over that line" })
+            .not_themeable("separator at a resizable column's edge", "gpui-component paints its own 1px line in table_row_border, the grid's colour, border under the pointer, at a resizable column's right edge after the cell (table/state.rs, render_resize_handle); the table is in a widgets::TableLayer, and without gpui-component's border, so list.header_separator is drawn over that line")
             .not_themeable("bottom line", "gpui-component draws a 1px line in border along the header row's lower edge (table/state.rs, render_table_header, border_b_1), outside the cell, whose content gpui-component clips (render_cell, overflow_hidden), so a header cell cannot cover it, and list.header's own bottom line lies above it, two lines where Breeze draws one")
             .instance("columns", columns.to_string());
     }
@@ -1043,6 +1054,10 @@ const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/lis
 /// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
 fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = framed_view(native) {
+        return view_frame(info, r);
+    }
     match native.filter(|r| native_theme_gpui::geometry::list(r).is_ok()) {
         Some(r) => info.colors(stated_claim(
             "fill",
@@ -1052,6 +1067,56 @@ fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
         )),
         None => info.not_themeable("fill", "none: no native theme is installed, or it states no value gpui can take at a home geometry::list reads, so geometry::list, which paints list.container(NONE).fill on the box around the rows, does not apply, and ThemeColor::list has no reader (list/list_item.rs, ListItem::render)"),
     }
+}
+
+/// The theme `native` where it frames a view by
+/// `native_theme_gpui::widgets::ViewFrame`: where it is installed, as every
+/// state's `list.container` is one `PartFrame` draws.
+#[cfg(feature = "widgets")]
+pub fn framed_view(native: Option<&NtTheme>) -> Option<&NtTheme> {
+    use native_theme_gpui::widgets::PartFrame;
+    native
+        .filter(|r| PartFrame::new(&r.list.container(WidgetState::NONE), "list.container").is_ok())
+}
+
+/// `info` with what `native_theme_gpui::widgets::ViewFrame` draws round a
+/// List, a Tree or a `DataTable` under `r`.
+#[cfg(feature = "widgets")]
+fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    let width = stroke_width_of(&r.list.container(WidgetState::NONE));
+    let changes = match r.list.container(WidgetState::NONE).stated_fades() {
+        Some(fades) if !fades.is_empty() => "by the fades list.container(NONE).fades states",
+        Some(_) => "at once, as list.container(NONE).fades states none",
+        None => "over the transition the theme states for the state it goes to",
+    };
+    info.colors(stated_claim(
+        "fill",
+        "list.container(NONE).fill",
+        fill_of(&r.list.container(WidgetState::NONE), "list.container(NONE).fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame",
+        "list.container(NONE).stroke.color",
+        stroke_color_of(&r.list.container(WidgetState::NONE)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame under the pointer",
+        "list.container(HOVER).stroke.color",
+        state_stroke_color_of(&r.list.container(WidgetState::HOVER)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame with the focus",
+        "list.container(FOCUSED).stroke.color",
+        state_stroke_color_of(&r.list.container(WidgetState::FOCUSED)),
+        width,
+        "showcase",
+    ))
+    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to a rectangle only, moved in until its corners touch it (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
 }
 
 /// The List, with the box around it that is its frame and its fill. Its
@@ -1070,7 +1135,7 @@ pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
     };
     info
         .not_themeable("even rows", "the list_even token has no reader anywhere in gpui-component or gpui-base: a List paints every row the same, and the connector writes the slot for nothing (Tier U)")
-        .instance("frame", "List paints no frame of its own (list/list.rs, RenderOnce for List), so the frame is the application's: the box around it")
+        .instance("frame", "List paints no frame of its own (list/list.rs, RenderOnce for List): the box around it is its frame")
         .instance("rows", format!("{rows}; a click selects one, and each reports itself"))
 }
 

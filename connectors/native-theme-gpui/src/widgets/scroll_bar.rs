@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement as _,
-    IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent, ScrollHandle, Size,
-    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, point, px,
-    relative, size,
+    FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
+    ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
+    div, point, px, relative, size,
 };
 use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
@@ -25,6 +25,7 @@ use gpui_base::{
 };
 use native_theme::{Orientation, ResolvedTheme, StyleQuery, WidgetState};
 
+use super::frame::Fading;
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
@@ -51,12 +52,14 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// is `scrollbar.thumb` at its full share of the track: the track's length
 /// times the view over the content, at least `min_thumb_length`, with no
 /// inset taken off its ends. It is asked `UNFOCUSED_VIEW` unless the view
-/// has the focus ([`ScrollBar::focused`]), `HOVER_WITHIN` while the pointer
-/// is on the bar beside it, `HOVER` while the pointer is on it and
-/// `PRESSED` from a press until the button is up, its colours mixed over
-/// the look's `transition`. Each is as thick as its part's least size
-/// across the bar states, gpui-base's own widths where it states none, the
-/// handle centred.
+/// has the focus ([`ScrollBar::focused`], [`ScrollBar::of_view`]),
+/// `HOVER_WITHIN` while the pointer is on the bar, `HOVER` too while the
+/// pointer is on it, and with both `PRESSED` from a press until the button
+/// is up, wherever the pointer is, as Breeze's held handle keeps its hover.
+/// It goes from look to look by the fades the theme states for it
+/// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
+/// as thick as its part's least size across the bar states, gpui-base's own
+/// widths where it states none, the handle centred.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does, and then holds it, as
@@ -78,6 +81,7 @@ pub struct ScrollBar {
     base: BaseScrollbar,
     axis: Axis,
     focused: bool,
+    view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     from_layout: bool,
     end: Pixels,
@@ -109,6 +113,7 @@ impl ScrollBar {
             handle: Rc::new(handle.clone()),
             axis,
             focused: false,
+            view: None,
             mode: None,
             from_layout: false,
             end: Pixels::ZERO,
@@ -129,6 +134,18 @@ impl ScrollBar {
     #[must_use]
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// The bar of the view that takes the keyboard focus by `handle` (a
+    /// list's, a table's): the view has the focus where it or a part of it
+    /// has, and a press on the bar gives it the focus, as Qt gives a
+    /// pressed scroll bar's view
+    /// (`QApplicationPrivate::giveFocusAccordingToFocusPolicy`). An area
+    /// that takes no focus has none to give.
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.view = Some(handle.clone());
         self
     }
 
@@ -166,12 +183,17 @@ impl ScrollBar {
 into_element!(ScrollBar);
 
 impl RenderOnce for ScrollBar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focused = match &self.view {
+            Some(view) => self.focused || view.contains_focused(window, cx),
+            None => self.focused,
+        };
         let bar = Bar {
             id: self.id,
             handle: self.handle,
             axis: self.axis,
-            focused: self.focused,
+            focused,
+            view: self.view,
             mode: self.mode,
             from_layout: self.from_layout,
             end: self.end,
@@ -314,6 +336,7 @@ struct Bar {
     handle: Rc<dyn ScrollbarHandle>,
     axis: Axis,
     focused: bool,
+    view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     from_layout: bool,
     end: Pixels,
@@ -463,8 +486,7 @@ impl Bar {
         } else {
             WidgetState::NONE
         };
-        let within = memory.on_bar && !memory.on_thumb && memory.grab.is_none();
-        let rest = if within {
+        let rest = if memory.on_bar || memory.grab.is_some() {
             view | WidgetState::HOVER_WITHIN
         } else {
             view
@@ -478,9 +500,13 @@ impl Bar {
         };
         let axis = self.axis;
         let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
-        let thumbs = FrameParts::of(rest, |state| s.thumb(query(state, axis)));
+        let thumbs = FrameParts::pointed(rest, |state| s.thumb(query(state, axis)));
         let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
-        Ok((track, thumb))
+        let fading = Fading::of(r, rest, move |r, state| {
+            r.scrollbar.thumb(query(state, axis))
+        })
+        .map(|fading| fading.handle(s.idle_line_weight));
+        Ok((track, thumb.fading(fading)))
     }
 }
 
@@ -746,6 +772,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
         let hitbox = laid.hitbox.clone();
         let memory = laid.memory.clone();
         let handle = bar.handle.clone();
+        let focus = bar.view.clone();
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble
                 || event.button != MouseButton::Left
@@ -754,6 +781,9 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 return;
             }
             cx.stop_propagation();
+            if let Some(focus) = focus.as_ref().filter(|f| !f.contains_focused(window, cx)) {
+                window.focus(focus, cx);
+            }
             let pressed = less(at(event.position, axis), origin);
             let grab = if thumb_bounds.contains(&event.position) {
                 px(pressed - f32::from(start))
@@ -840,6 +870,7 @@ pub struct ScrollBars {
     vertical: Option<ScrollBar>,
     horizontal: Option<ScrollBar>,
     focused: bool,
+    view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     style: StyleRefinement,
 }
@@ -853,6 +884,7 @@ impl ScrollBars {
             vertical: None,
             horizontal: None,
             focused: false,
+            view: None,
             mode: None,
             style: StyleRefinement::default(),
         }
@@ -882,6 +914,14 @@ impl ScrollBars {
         self
     }
 
+    /// The bars of the view that takes the focus by `handle`
+    /// ([`ScrollBar::of_view`]).
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.view = Some(handle.clone());
+        self
+    }
+
     /// When the bars show ([`ScrollBar::mode`]).
     #[must_use]
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
@@ -889,9 +929,10 @@ impl ScrollBars {
         self
     }
 
-    /// `bar` with this frame's focus and mode.
+    /// `bar` with this frame's focus, view and mode.
     fn told(&self, bar: ScrollBar) -> ScrollBar {
-        let bar = bar.focused(self.focused);
+        let mut bar = bar.focused(self.focused);
+        bar.view.clone_from(&self.view);
         match self.mode {
             Some(mode) => bar.mode(mode),
             None => bar,
@@ -1110,6 +1151,7 @@ pub fn scroll_area(
         content: content.into_any_element(),
         axis: ScrollbarAxis::Vertical,
         focused: false,
+        focus: None,
         mode: None,
         style: StyleRefinement::default(),
     }
@@ -1122,6 +1164,7 @@ pub struct ScrollArea {
     content: AnyElement,
     axis: ScrollbarAxis,
     focused: bool,
+    focus: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     style: StyleRefinement,
 }
@@ -1138,6 +1181,14 @@ impl ScrollArea {
     #[must_use]
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// The area is, or lies in, the view that takes the focus by `handle`
+    /// ([`ScrollBar::of_view`]).
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 
@@ -1180,7 +1231,8 @@ impl RenderOnce for ScrollArea {
             None => bounce,
         };
         let chained = WheelChain::new(&self.handle, bounce);
-        let bars = ScrollBars::new(id.clone(), chained).focused(self.focused);
+        let mut bars = ScrollBars::new(id.clone(), chained).focused(self.focused);
+        bars.view = self.focus;
         let bars = match self.mode {
             Some(mode) => bars.mode(mode),
             None => bars,

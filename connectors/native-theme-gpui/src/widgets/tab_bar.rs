@@ -658,6 +658,26 @@ impl Styled for TabBar {
     }
 }
 
+/// What `tab.tab` states of an unselected tab's fill and of how it changes:
+/// the fill and the fades alone, and no fill on a selected tab.
+fn idle_fill(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> native_theme::PartStyle {
+    use native_theme::{PartStated, PartStyle, WidgetState};
+    let tab = r.tab.tab(state);
+    let mut part = PartStyle::default();
+    let mut kept = PartStated::TRANSITION | PartStated::FADES;
+    if !state.contains(WidgetState::SELECTED) {
+        kept |= PartStated::FILL;
+        part.fill = tab.fill;
+    }
+    part.transition = tab.transition;
+    part.fades = tab.fades;
+    part.stated = tab.stated & kept;
+    part
+}
+
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::of)) else {
@@ -707,6 +727,24 @@ impl RenderOnce for TabBar {
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
+        // How far the line under each tab's label has come or gone, and which
+        // of the tabs' hover fills went off last.
+        let line_clocks: Vec<super::frame::Clocks> = (0..self.tabs.len())
+            .map(|ix| {
+                window
+                    .use_keyed_state(format!("{}-line-{ix}", self.id), cx, |_, _| {
+                        super::frame::Clocks::default()
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let fills = window
+            .use_keyed_state(format!("{}-fills", self.id), cx, |_, _| {
+                super::frame::Group::default()
+            })
+            .read(cx)
+            .clone();
         let rtl = LayoutDirection::global(cx).is_rtl();
         // Right to left, a strip that scrolls is pushed against its right
         // edge until it overflows (below).
@@ -738,32 +776,45 @@ impl RenderOnce for TabBar {
         // Where the tab's indicator is an underline, the line under the
         // focused tab's label in place of the ring: `tab.tab` at the focused
         // state, selected or not (kde-breeze states it on a selected tab
-        // alone, K164).
-        let underline = |at| {
-            let ThemeSource::Next(r) = theme;
-            super::underline::Underline::shown(r, by_key, at, super::RingHomes::TAB, |r, s| {
-                r.tab.tab(s)
-            })
-        };
-        let (idle_underline, selected_underline) = (
-            underline(native_theme::WidgetState::NONE),
-            underline(native_theme::WidgetState::SELECTED),
-        );
-        // An unselected tab's fill, at rest and under the pointer, and its
-        // fade between them (K57): `tab.tab`'s fill and transition alone, as
-        // an unselected tab draws no line; the hovered fill lies over the
-        // bar, as Breeze paints it.
+        // alone, K164), coming and going by the tab's fades: under the tab
+        // selected now alone, as a tab no longer selected states none (K203).
         let ThemeSource::Next(r) = theme;
-        let idle_fill = |state| {
-            let tab = r.tab.tab(state);
-            let mut part = native_theme::PartStyle::default();
-            part.fill = tab.fill;
-            part.transition = tab.transition;
-            part.stated = tab.stated
-                & (native_theme::PartStated::FILL | native_theme::PartStated::TRANSITION);
-            part
+        let lines: Vec<_> = line_clocks
+            .iter()
+            .enumerate()
+            .map(|(ix, clocks)| {
+                let at = if ix == self.selected {
+                    native_theme::WidgetState::SELECTED
+                } else {
+                    native_theme::WidgetState::NONE
+                };
+                super::underline::Underline::fading(
+                    r,
+                    ((focused == Some(ix)).then_some(by_key), at),
+                    super::RingHomes::TAB,
+                    |r, s| r.tab.tab(s),
+                    clocks,
+                    window,
+                    cx,
+                )
+            })
+            .collect();
+        // An unselected tab's fill, at rest and under the pointer, and its
+        // fade between them (K57, K198), as an unselected tab draws no line;
+        // the hovered fill lies over the bar, as Breeze paints it. A selected
+        // tab has none, and keeps the fade's progress.
+        let idle_parts =
+            super::FrameParts::of(native_theme::WidgetState::NONE, |state| idle_fill(r, state));
+        let chosen_parts = super::FrameParts::of(native_theme::WidgetState::SELECTED, |state| {
+            idle_fill(r, state)
+        });
+        let fading = |state| {
+            super::frame::Fading::of(r, state, idle_fill).map(|fading| fading.among(&fills))
         };
-        let idle_parts = super::FrameParts::of(native_theme::WidgetState::NONE, idle_fill);
+        let (idle_fading, chosen_fading) = (
+            fading(native_theme::WidgetState::NONE),
+            fading(native_theme::WidgetState::SELECTED),
+        );
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
@@ -792,12 +843,7 @@ impl RenderOnce for TabBar {
                 look.border_width
             };
             let recorded = selected_bounds.clone();
-            let line = if is_selected {
-                selected_underline
-            } else {
-                idle_underline
-            }
-            .filter(|_| focused == Some(ix));
+            let line = lines.get(ix).copied().flatten();
             let label_box = super::underline::TextBox::default();
             // The tab's border, as `edged` sets it and a selected tab that
             // curves out clears its bottom.
@@ -826,6 +872,20 @@ impl RenderOnce for TabBar {
                 // shows.
                 .map(|tab| super::edged(tab, look.border_width, look.border_sides))
                 .map(|tab| {
+                    let edge = |width: Pixels| px(-f32::from(width));
+                    let fill = |parts, fading: &Option<super::frame::Fading>| {
+                        super::PartFrame::answering(("tab-fill", ix), parts, "tab.tab").map(
+                            |frame| {
+                                frame
+                                    .fading(fading.clone())
+                                    .absolute()
+                                    .top(edge(look.border_width))
+                                    .left(edge(look.border_width))
+                                    .right(edge(look.border_width))
+                                    .bottom(edge(bottom))
+                            },
+                        )
+                    };
                     if is_selected {
                         tab.bg(look.active)
                             .text_color(look.active_text)
@@ -833,19 +893,11 @@ impl RenderOnce for TabBar {
                             .rounded_tl(look.radius)
                             .rounded_tr(look.radius)
                             .when(curves_out, |tab| tab.border_b(px(0.)))
+                            .when(chosen_fading.is_some(), |tab| {
+                                tab.children(fill(&chosen_parts, &chosen_fading).ok())
+                            })
                     } else {
-                        let edge = |width: Pixels| px(-f32::from(width));
-                        let fill =
-                            super::PartFrame::answering(("tab-fill", ix), &idle_parts, "tab.tab")
-                                .map(|frame| {
-                                    frame
-                                        .absolute()
-                                        .top(edge(look.border_width))
-                                        .left(edge(look.border_width))
-                                        .right(edge(look.border_width))
-                                        .bottom(edge(bottom))
-                                });
-                        match fill {
+                        match fill(&idle_parts, &idle_fading) {
                             Ok(fill) => tab
                                 .relative()
                                 .child(fill)
