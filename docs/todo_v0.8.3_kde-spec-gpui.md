@@ -529,7 +529,8 @@ impl MenuBuilder {
     pub fn section(self, label: impl Into<SharedString>) -> Self;   // a heading
     pub fn submenu(self, label: impl Into<SharedString>, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Self;
 }
-pub struct MenuBar;                                  // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>
+pub struct MenuBar;   // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>; of(menus, cx) -> Self; menu(title, f: impl Fn(MenuBuilder) -> MenuBuilder)
+pub struct InputMenuLabels;   // Default (English), a method per label, set_global(cx, labels)
 pub trait ContextMenuExt { fn native_context_menu(self, f: …) -> …; }   // on any element
 impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 ```
@@ -550,11 +551,18 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 - **Checked items:** with `check_style` `Indicator` the whole check box or radio button of G14 (K40), empty where off,
   in every row of such a menu at `check_column`'s first number from the row's leading edge, whatever the row's padding
   is, with icon and text moved by its second (K41: 6 and 19); with `Mark` the bare `marks.check`.
+- **A danger item:** where the theme's menu is native, drawn as any row (Qt's menus have no such look); else in the
+  theme's danger role as component's `PopupMenu` draws it.
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
+  A menu with checkable rows is given by `MenuBar::menu`, as `gpui::Menu` cannot say that a row is checkable and off
+  (K40). Escape closes one level; from a bar's menu it leaves the title current, drawn as `menu_bar.item(HOVER)`, and a
+  second Escape hands the focus back (qmenu.cpp).
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our
-  handler where component sets its own.
+  handler where component would draw a `PopupMenu` (not on macOS or Windows, where the menu is the system's): a
+  `widgets::Menu` with component's rows, enabled by `InputContextMenuCapabilities`, labelled from `InputMenuLabels`
+  (English unless the application sets them: component's translations are private).
 
 **Decided.** A menu of our own and not component's `PopupMenu` with rows of ours (`menu_element`): the row's height,
 padding, hover and the panel are set after or outside such a row (`popup_menu.rs`, `render_item`, `popover_style`).

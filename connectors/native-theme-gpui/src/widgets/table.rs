@@ -105,7 +105,8 @@ impl Element for TableLayer {
         window: &mut Window,
         cx: &mut App,
     ) {
-        cx.default_global::<TableLayerDepth>().0 += 1;
+        let depth = cx.default_global::<TableLayerDepth>();
+        depth.0 = depth.0.saturating_add(1);
         paint_in_layer(bounds, &mut self.child, window, cx);
         let depth = cx.default_global::<TableLayerDepth>();
         depth.0 = depth.0.saturating_sub(1);

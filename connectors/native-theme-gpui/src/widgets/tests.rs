@@ -27,6 +27,7 @@ use scene_read::scene_quads;
 mod expander;
 mod line_height;
 mod lists;
+mod menu;
 mod part_frame;
 mod progress;
 mod scroll_bars;

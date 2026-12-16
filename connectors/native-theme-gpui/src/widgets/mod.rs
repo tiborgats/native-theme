@@ -1074,3 +1074,10 @@ pub use table::TableLayer;
 pub use table_parts::{HeadCell, TableCell, TableParts};
 
 into_element!(ListRow, HeadCell, TableCell);
+
+// Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
+mod menu;
+
+pub use menu::{
+    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, NativeContextMenu,
+};

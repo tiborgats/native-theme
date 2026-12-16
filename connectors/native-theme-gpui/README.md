@@ -732,7 +732,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
   and a `DataTable`'s header cells, rows and cells (`widgets::TableParts`,
-  for a `TableDelegate`), and draws a splitter's line in the groups `widgets::h_resizable`
+  for a `TableDelegate`), `PopupMenu` and `AppMenuBar` (`widgets::Menu`
+  built by `widgets::MenuBuilder`, `widgets::MenuBar`, and a context menu
+  through `widgets::ContextMenuExt`; a `PopupMenu` an application meets
+  elsewhere, as a `DropdownButton`'s, a `TableDelegate::context_menu`, a
+  dock's menus and a text field's, keeps the look above), and draws a splitter's line in the groups `widgets::h_resizable`
   and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), and
   the scroll bars round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
