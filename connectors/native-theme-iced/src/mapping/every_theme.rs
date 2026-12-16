@@ -236,6 +236,19 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::Segmented::new",
         crate::widgets::Segmented::<(), ()>::new(r, labels, 0, |_| ()).map(drop),
     );
+    let labels: Vec<El<'_>> = vec![
+        iced_widget::Space::new().into(),
+        iced_widget::Space::new().into(),
+    ];
+    check(
+        "widgets::TabBar::new",
+        crate::widgets::TabBar::<(), ()>::new(r, labels, 0, |_| ()).map(drop),
+    );
+    let rows: Vec<El<'_>> = vec![iced_widget::Space::new().into()];
+    check(
+        "widgets::SideBar::new",
+        crate::widgets::SideBar::<(), ()>::new(r, rows, 0, |_| ()).map(drop),
+    );
     check(
         "widgets::Slider::new",
         crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),

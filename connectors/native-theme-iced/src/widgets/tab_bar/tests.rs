@@ -1,0 +1,528 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced::advanced::renderer::Headless as _;
+use iced_core::Renderer as _;
+use iced_core::keyboard::key;
+use iced_core::text::LineHeight;
+use iced_core::widget::operation::focusable;
+use iced_core::{Pixels, Point};
+use native_theme::{Preset, Stroke, ThemeContext};
+
+use super::*;
+use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(600.0, 120.0);
+const ID: &str = "tabs";
+const LABELS: [&str; 3] = ["First", "Second", "Third"];
+
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is.
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// A bar of `r` of `labels`, the one at `selected` open, `width` wide, 20
+/// in from the window's corner, each choice pushed to the list returned.
+fn bar_of(
+    r: &ResolvedTheme,
+    labels: Vec<El<'static>>,
+    selected: usize,
+    width: Length,
+    trailing: Option<El<'static>>,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let mut bar = TabBar::new(r, labels, selected, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .width(width)
+    .id(widget::Id::new(ID));
+    if let Some(trailing) = trailing {
+        bar = bar.trailing(trailing);
+    }
+    Ok((Window::new(framed(bar, None), SIZE)?, chosen))
+}
+
+/// [`bar_of`] of [`LABELS`], the bar 400 wide.
+fn three(
+    r: &ResolvedTheme,
+    selected: usize,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    bar_of(
+        r,
+        LABELS.iter().map(|t| label(t)).collect(),
+        selected,
+        Length::Fixed(400.0),
+        None,
+    )
+}
+
+/// The bar's box, and each node in it: the tabs, then the trailing
+/// element.
+fn nodes(window: &Window<'_>) -> (Rectangle, Vec<Rectangle>) {
+    let bar = Layout::new(&window.node).children().next();
+    (
+        bar.map(|bar| bar.bounds()).unwrap_or_default(),
+        bar.map(|bar| bar.children().map(|n| n.bounds()).collect())
+            .unwrap_or_default(),
+    )
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+/// The window drawn at scale 1 over white with the pointer at `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+/// The window focused on the bar by a key, as Tab gives it.
+fn focus_by_key(window: &mut Window<'_>) {
+    let _ = send(
+        window,
+        key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.focus(ID);
+}
+
+fn arrow(named: key::Named, repeat: bool) -> Event {
+    key_event(keyboard::Key::Named(named), None, repeat)
+}
+
+/// A selected tab under the pointer keeps its look: its inside and its top
+/// line read the same with the pointer away and on it (KDE's `SELECTED`
+/// rule follows its `HOVER` one; backlog 3622).
+#[test]
+fn a_selected_tab_under_the_pointer_keeps_its_look() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no tab")?;
+    let points = [
+        (tab.x + 3.0, tab.center_y()),
+        (tab.center_x(), tab.y + tab.height - 1.0),
+        (tab.x + tab.width - 3.0, tab.y + 4.0),
+    ];
+    let away = window.shot(1.0);
+    let on = shot_at(&mut window, at(tab.center()));
+    for (x, y) in points {
+        assert_eq!(
+            px(&window, &away, x, y),
+            px(&window, &on, x, y),
+            "({x}, {y})"
+        );
+    }
+    let unselected = *tabs.first().ok_or("no tab")?;
+    let still = shot_at(
+        &mut window,
+        at(Point::new(unselected.x + 3.0, unselected.center_y())),
+    );
+    let hover = crate::fill_of(&r.tab.tab(WidgetState::HOVER), "fill")?.ok_or("no hover fill")?;
+    let bar = crate::fill_of(&r.tab.bar(WidgetState::NONE), "fill")?.ok_or("no bar fill")?;
+    let mix = |top: f32, under: f32| top * hover.a + under * (1.0 - hover.a);
+    let want = Color::from_rgb(
+        mix(hover.r, bar.r),
+        mix(hover.g, bar.g),
+        mix(hover.b, bar.b),
+    );
+    let got = px(&window, &still, unselected.x + 3.0, unselected.center_y());
+    assert!(
+        near(got, want, 2.0),
+        "a hovered unselected tab takes tab.tab(HOVER)'s fill over the bar: {got:?} not {want:?}"
+    );
+    Ok(())
+}
+
+/// A tab of a 10 pt label is kde-breeze's least height, 30 (U65), and one
+/// of a short label its least width, 80 (U64).
+#[test]
+fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
+    let r = kde();
+    let (window, _) = bar_of(
+        &r,
+        vec![label("A"), label("Second")],
+        0,
+        Length::Shrink,
+        None,
+    )?;
+    let (bar, tabs) = nodes(&window);
+    let first = *tabs.first().ok_or("no tab")?;
+    assert_eq!(bar.height, 30.0);
+    assert_eq!(first.height, 30.0);
+    assert_eq!(first.width, 80.0);
+    Ok(())
+}
+
+/// `shrink_width` is the width a `Shrink` bar lays itself out at.
+#[test]
+fn shrink_width_is_the_laid_out_width() -> TestResult {
+    let r = kde();
+    let (window, _) = bar_of(
+        &r,
+        vec![label("A"), label("A much longer label")],
+        0,
+        Length::Shrink,
+        None,
+    )?;
+    let (bar, tabs) = nodes(&window);
+    let labels: Vec<f32> = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no bar")?
+        .children()
+        .filter_map(|tab| tab.children().next().map(|l| l.bounds().width))
+        .collect();
+    assert_eq!(labels.len(), tabs.len());
+    assert_eq!(
+        TabBar::<(), iced::Renderer>::shrink_width(&r, labels)?,
+        bar.width
+    );
+    Ok(())
+}
+
+/// The selected tab is rounded on its top corners alone, by
+/// `tab.tab(SELECTED).corners` (5, B11): its frame's line reaches the
+/// bottom corners, not the top ones.
+#[test]
+fn the_selected_tab_is_rounded_on_top_only() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no tab")?;
+    let frame = match &r.tab.tab(WidgetState::SELECTED).stroke {
+        Stroke::Uniform { color, .. } => crate::to_color(*color),
+        _ => return Err("no frame line".into()),
+    };
+    let shot = window.shot(1.0);
+    let right = tab.x + tab.width - 1.0;
+    let bottom = tab.y + tab.height - 1.0;
+    for (x, y) in [
+        (tab.x, bottom - 1.0),
+        (tab.x + 1.0, bottom),
+        (right, bottom - 1.0),
+        (right - 1.0, bottom),
+    ] {
+        assert!(
+            near(px(&window, &shot, x, y), frame, 2.0),
+            "({x}, {y}) square: {:?} not {frame:?}",
+            px(&window, &shot, x, y)
+        );
+    }
+    for (x, y) in [
+        (tab.x, tab.y + 1.0),
+        (tab.x + 1.0, tab.y),
+        (right, tab.y + 1.0),
+        (right - 1.0, tab.y),
+    ] {
+        assert!(
+            !near(px(&window, &shot, x, y), frame, 2.0),
+            "({x}, {y}) rounded"
+        );
+    }
+    Ok(())
+}
+
+/// kde-breeze's indicator: 3 px along the selected tab's top in its fill
+/// (U67, U68), the tab's own fill below it.
+#[test]
+fn the_indicator_is_3_px_along_the_top() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no tab")?;
+    let line = crate::fill_of(&r.tab.indicator(WidgetState::SELECTED), "fill")?.ok_or("no line")?;
+    let fill = crate::fill_of(&r.tab.tab(WidgetState::SELECTED), "fill")?.ok_or("no fill")?;
+    let shot = window.shot(1.0);
+    let x = tab.center_x();
+    for row in 0..3 {
+        assert!(
+            near(px(&window, &shot, x, tab.y + row as f32), line, 2.0),
+            "row {row}"
+        );
+    }
+    assert!(near(px(&window, &shot, x, tab.y + 3.0), fill, 2.0), "row 3");
+    Ok(())
+}
+
+/// The arrow keys choose the selected tab's neighbour on every press,
+/// repeats too, stopping at the ends, and from right to left Left and
+/// Right change places (`QTabBar::keyPressEvent`, qtbase v6.12.1); Space
+/// and Enter are not taken.
+#[test]
+fn arrows_move_the_selection() -> TestResult {
+    let r = kde();
+    for (selected, named, repeat, want) in [
+        (1, key::Named::ArrowRight, false, Some(2)),
+        (1, key::Named::ArrowLeft, true, Some(0)),
+        (2, key::Named::ArrowRight, false, None),
+        (0, key::Named::ArrowLeft, false, None),
+    ] {
+        let (mut window, chosen) = three(&r, selected)?;
+        focus_by_key(&mut window);
+        let handled = window.event(arrow(named, repeat), mouse::Cursor::Unavailable);
+        assert!(handled.captured, "{named:?} from {selected}");
+        assert_eq!(
+            chosen.borrow().last().copied(),
+            want,
+            "{named:?} from {selected}"
+        );
+    }
+    let (mut window, chosen) = three(&r, 1)?;
+    for named in [key::Named::Space, key::Named::Enter] {
+        let handled = window.event(arrow(named, false), mouse::Cursor::Unavailable);
+        assert!(!handled.captured, "{named:?}");
+    }
+    assert!(chosen.borrow().is_empty());
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let (mut window, chosen) = three(&rtl, 1)?;
+    focus_by_key(&mut window);
+    let _ = window.event(
+        arrow(key::Named::ArrowRight, false),
+        mouse::Cursor::Unavailable,
+    );
+    let _ = window.event(
+        arrow(key::Named::ArrowLeft, false),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(*chosen.borrow(), vec![0, 2], "swapped from right to left");
+    let (_, tabs) = nodes(&window);
+    let (Some(first), Some(second)) = (tabs.first(), tabs.get(1)) else {
+        return Err("no tabs".into());
+    };
+    assert!(
+        first.x > second.x,
+        "the first tab right-most: {first:?} {second:?}"
+    );
+    Ok(())
+}
+
+/// A press on a tab chooses it at the press and gives the bar no focus
+/// (`QTabBar` takes it by Tab alone, K168); a press on the open tab sends
+/// nothing.
+#[test]
+fn a_press_chooses_and_does_not_focus() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let first = *tabs.first().ok_or("no tab")?;
+    let (_, published) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    assert_eq!(published, 1, "chosen at the press");
+    assert_eq!(*chosen.borrow(), vec![0]);
+    assert_eq!(window.focused(), None, "no focus by a press");
+    let open = *tabs.get(1).ok_or("no tab")?;
+    let (_, published) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(open.center()),
+    );
+    assert_eq!(published, 0, "the open tab");
+    Ok(())
+}
+
+/// kde-breeze's focus line (K164, K168): under the selected tab's label,
+/// its box the label's bounds moved outward to whole pixels, 1 px high, 2
+/// below the box, from its left edge to 1 past its right edge; for a focus
+/// a key gave alone. The vector of `design-run-3`: a label of advance
+/// 26.34 on a line of 18 in a tab (0, 0, 80, 30) draws x 26..=54 on row 26.
+#[test]
+fn the_focus_line_lies_under_the_label() -> TestResult {
+    let r = kde();
+    let first: El<'static> = iced_widget::Space::new()
+        .width(Length::Fixed(26.34))
+        .height(Length::Fixed(18.0))
+        .into();
+    let (mut window, _) = bar_of(
+        &r,
+        vec![first, label("Second")],
+        0,
+        Length::Fixed(400.0),
+        None,
+    )?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.first().ok_or("no tab")?;
+    assert_eq!((tab.width, tab.height), (80.0, 30.0), "the vector's tab");
+    let blue = match &r
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
+        .focus
+    {
+        Some(f) => match &f.stroke {
+            Stroke::Uniform { color, .. } => crate::to_color(*color),
+            _ => return Err("no line colour".into()),
+        },
+        None => return Err("no focus indicator".into()),
+    };
+    window.focus(ID);
+    let clicked = window.shot(1.0);
+    assert!(
+        !near(px(&window, &clicked, tab.x + 40.0, tab.y + 26.0), blue, 2.0),
+        "no line for a focus a key did not give"
+    );
+    window.operate(&mut focusable::unfocus());
+    focus_by_key(&mut window);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)), "focused");
+    let shot = window.shot(1.0);
+    for x in 26..=54 {
+        assert!(
+            near(
+                px(&window, &shot, tab.x + x as f32, tab.y + 26.0),
+                blue,
+                2.0
+            ),
+            "column {x}"
+        );
+    }
+    for (x, y) in [(25.0, 26.0), (55.0, 26.0), (40.0, 25.0), (40.0, 27.0)] {
+        assert!(
+            !near(px(&window, &shot, tab.x + x, tab.y + y), blue, 2.0),
+            "({x}, {y})"
+        );
+    }
+    Ok(())
+}
+
+/// A theme whose tab states no focus of its own (adwaita) rings the
+/// selected tab with the global ring, inside the tab: the focus changes
+/// the tab's edge and nothing round it.
+#[test]
+fn the_ring_lies_inside_the_selected_tab() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        !r.tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
+            .stated
+            .contains(native_theme::PartStated::FOCUS),
+        "adwaita's tab states a focus"
+    );
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no tab")?;
+    let before = window.shot(1.0);
+    focus_by_key(&mut window);
+    let after = window.shot(1.0);
+    let y = tab.center_y();
+    assert_ne!(
+        px(&window, &before, tab.x.ceil(), y),
+        px(&window, &after, tab.x.ceil(), y),
+        "the ring on the tab's edge"
+    );
+    for (x, y) in [
+        (tab.x.floor() - 1.0, y),
+        ((tab.x + tab.width).ceil(), y),
+        (tab.center_x(), (tab.y + tab.height).ceil()),
+        (tab.center_x(), tab.y.floor() - 1.0),
+    ] {
+        assert_eq!(
+            px(&window, &before, x, y),
+            px(&window, &after, x, y),
+            "({x}, {y}) outside the tab"
+        );
+    }
+    Ok(())
+}
+
+/// More tabs than fit: the strip shows whole tabs alone, the selected one
+/// among them, a press beyond the view chooses nothing, and the trailing
+/// element stands at the bar's far end.
+#[test]
+fn more_tabs_than_fit_show_whole_tabs_and_the_selected_one() -> TestResult {
+    let r = kde();
+    let labels = (0..6).map(|_| label("A")).collect();
+    let trailing: El<'static> = iced_widget::Space::new()
+        .width(Length::Fixed(30.0))
+        .height(Length::Fixed(20.0))
+        .into();
+    let (mut window, chosen) = bar_of(&r, labels, 4, Length::Fixed(200.0), Some(trailing))?;
+    let (bar, nodes) = nodes(&window);
+    let tab = |i: usize| nodes.get(i).copied().ok_or(format!("no tab {i}"));
+    assert_eq!(tab(3)?.x, bar.x, "the strip starts at tab 3");
+    assert_eq!(tab(4)?.x, bar.x + 80.0, "the selected tab whole");
+    let end = nodes.get(6).copied().ok_or("no trailing element")?;
+    assert_eq!(end.x + end.width, bar.x + bar.width, "at the far end");
+    let shot = window.shot(1.0);
+    let hidden = tab(5)?;
+    let blank = px(&window, &shot, hidden.x + 1.0, hidden.y + 1.0);
+    for x in (hidden.x.ceil() as u32)..(end.x.floor() as u32) {
+        for y in (hidden.y.ceil() as u32)..((hidden.y + hidden.height).floor() as u32) {
+            assert_eq!(
+                px(&window, &shot, x as f32, y as f32),
+                blank,
+                "({x}, {y}): the tab past the view is drawn in part"
+            );
+        }
+    }
+    let beyond = Point::new(tab(5)?.x + 5.0, tab(5)?.center_y());
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(beyond),
+    );
+    assert!(chosen.borrow().is_empty(), "past the view: {beyond:?}");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
+        }),
+        at(tab(4)?.center()),
+    );
+    window.relayout();
+    let (_, nodes) = self::nodes(&window);
+    let back = nodes.get(2).copied().ok_or("no tab 2")?;
+    assert_eq!(back.x, bar.x, "the wheel scrolls a tab back");
+    Ok(())
+}
+
+/// A strip scrolled to its last tab scrolls back as it grows to hold every
+/// tab: it starts from the first tab again.
+#[test]
+fn a_strip_that_grows_scrolls_back() -> TestResult {
+    let r = kde();
+    let six = || (0..6).map(|_| label("A")).collect::<Vec<_>>();
+    let (mut window, _) = bar_of(&r, six(), 5, Length::Fixed(200.0), None)?;
+    let (bar, nodes) = nodes(&window);
+    let first = nodes.first().copied().ok_or("no tab 0")?;
+    assert!(
+        first.x < bar.x,
+        "the narrow strip is not scrolled: {first:?}"
+    );
+    let wide = TabBar::new(&r, six(), 5, |_| ())?
+        .width(Length::Fixed(500.0))
+        .id(widget::Id::new(ID));
+    window.rebuild(framed(wide, None));
+    let (bar, nodes) = self::nodes(&window);
+    let first = nodes.first().copied().ok_or("no tab 0")?;
+    assert_eq!(first.x, bar.x, "the wide strip stays scrolled");
+    Ok(())
+}

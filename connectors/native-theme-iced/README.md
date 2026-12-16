@@ -264,6 +264,28 @@ let controls: Column<'_, Message> = column![
   `focus_ring.trigger` keyboard-only rules).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
+- `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
+  each tab in its state (the selected one under the pointer as the theme's
+  rules give it), the selected tab's top corners, its indicator line and its
+  outward corners, the tabs `tab.item_gap` apart and at least
+  `tab.tab(NONE).min_size`. It is one Tab stop; a press chooses a tab
+  without taking the focus, and Left and Right move the selection (swapped
+  from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
+  focus indicator on its selected tab: an underline under the label
+  (kde-breeze, keyboard only) or a ring inside the tab. More tabs than fit
+  scroll sideways by the wheel without a bar, whole tabs alone, the
+  selected one kept in view; `trailing` stands at the far end, `width`
+  defaults to `Fill`, and `TabBar::shrink_width` gives the width it takes
+  at `Shrink`. Tabs do not close: no preset states a tab's close button;
+  `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
+- `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
+  `sidebar.*` states them: the panel's fill and its line, each row in its
+  state with its corners and line, an icon at `sidebar.icon_inset`, the
+  label `sidebar.icon_text_gap` after it, section headings between the rows
+  (`section`), `sidebar.width` wide where stated. A press chooses a row and
+  takes the focus; Up, Down, Home and End move the selection. The rows are
+  drawn unfocused while the bar lacks the focus, and the panel draws no
+  focus ring where the theme states none (kde-breeze).
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in
@@ -822,7 +844,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   handle, or hold the handle to a least length (iced keeps 2 px); the
   scroll area `widgets::scroll` draws its own bars with all three; `iced_aw`'s
   `Sidebar` and `SelectionList` styles have no border radius, and a
-  `SelectionList` row's highlight is a square, unframed quad; iced's menu
+  `SelectionList` row's highlight is a square, unframed quad (`widgets::SideBar`
+  draws its rows' corners and lines); `iced_aw`'s `TabBar` draws the
+  selected tab under the pointer as an unselected one (its `Hovered`
+  status), which `widgets::TabBar` does not; iced's menu
   `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled

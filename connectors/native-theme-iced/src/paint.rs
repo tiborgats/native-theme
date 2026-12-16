@@ -180,6 +180,24 @@ impl Look {
         }
     }
 
+    /// The width of the line drawn on each side, top, right, bottom, left;
+    /// 0 on a side none is drawn on.
+    pub(crate) fn line_sides(&self) -> [f32; 4] {
+        match &self.line {
+            Some(Lines::Uniform { width, .. }) => [*width; 4],
+            Some(Lines::Sides { widths, colors, .. }) => {
+                let mut sides = *widths;
+                for (side, color) in sides.iter_mut().zip(colors) {
+                    if color.is_none() {
+                        *side = 0.0;
+                    }
+                }
+                sides
+            }
+            None => [0.0; 4],
+        }
+    }
+
     /// This look on corners of `radii`, top left, top right, bottom right,
     /// bottom left, in place of the part's; a line of one side that meets a
     /// corner rounded so is drawn as none, as [`Look::of`] draws it.

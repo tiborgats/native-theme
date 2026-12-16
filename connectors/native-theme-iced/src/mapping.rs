@@ -1879,6 +1879,20 @@ impl RingHomes {
         inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke",
         corners: "segmented_control.segment(FOCUSED).focus.corners",
     };
+    /// The tab's own, `tab.tab`.
+    pub const TAB: Self = Self {
+        kind: "tab.tab(FOCUSED).focus.kind",
+        stroke: "tab.tab(FOCUSED).focus.stroke",
+        inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke",
+        corners: "tab.tab(FOCUSED).focus.corners",
+    };
+    /// The side bar's own, `sidebar.container`.
+    pub const SIDEBAR: Self = Self {
+        kind: "sidebar.container(FOCUSED).focus.kind",
+        stroke: "sidebar.container(FOCUSED).focus.stroke",
+        inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke",
+        corners: "sidebar.container(FOCUSED).focus.corners",
+    };
 }
 
 /// The focus indicator the connector draws round the part `part`, read at

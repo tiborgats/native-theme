@@ -1937,15 +1937,6 @@ struct State {
     /// part painter draws shadows on (`native_theme_iced::window_scale`): 1
     /// until the window reports its own.
     scale_factor: f32,
-    /// The page tab strip's first tab shown whole, which the strip is
-    /// scrolled to so the open tab shows ([`reveal_open_tab`]).
-    page_tabs_start: usize,
-    /// The offset the page tab strip was last scrolled to, `None` where it
-    /// is to be scrolled again: before the first, and after a tab is chosen.
-    page_tabs_offset: Option<f32>,
-    /// The page tab strip's room at its last layout, which
-    /// [`reveal_open_tab`] fits the tabs into; 0 before the first.
-    page_tabs_room: std::cell::Cell<f32>,
     /// The tab labels' widths as iced shapes them, kept between views
     /// ([`LabelWidths`]) and dropped at every install and every change of
     /// the accessibility preferences.
@@ -2285,9 +2276,6 @@ impl State {
             window_width: WINDOW_SIZE.0,
             scale_factor: 1.0,
             label_widths: LabelWidths::default(),
-            page_tabs_start: 0,
-            page_tabs_offset: None,
-            page_tabs_room: std::cell::Cell::new(0.0),
             overlay: None,
             palette_query: String::new(),
             chrome_icons,
@@ -3152,46 +3140,7 @@ fn physical_content(size: iced::Size, scale: f32) -> capture::Content {
 }
 
 fn update(state: &mut State, message: Message) -> iced::Task<Message> {
-    let task = update_at(state, message, Instant::now());
-    iced::Task::batch([task, reveal_open_tab(state)])
-}
-
-/// Scrolls the page tab strip so the open tab shows whole, as the gpui
-/// showcase's strip scrolls a clicked tab into view: where the strip's room
-/// at its last layout holds the open tab from the first tab it shows, that
-/// tab stays first; otherwise the first moves to the open tab, or as far
-/// towards it as the open tab needs ([`reveal_start`]). The strip is
-/// scrolled only when its first tab or its offset changes, or a tab was
-/// chosen since, so a sideways scroll of the user's own stands until then.
-fn reveal_open_tab(state: &mut State) -> iced::Task<Message> {
-    let available = state.page_tabs_room.get();
-    if !(available.is_finite() && available > 0.0) {
-        return iced::Task::none();
-    }
-    let gap = tab_gap(state.shown());
-    let room = flare_room(state.shown());
-    let widths: Vec<f32> = Tab::ALL
-        .iter()
-        .map(|tab| tab_width(state, tab.label()))
-        .collect();
-    let open = Tab::ALL
-        .iter()
-        .position(|&tab| tab == state.active_tab)
-        .unwrap_or(0);
-    let start = reveal_start(&widths, gap, room, available, open, state.page_tabs_start);
-    let offset = strip_offset(&widths, gap, room, start);
-    if start == state.page_tabs_start && state.page_tabs_offset == Some(offset) {
-        return iced::Task::none();
-    }
-    state.page_tabs_start = start;
-    state.page_tabs_offset = Some(offset);
-    iced::widget::operation::scroll_to(
-        TAB_STRIP_ID,
-        scrollable::AbsoluteOffset {
-            x: Some(offset),
-            y: None,
-        },
-    )
+    update_at(state, message, Instant::now())
 }
 
 /// Tab's move of the keyboard focus (`forward`) or Shift+Tab's, through
@@ -3351,10 +3300,7 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
 
 fn update_inner(state: &mut State, message: Message) {
     match message {
-        Message::TabSelected(tab) => {
-            state.active_tab = tab;
-            state.page_tabs_offset = None;
-        }
+        Message::TabSelected(tab) => state.active_tab = tab,
         #[cfg(all(target_os = "macos", not(test)))]
         Message::InstallSystemMenu => match system_menu::install() {
             Ok(menu) => state.system_menu = Some(menu),
@@ -5712,110 +5658,6 @@ fn sized_menu<'a>(
     }
 }
 
-/// A tab of the page and inspector tab rows, as the model's tab
-/// (platform-facts §2.11): `tab.tab(NONE).fill` and `tab.label(NONE).color`
-/// at rest; `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color` while
-/// it is the open one, in every status; `tab.tab(HOVER).fill` and
-/// `tab.label(HOVER).color` under the pointer, where a `HOVER` rule states
-/// them; pressed, `tab.tab(PRESSED).fill` and `tab.label(PRESSED).color`
-/// where a `PRESSED` rule states them, each else the hovered one's (iced's
-/// `button::Status::Pressed`; spec §10, rule 0). `tab.tab(SELECTED)`'s stroke frames the open tab only,
-/// composited over its fill as the stroke's alignment lays it
-/// ([`part_border`]), and its corners round the open tab's top corners, as
-/// `styles::aw::tab_bar` frames it (spec §5, `tab.border`: the selected
-/// tab's stroke and corners); another tab is outlined by `tab.tab(NONE)`'s
-/// stroke at rest, `tab.tab(HOVER)`'s under the pointer and pressed
-/// `tab.tab(PRESSED)`'s where a `PRESSED` rule states it, else the hovered
-/// one's, composited alike, where the theme states one (none where it states
-/// none, as every preset does), and has square corners. Each property the
-/// theme leaves unstated is the rest's, and at
-/// rest iced's own flat button's, `button::text` ([`in_state`]).
-fn tab_style(
-    r: &native_theme::ResolvedTheme,
-    selected: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let t = &r.tab;
-    let open = t.tab(WidgetState::SELECTED);
-    let rest = (
-        drawn_fill(&t.tab(WidgetState::NONE)),
-        native_theme_iced::text_color_of(&t.label(WidgetState::NONE)),
-    );
-    let lit = if selected {
-        (
-            drawn_fill(&open),
-            native_theme_iced::text_color_of(&t.label(WidgetState::SELECTED)),
-        )
-    } else {
-        (
-            drawn_state_fill(&t.tab(WidgetState::HOVER)),
-            native_theme_iced::state_text_color_of(&t.label(WidgetState::HOVER)),
-        )
-    };
-    let lit_under = lit.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
-    let (edge, lit_edge) = if selected {
-        let edge = part_border(&open, lit_under);
-        (edge, edge)
-    } else {
-        (
-            part_border(
-                &t.tab(WidgetState::NONE),
-                rest.0.unwrap_or(Color::TRANSPARENT),
-            ),
-            part_border(&t.tab(WidgetState::HOVER), lit_under),
-        )
-    };
-    let pressed_part = t.tab(WidgetState::PRESSED);
-    let pressed = (
-        drawn_state_fill(&pressed_part).or(lit.0),
-        native_theme_iced::state_text_color_of(&t.label(WidgetState::PRESSED)).or(lit.1),
-    );
-    let pressed_under = pressed.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
-    let pressed_edge = if pressed_part.from_state.contains(PartStated::STROKE) {
-        part_border(&pressed_part, pressed_under)
-    } else {
-        part_border(&t.tab(WidgetState::HOVER), pressed_under)
-    };
-    let top = selected
-        .then(|| native_theme_iced::radius_of(&open))
-        .flatten();
-    move |theme, status| {
-        let shown = match status {
-            _ if selected => button::Status::Active,
-            button::Status::Hovered | button::Status::Pressed => button::Status::Hovered,
-            button::Status::Active | button::Status::Disabled => button::Status::Active,
-        };
-        let at_rest = button::text(theme, button::Status::Active);
-        let own = button::text(theme, shown);
-        let ((fill, text), edge) = if selected {
-            (lit, lit_edge)
-        } else if status == button::Status::Pressed {
-            (pressed, pressed_edge)
-        } else if shown == button::Status::Hovered {
-            (lit, lit_edge)
-        } else {
-            ((None, None), edge)
-        };
-        let border = edge.unwrap_or(own.border);
-        button::Style {
-            background: in_state(
-                fill.map(|fill| Some(iced::Background::Color(fill))),
-                rest.0.map(iced::Background::Color),
-                (at_rest.background, own.background),
-            ),
-            text_color: in_state(
-                text,
-                rest.1.unwrap_or(at_rest.text_color),
-                (at_rest.text_color, own.text_color),
-            ),
-            border: top.map_or(border, |top| iced::Border {
-                radius: iced::border::Radius::new(0.0).top(top),
-                ..border
-            }),
-            ..own
-        }
-    }
-}
-
 /// The state bit a part of a view is asked with besides its own, in a
 /// window `window_active` or not: `UNFOCUSED_VIEW` while the window is not
 /// active, as every view of an inactive window lacks the keyboard focus and
@@ -7477,28 +7319,23 @@ fn theme_picker(state: &State) -> Element<'_, Message> {
 
 /// The inspector's tab row, Widget and Theme, the shown view's tab open.
 fn inspector_tabs(state: &State) -> Element<'_, Message> {
-    // The inspector's two tabs, Widget and Theme, first and second.
-    const INSPECTOR_TAB_IDS: [&str; 2] = [
-        "chrome.side_panel.inspector_tabs.widget",
-        "chrome.side_panel.inspector_tabs.theme",
-    ];
-    tab_row(
+    let shown = state.inspector_tab;
+    chrome_tabs(
         state,
         ("chrome.side_panel.inspector_tabs", INSPECTOR_TABS_ID),
+        &InspectorTab::ALL.map(InspectorTab::label),
         InspectorTab::ALL
             .iter()
-            .enumerate()
-            .map(|(i, &tab)| TabSpec {
-                label: tab.label(),
-                open: tab == state.inspector_tab,
-                message: Message::InspectorTabSelected(tab),
-                tag: INSPECTOR_TAB_IDS.get(i).copied(),
-            })
-            .collect(),
+            .position(|&tab| tab == shown)
+            .unwrap_or(InspectorTab::ALL.len()),
+        move |i| Message::InspectorTabSelected(InspectorTab::ALL.get(i).copied().unwrap_or(shown)),
         side_panel_content_margin(state.shown()).unwrap_or_default(),
         None,
-        None,
     )
+    // The inspector's two tabs, Widget and Theme, first and second.
+    .node("chrome.side_panel.inspector_tabs.widget", &[0, 0])
+    .node("chrome.side_panel.inspector_tabs.theme", &[0, 1])
+    .into()
 }
 
 /// The side panel (showcase-layout S2): the theme settings -- Theme, Mode and Icon
@@ -7587,71 +7424,52 @@ fn side_panel(state: &State) -> Element<'_, Message> {
     .into()
 }
 
-/// One tab of a [`tab_row`]: its label, whether it is the open one, the
-/// message a press sends, and its id in the list where the list names it.
-struct TabSpec {
-    label: &'static str,
-    open: bool,
-    message: Message,
-    tag: Option<&'static str>,
-}
-
-/// A tab of the page tabs and the inspector's, on the installed 0.8.0
-/// theme: a button in [`tab_style`], `label` in `tab.label(NONE)`
-/// ([`Typeset::text`]), padded by [`tab_padding`], its label at
-/// least [`tab_floor`], with the open tab's line where the theme
-/// states one (`native_theme_iced::tab_indicator`, `tab.indicator(SELECTED)`); the
-/// tab alone where the connector cannot map that line.
-fn tab_button<'a>(
+/// A tab bar of the window, the page tabs' or the inspector's: the
+/// connector's `widgets::TabBar` of `labels` in `tab.label(NONE)`
+/// ([`Typeset::text`]), the one at `open` open (none past the last),
+/// `on_select` choosing, `trailing` at its far end where given, on a strip
+/// of `tab.bar(NONE).fill` ([`Surface::TabStrip`]) whose sides are
+/// `margin`, as the gpui showcase's tab bars are inset: the page tabs'
+/// `layout.container_margin`, the inspector's
+/// [`side_panel_content_margin`]. The bar scrolls its tabs sideways where
+/// they do not fit, showing whole tabs and the open one. `tag` is the
+/// strip's id in the list, `id` the bar's widget id; its tabs are the
+/// nodes `[0, i]` of the element returned. Where the connector cannot map
+/// the theme's tabs, the reason in their place.
+fn chrome_tabs<'a>(
     state: &'a State,
-    label: &'a str,
-    open: bool,
-    message: Message,
-) -> Element<'a, Message> {
+    (tag, id): (&'static str, &'static str),
+    labels: &[&'static str],
+    open: usize,
+    on_select: impl Fn(usize) -> Message + 'a,
+    margin: f32,
+    trailing: Option<Element<'a, Message>>,
+) -> Tagged<'a> {
     let r = state.shown();
-    let pad = tab_padding(r);
-    let floor = tab_floor(r, pad);
     let font = r.tab.label(WidgetState::NONE);
-    let tab = || {
-        button(at_least(text(label).text(&font, &r.typography), floor))
-            .padding(pad)
-            .style(tab_style(r, open))
-            .on_press(message.clone())
-    };
-    native_theme_iced::tab_indicator(r, tab(), open).unwrap_or_else(|_| tab().into())
-}
-
-/// A tab's padding on the installed 0.8.0 theme: each side
-/// `tab.tab(NONE).padding` states (it holds for every tab, spec §5's table
-/// of homes, `tab.border.padding`) plus the open tab's stroke width,
-/// `tab.tab(SELECTED).stroke.width` (the padding starts at the stroke's
-/// inner edge, spec §2, and every tab keeps that room, as
-/// `padding_inside_border` gives it on the 0.7.2 theme), iced's own border
-/// width, none, where that is unstated; iced's own button padding,
-/// `button::DEFAULT_PADDING`, on a side the theme leaves unstated.
-fn tab_padding(r: &native_theme::ResolvedTheme) -> Padding {
-    let line = native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::SELECTED))
-        .unwrap_or(iced::Border::default().width);
-    let [top, right, bottom, left] = native_theme_iced::padding_of(&r.tab.tab(WidgetState::NONE));
-    let own = button::DEFAULT_PADDING;
-    Padding {
-        top: top.map_or(own.top, |side| side + line),
-        right: right.map_or(own.right, |side| side + line),
-        bottom: bottom.map_or(own.bottom, |side| side + line),
-        left: left.map_or(own.left, |side| side + line),
-    }
-}
-
-/// The least size of a tab's label inside its padding `pad`, on the
-/// installed 0.8.0 theme: `tab.tab(NONE).min_size`, the tab's least width
-/// and height, less the padding, never below none; none on an axis the
-/// theme leaves unstated, where the label is its own size.
-fn tab_floor(r: &native_theme::ResolvedTheme, pad: Padding) -> iced::Size {
-    let [width, height] = r.tab.tab(WidgetState::NONE).min_size;
-    let none = iced::Size::ZERO;
-    iced::Size::new(
-        width.map_or(none.width, |w| (w - pad.x()).max(none.width)),
-        height.map_or(none.height, |h| (h - pad.y()).max(none.height)),
+    let labels = labels
+        .iter()
+        .map(|label| text(*label).text(&font, &r.typography).into())
+        .collect();
+    let bar: Element<'a, Message> =
+        match native_theme_iced::widgets::TabBar::new(r, labels, open, on_select) {
+            Ok(bar) => {
+                let bar = bar.id(id);
+                match trailing {
+                    Some(trailing) => bar.trailing(trailing).into(),
+                    None => bar.into(),
+                }
+            }
+            Err(unmapped) => text(format!("The tabs are not drawn: {unmapped}"))
+                .body(r)
+                .into(),
+        };
+    tagged(
+        tag,
+        container(bar)
+            .padding(Padding::ZERO.left(margin).right(margin))
+            .width(Fill)
+            .style(surface(r, Surface::TabStrip)),
     )
 }
 
@@ -8060,10 +7878,13 @@ fn drop_down_parts(r: &native_theme::ResolvedTheme) -> DropDownParts {
     }
 }
 
-/// The room a row of tabs keeps free at both ends, inside its clip, for the
-/// selected tab's outward corners, on the installed 0.8.0 theme:
-/// `tab.active_outward_corner_radius` where it is a positive, finite
-/// length, the one `native_theme_iced::tab_flares` draws; none otherwise.
+/// The room the Extra page's `iced_aw` tab bars keep free at both ends,
+/// outside the bar, for the selected tab's outward corners, on the
+/// installed 0.8.0 theme: `tab.active_outward_corner_radius` where it is a
+/// positive, finite length, the one `native_theme_iced::tab_flares` draws;
+/// none otherwise. Widget Info's tab routes read it to say whether the
+/// connector's `widgets::TabBar` draws flares, which it does by the same
+/// rule.
 fn flare_room(r: &native_theme::ResolvedTheme) -> f32 {
     r.tab
         .active_outward_corner_radius
@@ -8073,27 +7894,8 @@ fn flare_room(r: &native_theme::ResolvedTheme) -> f32 {
 
 /// Widget Info's line for `tab.active_outward_corner_radius` where
 /// [`flare_room`] is none.
-const NO_FLARES: &str = "not drawn: unstated, or not a positive, finite length; tab_flares draws \
-                         no flares and the row keeps no room for them";
-
-/// The gap between the tabs of a [`tab_row`] on the installed 0.8.0 theme:
-/// `tab.item_gap` where stated, a row's own spacing, none, where not.
-fn tab_gap(r: &native_theme::ResolvedTheme) -> f32 {
-    r.tab.item_gap.unwrap_or_default()
-}
-
-/// The width [`tab_button`] lays a tab reading `label` out at: the
-/// label as iced shapes it in `tab.label(NONE)` ([`LabelWidths`],
-/// [`measured_font`]), at least [`tab_floor`]'s width, inside
-/// [`tab_padding`].
-fn tab_width(state: &State, label: &'static str) -> f32 {
-    let r = state.shown();
-    let pad = tab_padding(r);
-    let style = r.tab.label(WidgetState::NONE);
-    let font = measured_font(&style);
-    let text = state.label_widths.width(label, font, style.size_px);
-    pad.x() + text.max(tab_floor(r, pad).width)
-}
+const NO_TAB_FLARES: &str = "not drawn: unstated, or not a positive, finite length; \
+                             widgets::TabBar draws no flares and keeps no room for them";
 
 #[cfg(test)]
 thread_local! {
@@ -8103,7 +7905,7 @@ thread_local! {
 }
 
 /// The widths of the texts the tab rows and the menus are sized by
-/// ([`tab_width`], [`aw_tab_width`], [`menu_width`]), each as iced shapes it
+/// ([`basic_tabs_width`], [`aw_tab_width`], [`menu_width`]), each as iced shapes it
 /// ([`MeasuredText`]) in a font at a size, shaped the first time a view asks
 /// for it and kept: the view is rebuilt on every message, twenty times a
 /// second while the Basic page's spinner turns, and a text's width changes
@@ -8142,238 +7944,30 @@ impl LabelWidths {
     }
 }
 
-/// The left edges of tabs `widths` wide, laid `gap` apart after `room`, in
-/// the row's own coordinates.
-fn tab_lefts(widths: &[f32], gap: f32, room: f32) -> Vec<f32> {
-    widths
-        .iter()
-        .scan(room, |left, width| {
-            let at = *left;
-            *left += width + gap;
-            Some(at)
-        })
-        .collect()
-}
-
-/// The offset a tab row is scrolled to so tab `start` is the first it
-/// shows: none for the first tab, which `room` precedes; for another, its
-/// left edge less as much of the gap before it as the open tab's flare
-/// needs, no more than the gap, so no part of the tab before it shows.
-fn strip_offset(widths: &[f32], gap: f32, room: f32, start: usize) -> f32 {
-    if start == 0 {
-        return 0.0;
-    }
-    tab_lefts(widths, gap, room)
-        .get(start)
-        .map_or(0.0, |left| left - gap.min(room))
-}
-
-/// How wide a tab row's scrolled view is where `available` is the room for
-/// it and the row shows tab `start` first ([`strip_offset`]): the whole row
-/// where it fits from its first tab; otherwise as far as the end of the
-/// last tab that fits whole, `widths` laid `gap` apart after `room`, and on
-/// into the gap after it by no more than `room`, the open tab's flare (past
-/// the last tab, `room` itself), so no part of the next tab shows. A tab
-/// that does not fit whole is out of the view, not cut by its edge, and the
-/// row scrolls to it.
-fn whole_tabs_width(widths: &[f32], gap: f32, room: f32, available: f32, start: usize) -> Length {
-    let row = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32;
-    if start == 0 && room + row + room <= available {
-        return Fill;
-    }
-    let offset = strip_offset(widths, gap, room, start);
-    let lefts = tab_lefts(widths, gap, room);
-    let mut end = offset + if start == 0 { room } else { gap.min(room) };
-    for (n, (left, width)) in lefts.iter().zip(widths).enumerate().skip(start) {
-        let right = left + width;
-        if right - offset > available {
-            break;
-        }
-        let tail = if Some(n) == widths.len().checked_sub(1) {
-            room
-        } else {
-            gap.min(room)
-        };
-        end = (right + tail).min(offset + available);
-    }
-    Length::Fixed(end - offset)
-}
-
-/// The last first tab a tab row can show whole in `available`, its range's
-/// end, as gpui clamps a strip's scroll offset to its range: the first tab
-/// from which every tab to the row's end fits (each `widths` wide, `gap`
-/// apart after `room`, `room` after the last), the first tab itself where
-/// the whole row fits, and the last tab where none but it does.
-fn last_start(widths: &[f32], gap: f32, room: f32, available: f32) -> usize {
-    let lefts = tab_lefts(widths, gap, room);
-    let end = match (lefts.last(), widths.last()) {
-        (Some(left), Some(width)) => left + width + room,
-        _ => return 0,
-    };
-    (0..widths.len())
-        .find(|&first| end - strip_offset(widths, gap, room, first) <= available)
-        .unwrap_or(widths.len().saturating_sub(1))
-}
-
-/// The first tab a tab row shows whole so its tab `open` shows too, from
-/// the row's first tab shown now, `start`, clamped to the row's range
-/// ([`last_start`]), so a row that grows moves back and shows every tab
-/// that fits, all of them from the first where they all do: `start` where
-/// `open` fits after it in `available` (each tab `widths` wide, `gap` apart
-/// after `room`), `open` where it lies before it, and otherwise the nearest
-/// after `start` from which `open` fits, moving as little as the open tab
-/// needs.
-fn reveal_start(
-    widths: &[f32],
-    gap: f32,
-    room: f32,
-    available: f32,
-    open: usize,
-    start: usize,
-) -> usize {
-    let lefts = tab_lefts(widths, gap, room);
-    let right = match (lefts.get(open), widths.get(open)) {
-        (Some(left), Some(width)) => left + width,
-        _ => return 0,
-    };
-    let mut first = start
-        .min(open)
-        .min(last_start(widths, gap, room, available));
-    while first < open && right - strip_offset(widths, gap, room, first) > available {
-        first = first.saturating_add(1);
-    }
-    first
-}
-
-/// A tab row, the page tabs' and the inspector's, on the installed 0.8.0
-/// theme: each tab a [`tab_button`], [`tab_gap`] apart, on a
-/// strip of `tab.bar(NONE).fill` ([`Surface::TabStrip`]) whose sides are
-/// `margin`, as the gpui showcase's tab bars are inset: the page tabs'
-/// `layout.container_margin`, the inspector's
-/// [`side_panel_content_margin`]. Where the theme states
-/// `tab.active_outward_corner_radius`, the open tab curves out into the bar
-/// at both feet (`native_theme_iced::tab_flares`, over the row; the row alone where
-/// the connector cannot map the flares), and the row keeps that radius
-/// free at both ends ([`flare_room`]), inside the scrollable, so the
-/// end tabs' flares show and scroll with them.
-/// More tabs than the strip is wide scroll sideways, with no bar of their
-/// own, as the gpui showcase's do, and the strip shows whole tabs alone
-/// ([`whole_tabs_width`]), so no label is cut at its edge whatever the
-/// theme's tab sizes; `trailing`, where given, stays at the strip's right
-/// end. `tag` is the strip's id in the list, `id` its scrollable's widget
-/// id.
-fn tab_row<'a>(
-    state: &'a State,
-    (tag, id): (&'static str, &'static str),
-    tabs: Vec<TabSpec>,
-    margin: f32,
-    trailing: Option<Element<'a, Message>>,
-    strip: Option<(usize, &'a std::cell::Cell<f32>)>,
-) -> Element<'a, Message> {
-    let r = state.shown();
-    let gap = tab_gap(r);
-    let open = tabs.iter().position(|spec| spec.open);
-    let room = flare_room(r);
-    let widths: Vec<f32> = tabs
-        .iter()
-        .map(|spec| tab_width(state, spec.label))
-        .collect();
-    // The room the strip has is known once it is laid out, so the tabs are
-    // built there.
-    // The first tab the strip shows and where it records its room, the page
-    // tabs' ([`reveal_open_tab`]); the first tab and nowhere otherwise.
-    let (start, room_seen) = strip.map_or((0, None), |(start, seen)| (start, Some(seen)));
-    let start = start.min(tabs.len().saturating_sub(1));
-    let strip = iced::widget::responsive(move |size| {
-        if let Some(seen) = room_seen {
-            seen.set(size.width);
-        }
-        // Clamped to the row's range in the room this layout gives, as
-        // `reveal_start` clamps it, so a strip that grew shows every tab
-        // that fits at once; the strip is scrolled to match on the next
-        // message ([`reveal_open_tab`]).
-        let start = start.min(last_start(&widths, gap, room, size.width));
-        // The tabs, `tab.item_gap` apart, where stated; a row's own none
-        // otherwise.
-        let row_of = || {
-            let tabs = tabs.iter().map(|spec| {
-                let tab = tab_button(state, spec.label, spec.open, spec.message.clone());
-                match spec.tag {
-                    Some(tag) => tagged(tag, tab).into(),
-                    None => tab,
-                }
-            });
-            match r.tab.item_gap {
-                Some(gap) => row(tabs).spacing(gap),
-                None => row(tabs),
-            }
-            .padding(Padding::ZERO.left(room).right(room))
-        };
-        let row_of: Element<'a, Message> = match open {
-            Some(open) => native_theme_iced::tab_flares(r, row_of(), &[open])
-                .unwrap_or_else(|_| row_of().into()),
-            None => row_of().into(),
-        };
-        // The strip scrolls sideways with no bar: a bar laid out under tabs
-        // no taller than their labels would cover them, and the page tabs'
-        // menu reaches every tab.
-        scrollable(row_of)
-            .id(id)
-            .direction(scrollable::Direction::Horizontal(
-                native_theme_iced::styles::scrollbar(r)
-                    .width(0.0)
-                    .scroller_width(0.0),
-            ))
-            .themed_style(
-                native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
-                |bar, style| bar.style(style),
-            )
-            .width(whole_tabs_width(&widths, gap, room, size.width, start))
-            .into()
-    })
-    .height(Length::Shrink);
-    let mut bar = row![strip].align_y(iced::Center);
-    if let Some(trailing) = trailing {
-        bar = bar.push(trailing);
-    }
-    tagged(
-        tag,
-        container(bar)
-            .padding(Padding::ZERO.left(margin).right(margin))
-            .width(Fill)
-            .style(surface(state.shown(), Surface::TabStrip)),
-    )
-    .into()
-}
-
 /// The content panel's tab row (showcase-layout S3): a tab per page, the shown one
 /// open, and at its right end a flat button opening a menu of every page
 /// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has; its sides
 /// the installed 0.8.0 theme's `layout.container_margin`, none where
 /// unstated.
 fn page_tabs(state: &State) -> Element<'_, Message> {
-    let tabs = Tab::ALL
-        .iter()
-        .map(|&tab| TabSpec {
-            label: tab.label(),
-            open: tab == state.active_tab,
-            message: Message::TabSelected(tab),
-            // The list names the two pages the three showcases open first.
-            tag: match tab {
-                Tab::Basic => Some("chrome.page_tabs.basic"),
-                Tab::Buttons => Some("chrome.page_tabs.buttons"),
-                _ => None,
-            },
-        })
-        .collect();
-    tab_row(
+    let shown = state.active_tab;
+    let labels: Vec<&'static str> = Tab::ALL.iter().map(|&tab| tab.label()).collect();
+    chrome_tabs(
         state,
         ("chrome.page_tabs", TAB_STRIP_ID),
-        tabs,
+        &labels,
+        Tab::ALL
+            .iter()
+            .position(|&tab| tab == shown)
+            .unwrap_or(Tab::ALL.len()),
+        move |i| Message::TabSelected(Tab::ALL.get(i).copied().unwrap_or(shown)),
         state.shown().layout.container_margin.unwrap_or_default(),
         Some(page_menu(state)),
-        Some((state.page_tabs_start, &state.page_tabs_room)),
     )
+    // The list names the two pages the three showcases open first.
+    .node("chrome.page_tabs.basic", &[0, 0])
+    .node("chrome.page_tabs.buttons", &[0, 1])
+    .into()
 }
 
 /// The page tabs' menu, on the installed 0.8.0 theme: a flat button showing
@@ -9512,11 +9106,19 @@ const SEGMENT_MIDDLE: &[&str] = &[
     "crate::widgets::Segmented (ring)",
 ];
 const PALETTE: &[&str] = &["palette.", "extended."];
-const AW_TAB_BAR: &[&str] = &[
-    "styles::aw::tab_bar.",
-    "crate::tab_indicator_line",
-    "crate::tab_flares",
+/// The rows of a `widgets::TabBar` (the connector's tab bar): every tab
+/// state, the bar, the open tab's line and flares, and the focus.
+const TAB_BAR: &[&str] = &["crate::widgets::TabBar ("];
+/// [`TAB_BAR`] of the open tab: its selected states, its line, its flares
+/// and the focus it shows.
+const TAB_OPEN: &[&str] = &[
+    "crate::widgets::TabBar (selected",
+    "crate::widgets::TabBar (indicator)",
+    "crate::widgets::TabBar (flares)",
+    "crate::widgets::TabBar (focus)",
 ];
+/// [`TAB_BAR`] of a closed tab: its unselected states.
+const TAB_CLOSED: &[&str] = &["crate::widgets::TabBar (unselected"];
 
 /// What the drawing of a listed element depends on in the state shown: the
 /// installed 0.8.0 theme ([`State::shown`]), whether the Basic page's
@@ -9529,6 +9131,11 @@ struct Shown<'a> {
     basic_edit: bool,
     /// [`State::basic_tab`]: the index of the open tab in [`BASIC_TABS`].
     basic_tab: usize,
+    /// [`State::active_tab`]: the page shown, whose page tab is open.
+    page: Tab,
+    /// [`State::inspector_tab`]: the inspector's view shown, whose tab is
+    /// open.
+    inspector: InspectorTab,
 }
 
 impl<'a> Shown<'a> {
@@ -9537,17 +9144,21 @@ impl<'a> Shown<'a> {
             resolved: state.shown(),
             basic_edit: state.basic_edit,
             basic_tab: state.basic_tab,
+            page: state.active_tab,
+            inspector: state.inspector_tab,
         }
     }
 
     /// `resolved` as the showcase opens: the edit-mode switch on, the
-    /// first tab open.
+    /// first tab of each bar open.
     #[cfg(test)]
     fn opening(resolved: &'a native_theme::ResolvedTheme) -> Self {
         Self {
             resolved,
             basic_edit: true,
             basic_tab: 0,
+            page: Tab::Basic,
+            inspector: InspectorTab::Widget,
         }
     }
 }
@@ -9562,18 +9173,18 @@ fn basic_tab_index(id: &str) -> Option<usize> {
     }
 }
 
-/// Whether the tab of the list with id `id` is the open one under `state`:
+/// Whether the tab of the list with id `id` is the open one as `shown`:
 /// the Basic page's as `basic_tab` sets it, the page tabs' and the
 /// inspector's as their pages are shown; `None` for no tab.
-fn tab_open(state: &State, id: &str) -> Option<bool> {
+fn tab_open(shown: Shown<'_>, id: &str) -> Option<bool> {
     if let Some(index) = basic_tab_index(id) {
-        return Some(index == state.basic_tab);
+        return Some(index == shown.basic_tab);
     }
     Some(match id {
-        "chrome.page_tabs.basic" => state.active_tab == Tab::Basic,
-        "chrome.page_tabs.buttons" => state.active_tab == Tab::Buttons,
-        "chrome.side_panel.inspector_tabs.widget" => state.inspector_tab == InspectorTab::Widget,
-        "chrome.side_panel.inspector_tabs.theme" => state.inspector_tab == InspectorTab::Theme,
+        "chrome.page_tabs.basic" => shown.page == Tab::Basic,
+        "chrome.page_tabs.buttons" => shown.page == Tab::Buttons,
+        "chrome.side_panel.inspector_tabs.widget" => shown.inspector == InspectorTab::Widget,
+        "chrome.side_panel.inspector_tabs.theme" => shown.inspector == InspectorTab::Theme,
         _ => return None,
     })
 }
@@ -9741,24 +9352,12 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if under("basic.slider") => Drawing::of(PLAIN_SLIDER),
         _ if under("basic.progress_bar") => Drawing::of(&["styles::progress_bar."]),
         _ if under("basic.spinner") => Drawing::of(&["crate::Spinner"]),
-        // iced_aw's `TabBar` asks for `Active` for the open tab, `Disabled`
-        // for another, `Hovered` for the one under the pointer
-        // (iced_aw 0.14.1 `src/widget/tab_bar.rs:589-595`); the open one is
-        // `basic_tab`'s.
-        _ if basic_tab_index(id) == Some(shown.basic_tab) => Drawing::only(
-            AW_TAB_BAR,
-            &[],
-            &["Disabled", "Pressed", "Focused", "Selected"],
-        ),
-        _ if basic_tab_index(id).is_some() => Drawing::only(
-            AW_TAB_BAR,
-            &[],
-            &["Active", "Pressed", "Focused", "Selected"],
-        ),
-        _ if under("basic.tabs") => Drawing::of(AW_TAB_BAR),
-        // The page's and the inspector's tabs are the showcase's
-        // ([`tab_style`]); their line is the connector's.
-        _ if home == "tab.indicator(SELECTED).fill" => Drawing::of(&["crate::tab_indicator_line"]),
+        // The tab bars are the connector's `widgets::TabBar`: an open tab
+        // its selected states, its line, flares and focus; a closed one its
+        // unselected states; a bar all of them.
+        _ if tab_open(shown, id) == Some(true) => Drawing::of(TAB_OPEN),
+        _ if tab_open(shown, id) == Some(false) => Drawing::of(TAB_CLOSED),
+        _ if tab_element(id) || under("basic.tabs") => Drawing::of(TAB_BAR),
         // The page draws the control, its frame and its dividers enabled:
         // `styles::segmented_control` and `styles::segment_separator` take
         // the `disabled` flag, which the export writes bare.
@@ -11134,97 +10733,6 @@ fn unmapped_fill_route(
     })
 }
 
-/// The route of a colour home `home` of a tab [`tab_style`] draws under
-/// `r`: what it draws of the home, naming what it reads, or that it is
-/// unstated and what is drawn in its place. `None` for a home it does not
-/// read. The open and closed tab's homes it does not draw are
-/// [`shown_tab_route`]'s.
-fn tab_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
-    let t = &r.tab;
-    let open = t.tab(WidgetState::SELECTED);
-    let unmapped = unmapped_fill_route(
-        home,
-        &[
-            (
-                "tab.tab(SELECTED).fill",
-                native_theme_iced::fill_of(&open, "tab.tab(SELECTED).fill"),
-            ),
-            (
-                "tab.tab(NONE).fill",
-                native_theme_iced::fill_of(&t.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
-            ),
-            (
-                "tab.tab(HOVER).fill",
-                native_theme_iced::state_fill_of(&t.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
-            ),
-        ],
-    );
-    if unmapped.is_some() {
-        return unmapped;
-    }
-    let route = match home {
-        "tab.tab(SELECTED).fill" if drawn_fill(&open).is_none() => {
-            "not drawn: tab.tab(SELECTED).fill is unstated, so tab_style fills the open tab as \
-             a tab at rest"
-        }
-        "tab.tab(SELECTED).fill" => {
-            "tab_style: the open tab's background, tab.tab(SELECTED).fill; and the connector's \
-             tab_flares's flares, where tab.active_outward_corner_radius is stated"
-        }
-        "tab.label(SELECTED).color"
-            if native_theme_iced::text_color_of(&t.label(WidgetState::SELECTED)).is_none() =>
-        {
-            "not drawn: tab.label(SELECTED).color is unstated, so tab_style letters the open tab \
-             as a tab at rest"
-        }
-        "tab.label(SELECTED).color" => {
-            "tab_style: the open tab's text colour, tab.label(SELECTED).color"
-        }
-        "tab.tab(NONE).fill" if drawn_fill(&t.tab(WidgetState::NONE)).is_none() => {
-            "not drawn: tab.tab(NONE).fill is unstated, so a tab at rest has iced's own flat \
-             button's fill (button::text), none"
-        }
-        "tab.tab(NONE).fill" => "tab_style: a tab's background at rest, tab.tab(NONE).fill",
-        "tab.tab(HOVER).fill" if drawn_state_fill(&t.tab(WidgetState::HOVER)).is_none() => {
-            "not drawn: tab.tab(HOVER).fill is unstated; tab_style fills a tab under the pointer \
-             as at rest"
-        }
-        "tab.tab(HOVER).fill" => {
-            "tab_style: a tab's background under the pointer and pressed, tab.tab(HOVER).fill"
-        }
-        "tab.label(HOVER).color"
-            if native_theme_iced::state_text_color_of(&t.label(WidgetState::HOVER)).is_none() =>
-        {
-            "not drawn: tab.label(HOVER).color is unstated, so a tab's label under the pointer is \
-             iced's own flat button's (button::text)"
-        }
-        "tab.label(HOVER).color" => {
-            "tab_style: a tab's text colour under the pointer and pressed, tab.label(HOVER).color"
-        }
-        "tab.label(NONE).color"
-            if native_theme_iced::text_color_of(&t.label(WidgetState::NONE)).is_none() =>
-        {
-            "not drawn: tab.label(NONE).color is unstated, so a tab's label at rest is iced's own \
-             flat button's (button::text)"
-        }
-        "tab.label(NONE).color" => "tab_style: a tab's text colour at rest, tab.label(NONE).color",
-        "tab.tab(SELECTED).stroke.color"
-            if native_theme_iced::stroke_color_of(&open).is_none()
-                || !native_theme_iced::stroke_width_of(&open).is_some_and(|width| width > 0.0) =>
-        {
-            "not drawn: tab.tab(SELECTED).stroke is unstated or none, so the open tab has no \
-             outline"
-        }
-        "tab.tab(SELECTED).stroke.color" => {
-            "tab_style: the open tab's border colour, tab.tab(SELECTED).stroke.color; and the \
-             connector's tab_flares's flares, where tab.active_outward_corner_radius is stated \
-             and tab.tab(SELECTED).stroke.width is positive"
-        }
-        _ => return None,
-    };
-    Some(route.to_owned())
-}
-
 /// The route of a colour home `home` of the Basic list under `r`, of its
 /// frame where `frame` ([`list_frame`]), else of a row ([`list_row`]): what
 /// the function draws of the home, naming what it reads, or that it is
@@ -11781,18 +11289,11 @@ fn menu_layout_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -
     Some(route)
 }
 
-/// The route of a layout home `home` of the page tabs, the inspector's tabs
-/// or, without `iced_aw`, the Basic page's, under `r`, the installed 0.8.0
-/// theme, of the tab row where `strip` (laid out by `row`, [`tab_row`] or
-/// [`basic_tab_row`]), else of a tab ([`tab_button`]): what is drawn
+/// The route of a layout home `home` of a tab bar or a tab, the connector's
+/// `widgets::TabBar`, under `r`, the installed 0.8.0 theme: what is drawn
 /// of the home, naming what it reads, or that it is unstated and what is
-/// drawn in its place. `None` for a home neither lays out.
-fn tab_layout_route(
-    r: &native_theme::ResolvedTheme,
-    home: &str,
-    strip: bool,
-    row: &str,
-) -> Option<String> {
+/// drawn in its place. `None` for a home the bar does not lay out.
+fn tab_layout_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     let t = &r.tab;
     let tab = t.tab(WidgetState::NONE);
     let [min_width, min_height] = tab.min_size;
@@ -11804,77 +11305,64 @@ fn tab_layout_route(
         .find(|(s, _)| home == format!("tab.tab(NONE).padding.{s}"));
     let route = match home {
         "tab.item_gap" if t.item_gap.is_none() => {
-            "not drawn: tab.item_gap is unstated; the tabs' row keeps its own spacing, none"
-                .to_owned()
+            "not drawn: tab.item_gap is unstated; widgets::TabBar lays the tabs with no gap"
         }
-        "tab.item_gap" => format!("{row}: the tabs' Row::spacing, tab.item_gap"),
-        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_FLARES.to_owned(),
-        "tab.active_outward_corner_radius" if strip => {
-            "the row's padding at both ends (flare_room)".to_owned()
-        }
+        "tab.item_gap" => "widgets::TabBar: the gap between neighbouring tabs, tab.item_gap",
+        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_TAB_FLARES,
         "tab.active_outward_corner_radius" => {
-            "native_theme_iced::tab_flares, over the row".to_owned()
+            "widgets::TabBar: the open tab's flares, and the room for them at both ends of the \
+             strip"
         }
-        "tab.label(NONE)" => "the label's Text in tab.label(NONE) (Typeset::text), measured \
-                              in it for the strip (tab_width)"
-            .to_owned(),
+        "tab.label(NONE)" => "the label's Text in tab.label(NONE) (Typeset::text)",
         "typography.line_height_multiplier" => {
             "the label's line box, tab.label(NONE).line_height, else its size times \
              typography.line_height_multiplier (line_box)"
-                .to_owned()
         }
         "tab.tab(NONE).min_size[0]" if min_width.is_none() => {
             "not drawn: tab.tab(NONE).min_size[0] is unstated; the tab is its label's width \
              and padding"
-                .to_owned()
         }
         "tab.tab(NONE).min_size[0]" => {
-            "tab_floor: at_least(label, ..), tab.tab(NONE).min_size[0] less the padding".to_owned()
+            "widgets::TabBar: each tab at least tab.tab(NONE).min_size[0] wide"
         }
         "tab.tab(NONE).min_size[1]" if min_height.is_none() => {
             "not drawn: tab.tab(NONE).min_size[1] is unstated; the tab is its label's height \
              and padding"
-                .to_owned()
         }
         "tab.tab(NONE).min_size[1]" => {
-            "tab_floor: at_least(label, ..), tab.tab(NONE).min_size[1] less the padding".to_owned()
+            "widgets::TabBar: each tab at least tab.tab(NONE).min_size[1] high"
         }
         "tab.tab(SELECTED).stroke.width" => {
-            "the open tab's border width in tab_style, tab.tab(SELECTED).stroke.width, which \
-             tab_padding adds to each stated side of every tab"
-                .to_owned()
+            "widgets::TabBar: the open tab's line, tab.tab(SELECTED).stroke.width, which every \
+             tab's padding adds on each stated side"
         }
         "tab.indicator(SELECTED).min_size[1]" if indicator.min_size[1].is_none() => {
-            "not drawn: tab.indicator(SELECTED).min_size[1] is unstated, so \
-             native_theme_iced::tab_indicator draws no line"
-                .to_owned()
+            "not drawn: tab.indicator(SELECTED).min_size[1] is unstated, so widgets::TabBar \
+             draws no line"
         }
         "tab.indicator(SELECTED).min_size[1]" => {
-            "native_theme_iced::tab_indicator: the line stacked over the open tab, \
-             tab.indicator(SELECTED).min_size[1] thick"
-                .to_owned()
+            "widgets::TabBar: the line inside the open tab, tab.indicator(SELECTED).min_size[1] \
+             thick"
         }
         "tab.indicator_side" if t.indicator_side.is_none() => {
-            "not drawn: tab.indicator_side is unstated, so native_theme_iced::tab_indicator \
-             draws no line"
-                .to_owned()
+            "not drawn: tab.indicator_side is unstated, so widgets::TabBar draws no line"
         }
-        "tab.indicator_side" => "native_theme_iced::tab_indicator: the line along the open tab's \
-             tab.indicator_side"
-            .to_owned(),
-        _ => match side {
-            Some((s, Some(_))) => format!(
-                "tab_padding: Button::padding, tab.tab(NONE).padding.{s} plus \
-                 tab.tab(SELECTED).stroke.width"
-            ),
-            Some((s, None)) => format!(
-                "tab_padding: Button::padding, iced's own (button::DEFAULT_PADDING): \
-                 tab.tab(NONE).padding.{s} is unstated"
-            ),
-            None => return None,
-        },
+        "tab.indicator_side" => "widgets::TabBar: the line along the open tab's tab.indicator_side",
+        _ => {
+            return match side {
+                Some((s, Some(_))) => Some(format!(
+                    "widgets::TabBar: each tab's padding, tab.tab(NONE).padding.{s} plus \
+                     tab.tab(SELECTED).stroke.width"
+                )),
+                Some((s, None)) => Some(format!(
+                    "widgets::TabBar: each tab's padding, iced's own (button::DEFAULT_PADDING): \
+                     tab.tab(NONE).padding.{s} is unstated"
+                )),
+                None => None,
+            };
+        }
     };
-    Some(route)
+    Some(route.to_owned())
 }
 
 /// The route of the home `home` of a window menu's element of the list's
@@ -12054,14 +11542,10 @@ fn ghost_icon<'a>(state: &'a State, id: &str) -> Option<&'a IconData> {
 }
 
 /// The route of a tab's home `home` that its state shows it not drawing,
-/// where the tab with the list's id `id` is `open` or not: a closed tab
-/// neither framed nor marked (`tab_style`, `tab_indicator`, iced_aw's
-/// `TabBar` frames only its `Active` tab); and where `tab_style` draws it,
-/// a closed tab without the open tab's colours and an open one without a
-/// closed tab's, in every status. `None` where the home is drawn as its
-/// route says.
-fn shown_tab_route(id: &str, home: &str, open: bool) -> Option<&'static str> {
-    let by_tab_style = basic_tab_index(id).is_none();
+/// where the tab is `open` or not: a closed tab neither framed, marked nor
+/// flared, nor in the open tab's colours (`widgets::TabBar` reads it
+/// unselected). `None` where the home is drawn as its route says.
+fn shown_tab_route(home: &str, open: bool) -> Option<&'static str> {
     match home {
         "tab.indicator(SELECTED).fill"
         | "tab.indicator(SELECTED).min_size[1]"
@@ -12081,18 +11565,8 @@ fn shown_tab_route(id: &str, home: &str, open: bool) -> Option<&'static str> {
         "tab.active_outward_corner_radius" if !open => {
             Some("not drawn: only the open tab curves out at its feet, and this one is closed")
         }
-        "tab.tab(SELECTED).fill" | "tab.label(SELECTED).color" if !open && by_tab_style => {
-            Some("not drawn: this tab is closed; tab_style gives the open one these")
-        }
-        "tab.tab(NONE).fill"
-        | "tab.label(NONE).color"
-        | "tab.tab(HOVER).fill"
-        | "tab.label(HOVER).color"
-            if open && by_tab_style =>
-        {
-            Some(
-                "not drawn: this tab is open, and tab_style draws it in the open tab's colours in every status",
-            )
+        "tab.tab(SELECTED).fill" | "tab.label(SELECTED).color" if !open => {
+            Some("not drawn: this tab is closed; widgets::TabBar gives the open one these")
         }
         _ => None,
     }
@@ -12115,53 +11589,25 @@ fn tab_element(id: &str) -> bool {
     )
 }
 
-/// The route of the home `home` of the tab row or tab of the list's id
-/// `id` ([`tab_element`]) under `r`, the installed 0.8.0 theme: a colour
-/// [`tab_style`] draws ([`tab_route`]); a length of the page tabs, the
-/// inspector's tabs or, without `iced_aw`, the Basic page's
-/// ([`tab_layout_route`]); with `iced_aw`, what its `TabBar` lays out of a
-/// Basic tab's; else the strip's fill, the open tab's corners and the tab
-/// rows' margin. `None` for a home none of them reads.
+/// The route of the home `home` of the tab bar or tab of the list's id
+/// `id` ([`tab_element`]) under `r`, the installed 0.8.0 theme, the
+/// connector's `widgets::TabBar`: a length it lays out
+/// ([`tab_layout_route`]), the open tab's corners, and the window's bars'
+/// margin. `None` for a home none of them reads, the colours the export
+/// routes ([`colour_home_route`]) among them.
 fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
-    if let Some(route) = tab_route(r, home) {
+    if let Some(route) = tab_layout_route(r, home) {
         return Some(route);
-    }
-    let aw = id.starts_with("basic.tabs.");
-    if !aw
-        && let Some(route) = tab_layout_route(
-            r,
-            home,
-            [
-                "chrome.page_tabs",
-                "chrome.side_panel.inspector_tabs",
-                "basic.tabs.bar",
-            ]
-            .contains(&id),
-            if id.starts_with("basic.tabs.") {
-                "basic_tab_row"
-            } else {
-                "tab_row"
-            },
-        )
-    {
-        return Some(route);
-    }
-    let sides = ["top", "right", "bottom", "left"];
-    if aw
-        && sides
-            .iter()
-            .any(|side| home == format!("tab.tab(NONE).padding.{side}"))
-    {
-        return Some("TabBar::padding, where every side is stated".to_owned());
     }
     let route = match home {
-        "tab.bar(NONE).fill" => "surface: the strip container's background, tab.bar(NONE).fill",
+        "tab.bar(NONE).fill" => "widgets::TabBar: the bar's background, tab.bar(NONE).fill",
         "tab.tab(SELECTED).corners" => {
-            "the open tab's top corners in tab_style, tab.tab(SELECTED).corners"
+            "widgets::TabBar: the open tab's top corners, tab.tab(SELECTED).corners; its bottom \
+             ones square"
         }
         "tab.indicator(SELECTED).max_size[1]" => {
-            "not reachable: native_theme_iced::tab_indicator draws the line at one \
-             thickness, tab.indicator(SELECTED).min_size[1]"
+            "not reachable: widgets::TabBar draws the line at one thickness, \
+             tab.indicator(SELECTED).min_size[1]"
         }
         "layout.container_margin" if id == "chrome.side_panel.inspector_tabs" => {
             "the tab row's left and right padding where sidebar.container(NONE).padding states \
@@ -12170,51 +11616,6 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
         }
         "layout.container_margin" if id == "chrome.page_tabs" => {
             "the tab row's left and right padding (none where that is unstated)"
-        }
-        "tab.item_gap" if aw => "the tabs' spacing, where stated",
-        "tab.indicator(SELECTED).min_size[1]" | "tab.indicator_side" if aw => {
-            "native_theme_iced::tab_indicator_line over the open tab's place in iced_aw's bar"
-        }
-        "tab.active_outward_corner_radius" if aw && flare_room(r) == 0.0 => NO_FLARES,
-        "tab.active_outward_corner_radius" if aw && id == "basic.tabs.bar" => {
-            "a container's padding outside the bar at both ends, filled tab.bar(NONE).fill as \
-             the bar is"
-        }
-        "tab.active_outward_corner_radius" if aw => {
-            match native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::NONE)) {
-                Some(width) if width > 0.0 => {
-                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
-                     the pointer is iced_aw's Hovered, drawn as an unselected tab, in \
-                     tab.tab(NONE)'s outline and square corners, styles/aw.rs tab_bar_from, \
-                     while its flares, their arcs and the strip stay)"
-                }
-                Some(_) => {
-                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
-                     the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
-                     outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
-                     tab_bar_from, while its flares, their arcs and the strip stay)"
-                }
-                None => {
-                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
-                     the pointer is iced_aw's Hovered, drawn as an unselected tab, in iced_aw's \
-                     own 1px outline, tab.tab(NONE)'s stroke unstated, and square \
-                     corners, styles/aw.rs tab_bar_from, while its flares, their arcs and the \
-                     strip stay)"
-                }
-            }
-        }
-        "tab.label(NONE)" if aw => "the label's size and theme_font",
-        "tab.tab(NONE).min_size[0]" | "tab.tab(NONE).min_size[1]" if aw => {
-            "TabBar::tab_width, tab.tab(NONE).min_size[0] or the wider label inside iced_aw's \
-             paddings (aw_tab_width), and height, tab.tab(NONE).min_size[1] or the \
-             label's line inside them (aw_tab_height), both fixed: iced_aw takes no \
-             minimum"
-        }
-        "tab.tab(SELECTED).stroke.width" if aw => {
-            "the open tab's border width in tab_style, tab.tab(SELECTED).stroke.width"
-        }
-        "typography.line_height_multiplier" if aw => {
-            "the text's LineHeight::Relative (native_theme_iced::line_height)"
         }
         _ => return None,
     };
@@ -13616,15 +13017,18 @@ fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
              the page takes"
         }
         "tab.tab(NONE).min_size[0]" => {
-            "basic_tabs_width: the two tabs a column holds, each aw_tab_width wide, at \
-             least tab.tab(NONE).min_size[0]"
+            "basic_tabs_width: the tab bar a column holds, as widgets::TabBar lays it out \
+             (TabBar::shrink_width), each tab at least tab.tab(NONE).min_size[0] wide"
         }
         "tab.item_gap" => {
-            "basic_widest: the gap between the two tabs a column holds, tab.item_gap \
-             (tab_gap)"
+            "basic_tabs_width: the gap between the two tabs a column holds, tab.item_gap \
+             (TabBar::shrink_width)"
         }
-        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_FLARES,
-        "tab.active_outward_corner_radius" => "room for both flares in basic_column_count",
+        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_TAB_FLARES,
+        "tab.active_outward_corner_radius" => {
+            "basic_tabs_width: room for both flares in the tab bar a column holds \
+             (TabBar::shrink_width)"
+        }
         "combo_box.field(NONE).min_size[0]" => {
             "basic_widest: a column at least as wide as the drop-down, drop_down_width \
              (combo_box.field(NONE).min_size[0] where stated)"
@@ -13678,7 +13082,8 @@ fn colour_home_route(
 fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let id = element.id.as_str();
     let r = state.shown();
-    if let Some(line) = tab_open(state, id).and_then(|open| shown_tab_route(id, home, open)) {
+    if let Some(line) = tab_open(Shown::of(state), id).and_then(|open| shown_tab_route(home, open))
+    {
         return line.to_owned();
     }
     if id.starts_with("basic.text_inputs.focused")
@@ -15382,12 +14787,20 @@ fn basic_segmented_in_last_column(columns: usize) -> bool {
         .is_some_and(|column| column.contains(&BASIC_SEGMENTED_GROUP))
 }
 
-/// The two Basic tabs' widths together, as the Basic page's tab row lays
-/// them out: one width each, [`aw_tab_width`], which fits the wider label
-/// and is never below `tab.tab(NONE).min_size[0]` where stated.
+/// The Basic page's tab bar's width ([`basic_tab_row`]), as the connector's
+/// `widgets::TabBar` lays it out at `Shrink` (`TabBar::shrink_width`): its
+/// tabs, their labels as iced shapes them in `tab.label(NONE)`
+/// ([`LabelWidths`], [`measured_font`]), the gaps between them and the room
+/// for the open tab's flares at both ends. None where the connector cannot
+/// map the theme's tabs: the page then shows the reason in the bar's place,
+/// a text that wraps in its column.
 fn basic_tabs_width(state: &State) -> f32 {
-    let padding = aw_tab_padding(state.shown());
-    aw_tab_width(state, &BASIC_TABS, padding) * BASIC_TABS.len() as f32
+    let r = state.shown();
+    let style = r.tab.label(WidgetState::NONE);
+    let font = measured_font(&style);
+    let labels = BASIC_TABS.map(|label| state.label_widths.width(label, font, style.size_px));
+    native_theme_iced::widgets::TabBar::<Message, iced::Renderer>::shrink_width(r, labels)
+        .unwrap_or_default()
 }
 
 /// The Basic segmented control's geometry on the installed 0.8.0 theme.
@@ -15527,15 +14940,9 @@ fn gapped_segments_width(state: &State) -> f32 {
 }
 
 /// The widest fixed-width control the installed 0.8.0 theme `r` states on
-/// the Basic page: the drop-down ([`drop_down_width`]), the two tabs,
-/// `tabs` wide together ([`basic_tabs_width`], their labels fitted, never
-/// below their least width), `tab.item_gap` apart ([`tab_gap`]) with
-/// the room for the open tab's flares at both ends
-/// (`2 * tab.active_outward_corner_radius`, [`flare_room`]),
-/// `BASIC_WIDE` and `BASIC_WIDTH`.
+/// the Basic page: the drop-down ([`drop_down_width`]), the tab bar, `tabs`
+/// wide ([`basic_tabs_width`]), `BASIC_WIDE` and `BASIC_WIDTH`.
 fn basic_widest(r: &native_theme::ResolvedTheme, tabs: f32) -> f32 {
-    let room = flare_room(r);
-    let tabs = tabs + tab_gap(r) + room + room;
     drop_down_width(r)
         .max(tabs)
         .max(BASIC_WIDE)
@@ -15761,100 +15168,35 @@ fn px_text(px: f32) -> String {
     format!("{}px", tenths.strip_suffix(".0").unwrap_or(&tenths))
 }
 
-/// The Basic page's tab row: `iced_aw`'s `TabBar` on the installed 0.8.0
-/// theme with the Extra page's bar ([`aw_tab_width`]), with its outward
-/// corners where the theme states them (`native_theme_iced::tab_flares`)
-/// and the room for them at both ends ([`flare_room`]) outside the bar,
-/// which takes no padding of its own; `basic_tab` open.
+/// The Basic page's tab row: the connector's `widgets::TabBar` of
+/// [`BASIC_TABS`] in `tab.label(NONE)` ([`Typeset::text`]), `basic_tab`
+/// open, as wide as its tabs ([`basic_tabs_width`]), which the page's
+/// column rule leaves room for; the bar draws its strip, the open tab's
+/// line and flares, and the room for them at both ends. Where the
+/// connector cannot map the theme's tabs, the reason in their place.
 fn basic_tab_row(state: &State) -> Element<'_, Message> {
-    let tab_row: Element<'_, Message> = {
-        let r = state.shown();
-        let [one, two] = BASIC_TABS;
-        // iced_aw takes a padding whole: the stated sides, iced_aw's own on
-        // the rest ([`aw_tab_padding`]).
-        let drawn_padding = aw_tab_padding(r);
-        // Every tab one width that fits the wider label, never below
-        // `tab.tab(NONE).min_size[0]` where stated, as the Extra page's bar
-        // ([`aw_tab_width`]), so no label wraps.
-        let tab_width = aw_tab_width(state, &BASIC_TABS, drawn_padding);
-        // And one height that holds the label's line, never below
-        // `tab.tab(NONE).min_size[1]` where stated ([`aw_tab_height`]),
-        // so no label is cut.
-        let tab_height = aw_tab_height(r, drawn_padding);
-        let label = r.tab.label(WidgetState::NONE);
-        // Built where it is drawn, and again where the connector cannot map
-        // the open tab's flares, as `native_theme_iced::tab_flares` takes the stack.
-        let stack = || {
-            let bar = TabBar::new(Message::BasicTabSelected)
-                .push(0, TabLabel::Text(one.to_string()))
-                .push(1, TabLabel::Text(two.to_string()))
-                .set_active_tab(&state.basic_tab)
-                .text_size(label.size_px)
-                .text_font(measured_font(&label))
-                .tab_width(Length::Fixed(tab_width))
-                .height(Length::Fixed(tab_height))
-                .width(Length::Shrink)
-                .themed_style(native_theme_iced::styles::aw::tab_bar(r), |bar, style| {
-                    bar.style(style)
-                });
-            // tab.item_gap between the tabs, where stated; iced_aw's own none
-            // otherwise (widget/tab_bar.rs:43, `DEFAULT_SPACING`). iced_aw lays
-            // its tabs out in one `Row` it builds itself (`src/widget/tab_bar.rs`,
-            // `layout`), so the bar cannot wrap as the page's other rows do; the
-            // page's column rule leaves every column room for the two tabs at
-            // this width, `tab.item_gap` apart ([`basic_tabs_width`]).
-            let bar = match r.tab.item_gap {
-                Some(gap) => bar.spacing(gap),
-                None => bar,
-            };
-            let bar: Element<'_, Message> = bar.padding(drawn_padding).into();
-            // The tabs are the bar's row's nodes, one per label
-            // (iced_aw 0.14.1 `src/widget/tab_bar.rs:406-409`).
-            let bar: Element<'_, Message> = tagged("basic.tabs.bar", bar)
-                .loose()
-                .node("basic.tabs.one", &[0])
-                .node("basic.tabs.two", &[1])
-                .into();
-            // The active tab's line, where the theme states one
-            // (`native_theme_iced::tab_indicator_line`, `tab.indicator(SELECTED)`), over
-            // that tab's place: iced_aw's tabs are `tab_width` wide, `spacing`
-            // apart (`src/widget/tab_bar.rs:490-510`), and its style has no line.
-            // No line where the connector cannot map it.
-            let slots = (0..BASIC_TABS.len()).map(|i| {
-                let line = (i == state.basic_tab)
-                    .then(|| native_theme_iced::tab_indicator_line(r).ok().flatten())
-                    .flatten();
-                container(line.unwrap_or_else(|| iced::widget::Space::new().into()))
-                    .width(Length::Fixed(tab_width))
-                    .height(Fill)
-                    .into()
-            });
-            // tab.item_gap apart, as the bar's tabs are; a row's own none, as
-            // iced_aw's `DEFAULT_SPACING` is, where unstated.
-            let slots = match r.tab.item_gap {
-                Some(gap) => row(slots).spacing(gap),
-                None => row(slots),
-            };
-            iced::widget::Stack::new()
-                .push(bar)
-                .push(slots.height(Fill))
-        };
-        // The open tab's flares over the bar and the slots, its node the
-        // bar's (the stack's layer 0, which `tagged` passes through); iced_aw
-        // takes no padding around its bar, so the room for the end tabs'
-        // flares is a container's, outside it, filled `tab.bar(NONE).fill`
-        // as the bar is, so the end flares lie over the bar's colour
-        // ([`flare_room`]). The stack alone where the connector cannot
-        // map the flares.
-        let room = flare_room(r);
-        let flared = native_theme_iced::tab_flares(r, stack(), &[0, state.basic_tab])
-            .unwrap_or_else(|_| stack().into());
-        container(flared)
-            .padding(Padding::ZERO.left(room).right(room))
-            .style(surface(r, Surface::TabStrip))
-            .into()
-    };
-    tab_row
+    let r = state.shown();
+    let font = r.tab.label(WidgetState::NONE);
+    let labels = BASIC_TABS
+        .iter()
+        .map(|label| text(*label).text(&font, &r.typography).into())
+        .collect();
+    match native_theme_iced::widgets::TabBar::new(
+        r,
+        labels,
+        state.basic_tab,
+        Message::BasicTabSelected,
+    ) {
+        // The tabs are the bar's nodes, one per label.
+        Ok(bar) => tagged("basic.tabs.bar", bar.width(Length::Shrink))
+            .loose()
+            .node("basic.tabs.one", &[0])
+            .node("basic.tabs.two", &[1])
+            .into(),
+        Err(unmapped) => text(format!("The tabs are not drawn: {unmapped}"))
+            .body(r)
+            .into(),
+    }
 }
 
 /// An expander's header on `r`, the installed 0.8.0 theme, tagged
@@ -29675,11 +29017,10 @@ mod tests {
     /// public style function for at least one caller.
     ///
     /// A flat button wears the connector's `styles::button_flat`. A button in
-    /// a role the connector has no class for -- a menu row, a tab, a list
-    /// row, a table's header section -- wears the showcase's own style
-    /// function for that role, built from that role's theme leaves alone:
-    /// `menu_row` (`menu_title`, a menu
-    /// bar's title, is a menu row), `tab_style`, `list_row`,
+    /// a role the connector has no class for -- a menu row, a list row, a
+    /// table's header section -- wears the showcase's own style function for
+    /// that role, built from that role's theme leaves alone: `menu_row`
+    /// (`menu_title`, a menu bar's title, is a menu row), `list_row`,
     /// `header_section_style`. A line in a
     /// widget's own colour wears `line_style`, the separator's style in that
     /// colour.
@@ -29704,7 +29045,6 @@ mod tests {
                 "expander_style",
                 "menu_row",
                 "menu_title",
-                "tab_style",
                 "list_row",
                 "header_section_style",
             ]],
@@ -29793,7 +29133,6 @@ mod tests {
         ("button::primary", "fn disabled_buttons_info("),
         ("button::text", "fn menu_row("),
         ("button::text", "fn menu_title("),
-        ("button::text", "fn tab_style("),
         ("button::text", "fn list_row("),
         ("button::text", "fn status_classes_info("),
         (
@@ -29842,7 +29181,7 @@ mod tests {
     /// brace.
     #[test]
     fn a_rule_0_source_ends_at_its_own_closing_brace() {
-        let source = "fn tab_style() {\n    button::text(t, s);\n}\n\
+        let source = "fn menu_row() {\n    button::text(t, s);\n}\n\
                       fn after() {\n    button::text(t, s);\n}\n\
                       mod tests {\n    fn a_selected_flat_button_is_drawn_checked() {\n        \
                       button::primary(t, s);\n    }\n\n    \
@@ -37160,190 +36499,6 @@ mod tests {
         Ok(())
     }
 
-    /// The page and inspector tab rows frame the open tab only, with
-    /// `tab.tab(SELECTED)`'s stroke, as wide as stated (none where
-    /// unstated), its top corners rounded by `tab.tab(SELECTED).corners`:
-    /// the other tabs have no outline and square corners, in every status.
-    /// kde-breeze states a frame; a frame colour stated on the theme
-    /// (#2468ac) outlines the open tab and no other.
-    #[test]
-    fn only_the_open_tab_is_framed() -> Result<(), String> {
-        let mut failures = Vec::new();
-        for (preset, dark) in [
-            ("kde-breeze", false),
-            ("kde-breeze", true),
-            ("material-3", true),
-        ] {
-            let label = format!("{preset} dark {dark}");
-            let state = loaded(preset, dark);
-            let r = state.shown();
-            let theme = &state.current_theme;
-            let frame = r.tab.tab(WidgetState::SELECTED);
-            let width = native_theme_iced::stroke_width_of(&frame);
-            let top = native_theme_iced::radius_of(&frame);
-            if preset == "kde-breeze" && !width.is_some_and(|width| width > 0.0) {
-                failures.push(format!("{label}: the open tab's frame is {width:?} wide"));
-            }
-            let marked = with_home(r, "tab.tab(SELECTED).stroke.color", "#2468ac")
-                .ok_or("no patch reaches tab.tab(SELECTED).stroke.color")?;
-            for status in [
-                button::Status::Active,
-                button::Status::Hovered,
-                button::Status::Pressed,
-                button::Status::Disabled,
-            ] {
-                let open = tab_style(r, true)(theme, status).border;
-                let square = iced::border::Radius::new(0.0);
-                if !width.map_or(open.width == 0.0, |width| open.width == width)
-                    || open.radius != top.map_or(square, |top| square.top(top))
-                {
-                    failures.push(format!(
-                        "{label}, {status:?}: the open tab's frame {open:?}"
-                    ));
-                }
-                let other = tab_style(r, false)(theme, status).border;
-                if other.width != 0.0 || other.radius != square {
-                    failures.push(format!(
-                        "{label}, {status:?}: another tab's frame {other:?}"
-                    ));
-                }
-                let (open, other) = (
-                    tab_style(&marked, true)(theme, status).border,
-                    tab_style(&marked, false)(theme, status).border,
-                );
-                if color_to_hex(open.color) != "#2468ac" || other.width != 0.0 {
-                    failures.push(format!(
-                        "{label}, {status:?}: with a frame colour stated, open {open:?}, \
-                         another {other:?}"
-                    ));
-                }
-            }
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{failures:#?}"))
-        }
-    }
-
-    /// A tab not open takes the stroke the theme states for it (spec §10,
-    /// rule 0): `tab.tab(NONE)`'s at rest and `tab.tab(HOVER)`'s under the
-    /// pointer, which no bundled preset states visible, so a rule kept off
-    /// the open tab states one of the test's own, and a hover rule another.
-    #[test]
-    fn a_tab_not_open_takes_its_stated_stroke() -> Result<(), String> {
-        use native_theme::{Color as NtColor, PartPatch, Stroke, TabRule, ThemePatch};
-        let state = loaded("kde-breeze", false);
-        let mut r = state.shown().clone();
-        let theme = &state.current_theme;
-        let (rest, hover) = (
-            NtColor::from_hex("#2468ac").map_err(|e| e.to_string())?,
-            NtColor::from_hex("#ac6824").map_err(|e| e.to_string())?,
-        );
-        r.apply_patch(
-            &ThemePatch::new()
-                .tab(
-                    TabRule::new()
-                        .not_states(WidgetState::SELECTED)
-                        .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
-                            2.0,
-                            rest,
-                            native_theme::StrokeAlign::Outside,
-                        ))),
-                )
-                .tab(
-                    TabRule::new()
-                        .states(WidgetState::HOVER)
-                        .not_states(WidgetState::SELECTED)
-                        .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
-                            3.0,
-                            hover,
-                            native_theme::StrokeAlign::Outside,
-                        ))),
-                ),
-        );
-        let mut failures = Vec::new();
-        for (status, width, colour) in [
-            (button::Status::Active, 2.0, "#2468ac"),
-            (button::Status::Hovered, 3.0, "#ac6824"),
-            (button::Status::Pressed, 3.0, "#ac6824"),
-        ] {
-            let other = tab_style(&r, false)(theme, status).border;
-            if other.width != width || color_to_hex(other.color) != colour {
-                failures.push(format!("{status:?}: another tab's frame {other:?}"));
-            }
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{failures:#?}"))
-        }
-    }
-
-    /// A pressed tab not open takes the fill, stroke and label colour a
-    /// `PRESSED` rule states for it (spec §10, rule 0; iced's
-    /// `button::Status::Pressed`), not the hovered ones a `HOVER` rule
-    /// states, which a hovered tab keeps; no bundled preset states either,
-    /// so the test states both pairs of its own.
-    #[test]
-    fn a_pressed_tab_not_open_takes_its_stated_pressed_look() -> Result<(), String> {
-        use native_theme::{
-            Color as NtColor, Paint, PartPatch, Stroke, StrokeAlign, TabRule, TextPatch, ThemePatch,
-        };
-        let state = loaded("kde-breeze", false);
-        let mut r = state.shown().clone();
-        let theme = &state.current_theme;
-        let hex = |s: &str| NtColor::from_hex(s).map_err(|e| e.to_string());
-        let rule = |state: WidgetState, fill: NtColor, stroke: NtColor, text: NtColor| {
-            TabRule::new()
-                .states(state)
-                .not_states(WidgetState::SELECTED)
-                .tab(
-                    PartPatch::new()
-                        .fill(Paint::solid(fill))
-                        .stroke(Stroke::uniform_aligned(2.0, stroke, StrokeAlign::Outside)),
-                )
-                .label(TextPatch::new().color(text))
-        };
-        r.apply_patch(
-            &ThemePatch::new()
-                .tab(rule(
-                    WidgetState::HOVER,
-                    hex("#112233")?,
-                    hex("#445566")?,
-                    hex("#778899")?,
-                ))
-                .tab(rule(
-                    WidgetState::PRESSED,
-                    hex("#aa0000")?,
-                    hex("#00aa00")?,
-                    hex("#0000aa")?,
-                )),
-        );
-        let mut failures = Vec::new();
-        for (status, fill, stroke, text) in [
-            (button::Status::Hovered, "#112233", "#445566", "#778899"),
-            (button::Status::Pressed, "#aa0000", "#00aa00", "#0000aa"),
-        ] {
-            let style = tab_style(&r, false)(theme, status);
-            let drawn_fill = match style.background {
-                Some(iced::Background::Color(c)) => color_to_hex(c),
-                other => format!("{other:?}"),
-            };
-            if drawn_fill != fill
-                || color_to_hex(style.border.color) != stroke
-                || color_to_hex(style.text_color) != text
-            {
-                failures.push(format!("{status:?}: another tab is drawn {style:?}"));
-            }
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{failures:#?}"))
-        }
-    }
-
     /// Where the icon set has no indicator, the spinner draws an arc across
     /// its circle at every moment of its turn, the moments the captures take
     /// (about 2π seconds after the start) among them: the ink a snapshot of
@@ -37628,9 +36783,7 @@ mod tests {
     /// page draws iced's own there.
     #[test]
     fn an_unmapped_fill_is_routed_as_not_drawn_at_its_home() -> Result<(), String> {
-        use native_theme::{
-            GradientStop, ListRule, Paint, PaintLayer, PartPatch, TabRule, ThemePatch,
-        };
+        use native_theme::{GradientStop, ListRule, Paint, PaintLayer, PartPatch, ThemePatch};
         let gradient = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
             angle_deg: 90.0,
             stops: std::sync::Arc::from(vec![
@@ -37646,11 +36799,6 @@ mod tests {
             blend: Default::default(),
         }]));
         let patch = ThemePatch::new()
-            .tab(
-                TabRule::new()
-                    .states(WidgetState::SELECTED)
-                    .tab(gradient.clone()),
-            )
             .list(
                 ListRule::new()
                     .states(WidgetState::HOVER)
@@ -37666,10 +36814,6 @@ mod tests {
             )
         };
         for (route, home) in [
-            (
-                tab_route(&patched, "tab.tab(SELECTED).fill"),
-                "tab.tab(SELECTED).fill",
-            ),
             (
                 list_route(&patched, "list.highlight(HOVER).fill", false, true),
                 "list.highlight(HOVER).fill",
@@ -38564,22 +37708,6 @@ mod tests {
         "toolbar.button_icon(CHECKED).color",
     ];
 
-    /// A tab's colour home `home`, where [`tab_style`] reads it: `None` for
-    /// a home it does not read.
-    fn tab_home(home: &str) -> Option<&'static str> {
-        [
-            "tab.tab(NONE).fill",
-            "tab.label(NONE).color",
-            "tab.tab(HOVER).fill",
-            "tab.label(HOVER).color",
-            "tab.tab(SELECTED).fill",
-            "tab.label(SELECTED).color",
-            "tab.tab(SELECTED).stroke.color",
-        ]
-        .into_iter()
-        .find(|read| *read == home)
-    }
-
     /// The home that the Basic list's colour row `home` draws, which
     /// [`list_frame`] reads where its `bool` is true, else [`list_row`]: the
     /// row's own home, but for the unfocused selection's, whose colours a
@@ -38817,9 +37945,6 @@ mod tests {
                 .map(|open| buttons(&theme, &menu_title(r, open)))
                 .join("|"),
             "menu_popup_padding" => format!("{:?}", menu_popup_padding(r)),
-            "tab_style" => [false, true]
-                .map(|selected| buttons(&theme, &tab_style(r, selected)))
-                .join("|"),
             "list_row" => list_drawn(r, false),
             "list_frame" => list_drawn(r, true),
             "basic_table" => [true, false]
@@ -39395,17 +38520,12 @@ mod tests {
         }
     }
 
-    /// [`tab_padding`], [`tab_floor`], [`tab_gap`],
-    /// [`flare_room`] and [`tab_width`] lay the page tabs and the
-    /// inspector's out on the installed 0.8.0 theme: on every preset, a side
-    /// `tab.tab(NONE).padding` leaves unstated is `button::DEFAULT_PADDING`'s
-    /// and an axis `tab.tab(NONE).min_size` leaves unstated has no floor; a
-    /// patch stating the four sides (3, 5, 7, 9), the least size (80 by 40),
-    /// the open tab's stroke (2 wide), the gap (6) and the outward radius (4)
-    /// pads each side by its value plus the stroke (5, 7, 9, 11), floors the
-    /// label at the least size less that padding (62 by 26), spaces the tabs
-    /// 6 apart, keeps 4 free
-    /// at both ends and lays a tab out at least 80 wide.
+    /// The tab bars a Basic column holds take their width from the installed
+    /// 0.8.0 theme, as `widgets::TabBar` lays them out
+    /// (`TabBar::shrink_width`): on every preset, a patch stating the least
+    /// size (80 by 40), the gap (6) and the outward radius (4) lays two
+    /// narrow tabs 80 wide each, 6 apart, with 4 free at both ends, 174 in
+    /// all.
     #[test]
     fn the_chrome_tabs_take_their_layout_from_the_installed_theme() -> Result<(), String> {
         let patch = native_theme::ThemePatch::from_toml(
@@ -39415,53 +38535,16 @@ mod tests {
              [\"selected\"]\ntab.stroke = { width = 2.0, color = \"#ff0000\" }\n",
         )
         .map_err(|error| format!("the tab patch: {error:?}"))?;
-        let sides = |p: Padding| (p.top, p.right, p.bottom, p.left);
-        let own = button::DEFAULT_PADDING;
         let mut failures = Vec::new();
         for (label, r) in combinations() {
-            let pad = tab_padding(&r);
-            let tab = r.tab.tab(WidgetState::NONE);
-            let stated = native_theme_iced::padding_of(&tab);
-            let drawn = [pad.top, pad.right, pad.bottom, pad.left];
-            let iced = [own.top, own.right, own.bottom, own.left];
-            for (i, side) in stated.into_iter().enumerate() {
-                if side.is_none() && drawn.get(i) != iced.get(i) {
-                    failures.push(format!("{label}: the unstated side {i} is {pad:?}"));
-                }
-            }
-            let floor = tab_floor(&r, pad);
-            let [width, height] = tab.min_size;
-            if (width.is_none() && floor.width != 0.0) || (height.is_none() && floor.height != 0.0)
-            {
-                failures.push(format!(
-                    "{label}: an unstated least size floors at {floor:?}"
-                ));
-            }
             let mut patched = r.clone();
             patched.apply_patch(&patch);
-            let pad = tab_padding(&patched);
-            let floor = tab_floor(&patched, pad);
-            if sides(pad) != (5.0, 7.0, 9.0, 11.0) {
-                failures.push(format!("{label}: patched, the padding is {pad:?}"));
-            }
-            if (floor.width, floor.height) != (62.0, 26.0) {
-                failures.push(format!("{label}: patched, the floor is {floor:?}"));
-            }
-            if tab_gap(&patched) != 6.0 || flare_room(&patched) != 4.0 {
-                failures.push(format!(
-                    "{label}: patched, the gap is {} and the room {}",
-                    tab_gap(&patched),
-                    flare_room(&patched)
-                ));
-            }
-            let state = State {
-                resolved: patched.clone(),
-                inactive: patched,
-                ..State::default()
-            };
-            let width = tab_width(&state, "Basic");
-            if width < 80.0 {
-                failures.push(format!("{label}: patched, a tab is {width} wide"));
+            match native_theme_iced::widgets::TabBar::<Message, iced::Renderer>::shrink_width(
+                &patched,
+                [10.0, 10.0],
+            ) {
+                Ok(174.0) => {}
+                other => failures.push(format!("{label}: patched, two tabs take {other:?}")),
             }
         }
         if failures.is_empty() {
@@ -39833,23 +38916,6 @@ mod tests {
         drawn
     }
 
-    /// What `tab_style` draws of a tab under `r`, `open` or not, in each
-    /// status a pointer can give it, as text.
-    fn tab_drawn(r: &native_theme::ResolvedTheme, open: bool) -> String {
-        let theme = match native_theme_iced::to_theme(r) {
-            Ok(theme) => theme,
-            Err(error) => return format!("no iced theme: {error:?}"),
-        };
-        let style = tab_style(r, open);
-        [
-            button::Status::Active,
-            button::Status::Hovered,
-            button::Status::Pressed,
-        ]
-        .map(|status| format!("{:?}", style(&theme, status)))
-        .join(";")
-    }
-
     /// The listed tab rows' two tabs each: the Basic page's, the page tabs'
     /// and the inspector's.
     const TAB_ROWS: [[&str; 2]; 3] = [
@@ -39865,8 +38931,9 @@ mod tests {
     /// drawn by the functions the window draws them with
     /// ([`basic_tab_row`], [`page_tabs`], [`inspector_tabs`];
     /// [`tab_rows_frame`]) with the open tab's fill set to a colour of its
-    /// own, the 0.8.0 theme's `tab.tab(SELECTED).fill`, which `tab_style`
-    /// fills the open tab with: a tab is open where most of its pixels are
+    /// own, the 0.8.0 theme's `tab.tab(SELECTED).fill`, which
+    /// `widgets::TabBar` fills the open tab with: a tab is open where most
+    /// of its pixels are
     /// that colour. Read from the drawing, not from the state, so a row that
     /// gives a tab the wrong `open` is seen.
     fn drawn_open(state: &mut State) -> BTreeMap<&'static str, bool> {
@@ -39900,11 +38967,11 @@ mod tests {
 
     /// What a route of `element`'s `leaf` claims that `state` does not draw:
     /// a check mark the theme states no line for, an `iced_aw` widget the
-    /// build has not, a flat button's or a tab's colour its drawing function
-    /// does not draw in the state shown (its homes stated in
-    /// `styles::button_flat`, `native_theme_iced::styles::toolbar_button`, the icon's colour
-    /// and `tab_style`), an OS icon theme's icon called
-    /// coloured by `icon_button`, a closed tab's line or frame, a spinner's
+    /// build has not, a flat button's colour its drawing function does not
+    /// draw in the state shown (its homes stated in `styles::button_flat`,
+    /// `native_theme_iced::styles::toolbar_button` and the icon's colour),
+    /// an OS icon theme's icon called coloured by `icon_button`, a closed
+    /// tab's line, frame or open colours, a spinner's
     /// arc or tint where the set's indicator is drawn. `laid` is what the
     /// interface lays out under `state`, `opens` which tabs it draws open
     /// ([`drawn_open`]).
@@ -39974,37 +39041,14 @@ mod tests {
                 fault(&format!("copy_button: {what}"));
             }
         }
-        if let Some(&open) = opens.get(id) {
-            let aw = id.starts_with("basic.tabs.");
-            if !open
-                && (leaf.starts_with("tab.indicator")
-                    || leaf.starts_with("tab.tab(SELECTED).stroke.")
-                    || leaf == "tab.tab(SELECTED).corners")
-                && !not_drawn
-            {
-                fault("only the open tab is framed and marked");
-            }
-            if aw {
-                // iced_aw's TabBar asks for Active for the open tab and
-                // Disabled for another (iced_aw 0.14.1
-                // `src/widget/tab_bar.rs:589-595`).
-                let other = if open { "Disabled" } else { "Active" };
-                if route.contains(other) {
-                    fault("iced_aw draws the tab in another status");
-                }
-            } else if let Some(home) = tab_home(leaf) {
-                let route_on = |patched: &native_theme::ResolvedTheme| {
-                    shown_tab_route(id, leaf, open).map_or_else(
-                        || tab_route(patched, leaf).unwrap_or_default(),
-                        str::to_owned,
-                    )
-                };
-                for what in
-                    home_route_faults(state.shown(), home, route, route_on, |r| tab_drawn(r, open))
-                {
-                    fault(&format!("tab_style: {what}"));
-                }
-            }
+        if let Some(&open) = opens.get(id)
+            && !open
+            && (leaf.starts_with("tab.indicator")
+                || leaf.starts_with("tab.tab(SELECTED).")
+                || leaf.starts_with("tab.label(SELECTED)."))
+            && !not_drawn
+        {
+            fault("only the open tab is framed, marked and filled as open");
         }
         if id.starts_with("basic.list.")
             && let Some((home, frame)) = list_home(leaf)
@@ -40115,7 +39159,7 @@ mod tests {
                         "checked fill",
                         drawn_state_fill(&r.button.body(flat(WidgetState::CHECKED))).is_some(),
                     ));
-                    // The hover fill `tab_style` draws. (0.7.2's pressed fill,
+                    // The hover fill `widgets::TabBar` draws. (0.7.2's pressed fill,
                     // `button.active_background`, is `button.body(PRESSED)
                     // .fill`, which every bundled 0.8.0 preset states.)
                     seen.insert((
@@ -40172,7 +39216,7 @@ mod tests {
                                 let open = drawn_open(&mut state);
                                 for (&id, &drawn_open) in &open {
                                     seen.insert((id, drawn_open));
-                                    if tab_open(&state, id) != Some(drawn_open) {
+                                    if tab_open(Shown::of(&state), id) != Some(drawn_open) {
                                         failures.push(format!(
                                             "{key} ({mode:?}, tab {basic_tab}, {page:?}, \
                                          {inspector:?}): {id} drawn {}",
@@ -41185,8 +40229,8 @@ mod tests {
     /// M9-073: the Basic page's tabs are the theme's tabs in either build,
     /// as the page tab strip's are, on the installed 0.8.0 theme: under
     /// kde-breeze light, the open tab's fill set apart
-    /// (`tab.tab(SELECTED).fill`, which `tab_style` reads without `iced_aw`
-    /// and `native_theme_iced::styles::aw::tab_bar` with it) fills the open tab in
+    /// (`tab.tab(SELECTED).fill`, which `widgets::TabBar` reads) fills the
+    /// open tab in
     /// it, a tab's label colour set apart (`tab.label(NONE).color`) moves
     /// the other tab's label, and a patch of the tab's least width
     /// (`tab.tab(NONE).min_size[0]`) sizes the other tab to it; a click on
@@ -41318,12 +40362,10 @@ mod tests {
     }
 
     /// G3 T13 (D1): where the theme states `tab.active_outward_corner_radius`
-    /// the three tab rows keep it free at both ends for the open tab's
-    /// flares: the page tabs' and the inspector's first tab, and without
-    /// `iced_aw` the Basic page's, start `r` further into their strip than
-    /// with it unstated; with `iced_aw` the Basic page's bar, which takes no
-    /// padding around itself, starts `r` further in, its tabs where they were
-    /// in it.
+    /// the three tab bars, the connector's `widgets::TabBar`, keep it free at
+    /// both ends for the open tab's flares: the page tabs', the inspector's
+    /// and the Basic page's first tab start `r` further into their bar than
+    /// with it unstated, the Basic page's bar where it was.
     #[test]
     fn the_tab_rows_make_room_for_the_open_tabs_flares() {
         let into = |rects: &ElementRects, tab: &str, bar: &str| {
@@ -41344,7 +40386,7 @@ mod tests {
         let moved = into(&curved, "basic.tabs.one", "basic.tabs.bar")
             - into(&flat, "basic.tabs.one", "basic.tabs.bar");
         let bar = listed(&curved, "basic.tabs.bar").x - listed(&flat, "basic.tabs.bar").x;
-        let (want_tab, want_bar) = (0.0, 4.0);
+        let (want_tab, want_bar) = (4.0, 0.0);
         assert!(
             (moved - want_tab).abs() < 0.01 && (bar - want_bar).abs() < 0.01,
             "the Basic tabs moved {moved}px into their bar, the bar {bar}px"
@@ -41399,7 +40441,8 @@ mod tests {
     /// tabs, 200 wide, a content panel five 204-wide columns wide holds five
     /// columns with the radius unstated and four with 4 stated (208), and
     /// five again for a radius of 0, a negative or a non-finite one, which
-    /// `tab_flares` does not draw.
+    /// `widgets::TabBar` draws no flares for and keeps no room
+    /// (`TabBar::shrink_width`, [`basic_tabs_width`]).
     #[test]
     fn the_basic_page_makes_room_for_both_flares() {
         let state = curving_out(None);
@@ -41412,8 +40455,7 @@ mod tests {
         } else {
             bar_widths(next).0
         };
-        let tabs = basic_tabs_width(&state);
-        assert_eq!(basic_widest(next, tabs), 200.0);
+        assert_eq!(basic_widest(next, basic_tabs_width(&state)), 200.0);
         let content = 5.0 * 204.0 + 4.0 * gap + margin + margin + gutter;
         for (radius, columns) in [
             (None, 5),
@@ -41422,12 +40464,12 @@ mod tests {
             (Some(-1.0), 5),
             (Some(f32::NAN), 5),
         ] {
-            let mut r = next.clone();
-            r.tab.active_outward_corner_radius = radius;
+            let state = curving_out(radius);
+            let tabs = basic_tabs_width(&state);
             assert_eq!(
-                basic_column_count(&r, tabs, 0.0, content),
+                basic_column_count(state.shown(), tabs, 0.0, content),
                 columns,
-                "radius {radius:?}"
+                "radius {radius:?}: the tabs {tabs}px"
             );
         }
     }
@@ -41509,14 +40551,11 @@ mod tests {
     /// G3 T13 (D1): the routes of `tab.active_outward_corner_radius`, the
     /// home the shared list names on the three open tabs and the three bars
     /// (on `basic.page`, since G3 T15, its 0.7.2 leaf
-    /// `tab.active_outward_corner_radius_px`), name what draws it:
-    /// `tab_flares` on the open tabs (and, under iced_aw, its hovered-tab
-    /// limit), the row's padding or the container's outside an iced_aw bar
-    /// on the bars, the column rule on the page; a closed tab draws none,
-    /// and an unstated radius nothing. The colour routes of
-    /// `tab.tab(SELECTED).fill` and `tab.tab(SELECTED).stroke.color` name
-    /// `tab_flares` too: by hand on the tabs `tab_style` draws, through the
-    /// drawing's rows under iced_aw.
+    /// `tab.active_outward_corner_radius_px`), name what draws it: the
+    /// connector's `widgets::TabBar` on the open tabs and the bars, the
+    /// column rule on the page; a closed tab draws none, and an unstated
+    /// radius nothing. The drawing of `tab.tab(SELECTED).fill` on an open
+    /// tab reaches the bar's flares' row.
     #[test]
     fn the_outward_corner_routes_name_what_draws_them() {
         // The elements' home of the radius.
@@ -41530,70 +40569,34 @@ mod tests {
             None => panic!("{id} is not listed"),
         };
         let mut state = curving_out(Some(4.0));
+        let bar = "widgets::TabBar: the open tab's flares, and the room for them at both ends \
+                   of the strip";
         for (id, want) in [
+            ("chrome.page_tabs.basic", bar),
+            ("chrome.side_panel.inspector_tabs.widget", bar),
+            ("basic.tabs.one", bar),
+            ("chrome.page_tabs", bar),
+            ("chrome.side_panel.inspector_tabs", bar),
+            ("basic.tabs.bar", bar),
             (
-                "chrome.page_tabs.basic",
-                "native_theme_iced::tab_flares, over the row",
+                "basic.page",
+                "basic_tabs_width: room for both flares in the tab bar a column holds \
+                 (TabBar::shrink_width)",
             ),
-            (
-                "chrome.side_panel.inspector_tabs.widget",
-                "native_theme_iced::tab_flares, over the row",
-            ),
-            (
-                "basic.tabs.one",
-                "native_theme_iced::tab_flares, over the bar (the selected tab under \
-                 the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
-                 outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
-                 tab_bar_from, while its flares, their arcs and the strip stay)",
-            ),
-            (
-                "chrome.page_tabs",
-                "the row's padding at both ends (flare_room)",
-            ),
-            (
-                "chrome.side_panel.inspector_tabs",
-                "the row's padding at both ends (flare_room)",
-            ),
-            (
-                "basic.tabs.bar",
-                "a container's padding outside the bar at both ends, filled \
-                 tab.bar(NONE).fill as the bar is",
-            ),
-            ("basic.page", "room for both flares in basic_column_count"),
         ] {
             assert_eq!(route(&state, id, key), want, "{id}");
         }
         for id in [
             "chrome.page_tabs.basic",
             "chrome.side_panel.inspector_tabs.widget",
+            "basic.tabs.one",
         ] {
-            for leaf in ["tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"] {
-                let line = route(&state, id, leaf);
-                assert!(
-                    line.contains("the connector's tab_flares's flares"),
-                    "{id}: {leaf}: {line}"
-                );
-            }
+            assert!(
+                drawing_rows(id)
+                    .is_some_and(|rows| rows.contains(&"crate::widgets::TabBar (flares)")),
+                "{id}: the open tab's colours reach the flares' row"
+            );
         }
-        assert!(
-            drawing_rows("basic.tabs.one").is_some_and(|rows| rows.contains(&"crate::tab_flares")),
-            "the iced_aw tabs' colours reach tab_flares' rows"
-        );
-        // A stated outline of the unselected tab is the hovered open tab's
-        // under iced_aw (styles/aw.rs tab_bar_from), and the route says so.
-        let patch = native_theme::ThemePatch::from_toml(
-            "[[widgets.tab.rules]]\ntab.stroke = { width = 1.0, color = \"#13579b\" }\n",
-        );
-        assert!(patch.is_ok(), "the patch: {patch:?}");
-        let mut outlined = curving_out(Some(4.0));
-        if let Ok(patch) = patch {
-            splice_next(&mut outlined, |r| r.apply_patch(&patch));
-        }
-        let line = route(&outlined, "basic.tabs.one", key);
-        assert!(
-            line.contains("drawn as an unselected tab, in tab.tab(NONE)'s outline"),
-            "a stated unselected outline: {line}"
-        );
         state.basic_tab = 1;
         assert!(
             route(&state, "basic.tabs.one", key).starts_with("not drawn: only the open tab"),
@@ -42349,18 +41352,16 @@ mod tests {
         assert!(faults.is_empty(), "{faults:#?}");
     }
 
-    /// M9b Step 8, round 2 (ux): the Basic page's `iced_aw` `TabBar` takes
-    /// the Extra page's rule ([`aw_tab_width`]): both tabs one width
-    /// that fits the wider label, never below `tab.tab(NONE).min_size[0]`
-    /// where stated, so no label wraps. iced_aw lays a label out at its text
-    /// size plus one inside a `Column` padded [`AW_TAB_LABEL_PADDING`]
-    /// inside the tab's padding (iced_aw 0.14.1 `src/widget/tab_bar.rs:398-417`,
-    /// `:490-495`), so a label stays on one line where its tab holds its
-    /// one-line width and those paddings. Under every preset the Theme row
-    /// installs ([`installed_presets`]), in both modes, at the stated least
-    /// width and with it patched to 20 px, narrower than "One", each tab, as
-    /// the layout dump records it, holds its label, `tab.label(NONE)` in the
-    /// font it is drawn in, so and is at least the least width wide.
+    /// M9b Step 8, round 2, and M9x CI item I1 (M9-169) (ux): the Basic
+    /// page's tabs, the connector's `widgets::TabBar`, leave each label its
+    /// whole line and never lay a tab below `tab.tab(NONE).min_size[0]`
+    /// where stated. Under every preset the Theme row installs
+    /// ([`installed_presets`]), in both modes, at the stated least width and
+    /// with it patched to 20 px, narrower than "One", each label's text node
+    /// (`[i, 0]` under the bar) lies whole inside its tab and is at least as
+    /// wide as its one line in `tab.label(NONE)`, in the font it is drawn
+    /// in, and at least as tall as that line; and each tab, as the layout
+    /// dump records it, is at least the least width wide.
     #[test]
     fn the_basic_tab_labels_are_one_whole_line() -> Result<(), String> {
         let mut faults = Vec::new();
@@ -42390,26 +41391,36 @@ mod tests {
                             "{preset}: the patch leaves the least width {min_width:?}"
                         ));
                     }
-                    let size = style.size_px + 1.0;
-                    let padding = aw_tab_padding(r);
+                    let size = style.size_px;
                     let (drawn, _) = drawn_frame(&state);
-                    for (label, tab_id) in BASIC_TABS
+                    let window = tagged("chrome.window", basic_tab_row(&state))
+                        .root()
+                        .part("test.label.0", |l| node_at(l, &[0, 0]).map(|n| n.bounds()))
+                        .part("test.label.1", |l| node_at(l, &[1, 0]).map(|n| n.bounds()));
+                    let (_, rects, _) =
+                        frame_of(&state, window.into(), Size::new(WINDOW_SIZE.0, 300.0));
+                    for ((label, tab_id), label_id) in BASIC_TABS
                         .into_iter()
                         .zip(["basic.tabs.one", "basic.tabs.two"])
+                        .zip(["test.label.0", "test.label.1"])
                     {
                         let what = format!("{preset} {mode:?} (narrow: {narrow}): {label}");
-                        let Some(tab) = drawn.get(tab_id) else {
+                        let (Some(tab), Some(text), Some(alone)) =
+                            (drawn.get(tab_id), rects.get(label_id), rects.get(tab_id))
+                        else {
                             faults.push(format!("{what}: not drawn"));
                             continue;
                         };
-                        let one_line = MeasuredText::new(label.to_owned(), size, size, font)
-                            .extent()
-                            .width;
-                        let holds = one_line + 2.0 * AW_TAB_LABEL_PADDING + padding.x();
-                        if tab.width + 0.01 < holds {
+                        let one_line =
+                            MeasuredText::new(label.to_owned(), size, size, font).extent();
+                        if text.x + 0.01 < alone.x
+                            || text.x + text.width > alone.x + alone.width + 0.01
+                            || text.width + 0.01 < one_line.width
+                            || text.height + 0.01 < line_box(&r.typography, &style)
+                        {
                             faults.push(format!(
-                                "{what}: the tab is {}px wide, its label on one line needs {holds}",
-                                tab.width
+                                "{what}: the label is laid {text:?} in the tab {alone:?}, its one \
+                                 line {one_line:?}"
                             ));
                         }
                         if let Some(min) = min_width
@@ -42437,57 +41448,6 @@ mod tests {
         let r = state.shown();
         let padding = aw_tab_padding(r);
         aw_tab_height(r, padding)
-    }
-
-    /// M9x CI item I1 (M9-169): the Basic page's `iced_aw` `TabBar` leaves
-    /// each label its whole line. iced_aw gives the bar, each tab and its
-    /// label's column one fixed height and clips the label to what its
-    /// paddings leave of it (iced_aw 0.14.1 `src/widget/tab_bar.rs:418`,
-    /// `:491-509`, `:901-918`), so at `tab.tab(NONE).min_size[1]` the Screenshots run
-    /// 40209162435 cut the labels under macos-tahoe to a 4 px strip. Under
-    /// every preset in both modes, each label's text node, the tab's row's
-    /// column's text (`[i, 0, 0]` under the bar), is at least its line,
-    /// iced_aw's text size, `tab.label(NONE)`'s plus one, at iced's 1.3,
-    /// tall.
-    #[test]
-    fn the_basic_tab_labels_keep_their_whole_line() {
-        let mut faults = Vec::new();
-        for (preset, dark) in every_preset_in_both_modes() {
-            let state = loaded(preset, dark);
-            let size = state.shown().tab.label(WidgetState::NONE).size_px + 1.0;
-            let line = f32::from(text::LineHeight::default().to_absolute(iced::Pixels(size)));
-            // The row's container, the flares' stack, its bar, then the
-            // tab's row, its label's column and the label.
-            let window = tagged("chrome.window", basic_tab_row(&state))
-                .root()
-                .part("test.tab.0", |l| node_at(l, &[0, 0, 0]).map(|n| n.bounds()))
-                .part("test.label.0", |l| {
-                    node_at(l, &[0, 0, 0, 0, 0]).map(|n| n.bounds())
-                })
-                .part("test.label.1", |l| {
-                    node_at(l, &[0, 0, 1, 0, 0]).map(|n| n.bounds())
-                });
-            let (_, rects, _) = frame_of(&state, window.into(), Size::new(WINDOW_SIZE.0, 300.0));
-            let what = format!("{preset} (dark: {dark})");
-            if rects.get("test.tab.0") != rects.get("basic.tabs.one") {
-                faults.push(format!(
-                    "{what}: the path does not reach the first tab: {:?}, {:?}",
-                    rects.get("test.tab.0"),
-                    rects.get("basic.tabs.one")
-                ));
-                continue;
-            }
-            for id in ["test.label.0", "test.label.1"] {
-                match rects.get(id) {
-                    Some(label) if label.height + 0.01 >= line => {}
-                    found => faults.push(format!(
-                        "{what}: {id} is {:?} tall, its line {line}",
-                        found.map(|label| label.height)
-                    )),
-                }
-            }
-        }
-        assert!(faults.is_empty(), "{faults:#?}");
     }
 
     /// M9x CI item I2 (M9-170): the Basic list's labels are centred down
@@ -42677,7 +41637,7 @@ mod tests {
             }
             let min = r.tab.tab(WidgetState::NONE).min_size[0]
                 .ok_or("kde-breeze states no tab.tab(NONE).min_size[0]")?;
-            2.0 * min + tab_gap(r)
+            2.0 * min + r.tab.item_gap.unwrap_or_default()
         };
         let (drawn, _) = drawn_frame(&state);
         let (Some(one), Some(two)) = (drawn.get("basic.tabs.one"), drawn.get("basic.tabs.two"))
@@ -42745,7 +41705,7 @@ mod tests {
                 let r = state.shown();
                 let padding = aw_tab_padding(r);
                 let width = aw_tab_width(&state, &AW_TAB_BAR_LABELS, padding);
-                let want = width + tab_gap(r);
+                let want = width + r.tab.item_gap.unwrap_or_default();
                 let [overview, details] = centres(&state);
                 if (details - overview - want).abs() > 0.5 {
                     faults.push(format!(
@@ -49193,74 +48153,19 @@ mod tests {
         );
     }
 
-    /// M9b Step 8 I2 (ux): the page tab strip overflows one way under every
-    /// preset, as the gpui showcase's: the tabs scroll sideways and the
-    /// Pages menu reaches every page, and the strip shows whole tabs alone,
-    /// so no tab label is drawn in part. In the window at its default size,
-    /// the side panel shown, under kde-breeze and material-3 light and
-    /// adwaita dark, each tab's label lies whole inside the strip or
-    /// whole outside it, and under one of them at least a tab lies outside.
-    #[test]
-    fn the_page_tabs_cut_no_label() {
-        let mut overflowed = 0;
-        let mut faults = Vec::new();
-        for (preset, dark) in [
-            ("kde-breeze", false),
-            ("material-3", false),
-            ("adwaita", true),
-        ] {
-            let state = loaded(preset, dark);
-            let mut ui: Simulator<'_, Message> =
-                Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
-            let strip = match ui.find(selector::id(TAB_STRIP_ID)) {
-                Ok(selector::Target::Scrollable { bounds, .. }) => bounds,
-                Ok(other) => panic!("{preset}: {TAB_STRIP_ID} is not a scrollable: {other:?}"),
-                Err(error) => panic!("{preset}: {TAB_STRIP_ID}: {error}"),
-            };
-            let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
-            let found = texts(&mut ui);
-            for label in &labels {
-                let Some((_, at)) = found.iter().find(|(content, at)| {
-                    content == label
-                        && at.center_y() >= strip.y
-                        && at.center_y() <= strip.y + strip.height
-                }) else {
-                    faults.push(format!("{preset}: no tab reads {label:?}"));
-                    continue;
-                };
-                let (left, right) = (at.x, at.x + at.width);
-                let (start, end) = (strip.x, strip.x + strip.width);
-                let inside = left >= start - 0.01 && right <= end + 0.01;
-                let outside = left >= end - 0.01 || right <= start + 0.01;
-                if outside {
-                    overflowed += 1;
-                }
-                if !inside && !outside {
-                    faults.push(format!(
-                        "{preset}: {label:?} runs from {left} to {right}, across the strip's \
-                         edge ({start} to {end})"
-                    ));
-                }
-            }
-        }
-        assert!(faults.is_empty(), "{faults:#?}");
-        assert!(
-            overflowed > 0,
-            "no tab overflowed the strip, so none was checked"
-        );
-    }
-
-    /// M9b Step 8 round 4, B1 (ux): the page tab strip scrolls so the open
-    /// tab shows whole, as the gpui showcase's strip scrolls a clicked tab
-    /// into view, and still shows whole tabs alone: under kde-breeze and
-    /// material-3 light and adwaita dark, with the side panel shown, at the
-    /// window's default size, the Theme Map and the Icons pages open, once
-    /// the strip has been laid out and scrolled where [`reveal_open_tab`]
-    /// asks, the open tab's label lies whole inside the strip and every
-    /// other label whole inside or whole outside it; the Basic page needs
-    /// no scroll.
+    /// M9b Step 8 I2 and round 4, B1 (ux): the page tabs overflow one way
+    /// under every preset, as the gpui showcase's, and the strip, the
+    /// connector's `widgets::TabBar`, shows the open tab whole: in the window
+    /// at its default size, the side panel shown, under kde-breeze and
+    /// material-3 light and adwaita dark, with the Theme Map, the Icons and
+    /// the Basic page open, the open tab's label lies whole between the
+    /// strip's start and the pages' menu, and under one of them at least a
+    /// tab's label runs past the menu's start. That the strip draws whole
+    /// tabs alone, scrolls by the wheel and scrolls back as it grows is
+    /// `widgets::TabBar`'s own tests'.
     #[test]
     fn the_page_tabs_show_the_open_tab() {
+        let mut overflowed = 0;
         let mut faults = Vec::new();
         for (preset, dark) in [
             ("kde-breeze", false),
@@ -49270,185 +48175,49 @@ mod tests {
             for open in [Tab::ThemeMap, Tab::Icons, Tab::Basic] {
                 let mut state = loaded(preset, dark);
                 state.active_tab = open;
-                {
-                    // The first layout, which records the strip's room.
-                    let _ui: Simulator<'_, Message> =
+                let (laid, found) = recording(|| {
+                    let mut ui: Simulator<'_, Message> =
                         Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
-                }
-                let _ = reveal_open_tab(&mut state);
-                let offset = state.page_tabs_offset.unwrap_or(0.0);
-                if open == Tab::Basic && offset != 0.0 {
+                    let found = texts(&mut ui);
+                    (surveyed_layout(), found)
+                });
+                let (Some(row), Some(menu)) = (
+                    laid.get("chrome.page_tabs"),
+                    laid.get("chrome.page_tabs.menu"),
+                ) else {
                     faults.push(format!(
-                        "{preset}: Basic open scrolls the strip by {offset}"
+                        "{preset} {open:?}: the strip or its menu is not laid"
                     ));
-                }
-                let mut ui: Simulator<'_, Message> =
-                    Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
-                let strip = match ui.find(selector::id(TAB_STRIP_ID)) {
-                    Ok(selector::Target::Scrollable { bounds, .. }) => bounds,
-                    Ok(other) => panic!("{preset}: {TAB_STRIP_ID} is not a scrollable: {other:?}"),
-                    Err(error) => panic!("{preset}: {TAB_STRIP_ID}: {error}"),
+                    continue;
                 };
-                // The scroll `reveal_open_tab` asks for, as a wheel would.
-                if offset > 0.0 {
-                    let at = strip.center();
-                    ui.point_at(at);
-                    let _ = ui.simulate([
-                        Event::Mouse(mouse::Event::CursorMoved { position: at }),
-                        Event::Mouse(mouse::Event::WheelScrolled {
-                            delta: mouse::ScrollDelta::Pixels { x: -offset, y: 0.0 },
-                        }),
-                    ]);
-                }
-                // A selector reports the row's texts where the row lays them
-                // out, before the strip's scroll moves them. iced rounds a
-                // scrollable's translation to a whole pixel
-                // (`State::translation`, scrollable.rs, iced_widget 0.14.2),
-                // so a fractional offset, as other fonts' tab widths give
-                // (CI's runner), is scrolled to its rounded value.
-                let scrolled = match ui.find(selector::id(TAB_STRIP_ID)) {
-                    Ok(selector::Target::Scrollable { translation, .. }) => translation.x,
-                    _ => 0.0,
-                };
-                if (scrolled - offset.round()).abs() > 0.01 {
-                    faults.push(format!(
-                        "{preset} {open:?}: the strip is scrolled {scrolled}, asked {offset}"
-                    ));
-                }
-                let found = texts(&mut ui);
-                let (start, end) = (strip.x, strip.x + strip.width);
+                let (start, end) = (row.x, menu.x);
                 for tab in Tab::ALL {
                     let label = tab.label();
                     let Some((_, at)) = found.iter().find(|(content, at)| {
                         content == label
-                            && at.center_y() >= strip.y
-                            && at.center_y() <= strip.y + strip.height
+                            && at.center_y() >= row.y
+                            && at.center_y() <= row.y + row.height
                     }) else {
                         faults.push(format!("{preset} {open:?}: no tab reads {label:?}"));
                         continue;
                     };
-                    let (left, right) = (at.x - scrolled, at.x + at.width - scrolled);
-                    let inside = left >= start - 0.01 && right <= end + 0.01;
-                    let outside = left >= end - 0.01 || right <= start + 0.01;
-                    if *tab == open && !inside {
+                    let (left, right) = (at.x, at.x + at.width);
+                    if right > end + 0.01 {
+                        overflowed += 1;
+                    }
+                    if *tab == open && !(left >= start - 0.01 && right <= end + 0.01) {
                         faults.push(format!(
                             "{preset} {open:?}: the open tab runs from {left} to {right}, the \
-                             strip from {start} to {end}"
-                        ));
-                    }
-                    if !inside && !outside {
-                        faults.push(format!(
-                            "{preset} {open:?}: {label:?} runs from {left} to {right}, across \
-                             the strip's edge ({start} to {end})"
+                             strip from {start} to the menu at {end}"
                         ));
                     }
                 }
             }
         }
         assert!(faults.is_empty(), "{faults:#?}");
-    }
-
-    /// M9b Step 8 round 5, N1 (ux): the page tab strip's first shown tab is
-    /// clamped to its range, as gpui clamps its strip's scroll offset, so a
-    /// strip that grows moves back: under kde-breeze with the Theme Map open,
-    /// the strip scrolled forward to show it in a window 800 px wide beside
-    /// the side panel, once the window is its default size, the panel is
-    /// hidden and the strip holds every tab, it starts from the first tab
-    /// again, unscrolled, every label whole inside it.
-    #[test]
-    fn the_page_tabs_scroll_back_when_the_strip_grows() {
-        let mut state = loaded("kde-breeze", false);
-        state.active_tab = Tab::ThemeMap;
-        let lay_out = |state: &State, size: Size| {
-            let _ui: Simulator<'_, Message> =
-                Simulator::with_size(Settings::default(), size, view(state));
-        };
-        lay_out(&state, Size::new(800.0, WINDOW_SIZE.1));
-        let _ = reveal_open_tab(&mut state);
         assert!(
-            state.page_tabs_start > 0,
-            "the narrow strip does not scroll to the Theme Map: the case is not met"
-        );
-        state.side_panel_visible = false;
-        lay_out(&state, Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1));
-        let _ = reveal_open_tab(&mut state);
-        assert_eq!(state.page_tabs_start, 0, "the wide strip stays scrolled");
-        assert_eq!(
-            state.page_tabs_offset,
-            Some(0.0),
-            "the wide strip is not scrolled back"
-        );
-        let mut ui: Simulator<'_, Message> =
-            Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
-        let strip = match ui.find(selector::id(TAB_STRIP_ID)) {
-            Ok(selector::Target::Scrollable { bounds, .. }) => bounds,
-            Ok(other) => panic!("{TAB_STRIP_ID} is not a scrollable: {other:?}"),
-            Err(error) => panic!("{TAB_STRIP_ID}: {error}"),
-        };
-        let found = texts(&mut ui);
-        for tab in Tab::ALL {
-            let label = tab.label();
-            let Some((_, at)) = found.iter().find(|(content, at)| {
-                content == label
-                    && at.center_y() >= strip.y
-                    && at.center_y() <= strip.y + strip.height
-            }) else {
-                panic!("no tab reads {label:?}");
-            };
-            assert!(
-                at.x >= strip.x - 0.01 && at.x + at.width <= strip.x + strip.width + 0.01,
-                "{label:?} runs from {} to {}, outside the strip ({} to {})",
-                at.x,
-                at.x + at.width,
-                strip.x,
-                strip.x + strip.width
-            );
-        }
-    }
-
-    /// The page tabs scroll sideways with no bar of their own, so no bar
-    /// covers their labels wherever the tabs overflow the strip: the strip is
-    /// exactly as tall as its tabs. Every tab set overflows a window 512px
-    /// wide, so the check always runs.
-    #[test]
-    fn the_page_tabs_scroll_with_no_bar_over_their_labels() {
-        let mut scrolled = 0;
-        for preset in ["macos-monterey", "kde-breeze"] {
-            for width in [1024.0, 512.0] {
-                let mut state = loaded(preset, false);
-                state.active_tab = Tab::Buttons;
-                state.side_panel_visible = false;
-                let mut ui: Simulator<'_, Message> = Simulator::with_size(
-                    Settings::default(),
-                    Size::new(width, WINDOW_SIZE.1),
-                    view(&state),
-                );
-                let (strip, tabs) = match ui.find(selector::id(TAB_STRIP_ID)) {
-                    Ok(selector::Target::Scrollable {
-                        bounds,
-                        content_bounds,
-                        ..
-                    }) => (bounds, content_bounds),
-                    Ok(other) => {
-                        panic!("{preset}: {TAB_STRIP_ID} is not a scrollable: {other:?}")
-                    }
-                    Err(error) => panic!("{preset}: {TAB_STRIP_ID}: {error}"),
-                };
-                if tabs.width <= strip.width {
-                    continue;
-                }
-                scrolled += 1;
-                assert!(
-                    (strip.height - tabs.height).abs() < 0.01,
-                    "{preset} at {width}px: the strip is {}px tall around {}px of tabs",
-                    strip.height,
-                    tabs.height
-                );
-            }
-        }
-        assert!(
-            scrolled > 0,
-            "the tabs overflowed no strip, so none scrolled"
+            overflowed > 0,
+            "no tab overflowed the strip, so none was checked"
         );
     }
 

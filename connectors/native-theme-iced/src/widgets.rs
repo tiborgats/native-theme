@@ -24,7 +24,9 @@ pub mod menu;
 mod row;
 mod scroll;
 mod segmented;
+mod side_bar;
 mod slider;
+mod tab_bar;
 mod text_area;
 mod text_field;
 
@@ -58,9 +60,15 @@ pub(crate) use segmented::{
     POSITIONS as SEGMENT_POSITIONS, STATES as SEGMENT_STATES, segmented_look,
     state_of_index as segment_state,
 };
+pub use side_bar::{ListRow, SideBar};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
+pub use tab_bar::TabBar;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use tab_bar::{tab_bar_look, tab_states};
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(test)]

@@ -353,9 +353,9 @@ impl Icon {
 /// What an icon is painted in: a colour for every visible pixel, none to
 /// keep its own, and an opacity, iced's own where none.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct IconPaint {
-    color: Option<Color>,
-    opacity: Option<f32>,
+pub(crate) struct IconPaint {
+    pub(crate) color: Option<Color>,
+    pub(crate) opacity: Option<f32>,
 }
 
 impl IconPaint {
@@ -363,7 +363,7 @@ impl IconPaint {
     /// (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
     /// `src/vector.rs`), so a translucent colour's alpha goes into the
     /// opacity.
-    fn svg(self, handle: &svg::Handle) -> Svg {
+    pub(super) fn svg(self, handle: &svg::Handle) -> Svg {
         let own = Svg::new(handle.clone());
         let opacity = self.opacity.unwrap_or(own.opacity);
         match self.color {

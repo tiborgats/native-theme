@@ -1,0 +1,347 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced_core::keyboard::key;
+use iced_core::text::LineHeight;
+use iced_core::{Pixels, Point};
+use native_theme::{Preset, Stroke, ThemeContext};
+
+use super::*;
+use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(400.0, 200.0);
+const ID: &str = "side";
+const LABELS: [&str; 3] = ["General", "Appearance", "Advanced"];
+
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is.
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// A 16 px square svg.
+fn square() -> svg::Handle {
+    svg::Handle::from_memory(
+        b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>\
+          <rect width='16' height='16' fill='black'/></svg>"
+            .as_slice(),
+    )
+}
+
+/// The side bar of `r` of `rows` at the window's top-left corner, the one
+/// at `selected` chosen, each choice pushed to the list returned.
+fn bar_of(
+    r: &ResolvedTheme,
+    rows: Vec<ListRow<'static, (), iced::Renderer>>,
+    selected: usize,
+    width: Option<Length>,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let mut bar = SideBar::new(r, rows, selected, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .id(widget::Id::new(ID));
+    if let Some(width) = width {
+        bar = bar.width(width);
+    }
+    Ok((Window::new(bar.into(), SIZE)?, chosen))
+}
+
+/// [`bar_of`] of [`LABELS`] with no icons.
+fn three(
+    r: &ResolvedTheme,
+    selected: usize,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    bar_of(
+        r,
+        LABELS.iter().map(|t| ListRow::new(label(t))).collect(),
+        selected,
+        None,
+    )
+}
+
+/// The side bar's box and each node in it.
+fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
+    let bar = Layout::new(&window.node);
+    (bar.bounds(), bar.children().collect())
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+/// The window drawn at scale 1 over white with the pointer at `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+/// A part's colour on the side `pick` takes of its per-side stroke.
+fn side_color(
+    part: &native_theme::PartStyle,
+    pick: impl Fn(&native_theme::StrokeSide) -> bool,
+) -> Option<Color> {
+    match &part.stroke {
+        Stroke::Complex(sides) => [&sides.top, &sides.right, &sides.bottom, &sides.left]
+            .into_iter()
+            .find(|side| pick(side))
+            .and_then(|side| match side.paint {
+                native_theme::Paint::Solid(color) => Some(crate::to_color(color)),
+                _ => None,
+            }),
+        _ => None,
+    }
+}
+
+/// kde-breeze's side bar draws one line, 1 px, on the edge towards the
+/// content, the right one, the left one from right to left, in the frame's
+/// colour, the same with the focus (K167).
+#[test]
+fn the_side_bar_draws_one_line_on_its_content_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let line = side_color(&r.sidebar.container(WidgetState::NONE), |side| {
+            side.width > 0.0
+        })
+        .ok_or("no line")?;
+        let (mut window, _) = three(&r, 0)?;
+        let (bar, _) = nodes(&window);
+        let (edge, other) = match direction {
+            Direction::Rtl => (bar.x, bar.x + bar.width - 1.0),
+            _ => (bar.x + bar.width - 1.0, bar.x),
+        };
+        let y = bar.y + bar.height - 5.0;
+        for focused in [false, true] {
+            if focused {
+                window.focus(ID);
+            }
+            let shot = window.shot(1.0);
+            assert!(
+                near(px(&window, &shot, edge, y), line, 2.0),
+                "{direction:?}, focused {focused}: the line"
+            );
+            assert!(
+                !near(px(&window, &shot, other, y), line, 2.0),
+                "{direction:?}, focused {focused}: one line"
+            );
+            assert!(
+                !near(px(&window, &shot, bar.center_x(), bar.y), line, 2.0),
+                "{direction:?}, focused {focused}: none on the top"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze's side bar is 300 wide (K116), `width()` sets another, and
+/// a theme that states none gives the widest row's width.
+#[test]
+fn the_side_bar_is_the_stated_width() -> TestResult {
+    let mut r = kde();
+    assert_eq!(r.sidebar.width, Some(300.0));
+    let (window, _) = three(&r, 0)?;
+    assert_eq!(nodes(&window).0.width, 300.0);
+    let (window, _) = bar_of(
+        &r,
+        LABELS.iter().map(|t| ListRow::new(label(t))).collect(),
+        0,
+        Some(Length::Fixed(200.0)),
+    )?;
+    assert_eq!(nodes(&window).0.width, 200.0);
+    r.sidebar.width = None;
+    let (window, _) = three(&r, 0)?;
+    let (bar, rows) = nodes(&window);
+    let widest = rows
+        .iter()
+        .filter_map(|row| row.children().next())
+        .map(|label| label.bounds().x + label.bounds().width)
+        .fold(0.0, f32::max);
+    assert!(bar.width < 300.0, "{}", bar.width);
+    assert!(bar.width >= widest, "{} {widest}", bar.width);
+    Ok(())
+}
+
+/// K167's row in kde-breeze's side bar, 300 wide: a row (0, 0, 299, 26)
+/// with a 16 px icon and a 10 pt label, its fill (1, 1) to (297, 24), the
+/// icon x 5..=20, y 5..=20, the text from x 28; a row with no icon 24
+/// high, its text from x 6; rows touch.
+#[test]
+fn a_row_is_laid_as_breeze_lays_a_page_list_row() -> TestResult {
+    let r = kde();
+    let rows = vec![
+        ListRow::new(label("General")).icon(Icon::in_text_color(square())),
+        ListRow::new(label("Advanced")),
+    ];
+    let (mut window, _) = bar_of(&r, rows, 1, None)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    assert_eq!(
+        first.bounds(),
+        Rectangle::new(Point::ORIGIN, Size::new(299.0, 26.0))
+    );
+    let parts: Vec<Rectangle> = first.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    assert_eq!(
+        *icon,
+        Rectangle::new(Point::new(5.0, 5.0), Size::new(16.0, 16.0))
+    );
+    assert_eq!(text.x, 28.0);
+    assert_eq!(second.bounds().y, 26.0, "rows touch");
+    assert_eq!(second.bounds().height, 24.0);
+    let text = second.children().next().ok_or("no label")?.bounds();
+    assert_eq!(text.x, 6.0);
+    let hovered = crate::fill_of(
+        &r.sidebar
+            .item(WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW),
+        "fill",
+    )?
+    .ok_or("no hover fill")?;
+    let shot = shot_at(&mut window, at(Point::new(150.0, 13.0)));
+    let inside = |x: f32, y: f32| px(&window, &shot, x, y);
+    for (x, y) in [(1.0, 12.0), (297.0, 12.0), (150.0, 1.0), (150.0, 24.0)] {
+        assert!(
+            !near(inside(x, y), Color::WHITE, 2.0),
+            "({x}, {y}) in the fill"
+        );
+    }
+    for (x, y) in [(0.0, 12.0), (298.0, 12.0), (150.0, 0.0), (150.0, 25.0)] {
+        assert_ne!(
+            inside(x, y),
+            inside(150.0, 12.0),
+            "({x}, {y}) outside the fill"
+        );
+    }
+    assert!(hovered.a > 0.0);
+    Ok(())
+}
+
+/// A hovered row is filled and outlined (U21): its inside differs from a
+/// resting row's, and its edge from its inside.
+#[test]
+fn a_hovered_row_is_filled_and_outlined() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 0)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(1).ok_or("no row")?.bounds();
+    let rest = window.shot(1.0);
+    let on = shot_at(&mut window, at(Point::new(row.center_x(), row.center_y())));
+    let middle = (row.x + 3.0, row.center_y());
+    assert_ne!(
+        px(&window, &rest, middle.0, middle.1),
+        px(&window, &on, middle.0, middle.1),
+        "filled"
+    );
+    let edge = (row.x + 1.0, row.center_y());
+    assert_ne!(
+        px(&window, &on, edge.0, edge.1),
+        px(&window, &on, middle.0, middle.1),
+        "outlined"
+    );
+    Ok(())
+}
+
+/// A selected row under the pointer takes `sidebar.item` selected and
+/// hovered together, so the theme's rules decide (3622's side bar half):
+/// in kde-breeze the selection's fill, made lighter as a list's selected
+/// row under the pointer is (the list's L3), never the plain hover look.
+#[test]
+fn a_selected_row_under_the_pointer_follows_the_rules() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(1).ok_or("no row")?.bounds();
+    let on = shot_at(&mut window, at(Point::new(row.center_x(), row.center_y())));
+    let panel =
+        crate::fill_of(&r.sidebar.container(WidgetState::NONE), "fill")?.ok_or("no panel fill")?;
+    let fill = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        let top = crate::fill_of(&r.sidebar.item(flags | WidgetState::UNFOCUSED_VIEW), "fill")?
+            .ok_or("no row fill")?;
+        let mix = |a: f32, b: f32| a * top.a + b * (1.0 - top.a);
+        Ok(Color::from_rgb(
+            mix(top.r, panel.r),
+            mix(top.g, panel.g),
+            mix(top.b, panel.b),
+        ))
+    };
+    let want = fill(WidgetState::SELECTED | WidgetState::HOVER)?;
+    let plain = fill(WidgetState::HOVER)?;
+    assert_ne!(want, plain);
+    for (x, y) in [
+        (row.x + 3.0, row.center_y()),
+        (row.x + row.width - 3.0, row.center_y()),
+    ] {
+        let got = px(&window, &on, x, y);
+        assert!(near(got, want, 2.0), "({x}, {y}): {got:?} not {want:?}");
+    }
+    Ok(())
+}
+
+/// A press chooses a row and gives the side bar the focus; then Up, Down,
+/// Home and End choose, on repeats too, and stop at the ends.
+#[test]
+fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = three(&r, 1)?;
+    let (_, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let (_, published) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    assert_eq!(published, 1);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let key = |named| key_event(keyboard::Key::Named(named), None, true);
+    for named in [
+        key::Named::ArrowUp,
+        key::Named::ArrowDown,
+        key::Named::Home,
+        key::Named::End,
+    ] {
+        assert!(
+            send(&mut window, key(named), mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+    }
+    assert_eq!(*chosen.borrow(), vec![0, 0, 2, 0, 2]);
+    let (mut window, chosen) = three(&r, 2)?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        key(key::Named::ArrowDown),
+        mouse::Cursor::Unavailable,
+    );
+    assert!(chosen.borrow().is_empty(), "the end");
+    Ok(())
+}

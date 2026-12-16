@@ -1723,8 +1723,10 @@ moves = [
   { row = "crate::widgets::DropDown (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Radio (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Segmented (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::SideBar (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::TabBar (focus)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."input.field(DISABLED).fill"]
@@ -2613,6 +2615,7 @@ moves = [
 [homes."sidebar.container(NONE).fill"]
 leaves = ["sidebar.background_color"]
 moves = [
+  { row = "crate::widgets::SideBar (panel)" },
   { row = "styles::aw::sidebar.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::sidebar.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::sidebar.tab_label_background", statuses = ["Disabled"] },
@@ -2621,24 +2624,37 @@ moves = [
 [homes."sidebar.container(NONE).stroke.color"]
 leaves = ["sidebar.border.color"]
 moves = [
+  { row = "crate::widgets::SideBar (panel)" },
   { row = "styles::aw::sidebar.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."sidebar.item(HOVER).fill"]
 leaves = ["sidebar.hover_background"]
 moves = [
+  { row = "crate::widgets::SideBar (selected, hovered)" },
+  { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::SideBar (unselected, hovered)" },
+  { row = "crate::widgets::SideBar (unselected, hovered, unfocused view)" },
   { row = "styles::aw::sidebar.tab_label_background", statuses = ["Hovered"] },
 ]
 
 [homes."sidebar.item(SELECTED).fill"]
 leaves = ["sidebar.selection_background"]
 moves = [
+  { row = "crate::widgets::SideBar (selected, hovered)" },
+  { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::SideBar (selected, pressed)" },
+  { row = "crate::widgets::SideBar (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::SideBar (selected, rest)" },
+  { row = "crate::widgets::SideBar (selected, rest, unfocused view)" },
   { row = "styles::aw::sidebar.tab_label_background", statuses = ["Active"] },
 ]
 
 [homes."sidebar.item_label(NONE).color"]
 leaves = ["sidebar.font.color"]
 moves = [
+  { row = "crate::widgets::SideBar (section header)" },
+  { row = "crate::widgets::SideBar (unselected, rest)" },
   { row = "styles::aw::sidebar.icon_color", statuses = ["Disabled"] },
   { row = "styles::aw::sidebar.icon_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::aw::sidebar.text_color", statuses = ["Disabled"] },
@@ -2648,6 +2664,12 @@ moves = [
 [homes."sidebar.item_label(SELECTED).color"]
 leaves = ["sidebar.selection_text_color"]
 moves = [
+  { row = "crate::widgets::SideBar (selected, hovered)" },
+  { row = "crate::widgets::SideBar (selected, hovered, unfocused view)" },
+  { row = "crate::widgets::SideBar (selected, pressed)" },
+  { row = "crate::widgets::SideBar (selected, pressed, unfocused view)" },
+  { row = "crate::widgets::SideBar (selected, rest)" },
+  { row = "crate::widgets::SideBar (selected, rest, unfocused view)" },
   { row = "styles::aw::sidebar.icon_color", statuses = ["Active"] },
   { row = "styles::aw::sidebar.text_color", statuses = ["Active"] },
 ]
@@ -2993,6 +3015,7 @@ moves = [
 [homes."tab.bar(NONE).fill"]
 leaves = ["tab.bar_background"]
 moves = [
+  { row = "crate::widgets::TabBar (bar)" },
   { row = "styles::aw::tab_bar.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
@@ -3000,11 +3023,18 @@ moves = [
 leaves = ["tab.active_indicator_color"]
 moves = [
   { row = "crate::tab_indicator_line", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (indicator)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."tab.label(HOVER).color"]
 leaves = ["tab.hover_text_color"]
 moves = [
+  { row = "crate::widgets::TabBar (selected, hovered)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (unselected, hovered)" },
+  { row = "crate::widgets::TabBar (unselected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (unselected, hovered, focused)" },
   { row = "styles::aw::tab_bar.icon_color", statuses = ["Hovered"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Hovered"] },
 ]
@@ -3012,6 +3042,7 @@ moves = [
 [homes."tab.label(NONE).color"]
 leaves = ["tab.font.color"]
 moves = [
+  { row = "crate::widgets::TabBar (unselected, rest)" },
   { row = "styles::aw::tab_bar.icon_color", statuses = ["Disabled"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Disabled"] },
 ]
@@ -3019,6 +3050,15 @@ moves = [
 [homes."tab.label(SELECTED).color"]
 leaves = ["tab.active_text_color"]
 moves = [
+  { row = "crate::widgets::TabBar (selected, hovered)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (selected, pressed)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)" },
+  { row = "crate::widgets::TabBar (selected, rest)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused)" },
   { row = "styles::aw::tab_bar.icon_color", statuses = ["Active"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Active"] },
 ]
@@ -3026,17 +3066,25 @@ moves = [
 [homes."tab.tab(HOVER).fill"]
 leaves = ["tab.hover_background"]
 moves = [
+  { row = "crate::widgets::TabBar (selected, hovered)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (unselected, hovered)" },
+  { row = "crate::widgets::TabBar (unselected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (unselected, hovered, focused)" },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Hovered"] },
 ]
 
 [homes."tab.tab(NONE).fill"]
 leaves = ["tab.background_color"]
 moves = [
+  { row = "crate::widgets::TabBar (unselected, rest)" },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Disabled"] },
 ]
 
 [homes."tab.tab(NONE).stroke.color"]
 moves = [
+  { row = "crate::widgets::TabBar (unselected, rest)" },
   { row = "styles::aw::tab_bar.tab_label_border_color", statuses = ["Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
@@ -3044,6 +3092,16 @@ moves = [
 leaves = ["tab.active_background"]
 moves = [
   { row = "crate::tab_flares (fill)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (flares)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, hovered)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (selected, pressed)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)" },
+  { row = "crate::widgets::TabBar (selected, rest)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused)" },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Active"] },
   { row = "styles::aw::tab_bar.tab_label_border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -3052,6 +3110,16 @@ moves = [
 leaves = ["tab.border.color"]
 moves = [
   { row = "crate::tab_flares (outline)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (flares)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (selected, hovered)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, hovered, focused)" },
+  { row = "crate::widgets::TabBar (selected, pressed)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, pressed, focused)" },
+  { row = "crate::widgets::TabBar (selected, rest)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused by key)" },
+  { row = "crate::widgets::TabBar (selected, rest, focused)" },
   { row = "styles::aw::tab_bar.tab_label_border_color", statuses = ["Active"] },
   { row = "styles::aw::tab_bar.tab_label_border_color", statuses = ["Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -4103,6 +4171,42 @@ homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(S
 [rows."crate::widgets::Segmented (ring)"]
 homes = ["focus_ring.stroke.color"]
 
+[rows."crate::widgets::SideBar (panel)"]
+homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).stroke.color"]
+
+[rows."crate::widgets::SideBar (ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::SideBar (section header)"]
+homes = ["sidebar.item_label(NONE).color"]
+
+[rows."crate::widgets::SideBar (selected, hovered)"]
+homes = ["sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (selected, hovered, unfocused view)"]
+homes = ["sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (selected, pressed)"]
+homes = ["sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (selected, pressed, unfocused view)"]
+homes = ["sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (selected, rest)"]
+homes = ["sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (selected, rest, unfocused view)"]
+homes = ["sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+
+[rows."crate::widgets::SideBar (unselected, hovered)"]
+homes = ["sidebar.item(HOVER).fill"]
+
+[rows."crate::widgets::SideBar (unselected, hovered, unfocused view)"]
+homes = ["sidebar.item(HOVER).fill"]
+
+[rows."crate::widgets::SideBar (unselected, rest)"]
+homes = ["sidebar.item_label(NONE).color"]
+
 [rows."crate::widgets::Slider (Horizontal, disabled, filled part)"]
 homes = ["slider.active_track(DISABLED).fill"]
 
@@ -4228,6 +4332,57 @@ homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::Slider (Vertical, track, rest)"]
 homes = ["slider.track(NONE).fill"]
+
+[rows."crate::widgets::TabBar (bar)"]
+homes = ["tab.bar(NONE).fill"]
+
+[rows."crate::widgets::TabBar (flares)"]
+homes = ["tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (focus)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::TabBar (indicator)"]
+homes = ["tab.indicator(SELECTED).fill"]
+
+[rows."crate::widgets::TabBar (selected, hovered)"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, hovered, focused by key)"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, hovered, focused)"]
+homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, pressed)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, pressed, focused by key)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, pressed, focused)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, rest)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, rest, focused by key)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (selected, rest, focused)"]
+homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+
+[rows."crate::widgets::TabBar (unselected, hovered)"]
+homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
+
+[rows."crate::widgets::TabBar (unselected, hovered, focused by key)"]
+homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
+
+[rows."crate::widgets::TabBar (unselected, hovered, focused)"]
+homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
+
+[rows."crate::widgets::TabBar (unselected, rest)"]
+homes = ["tab.label(NONE).color", "tab.tab(NONE).fill", "tab.tab(NONE).stroke.color"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)"]
 homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]

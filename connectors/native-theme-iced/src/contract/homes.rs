@@ -943,6 +943,75 @@ impl Reading {
                 );
             }
         }
+        // What the tab bar draws: the bar, its tabs' room, the selected
+        // tab's indicator and flares, the focus, and each tab's part and
+        // label colour by state.
+        let tabs = crate::widgets::tab_bar_look(r);
+        x.accessor(
+            "crate::widgets::TabBar (bar)",
+            tabs.as_ref().map(|look| look.bar.clone()),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (padding, least size, gap, flare room)",
+            tabs.as_ref()
+                .map(|look| (look.padding, look.min, look.gap, look.room)),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (indicator)",
+            tabs.as_ref().map(|look| look.indicator),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (flares)",
+            tabs.as_ref().map(|look| look.flares),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (focus)",
+            tabs.as_ref().map(|look| look.focus),
+        );
+        for (i, (_, name)) in crate::widgets::tab_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::TabBar ({name})"),
+                tabs.as_ref().map(|look| look.tabs.get(i).cloned()),
+            );
+        }
+        // What the side bar draws: the panel without the focus and with
+        // it, the rows' room and place, the ring, the headers' colour, and
+        // each row's highlight, label and icon paint by state.
+        let side = crate::widgets::side_bar_look(r);
+        x.accessor(
+            "crate::widgets::SideBar (panel)",
+            side.as_ref().map(|look| look.panel.clone()),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (inset, margin, padding, gap, width)",
+            side.as_ref()
+                .map(|look| (look.inset, look.margin, look.padding, look.gap, look.width)),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (icon size, inset, gap, room)",
+            side.as_ref().map(|look| {
+                (
+                    look.icon_size,
+                    look.icon_inset,
+                    look.icon_gap,
+                    look.icon_room,
+                )
+            }),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (ring)",
+            side.as_ref().map(|look| look.ring),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (section header)",
+            side.as_ref().map(|look| look.header),
+        );
+        for (i, (_, name)) in crate::widgets::side_row_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::SideBar ({name})"),
+                side.as_ref().map(|look| look.rows.get(i).cloned()),
+            );
+        }
         // What the slider draws, along each orientation, by the pointer's
         // state and the focus's, and disabled: the groove, the filled part,
         // the handle and the marks; and its focus ring. The part comes
