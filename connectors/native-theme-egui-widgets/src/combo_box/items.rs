@@ -227,6 +227,14 @@ pub(super) fn enter_passes(ctx: &egui::Context) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether the keyboard's focus is on a row of the open list in the layer `list`, which takes
+/// Enter then: a widget there that is clicked and not dragged, as a text field in it would be.
+pub(super) fn row_has_focus(ctx: &egui::Context, list: egui::Id) -> bool {
+    ctx.memory(|m| m.focused())
+        .and_then(|id| ctx.read_response(id))
+        .is_some_and(|r| r.layer_id.id == list && r.sense.senses_click() && !r.sense.senses_drag())
+}
+
 /// Takes the events `take` answers `true` for out of this pass's input.
 fn taken(ctx: &egui::Context, mut take: impl FnMut(&egui::Event) -> bool) {
     ctx.input_mut(|i| i.events.retain(|event| !take(event)));
