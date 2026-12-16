@@ -42,7 +42,7 @@ pub enum Sort {
 #[must_use = "You should call `.show(..)`"]
 pub struct Table<'a> {
     ui: &'a mut egui::Ui,
-    focused: bool,
+    focused: Option<bool>,
     striped: Option<bool>,
     backdrop: Option<egui::Color32>,
 }
@@ -52,16 +52,19 @@ impl<'a> Table<'a> {
     pub fn new(ui: &'a mut egui::Ui) -> Self {
         Self {
             ui,
-            focused: false,
+            focused: None,
             striped: None,
             backdrop: None,
         }
     }
 
     /// Whether the view holds the focus: its frame is `list.container(FOCUSED)`'s, and a
-    /// selected row of a view without it is `UNFOCUSED_VIEW`'s, its fill and its text.
+    /// selected row of a view without it is `UNFOCUSED_VIEW`'s, its fill and its text. Where not
+    /// given, the view holds it while a widget inside the frame (a cell of a table that senses
+    /// clicks among them, which takes it when pressed) has egui's focus in an active window, as
+    /// the last pass laid it.
     pub fn focused(mut self, focused: bool) -> Self {
-        self.focused = focused;
+        self.focused = Some(focused);
         self
     }
 
@@ -104,13 +107,24 @@ impl<'a> Table<'a> {
     }
 }
 
+/// Whether the window is active and the widget with egui's focus lies in `rect` on `ui`'s layer,
+/// as the last pass laid it.
+fn holds_focus(ui: &egui::Ui, rect: egui::Rect) -> bool {
+    ui.memory(egui::Memory::focused)
+        .filter(|_| ui.input(|i| i.focused))
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|held| {
+            held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())
+        })
+}
+
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected.
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
     id: egui::Id,
-    (focused, striped, backdrop): (bool, Option<bool>, egui::Color32),
+    (focused, striped, backdrop): (Option<bool>, Option<bool>, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
     let ctx = ui.ctx().clone();
@@ -120,6 +134,7 @@ fn show_themed<R>(
             d.get_temp::<bool>(id.with("selected")).unwrap_or(false),
         )
     });
+    let focused = focused.unwrap_or_else(|| before.is_some_and(|rect| holds_focus(ui, rect)));
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state = WidgetState::DISABLED;
@@ -977,7 +992,7 @@ impl Rows<'_> {
     /// `PRESSED`, `SELECTED` where `selected` and `UNFOCUSED_VIEW` in a view without the focus,
     /// with its margin, corners and line; where the theme states no highlight fill, egui's own
     /// hovered or selected row fill; the fills cut to the table's rectangle, as egui_extras cuts
-    /// its own. A row given no cell gets one empty cell, as egui_extras answers for a row only
+    /// its own. A press on the row focuses it. A row given no cell gets one empty cell, as egui_extras answers for a row only
     /// through its cells; in a table without columns it is no row, and answers with an empty
     /// place at the body's start. Reported to AccessKit as a row with its
     /// selection, on the first cell's node, the only one egui_extras lets it reach.
@@ -1006,6 +1021,11 @@ impl Rows<'_> {
         speak_row(&response, selected, self.disabled);
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
             return response;
+        }
+        // a press on a row gives its view the focus; egui takes it from a row's first cell again
+        // on a click of another
+        if response.is_pointer_button_down_on() || response.clicked() {
+            response.request_focus();
         }
         let hovered = response.sense.interactive() && response.contains_pointer();
         let mut state = WidgetState::NONE;

@@ -4294,6 +4294,18 @@ fn place_of(harness: &Harness<'_, App>, id: &str) -> egui::Rect {
         .unwrap_or_else(|| panic!("no {id} placed"))
 }
 
+/// Clicks the table row at `place` beside its labels, which focuses its table, the pointer gone
+/// after.
+fn click_row(harness: &mut Harness<'_, App>, place: egui::Rect) {
+    let at = place.right_center() - egui::vec2(4.0, 0.0);
+    harness.drag_at(at);
+    harness.run_steps(1);
+    harness.drop_at(at);
+    harness.run_steps(1);
+    harness.remove_cursor();
+    harness.run_steps(3);
+}
+
 /// The *Not themeable* lines of every record this pass names the element `id`, as Widget Info
 /// shows them (`what: note`), one list per record; at least one record.
 fn element_notes(harness: &Harness<'_, App>, id: &str) -> Vec<Vec<String>> {
@@ -7516,6 +7528,8 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
     let mut stated_corners = Vec::new();
     for preset in ["adwaita", "kde-breeze", "macos-tahoe"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
+        click_row(&mut harness, row);
         let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
@@ -8399,6 +8413,12 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .demo_state
                 .table_selected
                 .ok_or("the Data page selects no row")?;
+            // the table focused: its selected row clicked again
+            let selected_row = cells
+                .get(selected * columns + columns - 1)
+                .map(|cell| egui::Rect::from_x_y_ranges(cell.left()..=right, cell.y_range()))
+                .ok_or("the selected row has no cell")?;
+            click_row(&mut harness, selected_row);
             wrong.extend(row_fill(
                 &harness,
                 "the selected row",
@@ -9724,6 +9744,8 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
         ));
     }
     harness.run_steps(SETTLE);
+    let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
+    click_row(&mut harness, row);
     let selected_list = harness.state().demo_state.basic_list;
     let mut rows: Vec<(String, bool, ListVariant)> = (0..LIST_VISIBLE)
         .map(|i| {
@@ -9784,7 +9806,7 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
 
 /// The swap of `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md` 7.H.2, on the 0.8.0
 /// model: a selected list or table row is asked with `UNFOCUSED_VIEW` while the window is not
-/// active (0.8.0 spec §5, the list's `highlight`). A pass with `RawInput::focused` false, which
+/// active (0.8.0 spec §5, the list's `highlight`), a table's whose row was clicked. A pass with `RawInput::focused` false, which
 /// egui_kittest otherwise keeps true, paints the table's and the list's selected rows under
 /// kde-breeze light in `list.highlight(SELECTED | UNFOCUSED_VIEW).fill` lettered
 /// `list.item_label(SELECTED | UNFOCUSED_VIEW).color`, which differ from the focused pair; a
@@ -9868,6 +9890,8 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
             .collect();
         (fills, inks)
     };
+    let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
+    click_row(&mut harness, row);
     for focused in [false, true] {
         harness.input_mut().focused = focused;
         harness.run_steps(3);
@@ -18985,7 +19009,7 @@ fn the_page_tabs_hide_no_tab_behind_the_page_menu() -> Result<(), String> {
 /// outline of egui's own row (`pages::basic::OWN_ROW`). At least one such preset has a visible
 /// resting line, so the test sees the table not take it.
 #[test]
-fn the_basic_tables_selected_row_has_egui_extras_own_outline() -> Result<(), String> {
+fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result<(), String> {
     use crate::pages::basic::{OWN_ROW, TABLE_SELECTED};
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, Preset, WidgetState};
     let mut own_stroke = false;
@@ -19931,7 +19955,8 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
 
 /// Under macos-monterey light, which states no focused outline for the primary button
 /// (`button.body(FOCUS_VISIBLE; variant=Primary).stroke`), the focused primary is drawn in the
-/// button scope's own active entry, egui's treatment of a focused button (0.8.0 spec §10, rule 0).
+/// button scope's own resting entry (0.8.0 spec §10, rule 0): a focus is no press, which egui's
+/// `active` entry is.
 #[test]
 fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), String> {
     use native_theme::{ButtonQuery, PartStated, WidgetState};
@@ -19953,7 +19978,7 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     harness.remove_cursor();
     harness.run_steps(3);
     let own = scope_widgets(&harness, native_theme_egui::Role::Button)?
-        .active
+        .inactive
         .bg_stroke;
     harness
         .query_all_by_label("Primary")
@@ -19963,7 +19988,7 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     harness.run_steps(4);
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
-    assert_eq!(strokes, [own], "focused: the scope's own active entry");
+    assert_eq!(strokes, [own], "focused: the scope's own resting entry");
     Ok(())
 }
 

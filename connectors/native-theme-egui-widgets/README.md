@@ -165,7 +165,8 @@ off by default: `tables`, which adds `table::Table` and re-exports
 `table::Table` (feature `tables`) is a layer over `egui_extras::TableBuilder`:
 widths, resizing, scrolling and virtual rows stay egui_extras'. `show` opens the
 `Role::List` scope, draws `list.container`'s frame round table and scroll bar
-(`FOCUSED` with `.focused(true)`, `HOVER` under the pointer) and hands the
+(`FOCUSED` while a
+widget in it has egui's focus, or as `.focused(..)` says, `HOVER` under the pointer) and hands the
 closure the builder and a `Look`:
 
 - `Look::row_height()` and `Look::header_height()` are the inner heights

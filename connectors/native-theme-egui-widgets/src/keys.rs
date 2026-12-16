@@ -1,9 +1,10 @@
 //! The keys of a button-like widget (kde-more.md K177, K178): Space presses the focused widget
 //! and its action runs when Space is released while the widget still has the focus; the focus
-//! leaving while Space holds it cancels the press without the action, Escape among the ways,
-//! since egui takes the focus away on it (egui-0.38.0 `src/memory/mod.rs`,
-//! `Focus::begin_pass`); Enter and Return press nothing and pass on to the widgets around it
-//! (a dialog's default button).
+//! leaving while Space holds it, the window losing the focus among the ways, cancels the press
+//! without the action; Escape cancels it too and is used, and the widget keeps the focus, which
+//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`; Qt's
+//! `QAbstractButton::keyPressEvent` and `focusOutEvent`); Enter and Return press nothing and
+//! pass on to the widgets around it (a dialog's default button).
 //! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
 //! (egui-0.38.0 `src/context.rs`, `Context::create_widget`), so the widget is added with those
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
@@ -31,7 +32,21 @@ pub(crate) fn add<R>(
 ) -> R {
     let held_id = id.with("native_theme_space_held");
     let ctx = ui.ctx().clone();
-    let was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
+    let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
+    if was_held && ui.is_enabled() && escaped(&ctx) {
+        // Escape cancels the press and the widget keeps the focus, which egui took away at the
+        // pass's start (QAbstractButton::keyPressEvent: the key is used)
+        ctx.memory_mut(|m| m.request_focus(id));
+        ctx.input_mut(|i| i.events.retain(|e| !is_escape(e)));
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        return add(ui, Press::default());
+    }
+    if was_held && window_left(&ctx) {
+        // the window lost the focus, or Space's release went elsewhere: the press is cancelled
+        // (QAbstractButton::focusOutEvent)
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        was_held = false;
+    }
     if !ui.is_enabled() || !ctx.memory(|m| m.has_focus(id)) {
         if was_held {
             ctx.data_mut(|d| d.remove::<bool>(held_id));
@@ -66,6 +81,45 @@ pub(crate) fn add<R>(
     }
     put_back(&ctx, kept);
     out
+}
+
+/// A press of Escape with no modifier.
+fn is_escape(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.any()
+    )
+}
+
+/// Whether this pass's input of `ctx` holds an Escape that took the focus away: egui's
+/// `Focus::begin_pass` lets go of the focus on it (egui-0.38.0 `src/memory/mod.rs`).
+fn escaped(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.events.iter().any(is_escape)) && ctx.memory(|m| m.focused().is_none())
+}
+
+/// Whether the window lost the keyboard's focus in this pass, or Space is no longer down while
+/// this pass holds no release of it: the release went to another window.
+fn window_left(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        let released = i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: egui::Key::Space,
+                    pressed: false,
+                    ..
+                }
+            )
+        });
+        !i.focused
+            || i.events.contains(&egui::Event::WindowFocused(false))
+            || (!released && !i.keys_down.contains(&egui::Key::Space))
+    })
 }
 
 /// Runs `add` with this pass's presses of Enter out of the input of `ctx`, put back after it
@@ -104,8 +158,8 @@ fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
     });
 }
 
-/// The look a box of a check box or radio button is drawn in this pass, written into each of
-/// `widgets`' interactive entries, since egui draws a focused widget in its pressed entry
+/// The look a box of a check box or radio button, or a segment, is drawn in this pass, written
+/// into each of `widgets`' interactive entries, since egui draws a focused widget in its pressed entry
 /// (egui-0.38.0 `src/style/widget_visuals.rs`, `Widgets::style`) and the platforms draw a
 /// focus apart from a press: the pressed entry while a pointer button is down on it (`last`,
 /// its response of the last pass) or Space holds it under the pointer; with Space holding it

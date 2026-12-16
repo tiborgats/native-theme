@@ -519,6 +519,11 @@ impl egui::Widget for RadioButton {
                             v.bg_fill = fill;
                             v.weak_bg_fill = fill;
                         }
+                        if let Some(width) = reads::stroke_width_of(&part) {
+                            // the circle keeps its outer edge: the line lies outside its radius
+                            v.expansion += v.bg_stroke.width - width;
+                            v.bg_stroke.width = width;
+                        }
                         if let Some(colour) = reads::stroke_color_of(&part) {
                             v.bg_stroke.color = colour;
                         }

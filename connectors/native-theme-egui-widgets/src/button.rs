@@ -486,8 +486,9 @@ impl Look {
 
     /// Write this look into `visuals`: one look in `widgets.inactive`, `.hovered` and
     /// `.active`, so egui's own pick of a slot from its `widget_state` draws it, starting from
-    /// the slot egui would draw `state` in (a press or a focus `active`, the pointer over it
-    /// `hovered`, else `inactive`), each stated value over it; and where the button is `on`, the
+    /// the scope's slot of `state` (a press `active`, the pointer over it `hovered`, else
+    /// `inactive`: a focus is no press, and the platforms keep the resting fill on it, where
+    /// egui picks `active` for it), each stated value over it; and where the button is `on`, the
     /// fill and the label's colour into `selection`, which egui paints a selected button's fill
     /// and label from. A primary button that is off starts from that slot filled and lettered
     /// as egui's selected button, `selection`'s, the scope's own look of a primary button, in
@@ -495,9 +496,7 @@ impl Look {
     /// drawn, as the connector hands egui a translucent one ([`stroke_color_over`]).
     fn lay(&self, visuals: &mut egui::Visuals, state: WidgetState, kind: ButtonKind, on: bool) {
         let widgets = &visuals.widgets;
-        let mut slot = if state
-            .intersects(WidgetState::PRESSED | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)
-        {
+        let mut slot = if state.contains(WidgetState::PRESSED) {
             widgets.active
         } else if state.contains(WidgetState::HOVER) {
             widgets.hovered

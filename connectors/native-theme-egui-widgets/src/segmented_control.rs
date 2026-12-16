@@ -697,8 +697,26 @@ fn row(
                 .stroke(egui::Stroke::NONE)
                 .corner_radius(outline.corners(shared));
         }
-        let id = ui.next_auto_id();
-        let response = keys::add(ui, id, |ui, _| ui.add(button));
+        let response = if joined.is_some() {
+            // the theme's keys, and its look of the state: pressed while a pointer or Space
+            // holds the segment, not while it only has the focus (egui's `active` entry)
+            let id = ui.next_auto_id();
+            keys::add(ui, id, |ui, press| {
+                let last = ui.ctx().read_response(id);
+                let kept = ui.visuals().widgets.clone();
+                keys::lay(
+                    &mut ui.visuals_mut().widgets,
+                    last.as_ref(),
+                    press,
+                    |held| held,
+                );
+                let response = ui.add(button);
+                ui.visuals_mut().widgets = kept;
+                response
+            })
+        } else {
+            ui.add(button)
+        };
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_role(accesskit::Role::RadioButton);
         });

@@ -618,6 +618,48 @@ fn a_waiting_viewport_keeps_its_shadows() -> Result<(), String> {
     Ok(())
 }
 
+/// A viewport that waits keeps what it drew, not what the others drew since: B draws one width
+/// of K6's frame and waits while the root draws a new width in each of twelve passes, three
+/// times the bound in all; the cache holds no more than its bound, B's mesh, the root's last two
+/// passes' meshes and the corners' tables, and B's mesh is still kept.
+#[test]
+fn a_waiting_viewport_keeps_only_its_own() -> Result<(), String> {
+    let (root, b) = (egui::ViewportId::ROOT, egui::ViewportId::from_hash_of("b"));
+    let live = [root, b];
+    emptied();
+    next_pass(b, &live);
+    let waiting = k6_at(900.0)?;
+    let waiting_bytes = 2 * Kept::Mesh(Arc::clone(&waiting)).bytes();
+    let mut drawn = Vec::new();
+    for width in (0..12_u8).map(|n| 700.0 + f32::from(n)) {
+        next_pass(root, &live);
+        drawn.push(2 * Kept::Mesh(k6_at(width)?).bytes());
+        let recent: usize = drawn.iter().rev().take(2).sum();
+        let tables = in_cache(|cache| {
+            cache
+                .entries
+                .values()
+                .filter(|entry| matches!(entry.kept, Kept::Table(_)))
+                .map(|entry| entry.bytes)
+                .sum::<usize>()
+        })?;
+        let held = in_cache(Cache::bytes)?;
+        let most = CACHE_BOUND + waiting_bytes + recent + tables;
+        assert!(held <= most, "{width}: {held} bytes held, at most {most}");
+    }
+    assert!(
+        drawn.iter().sum::<usize>() > 3 * CACHE_BOUND,
+        "the root drew only {} bytes",
+        drawn.iter().sum::<usize>()
+    );
+    next_pass(b, &live);
+    assert!(
+        Arc::ptr_eq(&waiting, &k6_at(900.0)?),
+        "B's mesh computed again"
+    );
+    Ok(())
+}
+
 /// The pixels the part's own edge crosses, under an opaque inside stroke without a fill and under
 /// a translucent fill within an opaque stroke, the box tessellated by epaint and drawn over the
 /// mesh: each holds the part and the shadow mixed by the share `c` epaint's soft edge gives the

@@ -141,12 +141,12 @@ fn scope_style(ctx: &egui::Context, role: Role, variant: RoleVariant) -> egui::S
 
 /// What a button of the scope `style` is drawn in at `state`, `CHECKED` in it where it is on,
 /// `answer` the theme's: each stated value, else the scope's own, egui's selected button's fill
-/// and label while on (`visuals.selection`) and the entry egui draws the state in otherwise (a
-/// press or a focus `active`, the pointer over it `hovered`, else `inactive`); the outline in its
-/// stated colour composited over the fill drawn.
+/// and label while on (`visuals.selection`) and the scope's entry of the state otherwise (a
+/// press `active`, the pointer over it `hovered`, else `inactive`: a focus is no press); the
+/// outline in its stated colour composited over the fill drawn.
 fn drawn_in(style: &egui::Style, state: S, answer: Answer, body: &PartStyle) -> Painted {
     let w = &style.visuals.widgets;
-    let slot = if state.intersects(S::PRESSED | S::FOCUSED | S::FOCUS_VISIBLE) {
+    let slot = if state.contains(S::PRESSED) {
         w.active
     } else if state.contains(S::HOVER) {
         w.hovered
@@ -269,9 +269,10 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
 }
 
 /// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
-/// for which kde-breeze states no outline: it is drawn in the scope's own outline of a focused
-/// button, the `active` entry egui draws a focus in, not the Highlight pen kde-breeze states for
-/// a focus that followed a key (`FOCUS_VISIBLE`) by a rule of its own.
+/// for which kde-breeze states no outline: it is drawn in the scope's own resting outline, the
+/// `inactive` entry (a focus is no press; egui would draw it in its pressed `active` entry), not
+/// the Highlight pen kde-breeze states for a focus that followed a key (`FOCUS_VISIBLE`) by a
+/// rule of its own.
 #[test]
 fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -292,7 +293,7 @@ fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
     let own = scope_style(&ctx, Role::Button, RoleVariant::Normal)
         .visuals
         .widgets
-        .active
+        .inactive
         .bg_stroke;
     let mut first = true;
     let mut add = |ui: &mut egui::Ui| {

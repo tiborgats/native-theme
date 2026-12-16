@@ -78,56 +78,49 @@ pub(crate) fn show(
         let table = |ui: &mut egui::Ui| {
             ui.scope(|ui| {
                 one_line_cells(ui);
-                // the view has the focus while the window has, as the Basic page's table
-                let focused = ui.input(|i| i.focused);
-                Table::new(ui)
-                    .striped(true)
-                    .focused(focused)
-                    .show(|builder, look| {
-                        overrun.set(look.header_overrun());
-                        let theme_column = texts.max(look.title_width(TITLES[0], None));
-                        builder
-                            .id_salt("data/table")
-                            .resizable(true)
-                            .vscroll(false)
-                            .sense(egui::Sense::click())
-                            .cell_layout(centred_cells())
-                            .column(
-                                Column::auto()
-                                    .resizable(true)
-                                    .clip(true)
-                                    .at_least(theme_column),
-                            )
-                            .column(Column::remainder().clip(true))
-                            .header(look.header_height(), |mut header| {
-                                for title in TITLES {
-                                    let response = look.title(&mut header, title, None);
-                                    list.record(reg, &response, "table header");
-                                }
-                            })
-                            .body(|mut body| {
-                                let rows = look.body(&mut body);
-                                body.rows(look.row_height(), ROWS.len(), |row| {
-                                    let i = row.index();
-                                    let Some(&(theme, platform)) = ROWS.get(i) else {
-                                        return;
-                                    };
-                                    let selected = state.table_selected == Some(i);
-                                    let response = rows.row(row, selected, |row| {
-                                        for text in [theme, platform] {
-                                            row.col(|ui| {
-                                                list.add(reg, ui, "table cell", |ui| {
-                                                    ui.label(text)
-                                                });
-                                            });
-                                        }
-                                    });
-                                    if response.clicked() {
-                                        state.table_selected = Some(i);
+                Table::new(ui).striped(true).show(|builder, look| {
+                    overrun.set(look.header_overrun());
+                    let theme_column = texts.max(look.title_width(TITLES[0], None));
+                    builder
+                        .id_salt("data/table")
+                        .resizable(true)
+                        .vscroll(false)
+                        .sense(egui::Sense::click())
+                        .cell_layout(centred_cells())
+                        .column(
+                            Column::auto()
+                                .resizable(true)
+                                .clip(true)
+                                .at_least(theme_column),
+                        )
+                        .column(Column::remainder().clip(true))
+                        .header(look.header_height(), |mut header| {
+                            for title in TITLES {
+                                let response = look.title(&mut header, title, None);
+                                list.record(reg, &response, "table header");
+                            }
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.rows(look.row_height(), ROWS.len(), |row| {
+                                let i = row.index();
+                                let Some(&(theme, platform)) = ROWS.get(i) else {
+                                    return;
+                                };
+                                let selected = state.table_selected == Some(i);
+                                let response = rows.row(row, selected, |row| {
+                                    for text in [theme, platform] {
+                                        row.col(|ui| {
+                                            list.add(reg, ui, "table cell", |ui| ui.label(text));
+                                        });
                                     }
                                 });
+                                if response.clicked() {
+                                    state.table_selected = Some(i);
+                                }
                             });
-                    })
+                        });
+                })
             })
         };
         demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response

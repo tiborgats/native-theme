@@ -95,6 +95,47 @@ fn drawn_at(
     (out, d)
 }
 
+/// A table asked nothing about its focus holds it while one of its rows has egui's focus, and not
+/// while a widget beside it has, though the window is active: its frame's line follows.
+#[test]
+fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let mut beside = None;
+    let mut shown = || {
+        let mut d = Drawn::default();
+        let out = pass(&ctx, idle(), |ui| {
+            beside = Some(ui.button("Beside").id);
+            table(Table::new(ui), None, Some(1), &mut d);
+        });
+        (out, d, beside)
+    };
+    let line = |state: S| reads::stroke_color_of(&r.list.container(q(state, false)));
+    let (held, left) = (line(S::FOCUSED), line(S::NONE));
+    assert_ne!(held, left, "else this proves nothing");
+    let _ = shown();
+    let (out, d, beside) = shown();
+    let third = d.rows.get(2).ok_or("the third row")?;
+    let (row, place) = (third.id, third.rect);
+    // the frame's line, round the row, and not the button's own
+    let framed = |out: &egui::FullOutput, colour: Option<egui::Color32>| {
+        rects(out).iter().any(|s| {
+            s.rect.contains_rect(place) && s.stroke.width > 0.0 && Some(s.stroke.color) == colour
+        })
+    };
+    assert!(!framed(&out, held), "no focus anywhere");
+    ctx.memory_mut(|m| m.request_focus(row));
+    let _ = shown();
+    let (out, ..) = shown();
+    assert!(framed(&out, held), "a row has the focus");
+    ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
+    let _ = shown();
+    let (out, ..) = shown();
+    assert!(!framed(&out, held), "the button beside it has");
+    Ok(())
+}
+
 /// The filled rectangles a pass painted exactly on `rect` (or inside it by a margin), in order.
 fn fills_on(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::Color32> {
     rects(out)

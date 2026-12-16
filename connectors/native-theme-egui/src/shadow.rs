@@ -1883,14 +1883,16 @@ pub(crate) fn next_pass(viewport: egui::ViewportId, live: &[egui::ViewportId]) {
             cache
                 .viewports
                 .retain(|id, _| *id == viewport || live.contains(id));
+            cache.current = Some(viewport);
         }
     });
 }
 
 /// The meshes and tables computed so far, at most [`CACHE_BOUND`] bytes of them: the least
 /// recently used dropped first, but never the one used last nor, once the plugin counts passes,
-/// one used in a live viewport's this pass or the one before, so that every shadow of a pass is
-/// kept for that viewport's next.
+/// one a live viewport used in its this pass or the one before, so that every shadow of a pass is
+/// kept for that viewport's next. An entry is kept so only for the viewports that used it: one
+/// viewport that waits keeps what it drew, not what the others drew since.
 #[derive(Default)]
 struct Cache {
     entries: HashMap<Vec<u64>, Entry>,
@@ -1899,25 +1901,55 @@ struct Cache {
     pass: u64,
     /// Each live viewport's last pass and the one before it, as [`Cache::pass`] counted them.
     viewports: HashMap<egui::ViewportId, (u64, u64)>,
+    /// The viewport whose pass [`next_pass`] began last.
+    current: Option<egui::ViewportId>,
 }
 
-/// One key's result, the bytes it takes and when it was last used: at which use and in which
-/// pass.
+/// One key's result, the bytes it takes and when it was last used: at which use, and in which
+/// pass of each live viewport that used it.
 struct Entry {
     kept: Kept,
     bytes: usize,
     used: u64,
-    pass: u64,
+    passes: Vec<(egui::ViewportId, u64)>,
+}
+
+impl Entry {
+    /// Marks the entry used in `pass` of `viewport`, where a viewport's pass is counted, and
+    /// forgets the viewports no longer live.
+    fn mark(
+        &mut self,
+        viewport: Option<egui::ViewportId>,
+        pass: u64,
+        live: &HashMap<egui::ViewportId, (u64, u64)>,
+    ) {
+        self.passes.retain(|(id, _)| live.contains_key(id));
+        let Some(viewport) = viewport else {
+            return;
+        };
+        match self.passes.iter_mut().find(|(id, _)| *id == viewport) {
+            Some((_, last)) => *last = pass,
+            None => self.passes.push((viewport, pass)),
+        }
+    }
+
+    /// Whether a live viewport used the entry in its this pass or the one before.
+    fn recent(&self, live: &HashMap<egui::ViewportId, (u64, u64)>) -> bool {
+        self.passes
+            .iter()
+            .any(|(id, used)| live.get(id).is_some_and(|&(_, before)| *used >= before))
+    }
 }
 
 impl Cache {
     /// The result kept for `key`, marked as used now.
     fn get(&mut self, key: &[u64]) -> Option<Kept> {
         self.clock = self.clock.wrapping_add(1);
-        let (now, pass) = (self.clock, self.pass);
+        let (now, pass, viewport) = (self.clock, self.pass, self.current);
+        let live = &self.viewports;
         self.entries.get_mut(key).map(|entry| {
             entry.used = now;
-            entry.pass = pass;
+            entry.mark(viewport, pass, live);
             entry.kept.clone()
         })
     }
@@ -1931,22 +1963,20 @@ impl Cache {
             .bytes()
             .saturating_add(key.len().saturating_mul(size_of::<u64>()))
             .saturating_add(size_of::<Entry>());
-        self.entries.insert(
-            key,
-            Entry {
-                kept,
-                bytes,
-                used: now,
-                pass,
-            },
-        );
-        let floor = self.viewports.values().map(|&(_, before)| before).min();
+        let mut entry = Entry {
+            kept,
+            bytes,
+            used: now,
+            passes: Vec::new(),
+        };
+        entry.mark(self.current, pass, &self.viewports);
+        self.entries.insert(key, entry);
         while self.bytes() > CACHE_BOUND {
-            let recent = |entry: &Entry| floor.is_some_and(|floor| entry.pass >= floor);
+            let live = &self.viewports;
             let oldest = self
                 .entries
                 .iter()
-                .filter(|(_, entry)| entry.used != now && !recent(entry))
+                .filter(|(_, entry)| entry.used != now && !entry.recent(live))
                 .min_by_key(|(_, entry)| entry.used)
                 .map(|(key, _)| key.clone());
             match oldest {

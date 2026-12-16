@@ -291,9 +291,10 @@ impl ComboBox {
             // the keys of a focused, closed drop-down (kde-more.md K185, QComboBox): Space opens
             // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on
             let ctx = ui.ctx().clone();
-            if !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id)) {
+            let closed_focus = !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id));
+            if closed_focus {
                 let opening = |event: &egui::Event| {
-                    matches!(event, egui::Event::Key { key: egui::Key::ArrowDown, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::ALT)
+                    matches!(event, egui::Event::Key { key: egui::Key::ArrowDown, pressed: true, modifiers, .. } if modifiers.alt)
                         || matches!(event, egui::Event::Key { key: egui::Key::F4, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::NONE)
                 };
                 let opens = ctx.input_mut(|i| {
@@ -305,7 +306,13 @@ impl ComboBox {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
             }
-            let out = keys::passing_enter(&ctx, || combo.show_ui(ui, contents));
+            // Enter passes on from the closed drop-down alone: an open list's rows, and a field
+            // in it, take it (K185: Enter chooses the highlighted row and closes)
+            let out = if closed_focus {
+                keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
+            } else {
+                combo.show_ui(ui, contents)
+            };
             if let Some(field) = &field {
                 let rect = out.response.rect.expand(look.expansion);
                 slot.fill(ui, field, layers::Drawn::boxed(rect, &look));

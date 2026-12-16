@@ -2513,10 +2513,8 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             ui.set_max_width(BASIC_WIDE);
             let lines = ui.visuals().table;
             let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
-            // the view has the focus while the window has, as the list beside it
-            let focused = ui.input(|i| i.focused);
             ui.scope(|ui| {
-                Table::new(ui).focused(focused).show(|builder, look| {
+                Table::new(ui).show(|builder, look| {
                     overrun.set(look.header_overrun());
                     let half = (0.5 * (look.width() - spacing)).max(0.0);
                     builder

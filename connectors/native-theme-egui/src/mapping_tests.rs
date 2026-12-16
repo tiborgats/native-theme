@@ -12,6 +12,37 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::mapping_doc::{GROUPS, Manifest, Row, Sink, Verdict, group_of, manifest};
 use crate::{Role, RoleVariant, Surface};
 
+/// A focus line's edges lie on whole physical pixels at a fractional scale, halves up, and it is
+/// cut to the widget's box rounded the same way, down to nothing.
+#[test]
+fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
+    let scale = 1.25_f32;
+    let line = crate::FocusUnderline {
+        color: egui::Color32::RED,
+        width: 1.0,
+        offset: 1.0,
+        keyboard_only: true,
+    };
+    let text = egui::Rect::from_min_max(egui::pos2(10.3, 5.0), egui::pos2(30.7, 17.0));
+    // the line in physical pixels in a widget of `right` and `bottom`
+    let pixels = |right: f32, bottom: f32| {
+        let widget = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(right, bottom));
+        crate::focus_underline_rect(text, &line, widget, scale).map(|r| {
+            [r.left(), r.right(), r.top(), r.bottom()].map(|edge| {
+                let pixel = edge * scale;
+                assert!((pixel - pixel.round()).abs() < 1e-3, "{edge} is on a pixel");
+                pixel.round()
+            })
+        })
+    };
+    // 9.8 to 31.2 and 17.5 to 18.5: 12.25, 39, 21.875 and 23.125 pixels
+    assert_eq!(pixels(60.0, 30.0), Some([12.0, 39.0, 22.0, 23.0]));
+    // the widget's right edge at 31.25 pixels, its lower at 22.5: halves up
+    assert_eq!(pixels(25.0, 18.0), Some([12.0, 31.0, 22.0, 23.0]));
+    // its lower edge at 21.5 pixels, so 22: the line lies below it
+    assert_eq!(pixels(60.0, 17.2), None);
+}
+
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
 /// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); and T6 (f), the

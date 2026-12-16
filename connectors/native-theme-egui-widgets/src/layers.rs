@@ -118,6 +118,7 @@ pub(crate) fn paint_outer(ui: &egui::Ui, part: &PartStyle, drawn: Drawn) {
 /// `part`'s outer layers round the box `drawn` once more, cut to each of `clips` (a table's
 /// corners, laid over in what lies behind it): painted now; nothing where the part states no
 /// layers.
+#[cfg(feature = "tables")]
 pub(crate) fn paint_outer_in(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, clips: &[egui::Rect]) {
     if clips.is_empty() {
         return;
