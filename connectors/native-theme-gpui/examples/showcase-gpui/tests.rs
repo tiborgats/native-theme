@@ -7192,7 +7192,7 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
     let mut texts = Vec::new();
     for (selector, title) in [
         (BUTTONS_PRIMARY, "Button · Primary"),
-        (BUTTONS_DANGER, "Button · Danger"),
+        (BUTTONS_DANGER, "Button · Destructive"),
     ] {
         let at = bounds_of(&mut cx, selector).center();
         hover(&mut cx, at);
@@ -7210,6 +7210,22 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
     assert!(
         texts.first() != texts.get(1),
         "the Primary and the Danger Button show the same info: {texts:?}"
+    );
+}
+
+/// Take the native theme out, so the showcase draws gpui-component's own
+/// controls under its gpui-component theme, and draw the frame that follows.
+fn without_native_theme(cx: &mut VisualTestContext) {
+    cx.update(|_window, cx| {
+        if cx.has_global::<native_theme_gpui::NativeTheme>() {
+            cx.remove_global::<native_theme_gpui::NativeTheme>();
+        }
+    });
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        cx.update(|_window, cx| cx.native_theme().is_none()),
+        "the native theme is still installed"
     );
 }
 
@@ -7378,8 +7394,8 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
 
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
-/// `button.body(DEFAULT).fill`, it is filled with that at rest
-/// (`native_theme_gpui::geometry::default_button_rest`) and its info claims it; with the
+/// `button.body(DEFAULT).fill`, the theme-drawn Button (G3, Q8) is filled
+/// with that at rest and its info claims it; with the
 /// fill patched to the theme's `colors.window.border`, the button and its
 /// claim follow.
 #[gpui::test]
@@ -7418,6 +7434,11 @@ fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContex
         }
         hover(&mut cx, point(px(1200.), px(8900.)));
         draw(&mut cx);
+        // The theme-drawn button's colours pass to the new theme's over its
+        // transition.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(2000));
+        draw(&mut cx);
         assert_eq!(
             painted_fill(&mut cx, ID),
             fill,
@@ -7426,7 +7447,9 @@ fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContex
         let info = settle_on(&mut cx, &showcase, ID);
         assert_eq!(
             info.as_ref()
-                .and_then(|i| claim_of(i, "button.body(DEFAULT).fill")),
+                .filter(|i| i.variant.as_deref().is_some_and(|v| v.contains("default")))
+                .and_then(|i| claim_by_role(i, "fill"))
+                .map(|c| c.value),
             fill,
             "patched {patched}: the dialog default button's info does not claim button.body(DEFAULT).fill: {info:?}"
         );
@@ -8622,9 +8645,9 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
 }
 
 /// The Basic page's disabled Button is filled with the platform's disabled
-/// fill, through `geometry::button_disabled` -- not with upstream's
+/// fill, faded by `button.disabled_opacity` -- not with upstream's
 /// `input_background()` at half opacity (button/button.rs:1463-1467) -- in
-/// either mode, and its info names the builder.
+/// either mode, and its info names the fade.
 #[gpui::test]
 fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestAppContext) {
     const DISABLED: &str = "basic-button-disabled";
@@ -8660,8 +8683,8 @@ fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestApp
         );
         assert!(
             info.as_ref()
-                .is_some_and(|i| i.to_text().contains("geometry::button_disabled")),
-            "in {item} mode the disabled Button's info names no geometry::button_disabled: {info:?}"
+                .is_some_and(|i| i.to_text().contains("button.disabled_opacity")),
+            "in {item} mode the disabled Button's info names no button.disabled_opacity: {info:?}"
         );
     }
 }
@@ -11729,14 +11752,14 @@ fn the_theme_error_alerts_icon_follows_the_chosen_set(cx: &mut TestAppContext) {
 
 /// The page samples that show an icon, as (the page they are on, the
 /// selector of the info that reports the icon, the IconName they show): the
-/// Buttons page's icon Button, its two loading Buttons' spinners and its
-/// Toggle, the Inputs page's input groups, the Data page's Attachment, the Feedback
-/// page's Empty state and Plain Marker, the Layout page's Collapsible toggle
-/// (open at start) and icon Stepper, and the Overlays page's menu rows.
-const PAGE_SAMPLE_ICONS: [(Page, &str, IconName); 15] = [
+/// Buttons page's icon Button and its Toggle, the Inputs page's input groups,
+/// the Data page's Attachment, the Feedback page's Empty state and Plain
+/// Marker, the Layout page's Collapsible toggle (open at start) and icon
+/// Stepper, and the Overlays page's menu rows. The loading Buttons are
+/// theme-drawn under a native theme, and turn the theme's spinner, not a
+/// sample icon (`the_loading_buttons_turn_the_pages_spinner`).
+const PAGE_SAMPLE_ICONS: [(Page, &str, IconName); 13] = [
     (Page::Buttons, "buttons-icon-search", IconName::Search),
-    (Page::Buttons, "buttons-loading", IconName::Loader),
-    (Page::Buttons, BUTTONS_LOADING_NO_ICON, IconName::Loader),
     (Page::Buttons, "buttons-toggle-star", IconName::Star),
     (Page::Inputs, "inputs-input-groups", IconName::Search),
     (Page::Inputs, "inputs-input-groups", IconName::Copy),
@@ -11872,13 +11895,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
             "with Material chosen, {selector}'s icon is not Material's own, or not absent"
         );
         let info = settle_on(&mut cx, &showcase, selector);
-        // A loading Button given no icon turns its Spinner's own Loader
-        // (button/button.rs:843-852), and says so.
-        let start = if matches!(name, IconName::Loader) && !icon.drawn.shown() {
-            "gpui-component's own Loader, the Spinner's default".to_string()
-        } else {
-            icon_note_start(&icon.drawn, "material")
-        };
+        let start = icon_note_start(&icon.drawn, "material");
         assert!(
             info.as_ref().is_some_and(|info| info_says(info, &start)),
             "with Material chosen, {selector} does not say its icon is {start:?}: {info:?}"
@@ -11933,11 +11950,7 @@ fn a_page_sample_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
             "{selector}'s icon was taken out of the gallery, and it is still {drawn:?}"
         );
         let info = settle_on(&mut cx, &showcase, selector);
-        let start = if matches!(name, IconName::Loader) {
-            "gpui-component's own Loader, the Spinner's default".to_string()
-        } else {
-            icon_note_start(&drawn, "material")
-        };
+        let start = icon_note_start(&drawn, "material");
         assert!(
             info.as_ref().is_some_and(|info| info_says(info, &start)),
             "{selector} does not say what it draws for the icon it lacks, {start:?}: {info:?}"
@@ -23740,21 +23753,17 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
     }
 }
 
-/// The Basic page's toggle button that is on says in its "state" line what
-/// it is painted with, under each platform preset's 0.8.0 theme: filled with
-/// `button.body(CHECKED).fill` where a rule states it, else with
-/// gpui-component's own `button_active`, never the pressed fill (0.8.0 spec §10,
-/// rule 0a); lettered in `button.label(CHECKED).color` where a rule states
-/// it, else in gpui-component's own `button_foreground`. macos-monterey
-/// states neither, so both branches are shown.
+/// The Basic page's toggle button that is on is the theme-drawn Button at
+/// CHECKED under each platform preset's 0.8.0 theme (G3, Q8): its info
+/// names the checked state and claims its rest fill and its label as
+/// `button.body(CHECKED)` and `button.label(CHECKED)` give them, never the
+/// pressed ones (0.8.0 spec §10, rule 0a).
 #[gpui::test]
-fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppContext) {
-    use native_theme::WidgetState;
-    use native_theme_gpui::state_text_color_of;
+fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
 
     const ON: &str = "basic-toggle-on";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    let mut fills_seen = Vec::new();
     for preset in [
         "adwaita",
         "kde-breeze",
@@ -23767,49 +23776,45 @@ fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppCon
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let expected = cx.update(|_window, cx| {
-            crate::support::resolved(cx).map(|r| {
-                let b = &r.button;
-                let checked = native_theme_gpui::geometry::button_checked(r).is_ok();
-                let fill = if drawn_state_fill(&b.body(WidgetState::CHECKED)).is_some() {
-                    "filled with button.body(CHECKED).fill and"
-                } else {
-                    "filled with ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:"
-                };
-                let text = if state_text_color_of(&b.label(WidgetState::CHECKED)).is_some() {
-                    "lettered in button.label(CHECKED).color"
-                } else {
-                    "lettered in gpui-component's own button_foreground: no rule states button.label(CHECKED).color, so geometry::button_checked sets no text colour, not the pressed label"
-                };
-                (checked, fill, text)
+            crate::support::resolved(cx).and_then(|r| {
+                let query = ButtonQuery::default().state(WidgetState::CHECKED);
+                native_theme_gpui::widgets::ButtonLook::of(r, query, false)
+                    .ok()
+                    .map(|look| {
+                        (
+                            crate::support::drawn_fill(&r.button.body(query)),
+                            look.label.rest,
+                        )
+                    })
             })
         });
         assert!(
-            expected.is_some_and(|(checked, _, _)| checked),
-            "{preset}: no 0.8.0 theme is installed, or geometry::button_checked does not map on it, \
-             so the button shows no state line to test"
+            expected.is_some(),
+            "{preset}: no 0.8.0 theme is installed, or its checked button has no look"
         );
-        let Some((_, fill, text)) = expected else {
+        let Some((fill, text)) = expected else {
             continue;
         };
         let info = settle_on(&mut cx, &showcase, ON);
-        let state = info
-            .as_ref()
-            .and_then(|info| info.instance.iter().find(|n| n.what == "state"))
-            .map(|n| n.text.clone());
         assert!(
-            state
-                .as_deref()
-                .is_some_and(|line| line.starts_with("selected: on, ")
-                    && line.contains(fill)
-                    && line.ends_with(text)),
-            "{preset}: the toggle button's state line does not say it is {fill} {text}: {state:?}"
+            info.as_ref()
+                .and_then(|info| info.variant.as_deref())
+                .is_some_and(|v| v.contains("checked")),
+            "{preset}: the toggle button's info does not name the checked state: {info:?}"
         );
-        fills_seen.push(fill);
-    }
-    for branch in ["CHECKED", "button_active"] {
-        assert!(
-            fills_seen.iter().any(|fill| fill.contains(branch)),
-            "no platform preset takes the {branch} fill, so that branch of the state line goes untested: {fills_seen:?}"
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, "fill"))
+                .map(|c| c.value),
+            fill,
+            "{preset}: the toggle button's fill claim is not button.body(CHECKED)'s: {info:?}"
+        );
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, "text"))
+                .map(|c| c.value),
+            Some(text),
+            "{preset}: the toggle button's text claim is not button.label(CHECKED)'s: {info:?}"
         );
     }
 }
@@ -25513,6 +25518,110 @@ fn look_findings(
         ));
     }
     wrong
+}
+
+/// A theme-drawn Button's info claims the colours of its `ButtonLook`, each
+/// under the part the widget reads it from and at that line, for every
+/// bundled theme, every variant the showcase draws at rest, disabled and
+/// checked, and a toolbar's button: the hovered and pressed ones only where
+/// the button answers the pointer, a line only where it is drawn.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_theme_drawn_buttons_info_prints_its_look() {
+    use crate::info::buttons::{NativeButton, native_button};
+    use native_theme::{ButtonQuery, ButtonVariant, PartStyle, WidgetState};
+    use native_theme_gpui::widgets::ButtonLook;
+    use native_theme_gpui::{stroke_color_of, stroke_width_of};
+    let edge = |part: &PartStyle| {
+        stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
+    };
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:248");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:257");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:266");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:246");
+    const TOOL_LABEL: Leaf = (
+        "toolbar.button_label",
+        "native-theme-gpui/widgets/button.rs:255",
+    );
+    const TOOL_ICON: Leaf = (
+        "toolbar.button_icon",
+        "native-theme-gpui/widgets/button.rs:264",
+    );
+    let mut wrong = Vec::new();
+    let mut checked = 0usize;
+    for (name, r, _) in every_next_variant() {
+        let mut cases = Vec::new();
+        for variant in [
+            ButtonVariant::Standard,
+            ButtonVariant::Primary,
+            ButtonVariant::Secondary,
+            ButtonVariant::Destructive,
+            ButtonVariant::Outlined,
+            ButtonVariant::Flat,
+            ButtonVariant::Link,
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::DISABLED,
+                WidgetState::CHECKED,
+            ] {
+                cases.push((ButtonQuery::from(variant).state(state), false));
+            }
+        }
+        cases.push((ButtonQuery::from(ButtonVariant::Standard), true));
+        cases.push((
+            ButtonQuery::from(ButtonVariant::Standard).state(WidgetState::CHECKED),
+            true,
+        ));
+        for (query, toolbar) in cases {
+            let Ok(look) = ButtonLook::of(&r, query, toolbar) else {
+                continue;
+            };
+            checked += 1;
+            let info = native_button(
+                &r,
+                NativeButton {
+                    query,
+                    toolbar,
+                    icon: true,
+                    loading: false,
+                },
+                &look,
+            );
+            let (body, label, icon) = if toolbar {
+                (TOOL_BODY, TOOL_LABEL, TOOL_ICON)
+            } else {
+                (BODY, LABEL, ICON)
+            };
+            let b = &look.body;
+            let mut want = vec![
+                ("fill", drawn_fill(&b.rest), body),
+                ("border", edge(&b.rest), body),
+                ("text", Some(look.label.rest), label),
+                ("icon", Some(look.icon.rest), icon),
+            ];
+            if !query.state.contains(WidgetState::DISABLED) {
+                want.extend([
+                    ("hovered fill", drawn_fill(&b.hovered), body),
+                    ("hovered border", edge(&b.hovered), body),
+                    ("pressed fill", drawn_fill(&b.pressed), body),
+                    ("pressed border", edge(&b.pressed), body),
+                    ("hovered text", Some(look.label.hovered), label),
+                    ("pressed text", Some(look.label.pressed), label),
+                    ("hovered icon", Some(look.icon.hovered), icon),
+                    ("pressed icon", Some(look.icon.pressed), icon),
+                ]);
+            }
+            wrong.extend(look_findings(
+                &format!("{name}, {query:?}, toolbar {toolbar}"),
+                &info,
+                &want,
+                &["focus ring"],
+            ));
+        }
+    }
+    assert!(checked > 0, "no bundled theme gives a ButtonLook");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// What is wrong with the focus ring `info` claims, if anything: of a
@@ -30967,10 +31076,54 @@ fn a_role_icon_in_several_colours_is_an_image(cx: &mut TestAppContext) {
     }
 }
 
-/// Where the widget icons serve the chosen set and its Loader draws, the
-/// Spinner's own default is already that set's, so neither loading Button
-/// is given a loading icon, and their infos say so; under the built-in row
-/// both keep their icon to turn and say what it is (spec E.4).
+/// Under a native theme the loading Buttons are theme-drawn and turn the
+/// theme's spinner, drawn from the page's icon set, in place of the icon or
+/// where one would sit, and their infos say so.
+#[cfg(all(feature = "widgets", feature = "lucide-icons"))]
+#[gpui::test]
+fn the_loading_buttons_turn_the_pages_spinner(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open_icons(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset_with_palette(&mut cx, &showcase, "material-3", "catppuccin-mocha");
+    choose_icon_theme(&mut cx, &showcase, &IconSetChoice::Lucide.to_string());
+    let indicator = read(&mut cx, &showcase, |this, _| this.spinner_icons().indicator);
+    show(&mut cx, &showcase, Page::Buttons);
+    for (selector, place) in [
+        ("buttons-loading", "in place of the button's icon"),
+        (BUTTONS_LOADING_NO_ICON, "where an icon would sit"),
+    ] {
+        let info = settle_on(&mut cx, &showcase, selector);
+        let note = info.as_ref().and_then(|info| {
+            info.instance
+                .iter()
+                .find(|n| n.what == "spinner")
+                .map(|n| n.text.clone())
+        });
+        let drawn = if indicator {
+            "the lucide icon set's own loading indicator"
+        } else {
+            "an arc in spinner.color"
+        };
+        assert!(
+            note.as_deref().is_some_and(|n| n.starts_with(place)
+                && n.contains("native_theme_gpui::widgets::Spinner")
+                && n.contains(drawn)),
+            "{selector}: the spinner note does not say the theme's spinner turns {place}, {drawn:?}: {note:?}"
+        );
+        assert!(
+            info.as_ref().is_some_and(|info| info
+                .to_text()
+                .contains("native_theme_gpui::widgets::Button")),
+            "{selector} is not the theme-drawn Button: {info:?}"
+        );
+    }
+}
+
+/// Without a native theme, where the widget icons serve the chosen set and
+/// its Loader draws, the Spinner's own default is already that set's, so
+/// neither loading Button is given a loading icon, and their infos say so;
+/// under the built-in row both keep their icon to turn and say what it is
+/// (spec E.4).
 #[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
 #[gpui::test]
 fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut TestAppContext) {
@@ -30979,6 +31132,7 @@ fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut T
     without_motion(&mut cx);
     use_preset_with_palette(&mut cx, &showcase, "material-3", "catppuccin-mocha");
     choose_icon_theme(&mut cx, &showcase, &IconSetChoice::Lucide.to_string());
+    without_native_theme(&mut cx);
     assert_eq!(
         read(&mut cx, &showcase, |_, cx| spinner_default(cx)),
         SpinnerDefault::Set,
@@ -31021,6 +31175,7 @@ fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut T
     );
 
     choose_icon_theme(&mut cx, &showcase, crate::app::GPUI_BUILTIN_ROW);
+    without_native_theme(&mut cx);
     show(&mut cx, &showcase, Page::Buttons);
     for selector in ["buttons-loading", BUTTONS_LOADING_NO_ICON] {
         let info = settle_on(&mut cx, &showcase, selector);

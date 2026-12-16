@@ -1469,7 +1469,7 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
 /// `own_part` (`widgets::part_focus`), and none where it states the part has
 /// none.
 #[cfg(feature = "widgets")]
-fn focus_ring(
+pub(crate) fn focus_ring(
     info: WidgetInfo,
     r: &NtTheme,
     control: RingControl,
@@ -1585,11 +1585,12 @@ fn focus_ring(
 /// (native-theme-gpui/widgets/mod.rs, `OwnTrigger`).
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RingControl {
+pub(crate) enum RingControl {
     Checkbox,
     Radio,
     Switch,
     Slider,
+    Button,
 }
 
 #[cfg(feature = "widgets")]
@@ -1601,6 +1602,7 @@ impl RingControl {
             Self::Radio => "radio",
             Self::Switch => "switch",
             Self::Slider => "slider",
+            Self::Button => "button",
         }
     }
 }

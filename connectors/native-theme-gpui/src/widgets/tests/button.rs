@@ -780,3 +780,79 @@ fn a_toolbar_button_takes_no_focus_under_kde(cx: &mut TestAppContext) {
     );
     assert_eq!(*clicks.borrow(), 1, "the press acts");
 }
+
+/// Keys and marks, item 8 (QAbstractButton's Space): under kde-breeze a
+/// button focused by Tab and held down by Space draws its pressed body,
+/// `button.body(FOCUS_VISIBLE | PRESSED)`, and acts once, at the release;
+/// Escape while Space is held lifts it without acting.
+#[gpui::test]
+fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
+    let shown = at(WidgetState::FOCUS_VISIBLE);
+    let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
+    assert!(
+        wanted(&shown, 1.0) != wanted(&pressed, 1.0),
+        "the theme no longer tells the pressed body apart"
+    );
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    let down = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: key(name),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        redraw(cx);
+    };
+    let up = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: key(name),
+        });
+        redraw(cx);
+    };
+
+    check_body(cx, b, &shown, 1.0, "focused by Tab");
+    down(cx, "space");
+    settle(cx);
+    check_body(cx, b, &pressed, 1.0, "Space held");
+    assert_eq!(CLICKS.load(Ordering::SeqCst), 0, "no action while held");
+    up(cx, "space");
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        1,
+        "one action at the release"
+    );
+    check_body(cx, b, &shown, 1.0, "Space released");
+
+    down(cx, "space");
+    down(cx, "escape");
+    settle(cx);
+    check_body(cx, b, &shown, 1.0, "Escape while held");
+    // Space up before Escape: gpui's own keyboard click would act here.
+    up(cx, "space");
+    up(cx, "escape");
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        1,
+        "Escape while held lifts it without acting"
+    );
+}

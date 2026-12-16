@@ -8,13 +8,18 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement, Pixels, Rems, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, rems,
+    KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
+    prelude::FluentBuilder as _, px, rems,
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
+use native_theme::icons::IconSet;
 use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
 
-use super::{FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen};
+use super::{
+    FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
+    focus_seen,
+};
 use crate::{Mapped, text_color};
 
 /// A button's icon where `button.icon(state).size` states none:
@@ -267,7 +272,9 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
 /// a variant's own where the theme states one (`ButtonQuery`), on
 /// gpui-base's headless `Button`: a click, Enter and Space press it, and a
-/// disabled or loading one is inert. A toggled button is drawn in the
+/// disabled or loading one is inert. While Space is held it is drawn
+/// pressed and it acts at the release; Escape while held lifts it without
+/// acting, as does the focus leaving (`QAbstractButton`). A toggled button is drawn in the
 /// CHECKED state and still answers the pointer, hovered and pressed over its
 /// checked look, and tells a screen reader its toggled state. A toolbar's
 /// button reads `toolbar.button*` and, where the theme says a toolbar's
@@ -304,6 +311,8 @@ pub struct Button {
     accessibility_label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     tab_stop: bool,
+    observer: Option<PartBounds>,
+    spinner_icons: Option<(Option<IconSet>, Option<SharedString>)>,
     style: StyleRefinement,
 }
 
@@ -325,6 +334,8 @@ impl Button {
             accessibility_label: None,
             on_click: None,
             tab_stop: true,
+            observer: None,
+            spinner_icons: None,
             style: StyleRefinement::default(),
         }
     }
@@ -413,6 +424,29 @@ impl Button {
     #[must_use]
     pub fn tab_stop(mut self, stop: bool) -> Self {
         self.tab_stop = stop;
+        self
+    }
+
+    /// The icon set, and for a freedesktop set the icon theme, the loading
+    /// button's spinner draws its indicator from, as
+    /// [`Spinner::icon_set`](super::Spinner::icon_set) and
+    /// [`Spinner::icon_theme`](super::Spinner::icon_theme) take them; the
+    /// system's where not given.
+    #[must_use]
+    pub fn spinner_icons(
+        mut self,
+        set: impl Into<Option<IconSet>>,
+        theme: impl Into<Option<SharedString>>,
+    ) -> Self {
+        self.spinner_icons = Some((set.into(), theme.into()));
+        self
+    }
+
+    /// Hands `observer` the bounds of the label as a frame lays it out
+    /// ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
         self
     }
 
@@ -532,6 +566,12 @@ impl Button {
             .clone();
         let focused = !no_focus && focus.is_focused(window);
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let hold =
+            window.use_keyed_state((self.id.clone(), "space"), cx, |_, _| SpaceHold::default());
+        if !focused && hold.read(cx).held {
+            hold.update(cx, |hold, _| hold.held = false);
+        }
+        let held_now = hold.read(cx).held;
         let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
             return Err(self.fallback());
         };
@@ -557,9 +597,21 @@ impl Button {
         let rest = body_at(r, resting, toolbar);
         let delay = r.timings.tooltip_show_ms;
         let inert = self.disabled || self.loading;
+        let held = focused && !inert && held_now;
         let frame = if inert {
             PartFrame::new(
                 &body_at(r, query, toolbar),
+                if toolbar {
+                    "toolbar.button"
+                } else {
+                    "button.body"
+                },
+            )
+        } else if held {
+            PartFrame::told(
+                (self.id.clone(), "body"),
+                &look.body,
+                super::FrameLook::Pressed,
                 if toolbar {
                     "toolbar.button"
                 } else {
@@ -603,11 +655,14 @@ impl Button {
             disabled,
             tooltip,
             on_click,
+            observer,
+            spinner_icons,
             style,
             ..
         } = self;
         let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
-            element.text_color(colours.rest).when(!inert, |element| {
+            let rest = if held { colours.pressed } else { colours.rest };
+            element.text_color(rest).when(!inert && !held, |element| {
                 element
                     .group_hover(GROUP, |s| s.text_color(colours.hovered))
                     .group_active(GROUP, |s| s.text_color(colours.pressed))
@@ -617,6 +672,9 @@ impl Button {
             Some(
                 super::Spinner::new((id.clone(), "loading"))
                     .with_size(gpui_component::Size::Size(icon_size))
+                    .when_some(spinner_icons, |spinner, (set, theme)| {
+                        spinner.icon_set(set).icon_theme(theme)
+                    })
                     .into_any_element(),
             )
         } else {
@@ -649,11 +707,44 @@ impl Button {
                         let id = id.clone();
                         move || format!("{id}-label")
                     })
-                    .whitespace_nowrap(),
+                    .whitespace_nowrap()
+                    .relative(),
             )
             .child(label)
+            .children(
+                observer
+                    .as_ref()
+                    .map(|o| super::part_bounds(Part::Label, o, px(0.))),
+            )
         });
+        // The padding is the space inside the stroke (0.8.0 spec §2: the
+        // band lies inside the box), so a side's band, where it draws one, is
+        // added to it.
+        let bands = super::stroke_sides_of(
+            &rest,
+            if toolbar {
+                "toolbar.button"
+            } else {
+                "button.body"
+            },
+        );
+        let inside = |padding: Option<f32>, at: usize| {
+            let band = bands
+                .as_ref()
+                .ok()
+                .and_then(|sides| sides.get(at).copied().flatten());
+            match (padding, band) {
+                (Some(padding), Some((_, width))) => Some(padding + width.max(0.0)),
+                (padding, _) => padding,
+            }
+        };
         let [top, right, bottom, left] = crate::padding_of(&rest);
+        let [top, right, bottom, left] = [
+            inside(top, 0),
+            inside(right, 1),
+            inside(bottom, 2),
+            inside(left, 3),
+        ];
         let side = |v: Option<f32>| match v {
             Some(v) => gpui::DefiniteLength::from(px(v)),
             None if labelled => BUTTON_PADDING_X.into(),
@@ -704,8 +795,20 @@ impl Button {
                         base.tooltip_show_delay(Duration::from_millis(u64::from(ms)))
                     })
             })
+            .when(!inert, |base| space_held(base, &hold))
             .when_some((!inert).then_some(on_click).flatten(), |base, f| {
-                base.on_click(move |event, window, cx| f(event, window, cx))
+                base.on_click(move |event, window, cx| {
+                    if let ClickEvent::Keyboard(key) = event
+                        && matches!(key.button, KeyboardButton::Space)
+                    {
+                        let armed = hold.read(cx).armed;
+                        hold.update(cx, |hold, _| hold.armed = false);
+                        if !armed {
+                            return;
+                        }
+                    }
+                    f(event, window, cx)
+                })
             })
             .debug_selector({
                 let id = id.clone();
@@ -714,4 +817,51 @@ impl Button {
             .child(frame)
             .refine_style(&style))
     }
+}
+
+/// A Space press on a focused button, as `QAbstractButton` takes it
+/// (qtbase v6.12.1, `QAbstractButton::keyPressEvent`, `keyReleaseEvent`):
+/// down while Space is held, acting at its release; Escape while it is held
+/// lifts it without acting, and so does the focus leaving, which gpui's
+/// keyboard click already refuses (`ClickEvent::Keyboard` needs the press
+/// and the release under one focus).
+#[derive(Clone, Copy, Debug, Default)]
+struct SpaceHold {
+    /// Space is held: the button is drawn pressed.
+    held: bool,
+    /// A Space press began and was not lifted by Escape: its release acts.
+    armed: bool,
+}
+
+/// `base` held down by Space and lifted by its release or by Escape
+/// ([`SpaceHold`]).
+fn space_held(base: gpui_base::Button, hold: &gpui::Entity<SpaceHold>) -> gpui_base::Button {
+    let (down, up) = (hold.clone(), hold.clone());
+    base.on_key_down(move |event: &KeyDownEvent, window, cx| {
+        let key = &event.keystroke;
+        if key.modifiers.modified() {
+            return;
+        }
+        match key.key.as_str() {
+            "space" => {
+                down.update(cx, |hold, _| {
+                    hold.held = true;
+                    hold.armed = true;
+                });
+                window.refresh();
+            }
+            "escape" if down.read(cx).held => {
+                down.update(cx, |hold, _| *hold = SpaceHold::default());
+                window.refresh();
+                cx.stop_propagation();
+            }
+            _ => {}
+        }
+    })
+    .on_key_up(move |event: &KeyUpEvent, window, cx| {
+        if event.keystroke.key == "space" && up.read(cx).held {
+            up.update(cx, |hold, _| hold.held = false);
+            window.refresh();
+        }
+    })
 }

@@ -4228,6 +4228,23 @@ impl ButtonKind {
             _ => button,
         }
     }
+    /// native-theme's variant of this kind, which the theme-drawn
+    /// `widgets::Button` draws; `None` for a kind only gpui-component has.
+    /// `Bordered` stands for the platform's standard button on
+    /// gpui-component's, so it is the Standard one.
+    pub(crate) fn native(self) -> Option<native_theme::ButtonVariant> {
+        use native_theme::ButtonVariant;
+        match self {
+            Self::Default | Self::Bordered => Some(ButtonVariant::Standard),
+            Self::Primary => Some(ButtonVariant::Primary),
+            Self::Secondary => Some(ButtonVariant::Secondary),
+            Self::Danger => Some(ButtonVariant::Destructive),
+            Self::Ghost => Some(ButtonVariant::Flat),
+            Self::Link => Some(ButtonVariant::Link),
+            Self::DefaultOutline => Some(ButtonVariant::Outlined),
+            Self::Success | Self::Warning | Self::Info | Self::Text | Self::PrimaryOutline => None,
+        }
+    }
     /// The kind a Button asked for as `self` is built as under the installed
     /// theme: [`Self::built_with`] whether it states a hover border.
     pub(crate) fn built(self, cx: &App) -> Self {
@@ -4276,26 +4293,40 @@ pub(crate) struct DemoButton {
     pub icon: Option<SampleIcon>,
 }
 
-/// A Button refined by `geometry::button`.
+/// An application's Button: under a native theme the theme-drawn
+/// `widgets::Button` where native-theme has the variant, else
+/// gpui-component's, refined by `geometry::button`.
 pub(crate) fn button(ui: &Entity<InfoRegistry>, cx: &App, spec: DemoButton) -> Stateful<Div> {
-    button_turning(ui, cx, spec, None)
+    button_turning(ui, cx, spec, None, true, None)
 }
 
-/// A loading Button refined by `geometry::button`, without an icon of its
-/// own, given `spinner`, of the chosen icon theme, as its loading icon:
-/// since gpui-component 0.10.0 a loading Button without an icon shows its
-/// spinner where an icon would sit (button/button.rs:843-852). Where the
-/// chosen icon theme has none, it is given none, as a loading Button with
-/// an icon is given none, and the spinner turns its own default; so it is
-/// where the widget icons serve the chosen set's Loader, which that default
-/// then is ([`spinner_default`]).
+/// gpui-component's Button refined by `geometry::button` and, for the
+/// connector's variants, built with `variants::*`, under any theme.
+pub(crate) fn component_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    spec: DemoButton,
+) -> Stateful<Div> {
+    button_turning(ui, cx, spec, None, false, None)
+}
+
+/// A loading [`button`], its theme-drawn spinner drawing `icons`'
+/// indicator. gpui-component's, where it has no icon of its own, is given
+/// `spinner`, of the chosen icon theme, as its loading icon: since
+/// gpui-component 0.10.0 a loading Button without an icon shows its spinner
+/// where an icon would sit (button/button.rs:843-852). Where the chosen icon
+/// theme has none, it is given none, as a loading Button with an icon is
+/// given none, and the spinner turns its own default; so it is where the
+/// widget icons serve the chosen set's Loader, which that default then is
+/// ([`spinner_default`]).
 pub(crate) fn loading_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     spec: DemoButton,
-    spinner: SampleIcon,
+    spinner: Option<SampleIcon>,
+    icons: &SpinnerIcons,
 ) -> Stateful<Div> {
-    button_turning(ui, cx, spec, Some(spinner))
+    button_turning(ui, cx, spec, spinner, true, Some(icons))
 }
 
 /// What the Spinner's own default icon, gpui-component's Loader, is in this
@@ -4357,13 +4388,38 @@ pub(crate) fn spinner_note(icon: &SampleIcon, default: SpinnerDefault) -> String
     }
 }
 
-/// [`button`], and where `spinner` is given, a loading Button without an
-/// icon given it as its loading icon ([`loading_button`]).
+/// What a theme-drawn loading Button's spinner draws, at `place`: the
+/// indicator of the page's icon set, `icons`, where it has one, else an arc
+/// (`widgets::Spinner`); the system's set where `icons` is not given.
+#[cfg(feature = "widgets")]
+fn button_spinner_note(icons: Option<&SpinnerIcons>, place: &str) -> String {
+    let drawn = match icons {
+        Some(icons) if icons.indicator => format!(
+            "the {} icon set's own loading indicator, the page's",
+            icons.set.map_or("none", |set| set.name())
+        ),
+        Some(icons) => format!(
+            "an arc in spinner.color, spinner.stroke_width wide, as the page's icon set, {}, has no loading indicator",
+            icons.set.map_or("none", |set| set.name())
+        ),
+        None => "the system icon set's own loading indicator, or an arc in spinner.color where it has none".to_owned(),
+    };
+    format!(
+        "{place} while the Button loads, the theme's spinner at the icon's size, native_theme_gpui::widgets::Spinner: {drawn} (native-theme-gpui/widgets/button.rs, Button)"
+    )
+}
+
+/// [`button`], gpui-component's alone where not `native`
+/// ([`component_button`]), and where `spinner` is given, a loading Button
+/// without an icon given it as its loading icon ([`loading_button`]); a
+/// theme-drawn loading Button's spinner draws `icons`' indicator.
 fn button_turning(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     spec: DemoButton,
     spinner: Option<SampleIcon>,
+    native: bool,
+    icons: Option<&SpinnerIcons>,
 ) -> Stateful<Div> {
     let DemoButton {
         id,
@@ -4377,6 +4433,53 @@ fn button_turning(
     // `Button::icon` and `loading_icon` take an `Icon` (`ButtonIcon`) alone
     // (button/button.rs, button/button_icon.rs).
     let icon = icon.as_ref().map(SampleIcon::svg_only);
+    // Under a native theme, the connector's theme-drawn Button for every
+    // variant native-theme has: its states' looks and its ring are the
+    // theme's there, and a loading one turns the theme's spinner.
+    #[cfg(feature = "widgets")]
+    if let (Some(r), Some(variant)) = (resolved(cx).filter(|_| native), asked.native()) {
+        let disabled = state == ButtonState::Disabled;
+        let loading = state == ButtonState::Loading;
+        let drawn = icon.as_ref().and_then(SampleIcon::icon);
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::from(variant).state(if disabled {
+                WidgetState::DISABLED
+            } else {
+                WidgetState::NONE
+            }),
+            toolbar: false,
+            icon: drawn.is_some() || loading,
+            loading,
+        };
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .disabled(disabled)
+            .loading(loading)
+            .when_some(drawn, |button, icon| button.icon(icon))
+            .when_some(icons.filter(|_| loading), |button, icons| {
+                button.spinner_icons(icons.set, icons.theme.clone())
+            });
+        let place = if icon.is_some() {
+            "in place of the button's icon"
+        } else {
+            "where an icon would sit"
+        };
+        let spinner = button_spinner_note(icons, place);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            let info = match &icon {
+                Some(icon) => info.instance("icon", icon.note("the Button shows its label alone")),
+                None => info,
+            };
+            if loading {
+                info.instance("spinner", spinner)
+            } else {
+                info
+            }
+        });
+    }
+    #[cfg(not(feature = "widgets"))]
+    let _ = (native, icons);
     let spinner = spinner.as_ref().map(SampleIcon::svg_only);
     // Where the widget icons draw the chosen set's Loader, the Spinner's own
     // default is already that set's, so no loading icon is given: every
@@ -4503,6 +4606,47 @@ fn button_turning(
             .flex_none()
             .id(SharedString::from(format!("{id}-surface"))),
         None => button,
+    }
+}
+
+/// The theme-drawn `button` reporting itself as `id`, under the installed
+/// 0.8.0 theme `r`, drawn as `drawn_as` says: its info
+/// `info::buttons::native_button`'s, given `notes`; where the theme leaves
+/// a home its look needs without a value gpui can take, the widget draws
+/// gpui-component's own in its place (`widgets::ButtonLook::of`), which its
+/// info names. Its label, where an element of the list, is recorded as one.
+#[cfg(feature = "widgets")]
+pub(crate) fn theme_drawn_button(
+    ui: &Entity<InfoRegistry>,
+    r: &native_theme::ResolvedTheme,
+    id: &'static str,
+    button: widgets::Button,
+    drawn_as: info::buttons::NativeButton,
+    notes: impl FnOnce(WidgetInfo) -> WidgetInfo,
+) -> Stateful<Div> {
+    let button_info = theme_drawn_button_info(r, drawn_as);
+    button
+        .when_some(elements::label_observer(ui, id), |button, observer| {
+            button.on_part_bounds(observer)
+        })
+        .info(ui, id, notes(button_info))
+        .debug_selector(move || id.into())
+}
+
+/// The info of a theme-drawn Button under `r`, drawn as `drawn_as` says:
+/// `info::buttons::native_button`'s, or where the theme leaves a home its
+/// look needs without a value gpui can take, gpui-component's own in its
+/// place, named.
+#[cfg(feature = "widgets")]
+fn theme_drawn_button_info(
+    r: &native_theme::ResolvedTheme,
+    drawn_as: info::buttons::NativeButton,
+) -> WidgetInfo {
+    match widgets::ButtonLook::of(r, drawn_as.query, drawn_as.toolbar) {
+        Ok(look) => info::buttons::native_button(r, drawn_as, &look),
+        Err(unmapped) => {
+            info::inputs::drawn_by_upstream(WidgetInfo::new("Button"), "Button", unmapped.home())
+        }
     }
 }
 
@@ -7774,7 +7918,8 @@ pub(crate) fn message_scroller(
 }
 
 /// The Default Button reading `label`, refined by `geometry::button`, that
-/// hands `on_click` its click. `about` is its info's "click" line.
+/// hands `on_click` its click; under a native theme the theme-drawn
+/// Standard `widgets::Button`. `about` is its info's "click" line.
 pub(crate) fn action_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -7783,6 +7928,19 @@ pub(crate) fn action_button(
     about: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default(),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).on_click(on_click);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance("click", about)
+        });
+    }
     let mut button_info = info::buttons::button(
         cx.theme(),
         ButtonKind::Default,
@@ -8495,15 +8653,31 @@ pub(crate) fn built_tooltip_button(
         label,
         text,
     );
-    let button = native_info(
-        kind.apply(Button::new(id), cx),
-        cx,
-        native_theme_gpui::geometry::button,
-        "button",
-        &mut tooltip_info,
-    );
-    let button = kind.at_rest(button, cx, &mut tooltip_info);
-    let button = labelled(ui, cx, button, id, label);
+    let button = match theme_drawn_trigger(ui, cx, id, label) {
+        Some(button) => {
+            if let Some(note) = tooltip_info
+                .instance
+                .iter_mut()
+                .find(|n| n.what == "trigger")
+            {
+                note.text = format!(
+                    "a Standard Button reading {label}, the theme-drawn native_theme_gpui::widgets::Button, which reports through its tooltip. Its own look is the Buttons page's Standard Button's, which that Button states"
+                );
+            }
+            button
+        }
+        None => {
+            let button = native_info(
+                kind.apply(Button::new(id), cx),
+                cx,
+                native_theme_gpui::geometry::button,
+                "button",
+                &mut tooltip_info,
+            );
+            let button = kind.at_rest(button, cx, &mut tooltip_info);
+            labelled(ui, cx, button, id, label).into_any_element()
+        }
+    };
     let style = info::native_value(
         cx,
         native_theme_gpui::geometry::tooltip,
@@ -8547,7 +8721,24 @@ pub(crate) fn notification_button(
     label: &'static str,
     message: &'static str,
 ) -> Stateful<Div> {
+    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let notification = match severity {
+            Severity::Info => Notification::info(message),
+            Severity::Success => Notification::success(message),
+            Severity::Warning => Notification::warning(message),
+            Severity::Error => Notification::error(message),
+        };
+        window.push_notification(notification.title(severity.name()).autohide(true), cx);
+    };
     let mut button_info = info::feedback::notification(cx.theme(), severity, label, message);
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some() {
+        return widgets::Button::new(id)
+            .label(label)
+            .on_click(push)
+            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
+            .debug_selector(move || id.into());
+    }
     let button = labelled(
         ui,
         cx,
@@ -8561,29 +8752,69 @@ pub(crate) fn notification_button(
         id,
         label,
     )
-    .on_click(move |_ev, window, cx| {
-        let notification = match severity {
-            Severity::Info => Notification::info(message),
-            Severity::Success => Notification::success(message),
-            Severity::Warning => Notification::warning(message),
-            Severity::Error => Notification::error(message),
-        };
-        window.push_notification(notification.title(severity.name()).autohide(true), cx);
-    });
+    .on_click(push);
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
-/// The Feedback page's `LiveRegion` section: a Secondary Button reading
-/// Count, refined by `geometry::button`, whose click `on_count` takes, and
-/// beside it a `LiveRegion` reading "Counted {count}", empty while `count`
-/// is 0, which assistive technology announces as it changes.
-pub(crate) fn live_region(
+/// Under a native theme, the theme-drawn Standard Button reading `label`
+/// that reports through what it opens, its label recorded where an element
+/// of the list; `None` without one.
+#[cfg(feature = "widgets")]
+fn theme_drawn_trigger(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    count: usize,
-    gap: Option<Pixels>,
+    id: &'static str,
+    label: &'static str,
+) -> Option<AnyElement> {
+    resolved(cx)?;
+    Some(
+        widgets::Button::new(id)
+            .label(label)
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            })
+            .into_any_element(),
+    )
+}
+
+/// Without the theme-drawn widgets, none.
+#[cfg(not(feature = "widgets"))]
+fn theme_drawn_trigger(
+    _: &Entity<InfoRegistry>,
+    _: &App,
+    _: &'static str,
+    _: &'static str,
+) -> Option<AnyElement> {
+    None
+}
+
+/// The "trigger" line of a sample that reports through what its Button
+/// opens, where the Button is the theme-drawn one.
+#[cfg(feature = "widgets")]
+const THEME_DRAWN_TRIGGER: &str = "the theme-drawn native_theme_gpui::widgets::Button, a Standard one: its own look is the Buttons page's Standard Button's, which that Button states";
+
+/// The `LiveRegion` section's Secondary Button reading Count, whose click
+/// `on_count` takes: under a native theme the theme-drawn one, else
+/// gpui-component's refined by `geometry::button`.
+fn count_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
     on_count: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
+) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::secondary(),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(FEEDBACK_LIVE_BUTTON)
+            .label("Count")
+            .variant(native_theme::ButtonVariant::Secondary)
+            .on_click(on_count);
+        return theme_drawn_button(ui, r, FEEDBACK_LIVE_BUTTON, button, drawn_as, |info| info);
+    }
     let kind = ButtonKind::Secondary;
     let mut button_info = info::buttons::button(
         cx.theme(),
@@ -8608,6 +8839,21 @@ pub(crate) fn live_region(
         "Count",
     )
     .on_click(on_count);
+    InfoExt::info(button, ui, FEEDBACK_LIVE_BUTTON, button_info)
+        .debug_selector(|| FEEDBACK_LIVE_BUTTON.into())
+}
+
+/// The Feedback page's `LiveRegion` section: a Secondary Button reading
+/// Count ([`count_button`]), whose click `on_count` takes, and
+/// beside it a `LiveRegion` reading "Counted {count}", empty while `count`
+/// is 0, which assistive technology announces as it changes.
+pub(crate) fn live_region(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    count: usize,
+    gap: Option<Pixels>,
+    on_count: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
     let text = if count == 0 {
         String::new()
     } else {
@@ -8615,10 +8861,7 @@ pub(crate) fn live_region(
     };
     with_gap(h_flex(), gap)
         .items_center()
-        .child(
-            InfoExt::info(button, ui, FEEDBACK_LIVE_BUTTON, button_info)
-                .debug_selector(|| FEEDBACK_LIVE_BUTTON.into()),
-        )
+        .child(count_button(ui, cx, on_count))
         .child(
             LiveRegion::new(FEEDBACK_LIVE_REGION, text)
                 .info(
@@ -12095,8 +12338,10 @@ fn tool_icon_tinted(
     }
 }
 
-/// A toggle button that is on: a Default Button reading `label`, refined by
-/// `geometry::button`, shown selected, and refined by
+/// A toggle button reading `label`, `on` or off. Under a native theme the
+/// theme-drawn `widgets::Button`, toggled. Else, off, a plain [`button`];
+/// on, a Default Button refined by `geometry::button`, shown selected, and
+/// refined by
 /// `geometry::button_checked` -- filled with `button.body(CHECKED).fill` and
 /// lettered in `button.label(CHECKED).color`, each where a rule states it for
 /// the state. Upstream's selected style fills it with its `button_active`
@@ -12110,7 +12355,45 @@ pub(crate) fn toggle_button(
     cx: &App,
     id: &'static str,
     label: &'static str,
+    on: bool,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default().state(if on {
+                WidgetState::CHECKED
+            } else {
+                WidgetState::NONE
+            }),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).toggled(on);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance(
+                "state",
+                if on {
+                    "toggled on: drawn at CHECKED, and a screen reader is told it is pressed"
+                } else {
+                    "toggled off: drawn at rest, and a screen reader is told it is not pressed"
+                },
+            )
+        });
+    }
+    if !on {
+        return button(
+            ui,
+            cx,
+            DemoButton {
+                id,
+                label,
+                kind: ButtonKind::Bordered,
+                state: ButtonState::Idle,
+                icon: None,
+            },
+        );
+    }
     let mut button_info = info::buttons::checked_toggle(
         info::buttons::button(
             cx.theme(),
@@ -12168,7 +12451,8 @@ pub(crate) fn toggle_state_line(checked_fill: bool, checked_label: bool) -> Stri
     format!("selected: on, filled with {fill} and lettered in {text}")
 }
 
-/// A dialog's default button, the one Enter activates, reading `label`.
+/// A dialog's default button, the one Enter activates, reading `label`:
+/// under a native theme the theme-drawn `widgets::Button` at DEFAULT.
 /// Where the installed 0.8.0 theme gives it a look of its own
 /// (`native_theme_gpui::variants::default_button`, a rule stating
 /// `button.body(DEFAULT).fill`), a Button on that custom variant, refined by
@@ -12185,6 +12469,22 @@ pub(crate) fn dialog_default_button(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default().state(WidgetState::DEFAULT),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).default_button(true);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance(
+                "default",
+                "a dialog's default button, Button::default_button: drawn at DEFAULT, as the theme states it; the look alone, as the row holds no dialog",
+            )
+        });
+    }
     let own = resolved(cx).map(|r| -> native_theme_gpui::Mapped<_> {
         let variant = native_theme_gpui::variants::default_button(r, cx)?;
         let rest = native_theme_gpui::geometry::default_button_rest(r)?;
