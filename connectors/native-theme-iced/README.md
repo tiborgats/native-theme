@@ -287,7 +287,9 @@ let controls: Column<'_, Message> = column![
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
-  takes the focus; Up, Down, Home and End move the selection. The rows are
+  takes the focus; Up, Down, Home and End move the selection and scroll it
+  into view. Rows past the panel's end scroll in the crate's scroll area,
+  inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze).
 - `pick_list_handle` — draws the platform's open chevron handle.

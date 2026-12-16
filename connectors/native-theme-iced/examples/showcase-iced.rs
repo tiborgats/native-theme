@@ -2028,6 +2028,8 @@ struct State {
     aw_tabs_active: usize,
     /// The selected item of the `Sidebar`.
     aw_sidebar_active: usize,
+    /// The selected row of the connector's `widgets::SideBar`.
+    side_bar_selected: usize,
     /// The `SelectionList`'s options. It borrows them, so they live here.
     aw_list_options: Vec<String>,
     /// The index the `SelectionList` has selected, if any.
@@ -2321,6 +2323,7 @@ impl State {
             aw_tab_bar_active: 0,
             aw_tabs_active: 0,
             aw_sidebar_active: 0,
+            side_bar_selected: 0,
             aw_list_options: vec![
                 "Adwaita".to_string(),
                 "Breeze".to_string(),
@@ -3067,6 +3070,7 @@ enum Message {
     AwTabBarSelected(usize),
     AwTabsSelected(usize),
     AwSidebarSelected(usize),
+    SideBarSelected(usize),
     AwListSelected(usize, String),
     AwCardToggled,
     AwActionChosen(String),
@@ -3441,6 +3445,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::AwTabBarSelected(i) => state.aw_tab_bar_active = i,
         Message::AwTabsSelected(i) => state.aw_tabs_active = i,
         Message::AwSidebarSelected(i) => state.aw_sidebar_active = i,
+        Message::SideBarSelected(i) => state.side_bar_selected = i,
         Message::AwListSelected(index, value) => {
             state.aw_list_selected = Some(index);
             state.aw_last_action = format!("SelectionList: {value}");
@@ -14039,6 +14044,7 @@ enum UnlistedKey {
     AwMenu,
     AwTabBar,
     AwSidebar,
+    SideBar,
     AwSpinner,
     AwSelectionList,
     BasePalette,
@@ -14091,6 +14097,7 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::AwMenu => aw_menu_info(state),
         UnlistedKey::AwTabBar => aw_tab_bar_info(state),
         UnlistedKey::AwSidebar => aw_sidebar_info(state),
+        UnlistedKey::SideBar => side_bar_info(state),
         UnlistedKey::AwSpinner => aw_spinner_info(state),
         UnlistedKey::AwSelectionList => aw_selection_list_info(state),
         UnlistedKey::BasePalette => base_palette_info(state),
@@ -22816,6 +22823,112 @@ fn aw_tab_bar_info(state: &State) -> String {
     )
 }
 
+/// The pages of the Extra page's `widgets::SideBar`: more rows than its
+/// panel shows at once, so they scroll.
+const SIDE_BAR_PAGES: [&str; 8] = [
+    "General",
+    "Appearance",
+    "Icons",
+    "Fonts",
+    "Shortcuts",
+    "Network",
+    "Storage",
+    "About",
+];
+
+/// The row of [`SIDE_BAR_PAGES`] the side bar's section header stands
+/// before.
+const SIDE_BAR_SECTION_BEFORE: usize = 5;
+
+/// The Widget Info of the Extra page's `widgets::SideBar`: its panel's and
+/// its rows' colours from the contract's rows, and the lengths it lays its
+/// rows by.
+fn side_bar_info(state: &State) -> String {
+    let next = state.shown();
+    let s = &next.sidebar;
+    let (rest, selected) = (WidgetState::NONE, WidgetState::SELECTED);
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let label = |flags: WidgetState| native_theme_iced::text_color_of(&s.item_label(flags));
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "panel",
+            "SideBar",
+            "panel",
+            "sidebar.container(NONE).fill",
+            drawn_fill(&s.container(rest)),
+        ),
+        toggle_paint(
+            "selected row",
+            "SideBar",
+            "selected, rest",
+            "sidebar.item(SELECTED).fill",
+            drawn_fill(&s.item(selected)),
+        ),
+        toggle_paint(
+            "selected row, unfocused view",
+            "SideBar",
+            "selected, rest, unfocused view",
+            "sidebar.item(SELECTED | UNFOCUSED_VIEW).fill",
+            drawn_fill(&s.item(selected | unfocused)),
+        ),
+        toggle_paint(
+            "hovered row, unfocused view",
+            "SideBar",
+            "unselected, hovered, unfocused view",
+            "sidebar.item(HOVER | UNFOCUSED_VIEW).fill",
+            drawn_fill(&s.item(WidgetState::HOVER | unfocused)),
+        ),
+        toggle_paint(
+            "label",
+            "SideBar",
+            "unselected, rest",
+            "sidebar.item_label(NONE).color",
+            label(rest),
+        ),
+        toggle_paint(
+            "selected label",
+            "SideBar",
+            "selected, rest",
+            "sidebar.item_label(SELECTED).color",
+            label(selected),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let width = match s.width {
+        Some(width) => format!("{}, sidebar.width", px_text(width)),
+        None => "the widest row's: sidebar.width unstated".to_owned(),
+    };
+    let gap = match s.item_gap {
+        Some(gap) => format!("{}, sidebar.item_gap", px_text(gap)),
+        None => "none: sidebar.item_gap unstated".to_owned(),
+    };
+    widget_tooltip(
+        "SideBar (native_theme_iced::widgets::SideBar)",
+        &colours,
+        &[
+            ("width", width.as_str()),
+            ("row gap", gap.as_str()),
+            (
+                "row",
+                "sidebar.item(..).margin and .padding, iced's button padding on a side \
+                 the theme leaves unstated",
+            ),
+            (
+                "icon",
+                "sidebar.item_icon(NONE).size, sidebar.icon_inset, sidebar.icon_text_gap, \
+                 sidebar.icon_room",
+            ),
+            (
+                "rows past the end",
+                "scroll in the connector's scroll area (widgets::scroll), scrollbar.*",
+            ),
+        ],
+        &[],
+    )
+}
+
 /// The Widget Info of the Extra page's iced_aw Sidebar.
 fn aw_sidebar_info(state: &State) -> String {
     let next = state.shown();
@@ -23395,6 +23508,69 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
+    // The connector's side bar of the same pages and more, with a section
+    // header: as high as the card beside it, so its rows scroll.
+    let item_label = next.sidebar.item_label(WidgetState::NONE);
+    let page = |label: &'static str| text(label).text(&item_label, &next.typography);
+    let own_bar: Element<'_, Message> = match native_theme_iced::widgets::SideBar::new(
+        next,
+        SIDE_BAR_PAGES
+            .iter()
+            .map(|label| Element::from(page(label))),
+        state.side_bar_selected,
+        Message::SideBarSelected,
+    ) {
+        Ok(bar) => bar
+            .section(SIDE_BAR_SECTION_BEFORE, page("System"))
+            .id("side-bar")
+            .into(),
+        Err(unmapped) => text(format!("The side bar is not drawn: {unmapped}"))
+            .body(next)
+            .into(),
+    };
+    let own_side_demo = hoverable(
+        UnlistedKey::SideBar,
+        column![
+            title("SideBar (native_theme_iced::widgets::SideBar)"),
+            row![
+                own_bar,
+                container(
+                    column![
+                        caption_text(
+                            state,
+                            format!(
+                                "{}: the row chosen.",
+                                SIDE_BAR_PAGES
+                                    .get(state.side_bar_selected)
+                                    .copied()
+                                    .unwrap_or_default()
+                            ),
+                            None,
+                        ),
+                        caption(
+                            "The side bar is as high as this card: the rows past its end \
+                             scroll, under the wheel."
+                        ),
+                        caption(
+                            "A press on a row chooses it and gives the side bar the focus; \
+                             Up, Down, Home and End then choose and scroll it into view."
+                        ),
+                    ]
+                    .spacing(gap.widget)
+                )
+                .padding(card_padding(next))
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |panel, style| { panel.style(style) }
+                )
+                .width(Fill),
+            ]
+            .spacing(gap.widget),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
     // ---- Spinner ----
 
     let diameter = next.spinner.diameter;
@@ -23473,6 +23649,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         tab_demo,
         separator_line(next),
         side_demo,
+        own_side_demo,
         separator_line(next),
         spinner_demo,
         separator_line(next),
@@ -26467,6 +26644,18 @@ mod tests {
         assert_eq!(
             state.aw_sidebar_active, 1,
             "Sidebar: the selection did not reach the state"
+        );
+
+        // The connector's SideBar, below iced_aw's.
+        assert_eq!(state.side_bar_selected, 0);
+        let messages = drive(state, |ui| click_last_text(ui, "Appearance"));
+        assert!(
+            matches!(messages.as_slice(), [Message::SideBarSelected(1)]),
+            "SideBar: {messages:?}"
+        );
+        assert_eq!(
+            state.side_bar_selected, 1,
+            "SideBar: the selection did not reach the state"
         );
 
         // MenuBar: a root item is one of our own buttons. The window's own

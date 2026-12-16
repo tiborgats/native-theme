@@ -66,10 +66,15 @@ fn three(
     )
 }
 
-/// The side bar's box and each node in it.
+/// The side bar's box and each node of its rows and headers.
 fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
     let bar = Layout::new(&window.node);
-    (bar.bounds(), bar.children().collect())
+    (
+        bar.bounds(),
+        content(bar)
+            .map(|rows| rows.children().collect())
+            .unwrap_or_default(),
+    )
 }
 
 /// The pixel at logical `(x, y)` of a scale 1 shot.
@@ -343,5 +348,123 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
         mouse::Cursor::Unavailable,
     );
     assert!(chosen.borrow().is_empty(), "the end");
+    Ok(())
+}
+
+/// Twenty rows of [`label`] in [`SIZE`]'s side bar.
+fn twenty(r: &ResolvedTheme) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    bar_of(
+        r,
+        (0..20).map(|_| ListRow::new(label("Row"))).collect(),
+        0,
+        None,
+    )
+}
+
+/// Rows past the panel's end scroll (K167): the wheel over them moves them
+/// up, so a press where the first row stood chooses a later one; End, with
+/// the focus, chooses the last row and scrolls it into view at the
+/// panel's foot.
+#[test]
+fn rows_past_the_end_scroll() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = twenty(&r)?;
+    let (bar, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let last = nodes.get(19).ok_or("no row 19")?.bounds();
+    assert!(last.y + last.height > bar.height, "the rows overflow");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -60.0 },
+        }),
+        at(first.center()),
+    );
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    let after_wheel = chosen.borrow().last().copied().ok_or("nothing chosen")?;
+    assert!(after_wheel > 0, "a later row: {after_wheel}");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(first.center()),
+    );
+
+    let (mut window, chosen) = twenty(&r)?;
+    window.focus(ID);
+    let end = key_event(keyboard::Key::Named(key::Named::End), None, false);
+    assert!(send(&mut window, end, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![19]);
+    let [_, _, bottom, _] = side_bar_look(&r)?.inset;
+    let foot = Point::new(first.center_x(), bar.y + bar.height - bottom - 2.0);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(foot),
+    );
+    assert_eq!(*chosen.borrow(), vec![19, 19], "the last row at the foot");
+    Ok(())
+}
+
+/// A section header lies between the rows it is put between, laid as a row
+/// without an icon, and a press on it chooses nothing.
+#[test]
+fn a_section_header_lies_between_rows() -> TestResult {
+    let r = kde();
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let bar = SideBar::new(
+        &r,
+        LABELS.iter().map(|t| ListRow::new(label(t))),
+        0,
+        move |i| push.borrow_mut().push(i),
+    )?
+    .section(1, label("Header"))
+    .id(widget::Id::new(ID));
+    let mut window = Window::new(bar.into(), SIZE)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second), Some(header)) = (nodes.first(), nodes.get(1), nodes.get(3))
+    else {
+        return Err("no rows or header".into());
+    };
+    let (first, second, header) = (first.bounds(), second.bounds(), header.bounds());
+    assert_eq!(header.y, first.y + first.height, "after the first row");
+    assert_eq!(second.y, header.y + header.height, "before the second");
+    let text = nodes
+        .get(3)
+        .and_then(|header| header.children().next())
+        .ok_or("no header label")?
+        .bounds();
+    assert_eq!(text.x, 6.0, "laid as a row without an icon");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(header.center()),
+    );
+    assert!(chosen.borrow().is_empty(), "the header chooses nothing");
+    Ok(())
+}
+
+/// From right to left a row's icon and label are mirrored: the icon 5 from
+/// the row's right edge, the text ending 28 from it (K167's row mirrored).
+#[test]
+fn a_row_from_right_to_left_is_mirrored() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let rows = vec![ListRow::new(label("General")).icon(Icon::in_text_color(square()))];
+    let (window, _) = bar_of(&r, rows, 0, None)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.first().ok_or("no row")?;
+    let bounds = row.bounds();
+    let parts: Vec<Rectangle> = row.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    let right = bounds.x + bounds.width;
+    assert_eq!(right - (icon.x + icon.width), 5.0, "the icon");
+    assert_eq!(right - (text.x + text.width), 28.0, "the text");
     Ok(())
 }

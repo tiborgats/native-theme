@@ -261,6 +261,11 @@ type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
 >;
 
+/// The track's look a [`SwitchBox`] takes, off or on, while a key holds it
+/// pressed.
+#[cfg(feature = "widgets")]
+type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
+
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
 /// (`toggler.rs:251-466`), the size of the track and of a thumb that
 /// overhangs it, painting the track and then the thumb over it in
@@ -271,7 +276,7 @@ struct SwitchBox<'a, Message> {
     on_toggle: Option<Message>,
     style: SwitchStyle<'a>,
     /// The track's look, on or off, while a key holds the switch pressed.
-    pressed: Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>,
+    pressed: PressedStyle<'a>,
     width: f32,
     track_height: f32,
     /// The track's corner radius where the style states none.

@@ -832,10 +832,10 @@ where
 
 /// Scrolls the first scroll area it meets so that the span from `top` to
 /// `bottom` of its content is in view.
-struct Reveal {
-    top: f32,
-    bottom: f32,
-    done: bool,
+pub(crate) struct Reveal {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    pub(crate) done: bool,
 }
 
 impl Operation for Reveal {
