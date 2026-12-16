@@ -814,11 +814,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   label, a separator or a bar title's colour: the rows of `widgets::menu`
   draw them, and under `DrawPath::Backdrop` (an application's own bar) the
   open path's row is still `iced_aw`'s `path` quad. In `widgets::menu`, a
-  submenu's first row lies level with the row that opened it, whatever
-  `menu.submenu_offset`'s second number states (`iced_aw`'s `Menu` has one
-  offset); a menu taller than its window, which `iced_aw` cuts to a slice
-  and scrolls inside a panel that stays, is drawn without the theme's
-  shadow; only `bar` waits before it opens a submenu, a `panel` in an
+  submenu's panel lies `menu.submenu_offset`'s second number below the row
+  that opened it, but no higher than its top padding and line above that
+  row (`iced_aw` lays a submenu's first entry no higher than the row); a
+  `panel` in an application's own bar that `iced_aw` cuts to a slice,
+  taller than its window, is drawn without the theme's shadow (`bar` draws
+  it, from the overlay's layout, which a `panel` alone cannot read); only
+  `bar` waits before it opens a submenu, a `panel` in an
   application's own bar opens it at once; a bar title at rest takes
   `menu.item_label(NONE)`'s colour where `menu_bar.item_label(NONE)` states
   none;
