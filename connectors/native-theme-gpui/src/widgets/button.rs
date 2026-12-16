@@ -169,9 +169,12 @@ impl ButtonLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::Unmapped) where the label leaves its colour,
-    /// family, size, weight or slant unstated in a state, or the body states
-    /// what a [`PartFrame`] cannot draw.
+    /// [`Unmapped`](crate::Unmapped), naming the home, where the label leaves
+    /// its colour unstated at the query's state, with HOVER or with PRESSED
+    /// added, or its family, size, weight or slant unstated at the query's
+    /// state, or where the body states in one of those three states what a
+    /// [`PartFrame`] cannot draw. [`Button`] renders gpui-component's own in
+    /// its place then.
     pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
         let homes = if toolbar {
             Homes {
@@ -277,8 +280,16 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// gpui-component's. Its tooltip is the theme-drawn [`super::Tooltip`],
 /// after `timings.tooltip_show_ms` where stated, and its text the button's
 /// description, or its name where the button has neither a label nor an
-/// accessibility label. Without a native theme, or where the theme states
-/// what it cannot draw, it renders gpui-component's `Button`.
+/// accessibility label. While it has the focus, its body, label and icon are
+/// read with the flag its ring is read at, `FOCUS_VISIBLE` for a focus that
+/// followed a key, wherever the ring is shown by the theme's trigger.
+///
+/// It renders gpui-component's `Button` in its place without a native
+/// theme, and wherever [`ButtonLook::of`] gives [`Unmapped`](crate::Unmapped)
+/// for its query, which names the home: where the label leaves its colour
+/// unstated at rest, under the pointer or pressed, or its family, size,
+/// weight or slant unstated, or where the body states in one of those states
+/// what a [`PartFrame`] cannot draw.
 pub struct Button {
     id: ElementId,
     label: Option<SharedString>,
@@ -494,22 +505,61 @@ impl Styled for Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(source) = ThemeSource::of(cx) else {
-            return self.fallback();
-        };
-        let query = self.query(WidgetState::NONE);
+        match self.built(window, cx) {
+            Ok(built) => built.into_any_element(),
+            Err(fallback) => fallback,
+        }
+    }
+}
+
+impl Button {
+    /// The theme-drawn button as it renders, on gpui-base's; gpui-component's
+    /// own in its place as the error where it draws that one.
+    pub(crate) fn built(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<gpui_base::Button, AnyElement> {
         let toolbar = self.toolbar;
-        let Some(look) = source.look(|r| ButtonLook::of(r, query, toolbar)) else {
-            return self.fallback();
+        let Some(no_focus) = ThemeSource::of(cx)
+            .map(|ThemeSource::Next(r)| toolbar && r.toolbar.button_takes_focus == Some(false))
+        else {
+            return Err(self.fallback());
         };
-        let ThemeSource::Next(r) = source;
-        let rest = body_at(r, query, toolbar);
-        let no_focus = toolbar && r.toolbar.button_takes_focus == Some(false);
+        let focus = window
+            .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let focused = !no_focus && focus.is_focused(window);
+        let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return Err(self.fallback());
+        };
+        let homes = if toolbar {
+            RingHomes::TOOLBAR_BUTTON
+        } else {
+            RingHomes::BUTTON
+        };
+        let resting = self.query(WidgetState::NONE);
+        let shown = seen.map_or(WidgetState::NONE, |by_key| {
+            super::shown_focus(
+                r,
+                by_key,
+                OwnTrigger::KeyboardOnly,
+                |r, s| body_at(r, resting.state(resting.state | s), toolbar),
+                homes,
+            )
+        });
+        let query = self.query(shown);
+        let Ok(look) = ButtonLook::of(r, query, toolbar) else {
+            return Err(self.fallback());
+        };
+        let rest = body_at(r, resting, toolbar);
         let delay = r.timings.tooltip_show_ms;
         let inert = self.disabled || self.loading;
         let frame = if inert {
             PartFrame::new(
-                &rest,
+                &body_at(r, query, toolbar),
                 if toolbar {
                     "toolbar.button"
                 } else {
@@ -528,20 +578,9 @@ impl RenderOnce for Button {
             )
         };
         let Ok(frame) = frame else {
-            return self.fallback();
+            return Err(self.fallback());
         };
-        let focus = window
-            .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
-        let focused = !no_focus && focus.is_focused(window);
-        let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
-        let at = query.state;
-        let homes = if toolbar {
-            RingHomes::TOOLBAR_BUTTON
-        } else {
-            RingHomes::BUTTON
-        };
+        let at = resting.state;
         let variant = self.variant;
         let ring = seen.and_then(|by_key| {
             ThemeSource::of(cx)?.ring(
@@ -648,7 +687,8 @@ impl RenderOnce for Button {
         } else {
             None
         };
-        base.group(GROUP)
+        Ok(base
+            .group(GROUP)
             .items_stretch()
             .line_height(gpui::relative(1.))
             .when(!height_stated, |base| base.h(BUTTON_HEIGHT))
@@ -672,7 +712,6 @@ impl RenderOnce for Button {
                 move || format!("{id}")
             })
             .child(frame)
-            .refine_style(&style)
-            .into_any_element()
+            .refine_style(&style))
     }
 }

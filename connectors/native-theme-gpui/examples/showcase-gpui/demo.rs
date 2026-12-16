@@ -5073,10 +5073,15 @@ fn text_field(
     let input = match sample {
         FieldSample::Plain => input,
         FieldSample::Token => {
-            input_info = match resolved(cx) {
+            // Where the builder gives `Unmapped`, the chip is upstream's and
+            // the info names the home.
+            let token_style =
+                info::built(cx, native_theme_gpui::geometry::input_token, "input_token");
+            input_info = match resolved(cx).filter(|_| token_style.applies()) {
                 Some(r) => info::inputs::with_native_token(input_info, cx.theme(), r),
                 None => info::inputs::with_token(input_info, cx.theme()),
             };
+            token_style.record(&mut input_info);
             input.token(|ctx, _, cx| {
                 let token = InputToken::new(ctx);
                 // A selected chip keeps upstream's selection.

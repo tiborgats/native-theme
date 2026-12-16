@@ -1065,3 +1065,29 @@ pub use button::{
 };
 
 into_element!(Button);
+
+/// The focus flag a control that has the focus, `by_key` whether it
+/// followed a key press ([`focus_seen`]), adds to the query of its parts: the
+/// one its ring is read at ([`focus_state`]) wherever [`ThemeSource::ring`]
+/// would show that ring, by the trigger of the indicator [`part_focus`]
+/// picks for `part` at that state, else `own`; none where the ring is shown
+/// for keyboard focus only and the focus followed no key.
+fn shown_focus(
+    r: &native_theme::ResolvedTheme,
+    by_key: bool,
+    own: OwnTrigger,
+    part: impl FnOnce(&native_theme::ResolvedTheme, WidgetState) -> native_theme::PartStyle,
+    homes: RingHomes,
+) -> WidgetState {
+    let at = focus_state(by_key);
+    let part = part(r, at);
+    let keyboard_only = match part_focus(r, &part, homes).and_then(|(f, _)| f.trigger) {
+        Some(trigger) => trigger == FocusTrigger::KeyboardOnly,
+        None => own == OwnTrigger::KeyboardOnly,
+    };
+    if by_key || !keyboard_only {
+        at
+    } else {
+        WidgetState::NONE
+    }
+}

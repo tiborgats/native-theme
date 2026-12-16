@@ -138,7 +138,23 @@ fn check_body(
     whole: f32,
     what: &str,
 ) {
-    let quads = quads_on(cx, b);
+    check_body_ringed(cx, b, part, whole, what, None);
+}
+
+/// [`check_body`] of a focused button whose ring, a line in `ring`, may lie
+/// on the body's box: that line is not read as the body's.
+fn check_body_ringed(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    part: &native_theme::PartStyle,
+    whole: f32,
+    what: &str,
+    ring: Option<Hsla>,
+) {
+    let quads: Vec<_> = quads_on(cx, b)
+        .into_iter()
+        .filter(|q| ring.is_none_or(|ring| !same(q.border_color, ring)))
+        .collect();
     let (fill, line) = wanted(part, whole);
     if let Some(fill) = fill.filter(|f| f.a > 0.0) {
         assert!(
@@ -261,6 +277,86 @@ fn every_button_state_draws_its_body(cx: &mut TestAppContext) {
     }
 }
 
+/// Review of G2 G3, item 2: every variant hovered, pressed and focused by a
+/// key draws `button.body` at that query, light and dark, under kde-breeze,
+/// adwaita and windows-11 (the states the builder sets are
+/// [`every_button_state_draws_its_body`]'s). A press focuses the button by
+/// the pointer, so the pressed query holds the focus flag the theme's
+/// trigger shows for such a focus.
+#[gpui::test]
+fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
+    const IDS: [&str; 5] = ["v0", "v1", "v2", "v3", "v4"];
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let cx = window_with_resolved(
+                cx,
+                preset,
+                ctx.clone(),
+                |_| {},
+                Box::new(|_, _| {
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .children(IDS.iter().zip(VARIANTS).map(|(id, variant)| {
+                            Button::new(*id)
+                                .label("B")
+                                .variant(variant)
+                                .into_any_element()
+                        }))
+                        .child(Button::new("other").label("Other"))
+                        .into_any_element()
+                }),
+            );
+            away(cx);
+            for (id, variant) in IDS.iter().zip(VARIANTS) {
+                let q = ButtonQuery::from(variant);
+                let at = |s: WidgetState| r.button.body(q.state(s));
+                let what = format!("{preset:?} {:?} {variant:?}", ctx.scheme);
+                let b = bounds(cx, id);
+                cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                settle(cx);
+                check_body(
+                    cx,
+                    b,
+                    &at(WidgetState::HOVER),
+                    1.0,
+                    &format!("{what} hovered"),
+                );
+                cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+                settle(cx);
+                let by_pointer = crate::widgets::shown_focus(
+                    &r,
+                    false,
+                    crate::widgets::OwnTrigger::KeyboardOnly,
+                    |r, s| r.button.body(q.state(s)),
+                    crate::widgets::RingHomes::BUTTON,
+                );
+                check_body(
+                    cx,
+                    b,
+                    &at(WidgetState::PRESSED | by_pointer),
+                    1.0,
+                    &format!("{what} pressed"),
+                );
+                cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
+                away(cx);
+                cx.simulate_keystrokes("tab");
+                cx.update(|window, cx| window.focus_next(cx));
+                redraw(cx);
+                cx.simulate_keystrokes("shift-tab");
+                cx.update(|window, cx| window.focus_prev(cx));
+                settle(cx);
+                let shown = at(WidgetState::FOCUS_VISIBLE);
+                let ring =
+                    crate::widgets::part_focus(&r, &shown, crate::widgets::RingHomes::BUTTON)
+                        .and_then(|(f, _)| crate::widgets::ring_stroke_color_of(&f.stroke));
+                check_body_ringed(cx, b, &shown, 1.0, &format!("{what} by Tab"), ring);
+            }
+        }
+    }
+}
+
 /// A window of one button `b` built by `build` under `preset`.
 fn one_button(
     cx: &mut TestAppContext,
@@ -268,10 +364,21 @@ fn one_button(
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
     build: fn() -> Button,
 ) -> &mut VisualTestContext {
+    one_button_in(cx, preset, ThemeContext::light(), edit, build)
+}
+
+/// [`one_button`] under `ctx`.
+fn one_button_in(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    ctx: ThemeContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    build: fn() -> Button,
+) -> &mut VisualTestContext {
     let cx = window_with_resolved(
         cx,
         preset,
-        ThemeContext::light(),
+        ctx,
         edit,
         Box::new(move |_, _| {
             div()
@@ -385,6 +492,74 @@ fn the_ring_stays_until_the_focus_moves(cx: &mut TestAppContext) {
     );
 }
 
+/// Whether a quad on the box `b` draws a line in `colour`.
+fn lined_on(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    quads_on(cx, b)
+        .iter()
+        .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, colour))
+}
+
+/// The focus moved onto `b`, the first of two buttons, by the keyboard: off
+/// it with Tab and back with Shift+Tab, a frame between, as the keys would
+/// move it (the harness binds neither).
+fn tab_onto_first(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    redraw(cx);
+    cx.simulate_keystrokes("shift-tab");
+    cx.update(|window, cx| window.focus_prev(cx));
+    settle(cx);
+}
+
+/// Review of G2 G3, item 1: under kde-breeze, which states the focused
+/// body for a focus that followed a key (`button.body(FOCUS_VISIBLE)`: the
+/// Highlight line, and a flat button's own), a standard and a flat button
+/// focused by Tab draw that body, light and dark; focused by a click, which
+/// the theme's keyboard-only trigger does not show, they draw the rest look.
+#[gpui::test]
+fn a_focus_by_key_draws_the_focused_body(cx: &mut TestAppContext) {
+    let builds: [(ButtonVariant, fn() -> Button); 2] = [
+        (ButtonVariant::Standard, || Button::new("b").label("B")),
+        (ButtonVariant::Flat, || {
+            Button::new("b").label("B").variant(ButtonVariant::Flat)
+        }),
+    ];
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (variant, build) in builds {
+            let what = format!("{:?} {variant:?}", ctx.scheme);
+            let at = |s: WidgetState| r.button.body(ButtonQuery::from(variant).state(s));
+            let rest = at(WidgetState::NONE);
+            let shown = at(WidgetState::FOCUS_VISIBLE);
+            let focus_line = wanted(&shown, 1.0).1.filter(|l| l.a > 0.0);
+            assert!(
+                focus_line.is_some() && wanted(&rest, 1.0).1 != focus_line,
+                "{what}: the theme no longer tells the focused body apart"
+            );
+            let cx = one_button_in(cx, Preset::KdeBreeze, ctx.clone(), |_| {}, build);
+            let b = bounds(cx, "b");
+            cx.simulate_click(b.center(), Modifiers::default());
+            away(cx);
+            assert!(
+                cx.update(|window, cx| window.focused(cx).is_some()),
+                "{what}: a click focuses it"
+            );
+            check_body(cx, b, &rest, 1.0, &format!("{what} clicked"));
+            if let Some(line) = focus_line {
+                assert!(
+                    !lined_on(cx, b, line),
+                    "{what}: no focused line after a click"
+                );
+            }
+            tab_onto_first(cx);
+            check_body(cx, b, &shown, 1.0, &format!("{what} by Tab"));
+            if let Some(line) = focus_line {
+                assert!(lined_on(cx, b, line), "{what}: the focused line after Tab");
+            }
+        }
+    }
+}
+
 /// 4734, 3148: the icon stands at `button.icon`'s size, else 1 rem, and the
 /// label `button.icon_text_gap` after it.
 #[gpui::test]
@@ -433,15 +608,11 @@ fn a_disabled_button_fades_by_its_opacity(cx: &mut TestAppContext) {
     check_body(cx, b, &part, opacity, "disabled");
 }
 
-/// The node gpui-base's button writes for `button`.
+/// The node the button `button` writes as it renders, theme-drawn.
 fn node_of(button: Button, window: &mut Window, cx: &mut gpui::App) -> accesskit::Node {
-    let focus = cx.focus_handle();
-    a11y_node(
-        accesskit::Role::Button,
-        Some(button.base(&focus, false)),
-        window,
-        cx,
-    )
+    let built = button.built(window, cx).ok();
+    assert!(built.is_some(), "theme-drawn under kde-breeze");
+    a11y_node(accesskit::Role::Button, built, window, cx)
 }
 
 /// A button's name is its accessibility label, else its label, its tooltip
@@ -472,6 +643,7 @@ fn the_accessibility_tree_names_a_button(cx: &mut TestAppContext) {
                             cx,
                         ),
                         node_of(Button::new("c").label("Bold").toggled(true), window, cx),
+                        node_of(Button::new("e").label("Italic").toggled(false), window, cx),
                         node_of(
                             Button::new("d")
                                 .label("Shown")
@@ -512,8 +684,63 @@ fn the_accessibility_tree_names_a_button(cx: &mut TestAppContext) {
                 None,
                 Some(accesskit::Toggled::True)
             ),
+            (
+                Some("Italic".to_owned()),
+                None,
+                Some(accesskit::Toggled::False)
+            ),
             (Some("Announced".to_owned()), None, None),
         ]
+    );
+}
+
+/// Review of G2 G3, item 4: a loading button is faded to
+/// `LOADING_OPACITY` as a whole, shows the spinner in the icon's place,
+/// swallows a click and stays a Tab stop.
+#[gpui::test]
+fn a_loading_button_is_inert_faded_and_a_tab_stop(cx: &mut TestAppContext) {
+    let clicks: Rc<RefCell<usize>> = Rc::default();
+    let c = clicks.clone();
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let c = c.clone();
+            Button::new("l")
+                .icon(gpui_component::IconName::Check)
+                .label("Saving")
+                .loading(true)
+                .on_click(move |_, _, _| *c.borrow_mut() += 1)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let b = bounds(cx, "l");
+    check_body(
+        cx,
+        b,
+        &r.button.body(WidgetState::NONE),
+        crate::widgets::LOADING_OPACITY,
+        "loading",
+    );
+    let icon = bounds(cx, "l-icon");
+    assert!(
+        cx.debug_bounds("native-spinner")
+            .is_some_and(|s| icon.contains(&s.center())),
+        "the spinner in the icon's place"
+    );
+    cx.simulate_click(b.center(), Modifiers::default());
+    redraw(cx);
+    assert_eq!(*clicks.borrow(), 0, "the click is swallowed");
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    redraw(cx);
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "still a Tab stop"
     );
 }
 
