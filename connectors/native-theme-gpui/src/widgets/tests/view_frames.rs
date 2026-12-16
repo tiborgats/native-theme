@@ -237,16 +237,12 @@ fn a_focused_view_shows_it_under_every_preset(cx: &mut TestAppContext) {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(*preset, &context);
             let (cx, focus) = framed(cx, Some(&r), |frame| frame);
-            cx.executor()
-                .advance_clock(std::time::Duration::from_secs(1));
-            redraw(cx);
+            fades::pass(cx, 1000);
             let rest = scene(cx);
             cx.simulate_keystrokes("a");
             cx.update(|window, cx| window.focus(&focus, cx));
             redraw(cx);
-            cx.executor()
-                .advance_clock(std::time::Duration::from_secs(1));
-            redraw(cx);
+            fades::pass(cx, 1000);
             let (focused, rest) = (format!("{:?}", scene(cx)), format!("{rest:?}"));
             assert!(focused != rest, "{preset:?}, {:?}", context.scheme);
         }
