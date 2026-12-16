@@ -755,18 +755,32 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   table (a bar laid over it, a sheet) stays above the whole of it.
 - **Lists and tables:** `widgets::ListRow` draws `list.highlight` at the
   row's state inset by its margin, with its outline, and letters the row in
-  `list.item_label`; it draws nothing of its own for a right-clicked row (the
-  model states no such state). `widgets::TableParts` draws a `DataTable`'s
-  header cells (`list.header` hovered and pressed where the cell sorts,
-  `list.header_separator`, the sort arrow), a hovered row's outline, the grid
-  (`list.grid_shown`) and a selected row's or cell's text; the application
-  sorts in `HeadCell::on_sort`, one column at a time, and leaves its columns
-  unsortable for gpui-component, whose own sort buttons, and its sort by
-  several keys, an application that needs them keeps instead. Where a column
-  is resizable gpui-component paints its own 1 px line in `table_row_border`
-  (`list.grid_color`) at the column's trailing edge over the header's
-  separator; and a row's hover fill is gpui-component's, in the
-  `table_hover` token (`list.highlight(HOVER)`'s fill).
+  `list.item_label`, right to left from the right; it draws nothing of its
+  own for a right-clicked row (the model states no such state). Tell it and
+  `TableParts` whether the view has the focus (`view_focused`): a selected
+  row of a view without it is drawn with `UNFOCUSED_VIEW`, Qt's Inactive
+  group. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
+  over the whole cell, hovered and pressed where the cell sorts, at
+  `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
+  after every section but the one `HeadCell::last` marks; the sort arrow),
+  a row's selected fill and its outline under the pointer, the grid
+  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
+  Hand it the table's `header_row_height` and a column's own paddings
+  (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
+  gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
+  click anywhere on the cell runs and which selects no column, one column at
+  a time, and leaves its columns unsortable for gpui-component, whose own
+  sort buttons, and its sort by several keys, an application that needs
+  them keeps instead. Where a column is resizable gpui-component paints its
+  own 1 px line in `table_row_border` (`list.grid_color`), `border` under
+  the pointer, at the column's trailing edge after the cell: inside a
+  `widgets::TableLayer` official GPUI draws the header's separator over it,
+  while outside one, and on GPUI Fast in any case, the line lies over the
+  separator. gpui-component draws a 1 px line in `border` along the header
+  row's lower edge, outside the cells it clips, so a theme whose header has
+  a bottom line of its own (`kde-breeze`) shows two lines there. A row's
+  hover fill is gpui-component's, in the `table_hover` token
+  (`list.highlight(HOVER)`'s fill).
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width

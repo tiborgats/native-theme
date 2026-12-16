@@ -938,3 +938,69 @@ fn a_disabled_field_is_faded_once_as_a_whole(base: &mut TestAppContext) {
     });
     assert!(filled, "the frame's fill in {fill:?}");
 }
+
+/// G7 review: under adwaita, whose disabled field is wrapped in a box
+/// faded as a whole, a disabled and an enabled field side by side in a flex
+/// row 400 wide are laid alike: their frames the same size.
+#[gpui::test]
+fn a_disabled_field_is_laid_as_an_enabled_one_in_a_row(cx: &mut TestAppContext) {
+    const ROW: &str = "row";
+    let ctx = ThemeContext::light();
+    let r = preset_resolved(Preset::Adwaita, &ctx);
+    assert!(
+        r.input.disabled_opacity.is_some_and(|fade| fade < 1.0),
+        "precondition: adwaita fades a disabled field, which wraps it"
+    );
+    let cx = window_with(
+        cx,
+        Some((Preset::Adwaita, ctx)),
+        Box::new(move |window, cx| {
+            let field = |key: &'static str, disabled: bool, window: &mut Window, cx: &mut App| {
+                let state = window.use_keyed_state(key, cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Text")
+                });
+                TextField::input(&state, Input::new(&state)).disabled(disabled)
+            };
+            let enabled = field("enabled", false, window, cx);
+            let disabled = field("disabled", true, window, cx);
+            div()
+                .debug_selector(|| ROW.into())
+                .flex()
+                .w(px(400.))
+                .child(enabled)
+                .child(disabled)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, ROW);
+    // The fields' frames: the tallest filled boxes in the row, from the left.
+    let mut frames = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid().is_some_and(|c| c.a > 0.)
+                    && q.bounds.intersects(&row.scale(scale))
+            })
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>()
+    });
+    let tallest = frames
+        .iter()
+        .map(|b| b.size.height)
+        .fold(gpui::ScaledPixels(0.), |a, b| if b > a { b } else { a });
+    frames.retain(|b| b.size.height == tallest);
+    frames.sort_by(|a, b| a.left().0.total_cmp(&b.left().0));
+    let [enabled, disabled] = frames[..] else {
+        panic!("not the two fields' frames: {frames:?}");
+    };
+    assert!(
+        disabled.left() >= enabled.right(),
+        "the fields overlap: {enabled:?} {disabled:?}"
+    );
+    assert_eq!(
+        enabled.size, disabled.size,
+        "the enabled field's frame {enabled:?} and the disabled one's {disabled:?}"
+    );
+}

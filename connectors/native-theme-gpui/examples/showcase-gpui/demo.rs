@@ -6260,6 +6260,9 @@ pub(crate) struct BodyRow {
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
+    /// The table's view has not the focus, which draws a selected row of
+    /// `widgets::TableParts::row` as such a view's.
+    pub unfocused: bool,
 }
 
 /// The `DataTable`'s header row, reading `columns`, as `render_header` hands
@@ -6576,6 +6579,9 @@ pub(crate) struct ListRow {
     /// Whether the row is the List's first and its last: there its fill meets
     /// the frame (`at_edges`).
     edges: [bool; 2],
+    /// Whether the List has not the focus (`view_focused`).
+    #[cfg(feature = "widgets")]
+    unfocused: bool,
 }
 
 impl ListRow {
@@ -6593,7 +6599,18 @@ impl ListRow {
             selected: false,
             right_clicked: false,
             edges: [false; 2],
+            #[cfg(feature = "widgets")]
+            unfocused: false,
         }
+    }
+
+    /// Whether the List has the focus: without it a row the connector's
+    /// `widgets::ListRow` draws is drawn as such a view's
+    /// (`ListRow::view_focused` there).
+    #[cfg(feature = "widgets")]
+    pub(crate) fn view_focused(mut self, focused: bool) -> Self {
+        self.unfocused = !focused;
+        self
     }
 
     /// The row as the List's `first` and its `last`: its fill is rounded by
@@ -6888,26 +6905,20 @@ impl RowBox {
 impl ListRow {
     /// The row as `native_theme_gpui::widgets::ListRow` draws it under the
     /// installed 0.8.0 theme, an odd row marked alternate where the theme
-    /// alternates rows (`ListRowLook::alternates`); `Err` with the row where
-    /// no theme is installed or `ListRowLook::of` does not map it, which then
-    /// is a `ListItem`.
+    /// alternates rows (`widgets::TableParts::stripes`); `Err` with the row
+    /// where no theme is installed, which then is a `ListItem`.
     fn native(self, cx: &App) -> Result<Stateful<Div>, Self> {
-        use native_theme_gpui::widgets::ListRowLook;
-        let at = if self.selected {
-            WidgetState::SELECTED
-        } else {
-            WidgetState::NONE
-        };
-        let alternates = value(cx, |r| {
-            ListRowLook::of(r, native_theme::ListQuery::new(at)).map(|look| look.alternates)
-        });
-        let (Some(r), Some(Ok(alternates))) = (resolved(cx), alternates) else {
+        let Some(r) = resolved(cx) else {
             return Err(self);
         };
+        let alternates =
+            native_theme_gpui::widgets::TableParts::of(cx, gpui_component::Size::default())
+                .stripes();
         let alternate = alternates && !self.ix.is_multiple_of(2);
         let id = format!("{}-{}", self.prefix, self.ix);
         let state = ListRowState::of(self.selected, self.right_clicked);
-        let row_info = info::data::native_list_row(r, &self.label, state, alternate);
+        let row_info =
+            info::data::native_list_row(r, &self.label, state, alternate, self.unfocused);
         // The text in a box of its own extent, which the layout dump records
         // where the row is one of the list's (`elements::list_row_text`).
         let text = div().relative().child(self.label).children(
@@ -6919,6 +6930,7 @@ impl ListRow {
         let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
             .alternate(alternate)
+            .view_focused(!self.unfocused)
             .selected(self.selected)
             .secondary_selected(self.right_clicked)
             .child(label);

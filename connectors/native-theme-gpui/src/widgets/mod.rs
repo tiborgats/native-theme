@@ -1067,8 +1067,10 @@ mod list_row;
 mod table;
 mod table_parts;
 
-pub use list_row::{ListRow, ListRowLook};
+pub use list_row::ListRow;
+#[cfg(test)]
+pub(crate) use list_row::ListRowLook;
 pub use table::TableLayer;
-pub use table_parts::{HeadCell, TableParts};
+pub use table_parts::{HeadCell, TableCell, TableParts};
 
-into_element!(ListRow, HeadCell);
+into_element!(ListRow, HeadCell, TableCell);

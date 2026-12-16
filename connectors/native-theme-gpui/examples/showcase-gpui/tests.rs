@@ -8058,16 +8058,21 @@ fn the_basic_list_shows_three_rows(cx: &mut TestAppContext) {
         row.size.height * 3. + frame + frame,
         "the List box is not three rows ({row:?}) and its frame ({frame:?}) tall"
     );
-    // Item 2 is selected, its text in the list's selection text colour.
+    // Item 2 is selected, its text in the list's selection text colour: with
+    // the `widgets` feature that of a List without the focus.
     let info = settle_on(&mut cx, &showcase, "basic-list-row-1");
     assert_eq!(
         info.as_ref().map(|i| i.title()),
         Some(format!("{LIST_ROW_KIND} · Item 2, selected"))
     );
+    let home = if cfg!(feature = "widgets") {
+        "list.item_label(SELECTED|UNFOCUSED_VIEW).color"
+    } else {
+        "list.item_label(SELECTED).color"
+    };
     assert!(
-        info.as_ref()
-            .is_some_and(|i| i.to_text().contains("list.item_label(SELECTED).color")),
-        "the selected row's text is not list.item_label(SELECTED).color: {info:?}"
+        info.as_ref().is_some_and(|i| i.to_text().contains(home)),
+        "the selected row's text is not {home}: {info:?}"
     );
 }
 
@@ -9135,12 +9140,14 @@ fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<P
     cx.update(|window, _| gpui_kit::test::TestWindowExt::find(window, id).bounds())
 }
 
-/// The Data page's sort control sorts the rows: one click descending by the
-/// Role column, the next ascending, the third back to the rows as given, the
-/// cycle upstream's `TableState::perform_sort` steps its button through.
-/// With the `widgets` feature the control is the column's header cell
-/// (`SampleTableDelegate::step_sort`), which every column has; without it
-/// upstream's sort button (`SampleTableDelegate::perform_multi_sort`).
+/// The Data page's sort control sorts the rows. With the `widgets` feature
+/// the control is the column's header cell (`SampleTableDelegate::step_sort`),
+/// which every column has, and it steps as a Qt header section does: one
+/// click ascending by the Role column, the next descending, the third
+/// ascending again, never back to the rows as given. Without it the control
+/// is upstream's sort button (`SampleTableDelegate::perform_multi_sort`):
+/// one click descending, the next ascending, the third back to the rows as
+/// given, the cycle upstream's `TableState::perform_sort` steps it through.
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -9161,7 +9168,12 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
         "the table's Role column is not sortable"
     );
     let role = sortable.unwrap_or_default();
-    for (descending, label) in [(true, "descending"), (false, "ascending")] {
+    let steps = if cfg!(feature = "widgets") {
+        [(false, "ascending"), (true, "descending")]
+    } else {
+        [(true, "descending"), (false, "ascending")]
+    };
+    for (descending, label) in steps {
         click_sort(&mut cx, role);
         assert_eq!(
             table_rows(&mut cx, &showcase),
@@ -9182,15 +9194,17 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
         }
     }
     click_sort(&mut cx, role);
+    #[cfg(feature = "widgets")]
+    assert_eq!(
+        table_rows(&mut cx, &showcase),
+        sorted(given, role, false),
+        "the header cell's third click did not sort the rows ascending again"
+    );
+    #[cfg(not(feature = "widgets"))]
     assert_eq!(
         table_rows(&mut cx, &showcase),
         given,
         "the sort button's third click did not restore the rows as given"
-    );
-    #[cfg(feature = "widgets")]
-    assert!(
-        cx.debug_bounds("native-sort-arrow").is_none(),
-        "an unsorted table shows a sort arrow"
     );
 }
 
@@ -9234,9 +9248,11 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
         "the moved Role column does not hold the roles"
     );
     click_sort(&mut cx, 0);
+    // The first click sorts ascending on a header cell, as a Qt header
+    // does, and descending on upstream's sort button.
     assert_eq!(
         table_rows(&mut cx, &showcase),
-        sorted(moved, 0, true),
+        sorted(moved, 0, cfg!(not(feature = "widgets"))),
         "the moved Role column's sort button did not sort the rows by the roles"
     );
 }
@@ -9428,17 +9444,22 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
             .any(|n| n.what == "text" && n.text.starts_with("list.item_label(NONE)"))
     });
     if styled && cfg!(feature = "widgets") {
-        // `widgets::ListRow` letters the row itself, and claims the colour.
+        // `widgets::ListRow` letters the row itself, and claims the colour,
+        // as a row of a List without the focus.
         let r = theme(&mut cx, &showcase);
         let want = r.as_ref().and_then(|r| {
-            native_theme_gpui::text_color_of(&r.list.item_label(native_theme::WidgetState::NONE))
+            native_theme_gpui::text_color_of(
+                &r.list.item_label(native_theme::WidgetState::UNFOCUSED_VIEW),
+            )
         });
         assert_eq!(
             text_claim.map(|c| (c.field, Some(c.value))),
-            Some(("list.item_label(NONE).color", want)),
-            "the row's text is list.item_label(NONE)'s colour, and its info does not say so: {info:?}"
+            Some(("list.item_label(UNFOCUSED_VIEW).color", want)),
+            "the row's text is list.item_label(UNFOCUSED_VIEW)'s colour, and its info does not say so: {info:?}"
         );
-        // A selected row's in list.item_label(SELECTED)'s.
+        // A selected row's in list.item_label(SELECTED)'s, the click giving
+        // the List the focus in the active window.
+        activate(&mut cx);
         click(&mut cx, "data-list-row-1");
         let info = settle_on(&mut cx, &showcase, "data-list-row-1");
         let selected = info
@@ -15336,7 +15357,8 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
 
 /// The Basic List's unselected rows under the pointer are outlined in the
 /// installed 0.8.0 theme's `list.highlight(HOVER)` stroke, its colour at its
-/// width (`widgets::ListRow`; without the `widgets` feature a box over the
+/// width, with `UNFOCUSED_VIEW` where the feature draws the rows of the List,
+/// which has not the focus (`widgets::ListRow`; without the `widgets` feature a box over the
 /// row in its suffix, `demo::ListRow`), and at rest they are not: under
 /// kde-breeze light, rows 1 and 3; the selected row 2 in its own
 /// highlight's line with the feature, and never without it. With that
@@ -15350,8 +15372,15 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     let r = theme(&mut cx, &showcase);
+    // The List has not the focus: `widgets::ListRow` draws its rows as such
+    // a view's.
+    let view = if cfg!(feature = "widgets") {
+        WidgetState::UNFOCUSED_VIEW
+    } else {
+        WidgetState::NONE
+    };
     let expected = r.as_ref().and_then(|r| {
-        let hovered = r.list.highlight(WidgetState::HOVER);
+        let hovered = r.list.highlight(WidgetState::HOVER | view);
         Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
     });
     assert!(
@@ -15371,8 +15400,8 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
     };
     let (selected_rest, selected_hovered) = if cfg!(feature = "widgets") {
         (
-            edge_of(WidgetState::SELECTED),
-            edge_of(WidgetState::SELECTED | WidgetState::HOVER),
+            edge_of(WidgetState::SELECTED | view),
+            edge_of(WidgetState::SELECTED | WidgetState::HOVER | view),
         )
     } else {
         (None, None)
@@ -15412,7 +15441,7 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
     );
     install_next(&mut cx, &patched);
     show(&mut cx, &showcase, Page::Basic);
-    let hovered = patched.list.highlight(WidgetState::HOVER);
+    let hovered = patched.list.highlight(WidgetState::HOVER | view);
     let patched_edge = state_stroke_color_of(&hovered).zip(stroke_width_of(&hovered));
     assert!(
         patched_edge.is_some_and(|(patched, _)| patched != colour),
@@ -18144,8 +18173,9 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// kde-breeze light: in the active window it paints the list's selection,
 /// in the inactive one `colors.selection.unfocused_background`, and its
 /// info claims both pairs, the fill painted in each state among them. The
-/// List's selected row, a gpui-component `ListItem`, keeps `list_active`
-/// in both. Under GPUI Fast, whose frames paint glyphs under
+/// List's selected row keeps one fill in both: with the `widgets` feature
+/// `list.highlight(SELECTED|UNFOCUSED_VIEW)`'s, as the List has not the
+/// focus, without it a `ListItem`'s `list_active`. Under GPUI Fast, whose frames paint glyphs under
 /// [`PaintedGlyphs`], the row's glyphs are lettered in the pair's text:
 /// `list.item_label(SELECTED).color` in the active window,
 /// `colors.selection.unfocused_foreground` in the inactive one.
@@ -18193,7 +18223,15 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
         ],
         "the selected row's info does not claim both pairs: {info:?}"
     );
-    let list_active = cx.update(|_, cx| Theme::global(cx).list_active);
+    // The List's selected row: with the `widgets` feature a
+    // `widgets::ListRow` of a List without the focus, in either window;
+    // without it a `ListItem` in `list_active`.
+    #[cfg(feature = "widgets")]
+    let list_fill = drawn_fill(&r.list.highlight(
+        native_theme::WidgetState::SELECTED | native_theme::WidgetState::UNFOCUSED_VIEW,
+    ));
+    #[cfg(not(feature = "widgets"))]
+    let list_fill = Some(cx.update(|_, cx| Theme::global(cx).list_active));
     #[cfg(feature = "gpui-fast")]
     assert_ne!(
         claimed[1], claimed[3],
@@ -18238,8 +18276,8 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     assert_eq!(
         seen,
         [
-            (true, claimed[0], Some(list_active)),
-            (false, claimed[2], Some(list_active)),
+            (true, claimed[0], list_fill),
+            (false, claimed[2], list_fill),
         ],
         "(window active, the table's selected row's fill, the List's selected row's fill) \
          in the active and the inactive window"

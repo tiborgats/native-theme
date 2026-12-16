@@ -734,6 +734,15 @@ const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
 
+/// `list` with its own focus handed to its delegate, whose rows are drawn as
+/// a view's without the focus while the list has none.
+#[cfg(feature = "widgets")]
+fn list_focus(mut list: ListState<SampleListDelegate>, cx: &App) -> ListState<SampleListDelegate> {
+    let focus = gpui::Focusable::focus_handle(&list, cx);
+    list.delegate_mut().focus = Some(focus);
+    list
+}
+
 /// The Data page's `DataTable` columns. With the `widgets` feature none is
 /// sortable for gpui-component: the header cells sort the rows themselves
 /// (`widgets::TableParts::head_cell`, `SampleTableDelegate::step_sort`), as
@@ -1823,8 +1832,25 @@ impl Showcase {
                 right_clicked_row: None,
                 #[cfg(feature = "widgets")]
                 sort: None,
+                #[cfg(feature = "widgets")]
+                focus: None,
+                #[cfg(feature = "widgets")]
+                unfocused: true,
+                #[cfg(feature = "widgets")]
+                parts: native_theme_gpui::widgets::TableParts::of(
+                    cx,
+                    crate::support::data_table_size(cx),
+                ),
             };
-            TableState::new(delegate, window, cx).multi_sort(true)
+            let table = TableState::new(delegate, window, cx).multi_sort(true);
+            #[cfg(feature = "widgets")]
+            let table = {
+                let mut table = table;
+                let focus = gpui::Focusable::focus_handle(&table, cx);
+                table.delegate_mut().focus = Some(focus);
+                table
+            };
+            table
         });
         // The rows' infos follow what the table selects (support.rs,
         // `SampleTableDelegate::follow`).
@@ -1850,8 +1876,13 @@ impl Showcase {
                     "Archive".into(),
                 ],
                 selected: None,
+                #[cfg(feature = "widgets")]
+                focus: None,
             };
-            ListState::new(delegate, window, cx)
+            let list = ListState::new(delegate, window, cx);
+            #[cfg(feature = "widgets")]
+            let list = list_focus(list, cx);
+            list
         });
         let basic_list = cx.new(|cx| {
             let delegate = SampleListDelegate {
@@ -1861,6 +1892,8 @@ impl Showcase {
                     .map(|n| SharedString::from(format!("Item {n}")))
                     .collect(),
                 selected: Some(BASIC_LIST_SELECTED),
+                #[cfg(feature = "widgets")]
+                focus: None,
             };
             let mut state = ListState::new(delegate, window, cx);
             state.set_selected_index(
@@ -1868,6 +1901,8 @@ impl Showcase {
                 window,
                 cx,
             );
+            #[cfg(feature = "widgets")]
+            let state = list_focus(state, cx);
             state
         });
 
