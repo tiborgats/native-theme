@@ -363,9 +363,9 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         .not_themeable(
             "fill",
             match host {
-                MenuHost::Row if native.is_some() => "the bar's own, menu_bar.bar(NONE).fill where the theme states one (platform-facts §2.6, §2.13)",
+                MenuHost::Row if native.is_some() => "none behind the titles: the row's, menu_bar.bar(NONE).fill where the theme states one, shows through, as the row draws it under its own padding too (MenuBar::unfilled; platform-facts §2.6, §2.13)",
                 MenuHost::Row => "none behind the titles: the window's background shows through, as no native theme is installed",
-                MenuHost::TitleBar => "the bar's own, menu_bar.bar(NONE).fill where the theme states one, over the title bar's fill",
+                MenuHost::TitleBar => "none behind the titles: the title bar's fill shows through (MenuBar::unfilled); the model's menu-bar fill, menu_bar.bar(NONE).fill, applies to the menu-bar row (platform-facts §2.6, §2.13)",
             },
         )
         .instance(

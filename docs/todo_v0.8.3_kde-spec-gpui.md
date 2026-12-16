@@ -532,7 +532,7 @@ impl MenuBuilder {
     pub fn section(self, label: impl Into<SharedString>) -> Self;   // a heading
     pub fn submenu(self, label: impl Into<SharedString>, f: impl Fn(MenuBuilder) -> MenuBuilder + 'static) -> Self;
 }
-pub struct MenuBar;   // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>; of(menus, cx) -> Self; menu(title, f: impl Fn(MenuBuilder) -> MenuBuilder)
+pub struct MenuBar;   // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>; of(menus, cx) -> Self; menu(title, f: impl Fn(MenuBuilder) -> MenuBuilder); unfilled() where the row it stands in draws the fill
 pub struct InputMenuLabels;   // Default (English), a method per label, set_global(cx, labels)
 pub trait ContextMenuExt { fn native_context_menu(self, f: …) -> …; }   // on any element
 impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button

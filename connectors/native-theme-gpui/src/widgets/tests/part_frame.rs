@@ -726,6 +726,48 @@ fn no_quad_reaches_outside_the_box(cx: &mut TestAppContext) {
     }
 }
 
+/// A line 1 px wide on one side is one device pixel wide at scale 1.25
+/// wherever the part stands, as gpui's own border is (`snap_stroke`): at
+/// the second place the line's two edges, each rounded by itself, would be
+/// two device pixels apart. gpui lays elements out on device pixels, so the
+/// part is painted on bounds between two.
+#[gpui::test]
+fn a_side_s_line_is_one_width_at_every_place(cx: &mut TestAppContext) {
+    let scale = 1.25_f32;
+    // gpui rounds an edge to the nearest device pixel, a half toward zero.
+    let rounded = |at: f32| (at * scale - 0.5).ceil();
+    let mut apart = Vec::new();
+    for left in [20.0_f32, 20.4] {
+        let part = lined(1.0, 1.0, StrokeAlign::Inside, false);
+        let cx = window_with(
+            cx,
+            None,
+            Box::new(move |_, _| {
+                let frame = PartFrame::new(&part, "test").expect("maps");
+                let at = Bounds::new(point(px(left), px(20.)), gpui::size(px(100.), px(40.)));
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |_, (), window, _| frame.paint_at(at, window),
+                )
+                .size_full()
+                .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        apart.push(rounded(left + 1.0) - rounded(left));
+        let lines: Vec<_> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(crate::hsla(BLACK)))
+                .map(|q| (q.bounds.origin.x.0, q.bounds.size.width.0))
+                .collect()
+        });
+        assert_eq!(lines, vec![(rounded(left), 1.0)], "at {left}");
+    }
+    assert_eq!(apart, [1.0, 2.0], "the two places round apart");
+}
+
 /// A line narrower than a device pixel is drawn one device pixel wide, its
 /// alpha times its share of that pixel (design run 13).
 #[gpui::test]

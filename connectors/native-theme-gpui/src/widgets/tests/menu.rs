@@ -1263,6 +1263,34 @@ fn bar_stage(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<MenuBar
     (cx, bar, anchor)
 }
 
+/// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it.
+#[gpui::test]
+fn an_unfilled_bar_draws_no_fill(cx: &mut TestAppContext) {
+    let r = kde();
+    let bar_fill = fill(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar(NONE)");
+    for (unfilled, painted) in [(false, 1), (true, 0)] {
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |window, cx| {
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    let bar = MenuBar::of(Vec::new(), cx).menu("File", |b| b);
+                    if unfilled { bar.unfilled() } else { bar }
+                });
+                div().child(bar).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let fills = cx.update(|window, _| {
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(bar_fill))
+                .count()
+        });
+        assert_eq!(fills, painted, "unfilled {unfilled}");
+    }
+}
+
 /// As `QMenuBar` under Plasma (measured 2026-12-16, Breeze 6.8.4, Qt
 /// 6.12.1, `kde-measure/menubar-keys`): Alt alone does nothing; Right and
 /// Left move between the open menus; Escape closes the menu, leaves no

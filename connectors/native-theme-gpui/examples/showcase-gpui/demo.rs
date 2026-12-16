@@ -924,7 +924,9 @@ pub(crate) struct MenuBar {
 impl MenuBar {
     pub(crate) fn new(ui: Entity<InfoRegistry>, cx: &mut Context<Self>) -> Self {
         let bar = cx.new(|cx| {
-            let mut bar = widgets::MenuBar::of(crate::chrome::menus(), cx);
+            // The row draws the bar's fill, its own padding included
+            // (`menu_bar`); in the title bar the title bar's shows through.
+            let mut bar = widgets::MenuBar::of(crate::chrome::menus(), cx).unfilled();
             bar.part_bounds(Rc::new(move |part, bounds, window, cx| {
                 if let Some(id) = menu_part_element(part) {
                     #[cfg(test)]
@@ -3262,7 +3264,8 @@ pub(crate) fn splitter_handle(
             // line lies, from the boundary back over the panel before it,
             // `splitter.divider_width` wide; the handle's own pixel for
             // gpui-component's hairline.
-            let width = HANDLE_SIZE + splitter_reserve(cx).unwrap_or_default();
+            let width =
+                px(HANDLE_SIZE.as_f32() + splitter_reserve(cx).unwrap_or_default().as_f32());
             let recorded = div()
                 .absolute()
                 .top_0()

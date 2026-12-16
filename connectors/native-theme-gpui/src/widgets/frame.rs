@@ -327,6 +327,13 @@ impl PartFrame {
         }
     }
 
+    /// Paints the look at rest on `bounds`, which gpui's layout would first
+    /// put on device pixels.
+    #[cfg(test)]
+    pub(super) fn paint_at(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+        self.rest().paint(bounds, None, window);
+    }
+
     /// The look at rest.
     fn rest(&self) -> &Look {
         match &self.looks {
@@ -732,8 +739,11 @@ impl Look {
     /// the pixel the fill reaches ([`Look::fill_ends`]),
     /// `1 − (1 − f·s)(1 − σ)`, a line narrower than a device pixel of
     /// `scale` by its share of it ([`pixel_share`]). Where the sides differ,
-    /// the least of the four, as the mesh takes one number for the whole
-    /// edge. `None` where nothing is laid over that share.
+    /// the least of the four: the mesh takes one number for the whole edge
+    /// and draws a cell the stronger, the more is to lie over it, so a side
+    /// with less over it than the number says would show shadow that nothing
+    /// covers; by the least, none does. `None` where nothing is laid over
+    /// that share.
     fn under(&self, fade: f32, scale: f32) -> Option<f32> {
         let fill = match self.fill {
             Some(fill) => fill.a * fade,

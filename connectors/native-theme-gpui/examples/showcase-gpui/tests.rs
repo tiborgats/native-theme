@@ -14740,6 +14740,11 @@ fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
         fill,
         "the menu-bar row is not filled with menu_bar.bar(NONE).fill"
     );
+    let painted = quads_inside(&mut cx, CHROME_MENU_BAR)
+        .iter()
+        .filter(|q| q.background.as_solid() == fill)
+        .count();
+    assert_eq!(painted, 1, "the bar's fill is painted once, by the row");
 }
 
 /// A menu title takes the bar's own look where the theme states it

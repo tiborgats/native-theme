@@ -1995,6 +1995,7 @@ pub struct MenuBar {
     restore: Option<FocusHandle>,
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     parts: Option<MenuPartBounds>,
+    unfilled: bool,
 }
 
 impl MenuBar {
@@ -2020,7 +2021,17 @@ impl MenuBar {
             restore: None,
             titles_at: Rc::default(),
             parts: None,
+            unfilled: false,
         }
+    }
+
+    /// Draws no fill of its own, for a bar in an application's row that is
+    /// wider than its titles and draws `menu_bar.bar`'s fill itself, or in a
+    /// title bar, whose fill shows through.
+    #[must_use]
+    pub fn unfilled(mut self) -> Self {
+        self.unfilled = true;
+        self
     }
 
     /// Reports, to `observer`, the bounds each title and, while one is open,
@@ -2266,7 +2277,7 @@ impl Render for MenuBar {
                 .with_priority(1),
             )
         });
-        let fill = theme.as_ref().and_then(|r| {
+        let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {
             crate::fill_of(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar")
                 .ok()
                 .flatten()
