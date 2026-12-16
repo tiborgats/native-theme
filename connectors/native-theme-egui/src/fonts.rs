@@ -4,7 +4,7 @@
 //! every other text style of the atlas's four themes that asks for another family, weight or
 //! slant, and that the plan has a face for, is drawn in a `FontFamily::Name` of its own, that
 //! face followed by the chain it replaces, which a font provider of this crate hands epaint
-//! ([`ThemeFonts`], the 0.8.3 spec, E2); and every face is validated with epaint's own parse before epaint sees it, so epaint's
+//! (`ThemeFonts`, the 0.8.3 spec, E2); and every face is validated with epaint's own parse before epaint sees it, so epaint's
 //! release-mode parse panic is unreachable (spec §8.2). This crate reads no file itself: the bytes
 //! come from the application ([`FontPlan::face`]) or, with feature `system-fonts`, from
 //! native-theme (`font_plan_from_system`, a plain name: an intra-doc link to a feature-gated

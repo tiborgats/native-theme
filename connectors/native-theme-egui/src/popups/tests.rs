@@ -322,7 +322,13 @@ fn a_picture_goes_with_what_it_was_painted_with() -> TestResult {
             .unwrap()
             .install(ctx);
     };
-    let fonts: Change = |ctx| ctx.set_fonts(egui::FontDefinitions::default());
+    // not egui's own, which a context with no faces of the system's draws already
+    let fonts: Change = |ctx| {
+        let mut other = egui::FontDefinitions::default();
+        let family = egui::FontFamily::Name("other".into());
+        other.families.insert(family, vec!["Hack".to_owned()]);
+        ctx.set_fonts(other);
+    };
     let scale: Change = |ctx| ctx.set_pixels_per_point(1.5);
     // more large glyphs than the font atlas has room for
     let full: Change = |ctx| {

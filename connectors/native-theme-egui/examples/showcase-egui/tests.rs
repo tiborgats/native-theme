@@ -19409,7 +19409,8 @@ fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Resul
 /// (`Node::scroll_to_me`), ends above the status bar and, where `far`, in the page's whole view,
 /// below the page tabs too; a widget recorded as one of `nested_kinds`, a nested scroll area's,
 /// where `far` first after the page is scrolled to the end farther from it, its first or its
-/// last widget, so the page itself has to scroll back to it. How many nested widgets were scrolled to, and how many
+/// last widget (the nearer one where it is not laid out there), so the page itself has to scroll
+/// back to it. How many nested widgets were scrolled to, and how many
 /// of those lay out of the page's view before their scroll. The chrome's widgets, those above the
 /// page tabs' foot at start (where the page, scrolled to its top, shows none), the status bar's
 /// and the side panel's, are not the page's and are left out.
@@ -19463,12 +19464,19 @@ fn scrolled_to_above_the_status_bar(
             && inner
             && let Some(((first, first_y), (last, last_y))) = ends
         {
-            let end = if (y - first_y).abs() > (last_y - y).abs() {
-                first
+            // from the farther end, or the nearer one where the farther leaves it not laid out
+            let ends = if (y - first_y).abs() > (last_y - y).abs() {
+                [first, last]
             } else {
-                last
+                [last, first]
             };
-            scroll_to(&mut harness, end);
+            for end in ends {
+                scroll_to(&mut harness, end);
+                let laid_out = By::new().predicate(move |n| n.locate().0 == id);
+                if harness.query_all(laid_out).next().is_some() {
+                    break;
+                }
+            }
         }
         let Some((before, after)) = scroll_to(&mut harness, id) else {
             continue;

@@ -4920,7 +4920,9 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
 /// body label of three lines is 54 high at one pixel per point. egui adds one spacing in points
 /// to the face's row, which epaint measures at each scale on its own whole physical pixels, and
 /// the atlas knows no scale: measured 2026-12-16, three lines are 52.78 high at 1.25, 54 at 1.5
-/// and 52.5 at 2 (the 0.8.3 spec's E20, trial O6), so only 1 is asserted.
+/// and 52.5 at 2 (the 0.8.3 spec's E20, trial O6), so only 1 is asserted. Without `system-fonts`
+/// `to_theme` gives the atlas no faces, so no row to measure, and the lines stay egui's.
+#[cfg(feature = "system-fonts")]
 #[test]
 fn a_kde_body_label_is_three_stated_lines_high() -> TestResult {
     let atlas = preset_atlas(Preset::KdeBreeze)?;

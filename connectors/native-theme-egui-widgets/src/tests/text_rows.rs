@@ -3,14 +3,12 @@
 
 use super::*;
 
-use egui_extras::{Column, TableBuilder};
 use native_theme_egui::native_theme::WidgetState;
 
 use crate::check_box::CheckBox;
 use crate::combo_box;
 use crate::group_box::group_box;
 use crate::menu;
-use crate::table::Table;
 
 const REST: WidgetState = WidgetState::NONE;
 
@@ -117,8 +115,13 @@ fn a_colour_rows_text_is_on_its_row() -> TestResult {
     rows::on_the_row(|r| r.list.item_label(REST), "Banana", add, middle)
 }
 
+#[cfg(feature = "tables")]
 #[test]
 fn a_column_title_is_on_its_row() -> TestResult {
+    use egui_extras::{Column, TableBuilder};
+
+    use crate::table::Table;
+
     let add = |ui: &mut egui::Ui| {
         let mut title = None;
         Table::new(ui).show(|builder: TableBuilder<'_>, look| {
