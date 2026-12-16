@@ -30,6 +30,7 @@ use crate::switch::Switch;
 mod busy;
 mod button;
 mod combo_list;
+mod dialog;
 mod drawn;
 mod indicator;
 mod keys;

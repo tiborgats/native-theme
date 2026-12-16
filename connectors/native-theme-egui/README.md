@@ -221,7 +221,10 @@ style's `panel_fill`, the theme's `colors.window.background`, from
   `role_modifier(ui, role, variant)` / `menu_bar_modifier(ui)` to popups and
   menus, and give a `Window` or `Modal` its frame from `ui.native_frame` and
   make `ui.native_set_style(role, variant)` the first statement inside its
-  closure.
+  closure. `ui.native_entrance()` beside it brings a `Window` in as the theme's
+  dialogs come in; a dialog that also leaves by the theme, with its header,
+  footer and buttons, is the `Dialog` of
+  [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within
@@ -587,7 +590,9 @@ fn spinner(ui: &mut egui::Ui, anim: &AnimatedIcon) {
 
 egui 0.38.0 cannot show everything a platform theme states: some values have
 no `Style` field (an accent colour, a text colour per role), and some parts
-egui draws in a way no style changes (a `Window` or `Modal` only fades in).
+egui draws in a way no style changes (a `Window` or `Modal` only fades in; the
+`Dialog` of `native-theme-egui-widgets` and, for a `Window`,
+`ui.native_entrance()` bring it in as the theme says).
 Each such value is a [`mapping.toml`](mapping.toml)
 row marked `unmappable`, with the reason; the mapping document in the API
 reference lists them all. A value the atlas draws otherwise than stated is

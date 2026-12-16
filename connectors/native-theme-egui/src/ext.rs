@@ -1,6 +1,6 @@
 use crate::atlas::carry_name_keys;
 use crate::plugin::{PartRings, capped, record_scope, window_active};
-use crate::popups::register_popup;
+use crate::popups::{register_entrance, register_popup};
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -103,6 +103,19 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// and `Frame::central_panel` for [`Surface::CentralPanel`] (`:1243`).
     #[must_use = "this returns the frame recipe; hand it to a container's `.frame(..)`"]
     fn native_frame(&self, surface: Surface) -> egui::Frame;
+
+    /// Bring the `Window` this `Ui` is the body of in as the theme's dialogs enter
+    /// (`dialog.entrance` over `dialog.entrance_transition`): it fades in, and from
+    /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`).
+    /// Call it every pass, as the first statement in the window's closure; the install plugin
+    /// moves and fades the window's shapes at the end of the pass, its input in place.
+    ///
+    /// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. egui's own fade
+    /// of the window stays where the theme states no entrance or no transition, or one whose
+    /// timing draws no curve, under less motion than full, and with no atlas installed. A
+    /// window leaves as egui closes it, at once or by its own fade; a dialog that also leaves by
+    /// the theme is the widgets crate's `Dialog`.
+    fn native_entrance(&mut self);
 }
 
 impl NativeThemeUiExt for egui::Ui {
@@ -166,6 +179,10 @@ impl NativeThemeUiExt for egui::Ui {
             Some(atlas) => atlas.styles(self.ctx()).frame(surface),
             None => egui_preset(surface, self.style()),
         }
+    }
+
+    fn native_entrance(&mut self) {
+        register_entrance(self.ctx(), self.layer_id());
     }
 }
 

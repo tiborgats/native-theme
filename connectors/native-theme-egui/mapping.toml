@@ -396,6 +396,54 @@ verdict = "derived"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3)"
 sinks   = [{ path = "interaction.tooltip_grace_time" }]
 
+["menu.panel(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no time of its opening; how long and by what curve a menu comes in"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
+
+["menu.exit_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no way out; how long and by what curve a menu vanishes, its last picture fading"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["popover.panel.transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no time of its opening; how long and by what curve a popover comes in"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
+
+["popover.exit_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no way out; how long and by what curve a popover vanishes, its last picture fading"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["tooltip.panel.transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no time of its opening; how long and by what curve a tooltip comes in"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
+
+["tooltip.exit_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; how long and by what curve a tooltip vanishes, its last picture fading"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["combo_box.list(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no time of its opening; how long and by what curve a drop-down's list comes in"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
+
+["combo_box.list_exit_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no way out; how long and by what curve a drop-down's list vanishes, its last picture fading"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
 ["motion_tokens.fast.duration_ms"]
 verdict = "derived"
 note    = "a home of the 0.8.0 model alone: how long egui's own fades last (a popup's, an expander's, a hovered scroll bar's), in egui's seconds; 0 under less motion than full, whatever the theme states (the 0.8.3 spec's E16)"
@@ -637,8 +685,14 @@ verdict = "scoped"
 sinks   = [{ path = "stroke.width", surface = "card" }]
 probe   = 2.0
 
+["dialog.area_line"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; the line under the header and above the footer while the body scrolls"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
+
 ["dialog.body.color"]
-leaf    = "dialog.body_font.color"
+leaf   = "dialog.body_font.color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "dialog" }]
 
@@ -675,16 +729,59 @@ leaf    = "dialog.button_gap"
 verdict = "scoped"
 sinks   = [{ path = "spacing.item_spacing.x", scope = "dialog" }]
 
+["dialog.button_icons"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no icons in its buttons; whether OK and Cancel carry the icon theme's dialog-ok and dialog-cancel"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::buttons (the 0.8.3 spec's E16); egui has no dialog buttons"
+
 ["dialog.button_order"]
 leaf    = "dialog.button_order"
 verdict   = "derived"
 tested_by = "T18(e)"
 
+["dialog.close_button"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no close button; whether the title's line ends in one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has no title"
+
 ["dialog.entrance"]
 leaf    = "dialog.entrance"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a scaling or rising entrance for Window and Modal, whose Area only fades in (containers/area.rs:347-354, :632-641)"
+note     = "how a dialog comes in and, backwards, leaves; ScaleFade is drawn as Fade, as the model states no scale to start from"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area only fades in (egui-0.38.0 containers/area.rs, Prepared::content_ui)"
+
+["dialog.entrance_distance"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no distance; how far below its place a FadeRise starts"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area does not move in"
+
+["dialog.entrance_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog comes in, its scrim with it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area fades in over animation_time"
+
+["dialog.exit_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no way out; how long and by what curve a dialog leaves, its entrance backwards"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog::open (the 0.8.3 spec's E16); egui's Modal is gone in the pass it is not shown"
+
+["dialog.footer_padding"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the footer's own, where dialog.header_padding is stated too"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
+
+["dialog.header_padding"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the header's own, where dialog.footer_padding is stated too"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
 
 ["dialog.icon.size"]
 leaf    = "dialog.icon_size"
@@ -796,6 +893,18 @@ probe     = "italic"
 leaf    = "dialog.title_font.weight"
 verdict   = "derived"
 tested_by = "T18(a)"
+
+["dialog.width_from_content"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has widths alone; whether a dialog is as wide as its widest area needs"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Area starts at spacing.default_area_size"
+
+["dialog.window_margin"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no room round it; the least between a dialog and the window's edges"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal is as large as its content"
 
 ["menu.icon(NONE).size"]
 leaf    = "menu.icon_size"

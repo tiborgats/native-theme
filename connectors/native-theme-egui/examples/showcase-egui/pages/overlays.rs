@@ -9,9 +9,10 @@ use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeResponseExt as _, Role, RoleVariant, Surface};
 use native_theme_egui::{dialog_button_order, window_title_bar_text_color};
+use native_theme_egui_widgets::dialog::{self, Dialog};
 use native_theme_egui_widgets::menu;
 
-use super::{DemoState, button_min_size, caption, inner_extent};
+use super::{DemoState, button_min_size, caption};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
@@ -34,24 +35,16 @@ const WINDOW_EDGE_NOTES: [(&str, &str); 2] = [
     ),
 ];
 
-/// The modal's two buttons in `order`, the platform's (`dialog.button_order`), and its message;
-/// where the theme states no order, egui having none of its own, the buttons in the order the
-/// page writes them, and the message says so.
-pub(crate) fn modal_buttons(order: Option<DialogButtonOrder>) -> ([&'static str; 2], &'static str) {
+/// The modal's message: its two buttons stand in `order`, the platform's
+/// (`dialog.button_order`); where the theme states no order, egui having none of its own, the
+/// message says so.
+pub(crate) fn modal_message(order: Option<DialogButtonOrder>) -> &'static str {
     match order {
-        Some(DialogButtonOrder::PrimaryRight) => (
-            ["Cancel", "OK"],
-            "A modal dialog, its two buttons in the platform's order.",
-        ),
-        Some(DialogButtonOrder::PrimaryLeft) => (
-            ["OK", "Cancel"],
-            "A modal dialog, its two buttons in the platform's order.",
-        ),
-        None => (
-            ["OK", "Cancel"],
-            "A modal dialog; the theme states no dialog.button_order, so its two buttons \
-             stand in the order the page writes them.",
-        ),
+        Some(_) => "A modal dialog, its two buttons in the platform's order.",
+        None => {
+            "A modal dialog; the theme states no dialog.button_order, so OK stands left of \
+             Cancel."
+        }
     }
 }
 
@@ -138,7 +131,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Modal (Surface::Dialog, body Role::Dialog, buttons in dialog_button_order)",
+        "Dialog of the widgets crate (Surface::Dialog, body Role::Dialog), its buttons by \
+         dialog::buttons",
     );
     let open = demo::scoped(reg, ui, Role::Button, normal, "open modal button", |ui| {
         ui.add(Button::new("Open modal").min_size(min))
@@ -146,69 +140,49 @@ pub(crate) fn show(
     if open.clicked() {
         state.modal_open = true;
     }
-    if state.modal_open {
-        let (labels, message) = modal_buttons(r.and_then(|r| dialog_button_order(r).ok()));
-        let ([min_w, min_h], [max_w, max_h]) = r.map_or(([None; 2], [None; 2]), |r| {
-            (r.dialog.panel.min_size, r.dialog.panel.max_size)
-        });
-        let modal_open = &mut state.modal_open;
-        demo::surfaced(
-            reg,
-            ui,
-            Surface::Dialog,
-            false,
-            None,
-            "modal",
-            |ui, chrome, reg| {
-                // The four extents egui's `Modal` never reads, per call, as the command palette
-                // takes them (`src/mapping.md`: DERIVED), `dialog.panel.min_size` and
-                // `max_size`: each the frame's outer size, less its margins and stroke; one the
-                // theme states not, egui's own, none.
-                let inner = |stated: Option<f32>, horizontal| {
-                    stated.and_then(|s| inner_extent(s, &chrome.frame, horizontal))
-                };
-                let (min_w, max_w) = (inner(min_w, true), inner(max_w, true));
-                let (min_h, max_h) = (inner(min_h, false), inner(max_h, false));
-                let out = egui::Modal::new(egui::Id::unique("overlays/modal"))
-                    .frame(chrome.frame)
-                    .show(ui.ctx(), |ui| {
-                        let body = demo::styled(reg, ui, Role::Dialog, normal, "modal body");
-                        if let Some(w) = min_w {
-                            ui.set_min_width(w);
-                        }
-                        if let Some(w) = max_w {
-                            ui.set_max_width(w);
-                        }
-                        if let Some(h) = min_h {
-                            ui.set_min_height(h);
-                        }
-                        if let Some(h) = max_h {
-                            ui.set_max_height(h);
-                        }
-                        body.add(reg, ui, "modal message", |ui| ui.label(message));
-                        let mut clicked = false;
-                        ui.horizontal(|ui| {
-                            for label in labels {
-                                clicked |= demo::scoped(
-                                    reg,
-                                    ui,
-                                    Role::Button,
-                                    normal,
-                                    "modal button",
-                                    |ui| ui.add(Button::new(label).min_size(min)),
-                                )
-                                .clicked();
-                            }
+    let message = modal_message(r.and_then(|r| dialog_button_order(r).ok()));
+    let modal_open = &mut state.modal_open;
+    // called every pass, closed too, so that it leaves as the theme says
+    demo::surfaced(
+        reg,
+        ui,
+        Surface::Dialog,
+        false,
+        None,
+        "modal",
+        |ui, chrome, reg| {
+            let closed = std::cell::Cell::new(false);
+            // the body and the footer both record what they add
+            let reg = std::cell::RefCell::new(reg);
+            let out = Dialog::new(egui::Id::unique("overlays/modal"))
+                .title("A dialog")
+                .open(*modal_open)
+                .on_close(|| closed.set(true))
+                .frame(chrome.frame)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        let mut reg = reg.borrow_mut();
+                        let body = demo::styled(*reg, ui, Role::Dialog, normal, "modal body");
+                        body.add(*reg, ui, "modal message", |ui| ui.label(message));
+                    },
+                    |ui| {
+                        let mut choice = None;
+                        let mut reg = reg.borrow_mut();
+                        demo::widget(*reg, ui, Role::Button, normal, "modal buttons", |ui| {
+                            ui.scope(|ui| choice = dialog::buttons(ui, "OK", "Cancel"))
+                                .response
                         });
-                        clicked
-                    });
-                if out.inner || out.should_close() {
-                    *modal_open = false;
-                }
-                Some(out.response)
-            },
-        );
-    }
+                        choice
+                    },
+                )?;
+            let (_, choice) = out.inner;
+            if choice.is_some() || closed.get() {
+                *modal_open = false;
+            }
+            Some(out.response)
+        },
+    );
 
     caption(
         reg,

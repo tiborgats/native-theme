@@ -11,8 +11,9 @@ use std::sync::Arc;
 use egui::epaint::ClippedShape;
 use egui::layers::ShapeIdx;
 use egui::{Color32, Context, LayerId, Order, Shape, UiKind, Vec2};
-use native_theme::{ResolvedTheme, Transition, WidgetState};
+use native_theme::{DialogEntranceStyle, ResolvedTheme, Transition, WidgetState};
 
+use crate::convert::clamp_length;
 use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
 use crate::{Note, Role, ThemeAtlas};
@@ -144,7 +145,8 @@ impl Popup {
     }
 }
 
-/// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no curve.
+/// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no
+/// curve, and at the dialog's entrance ([`enter`]) where its does not.
 pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     for popup in [
         Popup::Role(Role::Menu),
@@ -157,6 +159,10 @@ pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
                 push_note(notes, Note::unmapped(home));
             }
         }
+    }
+    let entrance = "dialog.entrance_transition";
+    if Motion::of(r, r.dialog.entrance_transition, entrance).is_err() {
+        push_note(notes, Note::unmapped(entrance));
     }
 }
 
@@ -236,7 +242,7 @@ impl Popups {
             }
             let [entrance, exit] = popup.motions(r);
             if let Some(entrance) = entrance {
-                appear(ctx, layer, entrance, now);
+                let _: Option<f32> = appear(ctx, layer, entrance, now);
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
             if let Some(exit) = exit {
@@ -284,19 +290,58 @@ impl Popups {
     }
 }
 
-/// `layer`, a popup's, at the opacity `entrance` gives it where that is below egui's own, which
-/// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
-/// `Style::animation_time`, counted from the pass it appeared in and half a frame on
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`).
-fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) {
-    let since = egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at);
-    let Some(since) = since else {
+/// Record that the window drawn in `layer` enters as a dialog does, for this pass.
+pub(crate) fn register_entrance(ctx: &Context, layer: LayerId) {
+    crate::plugin::with_entry(ctx, |entry| {
+        if !entry.entering.contains(&layer) {
+            entry.entering.push(layer);
+        }
+    });
+}
+
+/// The end of a pass for the windows in `layers` ([`register_entrance`]): each at the opacity
+/// the theme's dialog has so long after it appeared, and as far below its place.
+pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
+    if layers.is_empty() {
+        return;
+    }
+    let atlas = ThemeAtlas::from_ctx(ctx);
+    let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx)) else {
         return;
     };
+    let d = &r.dialog;
+    let rise = match d.entrance {
+        Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
+        Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => 0.0,
+        _ => return,
+    };
+    let motion = Motion::of(r, d.entrance_transition, "dialog.entrance_transition");
+    let Ok(Some(motion)) = motion else {
+        return;
+    };
+    let rise = clamp_length(rise);
+    let now = ctx.input(|i| i.time);
+    for layer in layers {
+        if let Some(opacity) = appear(ctx, layer, motion, now) {
+            let offset = Vec2::new(0.0, (1.0 - opacity) * rise);
+            let moved = egui::emath::TSTransform::from_translation(offset);
+            ctx.transform_layer_shapes_after_rounding(layer, moved);
+        }
+    }
+}
+
+/// `layer`, an area's, at the opacity `entrance` gives it where that is below egui's own, which
+/// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
+/// `Style::animation_time`, counted from the pass it appeared in and half a frame on
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). The opacity `entrance` gives
+/// it, `None` once it is over.
+fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f32> {
+    let since =
+        egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at)?;
     let half_a_frame = f64::from(ctx.input(|i| i.predicted_dt)) / 2.0;
     let age = ms_between(since, now + half_a_frame);
     if entrance.is_over(age) {
-        return;
+        return None;
     }
     ctx.request_repaint();
     let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
@@ -309,6 +354,7 @@ fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) {
     if egui_s > 0.0 && wanted < egui_s {
         dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
     }
+    Some(wanted)
 }
 
 #[cfg(test)]

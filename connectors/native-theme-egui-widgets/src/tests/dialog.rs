@@ -1,0 +1,657 @@
+//! The dialog (the 0.8.3 spec, E16; kde-more.md K62, K63, K65 to K67, K135, K136, K189), on a
+//! clock set by hand.
+
+use std::cell::Cell;
+
+use super::motion::{enter, press};
+use super::*;
+
+use crate::dialog::{Choice, Dialog, buttons};
+use native_theme_egui::native_theme::Direction;
+
+/// A window of 800 x 600 with one button, and a dialog over it.
+struct Stage {
+    ctx: egui::Context,
+    open: Cell<bool>,
+    /// Whether the dialog has an `on_close`, and whether it was called.
+    closes: bool,
+    closed: Cell<bool>,
+    title: Option<&'static str>,
+    window: egui::Vec2,
+    body: egui::Vec2,
+    footer: bool,
+    /// Clicks on the window's button, and the places of the body and of the two buttons.
+    clicks: Cell<u32>,
+    body_at: Cell<egui::Rect>,
+    choice: Cell<Option<Choice>>,
+}
+
+impl Stage {
+    fn on(ctx: egui::Context) -> Self {
+        Self {
+            ctx,
+            open: Cell::new(true),
+            closes: true,
+            closed: Cell::new(false),
+            title: Some("Title"),
+            window: egui::vec2(800.0, 600.0),
+            body: egui::vec2(300.0, 60.0),
+            footer: true,
+            clicks: Cell::new(0),
+            body_at: Cell::new(egui::Rect::NOTHING),
+            choice: Cell::new(None),
+        }
+    }
+
+    fn of(theme: &NtTheme) -> Self {
+        Self::on(installed(theme))
+    }
+
+    /// One pass `ms` milliseconds in, `events` done.
+    fn pass(&self, ms: f64, events: Vec<egui::Event>) -> Frame {
+        let input = egui::RawInput {
+            time: Some(10.0 + ms / 1000.0),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.window)),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut panel = None;
+        let out = pass(&self.ctx, input, |ui| {
+            let behind = ui.button("Behind");
+            if behind.clicked() {
+                behind.request_focus();
+                self.clicks.set(self.clicks.get() + 1);
+            }
+            let mut dialog = Dialog::new(egui::Id::unique("dialog")).open(self.open.get());
+            if let Some(title) = self.title {
+                dialog = dialog.title(title);
+            }
+            if self.closes {
+                dialog = dialog.on_close(|| self.closed.set(true));
+            }
+            let shown = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    let (rect, _) = ui.allocate_exact_size(self.body, egui::Sense::hover());
+                    self.body_at.set(rect);
+                },
+                |ui| {
+                    if self.footer {
+                        self.choice.set(buttons(ui, "Yes", "No"));
+                    }
+                },
+            );
+            panel = shown.map(|shown| shown.response.rect);
+        });
+        Frame { out, panel }
+    }
+
+    /// The dialog whole, after its way in.
+    fn settled(&self) -> Frame {
+        for ms in [-3000.0, -2990.0, -2000.0] {
+            let _ = self.pass(ms, vec![]);
+        }
+        self.pass(-1000.0, vec![])
+    }
+}
+
+/// What a pass painted of the dialog.
+struct Frame {
+    out: egui::FullOutput,
+    /// The panel's place, where the dialog is there; the way it rises not counted.
+    panel: Option<egui::Rect>,
+}
+
+impl Frame {
+    fn place(&self) -> Result<egui::Rect, &'static str> {
+        self.panel.ok_or("no dialog")
+    }
+
+    /// Every rectangle with how far down it was moved after it was laid out.
+    fn moved(&self) -> Vec<(egui::epaint::RectShape, f32)> {
+        self.out
+            .shapes
+            .iter()
+            .flat_map(|clipped| {
+                let down = clipped.transform_after_tessellation.translation.y;
+                flat_shape(clipped.shape.clone())
+                    .into_iter()
+                    .filter_map(move |s| match s {
+                        egui::Shape::Rect(r) => Some((r, down)),
+                        _ => None,
+                    })
+            })
+            .collect()
+    }
+
+    /// The panel's alpha, 0 to 1, and how far down it stands.
+    fn drawn(&self) -> Option<(f32, f32)> {
+        let place = self.panel?;
+        self.moved()
+            .into_iter()
+            .find(|(r, _)| r.rect == place && r.stroke.width > 0.0)
+            .map(|(r, down)| (f32::from(r.fill.a()) / 255.0, down))
+    }
+
+    /// The scrim's colour and how far down it stands.
+    fn scrim(&self) -> Option<(egui::Color32, f32)> {
+        self.moved()
+            .into_iter()
+            .find(|(r, _)| r.rect.min == egui::Pos2::ZERO && r.fill.a() > 0 && r.fill.a() < 255)
+            .map(|(r, down)| (r.fill, down))
+    }
+
+    /// Where the text `text` stands.
+    fn text(&self, text: &str) -> Option<egui::Rect> {
+        flat(&self.out.shapes).into_iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == text => {
+                Some(t.galley.rect.translate(t.pos.to_vec2()))
+            }
+            _ => None,
+        })
+    }
+
+    /// The accessible widget `name`, its role and its place.
+    fn named(&self, name: &str) -> Option<(egui::accesskit::Role, egui::Rect)> {
+        let update = self.out.platform_output.accesskit_update.as_ref()?;
+        update
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .filter(|node| node.label() == Some(name))
+            .find_map(|node| {
+                let b = node.bounds()?;
+                let [x0, y0, x1, y1] = [b.x0, b.y0, b.x1, b.y1].map(|v| v as f32);
+                let rect = egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
+                Some((node.role(), rect))
+            })
+    }
+
+    fn button(&self, name: &str) -> Result<egui::Rect, String> {
+        match self.named(name) {
+            Some((egui::accesskit::Role::Button, rect)) => Ok(rect),
+            other => Err(format!("{name}: {other:?}")),
+        }
+    }
+}
+
+fn click(stage: &Stage, ms: f64, at: egui::Pos2) -> Frame {
+    let _ = stage.pass(ms, enter(at));
+    let _ = stage.pass(ms, press(at, true));
+    stage.pass(ms, press(at, false))
+}
+
+fn close_to(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.01
+}
+
+/// K135, K136, K142: the header's padding is 8, 8, 9, 8, the body's and the footer's 8, with the
+/// footer's alone between the body and the buttons; the title's line is 25 (K173); the panel is
+/// centred, as wide as its widest area, in a 1 px line.
+#[test]
+fn the_three_areas_have_their_own_paddings() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut stage = Stage::of(&theme);
+    stage.closes = false;
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let body = stage.body_at.get();
+    let title = shown.text("Title").ok_or("no title")?;
+    let yes = shown.button("Yes")?;
+    let no = shown.button("No")?;
+    assert_eq!(panel.center(), egui::pos2(400.0, 300.0));
+    assert_eq!(panel.width(), 1.0 + 8.0 + 300.0 + 8.0 + 1.0);
+    assert!(
+        close_to(title.left(), panel.left() + 9.0),
+        "{title:?} {panel:?}"
+    );
+    assert!(
+        close_to(title.top(), panel.top() + 9.0),
+        "{title:?} {panel:?}"
+    );
+    assert!(close_to(title.height(), 25.0), "{title:?}");
+    assert!(
+        close_to(body.top(), title.bottom() + 9.0 + 8.0),
+        "{body:?} {title:?}"
+    );
+    assert!(
+        close_to(body.left(), panel.left() + 9.0),
+        "{body:?} {panel:?}"
+    );
+    assert!(close_to(yes.top(), body.bottom() + 8.0), "{yes:?} {body:?}");
+    assert!(
+        close_to(panel.bottom(), yes.bottom() + 9.0),
+        "{yes:?} {panel:?}"
+    );
+    // K66: OK left of Cancel at the right end, 6 between them
+    assert!(close_to(no.left(), yes.right() + 6.0), "{yes:?} {no:?}");
+    assert!(
+        close_to(no.right(), panel.right() - 9.0),
+        "{no:?} {panel:?}"
+    );
+    Ok(())
+}
+
+/// A footer that adds nothing takes no room, and the body has its own padding below it.
+#[test]
+fn a_dialog_without_buttons_has_no_footer() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut stage = Stage::of(&theme);
+    stage.footer = false;
+    let panel = stage.settled().place()?;
+    let body = stage.body_at.get();
+    assert!(
+        close_to(panel.bottom(), body.bottom() + 9.0),
+        "{body:?} {panel:?}"
+    );
+    Ok(())
+}
+
+/// Where the theme states no padding of the header and the footer, `dialog.panel`'s goes round
+/// the whole dialog once.
+#[test]
+fn without_area_paddings_one_goes_round_the_whole() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    assert_eq!(r.dialog.header_padding.zip(r.dialog.footer_padding), None);
+    let stage = Stage::of(&theme);
+    let shown = stage.settled();
+    let (panel, body) = (shown.place()?, stage.body_at.get());
+    let mut frame = egui::Margin::ZERO;
+    let _ = stage.ctx.run_ui(at(9.0), |ui| {
+        frame = ui
+            .native_frame(native_theme_egui::Surface::Dialog)
+            .inner_margin;
+    });
+    let line = native_theme_egui::stroke_width_of(&r.dialog.panel).ok_or("no line")?;
+    let left = f32::from(frame.left) + line;
+    assert!(
+        close_to(body.left(), panel.left() + left),
+        "{body:?} {panel:?}"
+    );
+    let title = shown.text("Title").ok_or("no title")?;
+    assert!(close_to(title.left(), panel.left() + left), "{title:?}");
+    Ok(())
+}
+
+/// K136: a body higher than its room scrolls between a line under the header, in its ninth row,
+/// and one above the footer, in its first, over the whole width; a short one has neither.
+#[test]
+fn a_tall_body_scrolls_between_two_lines() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let color = match light(&theme).dialog.area_line {
+        Some(native_theme_egui::native_theme::Stroke::Uniform { color, .. }) => {
+            crate::reads::to_color32(color)
+        }
+        other => return Err(format!("{other:?}").into()),
+    };
+    assert_eq!(color, egui::Color32::from_rgb(0xc2, 0xc5, 0xc9));
+    for (tall, lines) in [(60.0, 0), (900.0, 2)] {
+        let mut stage = Stage::of(&theme);
+        stage.body.y = tall;
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        let drawn: Vec<egui::Rect> = rects(&shown.out)
+            .into_iter()
+            .filter(|r| r.fill == color)
+            .map(|r| r.rect)
+            .collect();
+        assert_eq!(drawn.len(), lines, "{tall}: {drawn:?}");
+        for line in &drawn {
+            assert!(close_to(line.height(), 1.0), "{line:?}");
+            assert!(close_to(line.left(), panel.left() + 1.0), "{line:?}");
+            assert!(close_to(line.right(), panel.right() - 1.0), "{line:?}");
+        }
+        if let [under, over] = drawn.as_slice() {
+            let yes = shown.button("Yes")?;
+            assert!(close_to(over.top(), yes.top() - 8.0), "{over:?} {yes:?}");
+            let title = shown.text("Title").ok_or("no title")?;
+            let close = shown.button("Close")?;
+            assert!(close_to(under.bottom(), title.bottom() + 9.0), "{under:?}");
+            assert!((close.center().y - title.center().y).abs() <= 0.5);
+            assert_eq!(panel.height(), 600.0 - 16.0, "8 to each edge");
+        }
+    }
+    Ok(())
+}
+
+/// K189: the panel keeps 8 from the edges of a window smaller than its content, and its body
+/// scrolls; the scrim still covers the whole window.
+#[test]
+fn the_dialog_keeps_eight_from_a_small_window() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut stage = Stage::of(&theme);
+    stage.window = egui::vec2(200.0, 120.0);
+    stage.body = egui::vec2(400.0, 300.0);
+    stage.footer = false;
+    let shown = stage.settled();
+    let window = egui::Rect::from_min_size(egui::Pos2::ZERO, stage.window);
+    let panel = shown.place()?;
+    assert_eq!(panel, window.shrink(8.0));
+    assert_eq!(stage.body_at.get().size(), stage.body, "the body scrolls");
+    let scrim = rects(&shown.out)
+        .into_iter()
+        .find(|r| r.fill.a() > 0 && r.fill.a() < 255 && r.rect.min == egui::Pos2::ZERO)
+        .ok_or("no scrim")?;
+    assert_eq!(scrim.rect, window);
+    Ok(())
+}
+
+/// K62: the dialog comes in over 200 ms, ease-in-out quad, from 36 px below its place, its
+/// scrim with it and at its place.
+#[test]
+fn the_dialog_rises_and_fades_in() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let stage = Stage::of(&theme);
+    // the pass egui measures it in
+    let _ = stage.pass(0.0, vec![]);
+    for (ms, s) in [
+        (0.0, 0.0),
+        (50.0, 0.125),
+        (100.0, 0.5),
+        (150.0, 0.875),
+        (200.0, 1.0),
+    ] {
+        let shown = stage.pass(ms, vec![]);
+        let (alpha, down) = shown.drawn().ok_or("no panel")?;
+        assert!((alpha - s).abs() <= 1.0 / 255.0, "{ms}: {alpha}");
+        assert!(close_to(down, 36.0 * (1.0 - s)), "{ms}: {down}");
+        let (scrim, still) = shown.scrim().unwrap_or((egui::Color32::TRANSPARENT, 0.0));
+        let dark = f32::from(scrim.a()) / 255.0;
+        assert!((dark - 0.3 * s).abs() <= 1.0 / 255.0, "{ms}: {scrim:?}");
+        assert!(close_to(still, 0.0), "{ms}: the scrim moved {still}");
+        if ms < 200.0 {
+            assert!(super::busy::repaint_delay(&shown.out)?.is_zero(), "{ms}");
+        }
+    }
+    // egui paints one frame more than it is asked for
+    let _ = stage.pass(210.0, vec![]);
+    let still = super::busy::repaint_delay(&stage.pass(220.0, vec![]).out)?;
+    assert!(!still.is_zero(), "nothing changes any more");
+    Ok(())
+}
+
+/// K189: closed, the dialog leaves the way it came, half gone after 100 of 200 ms, and keeps
+/// the window under it out of reach and itself shut until it is gone; the window's focus comes
+/// back then.
+#[test]
+fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let stage = Stage::of(&theme);
+    stage.open.set(false);
+    let behind = {
+        let _ = stage.pass(-4000.0, vec![]);
+        stage.pass(-4000.0, vec![]).button("Behind")?.center()
+    };
+    let _ = click(&stage, -3900.0, behind);
+    assert_eq!(stage.clicks.get(), 1);
+    let focused = stage.ctx.memory(|m| m.focused()).ok_or("no focus")?;
+    stage.open.set(true);
+    let shown = stage.settled();
+    assert_eq!(stage.ctx.memory(|m| m.focused()), None, "the dialog's now");
+    let yes = shown.button("Yes")?.center();
+    stage.open.set(false);
+    let start = stage.pass(0.0, vec![]);
+    assert_eq!(start.drawn(), Some((1.0, 0.0)), "the first frame");
+    let half = stage.pass(100.0, vec![]);
+    let (alpha, down) = half.drawn().ok_or("gone too early")?;
+    assert!((alpha - 0.5).abs() <= 1.0 / 255.0, "{alpha}");
+    assert!(close_to(down, 18.0), "{down}");
+    let (scrim, _) = half.scrim().ok_or("no scrim")?;
+    assert!(
+        (f32::from(scrim.a()) / 255.0 - 0.15).abs() <= 1.0 / 255.0,
+        "{scrim:?}"
+    );
+    let _ = click(&stage, 120.0, behind);
+    let _ = click(&stage, 140.0, yes);
+    assert_eq!((stage.clicks.get(), stage.choice.get()), (1, None));
+    assert!(
+        !stage.closed.get(),
+        "a dialog that leaves is not closed again"
+    );
+    let gone = stage.pass(200.0, vec![]);
+    assert!(gone.panel.is_none() && gone.scrim().is_none());
+    assert_eq!(stage.ctx.memory(|m| m.focused()), Some(focused));
+    let _ = stage.pass(210.0, vec![]);
+    let _ = click(&stage, 220.0, behind);
+    assert_eq!(stage.clicks.get(), 2, "the window is back");
+    Ok(())
+}
+
+/// Open again on its way out, the dialog turns back from where it stands.
+#[test]
+fn a_dialog_opened_again_turns_back() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let stage = Stage::of(&theme);
+    let _ = stage.settled();
+    stage.open.set(false);
+    let _ = stage.pass(0.0, vec![]);
+    let _ = stage.pass(100.0, vec![]);
+    stage.open.set(true);
+    let (turned, _) = stage.pass(100.0, vec![]).drawn().ok_or("no panel")?;
+    assert!((turned - 0.5).abs() <= 1.0 / 255.0, "{turned}");
+    assert_eq!(stage.pass(200.0, vec![]).drawn(), Some((1.0, 0.0)));
+    Ok(())
+}
+
+/// Under less motion than full, and where the theme states no way, the dialog is there in the
+/// first pass egui draws it in, and gone in the one it is closed in. `ScaleFade`, which no
+/// preset states a transition of, is drawn as a fade where a theme does.
+#[test]
+fn no_motion_and_a_fade_alone() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let still = installed_still(&theme);
+    let none = installed(&patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\nentrance = \"none\"\n",
+    ));
+    for ctx in [still, none] {
+        let stage = Stage::on(ctx);
+        let _ = stage.pass(0.0, vec![]);
+        assert_eq!(stage.pass(0.0, vec![]).drawn(), Some((1.0, 0.0)));
+        stage.open.set(false);
+        assert!(stage.pass(10.0, vec![]).panel.is_none());
+    }
+    let scaled = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\nentrance = \"scale_fade\"\n",
+    );
+    let stage = Stage::of(&scaled);
+    let _ = stage.pass(0.0, vec![]);
+    let (alpha, down) = stage.pass(100.0, vec![]).drawn().ok_or("no panel")?;
+    assert!(
+        (alpha - 0.5).abs() <= 1.0 / 255.0 && down == 0.0,
+        "{alpha} {down}"
+    );
+    Ok(())
+}
+
+/// K136, K189: Escape, a click outside the panel and the close button close a dialog that can be
+/// closed, a click in the panel does not; one that cannot has no close button.
+#[test]
+fn escape_and_a_click_outside_close_it() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let stage = Stage::of(&theme);
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let close = shown.button("Close")?;
+    assert!(
+        close_to(close.right(), panel.right() - 9.0),
+        "{close:?} {panel:?}"
+    );
+    let escape = || {
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let _ = click(&stage, 0.0, stage.body_at.get().center());
+    assert!(!stage.closed.get(), "in the panel");
+    let outside = egui::pos2(20.0, 580.0);
+    let _ = stage.pass(100.0, enter(outside));
+    let _ = stage.pass(100.0, press(outside, true));
+    assert!(!stage.closed.get(), "the press alone");
+    let _ = stage.pass(100.0, press(outside, false));
+    assert!(stage.closed.replace(false), "outside");
+    let _ = stage.pass(200.0, escape());
+    assert!(stage.closed.replace(false), "Escape");
+    let _ = click(&stage, 300.0, close.center());
+    assert!(stage.closed.replace(false), "the close button");
+
+    let mut held = Stage::of(&theme);
+    held.closes = false;
+    let shown = held.settled();
+    assert!(shown.named("Close").is_none());
+    let _ = held.pass(0.0, escape());
+    let _ = click(&held, 0.0, outside);
+    assert!(held.pass(10.0, vec![]).panel.is_some());
+    Ok(())
+}
+
+/// The close button keeps its place and size while the pointer is on it (its size is from its
+/// framed look at rest).
+#[test]
+fn the_close_button_does_not_grow() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let stage = Stage::of(&theme);
+    let close = stage.settled().button("Close")?;
+    let _ = stage.pass(0.0, enter(close.center()));
+    let _ = stage.pass(50.0, vec![]);
+    assert_eq!(stage.pass(300.0, vec![]).button("Close")?, close);
+    Ok(())
+}
+
+/// K67, K136: the icons by name. The close button has `window-close-symbolic` at rest and
+/// `window-close` under the pointer, which is also the icon of its role where the theme has no
+/// symbolic one; OK and Cancel have `dialog-ok` and `dialog-cancel`, or none. The icon theme is
+/// a fixture in a child process; an image with no loader, as here, is drawn as its name.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_icons_are_found_by_name() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    const NAME: &str = "tests::dialog::the_icons_are_found_by_name";
+    const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    fn icons(shown: &Frame) -> Vec<String> {
+        flat(&shown.out.shapes)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => t.galley.text().strip_prefix("\u{26a0}\u{fe0f}"),
+                _ => None,
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+    if in_child() {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let stage = Stage::of(&theme);
+        let shown = stage.settled();
+        let close = shown.button("Close")?.center();
+        let rest = icons(&shown);
+        let _ = stage.pass(0.0, enter(close));
+        let _ = stage.pass(10.0, vec![]);
+        let hot = icons(&stage.pass(500.0, vec![]));
+        let full = native_theme_test_fixtures::icons_dir()
+            .ok_or("no fixture")?
+            .join("breeze/scalable/dialog-ok.svg")
+            .exists();
+        if full {
+            let row = ["dialog-ok", "dialog-cancel"];
+            assert_eq!(rest, ["window-close-symbolic", row[0], row[1]]);
+            assert_eq!(hot, ["window-close", row[0], row[1]]);
+        } else {
+            let role = native_theme_egui::native_theme::icons::IconRole::WindowClose;
+            assert_eq!(rest, [role.name()]);
+            assert_eq!(hot, ["window-close"]);
+        }
+        return Ok(());
+    }
+    run(NAME, Child::kde("breeze"), |icons| {
+        write_scalable_theme(
+            icons,
+            "breeze",
+            &[
+                ("window-close-symbolic", ICON),
+                ("window-close", ICON),
+                ("dialog-ok", ICON),
+                ("dialog-cancel", ICON),
+            ],
+        )
+    })?;
+    run(NAME, Child::kde("breeze"), |icons| {
+        write_scalable_theme(icons, "breeze", &[("window-close", ICON)])
+    })?;
+    Ok(())
+}
+
+/// A press on a button answers with it, in the order the theme states: K66 for KDE, the primary
+/// last for GNOME.
+#[test]
+fn the_buttons_answer_and_stand_in_the_themes_order() -> TestResult {
+    for (preset, accept_first) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+        let stage = Stage::of(&NtTheme::preset(preset));
+        let shown = stage.settled();
+        let [yes, no] = [shown.button("Yes")?, shown.button("No")?];
+        assert_eq!(yes.left() < no.left(), accept_first, "{preset:?}");
+        let _ = click(&stage, 0.0, yes.center());
+        assert_eq!(stage.choice.get(), Some(Choice::Accept), "{preset:?}");
+        let _ = click(&stage, 100.0, no.center());
+        assert_eq!(stage.choice.get(), Some(Choice::Reject), "{preset:?}");
+    }
+    Ok(())
+}
+
+/// Right to left, the dialog is mirrored: the buttons at the left end, OK right of Cancel, the
+/// title at the right and the close button at the left.
+#[test]
+fn the_buttons_mirror_right_to_left() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let atlas = atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl));
+    let stage = Stage::on(installed_atlas(&atlas));
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let [yes, no] = [shown.button("Yes")?, shown.button("No")?];
+    assert!(close_to(no.left(), panel.left() + 9.0), "{no:?} {panel:?}");
+    assert!(close_to(yes.left(), no.right() + 6.0), "{yes:?} {no:?}");
+    let title = shown.text("Title").ok_or("no title")?;
+    assert!(
+        close_to(title.right(), panel.right() - 9.0),
+        "{title:?} {panel:?}"
+    );
+    assert!(close_to(shown.button("Close")?.left(), panel.left() + 9.0));
+    Ok(())
+}
+
+/// The dialog is told to assistive technology as one, under its title.
+#[test]
+fn the_dialog_is_named_by_its_title() -> TestResult {
+    let stage = Stage::of(&NtTheme::preset(Preset::KdeBreeze));
+    let shown = stage.settled();
+    let update = shown.out.platform_output.accesskit_update.as_ref();
+    let nodes = &update.ok_or("no tree")?.nodes;
+    let dialogs: Vec<Option<&str>> = nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Dialog)
+        .map(|(_, node)| node.label())
+        .collect();
+    assert_eq!(dialogs, [Some("Title")]);
+    Ok(())
+}
+
+/// With no atlas the dialog is egui's modal: its frame, its scrim, at once, its three areas one
+/// under another.
+#[test]
+fn with_no_atlas_the_dialog_is_eguis_modal() -> TestResult {
+    let stage = Stage::on(bare());
+    let shown = stage.settled();
+    let (alpha, down) = shown.drawn().ok_or("no panel")?;
+    assert_eq!((alpha, down), (1.0, 0.0));
+    let (scrim, _) = shown.scrim().ok_or("no scrim")?;
+    assert_eq!(scrim, egui::Color32::from_black_alpha(100));
+    stage.open.set(false);
+    assert!(stage.pass(0.0, vec![]).panel.is_none());
+    Ok(())
+}

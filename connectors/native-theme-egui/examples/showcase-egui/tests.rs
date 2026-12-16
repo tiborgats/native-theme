@@ -2980,9 +2980,9 @@ fn the_innermost_hovered_target_wins() {
     let mut harness = open_page(Page::Overlays, egui::Theme::Light);
     harness.get_by_label("Open modal").click();
     harness.run_steps(SETTLE);
-    let pos = centre_of(&harness, "modal button");
+    let pos = centre_of(&harness, "modal buttons");
     hover_and_settle(&mut harness, pos);
-    assert_eq!(shown_kind(&harness), Some("modal button"));
+    assert_eq!(shown_kind(&harness), Some("modal buttons"));
     let frame = harness
         .state()
         .registry
@@ -4663,7 +4663,17 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
                 .map(|r| r.rect)
                 .ok_or(format!("{preset}: no {kind} record"))
         };
-        let (frame, body) = (rect("modal")?, rect("modal body")?);
+        let frame = rect("modal")?;
+        let title = harness
+            .get_by_role_and_label(Role::Label, "A dialog")
+            .rect();
+        // the close button, where the theme's dialogs have one, is higher than the title
+        let header = harness
+            .query_all_by_role_and_label(Role::Button, "Close")
+            .fold(title, |header, close| header.union(close.rect()));
+        let body = header
+            .union(rect("modal body")?)
+            .union(rect("modal buttons")?);
         let line = stroke_width_of(&r.dialog.panel)
             .ok_or(format!("{preset} states no dialog.panel stroke width"))?;
         let padding = padding_of(&r.dialog.panel);
@@ -4677,8 +4687,8 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         ] {
             assert!(
                 (distance - expected).abs() < 0.5,
-                "{preset}: the modal's body is {distance} inside its frame at the {what}, not \
-                 {expected}"
+                "{preset}: the modal's content, its title to its buttons, is {distance} inside \
+                 its frame at the {what}, not {expected}"
             );
         }
         hover_and_settle(harness, frame.left_top() + egui::vec2(2.0, 2.0));
@@ -5669,7 +5679,15 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
     )?;
     harness.get_by_label("Open modal").click();
     harness.run_steps(SETTLE);
-    wide_enough(&harness, &["modal button"])?;
+    let least = r.button.body(native_theme::WidgetState::NONE).min_size[0]
+        .ok_or("no button.body(NONE).min_size[0] stated")?;
+    for label in ["OK", "Cancel"] {
+        let wide = harness.get_by_label(label).rect().width();
+        assert!(
+            wide >= least - 0.01,
+            "{label} is {wide} wide, under {least}"
+        );
+    }
     for modal in rects(&harness, "modal") {
         assert!(
             modal.width() >= min_w - 0.01
@@ -5729,32 +5747,23 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
 }
 
 /// The Overlays page's modal lays its buttons out in the installed 0.8.0 theme's
-/// `dialog.button_order`: `modal_buttons` puts the primary "OK" at the end each order names, and
-/// where the theme states none, the buttons in the page's order with a message that says so;
-/// the unpatched kde-breeze states primary left, and patched to primary right, "Cancel" is
-/// drawn left of "OK".
+/// `dialog.button_order`, or its message says that the theme states none; the unpatched
+/// kde-breeze states primary left, and patched to primary right, "Cancel" is drawn left of
+/// "OK".
 #[test]
 fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), String> {
-    use crate::pages::overlays::modal_buttons;
+    use crate::pages::overlays::modal_message;
     use native_theme::{DialogButtonOrder, DialogPatch, ThemePatch, WidgetPatchMap};
-    assert_eq!(
-        modal_buttons(Some(DialogButtonOrder::PrimaryRight)).0,
-        ["Cancel", "OK"]
-    );
-    assert_eq!(
-        modal_buttons(Some(DialogButtonOrder::PrimaryLeft)).0,
-        ["OK", "Cancel"]
-    );
-    let (labels, message) = modal_buttons(None);
-    assert_eq!(labels, ["OK", "Cancel"]);
+    let message = modal_message(None);
     assert!(
         message.contains("states no dialog.button_order"),
         "the message does not say the order is unstated: {message}"
     );
-    for (_, said) in [
-        modal_buttons(Some(DialogButtonOrder::PrimaryRight)),
-        modal_buttons(Some(DialogButtonOrder::PrimaryLeft)),
+    for order in [
+        DialogButtonOrder::PrimaryRight,
+        DialogButtonOrder::PrimaryLeft,
     ] {
+        let said = modal_message(Some(order));
         assert!(!said.contains("states no"), "a stated order said unstated");
     }
 

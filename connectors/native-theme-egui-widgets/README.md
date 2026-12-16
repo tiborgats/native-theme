@@ -22,6 +22,7 @@ that no `Style` reaches, this crate draws it:
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
 | `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
 | `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
+| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says (egui's `Modal` is one area without a title, fades in and is gone at once) |
 | `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box); the dot grows and fades in as the theme states it (egui changes at once) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
@@ -87,6 +88,8 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, `checkbox.checked_fill_alpha`, `checkbox.hover_line_over` and `checkbox.indicator(NONE)`'s transition and fades, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox`'s own; no transition or fades stated: each state at once |
 | `combo_box::ComboBox` | `combo_box.field` left/right padding, stroke width & outer shadows, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box; egui's list height |
 | `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
+| `dialog::Dialog` | `dialog.panel` (fill, outline, corners, shadows, padding, least and greatest size), `dialog.header_padding` and `dialog.footer_padding` (both stated), `dialog.area_line`, `dialog.title`, `dialog.close_button`, `dialog.window_margin`, `dialog.width_from_content`, `dialog.entrance`, `.entrance_distance`, `.entrance_transition` and `.exit_transition`, `colors.scrim` | `egui::Modal`'s frame, scrim and width; one padding round the whole; no line, no close button; there and gone at once |
+| `dialog::buttons` | `dialog.button_order`, `dialog.button_gap`, `dialog.button_icons` with `button.icon`'s size and colour, `button.body(NONE)`'s least width, `context.direction` | the accepting button left of the rejecting one, egui's gap, no icons |
 | `menu::Item`, `menu::SubMenu` | `menu.item` fill, outline and corners at rest, hovered, pressed, disabled (`OPEN` with `HOVER` while a submenu shows), `menu.item(NONE)` padding and height, `menu.item_label`, `menu.shortcut` and `menu.icon` of the state, `menu.icon_text_gap`, `menu.check_style`, `menu.check_column`, `checkbox.indicator`, `checkbox.checkmark`, `radio.indicator`, `radio.dot` and `marks.check` with the item's state and `CHECKED`; `menu.submenu_arrow` and `marks.arrow`, `menu.submenu_offset`, `timings.menu_hover_open_ms` | egui's padding, height and text colour, no fill, the indicator leading the row, egui's triangle, its 2-point gap, no wait |
 | `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
@@ -131,6 +134,8 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   solely of gradients falls back to egui's default and is reported via
   `fills_unmapped` (`Note::Unmapped`). No bundled preset uses gradient-only
   fills on these widgets.
+- **A dialog that grows in:** `dialog.entrance = "scale_fade"` with a stated
+  transition is drawn as a fade: the model states no scale to start from.
 - **Switch state glyphs:** `switch.show_state_glyphs` is not drawn (the model
   does not specify glyph artwork) and is reported via `Switch::glyphs_unmapped`.
 - **Switch label typography:** the label is lettered at `switch.label(NONE)`'s

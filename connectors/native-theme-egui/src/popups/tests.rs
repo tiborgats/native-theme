@@ -307,6 +307,51 @@ fn a_popup_of_no_role_is_eguis() -> TestResult {
     Ok(())
 }
 
+/// A window that calls `native_entrance` comes in as kde-breeze's dialog does, over 200 ms,
+/// `QuadInOut`, from 36 px below its place (kde-more.md K62), its input at its place; one that
+/// does not keeps egui's own fade, and so does each under less motion.
+#[test]
+fn a_window_enters_as_the_dialog_does() -> TestResult {
+    let window = |ui: &mut egui::Ui, themed: bool| {
+        egui::Window::new("w").show(ui.ctx(), |ui| {
+            if themed {
+                ui.native_entrance();
+            }
+            mark(ui, MARK);
+        });
+    };
+    let ctx = settled(MotionPreference::Full)?;
+    let mut place = None;
+    for (ms, want) in [(45.0, 0.125), (95.0, 0.5), (145.0, 0.875), (195.0, 1.0)] {
+        if place.is_none() {
+            // the pass egui measures the window in, then those it stands in
+            pass(&ctx, 1000.0, |ui| window(ui, true));
+        }
+        let drawn = pass(&ctx, 1000.0 + ms, |ui| window(ui, true));
+        let (opacity, rect) = drawn.rects(MARK)[0];
+        assert!((opacity - want).abs() <= 2.0 / 255.0, "{ms}: {opacity}");
+        let at = rect.top() - 36.0 * (1.0 - want);
+        let stood = *place.get_or_insert(at);
+        assert!((at - stood).abs() < 0.01, "{ms}: {at}, not {stood}");
+        if ms < 195.0 {
+            assert!(drawn.repaint, "{ms} asks for the next frame");
+        }
+    }
+    let rest = pass(&ctx, 1500.0, |ui| window(ui, true)).rects(MARK)[0];
+    assert_eq!(Some(rest.1.top()), place);
+    for (motion, themed, want) in [
+        (MotionPreference::Full, false, 0.75),
+        (MotionPreference::Reduced, true, 1.0),
+    ] {
+        let ctx = settled(motion)?;
+        pass(&ctx, 1000.0, |ui| window(ui, themed));
+        let got = pass(&ctx, 1045.0, |ui| window(ui, themed)).rects(MARK)[0];
+        assert!((got.0 - want).abs() < 0.02, "{motion:?}: {}", got.0);
+        assert_eq!(Some(got.1.top()), place, "{motion:?}");
+    }
+    Ok(())
+}
+
 /// What a caller asks of a layer is done to its shapes from the one it names on, and to no
 /// other.
 #[test]

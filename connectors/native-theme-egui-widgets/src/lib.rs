@@ -28,6 +28,9 @@
 //! * [`combo_box::ComboBox`]: egui's drop-down at the height the theme states,
 //!   which egui's square arrow box can exceed, with the open chevron the
 //!   platforms draw where egui draws a filled triangle.
+//! * [`dialog::Dialog`] and [`dialog::buttons`]: a dialog with a title, a close button, a body
+//!   that scrolls and a button row, which comes in and leaves as the theme says; egui's `Modal`
+//!   is one area that fades in and is gone at once.
 //! * [`radio_button::RadioButton`]: egui's radio button with the dot the theme
 //!   states; egui sizes it from the check mark's box.
 //! * [`check_box::CheckBox`]: egui's check box with the theme's check and
@@ -69,7 +72,8 @@
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
 //! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
-//! [`progress_bar::ProgressBar`] as `egui::ProgressBar`,
+//! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
+//! with its title and buttons as egui's own,
 //! [`expander::Expander`] as `egui::CollapsingHeader`, the [`menu`] rows as egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
@@ -82,11 +86,11 @@
 //! }
 //! ```
 //!
-//! Every widget but the drop-down and the expander is an
+//! Every widget but the drop-down, the expander and the dialog is an
 //! [`egui::Widget`](native_theme_egui::egui::Widget) added with `ui.add(..)`, so
-//! `ui.add_sized` and `ui.add_enabled` take them too. The drop-down and the
-//! expander take their contents as a closure and, as egui's own, are shown with
-//! [`combo_box::ComboBox::show_ui`] and [`expander::Expander::show`]; the links
+//! `ui.add_sized` and `ui.add_enabled` take them too. Those three
+//! take their contents as a closure and, as egui's own, are shown with
+//! [`combo_box::ComboBox::show_ui`], [`expander::Expander::show`] and [`dialog::Dialog::show`]; the links
 //! are functions returning an `egui::Widget`. No extension trait on `egui::Ui`
 //! is provided: `Ui::button` and its siblings are inherent methods, which Rust
 //! resolves before a trait's, so a trait method of the same name would be
@@ -153,6 +157,7 @@
 pub mod button;
 pub mod check_box;
 pub mod combo_box;
+pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
 pub mod links; // Tier W: `link`, `hyperlink`

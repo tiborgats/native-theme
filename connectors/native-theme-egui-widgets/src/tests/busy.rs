@@ -33,7 +33,7 @@ fn phase(ctx: &egui::Context, time: f64) -> Result<f32, String> {
     Ok(uv.min.x.rem_euclid(1.0))
 }
 
-fn repaint_delay(out: &egui::FullOutput) -> Result<std::time::Duration, String> {
+pub(super) fn repaint_delay(out: &egui::FullOutput) -> Result<std::time::Duration, String> {
     Ok(out
         .viewport_output
         .get(&egui::ViewportId::ROOT)

@@ -176,6 +176,8 @@ pub(crate) struct FocusEntry {
     pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
     /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
     pub(crate) looks: Vec<crate::popups::LayerLook>,
+    /// The windows that enter as a dialog does ([`crate::NativeThemeUiExt::native_entrance`]).
+    pub(crate) entering: Vec<egui::LayerId>,
 }
 
 impl FocusEntry {
@@ -194,6 +196,7 @@ impl FocusEntry {
             self.shapes.clear();
             self.popups.clear();
             self.looks.clear();
+            self.entering.clear();
             self.pass_nr = pass_nr;
         }
     }
@@ -997,7 +1000,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         // after the ring, which is in a popup's layer where the focus is
         let ctx = ui.ctx();
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
-        let (recorded, looks) = ctx.data_mut(|data| {
+        let (recorded, looks, entering) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
                 return Default::default();
             };
@@ -1005,10 +1008,12 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             let lists = (
                 std::mem::take(&mut entry.popups),
                 std::mem::take(&mut entry.looks),
+                std::mem::take(&mut entry.entering),
             );
             data.insert_temp(key, entry);
             lists
         });
+        crate::popups::enter(ctx, entering);
         self.popups
             .entry(ctx.viewport_id())
             .or_default()
