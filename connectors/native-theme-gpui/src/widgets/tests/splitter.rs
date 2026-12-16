@@ -237,7 +237,7 @@ fn docked_area(window: &mut Window, cx: &mut gpui::App) -> Entity<gpui_base::doc
 }
 
 /// A panel that draws nothing.
-struct Plain(gpui::FocusHandle);
+pub(super) struct Plain(pub(super) gpui::FocusHandle);
 
 impl gpui_base::dock::Panel for Plain {
     fn panel_name(&self) -> &'static str {

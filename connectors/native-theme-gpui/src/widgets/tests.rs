@@ -55,6 +55,7 @@ mod tab_underline;
 mod tables;
 mod text_fields;
 mod toggles;
+mod toolkit_trials;
 mod tooltips;
 mod view_frames;
 
