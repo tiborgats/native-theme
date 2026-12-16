@@ -115,6 +115,10 @@ pub(crate) struct Settings {
     /// Preferences' overrides, the user's requests; `None` is the OS's own. An install builds
     /// with their [`effective_preferences`] over the OS's.
     pub prefs: Option<AccessibilityPreferences>,
+    /// The scale of the window's display, physical pixels per egui point
+    /// (`Context::pixels_per_point`), which the themes are resolved at; `None` until the window
+    /// tells it.
+    pub display_scale: Option<f32>,
     pub page: Page,
     pub screenshot: Option<String>,
     /// `native_theme::icons::list_freedesktop_themes()`, read once.
@@ -131,6 +135,7 @@ impl Settings {
             icon: IconSetChoice::System,
             icon_follows_theme: true,
             prefs: None,
+            display_scale: None,
             page: Page::Basic,
             screenshot: None,
             installed_themes: native_theme::icons::list_freedesktop_themes(),
@@ -168,7 +173,7 @@ impl Settings {
 /// What the watcher's `rebuild` reads: the settings the UI thread last installed or tried to
 /// install, so a hand-off it builds is a rebuild of the choice the Theme row names, and their
 /// generation, which each publish bumps. A mode switch publishes nothing, since the rebuild
-/// reads only `theme` and `prefs` (`App::rebuild_atlas`), so `settings.mode` here can be stale.
+/// does not read it (`App::rebuild_atlas`), so `settings.mode` here can be stale.
 #[cfg(feature = "watch")]
 #[derive(Debug)]
 pub(crate) struct Selection {
@@ -443,15 +448,20 @@ pub(crate) fn palette_rows() -> Vec<(Option<&'static str>, String)> {
 /// in (`Theme::preset`) -- in `scheme`, for an active window, left to right as the
 /// showcase lays itself out, with `prefs` as its text scale, motion, contrast and reduced
 /// transparency: the accessibility preferences the theme is installed with, the OS's with the
-/// user's over them ([`App::rebuild_atlas`]). A preference set keeps
+/// user's over them ([`App::rebuild_atlas`]), and at `display_scale`, the window's
+/// (`Settings::display_scale`). A preference set keeps
 /// the desktop's own level where that is one of its kind (a contrast `Increased`, a motion
 /// `None`), as the gpui and iced showcases' (`Showcase::context`, `context`).
 pub(crate) fn context(
     base: Option<&ThemeContext>,
     scheme: Scheme,
     prefs: &AccessibilityPreferences,
+    display_scale: Option<f32>,
 ) -> ThemeContext {
     let mut ctx = base.cloned().unwrap_or_default();
+    if let Some(scale) = display_scale {
+        ctx = ctx.with_display_scale(scale);
+    }
     ctx.scheme = scheme;
     ctx.text_scale = prefs.text_scaling_factor;
     ctx.motion = match (prefs.reduce_motion, ctx.motion) {
@@ -781,6 +791,8 @@ impl App {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut settings = Settings::initial();
+        // eframe tells egui the window's scale before it makes the application.
+        settings.display_scale = Some(cc.egui_ctx.pixels_per_point());
         apply_cli_args(&mut settings, cli);
         let mut default_preset = Preset::detect().as_str().to_owned();
         let system = read_system();
@@ -921,7 +933,7 @@ impl App {
     /// light theme's text where `system-fonts` is on (`native_theme_egui::font_plan_from_system`), and the
     /// OS colour mode: the desktop's scheme where the 0.8.0 model read it, else
     /// `detect::system_is_dark`. With the atlas comes, for `default`, the platform preset it
-    /// builds on (`Theme::preset_id`). It reads `theme`, `palette` and `prefs` alone, not
+    /// builds on (`Theme::preset_id`). It reads `theme`, `palette`, `prefs` and `display_scale` alone, not
     /// `mode`, which the watcher's selection relies on: a mode switch publishes nothing to it,
     /// as the atlas holds a theme for each scheme.
     pub(crate) fn rebuild_atlas(
@@ -961,7 +973,7 @@ impl App {
         );
         let asked = effective_preferences(&os, settings.prefs.as_ref());
         let slot = |scheme| {
-            let ctx = context(base.as_ref(), scheme, &asked);
+            let ctx = context(base.as_ref(), scheme, &asked, settings.display_scale);
             let resolved = Box::new(theme.resolve(&ctx));
             let mut inactive_ctx = ctx.clone();
             inactive_ctx.window_active = false;
@@ -1492,6 +1504,13 @@ impl eframe::App for App {
             .is_some()
         {
             self.take_rebuilt(ctx);
+        }
+        // The window moved to a display of another scale, or was zoomed: the theme chosen is
+        // resolved anew at the scale it is drawn at.
+        let scale = Some(ctx.pixels_per_point());
+        if self.settings.display_scale != scale {
+            self.settings.display_scale = scale;
+            self.install(ctx);
         }
         // A new theme or a scheme switch re-derives a following icon choice (§10.4:
         // `breeze` to `breeze-dark` on `kde-breeze`); a pass on the same scheme does nothing.
