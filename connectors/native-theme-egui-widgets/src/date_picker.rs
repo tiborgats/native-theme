@@ -1,5 +1,6 @@
 //! [`DatePickerButton`]: a date on a button, which opens the theme's calendar (the 0.8.3 spec,
-//! E19; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K187; feature `datepicker`).
+//! E19; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K187, K241, K242; feature
+//! `datepicker`).
 
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, Weekday};
@@ -17,8 +18,10 @@ use crate::marks::Arrow;
 use crate::{dialog, field, menu, popups, reads, scope, text};
 
 mod grid;
+mod year_box;
 
 use grid::{Act, COLUMNS, Letters, Look, Month, WEEK, days_on, in_year, months_on};
+use year_box::YearBox;
 
 /// The months of a year.
 const MONTHS: usize = 12;
@@ -82,7 +85,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
 ///   `button.icon`'s size); an icon set without those names leaves `marks.arrow` on the month's
-///   buttons and no year's. The month opens a menu of the months, the year a field.
+///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
+///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
+///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
 /// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
 ///   month; the chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell; today in bold in the visited link's colour; a
@@ -598,11 +603,11 @@ impl Parts<'_, '_> {
             step(ui, Step::MonthBack, &labels.previous_month);
             ui.add_space(GROUP_GAP);
             let (chosen, months) = self.months(ui, date, state);
-            let (entered, year) = self.years(ui, date, state);
+            let (entered, year) = self.years(ui, date, months.y, state);
             ui.add_space(GROUP_GAP);
             step(ui, Step::MonthOn, &labels.next_month);
             step(ui, Step::YearOn, &labels.next_year);
-            sum += months + year;
+            sum += months.x + year;
             to = to.or(chosen).or(entered);
         });
         state.widths.navigation = sum;
@@ -617,8 +622,13 @@ impl Parts<'_, '_> {
     }
 
     /// The month of `date` and, where it is open, the menu of the months over it: the date with
-    /// the month chosen, and the button's width.
-    fn months(&self, ui: &mut egui::Ui, date: Date, state: &mut State) -> (Option<Date>, f32) {
+    /// the month chosen, and the button's size.
+    fn months(
+        &self,
+        ui: &mut egui::Ui,
+        date: Date,
+        state: &mut State,
+    ) -> (Option<Date>, egui::Vec2) {
         let picker = self.picker;
         let title = self.title(ui);
         let current = usize::try_from(date.month().saturating_sub(1)).ok();
@@ -636,13 +646,13 @@ impl Parts<'_, '_> {
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
         let button = button.on_native_hover_text(&picker.labels.month);
-        let width = button.rect.width();
+        let size = button.rect.size();
         let fresh = button.clicked() && !state.month_open;
         if button.clicked() {
             state.month_open = fresh;
         }
         if !state.month_open {
-            return (None, width);
+            return (None, size);
         }
         // the current month over the button (`QMenu::exec` at the active action)
         let (x, align) = if self.look.rtl() {
@@ -691,12 +701,20 @@ impl Parts<'_, '_> {
                 .checked_sub(i64::try_from(from).ok()?)?;
             months_on(date, months)
         });
-        (to, width)
+        (to, size)
     }
 
-    /// The year of `date` and, where it is open, the field that takes another under it: the date
-    /// in that year, and the button's width.
-    fn years(&self, ui: &mut egui::Ui, date: Date, state: &mut State) -> (Option<Date>, f32) {
+    /// The year of `date` and, where it is open, the field that takes another: the date in that
+    /// year, and the button's width. The field stands under the button in a menu's panel, or in
+    /// the theme's raised box as far under the button's top as the month's button, `drop`, is
+    /// high (K241).
+    fn years(
+        &self,
+        ui: &mut egui::Ui,
+        date: Date,
+        drop: f32,
+        state: &mut State,
+    ) -> (Option<Date>, f32) {
         let title = self.title(ui);
         let year = date.year().to_string();
         let button = Button::new(title.rich(year.as_str()))
@@ -716,13 +734,32 @@ impl Parts<'_, '_> {
         let mut open = true;
         let mut to = None;
         let popup = self.id.with("years");
-        menu_popup(ui, &button, popup)
+        let raised = self.themed.and_then(|(_, r)| YearBox::of(r));
+        let panel = if raised.is_some() {
+            let (x, align) = if self.look.rtl() {
+                (button.rect.right(), egui::RectAlign::BOTTOM_END)
+            } else {
+                (button.rect.left(), egui::RectAlign::BOTTOM_START)
+            };
+            egui::Popup::from_response(&button)
+                .id(popup)
+                .frame(egui::Frame::NONE)
+                .at_position(egui::pos2(x, button.rect.top() + drop))
+                .align(align)
+                .gap(0.0)
+        } else {
+            menu_popup(ui, &button, popup)
+        };
+        panel
             .kind(egui::PopupKind::Popup)
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 register_popup(ui, Role::Menu);
-                let (response, _) = field::single_line(ui, id, &mut text, width);
+                let response = match &raised {
+                    Some(raised) => raised.show(ui, id, &mut text),
+                    None => field::single_line(ui, id, &mut text, width).0,
+                };
                 let response = response.accessible_name(&self.picker.labels.year);
                 if fresh {
                     field::select_all(ui.ctx(), id, &text);
@@ -854,4 +891,5 @@ fn weeks_of(date: Date) -> Vec<Date> {
 /// [`Note::Unmapped`] at its home.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     grid::noted(r, unmapped);
+    year_box::noted(r, unmapped);
 }

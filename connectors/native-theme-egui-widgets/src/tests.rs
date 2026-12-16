@@ -4733,6 +4733,17 @@ fn spliced(
         "calendar.refused_day_fill" => r.calendar.refused_day_fill = Some(colour),
         "calendar.refused_day_hover_fill" => r.calendar.refused_day_hover_fill = Some(colour),
         "calendar.title.color" => text(&mut r.calendar.title),
+        "calendar.year_popup.fill" => fill(&mut r.calendar.year_popup),
+        "calendar.year_bevel.light" | "calendar.year_bevel.mid" | "calendar.year_bevel.dark" => {
+            // a preset without the box draws none
+            if let Some(bevel) = &mut r.calendar.year_bevel {
+                match home {
+                    "calendar.year_bevel.light" => bevel.light = colour,
+                    "calendar.year_bevel.mid" => bevel.mid = colour,
+                    _ => bevel.dark = colour,
+                }
+            }
+        }
         _ => return Err(format!("{home}: no splice for it")),
     }
     Ok(r)

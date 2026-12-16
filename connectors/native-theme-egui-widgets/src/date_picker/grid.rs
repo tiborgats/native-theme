@@ -22,9 +22,9 @@ pub(super) const WEEK: i64 = COLUMNS as i64;
 pub(super) const WEEKS: usize = 6;
 /// The weight of a bold face (CSS Fonts 4, `font-weight: bold`).
 const BOLD: u16 = 700;
-/// The thickness of the line under the names, in logical pixels: a pen of 1 (`kdatetable.cpp`,
-/// `KDateTable::paintCell`).
-const NAMES_LINE: f32 = 1.0;
+/// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
+/// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
+const PEN: f32 = 1.0;
 
 /// `date` and `days` more; `None` where jiff holds no such date.
 pub(super) fn days_on(date: Date, days: i64) -> Option<Date> {
@@ -112,11 +112,12 @@ impl Letters {
         text::line(ui, self.rich(words), f32::INFINITY).size()
     }
 
-    /// `words` centred in `rect`, in `color`.
-    fn paint(&self, ui: &egui::Ui, rect: egui::Rect, words: &str, color: egui::Color32) {
+    /// `words` centred in the cell `cell` less [`PEN`] each way, in `color`.
+    fn paint(&self, ui: &egui::Ui, cell: egui::Rect, words: &str, color: egui::Color32) {
         let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
         let size = galley.size();
-        let centre = rect.center();
+        let centre = egui::Rect::from_min_size(cell.min, cell.size() - egui::Vec2::splat(PEN));
+        let centre = centre.center();
         let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
         let at = egui::pos2(centre.x - 0.5 * size.x, top);
         ui.painter().galley(at, galley, color);
@@ -313,9 +314,14 @@ impl Look {
             };
             self.names.paint(ui, self.column(rect, column), name, color);
         }
+        // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
+        // it covers, its lower edge included
+        let ppp = ui.pixels_per_point();
+        let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+        let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
         let line = egui::Rect::from_min_max(
-            egui::pos2(rect.left(), rect.bottom() - NAMES_LINE),
-            rect.max,
+            egui::pos2(rect.left(), on_pixel(middle - half)),
+            egui::pos2(rect.right(), on_pixel(middle + half)),
         );
         painter.rect_filled(line, none, self.names_line);
     }
