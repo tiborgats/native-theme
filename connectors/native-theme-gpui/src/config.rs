@@ -2,7 +2,7 @@
 //!
 //! Maps native-theme's resolved font and geometry settings to gpui-component's
 //! `ThemeConfig`, which controls per-theme font family, font size, radius,
-//! shadow settings, and the colours as hex strings: 128 of `ThemeColor`'s 140
+//! shadow settings, and the colours as hex strings: 123 of `ThemeColor`'s 140
 //! fields (see [`theme_color_to_config_colors`]).
 //!
 //! Upstream citations in this module are verified against gpui-component 1.0.0,
@@ -130,10 +130,11 @@ pub(crate) fn status_colors_of(r: &native_theme::ResolvedTheme) -> Mapped<Status
 /// `ThemeColor` has 140 fields (gpui-component 0.10.0
 /// `src/theme/theme_color.rs:61-347`) and `ThemeConfigColors` 141: the same
 /// 140 plus `group_box_title_foreground` (`src/theme/schema.rs:375`), which no
-/// `ThemeColor` field feeds. 128 are exported. The 12 base colours (`red`,
+/// `ThemeColor` field feeds. 123 are exported. The 12 base colours (`red`,
 /// `blue`, `green`, `yellow`, `magenta`, `cyan` and their `_light` variants)
 /// are private in `ThemeConfigColors` (`schema.rs:663-697`) and stay `None`,
-/// as does `group_box_title_foreground`.
+/// as do `group_box_title_foreground` and `chart_1` to `chart_5`, which the
+/// model does not state.
 pub(crate) fn theme_color_to_config_colors(
     tc: &gpui_component::theme::ThemeColor,
 ) -> ThemeConfigColors {
@@ -155,11 +156,10 @@ pub(crate) fn theme_color_to_config_colors(
     // nowhere in gpui-component (no apply_color! arm, no consumer).
     colors.group_box_foreground = h(tc.group_box_foreground);
     colors.caret = h(tc.caret);
-    colors.chart_1 = h(tc.chart_1);
-    colors.chart_2 = h(tc.chart_2);
-    colors.chart_3 = h(tc.chart_3);
-    colors.chart_4 = h(tc.chart_4);
-    colors.chart_5 = h(tc.chart_5);
+    // chart_1 to chart_5: left None, as the model states no chart colour;
+    // `Theme::apply_config` derives them from its own base blue
+    // (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`),
+    // the colours `colors::assign_charts` takes from it.
     colors.danger = h(tc.danger);
     colors.danger_active = h(tc.danger_active);
     colors.danger_foreground = h(tc.danger_foreground);
@@ -499,10 +499,16 @@ mod tests {
             .filter(|(_, v)| v.is_null())
             .map(|(k, _)| k.as_str())
             .collect();
-        // D43: the 12 private base-palette colours are not exported; and
-        // group_box_title_foreground has no ThemeColor source.
-        let expected_unset =
-            |key: &str| key.starts_with("base.") || key == "group_box.title.foreground";
+        // D43: the 12 private base-palette colours are not exported;
+        // group_box_title_foreground has no ThemeColor source; and the five
+        // series colours are left to gpui-component's derivation.
+        let expected_unset = |key: &str| {
+            key.starts_with("base.")
+                || key == "group_box.title.foreground"
+                || ["chart.1", "chart.2", "chart.3", "chart.4", "chart.5"].contains(&key)
+        };
+        let charts = unset.iter().filter(|k| k.starts_with("chart.")).count();
+        assert_eq!(charts, 5, "the five series colours are unset: {unset:?}");
         let base = unset.iter().filter(|k| k.starts_with("base.")).count();
         assert_eq!(base, 12, "the base palette has 12 keys: {unset:?}");
         let forgotten: Vec<&&str> = unset.iter().filter(|k| !expected_unset(k)).collect();

@@ -17,6 +17,12 @@ use native_theme_gpui::state_fill_of;
 use super::{ColorClaim, WidgetInfo, as_rgba, claim, percent_text, px_text};
 use crate::demo::ThemeToken;
 
+/// Where the five series colours come from in the model: nowhere.
+const CHART_MODEL: &str = "none: no platform states a chart's series colours";
+
+/// Where the connector takes the five series colours from.
+const CHART_SOURCE: &str = "gpui-component's own, what Theme::apply_config gives a theme config that leaves the five chart keys out: its base blue lightened and darkened by 0.2 and 0.4 (gpui-component/theme/schema.rs, ThemeColor::apply_config); the connector takes them from it (native-theme-gpui/colors.rs, assign_charts) and leaves the keys out of the config it stores";
+
 /// `hover_color`, which makes the field from the model's colour.
 fn hover(info: WidgetInfo) -> WidgetInfo {
     info.config(
@@ -1222,19 +1228,23 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_1",
                 t.chart_1,
-                "native-theme-gpui/colors.rs:587",
+                "native-theme-gpui/colors.rs:605",
             ),
-            |i| i.config("model", "colors.accent.fill"),
+            |i| {
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
+            },
         ),
         ThemeToken::Chart2 => (
             claim(
                 "value",
                 "chart_2",
                 t.chart_2,
-                "native-theme-gpui/colors.rs:590",
+                "native-theme-gpui/colors.rs:606",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.2 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart3 => (
@@ -1242,10 +1252,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_3",
                 t.chart_3,
-                "native-theme-gpui/colors.rs:595",
+                "native-theme-gpui/colors.rs:607",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.4 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart4 => (
@@ -1253,10 +1264,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_4",
                 t.chart_4,
-                "native-theme-gpui/colors.rs:600",
+                "native-theme-gpui/colors.rs:608",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.6 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart5 => (
@@ -1264,10 +1276,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_5",
                 t.chart_5,
-                "native-theme-gpui/colors.rs:605",
+                "native-theme-gpui/colors.rs:609",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.8 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::ChartBullish => (

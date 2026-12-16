@@ -737,7 +737,8 @@ fn state_fill_or(part: &PartStyle, home: &'static str, upstream: Hsla) -> Mapped
     Ok(state_fill_of(part, home)?.unwrap_or(upstream))
 }
 
-/// The slice's colours of a 0.8.0 resolved theme.
+/// The slice's colours of a 0.8.0 resolved theme; the accent is read where a
+/// field takes it, not here (`colors::SliceColors`).
 pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
     let c = &r.colors;
     let b = &r.button;
@@ -746,7 +747,6 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
     let secondary = fill(&b.body(WidgetState::NONE), "button.body(NONE).fill")?;
     Ok(SliceColors {
         fg: hsla(stated(c.window.foreground, "colors.window.foreground")?),
-        accent: hsla(c.accent.fill),
         border: hsla(stated(c.window.border, "colors.window.border")?),
         muted_fg: hsla(stated(
             c.window.foreground_muted,

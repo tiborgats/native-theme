@@ -194,10 +194,10 @@ pub(crate) struct WidgetColors {
 /// The colours of the first slice of the 0.8.0 work (the globals and
 /// `button`, `checkbox`, `list`, `scrollbar` and `tooltip`) that the
 /// `ThemeColor` fields [`assign_slice`] writes are made of: read from the
-/// 0.8.0 model by the connector's `next` module.
+/// 0.8.0 model by the connector's `next` module. No field is the accent's.
+/// The series colours are gpui-component's own ([`assign_charts`]).
 pub(crate) struct SliceColors {
     pub(crate) fg: Hsla,
-    pub(crate) accent: Hsla,
     pub(crate) border: Hsla,
     pub(crate) muted_fg: Hsla,
     pub(crate) primary: Hsla,
@@ -351,7 +351,7 @@ fn assign_slice(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool, reduce_tran
     assign_status(tc, c, is_dark);
     assign_buttons(tc);
     assign_list_table_slice(tc, c);
-    assign_charts(tc, c);
+    assign_charts(tc, is_dark);
     assign_misc_slice(tc, c, reduce_transparency);
     assign_base_hues(tc, &c.base_hues());
 }
@@ -577,36 +577,36 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.window_border = c.window_border;
 }
 
-fn assign_charts(tc: &mut ThemeColor, c: &SliceColors) {
-    // Distribute 5 chart colors evenly around the hue wheel (~72 degrees apart).
-    // Preserves accent's lightness for palette coherence.
-    // Chart colors: ensure minimum 0.3 saturation for visibility.
-    // Desaturated themes (e.g. Nord, Solarized) need this floor to
-    // produce distinguishable chart colors (Issue 16).
-    let s = c.accent.s.max(0.3);
-    tc.chart_1 = c.accent;
-    // `rem_euclid(1.0)` wraps hue into 0.0..1.0 without the sign-dependent semantics
-    // of `%` on floats, keeping the output in the canonical HSL hue range.
-    tc.chart_2 = Hsla {
-        h: (c.accent.h + 0.2).rem_euclid(1.0),
-        s,
-        ..c.accent
+/// The five series colours, which the model does not state: gpui-component's
+/// own for a theme that leaves them out, taken from its `Theme::apply_config`
+/// run on a config of the mode with no colour, which derives them from its
+/// own base blue (gpui-component 1.0.0 `theme/schema.rs`,
+/// `ThemeColor::apply_config`, the fallbacks of `chart_1` to `chart_5`). The
+/// config `to_theme` stores leaves them out too
+/// (`config::theme_color_to_config_colors`), so a rebuild from it, which
+/// takes the base blue from upstream's defaults as well, gives the same.
+///
+/// The connector derives nothing of its own here (GD7): the model has no
+/// chart colour to read, and a formula of ours would be one more value no
+/// source gives. The blue `apply_config` reads is upstream's constant for
+/// the mode, not the theme's `blue` (which `copy_base_palette` restores
+/// after a rebuild), since `ThemeConfigColors` keeps the base palette
+/// private; so the series look as gpui-component's own theme draws them.
+fn assign_charts(tc: &mut ThemeColor, is_dark: bool) {
+    let mut config = gpui_component::theme::ThemeConfig::default();
+    config.mode = if is_dark {
+        gpui_component::theme::ThemeMode::Dark
+    } else {
+        gpui_component::theme::ThemeMode::Light
     };
-    tc.chart_3 = Hsla {
-        h: (c.accent.h + 0.4).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
-    tc.chart_4 = Hsla {
-        h: (c.accent.h + 0.6).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
-    tc.chart_5 = Hsla {
-        h: (c.accent.h + 0.8).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
+    let mut upstream = Theme::from(&ThemeColor::default());
+    upstream.apply_config(&std::rc::Rc::new(config));
+    let u = &upstream.colors;
+    tc.chart_1 = u.chart_1;
+    tc.chart_2 = u.chart_2;
+    tc.chart_3 = u.chart_3;
+    tc.chart_4 = u.chart_4;
+    tc.chart_5 = u.chart_5;
 }
 
 fn assign_misc_slice(tc: &mut ThemeColor, c: &SliceColors, reduce_transparency: bool) {
@@ -1366,37 +1366,52 @@ mod tests {
         Ok(())
     }
 
+    /// GD7: the model states no chart colour, so every theme's five series
+    /// colours are exactly what gpui-component's `Theme::apply_config` gives
+    /// the config `to_theme` stores, which leaves them out, both as installed
+    /// and after a rebuild from that config.
     #[test]
-    fn chart_colors_have_hue_separation() -> Mapped<()> {
-        let r = mocha();
-        let tc = colours(&r)?;
-
-        let hues = [
-            tc.chart_1.h,
-            tc.chart_2.h,
-            tc.chart_3.h,
-            tc.chart_4.h,
-            tc.chart_5.h,
-        ];
-        // All 5 hues should be distinct
-        for i in 0..5 {
-            for j in (i + 1)..5 {
-                assert!(
-                    (hues[i] - hues[j]).abs() > 0.05,
-                    "chart_{} (h={:.3}) and chart_{} (h={:.3}) should have distinct hues",
-                    i + 1,
-                    hues[i],
-                    j + 1,
-                    hues[j]
-                );
-            }
+    fn the_chart_colours_are_gpui_components_own() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let theme = crate::to_theme(&r)?;
+            let stored = if r.is_dark() {
+                theme.dark_theme.clone()
+            } else {
+                theme.light_theme.clone()
+            };
+            let c = &stored.colors;
+            assert!(
+                [&c.chart_1, &c.chart_2, &c.chart_3, &c.chart_4, &c.chart_5]
+                    .iter()
+                    .all(|v| v.is_none()),
+                "{name}: the stored config states a chart colour"
+            );
+            let mut upstream = gpui_component::theme::Theme::from(&ThemeColor::default());
+            upstream.apply_config(&stored);
+            let mut again = theme.clone();
+            again.apply_config(&stored);
+            let charts = |t: &ThemeColor| [t.chart_1, t.chart_2, t.chart_3, t.chart_4, t.chart_5];
+            assert_eq!(
+                charts(&theme.colors),
+                charts(&upstream.colors),
+                "{name}: installed"
+            );
+            assert_eq!(
+                charts(&again.colors),
+                charts(&upstream.colors),
+                "{name}: after the stored config"
+            );
+            let tokens = |t: &gpui_component::theme::Theme| {
+                [
+                    t.tokens.chart_1,
+                    t.tokens.chart_2,
+                    t.tokens.chart_3,
+                    t.tokens.chart_4,
+                    t.tokens.chart_5,
+                ]
+            };
+            assert_eq!(tokens(&theme), tokens(&upstream), "{name}: the tokens");
         }
-        // chart_1 should be the accent color itself
-        let accent = hsla(r.colors.accent.fill);
-        assert!(
-            (tc.chart_1.h - accent.h).abs() < 0.001,
-            "chart_1 hue should match accent hue"
-        );
         Ok(())
     }
 
@@ -1815,24 +1830,6 @@ mod tests {
             mapped, 5,
             "doc says 3 scrollbar + 2 slider fields mapped; got {mapped}"
         );
-        Ok(())
-    }
-
-    #[test]
-    fn coverage_chart_fields_mapped() -> Mapped<()> {
-        let tc = colours(&mocha())?;
-        let d = ThemeColor::default();
-        let mapped = [
-            tc.chart_1 != d.chart_1,
-            tc.chart_2 != d.chart_2,
-            tc.chart_3 != d.chart_3,
-            tc.chart_4 != d.chart_4,
-            tc.chart_5 != d.chart_5,
-        ]
-        .iter()
-        .filter(|&&b| b)
-        .count();
-        assert_eq!(mapped, 5, "doc says 5 chart fields mapped; got {mapped}");
         Ok(())
     }
 

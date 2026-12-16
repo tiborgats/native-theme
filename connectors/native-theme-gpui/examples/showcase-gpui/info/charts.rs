@@ -38,7 +38,7 @@ fn plot_axes(info: WidgetInfo) -> WidgetInfo {
 fn series_colours(info: WidgetInfo) -> WidgetInfo {
     info.not_themeable(
         "series colours",
-        "the model states no chart colours: the connector sets chart_1 to the platform's accent and turns that hue 0.2, 0.4, 0.6 and 0.8 of the way round the wheel for chart_2 to chart_5, at no less than 0.3 saturation (native-theme-gpui/colors.rs, assign_charts). Our gap",
+        "the model states no chart colours: chart_1 to chart_5 are gpui-component's own, its base blue lightened and darkened by 0.2 and 0.4, what Theme::apply_config gives a theme that leaves them out (gpui-component/theme/schema.rs, ThemeColor::apply_config; native-theme-gpui/colors.rs, assign_charts). Our gap",
     )
 }
 
