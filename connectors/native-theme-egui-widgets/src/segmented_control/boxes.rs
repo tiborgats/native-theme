@@ -153,9 +153,11 @@ impl Boxes {
             let [top, right, bottom, left] = padding_of(&part);
             let [_, height] = part.min_size;
             let side = |stated: Option<f32>| scope::length(stated?);
-            let padding = egui::vec2(side(left)? + side(right)?, side(top)? + side(bottom)?);
             Some(Around {
-                room: padding + egui::Vec2::splat(line + line),
+                room: egui::vec2(
+                    side(left)? + side(right)? + line + line,
+                    side(top)? + side(bottom)? + line + line,
+                ),
                 height: scope::length(height?)?,
             })
         };
@@ -270,10 +272,10 @@ pub(super) fn show(
             .iter()
             .zip(&boxes.around)
             .map(|((_, galley), around)| {
-                let size = galley.size() + around.room;
+                let text = galley.size();
                 egui::vec2(
-                    clamp_length(size.x),
-                    clamp_length(size.y.max(around.height)),
+                    clamp_length(text.x + around.room.x),
+                    clamp_length((text.y + around.room.y).max(around.height)),
                 )
             })
             .collect();
@@ -294,7 +296,13 @@ pub(super) fn show(
         let track_fill =
             reads::fill(&track, home, &mut Vec::new()).unwrap_or(egui::Color32::TRANSPARENT);
         let track_line = line_of(&track).unwrap_or(egui::Stroke::NONE);
-        let around = MarginF32::from(margin_of(look.track_padding)) + track_line.width;
+        let padding = MarginF32::from(margin_of(look.track_padding));
+        let around = MarginF32 {
+            left: padding.left + track_line.width,
+            right: padding.right + track_line.width,
+            top: padding.top + track_line.width,
+            bottom: padding.bottom + track_line.width,
+        };
         let laying = Laying {
             gap: boxes.gap,
             row_gap: ui.spacing().item_spacing.y,
@@ -302,10 +310,12 @@ pub(super) fn show(
             rtl: r.context.direction == Direction::Rtl,
         };
         let (rects, size) = laying.place(&widths, height);
-        let whole = size + around.sum();
-        let whole = egui::vec2(clamp_length(whole.x), clamp_length(whole.y));
+        let whole = egui::vec2(
+            clamp_length(size.x + around.sum().x),
+            clamp_length(size.y + around.sum().y),
+        );
         let (outer, _) = ui.allocate_exact_size(whole, egui::Sense::hover());
-        let origin = (outer - around).min.to_vec2();
+        let origin = egui::vec2(outer.left() + around.left, outer.top() + around.top);
 
         let mut changed = false;
         let mut parts = Parts::default();
