@@ -272,11 +272,12 @@ pub(crate) fn record_scope(
 /// pass empties the entry's lists, and the plugin reads them only in the pass they hold, so
 /// a shape registered in an earlier pass — by a widget no longer drawn, or drawn elsewhere —
 /// is ignored, and the entry never holds more than one pass's shapes. A `rect` that is not finite (`Rect::is_finite`,
-/// `emath/src/rect.rs:524`) is not stored. Needs no atlas: without an install plugin the
+/// `emath/src/rect.rs:524`) is not stored, but for `Rect::NOTHING`, with which the widget has no
+/// ring: the stop of a whole view, say, whose frame shows the focus. Needs no atlas: without an install plugin the
 /// entry is simply never read, and once one is installed it lets the entry go when egui closes
 /// the viewport, as it does every viewport's.
 pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: CornerRadius) {
-    if !rect.is_finite() {
+    if !rect.is_finite() && rect != Rect::NOTHING {
         return;
     }
     with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
@@ -1127,7 +1128,7 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     };
     let rect = edge.expand(ring.offset);
     if !rect.is_positive() {
-        return; // an inset larger than the widget
+        return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
     let corners = ring.corners.unwrap_or_else(|| grow(radius, ring.offset));
     let clip = widget

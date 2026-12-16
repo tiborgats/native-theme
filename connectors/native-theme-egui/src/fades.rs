@@ -832,6 +832,20 @@ impl FlagFades<PartStated> {
         )
     }
 
+    /// The states whose lines are summed to draw the line of a scroll bar's handle whose `fades`
+    /// these are, `idle_line_weight` its widget's (the core's `scrollbar_thumb_line_states`).
+    pub(crate) fn thumb_line_states(
+        &self,
+        idle_line_weight: Option<f32>,
+    ) -> Vec<(WidgetState, f32)> {
+        native_theme::scrollbar_thumb_line_states(
+            &self.fades,
+            self.state,
+            &self.drawn,
+            idle_line_weight,
+        )
+    }
+
     /// The part's line, `look` the line at a state: the lines of [`Self::states`] summed by
     /// weight ([`mix_lines`](Self::mix_lines)); `look` at the state itself, at once, where it
     /// states none at one of them.

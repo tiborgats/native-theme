@@ -8,8 +8,8 @@
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
-    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
-    WindowState,
+    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
+    WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -19,9 +19,9 @@ use crate::plugin::FocusRingSource;
 use crate::style::base::{BaseSource, ButtonStates, DropShadow, Read, Sides};
 use crate::style::cells::{
     ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
-    ExpanderCell, InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge, ProgressBarCell,
-    RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell, SidebarCell, SliderCell,
-    SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
+    ExpanderCell, HoverFade, InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge,
+    ProgressBarCell, RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell, SidebarCell,
+    SliderCell, SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
 };
 use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
@@ -393,6 +393,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
+    note_unchained(r, notes);
     BaseSource {
         sizes: [
             size(
@@ -429,6 +430,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         disabled_opacity: Some((c.disabled_opacity, "colors.disabled_opacity")),
         menu_fill: fill(&menu_panel, "menu.panel(NONE).fill", notes),
         overlay_scrollbar: sb.overlay_mode,
+        overscroll: r.layout.overscroll,
+        scroll_edge_fade: r.layout.scroll_edge_fade,
         track: fill(
             &sb.track(WidgetState::NONE),
             "scrollbar.track(NONE).fill",
@@ -636,6 +639,38 @@ fn thumb(r: &ResolvedTheme, notes: &mut Vec<Note>) -> [Read<Rgba>; 3] {
 /// ([`meet_corners`]), with its home ([`radius_at`]).
 fn thumb_radius(thumb: &PartStyle, notes: &mut Vec<Note>) -> Read<f32> {
     radius_at(thumb, "scrollbar.thumb(NONE).corners", notes)
+}
+
+/// Whether the theme keeps the wheel in a view at its end (`layout.scroll_chaining`), which
+/// egui's `ScrollArea` has no switch for.
+fn note_unchained(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    if r.layout.scroll_chaining == Some(false) {
+        let path = "layout.scroll_chaining";
+        push_note(notes, Note::Unmapped { path });
+    }
+}
+
+/// The scroll bar thumb's transition (`scrollbar.thumb(NONE).transition`) as egui's highlight
+/// takes it, for a `ScrollArea` the application shows itself: its curve only where egui's
+/// `Easing` has the same one (`emath-0.38.0/src/easing.rs`), else egui's own stays, noted.
+fn thumb_transition(thumb: &PartStyle, notes: &mut Vec<Note>) -> Option<HoverFade> {
+    use egui::emath::easing::Easing;
+    let transition = thumb.transition?;
+    let easing = match transition.timing {
+        Timing::Linear => Some(Easing::Linear),
+        Timing::QuadInOut => Some(Easing::QuadraticInOut),
+        _ => None,
+    };
+    if easing.is_none() {
+        let path = crate::scroll::THUMB_TRANSITION_HOME;
+        push_note(notes, Note::Unmapped { path });
+    }
+    let seconds = |ms: u32| (f64::from(ms) / 1000.0) as f32;
+    Some(HoverFade {
+        duration: seconds(transition.duration_ms),
+        delay: seconds(transition.delay_ms),
+        easing,
+    })
 }
 
 /// A part's outline with the homes of its corners and stroke width ([`edge_at`]).
@@ -1146,6 +1181,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             thumb: thumb(r, notes),
             min_thumb: Some((sb.min_thumb_length, "scrollbar.min_thumb_length")),
             radius: thumb_radius(&sb.thumb(S::NONE), notes),
+            transition: thumb_transition(&sb.thumb(S::NONE), notes),
         },
         slider: SliderCell {
             fill: fill(

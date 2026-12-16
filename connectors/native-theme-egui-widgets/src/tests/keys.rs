@@ -476,6 +476,41 @@ fn a_drop_down_opens_on_space_alt_down_and_f4_not_on_enter() -> TestResult {
     Ok(())
 }
 
+/// The expander's header is a Tab stop, and Space and Enter (Return too, one key to egui) open
+/// and close it, as KCollapsibleGroupBox's does (kwidgetsaddons v6.31.0).
+#[test]
+fn the_expander_takes_tab_and_toggles_on_space_and_enter() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut add = |ui: &mut egui::Ui| {
+        Expander::new("Details")
+            .show(ui, |ui| ui.label("Body"))
+            .header_response
+    };
+    let laid = run(&ctx, idle(), &mut add)?;
+    let tab = run(&ctx, key(egui::Key::Tab, true), &mut add)?;
+    let _ = run(&ctx, idle(), &mut add)?;
+    let held = ctx.memory(egui::Memory::focused);
+    assert_eq!(held, Some(tab.response.id), "Tab reaches the header");
+    let open = |ctx: &egui::Context| {
+        egui::collapsing_header::CollapsingState::load(ctx, laid.response.id)
+            .is_some_and(|state| state.is_open())
+    };
+    let mut want = false;
+    assert_eq!(open(&ctx), want);
+    for toggler in [
+        egui::Key::Space,
+        egui::Key::Enter,
+        egui::Key::Enter,
+        egui::Key::Space,
+    ] {
+        let _ = run(&ctx, key(toggler, true), &mut add)?;
+        let _ = run(&ctx, key(toggler, false), &mut add)?;
+        want = !want;
+        assert_eq!(open(&ctx), want, "{toggler:?}");
+    }
+    Ok(())
+}
+
 /// In an open list Enter reaches the focused row, which it chooses (QComboBox, K185): Enter
 /// passes on from the closed drop-down alone.
 #[test]

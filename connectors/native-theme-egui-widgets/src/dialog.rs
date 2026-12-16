@@ -655,17 +655,18 @@ impl Panel<'_> {
         let above = ui.cursor().top() - top;
         let room = below.map_or(most - above, |below| most - above - below);
         // sideways only for content that cannot be as narrow as the window leaves it
-        let scrolled = egui::ScrollArea::new([self.scroll_body, self.scroll_body])
+        let area = egui::ScrollArea::new([self.scroll_body, self.scroll_body])
             .id_salt(self.key)
             .max_height(clamp_length(room))
             .min_scrolled_width(0.0)
             .min_scrolled_height(0.0)
-            .auto_shrink([ui.is_sizing_pass(), true])
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = gaps;
-                let padded = egui::Frame::NONE.inner_margin(body_margin);
-                padded.show(ui, body).inner
-            });
+            .auto_shrink([ui.is_sizing_pass(), true]);
+        // the body is no view that takes the focus itself
+        let scrolled = ui.native_scroll(area, false, |ui| {
+            ui.spacing_mut().item_spacing = gaps;
+            let padded = egui::Frame::NONE.inner_margin(body_margin);
+            padded.show(ui, body).inner
+        });
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {
             let used = body_bottom - top;

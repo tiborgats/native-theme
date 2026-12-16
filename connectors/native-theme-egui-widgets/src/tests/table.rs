@@ -136,6 +136,91 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
+/// K212 and the press on a header: the view takes the focus at the press on its header or its
+/// scroll bar and keeps it after the release beside them, its handle the focused view's; an
+/// arrow key goes on to its rows, and a row that has the focus keeps it through a press on the
+/// bar.
+#[test]
+fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed_still(&theme);
+    let (mut beside, mut header, mut rows) = (None, None, Vec::new());
+    let mut shown = |input| {
+        rows.clear();
+        let out = pass(&ctx, input, |ui| {
+            beside = Some(ui.button("Beside").id);
+            Table::new(ui).show(|builder, look| {
+                let builder = builder
+                    .sense(egui::Sense::click())
+                    .max_scroll_height(100.0)
+                    .column(Column::exact(80.0));
+                let titles = builder.header(look.header_height(), |mut row| {
+                    header = Some(look.title(&mut row, "Name", None).rect);
+                });
+                titles.body(|mut body| {
+                    let shown = look.body(&mut body);
+                    for i in 0..40 {
+                        body.row(look.row_height(), |row| {
+                            let cell = |row: &mut egui_extras::TableRow<'_, '_>| {
+                                row.col(|ui| {
+                                    ui.label(format!("row {i}"));
+                                });
+                            };
+                            rows.push(shown.row(row, false, cell).id);
+                        });
+                    }
+                });
+            });
+        });
+        (out, beside, header, rows.clone())
+    };
+    let handle = |state: S| reads::fill_of(&r.scrollbar.thumb(state), "a handle");
+    let (focused, left) = (handle(S::NONE), handle(S::UNFOCUSED_VIEW));
+    assert_ne!(focused, left, "else this proves nothing");
+    let handle = |out: &egui::FullOutput| {
+        rects(out)
+            .into_iter()
+            .find(|s| Ok(Some(s.fill)) == focused || Ok(Some(s.fill)) == left)
+    };
+    let focus = || ctx.memory(egui::Memory::focused);
+    let away = egui::pos2(300.0, 300.0);
+    for _ in 0..60 {
+        let _ = shown(idle());
+    }
+    let (out, beside, header, rows) = shown(idle());
+    let bar = handle(&out).ok_or("the handle")?;
+    assert_eq!(Ok(Some(bar.fill)), left);
+    let header = header.ok_or("the header")?.center();
+    for at in [header, bar.rect.center()] {
+        ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
+        let _ = shown(idle());
+        let _ = shown(pointer(at, true));
+        let held = focus();
+        assert!(held.is_some() && held != beside, "at the press on {at:?}");
+        let _ = shown(pointer(at, false));
+        assert_eq!(focus(), held, "at the release on {at:?}");
+        let _ = shown(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(away)],
+            ..idle()
+        });
+        let view = focus().ok_or("the view has the focus")?;
+        assert!(!rows.contains(&view));
+        let (out, ..) = shown(idle());
+        let fill = handle(&out).ok_or("the handle")?.fill;
+        assert_eq!(Ok(Some(fill)), focused, "after a press on {at:?}");
+        let _ = shown(pressed(egui::Key::ArrowDown));
+        let _ = shown(idle());
+        assert_eq!(focus(), rows.first().copied(), "the arrow goes on");
+    }
+    // the first row has the focus now
+    let _ = shown(pointer(bar.rect.center(), true));
+    let _ = shown(pointer(bar.rect.center(), false));
+    let _ = shown(idle());
+    assert_eq!(focus(), rows.first().copied(), "the row keeps it");
+    Ok(())
+}
+
 /// The fills of the frame and of a selected row's highlight, shapes of their own, end under
 /// their lines where the alignment says, the lines inside the box at each.
 #[test]

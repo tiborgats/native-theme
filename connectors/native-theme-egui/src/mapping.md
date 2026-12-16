@@ -8,15 +8,15 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 86 | 19 | 3 | 46 | 18 |
+| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 89 | 19 | 3 | 49 | 18 |
 | Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 172 | 8 | 65 | 46 | 53 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
 | Inputs (input, text area, combo box, list) | 151 | 3 | 78 | 45 | 25 |
-| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 84 | 5 | 19 | 15 | 45 |
+| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 96 | 5 | 20 | 27 | 44 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **865** | **52** | **350** | **232** | **231** |
+| **TOTAL** | **880** | **52** | **351** | **247** | **230** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 141.
+UNMAPPABLE sub-tags (§2): `egui-limited` 87, `source-void` 2, `widgets-crate` 141.
 
 ## Rows
 
@@ -68,6 +68,9 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 1
 | `layout.container_margin` | `layout.container_margin` | DERIVED | → T18(a) |  |
 | `layout.corner_radius` | `defaults.border.corner_radius` | DIRECT | `visuals.widgets.noninteractive.corner_radius`; «scrollbar» `visuals.widgets.inactive.corner_radius` (when: scrollbar.thumb(NONE).corners is stated); «scrollbar» `visuals.widgets.hovered.corner_radius` (when: scrollbar.thumb(NONE).corners is stated); «scrollbar» `visuals.widgets.active.corner_radius` (when: scrollbar.thumb(NONE).corners is stated); «slider» `visuals.widgets.inactive.corner_radius` (when: the radius is below half the slider rail height, §6.8) |  |
 | `layout.corner_radius_lg` | `defaults.border.corner_radius_lg` | DIRECT | `visuals.menu_corner_radius` |  |
+| `layout.overscroll` | — (a home of the 0.8.0 model alone) | DERIVED | `spacing.scroll.kinetic.rubber_band` | a home of the 0.8.0 model alone: whether a view scrolls past the ends of its content and springs back; unstated, egui's own stays; false under reduced motion, whatever the theme states (the 0.8.3 spec's E13) |
+| `layout.scroll_chaining` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the wheel at a view's end scrolls the view round it, which is egui's own way: nothing to write where a theme states true, and egui has no switch for false |
+| `layout.scroll_edge_fade` | — (a home of the 0.8.0 model alone) | DERIVED | `spacing.scroll.fade.strength` | a home of the 0.8.0 model alone: whether a view's content fades out at the edges it goes on beyond; false writes egui's strength 0, true and unstated leave egui's own, no theme stating a strength (the 0.8.3 spec's E13) |
 | `layout.section_gap` | `layout.section_gap` | DERIVED | → T18(a) |  |
 | `layout.shadow_enabled` | `defaults.border.shadow_enabled` | DERIVED | `visuals.popup_shadow.offset`; `visuals.popup_shadow.blur`; `visuals.popup_shadow.spread` (when: the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted); `visuals.popup_shadow.color`; «combo_box.list» `visuals.popup_shadow.offset` (when: combo_box.list(NONE) states its shadows (style::roles::combo_box_list)); «combo_box.list» `visuals.popup_shadow.blur` (when: combo_box.list(NONE) states its shadows (style::roles::combo_box_list)); «combo_box.list» `visuals.popup_shadow.spread` (when: combo_box.list(NONE) states its shadows (style::roles::combo_box_list)); «combo_box.list» `visuals.popup_shadow.color` (when: combo_box.list(NONE) states its shadows (style::roles::combo_box_list)) | the 0.8.0 build casts the popup shadow under this switch (mapping::build::base_source, popup_shadow), its geometry from menu.panel(NONE).shadows where stated, else popover.panel.shadows; probe `false` |
 | `layout.widget_gap` | `layout.widget_gap` | DERIVED | `spacing.item_spacing.x`; `spacing.item_spacing.y` | probe `11.0` |
@@ -708,22 +711,34 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 1
 | `progress_bar.track(NONE).shadows` | `progress_bar.border.shadow_enabled` | UNMAPPABLE |  | `egui-limited`: egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs) |
 | `progress_bar.track(NONE).stroke.color` | `progress_bar.border.color` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9) |
 | `progress_bar.track(NONE).stroke.width` | `progress_bar.border.line_width` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9) |
+| `scrollbar.idle_line_weight` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the share of the resting handle's line in the mix while a fade of the line runs, drawn by `native_scroll` and `ScrollBars` |
 | `scrollbar.min_thumb_length` | `scrollbar.min_thumb_length` | DIRECT | `spacing.scroll.handle_min_length` |  |
 | `scrollbar.overlay_mode` | `scrollbar.overlay_mode` | DERIVED | `spacing.scroll.floating`; `spacing.scroll.floating_allocated_width` (when: egui's own value is not 0.0, §6.5); `spacing.scroll.bar_width` (when: the thumb is narrower than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: the thumb is narrower than the groove, §6.5); `spacing.scroll.bar_outer_margin` (when: the thumb is narrower than the groove, §6.5); `spacing.scroll.floating_width` (when: egui's own floating width is not the thumb width, §6.5); `visuals.extreme_bg_color` (when: the track is fully transparent: the input background in overlay mode); `spacing.scroll.dormant_background_opacity` (when: the track is fully transparent: 0 in overlay mode); `spacing.scroll.active_background_opacity` (when: the track is fully transparent: 0 in overlay mode); `spacing.scroll.interact_background_opacity` (when: the track is fully transparent: 0 in overlay mode) |  |
 | `scrollbar.thumb(HOVER).fill` | `scrollbar.thumb_hover_color` | DIRECT | `visuals.widgets.hovered.bg_fill`; «scrollbar» `visuals.widgets.hovered.bg_fill` |  |
+| `scrollbar.thumb(HOVER).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the handle's line under the pointer, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line; probe `"#ff000080"` |
+| `scrollbar.thumb(HOVER_WITHIN).fill` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the handle with the pointer on its bar, off the handle, in a view with and without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no such state |
 | `scrollbar.thumb(NONE).corners` | — (a home of the 0.8.0 model alone) | SCOPED | «scrollbar» `visuals.widgets.inactive.corner_radius`; «scrollbar» `visuals.widgets.hovered.corner_radius`; «scrollbar» `visuals.widgets.active.corner_radius` | a home of the 0.8.0 model alone: 0.7.2's \[scrollbar\] has no thumb radius, its corners being layout.corner_radius's; where stated, the trough's and the thumb's entries round by it (mapping::build::cell_source, thumb_radius; style::derived::scrollbar_radii) |
-| `scrollbar.thumb(NONE).fill` | `scrollbar.thumb_color` | UNMAPPABLE |  | not on `kde-breeze`; `egui-limited`: egui: one thumb fill for a view with and without the focus; the 0.8.0 build reads it at scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), which a resting thumb fill reaches where no rule states that state |
+| `scrollbar.thumb(NONE).fades` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: which changes of state the handle fades at, each by a progress of its own, drawn by `native_scroll` and `ScrollBars` |
+| `scrollbar.thumb(NONE).fill` | `scrollbar.thumb_color` | DERIVED | → T18(i) | the handle of a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui has one resting fill for a view with and without the focus, which holds scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), and a resting thumb fill reaches that home where no rule states the state |
+| `scrollbar.thumb(NONE).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the handle's line in a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line |
+| `scrollbar.thumb(NONE).stroke.width` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the handle's line, inside the handle, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line |
+| `scrollbar.thumb(NONE).transition` | — (a home of the 0.8.0 model alone) | SCOPED | «scrollbar» `animation_time`; «scrollbar» `hover_highlight.delay` (when: the transition states a delay, which no bundled preset's does: each writes egui's own 0); «scrollbar» `hover_highlight.easing` (when: a curve egui's Easing has: linear, or the quadratic in and out) | a home of the 0.8.0 model alone: how egui fades the hovered handle in, for a ScrollArea the application shows itself; a curve egui's Easing lacks keeps egui's own and is noted Unmapped; `native_scroll` and `ScrollBars` fade the handle both ways where the theme states no fades (the 0.8.3 spec's E13); probe `{ delay_ms = 50, duration_ms = 130, timing = "linear" }` |
 | `scrollbar.thumb(NONE; orientation=Horizontal).max_size[1]` | `scrollbar.thumb_width` | DERIVED | `spacing.scroll.bar_width` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: overlay mode, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.thumb(NONE; orientation=Horizontal).min_size[1]` | `scrollbar.thumb_width` | DERIVED | `spacing.scroll.bar_width` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: overlay mode, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.thumb(NONE; orientation=Vertical).max_size[0]` | `scrollbar.thumb_width` | DERIVED | `spacing.scroll.bar_width` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: overlay mode, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]` | `scrollbar.thumb_width` | DERIVED | `spacing.scroll.bar_width` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: overlay mode, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.thumb(PRESSED).fill` | `scrollbar.thumb_active_color` | DIRECT | `visuals.widgets.active.bg_fill` (when: stated; else egui's own (0.8.0 spec §10, rule 0)); «scrollbar» `visuals.widgets.active.bg_fill` (when: stated; else egui's own (0.8.0 spec §10, rule 0)) |  |
 | `scrollbar.thumb(UNFOCUSED_VIEW).fill` | `scrollbar.thumb_color` | DIRECT | `visuals.widgets.inactive.bg_fill`; `visuals.widgets.open.bg_fill`; «scrollbar» `visuals.widgets.inactive.bg_fill`; «scrollbar» `visuals.widgets.open.bg_fill`; `spacing.scroll.foreground_color` (when: never: written false in the base style, so the handle reads bg_fill, §5.5, §5.9) | only on `kde-breeze` |
+| `scrollbar.thumb(UNFOCUSED_VIEW).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the handle's line in a view without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line; probe `"#ff000080"` |
 | `scrollbar.track(NONE).fill` | `scrollbar.track_color` | DERIVED | `visuals.extreme_bg_color` (when: not an overlay bar with a fully transparent track, which has no groove); «scrollbar» `visuals.extreme_bg_color`; `spacing.scroll.dormant_background_opacity` (when: an overlay bar with a fully transparent track: 0, no groove); `spacing.scroll.active_background_opacity` (when: an overlay bar with a fully transparent track: 0, no groove); `spacing.scroll.interact_background_opacity` (when: an overlay bar with a fully transparent track: 0, no groove) |  |
 | `scrollbar.track(NONE; orientation=Horizontal).max_size[1]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.track(NONE; orientation=Horizontal).min_size[1]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
+| `scrollbar.track(NONE; orientation=Horizontal).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line |
+| `scrollbar.track(NONE; orientation=Horizontal).stroke.width` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Horizontal).stroke.color, drawn by `native_scroll` and `ScrollBars`; probe `{ color = "#ff000080", width = 2.0 }` |
 | `scrollbar.track(NONE; orientation=Vertical).max_size[0]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.track(NONE; orientation=Vertical).min_size[0]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: not overlay mode, or a thumb no wider than the groove, §6.5) |  |
+| `scrollbar.track(NONE; orientation=Vertical).stroke.color` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line. From right to left egui's bar stays at the right, and its line is drawn on the bar's left |
+| `scrollbar.track(NONE; orientation=Vertical).stroke.width` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(i) | a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Vertical).stroke.color, drawn by `native_scroll` and `ScrollBars`; probe `{ color = "#ff000080", width = 2.0 }` |
 | `separator.color` | `separator.line_color` | SCOPED | «separator» `visuals.widgets.noninteractive.bg_stroke.color` |  |
 | `separator.thickness` | `separator.line_width` | SCOPED | «separator» `visuals.widgets.noninteractive.bg_stroke.width`; «list» `visuals.table.header_stroke.width`; «list» `visuals.table.column_stroke.width`; «list» `visuals.table.resize_stroke.width`; «list» `visuals.table.row_stroke.width` (when: list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines) |  |
 | `slider.active_track(DISABLED).fill` | `slider.disabled_fill_color` | SCOPED | «slider:disabled» `visuals.selection.bg_fill` (when: stated; else the resting fill stays) |  |
@@ -921,7 +936,9 @@ The home that wins an egui field globally; the homes that only feed its formula 
 
 | egui field | base owner | formula inputs and forced constants | displaced to a scope or a surface |
 |---|---|---|---|
-| `animation_time` | `motion_tokens.fast.duration_ms` |  |  |
+| `animation_time` | `motion_tokens.fast.duration_ms` |  | `scrollbar.thumb(NONE).transition` «scrollbar» |
+| `hover_highlight.delay` | — (egui's own value stands) |  | `scrollbar.thumb(NONE).transition` «scrollbar» |
+| `hover_highlight.easing` | — (egui's own value stands) |  | `scrollbar.thumb(NONE).transition` «scrollbar» |
 | `interaction.tooltip_delay` | `timings.tooltip_show_ms` |  |  |
 | `interaction.tooltip_grace_time` | `timings.tooltip_reshow_ms` |  |  |
 | `override_font_id.size` | — (egui's own value stands) |  | `button.label(NONE).size_px` «button», `checkbox.label(NONE).size_px` «checkbox», `combo_box.label(NONE).size_px` «combo_box», `combo_box.label(NONE).size_px` «combo_box.list», `link.label(NONE).size_px` «link», `segmented_control.label(NONE).size_px` «segmented_control» |
@@ -946,12 +963,14 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `spacing.scroll.bar_outer_margin` | — (a formula's result) | `scrollbar.overlay_mode`, `scrollbar.thumb(NONE; orientation=Horizontal).max_size[1]`, `scrollbar.thumb(NONE; orientation=Horizontal).min_size[1]`, `scrollbar.thumb(NONE; orientation=Vertical).max_size[0]`, `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, `scrollbar.track(NONE; orientation=Horizontal).max_size[1]`, `scrollbar.track(NONE; orientation=Horizontal).min_size[1]`, `scrollbar.track(NONE; orientation=Vertical).max_size[0]`, `scrollbar.track(NONE; orientation=Vertical).min_size[0]` |  |
 | `spacing.scroll.bar_width` | — (a formula's result) | `scrollbar.overlay_mode`, `scrollbar.thumb(NONE; orientation=Horizontal).max_size[1]`, `scrollbar.thumb(NONE; orientation=Horizontal).min_size[1]`, `scrollbar.thumb(NONE; orientation=Vertical).max_size[0]`, `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, `scrollbar.track(NONE; orientation=Horizontal).max_size[1]`, `scrollbar.track(NONE; orientation=Horizontal).min_size[1]`, `scrollbar.track(NONE; orientation=Vertical).max_size[0]`, `scrollbar.track(NONE; orientation=Vertical).min_size[0]` |  |
 | `spacing.scroll.dormant_background_opacity` | — (a formula's result) | `scrollbar.overlay_mode`, `scrollbar.track(NONE).fill` |  |
+| `spacing.scroll.fade.strength` | `layout.scroll_edge_fade` |  |  |
 | `spacing.scroll.floating` | `scrollbar.overlay_mode` |  |  |
 | `spacing.scroll.floating_allocated_width` | — (a formula's result) | `scrollbar.overlay_mode` |  |
 | `spacing.scroll.floating_width` | — (a formula's result) | `scrollbar.overlay_mode`, `scrollbar.thumb(NONE; orientation=Horizontal).max_size[1]`, `scrollbar.thumb(NONE; orientation=Horizontal).min_size[1]`, `scrollbar.thumb(NONE; orientation=Vertical).max_size[0]`, `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, `scrollbar.track(NONE; orientation=Vertical).min_size[0]` |  |
 | `spacing.scroll.foreground_color` | — (a constant this crate writes) | `scrollbar.thumb(UNFOCUSED_VIEW).fill` forces it: written false in the base style, so the handle reads bg_fill, §5.5, §5.9 |  |
 | `spacing.scroll.handle_min_length` | `scrollbar.min_thumb_length` |  |  |
 | `spacing.scroll.interact_background_opacity` | — (a formula's result) | `scrollbar.overlay_mode`, `scrollbar.track(NONE).fill` |  |
+| `spacing.scroll.kinetic.rubber_band` | `layout.overscroll` |  |  |
 | `spacing.slider_rail_height` | `slider.track(NONE; orientation=Horizontal).min_size[1]` |  |  |
 | `spacing.tooltip_width` | `tooltip.panel.max_size[0]` |  |  |
 | `spacing.window_margin.bottom` | `window.frame(normal).padding.bottom` |  |  |
@@ -1130,8 +1149,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `dialog.outer_margin.top` | as window.outer_margin.left |
 | `drag_value_text_style` | left at egui's TextStyle::Button (egui/src/style.rs:1434), whose size button.font writes (§5.9) |
 | `explanation_tooltips` | whether widgets explain themselves in tooltips is application behaviour (§5.10) |
-| `hover_highlight.delay` | no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`) |
-| `hover_highlight.easing` | as hover_highlight.delay |
 | `interaction.interact_radius` | input-behaviour policy with no ResolvedTheme field (§5.10) |
 | `interaction.multi_widget_text_select` | as interaction.interact_radius |
 | `interaction.resize_grab_radius_corner` | as interaction.interact_radius |
@@ -1184,11 +1201,9 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `spacing.scroll.content_margin.right` | as spacing.scroll.content_margin.left |
 | `spacing.scroll.content_margin.top` | as spacing.scroll.content_margin.left |
 | `spacing.scroll.dormant_handle_opacity` | no native leaf describes an auto-hide fade curve (§5.9) |
-| `spacing.scroll.fade.size` | as spacing.scroll.fade.strength |
-| `spacing.scroll.fade.strength` | no platform fact records a scroll-edge fade (§5.10) |
+| `spacing.scroll.fade.size` | no theme states how far a scroll-edge fade reaches: layout.scroll_edge_fade is a switch |
 | `spacing.scroll.interact_handle_opacity` | as spacing.scroll.dormant_handle_opacity |
-| `spacing.scroll.kinetic.decay_time` | input behaviour, no native leaf |
-| `spacing.scroll.kinetic.rubber_band` | input behaviour, no native leaf |
+| `spacing.scroll.kinetic.decay_time` | input behaviour, no native leaf: egui's own, and 0 under reduced motion (style::finish) |
 | `spacing.scroll.kinetic.stop_distance` | input behaviour, no native leaf |
 | `spacing.slider_width` | no native leaf states a slider length (§5.9) |
 | `spacing.text_edit_width` | no native leaf states a text-edit default width (§5.9) |

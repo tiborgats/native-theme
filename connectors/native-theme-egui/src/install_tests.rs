@@ -1333,6 +1333,15 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         Some(custom_rect.expand(offset))
     );
     assert_eq!(corner(&rings), Some(grown(custom_radius, offset)));
+
+    // `Rect::NOTHING` is no ring.
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+        let response = ui.button("b");
+        let (nothing, radius) = (egui::Rect::NOTHING, egui::CornerRadius::ZERO);
+        crate::register_focus_shape(ui.ctx(), response.id, nothing, radius);
+        response
+    })?;
+    assert_eq!(rings.first().map(|r| r.rect), None);
     Ok(())
 }
 
@@ -3897,7 +3906,7 @@ mod t13_accessibility {
     }
 
     /// T13 (b): `style_diff` between the two atlases reports the text sizes, `animation_time`,
-    /// `scroll_animation` and — where their values move — the two values that follow the Body row
+    /// `scroll_animation`, the scroll areas' coasting and springing back and — where their values move — the two values that follow the Body row
     /// height, `spacing.extra_text_line_spacing` (§6.15) and the `Role::Slider` cells' `expansion`
     /// (§6.6), and the `Role::Menu`, `Role::List` and `Role::Expander` cells' vertical
     /// `button_padding`, which a stated row or header height narrows at a text scale of 1 or
@@ -3931,6 +3940,8 @@ mod t13_accessibility {
                             || path == "override_font_id.size"
                             || path == "animation_time"
                             || path.starts_with("scroll_animation.")
+                            || path == "spacing.scroll.kinetic.decay_time"
+                            || path == "spacing.scroll.kinetic.rubber_band"
                             || path == "spacing.extra_text_line_spacing"
                             || (is_slider
                                 && path.starts_with("visuals.widgets.")

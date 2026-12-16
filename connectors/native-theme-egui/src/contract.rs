@@ -148,6 +148,7 @@ enum Val {
     Shadow(Shadow),
     Offset([i8; 2]),
     Handle(egui::style::HandleShape),
+    Easing(egui::emath::easing::Easing),
 }
 
 fn widget_entry<'a>(
@@ -311,7 +312,11 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["override_font_id", "size"] => {
             Val::OptF32(style.override_font_id.as_ref().map(|f| f.size))
         }
+        ["spacing", "scroll", "fade", "strength"] => Val::F32(sp.scroll.fade.strength),
+        ["spacing", "scroll", "kinetic", "rubber_band"] => Val::Bool(sp.scroll.kinetic.rubber_band),
         ["animation_time"] => Val::F32(style.animation_time),
+        ["hover_highlight", "delay"] => Val::F32(style.hover_highlight.delay),
+        ["hover_highlight", "easing"] => Val::Easing(style.hover_highlight.easing),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
         ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
         _ => return None,
@@ -656,6 +661,14 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
         "opacity" => number_or_null(stated(PartStated::OPACITY).then_some(p.opacity)),
         "shadows" if stated(PartStated::SHADOWS) => Native::Other("shadows".to_owned()),
         "shadows" => Native::Null,
+        "transition" => match p.transition.filter(|_| stated(PartStated::TRANSITION)) {
+            Some(transition) => Native::Other(format!("{transition:?}")),
+            None => Native::Null,
+        },
+        "fades" => match p.fades.as_ref().filter(|_| stated(PartStated::FADES)) {
+            Some(fades) => Native::Other(format!("{fades:?}")),
+            None => Native::Null,
+        },
         _ => return None,
     })
 }
@@ -2211,6 +2224,31 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             .motion_tokens
             .fast
             .map(|fast| Val::F32((f64::from(fast.duration_ms) / 1000.0) as f32)),
+        // E13: the views' ends and edges, and how egui fades a scroll bar's hovered handle in
+        (None, _, None, "spacing.scroll.kinetic.rubber_band") => r.layout.overscroll.map(Val::Bool),
+        (None, _, None, "spacing.scroll.fade.strength") => r
+            .layout
+            .scroll_edge_fade
+            .filter(|fades| !fades)
+            .map(|_| Val::F32(0.0)),
+        (
+            Some("scrollbar"),
+            _,
+            None,
+            "animation_time" | "hover_highlight.delay" | "hover_highlight.easing",
+        ) => {
+            use egui::emath::easing::Easing;
+            use native_theme::Timing;
+            let thumb = r.scrollbar.thumb(StyleQuery::new(S::NONE));
+            let seconds = |ms: u32| Some(Val::F32((f64::from(ms) / 1000.0) as f32));
+            thumb.transition.and_then(|t| match (p, t.timing) {
+                ("animation_time", _) => seconds(t.duration_ms),
+                ("hover_highlight.delay", _) => seconds(t.delay_ms),
+                (_, Timing::Linear) => Some(Val::Easing(Easing::Linear)),
+                (_, Timing::QuadInOut) => Some(Val::Easing(Easing::QuadraticInOut)),
+                _ => None,
+            })
+        }
         // ---- the caret's blink: the theme's milliseconds as egui's seconds, written only where
         // the theme states a hidden duration ----
         (None, _, None, "visuals.text_cursor.blink") => {

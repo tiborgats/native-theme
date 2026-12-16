@@ -304,6 +304,21 @@ leaf    = "defaults.border.corner_radius_lg"
 verdict = "direct"
 sinks   = [{ path = "visuals.menu_corner_radius" }]
 
+["layout.overscroll"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: whether a view scrolls past the ends of its content and springs back; unstated, egui's own stays; false under reduced motion, whatever the theme states (the 0.8.3 spec's E13)"
+sinks   = [{ path = "spacing.scroll.kinetic.rubber_band" }]
+
+["layout.scroll_chaining"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the wheel at a view's end scrolls the view round it, which is egui's own way: nothing to write where a theme states true, and egui has no switch for false"
+tested_by = "T18(i)"
+
+["layout.scroll_edge_fade"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: whether a view's content fades out at the edges it goes on beyond; false writes egui's strength 0, true and unstated leave egui's own, no theme stating a strength (the 0.8.3 spec's E13)"
+sinks   = [{ path = "spacing.scroll.fade.strength" }]
+
 ["layout.section_gap"]
 leaf    = "layout.section_gap"
 verdict   = "derived"
@@ -4461,10 +4476,56 @@ sinks   = [
 
 ["scrollbar.thumb(NONE).fill"]
 leaf    = "scrollbar.thumb_color"
-not_on  = ["kde-breeze"]
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one thumb fill for a view with and without the focus; the 0.8.0 build reads it at scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), which a resting thumb fill reaches where no rule states that state"
+verdict   = "derived"
+note      = "the handle of a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui has one resting fill for a view with and without the focus, which holds scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), and a resting thumb fill reaches that home where no rule states the state"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line in a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line, inside the handle, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line under the pointer, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+probe     = "#ff000080"
+
+["scrollbar.thumb(HOVER_WITHIN).fill"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle with the pointer on its bar, off the handle, in a view with and without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no such state"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(UNFOCUSED_VIEW).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line in a view without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+probe     = "#ff000080"
+
+["scrollbar.thumb(NONE).fades"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: which changes of state the handle fades at, each by a progress of its own, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+
+["scrollbar.idle_line_weight"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the share of the resting handle's line in the mix while a fade of the line runs, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).transition"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: how egui fades the hovered handle in, for a ScrollArea the application shows itself; a curve egui's Easing lacks keeps egui's own and is noted Unmapped; `native_scroll` and `ScrollBars` fade the handle both ways where the theme states no fades (the 0.8.3 spec's E13)"
+sinks   = [
+  { path = "animation_time", scope = "scrollbar" },
+  { path = "hover_highlight.delay", scope = "scrollbar", when = "the transition states a delay, which no bundled preset's does: each writes egui's own 0" },
+  { path = "hover_highlight.easing", scope = "scrollbar", when = "a curve egui's Easing has: linear, or the quadratic in and out" },
+]
+probe   = { duration_ms = 130, delay_ms = 50, timing = "linear" }
 
 ["scrollbar.thumb(NONE).corners"]
 verdict = "scoped"
@@ -4545,6 +4606,28 @@ sinks   = [
   { path = "spacing.scroll.active_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
   { path = "spacing.scroll.interact_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
 ]
+
+["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Horizontal).stroke.color, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["scrollbar.track(NONE; orientation=Vertical).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line. From right to left egui's bar stays at the right, and its line is drawn on the bar's left"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Vertical).stroke.color, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
 
 ["scrollbar.track(NONE; orientation=Horizontal).max_size[1]"]
 leaf    = "scrollbar.groove_width"
@@ -5829,8 +5912,6 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "explanation_tooltips"  = "whether widgets explain themselves in tooltips is application behaviour (§5.10)"
 "url_in_tooltip"        = "application behaviour (§5.10)"
 "always_scroll_the_only_direction" = "input behaviour (§5.10)"
-"hover_highlight.delay" = "no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`)"
-"hover_highlight.easing" = "as hover_highlight.delay"
 "debug"                 = "egui's developer debug painting, DebugOptions (egui/src/style.rs:324, :1333): not appearance data"
 "spacing.menu_width"    = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
 "spacing.menu_spacing"  = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
@@ -5839,11 +5920,9 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "spacing.scroll.content_margin.right"  = "as spacing.scroll.content_margin.left"
 "spacing.scroll.content_margin.top"    = "as spacing.scroll.content_margin.left"
 "spacing.scroll.content_margin.bottom" = "as spacing.scroll.content_margin.left"
-"spacing.scroll.fade.strength" = "no platform fact records a scroll-edge fade (§5.10)"
-"spacing.scroll.fade.size"     = "as spacing.scroll.fade.strength"
-"spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf"
+"spacing.scroll.fade.size" = "no theme states how far a scroll-edge fade reaches: layout.scroll_edge_fade is a switch"
+"spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf: egui's own, and 0 under reduced motion (style::finish)"
 "spacing.scroll.kinetic.stop_distance" = "input behaviour, no native leaf"
-"spacing.scroll.kinetic.rubber_band"   = "input behaviour, no native leaf"
 "interaction.interact_radius"               = "input-behaviour policy with no ResolvedTheme field (§5.10)"
 "interaction.resize_grab_radius_side"       = "as interaction.interact_radius"
 "interaction.resize_grab_radius_corner"     = "as interaction.interact_radius"

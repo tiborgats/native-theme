@@ -273,7 +273,7 @@ impl Styled {
 }
 
 /// The properties of `PartStyle` a home reads.
-const PART_PROPERTIES: [&str; 23] = [
+const PART_PROPERTIES: [&str; 24] = [
     "fill",
     "stroke.color",
     "stroke.width",
@@ -295,6 +295,7 @@ const PART_PROPERTIES: [&str; 23] = [
     "focus",
     "ripple",
     "transition",
+    "fades",
     "cursor",
     "transform",
 ];
@@ -861,7 +862,7 @@ const LENGTHS: [&str; 54] = [
 /// (`combo_box.max_rows`) or of characters
 /// (`timings.tooltip_hide_per_char.after_chars`), a timing curve's control
 /// points (`Timing::CubicBezier`, in its square of one by one).
-const UNITLESS: [&str; 11] = [
+const UNITLESS: [&str; 12] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -873,6 +874,7 @@ const UNITLESS: [&str; 11] = [
     "font_dpi",
     "max_rows",
     "after_chars",
+    "idle_line_weight",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`

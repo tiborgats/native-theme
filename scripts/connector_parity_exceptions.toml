@@ -383,6 +383,12 @@ reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui
 
 [[exception]]
 connector = ["gpui", "iced"]
+name = ["scroll_bar_focuses_view", "press_focuses_view"]
+kind = "absent"
+reason = "egui's focus belongs to a widget, not to a view, and egui takes it from a widget the pointer is released beside, so an application gives a view the focus at a press on its scroll bar or header, as KDE does, with these (connectors/native-theme-egui/src/scroll). gpui's and iced's scrolled views are widgets of their own widget modules, which take the press themselves"
+
+[[exception]]
+connector = ["gpui", "iced"]
 name = ["register_popup", "draw_layer_at"]
 kind = "absent"
 reason = "egui fades an `Area` in by its own curve and stops painting a closed popup at once, so the install plugin makes both fades at the end of the pass on the layer's shapes (connectors/native-theme-egui/src/popups.rs): `register_popup` says which part a popup's layer is, `draw_layer_at` gives the plugin the opacity and the place a dialog's layer is drawn at. gpui's and iced's popups are elements of their own widget modules, which fade themselves"

@@ -60,6 +60,11 @@ pub(crate) fn finish(style: &mut egui::Style, input: &SchemeInput<'_>) {
         // constructor (`egui/src/style.rs:858`) — §6.17's listed exemption.
         style.animation_time = 0.0;
         style.scroll_animation = egui::style::ScrollAnimation::none();
+        // no coasting after a release and no springing back; `0.0` is egui's own value for none
+        // (`egui-0.38.0/src/style/scroll.rs`, `KineticScrollStyle::decay_time`)
+        let kinetic = &mut style.spacing.scroll.kinetic;
+        kinetic.decay_time = 0.0;
+        kinetic.rubber_band = false;
     }
     if let Some(patch) = input.patch {
         patch(style);

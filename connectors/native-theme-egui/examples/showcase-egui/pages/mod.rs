@@ -84,6 +84,8 @@ pub(crate) struct DemoState {
     pub basic_tab: usize,
     pub basic_segment: usize,
     pub basic_list: usize,
+    /// Whether a row of the Basic page's list had the keyboard focus in the last pass.
+    pub basic_list_focused: bool,
     /// The Basic page's number input, its focused field, and whether that field was given the
     /// keyboard focus yet (once, at the start).
     pub basic_number: f64,
@@ -154,6 +156,7 @@ impl Default for DemoState {
             basic_tab: 0,
             basic_segment: 1,
             basic_list: 1,
+            basic_list_focused: false,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
             basic_focus_given: false,

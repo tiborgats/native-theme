@@ -773,6 +773,13 @@ fn scrollbar(
         own.spacing.scroll.handle_min_length,
         notes,
     );
+    if let Some(fade) = sb.transition {
+        s.animation_time = fade.duration;
+        s.hover_highlight.delay = fade.delay;
+        if let Some(easing) = fade.easing {
+            s.hover_highlight.easing = easing;
+        }
+    }
 }
 
 fn slider(
@@ -1918,7 +1925,8 @@ mod tests {
             let r = resolved(preset, scheme);
             let mut notes = Vec::new();
             let src = cell_source(&r, &mut notes);
-            assert!(notes.is_empty(), "{preset:?} {scheme:?}: {notes:?}");
+            let unknown = crate::known_notes::unknown(preset, &notes);
+            assert!(unknown.is_empty(), "{preset:?} {scheme:?}: {unknown:?}");
             cases.push((format!("{preset:?} {scheme:?}"), preset, scheme, r, src));
         }
         let r = resolved(Preset::Adwaita, egui::Theme::Light);

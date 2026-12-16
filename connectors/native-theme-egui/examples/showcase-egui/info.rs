@@ -135,34 +135,44 @@ pub(crate) const ROLE_MARKS: [(&str, &[&str]); 4] = [
     ("menu", &["marks.arrow", "marks.check"]),
 ];
 
-/// The connector's test file whose `#[test]` functions hold the §13 clauses `mapping.toml`'s
-/// `tested_by` names, and its path in the connector.
-const CONNECTOR_TESTS: (&str, &str) = (
-    include_str!("../../src/install_tests.rs"),
-    "src/install_tests.rs",
-);
+/// The connector's test files whose `#[test]` functions hold the §13 clauses `mapping.toml`'s
+/// `tested_by` names, each with its path in the connector: one file holds a clause whole.
+pub(crate) const CONNECTOR_TESTS: [(&str, &str); 2] = [
+    (
+        include_str!("../../src/install_tests.rs"),
+        "src/install_tests.rs",
+    ),
+    (
+        include_str!("../../src/scroll/tests.rs"),
+        "src/scroll/tests.rs",
+    ),
+];
 
 /// What checks a per-call route whose `mapping.toml` row names `clause` in `tested_by`, a test
 /// clause of the archived egui connector spec's §13 table (`T18(a)`;
 /// `docs/archive/todo_v0.6.0_egui-connector-spec.md`): "checked by native-theme-egui's test
-/// <name> (src/install_tests.rs)", naming the `#[test]` functions of the connector's
-/// `src/install_tests.rs` that hold the clause, found by it as the file names them, a function
+/// <name> (src/install_tests.rs)", naming the `#[test]` functions of the connector's file among
+/// [`CONNECTOR_TESTS`] that hold the clause, found by it as the file names them, a function
 /// name that begins with the clause in lower case (`t18_a_`) or a doc comment whose first line
-/// begins with it (`T14 (b)`). Where the file holds none, the clause and the spec that
+/// begins with it (`T14 (b)`). Where no file holds one, the clause and the spec that
 /// defines it.
 pub(crate) fn checked_by(clause: &str) -> String {
-    let (source, path) = CONNECTOR_TESTS;
     let parts = clause
         .strip_prefix('T')
         .and_then(|rest| rest.strip_suffix(')'))
         .and_then(|rest| rest.split_once('('));
-    let names = parts.map_or_else(Vec::new, |(number, letter)| {
-        clause_tests(
-            source,
-            &format!("t{number}_{letter}_"),
-            &format!("T{number} ({letter})"),
-        )
-    });
+    let (names, path) = parts
+        .and_then(|(number, letter)| {
+            let (prefix, doc) = (
+                format!("t{number}_{letter}_"),
+                format!("T{number} ({letter})"),
+            );
+            CONNECTOR_TESTS
+                .iter()
+                .map(|(source, path)| (clause_tests(source, &prefix, &doc), *path))
+                .find(|(names, _)| !names.is_empty())
+        })
+        .unwrap_or_default();
     match names.as_slice() {
         [] => format!(
             "checked by the egui connector spec's §13 test {clause} \
@@ -784,12 +794,13 @@ pub(crate) const DIALOG_DEFAULT_OUTLINE: &str = "egui: per call, Button::stroke,
 /// The route of the scroll bar thumb's corners, which the atlas writes as the scroll bar scope's
 /// radius, which no `mapping.toml` row holds.
 const THUMB_CORNERS: &str = "egui: the scroll bar scope's corner_radius, the thumb's and its \
-     trough's, where stated; else layout.corner_radius's (native-theme-egui next/build.rs, \
-     thumb_radius; style/derived.rs, scrollbar_radii)";
+     trough's, where stated; else layout.corner_radius's (native-theme-egui mapping/build.rs, \
+     thumb_radius; style/derived.rs, scrollbar_radii); native_scroll rounds the thumb by those of \
+     its state (src/scroll.rs)";
 /// The route of the thumb's corners in a view without the focus.
-const UNFOCUSED_THUMB_CORNERS: &str = "not reachable: egui rounds the thumb alike whether its view \
-     has the focus or not, by scrollbar.thumb(NONE).corners (native-theme-egui next/build.rs, \
-     thumb_radius)";
+const UNFOCUSED_THUMB_CORNERS: &str = "native-theme-egui native_scroll rounds the thumb by it in a \
+     view without the focus (src/scroll.rs); a ScrollArea the application shows itself rounds it \
+     by scrollbar.thumb(NONE).corners";
 
 /// The route of the segmented control's separator colour on a divider: the companion crate's
 /// control paints its dividers in it.

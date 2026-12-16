@@ -14,7 +14,7 @@ use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
+use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::check_box::CheckBox;
 use native_theme_egui_widgets::combo_box::ComboBox;
@@ -2241,61 +2241,77 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             frame
                 .show(ui, |ui| {
                     ui.set_width(inner);
-                    // No fade over the rows at the list's edges: egui fades a scroll area's
-                    // content toward an edge with more beyond it (`ScrollFadeStyle`, strength
-                    // 0.5 over 20 points, `egui/src/style.rs:779-802`,
-                    // `egui/src/containers/scroll_area.rs:1562-1568`), which repaints the rows'
-                    // `list.item_label(NONE).color`; the theme states no such effect.
-                    ui.spacing_mut().scroll.fade.strength = 0.0;
+                    demo::no_unstated_edge_fade(ui, r);
                     let room = ui.max_rect();
                     // The frame's inside: the scroll area fills it, `visible` tall.
                     let edges = egui::Rect::from_min_size(room.min, egui::vec2(inner, visible));
                     // The bar is painted over the frame and not clipped to its arcs, so its track
-                    // stops where its outer side meets them; epaint clamps the frame's radius to
-                    // half its sides.
+                    // stops where its outer side meets them: the groove's, out to the frame's
+                    // line, where it has a fill, else the handle's; epaint clamps the frame's
+                    // radius to half its sides.
                     let arc = inner_radius.min(0.5 * edges.width().min(edges.height()));
-                    let end = arc_inset(arc, ui.spacing().scroll.bar_outer_margin);
+                    let clear = r
+                        .and_then(|r| demo::drawn_fill(&vertical_track(r)))
+                        .is_some_and(|fill| fill == egui::Color32::TRANSPARENT);
+                    let scroll = ui.spacing().scroll;
+                    let off = if clear || scroll.floating {
+                        scroll.bar_outer_margin
+                    } else {
+                        0.0
+                    };
+                    let end = arc_inset(arc, off);
                     let track =
                         egui::Rect::from_x_y_ranges(edges.x_range(), edges.y_range().shrink(end));
-                    // nested in the page's, which a row scrolled to brings the list into view of
+                    // nested in the page's, which a row scrolled to brings the list into view of;
+                    // the list has the focus where one of its rows has it
                     let area = demo::nested_scroll(ui, |ui| {
-                        egui::ScrollArea::vertical()
+                        let area = egui::ScrollArea::vertical()
                             .id_salt("basic/list")
                             .auto_shrink([false, false])
                             .min_scrolled_height(visible)
                             .max_height(visible)
-                            .scroll_bar_rect(track)
-                            .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.y = 0.0;
-                                for i in 0..LIST_ROWS {
-                                    let text = format!("Item {}", i.saturating_add(1));
-                                    let selected = state.basic_list == i;
-                                    let mut note = None;
-                                    let row = rows.add(reg, ui, "List row", |ui| {
-                                        let (row, label, own) = list_row(
-                                            ui,
-                                            r,
-                                            (edges, inner_radius),
-                                            &text,
-                                            selected,
-                                            (row_height, inset, line),
-                                            &font,
-                                        );
-                                        labels_drawn.push(label);
-                                        note = own;
-                                        row
-                                    });
-                                    if let Some(note) = note {
-                                        reg.note_last(OWN_ROW, &note);
-                                    }
-                                    if row.clicked() {
-                                        state.basic_list = i;
-                                    }
-                                    rows_drawn.push(row);
+                            .scroll_bar_rect(track);
+                        ui.native_scroll(area, state.basic_list_focused, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for i in 0..LIST_ROWS {
+                                let text = format!("Item {}", i.saturating_add(1));
+                                let selected = state.basic_list == i;
+                                let mut note = None;
+                                let row = rows.add(reg, ui, "List row", |ui| {
+                                    let (row, label, own) = list_row(
+                                        ui,
+                                        r,
+                                        (edges, inner_radius),
+                                        &text,
+                                        selected,
+                                        (row_height, inset, line),
+                                        &font,
+                                    );
+                                    labels_drawn.push(label);
+                                    note = own;
+                                    row
+                                });
+                                if let Some(note) = note {
+                                    reg.note_last(OWN_ROW, &note);
                                 }
-                            })
+                                if row.clicked() {
+                                    state.basic_list = i;
+                                }
+                                rows_drawn.push(row);
+                            }
+                        })
                     });
-                    bar = scroll_bar(ui, &area, room, track.y_range());
+                    // a press on the bar gives the list the focus: its row that has it, else the
+                    // selected one
+                    let held = rows_drawn.iter().find(|row| row.has_focus());
+                    if let Some(row) = held.or_else(|| rows_drawn.get(state.basic_list)) {
+                        native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
+                    }
+                    let focused = rows_drawn.iter().any(egui::Response::has_focus);
+                    if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
+                        ui.ctx().request_repaint();
+                    }
+                    bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
                 .response
         },
@@ -2328,15 +2344,24 @@ fn arc_inset(inner: f32, off: f32) -> f32 {
     (inner - along).max(0.0)
 }
 
+/// `scrollbar.track` of a vertical bar.
+fn vertical_track(r: &ResolvedTheme) -> native_theme::PartStyle {
+    let vertical = native_theme::Orientation::Vertical;
+    r.scrollbar
+        .track(native_theme::StyleQuery::new(NtState::NONE).orientation(vertical))
+}
+
 /// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, its bar on
 /// `track` (`ScrollArea::scroll_bar_rect`), painted its solid bar at rest (egui-0.38.0
 /// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove from
 /// the content's right edge to `room`'s, as tall as the track, and the thumb across the groove
 /// less the bar's inner and outer margins, as long as the view's share of the content, measured
 /// on the track, and at least `handle_min_length`, at the track's top while nothing is scrolled.
-/// `None` for a floating bar, which is not shown at rest.
+/// `native_scroll` moves the thumb across to the middle of what the line of the theme `r`'s track
+/// leaves of the groove, on whole physical pixels. `None` for a floating bar, which is not shown at rest.
 fn scroll_bar(
     ui: &egui::Ui,
+    r: Option<&ResolvedTheme>,
     area: &egui::scroll_area::ScrollAreaOutput<()>,
     room: egui::Rect,
     track: egui::Rangef,
@@ -2359,6 +2384,14 @@ fn scroll_bar(
         track.min..=track.max - length,
     );
     let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
+    let [_, right, _, left] = r
+        .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r)))
+        .unwrap_or_default()
+        .map(|line| line.map(|line| line.width).unwrap_or_default());
+    let mut thumb = thumb;
+    thumb.min.x += left.midpoint(-right);
+    thumb.max.x += left.midpoint(-right);
+    let thumb = egui::emath::GuiRounding::round_to_pixels(thumb, ui.pixels_per_point());
     Some((groove, thumb))
 }
 

@@ -7,7 +7,7 @@
 
 use egui::emath::TSTransform;
 use native_theme_egui::expander_icon;
-use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -34,13 +34,20 @@ const EXPANDER_ICON_NOTE: (&str, &str) = (
      CollapsingHeader takes it through CollapsingHeader::icon and marks::shape",
 );
 
-/// What the scroll area's Widget Info says of its bar under the pointer.
-const SCROLL_BAR_NOTE: (&str, &str) = (
-    "the bar under the pointer",
-    "its highlight fades in over animation_time (egui-0.38.0 src/ui.rs:977, \
-     Ui::delayed_highlight), and is immediate under reduced motion, where the connector sets \
-     animation_time to 0",
-);
+/// What the scroll areas' Widget Info says of their bars.
+const SCROLL_BAR_NOTES: [(&str, &str); 2] = [
+    (
+        "the bars",
+        "native_scroll draws them, or ScrollBars round an area shown by show_rows: the groove and \
+         its line from scrollbar.track, the handle from scrollbar.thumb at its state, fading as \
+         the theme states, at once under reduced motion; the handle of a view without the focus \
+         (UNFOCUSED_VIEW), as no widget in this one takes it",
+    ),
+    (
+        "from right to left",
+        "a vertical bar stays at the right: egui's ScrollArea has no option for the side",
+    ),
+];
 
 /// What the embedded view's Widget Info says egui and the theme draw of it.
 const EMBEDDED_VIEW_NOTES: [(&str, &str); 3] = [
@@ -143,7 +150,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     caption(
         reg,
         ui,
-        "ScrollArea: the base style; show_rows in Role::Scrollbar",
+        "ScrollArea: native_scroll; show_rows in Role::Scrollbar",
     );
     // One below the other: three `Resize`s side by side are wider than the page, whose
     // vertical `ScrollArea` would then clip its right edge.
@@ -153,43 +160,46 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                 .id_salt("containers/scroll-vertical")
                 .show(ui, |ui| {
                     demo::nested_scroll(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("containers/vertical")
-                            .show(ui, |ui| {
-                                for row in 0..SCROLL_ROWS {
-                                    demo::base(reg, ui, "scrolled label", |ui| {
-                                        ui.label(format!("Vertical row {row}"))
-                                    });
-                                }
-                            })
+                        let area = egui::ScrollArea::vertical().id_salt("containers/vertical");
+                        ui.native_scroll(area, false, |ui| {
+                            for row in 0..SCROLL_ROWS {
+                                demo::base(reg, ui, "scrolled label", |ui| {
+                                    ui.label(format!("Vertical row {row}"))
+                                });
+                            }
+                        })
                     });
                     ui.response()
                 })
         });
+        for (part, note) in SCROLL_BAR_NOTES {
+            reg.note_last(part, note);
+        }
         demo::contained(reg, ui, "ScrollArea (both)", |ui, reg| {
             egui::Resize::default()
                 .id_salt("containers/scroll-both")
                 .show(ui, |ui| {
                     demo::nested_scroll(ui, |ui| {
-                        egui::ScrollArea::both()
-                            .id_salt("containers/both")
-                            .show(ui, |ui| {
-                                for row in 0..SCROLL_ROWS {
-                                    demo::base(reg, ui, "scrolled label", |ui| {
-                                        ui.add(
-                                            egui::Label::new(format!(
-                                                "Row {row}, a line wider than the area it \
-                                                 scrolls in"
-                                            ))
-                                            .extend(),
-                                        )
-                                    });
-                                }
-                            })
+                        let area = egui::ScrollArea::both().id_salt("containers/both");
+                        ui.native_scroll(area, false, |ui| {
+                            for row in 0..SCROLL_ROWS {
+                                demo::base(reg, ui, "scrolled label", |ui| {
+                                    ui.add(
+                                        egui::Label::new(format!(
+                                            "Row {row}, a line wider than the area it scrolls in"
+                                        ))
+                                        .extend(),
+                                    )
+                                });
+                            }
+                        })
                     });
                     ui.response()
                 })
         });
+        for (part, note) in SCROLL_BAR_NOTES {
+            reg.note_last(part, note);
+        }
         demo::scoped_container(
             reg,
             ui,
@@ -202,7 +212,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .show(ui, |ui| {
                         let row_height = ui.text_style_height(&egui::TextStyle::Body);
                         demo::nested_scroll(ui, |ui| {
-                            egui::ScrollArea::vertical()
+                            let bars = ScrollBars::begin(ui);
+                            let out = egui::ScrollArea::vertical()
                                 .id_salt("containers/rows")
                                 .show_rows(ui, row_height, SCROLL_ROWS, |ui, rows| {
                                     for row in rows {
@@ -210,13 +221,17 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                                             ui.label(format!("show_rows row {row}"))
                                         });
                                     }
-                                })
+                                });
+                            let _pressed = bars.paint(ui, false);
+                            out
                         });
                         ui.response()
                     })
             },
         );
-        reg.note_last(SCROLL_BAR_NOTE.0, SCROLL_BAR_NOTE.1);
+        for (part, note) in SCROLL_BAR_NOTES {
+            reg.note_last(part, note);
+        }
     });
 
     caption(reg, ui, "Containers with no counterpart (the base style)");

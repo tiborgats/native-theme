@@ -138,6 +138,16 @@ pub(crate) struct ScrollbarCell {
     pub min_thumb: Read<f32>,
     /// The handle's and the trough's radius (§6.8).
     pub radius: Read<f32>,
+    pub transition: Option<HoverFade>,
+}
+
+/// How egui fades a hovered highlight in, in its seconds.
+#[derive(Clone, Copy)]
+pub(crate) struct HoverFade {
+    pub duration: f32,
+    pub delay: f32,
+    /// `None` for a curve egui's enum lacks.
+    pub easing: Option<egui::emath::easing::Easing>,
 }
 
 pub(crate) struct SliderCell {

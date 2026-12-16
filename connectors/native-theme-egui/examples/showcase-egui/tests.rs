@@ -6956,19 +6956,23 @@ fn the_tables_keep_their_columns_under(preset: native_theme::Preset) -> Result<(
 
 /// A Theme Map colour value too long for its Value column is cut short on its one line, beside
 /// its swatch, and shows its whole text on hover, as the column's other texts are: at the
-/// largest text scale under the test preset, scrolled to the longest leaf (the Leaf column as
-/// wide as the room the other columns leave at their headers' widths, the longest homes cut
-/// short), the Value column is about its header's width, narrower than a colour's swatch and
-/// hex. Every colour value's galley in view is one row, and one cut short is hovered.
+/// largest text scale under the test preset, scrolled to the longest leaf of a colour (the Leaf
+/// column as wide as the room the other columns leave at their headers' widths, the longest
+/// homes cut short), the Value column is about its header's width, narrower than a colour's
+/// swatch and hex. Every colour value's galley in view is one row, and one cut short is hovered.
 #[test]
 fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
-    let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
+    let mut map = open_page_scaled(Page::ThemeMap, TEST_PRESET, crate::chrome::TEXT_SCALE_MAX);
+    let (manifest, json) = manifest_and_json(&map).expect("the manifest parses");
     let longest = manifest
         .rows
         .iter()
+        .filter(|r| {
+            let ([_, value, ..], _) = crate::info::row_cells(r, (&json, TEST_PRESET));
+            value.starts_with('#')
+        })
         .max_by_key(|r| r.home.chars().count())
-        .expect("the manifest has rows");
-    let mut map = open_page_scaled(Page::ThemeMap, TEST_PRESET, crate::chrome::TEXT_SCALE_MAX);
+        .expect("the manifest has a colour's row");
     map.state_mut().demo_state.theme_map_filter = Some(longest.verdict);
     map.run_steps(2);
     // Down to the longest leaf, as `the_tables_keep_their_columns_at_the_largest_text_scale`
@@ -7756,6 +7760,30 @@ fn past_an_arc(
     })
 }
 
+/// Each two shapes painted one after the other that are rectangles, or rectangles drawn as one
+/// shape, as `native_scroll` draws a bar's track and its thumb: each one's whole box, and the
+/// fill of its first rectangle.
+fn box_pairs(harness: &Harness<'_, App>) -> impl Iterator<Item = [(egui::Rect, egui::Color32); 2]> {
+    let boxed = |shape: &egui::Shape| {
+        let rect = |shape: &egui::Shape| match shape {
+            egui::Shape::Rect(r) => Some((r.rect, r.fill)),
+            _ => None,
+        };
+        match shape {
+            egui::Shape::Vec(shapes) => shapes
+                .iter()
+                .filter_map(rect)
+                .reduce(|(all, fill), (next, _)| (all.union(next), fill)),
+            shape => rect(shape),
+        }
+    };
+    harness
+        .output()
+        .shapes
+        .windows(2)
+        .filter_map(move |pair| Some([boxed(&pair[0].shape)?, boxed(&pair[1].shape)?]))
+}
+
 /// A wheel turned over whatever the pointer is on, moving its content by `delta`.
 fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     harness.event(egui::Event::MouseWheel {
@@ -7768,13 +7796,15 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
 }
 
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
-/// end, under material-3, whose bar lies nearer the frame's inside than the inside's radius, and
-/// under kde-breeze, whose bar lies farther in than that, so it is the inside's whole height. The
-/// frame's inside is its place less its line, rounded by `list.container(NONE)`'s radius less
-/// that line; the bar is each `Shape::Rect` in the scope's groove or thumb colour beside the
-/// rows. No corner of one lies past an arc; the groove is the inside's height less, at each end,
-/// how far down the arc a square end `bar_outer_margin` in from the side meets it; the parity
-/// list's bar is the one drawn.
+/// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
+/// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is
+/// the inside's whole height. The frame's inside is its place less its line, rounded by
+/// `list.container(NONE)`'s radius less that line; the groove is the first of the shapes
+/// `native_scroll` draws for the track, the whole room beside the rows, and the thumb, after it,
+/// is in the theme's fill of a view without the focus. No corner of one that has a fill lies past
+/// an arc; the groove is the inside's height less, at each end, how far down the arc a square end
+/// meets it, the groove's where it has a fill, else the thumb's; the parity list's bar is the one
+/// drawn.
 #[test]
 fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), String> {
     use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
@@ -7785,13 +7815,20 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
     let mut shortened = Vec::new();
     for preset in ["material-3", "kde-breeze"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let part = harness
+        let r = harness
             .state()
             .atlas
             .resolved(egui::Theme::Light)
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
-            .list
-            .container(WidgetState::NONE);
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+        let part = r.list.container(WidgetState::NONE);
+        let vertical = |state| {
+            native_theme::StyleQuery::new(state).orientation(native_theme::Orientation::Vertical)
+        };
+        let thumb_fill =
+            crate::demo::drawn_fill(&r.scrollbar.thumb(vertical(WidgetState::UNFOCUSED_VIEW)))
+                .ok_or_else(|| format!("{preset}: no thumb fill"))?;
+        let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
+            == Some(egui::Color32::TRANSPARENT);
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
         let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
@@ -7800,16 +7837,8 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             inner > 0.0 && !scroll.floating,
             "{preset}: the list's frame is rounded inside its line, and its bar is solid"
         );
-        let groove_fill = style.visuals.extreme_bg_color;
-        let resting = &style.visuals.widgets.inactive;
-        let thumb_fill = if scroll.foreground_color {
-            resting.fg_stroke.color
-        } else {
-            resting.bg_fill
-        };
-        assert_ne!(groove_fill, thumb_fill, "{preset}: the bar's two fills");
-        // the arc's height at `bar_outer_margin` from the side, from its centre's circle
-        let off = scroll.bar_outer_margin;
+        // the arc's height at the bar's outer side, from its centre's circle
+        let off = if clear { scroll.bar_outer_margin } else { 0.0 };
         let inset = if off < inner {
             let across = inner - off;
             inner - (inner * inner - across * across).sqrt()
@@ -7830,30 +7859,26 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             let at = format!("{preset}, at the end {at_end}");
             let places = harness.state().registry.places();
             let inside = places["basic.list.frame"].shrink(width);
-            let drawn = |fill: egui::Color32| -> Result<egui::epaint::RectShape, String> {
-                let found: Vec<egui::epaint::RectShape> = harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .filter_map(|clipped| match &clipped.shape {
-                        egui::Shape::Rect(r)
-                            if r.fill == fill
-                                && inside.expand(SLACK).contains_rect(r.rect)
-                                && close(r.rect.right(), inside.right() - off)
-                                && close(r.rect.width(), scroll.bar_width) =>
-                        {
-                            Some(r.clone())
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                match found.as_slice() {
-                    [one] => Ok(one.clone()),
-                    _ => Err(format!("{at}: the bar's parts in {fill:?} are {found:?}")),
-                }
+            let found: Vec<[egui::Rect; 2]> = box_pairs(&harness)
+                .filter(|[(groove, _), (_, fill)]| {
+                    inside.expand(SLACK).contains_rect(*groove)
+                        && close(groove.right(), inside.right())
+                        && close(groove.width(), scroll.allocated_width())
+                        && *fill == thumb_fill
+                })
+                .map(|[(groove, _), (thumb, _)]| [groove, thumb])
+                .collect();
+            let [groove, thumb] = match found.as_slice() {
+                [one] => *one,
+                _ => return Err(format!("{at}: the list's bars are {found:?}")),
             };
-            let (groove, thumb) = (drawn(groove_fill)?.rect, drawn(thumb_fill)?.rect);
+            if !close(thumb.width(), scroll.bar_width) {
+                wrong.push(format!("{at}: the thumb is {thumb:?}"));
+            }
             for (what, rect) in [("groove", groove), ("thumb", thumb)] {
+                if what == "groove" && clear {
+                    continue;
+                }
                 if let Some(point) = past_an_arc(rect, egui::CornerRadius::ZERO, (inside, inner)) {
                     wrong.push(format!(
                         "{at}: the {what} {rect:?} lies past an arc of radius {inner} of \
@@ -7870,7 +7895,8 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             } else {
                 (thumb.top(), track.min)
             };
-            if !close(end, want) {
+            // the thumb is drawn on whole pixels, one of them a point here
+            if (end - want).abs() > 0.5 {
                 wrong.push(format!("{at}: the thumb {thumb:?} on {track:?}"));
             }
             for (id, rect) in [
@@ -7878,7 +7904,13 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
                 ("basic.list.scrollbar.thumb", thumb),
             ] {
                 let place = places[id];
-                if !close(place.top(), rect.top()) || !close(place.bottom(), rect.bottom()) {
+                let sides = [
+                    (place.left(), rect.left()),
+                    (place.top(), rect.top()),
+                    (place.right(), rect.right()),
+                    (place.bottom(), rect.bottom()),
+                ];
+                if !sides.iter().all(|(placed, drawn)| close(*placed, *drawn)) {
                     wrong.push(format!(
                         "{at}: {id} is placed at {place:?}, drawn at {rect:?}"
                     ));
@@ -8870,26 +8902,23 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
             r.list.item_label(WidgetState::NONE).size_px,
         )?;
 
-        // The bar: each rectangle the bar's own room wide, whatever its fill.
-        let bar =
-            |harness: &Harness<'_, App>, inside: egui::Rect| -> Vec<egui::epaint::RectShape> {
-                harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .filter_map(|clipped| match &clipped.shape {
-                        egui::Shape::Rect(r)
-                            if close(r.rect.right(), inside.right() - scroll.bar_outer_margin)
-                                && r.rect.width() <= scroll.bar_width + SLACK
-                                && r.rect.top() > inside.top() + header - SLACK
-                                && inside.expand(SLACK).contains_rect(r.rect) =>
-                        {
-                            Some(r.clone())
-                        }
-                        _ => None,
-                    })
-                    .collect()
-            };
+        // The bar: a thumb on its groove, the bar's whole room wide where it takes room.
+        let (room, margin) = if scroll.floating {
+            (scroll.bar_width, scroll.bar_outer_margin)
+        } else {
+            (scroll.allocated_width(), 0.0)
+        };
+        let bar = |harness: &Harness<'_, App>, inside: egui::Rect| {
+            box_pairs(harness)
+                .filter(|[(groove, _), (thumb, _)]| {
+                    close(groove.right(), inside.right() - margin)
+                        && groove.width() <= room + SLACK
+                        && groove.top() > inside.top() + header - SLACK
+                        && inside.expand(SLACK).contains_rect(*groove)
+                        && groove.expand(SLACK).contains_rect(*thumb)
+                })
+                .collect::<Vec<_>>()
+        };
         let (_, inside) = table(&harness, width, padding)?;
         harness.hover_at(egui::pos2(
             inside.right() - scroll.bar_outer_margin - 0.5 * scroll.bar_width,
@@ -8899,7 +8928,8 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
         let mut tops = Vec::new();
         for scrolled in [false, true] {
             if scrolled {
-                wheel(&mut harness, egui::vec2(0.0, -row));
+                // enough rows, an odd number, to move the thumb by a whole pixel
+                wheel(&mut harness, egui::vec2(0.0, -11.0 * row));
                 harness.run_steps(30);
             }
             let at = format!("{preset}, scrolled {scrolled}");
@@ -8907,17 +8937,17 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
             let drawn = drawn_in(&harness, frame, width);
             wrong.extend(corners_last(&drawn, frame, &at));
             let parts = bar(&harness, inside);
-            let [groove, thumb] = parts.as_slice() else {
+            let [[(groove, _), (thumb, fill)]] = parts.as_slice() else {
                 return Err(format!("{at}: the bar's parts are {parts:?}"));
             };
-            if thumb.fill.a() == 0 {
+            if fill.a() == 0 {
                 wrong.push(format!("{at}: the thumb is not shown"));
             }
-            tops.push(thumb.rect.top());
-            if !close(groove.rect.bottom(), inside.bottom()) {
+            tops.push(thumb.top());
+            if !close(groove.bottom(), inside.bottom()) {
                 wrong.push(format!(
                     "{at}: the body's view ends at {}, not at {inside:?}'s bottom",
-                    groove.rect.bottom()
+                    groove.bottom()
                 ));
             }
             let lowest = drawn
@@ -8933,7 +8963,7 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                     _ => None,
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            if lowest > groove.rect.bottom() + SLACK {
+            if lowest > groove.bottom() + SLACK {
                 wrong.push(format!("{at}: a fill ends at {lowest}, below the view"));
             }
         }
@@ -13195,7 +13225,7 @@ fn test_functions(source: &str) -> BTreeSet<String> {
 /// The Theme Map says what checks a per-call route in words a reader can follow: no row's text
 /// holds a §13 clause label such as `T18(a)`, which only the archived spec explains, and every
 /// row that `mapping.toml` checks through `tested_by` names a test of the connector by its
-/// function name, one of the `#[test]` functions of `src/install_tests.rs`; so does each
+/// function name, one of the `#[test]` functions of `info::CONNECTOR_TESTS`; so does each
 /// clause's text Widget Info's route line takes (`info::checked_by`).
 #[test]
 fn the_theme_map_names_the_tests_that_check_a_per_call_route() {
@@ -13203,8 +13233,12 @@ fn the_theme_map_names_the_tests_that_check_a_per_call_route() {
     let read = manifest_and_json(&harness);
     assert!(read.is_ok(), "{read:?}");
     let Ok((manifest, json)) = read else { return };
-    let tests = test_functions(include_str!("../../src/install_tests.rs"));
-    assert!(!tests.is_empty(), "no test function was read");
+    let mut tests = BTreeSet::new();
+    for (source, path) in crate::info::CONNECTOR_TESTS {
+        let read = test_functions(source);
+        assert!(!read.is_empty(), "{path}: no test function was read");
+        tests.extend(read);
+    }
     let mut wrong = Vec::new();
     for row in &manifest.rows {
         let (cells, _) = crate::info::row_cells(row, (&json, TEST_PRESET));

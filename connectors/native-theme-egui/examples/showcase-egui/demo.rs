@@ -2611,6 +2611,15 @@ fn reveal_selected_tab(
     }
 }
 
+/// Turns off, in `ui`, egui's fade of a scroll area's content toward an edge with more beyond it
+/// (`ScrollFadeStyle`, strength 0.5 over 20 points) where the theme `r` states no such effect
+/// (`layout.scroll_edge_fade`): it repaints the rows' text of a list or a table.
+pub(crate) fn no_unstated_edge_fade(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) {
+    if r.and_then(|r| r.layout.scroll_edge_fade) != Some(true) {
+        ui.spacing_mut().scroll.fade.strength = 0.0;
+    }
+}
+
 /// `show`, a scroll area nested in the page's, and the area brought into the page's view where a
 /// widget inside it took an AccessKit `ScrollIntoView` request this pass: egui hands such a
 /// request's scroll target to the innermost scroll area alone, which takes it and gives the

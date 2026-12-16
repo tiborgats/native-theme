@@ -4,7 +4,7 @@ use egui::IntoAtoms as _;
 use native_theme::WidgetState;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::dialog::Dialog;
@@ -1218,11 +1218,11 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             let room = ui.available_rect_before_wrap();
             let mut inspector =
                 ui.new_child(egui::UiBuilder::new().id_salt("inspector").max_rect(room));
-            let area = egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(&mut inspector, |ui| {
-                    padded(ui, margin, |ui| inspector_content(app, ui))
-                });
+            let area = inspector.native_scroll(
+                egui::ScrollArea::vertical().auto_shrink([false, false]),
+                false,
+                |ui| padded(ui, margin, |ui| inspector_content(app, ui)),
+            );
             ui.advance_cursor_after_rect(room);
             // The inspector is the room below the tabs, its scroll bar's included.
             app.registry.place(ui, "chrome.side_panel.inspector", room);
@@ -2078,72 +2078,67 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                             "palette rows",
                             |ui, row, registry| {
                                 // The rows scroll within the dialog's height and span its width, as
-                                // gpui's `Command` list's do.
-                                egui::ScrollArea::vertical()
-                                    .auto_shrink([ui.is_sizing_pass(), true])
-                                    .show(ui, |ui| {
-                                        ui.with_layout(
-                                            egui::Layout::top_down_justified(egui::Align::Min),
-                                            |ui| {
-                                                for (header, rows) in groups {
-                                                    // A command group's header, small and muted.
-                                                    row.add(registry, ui, "palette group", |ui| {
-                                                        ui.label(
-                                                            egui::RichText::new(header)
-                                                                .small()
-                                                                .weak(),
-                                                        )
-                                                    });
-                                                    for (label, _, pick) in rows {
-                                                        let highlighted = index == selected;
-                                                        index = index.saturating_add(1);
-                                                        let r = row.add(
-                                                            registry,
-                                                            ui,
-                                                            "palette row",
-                                                            |ui| {
-                                                                ui.selectable_label(
-                                                                    highlighted,
-                                                                    &label,
-                                                                )
-                                                            },
+                                // gpui's `Command` list's do; the focus stays in the field.
+                                let area = egui::ScrollArea::vertical()
+                                    .auto_shrink([ui.is_sizing_pass(), true]);
+                                ui.native_scroll(area, false, |ui| {
+                                    ui.with_layout(
+                                        egui::Layout::top_down_justified(egui::Align::Min),
+                                        |ui| {
+                                            for (header, rows) in groups {
+                                                // A command group's header, small and muted.
+                                                row.add(registry, ui, "palette group", |ui| {
+                                                    ui.label(
+                                                        egui::RichText::new(header).small().weak(),
+                                                    )
+                                                });
+                                                for (label, _, pick) in rows {
+                                                    let highlighted = index == selected;
+                                                    index = index.saturating_add(1);
+                                                    let r = row.add(
+                                                        registry,
+                                                        ui,
+                                                        "palette row",
+                                                        |ui| {
+                                                            ui.selectable_label(highlighted, &label)
+                                                        },
+                                                    );
+                                                    // A hovered row the highlight does not
+                                                    // mark: outlined on the frame egui fills it
+                                                    // in, inside it, where the theme states the
+                                                    // line (egui-0.37.0
+                                                    // `src/theme/default_style.rs:62-72`).
+                                                    if let Some(pen) = hover_pen
+                                                        .filter(|_| r.hovered() && !highlighted)
+                                                    {
+                                                        let v = ui.visuals().widgets.hovered;
+                                                        ui.painter().rect_stroke(
+                                                            r.rect.expand(v.expansion),
+                                                            v.corner_radius,
+                                                            pen,
+                                                            egui::StrokeKind::Inside,
                                                         );
-                                                        // A hovered row the highlight does not
-                                                        // mark: outlined on the frame egui fills it
-                                                        // in, inside it, where the theme states the
-                                                        // line (egui-0.37.0
-                                                        // `src/theme/default_style.rs:62-72`).
-                                                        if let Some(pen) = hover_pen
-                                                            .filter(|_| r.hovered() && !highlighted)
-                                                        {
-                                                            let v = ui.visuals().widgets.hovered;
-                                                            ui.painter().rect_stroke(
-                                                                r.rect.expand(v.expansion),
-                                                                v.corner_radius,
-                                                                pen,
-                                                                egui::StrokeKind::Inside,
-                                                            );
-                                                        }
-                                                        if highlighted && reveal {
-                                                            r.scroll_to_me(None);
-                                                        }
-                                                        if r.clicked() || (highlighted && enter) {
-                                                            match pick {
-                                                                Pick::Action(action) => {
-                                                                    chosen = Some(action)
-                                                                }
-                                                                Pick::Theme(choice) => {
-                                                                    chosen_theme = Some(choice);
-                                                                }
+                                                    }
+                                                    if highlighted && reveal {
+                                                        r.scroll_to_me(None);
+                                                    }
+                                                    if r.clicked() || (highlighted && enter) {
+                                                        match pick {
+                                                            Pick::Action(action) => {
+                                                                chosen = Some(action)
+                                                            }
+                                                            Pick::Theme(choice) => {
+                                                                chosen_theme = Some(choice);
                                                             }
                                                         }
                                                     }
                                                 }
-                                            },
-                                        )
-                                        .response
-                                    })
-                                    .inner
+                                            }
+                                        },
+                                    )
+                                    .response
+                                })
+                                .inner
                             },
                         );
                     },

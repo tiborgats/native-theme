@@ -204,6 +204,9 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "layout.corner_radius_lg" => put!(r.layout.corner_radius_lg, v),
         "layout.border_width" => put!(r.layout.border_width, v),
         "layout.shadow_enabled" => put!(r.layout.shadow_enabled, v),
+        "layout.overscroll" => put!(r.layout.overscroll, v),
+        "layout.scroll_chaining" => put!(r.layout.scroll_chaining, v),
+        "layout.scroll_edge_fade" => put!(r.layout.scroll_edge_fade, v),
         "timings.tooltip_show_ms" => put!(r.timings.tooltip_show_ms, v),
         "timings.tooltip_reshow_ms" => put!(r.timings.tooltip_reshow_ms, v),
         "motion_tokens.fast.duration_ms" => {
