@@ -199,7 +199,9 @@ impl RippleSpec {
 ///   state now; then each layered fade that runs and names it, in list
 ///   order, replaces every look `look(X)` so read by `mix(look(A), look(B),
 ///   curve(o))`, `(A, B) = ends(X)`. A connector selects no fade and forms
-///   no weight itself.
+///   no weight itself. A check box's or radio button's indicator line is
+///   drawn from [`indicator_line_states`] and a scroll bar handle's line
+///   from [`scrollbar_thumb_line_states`], in place of [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
@@ -218,9 +220,12 @@ impl RippleSpec {
 ///   that fade's changes at once.
 ///
 /// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs),
-/// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`], sums
-/// colours with [`Color::mix_weighted_srgb`], and derives no state of its
-/// own: they read `FOCUS_VISIBLE` as `FOCUSED` too, as rule evaluation does.
+/// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`] (for a
+/// check box's or radio button's indicator line [`indicator_line_states`],
+/// for a scroll bar handle's line [`scrollbar_thumb_line_states`], in its
+/// place), sums colours with [`Color::mix_weighted_srgb`], and derives no
+/// state of its own: they read `FOCUS_VISIBLE` as `FOCUSED` too, as rule
+/// evaluation does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -382,7 +387,13 @@ impl<P> FlagFade<P> {
 /// ends(X)`. The weights sum to 1. The connector reads the property at each
 /// state through the part's query and sums by weight: a colour with
 /// [`Color::mix_weighted_srgb`] (premultiplied, in gamma-encoded sRGB), a
-/// number as it is.
+/// number as it is. On `None` the connector draws the part's look at
+/// `state`, at weight 1, as [`indicator_line_states`] and
+/// [`scrollbar_thumb_line_states`] fall back.
+///
+/// For a check box's or radio button's indicator line a connector calls
+/// [`indicator_line_states`], for a scroll bar handle's line
+/// [`scrollbar_thumb_line_states`], in place of this function.
 #[must_use]
 pub fn fade_states<P>(
     fades: &[FlagFade<P>],
@@ -441,7 +452,8 @@ pub struct IndicatorLine {
     pub line: Vec<(WidgetState, f32)>,
     /// Where `Some`, the half of the line's width from its centre line
     /// inward is drawn in the sum of the stroke looks at these states
-    /// instead; `None` where the whole width is [`line`](Self::line)'s.
+    /// instead; `None` where the whole width is [`line`](Self::line)'s. A
+    /// 1 px line at scale 1 shows the mean of its halves.
     pub inner: Option<Vec<(WidgetState, f32)>>,
 }
 
@@ -532,12 +544,14 @@ pub fn indicator_line_states(
 /// widget's own
 /// ([`ScrollbarWidget::idle_line_weight`](crate::ScrollbarWidget::idle_line_weight)).
 ///
-/// 1. `L` is [`fade_states`] of [`PartStated::STROKE`] at `state`.
-/// 2. Where `idle_line_weight` is `Some(k)`, `0 < k <= 1`: the weight of
-///    every state of `L` that holds `UNFOCUSED_VIEW` and neither `HOVER` nor
-///    `PRESSED` is multiplied by `k`, and every weight is divided by the sum
-///    of the weights so formed; else, or where that sum is not a finite
-///    number above 0, the result is `L`.
+/// 1. `L` is [`fade_states`] of [`PartStated::STROKE`] at `state`, or
+///    `[(state, 1)]` where that is `None`.
+/// 2. Where `idle_line_weight` is `Some(k)`, `0 <= k <= 1`, and a state of
+///    `L` is idle (holds `UNFOCUSED_VIEW` and neither `HOVER` nor
+///    `PRESSED`): the weight of every idle state is multiplied by `k`, and
+///    every weight is divided by the sum of the weights so formed; else, or
+///    where that sum is not a finite number above 0, the result is `L`
+///    unchanged.
 ///
 /// The weights sum to 1. The connector sums the stroke looks at these states
 /// by weight, the colour by [`Color::mix_weighted_srgb`], the width as a
@@ -551,13 +565,16 @@ pub fn scrollbar_thumb_line_states(
 ) -> Vec<(WidgetState, f32)> {
     let line = fade_states(fades, state, PartStated::STROKE, drawn)
         .unwrap_or_else(|| vec![(focus_implied(state), 1.0)]);
-    let Some(k) = idle_line_weight.filter(|&k| k > 0.0 && k <= 1.0) else {
+    let Some(k) = idle_line_weight.filter(|&k| (0.0..=1.0).contains(&k)) else {
         return line;
     };
     let idle = |x: WidgetState| {
         x.contains(WidgetState::UNFOCUSED_VIEW)
             && !x.intersects(WidgetState::HOVER | WidgetState::PRESSED)
     };
+    if !line.iter().any(|&(x, _)| idle(x)) {
+        return line;
+    }
     let weighed: Vec<_> = line
         .iter()
         .map(|&(x, w)| if idle(x) { (x, w * k) } else { (x, w) })
@@ -1667,14 +1684,17 @@ mod tests {
     }
 
     /// Core C9.5 (design run 10, "Found outside the groups"; kde-more.md K199): without a weight,
-    /// or with one outside `0 < k <= 1`, `scrollbar_thumb_line_states` is `fade_states` of the
+    /// or with one outside `0 <= k <= 1`, `scrollbar_thumb_line_states` is `fade_states` of the
     /// stroke; with `k`, a state with `UNFOCUSED_VIEW` and neither `HOVER` nor `PRESSED` weighs
     /// `k` times its share and the weights are divided by their sum: at `k` 0.5 the other end's
-    /// weight is `2 o / (1 + o)`. A hovered or pressed state, or one without `UNFOCUSED_VIEW`,
-    /// keeps its share; a list of idle states alone is unchanged.
+    /// weight is `2 o / (1 + o)`, at `k` 0 the idle line weighs nothing. A hovered or pressed
+    /// state, or one without `UNFOCUSED_VIEW`, keeps its share; a list of idle states alone, or of
+    /// no idle state, is `fade_states`' list unchanged.
     #[test]
     fn scrollbar_thumb_line_states_weigh_the_idle_line() {
         let (hover, unfocused) = (WidgetState::HOVER, WidgetState::UNFOCUSED_VIEW);
+        let idle =
+            |x: WidgetState| x.contains(unfocused) && !x.intersects(hover | WidgetState::PRESSED);
         let fades = [
             fade_of(hover, WidgetState::NONE, FadeDrawn::Both),
             fade_of(unfocused, WidgetState::NONE, FadeDrawn::Both),
@@ -1682,17 +1702,26 @@ mod tests {
         for state in [unfocused, hover | unfocused, WidgetState::NONE, hover] {
             for drawn in [&[][..], &[Some(0.3)][..], &[None, Some(0.6)][..]] {
                 let faded = fade_states(&fades, state, PartStated::STROKE, drawn);
-                for weight in [None, Some(0.0), Some(-0.5), Some(1.5), Some(f32::NAN)] {
+                for weight in [None, Some(-0.5), Some(1.5), Some(f32::NAN)] {
                     assert_eq!(
                         Some(scrollbar_thumb_line_states(&fades, state, drawn, weight)),
                         faded,
                         "{state:?} {drawn:?} {weight:?}"
                     );
                 }
-                let weighed = scrollbar_thumb_line_states(&fades, state, drawn, Some(0.5));
-                assert!(sums_to_one(&weighed), "{weighed:?}");
+                for weight in [0.0, 0.5] {
+                    let weighed = scrollbar_thumb_line_states(&fades, state, drawn, Some(weight));
+                    assert!(sums_to_one(&weighed), "{weight} {weighed:?}");
+                    let list = faded.as_deref().unwrap_or_default();
+                    if list.iter().all(|&(x, _)| idle(x)) || !list.iter().any(|&(x, _)| idle(x)) {
+                        assert_eq!(Some(weighed), faded, "{state:?} {drawn:?} {weight}");
+                    }
+                }
             }
         }
+        // At 0 the idle line weighs nothing against the hovered one.
+        let lines = scrollbar_thumb_line_states(&fades, hover | unfocused, &[Some(0.3)], Some(0.0));
+        assert_eq!(lines, vec![(unfocused, 0.0), (hover | unfocused, 1.0)]);
         for o in [0.1_f32, 0.3, 0.5, 0.6] {
             let twice = 2.0 * o / (1.0 + o);
             // The pointer onto the handle of a view without the focus.
@@ -1726,5 +1755,47 @@ mod tests {
         // Idle states alone: their shares unchanged.
         let lines = scrollbar_thumb_line_states(&fades, unfocused, &[], Some(0.5));
         assert_eq!(lines, vec![(unfocused, 1.0)]);
+    }
+
+    /// Core C9c, minor 4: with a layered fade naming the stroke, `scrollbar_thumb_line_states`
+    /// weighs each of `fade_states`' four states: the two idle ones by `k`, the hovered ones as
+    /// they are, all divided by the sum.
+    #[test]
+    fn scrollbar_thumb_line_states_weigh_four_layered_states() {
+        let (hover, unfocused) = (WidgetState::HOVER, WidgetState::UNFOCUSED_VIEW);
+        let bar = WidgetState::HOVER_WITHIN;
+        let fades = [
+            fade_of(hover, WidgetState::NONE, FadeDrawn::Both),
+            fade_of(bar, WidgetState::NONE, FadeDrawn::Both).layered(),
+        ];
+        let (h, g, k) = (0.3_f32, 0.6_f32, 0.5_f32);
+        let state = hover | bar | unfocused;
+        let faded =
+            fade_states(&fades, state, PartStated::STROKE, &[Some(h), Some(g)]).unwrap_or_default();
+        let corners = [
+            (unfocused, (1.0 - h) * (1.0 - g)),
+            (bar | unfocused, (1.0 - h) * g),
+            (hover | unfocused, h * (1.0 - g)),
+            (state, h * g),
+        ];
+        assert_eq!(faded.len(), corners.len());
+        for (&(x, w), (want, want_weight)) in faded.iter().zip(corners) {
+            assert_eq!(x, want);
+            assert!((w - want_weight).abs() < 1e-6, "{x:?} {w}");
+        }
+        let lines = scrollbar_thumb_line_states(&fades, state, &[Some(h), Some(g)], Some(k));
+        let sum = (1.0 - h) * k + h;
+        let expected = [
+            (unfocused, (1.0 - h) * (1.0 - g) * k / sum),
+            (bar | unfocused, (1.0 - h) * g * k / sum),
+            (hover | unfocused, h * (1.0 - g) / sum),
+            (state, h * g / sum),
+        ];
+        assert_eq!(lines.len(), expected.len());
+        for (&(x, w), (want, want_weight)) in lines.iter().zip(expected) {
+            assert_eq!(x, want);
+            assert!((w - want_weight).abs() < 1e-6, "{x:?} {w} {want_weight}");
+        }
+        assert!(sums_to_one(&lines), "{lines:?}");
     }
 }

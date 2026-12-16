@@ -6530,7 +6530,10 @@ fn indicator(
             ],
         )
         // `checkbox.hover_border_color`: platform-facts.md (§2.5): focusColor(), `[Colors:View]`
-        // DecorationFocus (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
+        // DecorationFocus, never DecorationHover, in any check state and while the pointer
+        // presses; a key press, the pointer elsewhere, sets only the pressed fill: the pen is
+        // drawn on `mouseOver` alone (kde-more.md K166, measured, c7-open Q10; breezehelper.cpp
+        // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::HOVER),
             [outline(layout, c.accent)],
@@ -6694,14 +6697,6 @@ fn checkbox(
         RuleSelector::on(WidgetState::PRESSED).except(on | WidgetState::DISABLED),
         [fill(c.checkbox_pressed)],
     )
-    // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-    // pointer presses, DecorationFocus in any check state; a key press, the pointer elsewhere,
-    // sets only the pressed fill: renderCheckBox draws the pen on `mouseOver` alone (kde-more.md
-    // K166, measured, c7-open Q10; breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
-    .rule(
-        RuleSelector::on(WidgetState::HOVER | WidgetState::PRESSED).except(WidgetState::DISABLED),
-        [outline(layout, c.accent)],
-    )
     .build();
     let mut checkbox = CheckboxWidget::new(
         WidgetOrigin::Native,
@@ -6784,16 +6779,6 @@ fn radio(
             RuleSelector::on(WidgetState::PRESSED)
                 .except(WidgetState::CHECKED | WidgetState::DISABLED),
             [fill(c.checkbox_pressed)],
-        )
-        // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-        // pointer presses, DecorationFocus in any check state, never DecorationHover; a key
-        // press, the pointer elsewhere, sets only the pressed fill: renderRadioButton draws the
-        // pen on `mouseOver` alone (kde-more.md K166, measured, c7-open Q10; breezehelper.cpp
-        // `renderRadioButton` at breeze v6.8.4)
-        .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::PRESSED)
-                .except(WidgetState::DISABLED),
-            [outline(layout, c.accent)],
         )
         .build();
     let mut radio = RadioWidget::new(

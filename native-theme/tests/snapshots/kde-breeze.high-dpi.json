@@ -1448,21 +1448,6 @@
           "indicator": {
             "fill": "#2d3136"
           }
-        },
-        {
-          "states": [
-            "hover",
-            "pressed"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "indicator": {
-            "stroke": {
-              "width": 1.0,
-              "color": "#3daee9"
-            }
-          }
         }
       ]
     },
@@ -1729,21 +1714,6 @@
           ],
           "indicator": {
             "fill": "#2d3136"
-          }
-        },
-        {
-          "states": [
-            "hover",
-            "pressed"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "indicator": {
-            "stroke": {
-              "width": 1.0,
-              "color": "#3daee9"
-            }
           }
         }
       ]
