@@ -421,9 +421,17 @@ impl Column {
     }
 }
 
+/// Whether what a field kept in the pass `kept` still counts: no pass without the field came
+/// between that one and this one.
+fn still_shown(ctx: &egui::Context, kept: u64) -> bool {
+    kept.saturating_add(1) >= ctx.cumulative_pass_nr()
+}
+
 /// The wheel over a field, from one pass to the next.
 #[derive(Clone, Copy, Debug, Default)]
 struct Wheel {
+    /// The pass it was kept in.
+    pass: u64,
     /// The part of a notch turned so far.
     part: f64,
     /// Whether the field has the wheel's last turn, which egui spreads over later passes.
@@ -436,7 +444,12 @@ struct Wheel {
 fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
     let ctx = ui.ctx();
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
-    let mut wheel: Wheel = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
+    let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
+    let kept = kept.filter(|wheel| still_shown(ctx, wheel.pass));
+    let mut wheel = Wheel {
+        pass: ctx.cumulative_pass_nr(),
+        ..kept.unwrap_or_default()
+    };
     let over = ctx
         .read_response(id)
         .is_some_and(|field| ui.rect_contains_pointer(field.rect));
@@ -484,6 +497,8 @@ fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
 /// The arrow of a field a button is held on.
 #[derive(Clone, Copy, Debug)]
 struct Held {
+    /// The pass it was kept in.
+    pass: u64,
     up: bool,
     /// When it steps again; `None` where the theme states no times.
     next: Option<f64>,
@@ -586,7 +601,11 @@ fn arrows(
         (response, step, at)
     });
     let key = field.with("native_theme_egui_widgets::spin_box::held");
-    let mut held: Option<Held> = ui.data(|d| d.get_temp(key));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let held: Option<Held> = ui.data(|d| d.get_temp(key));
+    let mut held = held
+        .filter(|held| still_shown(ui.ctx(), held.pass))
+        .map(|held| Held { pass, ..held });
     let mut asked = Asked {
         // egui takes the focus from the field at the release, which clicks the arrow
         touched: held.is_some() && ui.is_enabled(),
@@ -606,13 +625,16 @@ fn arrows(
         held.stepped |= asked.steps != 0.0 && !at;
     }
     for (response, step, at) in &halves {
-        if pressed && ui.is_enabled() && response.is_pointer_button_down_on() {
+        // pressed and let go in one pass, it is down in none
+        let tapped = !down && response.clicked();
+        if pressed && ui.is_enabled() && (tapped || response.is_pointer_button_down_on()) {
             asked = Asked {
                 steps: *step,
                 touched: true,
                 stepped: false,
             };
-            held = Some(Held {
+            held = (!tapped).then(|| Held {
+                pass,
                 up: *step > 0.0,
                 next: times(r).map(|(delay, _)| now + delay),
                 left: false,

@@ -42,6 +42,11 @@ impl Number {
         self.changed = response.changed();
     }
 
+    /// A pass in which the application does not show it.
+    fn hidden(&mut self, input: egui::RawInput) {
+        self.out = pass(&self.ctx, input, |_| ());
+    }
+
     fn arrow(&self, name: &str) -> Result<egui::Rect, String> {
         let response = self.ctx.read_response(self.id.with(name));
         response.map(|r| r.rect).ok_or(format!("no arrow {name}"))
@@ -377,6 +382,87 @@ fn a_step_selects_the_number() -> TestResult {
     assert!(number.ctx.memory(|m| m.has_focus(number.id)));
     let nothing = selected(&number).is_none_or(|range| range.is_empty());
     assert!(nothing, "{:?}", selected(&number));
+    Ok(())
+}
+
+/// A press and its release in one pass are a step, as in two, and leave the number selected in
+/// the focused field; at the range's end they are the focus alone.
+#[test]
+fn a_press_and_its_release_in_one_pass_step_once() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (name, to) in [("up", 51.0), ("down", 49.0)] {
+        let (mut number, at) = over(&theme, name)?;
+        number.frame(after(0.0, vec![button(at, true), button(at, false)]));
+        assert_eq!((number.value, number.changed), (to, true), "{name}");
+        for ms in [10.0, 600.0, 1200.0] {
+            number.frame(after(ms, vec![]));
+            assert_eq!(number.value, to, "{name} at {ms}");
+        }
+        assert!(number.ctx.memory(|m| m.has_focus(number.id)), "{name}");
+        assert_eq!(selected(&number), Some(0..2), "{name}");
+        // a press that follows is one more, let go in the same pass or in the next
+        number.frame(after(1300.0, vec![button(at, true), button(at, false)]));
+        let one = to - 50.0;
+        assert_eq!(number.value, to + one, "{name}");
+        number.frame(after(1400.0, vec![button(at, true)]));
+        number.frame(after(1410.0, vec![button(at, false)]));
+        assert_eq!(number.value, to + one + one, "{name}");
+    }
+    let (mut number, at) = over(&theme, "up")?;
+    let ctrl = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+    number.frame(after(0.0, vec![ctrl, button(at, true), button(at, false)]));
+    assert_eq!(number.value, 60.0, "with Ctrl");
+
+    let mut number = Number::of(installed_still(&theme), 100.0);
+    number.frame(after(-50.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(0.0, vec![button(at, true), button(at, false)]));
+    number.frame(after(10.0, vec![]));
+    assert_eq!(number.value, 100.0);
+    assert!(number.ctx.memory(|m| m.has_focus(number.id)));
+    Ok(())
+}
+
+/// What an arrow held and the wheel left behind ends with the field: shown again after a pass
+/// without it, it takes no step, no focus and no turn of the wheel.
+#[test]
+fn a_field_shown_again_begins_anew() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for let_go in [true, false] {
+        let (mut number, at) = over(&theme, "up")?;
+        number.frame(after(0.0, vec![button(at, true)]));
+        assert_eq!(number.value, 51.0);
+        number.hidden(after(10.0, vec![]));
+        let release = if let_go {
+            vec![button(at, false)]
+        } else {
+            vec![]
+        };
+        number.hidden(after(20.0, release));
+        crate::field::cursor_at_end(&number.ctx, number.id, "51");
+        for ms in [700.0, 1400.0] {
+            number.frame(after(ms, vec![]));
+            assert_eq!(number.value, 51.0, "{let_go}, at {ms}");
+            if let_go {
+                let focused = number.ctx.memory(|m| m.has_focus(number.id));
+                assert!(!focused, "at {ms}");
+                assert_eq!(selected(&number), Some(2..2), "at {ms}");
+            }
+            // still down, the press is a drag in egui's own field, which takes the focus by it
+        }
+    }
+
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![wheel(0.5)]));
+    number.hidden(after(10.0, vec![]));
+    let aside = at + egui::vec2(0.0, 300.0);
+    let turn = vec![egui::Event::PointerMoved(aside), wheel(1.0)];
+    number.hidden(after(1000.0, turn));
+    number.frame(after(1010.0, vec![]));
+    let left = number.ctx.input(|i| i.smooth_scroll_delta.y);
+    assert!(left > 0.0, "the page's own turn: {left}");
+    number.frame(after(3000.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(3010.0, vec![wheel(0.5)]));
+    assert_eq!(number.value, 50.0, "half a notch before it was hidden");
     Ok(())
 }
 
