@@ -117,26 +117,28 @@ fn kde_segments_are_boxes_that_share_a_line() -> TestResult {
     Ok(())
 }
 
+/// The shadows of a pass under a segment at `rect`.
+fn shaded(out: &egui::FullOutput, rect: egui::Rect) -> usize {
+    flat(&out.shapes)
+        .iter()
+        .filter(|s| match s {
+            egui::Shape::Mesh(m) => {
+                let bounds = m.calc_bounds();
+                (bounds.center().x - rect.center().x).abs() < 1.0
+                    && (bounds.width() - rect.width()).abs() < 3.0
+                    && bounds.bottom() > rect.bottom() + 0.5
+            }
+            _ => false,
+        })
+        .count()
+}
+
 /// K31: a faint layer lies one lower under each segment, none under a pressed one.
 #[test]
 fn a_segment_has_its_shade_but_not_pressed() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let ctx = installed_still(&theme);
     let mut add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, THREE));
-    let shaded = |out: &egui::FullOutput, rect: egui::Rect| {
-        flat(&out.shapes)
-            .iter()
-            .filter(|s| match s {
-                egui::Shape::Mesh(m) => {
-                    let bounds = m.calc_bounds();
-                    (bounds.center().x - rect.center().x).abs() < 1.0
-                        && (bounds.width() - rect.width()).abs() < 3.0
-                        && bounds.bottom() > rect.bottom() + 0.5
-                }
-                _ => false,
-            })
-            .count()
-    };
     let (out, control) = response(&ctx, idle(), &mut add);
     let week = segments(&out, &control, &THREE)?[1].rect;
     assert_eq!(shaded(&out, week), 1, "at rest");
@@ -192,6 +194,39 @@ fn kde_segments_mirror_from_right_to_left() -> TestResult {
     assert_eq!((first.corners.ne, first.corners.se), (6, 6));
     assert_eq!((first.corners.nw, first.corners.sw), (0, 0));
     assert_eq!((last.corners.nw, last.corners.sw), (6, 6));
+    Ok(())
+}
+
+/// The line two neighbours share belongs to the later one, whichever way they run: the pointer
+/// on it hovers that one alone, and a click there chooses it.
+#[test]
+fn the_shared_line_is_the_later_segments() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
+            ctx.with_direction(direction)
+                .with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+        }));
+        let mut chosen = 2;
+        let mut add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut chosen, THREE));
+        let (out, control) = response(&ctx, idle(), &mut add);
+        let all = segments(&out, &control, &THREE)?;
+        let shared = all[0].rect.intersect(all[1].rect);
+        assert!(
+            (shared.width() - 1.0).abs() < 0.01,
+            "{direction:?}: {shared:?}"
+        );
+        let _ = response(&ctx, moved(shared.center()), &mut add);
+        let (out, control) = response(&ctx, idle(), &mut add);
+        let all = segments(&out, &control, &THREE)?;
+        let lines = [all[0].line.color, all[1].line.color];
+        let want = [stated(&r, S::NONE)?.1, stated(&r, S::HOVER)?.1];
+        assert_eq!(lines, want, "{direction:?}");
+        let _ = response(&ctx, pointer(shared.center(), true), &mut add);
+        let _ = response(&ctx, pointer(shared.center(), false), &mut add);
+        assert_eq!(chosen, 1, "{direction:?}");
+    }
     Ok(())
 }
 
@@ -363,6 +398,17 @@ fn a_focused_segment_has_the_blue_line_and_no_ring() -> TestResult {
     assert_eq!(all[1].line.color, stated(&r, S::FOCUS_VISIBLE)?.1);
     assert_eq!(all[2].line.color, stated(&r, S::NONE)?.1);
     assert_eq!(rects(&out).len(), rects(&rest).len(), "a ring");
+    let week = ctx.memory(|m| m.focused()).ok_or("no focus")?;
+    // the same control in a window no key was pressed in
+    let ctx = installed_still(&theme);
+    let _ = response(&ctx, idle(), &mut add);
+    ctx.memory_mut(|m| m.request_focus(week));
+    let _ = response(&ctx, idle(), &mut add);
+    let (out, control) = response(&ctx, idle(), &mut add);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(week), "the premise");
+    let all = segments(&out, &control, &THREE)?;
+    assert_eq!(all[1].line.color, stated(&r, S::NONE)?.1, "by the program");
+    assert_eq!(rects(&out).len(), rects(&rest).len(), "a ring");
     Ok(())
 }
 
@@ -384,6 +430,8 @@ fn a_held_segment_is_pressed() -> TestResult {
         (held[1].fill, held[1].line.color),
         stated(&r, S::PRESSED | S::FOCUS_VISIBLE)?
     );
+    let shades = [1, 2].map(|i| shaded(&out, held[i].rect));
+    assert_eq!(shades, [0, 1], "the held one's and the one's at rest");
     for event in &mut down.events {
         if let egui::Event::Key { pressed, .. } = event {
             *pressed = false;
@@ -560,6 +608,23 @@ fn wrapped_segments_lie_a_row_spacing_apart() -> TestResult {
     assert!((apart - spacing).abs() < 0.01, "{apart}, not {spacing}");
     assert_eq!((all[1].corners.ne, all[1].corners.se), (0, 0));
     assert_eq!((all[2].corners.ne, all[2].corners.nw), (6, 0));
+    // from right to left the rows are its mirror image: each from the right, in their order
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl)));
+    let (out, rtl) = response(&ctx, at(0.0), |ui| {
+        ui.set_max_width(room);
+        ui.add(SegmentedControl::new(&mut 0, THREE).wrap())
+    });
+    assert_eq!(rtl.rect, control.rect);
+    let rtl = segments(&out, &rtl, &THREE)?;
+    for (i, (from_left, from_right)) in all.iter().zip(&rtl).enumerate() {
+        let (rect, corners) = mirrored(control.rect, from_left.rect, from_left.corners);
+        let there = from_right.rect;
+        assert!(
+            (there.min - rect.min).length() < 0.1 && (there.max - rect.max).length() < 0.1,
+            "segment {i}: {there:?}, not {rect:?}"
+        );
+        assert_eq!(from_right.corners, corners, "segment {i}");
+    }
     Ok(())
 }
 

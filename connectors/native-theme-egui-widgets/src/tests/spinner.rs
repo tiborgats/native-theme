@@ -295,6 +295,158 @@ fn the_spinner_fades_in_and_out() -> TestResult {
     Ok(())
 }
 
+/// A spinner a widget is added above in every pass stands whole once it has come: egui's own id
+/// for it is another in each pass, its place among the spinners of its `Ui` the same.
+#[test]
+fn a_spinner_moved_by_a_widget_above_does_not_blink() {
+    let kde = arc_theme(Preset::KdeBreeze);
+    let color = crate::spinner::Look::of(&light(&kde)).fill_color;
+    let ctx = installed(&kde);
+    let mut ids = std::collections::HashSet::new();
+    for rows in 0..30_u32 {
+        let time = 2.0 + f64::from(rows) * 0.016;
+        let (out, r) = response(&ctx, at(time), |ui| {
+            for row in 0..rows {
+                ui.label(format!("row {row}"));
+            }
+            ui.add(Spinner::new())
+        });
+        ids.insert(r.id);
+        if time > 2.1 {
+            let drawn: Vec<_> = arcs(&out).into_iter().map(|arc| arc.1).collect();
+            assert_eq!(drawn, [color], "{rows} rows above");
+        }
+    }
+    assert!(ids.len() > 1, "the premise: egui's id moves");
+}
+
+/// Where a spinner comes before another, the new one fades in and the one there stands whole
+/// where their items salt them; unsalted they are told by their places, and the last fades in.
+#[test]
+fn a_salt_names_a_spinner_among_others() {
+    let ctx = installed(&arc_theme(Preset::KdeBreeze));
+    let rows = |time: f64, salted: bool, items: &[&str]| {
+        let mut drawn = Vec::new();
+        for item in items {
+            drawn.push((*item, egui::Rect::NOTHING));
+        }
+        let out = pass(&ctx, at(time), |ui| {
+            for (item, rect) in &mut drawn {
+                ui.horizontal(|ui| {
+                    ui.label(*item);
+                    let spinner = Spinner::new();
+                    let spinner = if salted {
+                        spinner.id_salt(*item)
+                    } else {
+                        spinner
+                    };
+                    *rect = ui.add(spinner).rect;
+                });
+            }
+        });
+        let shown = flat(&out.shapes);
+        drawn
+            .iter()
+            .filter(|(_, rect)| {
+                shown.iter().any(|shape| match shape {
+                    egui::Shape::Path(path) => {
+                        rect.contains_rect(egui::Rect::from_points(&path.points))
+                    }
+                    _ => false,
+                })
+            })
+            .map(|(item, _)| item.to_string())
+            .collect::<Vec<_>>()
+    };
+    for (start, salted, whole) in [(1.0, true, "old"), (5.0, false, "new")] {
+        for later in [0.0, 0.5] {
+            let _ = rows(start + later, salted, &["old"]);
+        }
+        let shown = rows(start + 0.6, salted, &["new", "old"]);
+        assert_eq!(shown, [whole], "salted {salted}: the first pass of both");
+        let shown = rows(start + 1.0, salted, &["new", "old"]);
+        assert_eq!(shown, ["new", "old"], "salted {salted}: both have come");
+    }
+}
+
+/// A context keeps one picture of a spinner's: another scheme or another atlas leaves none of
+/// the last one's behind, and a picture the colour scheme does not colour serves both schemes.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_context_keeps_one_spinner_picture() {
+    let theme = indicator_theme(Preset::KdeBreeze, IconSet::Material);
+    let ctx = installed_still(&theme);
+    let draw = || {
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.add(Spinner::new());
+        });
+        crate::spinner::kept_picture(&ctx)
+    };
+    let light = draw();
+    ctx.set_theme(egui::Theme::Dark);
+    let dark = draw();
+    assert!(light.upgrade().is_some(), "a mode switch");
+    assert!(std::sync::Weak::ptr_eq(&light, &dark), "a mode switch");
+    let accent = theme.with_transform(|r| {
+        r.spinner.color = native_theme_egui::native_theme::Color::from_srgb8(1, 2, 3, 255);
+    });
+    atlas_of(&accent, |ctx| {
+        ctx.with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+    })
+    .install(&ctx);
+    assert!(dark.upgrade().is_none(), "gone with the atlas's icons");
+    assert!(draw().upgrade().is_some());
+}
+
+/// The same of a freedesktop icon: of one that takes the scheme's colours a mode switch keeps
+/// the new scheme's alone, and one without the style sheet those are written in serves both.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn a_context_keeps_one_freedesktop_spinner_picture() -> TestResult {
+    use native_theme_test_fixtures::{
+        Child, follow_color_scheme, in_child, run, write_scalable_theme,
+    };
+    const NAME: &str = "tests::spinner::a_context_keeps_one_freedesktop_spinner_picture";
+    const SCHEMED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M3 3h16v16H3z"/></svg>"#;
+    const PLAIN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path fill="#010203" d="M3 3h16v16H3z"/></svg>"##;
+    if !in_child() {
+        run(NAME, Child::kde("cogs"), |icons| {
+            for (name, cog) in [("cogs", SCHEMED), ("plain", PLAIN)] {
+                write_scalable_theme(icons, name, &[("process-working-symbolic", cog)])?;
+                follow_color_scheme(icons, name)?;
+            }
+            Ok(())
+        })?;
+        return Ok(());
+    }
+    for (name, serves_both) in [("cogs", false), ("plain", true)] {
+        let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(move |r| {
+            r.icons.set = IconSet::Freedesktop;
+            r.icons.theme = Some(name.into());
+        });
+        let ctx = installed(&theme);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let draw = |time: f64| {
+            for later in [0.0, 0.5] {
+                let _ = pass(&ctx, at(time + later), |ui| {
+                    ui.add(Spinner::new());
+                });
+            }
+            crate::spinner::kept_picture(&ctx)
+        };
+        let light = draw(0.0);
+        assert!(light.upgrade().is_some(), "{name}");
+        ctx.set_theme(egui::Theme::Dark);
+        let dark = draw(1.0);
+        assert!(dark.upgrade().is_some(), "{name}");
+        assert_eq!(light.upgrade().is_some(), serves_both, "{name}");
+        ctx.set_theme(egui::Theme::Light);
+        let _ = draw(2.0);
+        assert_eq!(dark.upgrade().is_some(), serves_both, "{name}: back");
+    }
+    Ok(())
+}
+
 /// A stopped spinner with no atlas keeps the room of egui's and draws nothing, and a stopped one
 /// is no busy indicator to a screen reader.
 #[test]

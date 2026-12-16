@@ -16,7 +16,7 @@ use native_theme_egui::native_theme::icons::{
     load_icon_indicator_with_scheme,
 };
 use native_theme_egui::native_theme::{
-    Color, RequiredValue, ResolvedTheme as NtResolvedTheme, SpinnerKind,
+    RequiredValue, ResolvedTheme as NtResolvedTheme, SpinnerKind,
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade_from};
 
@@ -75,6 +75,7 @@ const EGUI_STROKE: f32 = 3.0;
 #[derive(Clone, Copy, Debug)]
 pub struct Spinner {
     running: bool,
+    id_salt: Option<egui::IdSalt>,
 }
 
 impl Default for Spinner {
@@ -86,7 +87,21 @@ impl Default for Spinner {
 impl Spinner {
     /// A spinner.
     pub fn new() -> Self {
-        Self { running: true }
+        Self {
+            running: true,
+            id_salt: None,
+        }
+    }
+
+    /// What `spinner.fade` knows this spinner by from pass to pass, beside the `Ui` it is in
+    /// (`egui::Ui::scope_id`). Without one it is its place among the unsalted spinners of every `Ui` of
+    /// that id -- all the rows of one parent have the same --, so widgets that come and go above it
+    /// don't make it fade in anew, but a spinner that comes or goes before it does: the last of
+    /// them fades in then, whichever came. Salt each spinner of a list whose items come and go
+    /// with what names its item.
+    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(salt));
+        self
     }
 
     /// Whether the work it stands for goes on, as a new spinner's does. Stopped, it goes back to
@@ -212,15 +227,23 @@ impl Paint {
     fn scheme_colors(&self) -> Option<IconColors> {
         (self.set == IconSet::Freedesktop).then_some(self.icon_colors)
     }
+
+    /// The size the busy icon is looked up at, where the spinner is one.
+    fn icon_side(&self) -> Option<u32> {
+        self.icon.map(|size| size.round() as u32)
+    }
 }
 
 impl egui::Widget for Spinner {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let text = ui.visuals().text_color();
         match Paint::of(ui.ctx(), text) {
-            Some(paint) => scope::open(ui, Role::Spinner, true, |ui| {
-                spinner_ui(ui, &paint, self.running)
-            }),
+            Some(paint) => {
+                let fade = fade_id(ui, self.id_salt);
+                scope::open(ui, Role::Spinner, true, |ui| {
+                    spinner_ui(ui, &paint, fade, self.running)
+                })
+            }
             None if self.running => ui.add(egui::Spinner::new()),
             // the room of egui's own (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::ui`)
             None => {
@@ -231,15 +254,40 @@ impl egui::Widget for Spinner {
     }
 }
 
-fn spinner_ui(ui: &mut egui::Ui, paint: &Paint, running: bool) -> egui::Response {
+/// The id the fade of a spinner added to `ui` is kept by ([`Spinner::id_salt`]): egui's own id
+/// for a widget counts every widget added before it.
+fn fade_id(ui: &egui::Ui, salt: Option<egui::IdSalt>) -> egui::Id {
+    let spinners = ui.scope_id().with("native_theme_spinner_fade");
+    if let Some(salt) = salt {
+        return spinners.with("salted").with_salt(salt);
+    }
+    let (viewport, pass) = (ui.ctx().viewport_id(), ui.ctx().cumulative_pass_nr());
+    let places = egui::Id::unique(("native-theme-egui-widgets::spinner::places", viewport));
+    let place = ui.ctx().data_mut(|d| {
+        let (counted_in, counts) = d.get_temp_mut_or_default::<Places>(places);
+        if *counted_in != pass {
+            *counted_in = pass;
+            counts.clear();
+        }
+        let count = counts.entry(spinners).or_default();
+        let place = *count;
+        *count = place.saturating_add(1);
+        place
+    });
+    spinners.with(place)
+}
+
+/// How many unsalted spinners each `Ui` id has had in the pass counted in, of one window.
+type Places = (u64, egui::IdMap<usize>);
+
+fn spinner_ui(ui: &mut egui::Ui, paint: &Paint, fade: egui::Id, running: bool) -> egui::Response {
     let size = egui::Vec2::splat(paint.room);
     let (room, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     if running {
         response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
     }
-    let id = response.id.with("native_theme_spinner_fade");
     let whole = if running { 1.0 } else { 0.0 };
-    let opacity = fade_from(ui.ctx(), id, 0.0, whole, paint.fade).clamp(0.0, 1.0);
+    let opacity = fade_from(ui.ctx(), fade, 0.0, whole, paint.fade).clamp(0.0, 1.0);
     if opacity == 0.0 || !ui.is_rect_visible(room) {
         return response;
     }
@@ -263,19 +311,26 @@ enum Picture {
     Icon(IconData),
 }
 
-/// An icon set's picture, and the image source of each of its frames drawn so far under one
-/// key and scheme: `icons::to_image_source` copies, colours and hashes a frame's SVG and
-/// formats its URI on every call, and a spinner draws a frame in every pass.
+/// An icon set's picture, with what it was loaded for, and the image source of each of its
+/// frames drawn so far under one key and scheme: `icons::to_image_source` copies, colours and
+/// hashes a frame's SVG and formats its URI on every call, and a spinner draws a frame in every
+/// pass.
 struct Loaded {
+    set: IconSet,
+    icon_theme: Option<String>,
+    /// The size of an icon; `None` for an indicator.
+    size: Option<u32>,
+    colors: Option<IconColors>,
     picture: Option<Picture>,
     sources: Mutex<Sources>,
 }
 
 /// The image sources of a picture's frames, by frame index, for the key and scheme they
-/// were made under: one key at a time, as every spinner of a `Context` draws the picture of
-/// its entry under the one key the installed atlas and egui's scheme give in a pass (set, icon
-/// theme, size, `spinner.color`). A new key, from a scheme switch or another
-/// atlas, drops the frames kept for the old one, and its frames are made once each.
+/// were made under: one key at a time, as a `Context`'s spinners draw one picture under the one
+/// key the installed atlas and egui's scheme give in a pass (set, icon theme, size and the
+/// tint). A new key, from a scheme switch, drops the frames kept for the old one, and its frames
+/// are made once each. Where the theme states no window text, a freedesktop picture is tinted
+/// in its `Ui`'s: two such `Ui`s of different text colours each make their frame anew.
 #[derive(Default)]
 struct Sources {
     made_for: Option<(IconKey, egui::Theme)>,
@@ -331,7 +386,35 @@ impl Sources {
     }
 }
 
+/// The id of the style sheet an icon that follows the colour scheme has its colours in, the one
+/// part of it `FreedesktopLoader::scheme_colors` writes.
+const SCHEME_SHEET: &[u8] = b"current-color-scheme";
+
 impl Loaded {
+    /// Whether this is what `paint` draws: loaded for its set, icon theme and size, and in its
+    /// colours of the scheme where the picture takes any.
+    fn serves(&self, paint: &Paint) -> bool {
+        self.set == paint.set
+            && self.icon_theme == paint.icon_theme
+            && self.size == paint.icon_side()
+            && (self.colors == paint.scheme_colors() || !self.follows_the_scheme())
+    }
+
+    /// Whether the picture has the style sheet the scheme's colours are written in.
+    fn follows_the_scheme(&self) -> bool {
+        let data = match &self.picture {
+            Some(Picture::Indicator(anim)) => anim.first_frame(),
+            Some(Picture::Icon(icon)) => icon,
+            None => return false,
+        };
+        match data {
+            IconData::Svg(svg) => svg
+                .windows(SCHEME_SHEET.len())
+                .any(|part| part == SCHEME_SHEET),
+            _ => false,
+        }
+    }
+
     /// The image source of `data`, the picture's frame `index`, under `key`: the one kept, else
     /// made and kept.
     fn source(
@@ -357,36 +440,27 @@ impl Loaded {
     }
 }
 
-/// The picture `paint` draws of its icon set, loaded once per `Context` for the set, for a
-/// freedesktop set the icon theme and the colours it is loaded in, and for an icon its size,
-/// and kept in its data.
+/// The picture `paint` draws of its icon set, the one a `Context` keeps (`icons::keep`): loaded
+/// anew, in the place of the one kept, where that one was loaded for something else
+/// ([`Loaded::serves`]). A freedesktop document that sets no `color` of its own is loaded as it
+/// is: [`key`]'s tint gives it the text colour.
 fn loaded(ctx: &egui::Context, paint: &Paint) -> Arc<Loaded> {
-    let colors = paint.scheme_colors();
-    let icon = paint
-        .icon
-        .map(|size| (size.round() as u32, paint.current_colour));
-    let key = egui::Id::unique((
-        "native-theme-egui-widgets::spinner",
-        paint.set,
-        paint.icon_theme.as_deref(),
-        colors,
-        icon,
-    ));
-    if let Some(found) = ctx.data(|d| d.get_temp::<Arc<Loaded>>(key)) {
+    let id = egui::Id::unique("native-theme-egui-widgets::spinner");
+    if let Some(found) = icons::kept::<Loaded>(ctx, id).filter(|kept| kept.serves(paint)) {
         return found;
     }
+    let colors = paint.scheme_colors();
+    let size = paint.icon_side();
     // Outside every accessor closure: a freedesktop lookup reads the file system.
-    let picture = match (icon, colors) {
+    let picture = match (size, colors) {
         (None, colors) => {
             load_icon_indicator_with_scheme(paint.set, paint.icon_theme.as_deref(), colors)
                 .map(Picture::Indicator)
         }
-        (Some((size, text)), Some(colors)) => {
-            let [r, g, b, a] = text.to_srgba_unmultiplied();
+        (Some(size), Some(colors)) => {
             let loader = FreedesktopLoader::new(IconRole::StatusBusy)
                 .size(size)
-                .scheme_colors(colors)
-                .color(Color::from_srgb8(r, g, b, a));
+                .scheme_colors(colors);
             match paint.icon_theme.as_deref() {
                 Some(theme) => loader.theme(theme).load(),
                 None => loader.load(),
@@ -396,10 +470,14 @@ fn loaded(ctx: &egui::Context, paint: &Paint) -> Arc<Loaded> {
         (Some(_), None) => load_icon(IconRole::StatusBusy, paint.set).map(Picture::Icon),
     };
     let loaded = Arc::new(Loaded {
+        set: paint.set,
+        icon_theme: paint.icon_theme.clone(),
+        size,
+        colors,
         picture,
         sources: Mutex::default(),
     });
-    ctx.data_mut(|d| d.insert_temp(key, Arc::clone(&loaded)));
+    icons::keep(ctx, id, Arc::clone(&loaded));
     loaded
 }
 
@@ -492,6 +570,25 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
         path,
         egui::Stroke::new(paint.stroke_width, paint.colour),
     ));
+}
+
+/// The picture a spinner of `ctx` draws, which lives as long as the context keeps it.
+#[cfg(all(
+    test,
+    any(
+        feature = "material-icons",
+        all(target_os = "linux", feature = "system-icons")
+    )
+))]
+pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any::Any> {
+    let found = Paint::of(ctx, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
+    match found {
+        Some(found) => {
+            let found: Arc<dyn std::any::Any> = found;
+            Arc::downgrade(&found)
+        }
+        None => std::sync::Weak::<()>::new(),
+    }
 }
 
 /// The bytes of every frame source kept for the picture a spinner of `ctx` draws.

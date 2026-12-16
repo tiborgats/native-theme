@@ -5,6 +5,7 @@
 /// crate re-exports `egui`.
 pub use native_theme::icons::IconData;
 
+use std::any::Any;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hasher};
@@ -344,6 +345,42 @@ pub(crate) fn loaded_key() -> egui::Id {
     egui::Id::unique("native-theme-egui/loaded-icons")
 }
 
+/// What [`keep`] holds, by its id; stored under `kept_key()`, dropped by `forget_icons`.
+#[derive(Clone, Default)]
+struct Kept {
+    by_id: HashMap<egui::Id, Arc<dyn Any + Send + Sync>>,
+}
+
+/// The `Context` data key of what [`keep`] holds, `Id::unique("native-theme-egui/kept")`.
+fn kept_key() -> egui::Id {
+    egui::Id::unique("native-theme-egui/kept")
+}
+
+/// Keep `value` in `ctx`'s data under `id` until [`forget_icons`], in the place of what `id`
+/// kept: for a widget that loads an icon itself and draws it in every pass, as
+/// `native-theme-egui-widgets`' spinner does. What it was loaded for belongs in `value`, under
+/// an id of its use: an id per theme, colour or size would keep one value for each there was.
+pub fn keep<T: Any + Send + Sync>(ctx: &egui::Context, id: egui::Id, value: Arc<T>) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Kept>(kept_key())
+            .by_id
+            .insert(id, value);
+    });
+}
+
+/// What [`keep`] holds under `id`; `None` where it holds nothing there, or something else than
+/// a `T`.
+#[must_use]
+pub fn kept<T: Any + Send + Sync>(ctx: &egui::Context, id: egui::Id) -> Option<Arc<T>> {
+    let found = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Kept>(kept_key())
+            .by_id
+            .get(&id)
+            .cloned()
+    })?;
+    found.downcast().ok()
+}
+
 /// The `Context` data key of the stored `TextureHandle` of a raster icon's URI.
 pub(crate) fn texture_id(uri: &str) -> egui::Id {
     egui::Id::unique(("native-theme-egui/icon-texture", uri))
@@ -653,10 +690,11 @@ pub fn custom_icon_to_image(
 /// the loader caches (`:3771-3780`), and the stored `TextureHandle`s are removed from
 /// `ctx.data_mut()`, which is what frees their textures — `forget_image` never reaches a
 /// handle this crate stored. The icons [`custom_icon_to_image_source`] loaded go too, so its
-/// next call for each loads it again.
+/// next call for each loads it again, and so does what [`keep`] holds.
 pub fn forget_icons(ctx: &egui::Context) {
     let registry = ctx.data_mut(|d| {
         d.remove::<LoadedIcons>(loaded_key());
+        d.remove::<Kept>(kept_key());
         d.remove_temp::<IconRegistry>(handles_key())
     });
     let Some(registry) = registry else { return };
@@ -1007,6 +1045,23 @@ mod tests {
         assert!(spin_angle(&ctx, &spin, true).is_none());
         assert!(spin_angle(&ctx, &frames, false).is_none());
         assert!(spin_angle(&ctx, &spin, false).unwrap().is_finite());
+    }
+
+    /// What [`keep`] holds is one value an id, of the type asked for, until [`forget_icons`].
+    #[test]
+    fn kept_values_go_with_the_icons() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("a widget's");
+        assert!(kept::<u32>(&ctx, id).is_none());
+        let first = Arc::new(1_u32);
+        keep(&ctx, id, Arc::clone(&first));
+        assert!(Arc::ptr_eq(&kept::<u32>(&ctx, id).unwrap(), &first));
+        assert!(kept::<String>(&ctx, id).is_none(), "another type");
+        keep(&ctx, id, Arc::new(2_u32));
+        assert_eq!(Arc::strong_count(&first), 1, "replaced");
+        let second = Arc::downgrade(&kept::<u32>(&ctx, id).unwrap());
+        forget_icons(&ctx);
+        assert!(second.upgrade().is_none() && kept::<u32>(&ctx, id).is_none());
     }
 
     /// T9's `forget_icons` clause: the icons' textures and SVG bytes go, the application's stay.
