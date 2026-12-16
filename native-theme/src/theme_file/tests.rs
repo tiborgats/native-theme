@@ -482,6 +482,50 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
     Ok(())
 }
 
+/// `Timing::Steps(0)` draws no curve: a theme file is refused for it in a part's transition, a
+/// part's fade and an icon's fade, at the timing; one step is read.
+#[test]
+fn zero_steps_are_refused() -> TestResult {
+    let timing = |steps: u16| {
+        format!("{{ duration_ms = 100, delay_ms = 0, timing = {{ steps = {steps} }} }}")
+    };
+    let fade = |property: &str, steps| {
+        format!(
+            "[{{ flags = [\"hover\"], unless = [], properties = [\"{property}\"], drawn = \
+             \"both\", transition = {} }}]",
+            timing(steps)
+        )
+    };
+    let cases = |steps| {
+        [
+            (
+                format!("indicator.transition = {}", timing(steps)),
+                "widgets.checkbox.rules[0].indicator.transition.timing",
+            ),
+            (
+                format!("indicator.fades = {}", fade("fill", steps)),
+                "widgets.checkbox.rules[0].indicator.fades[0].transition.timing",
+            ),
+            (
+                format!("checkmark.fades = {}", fade("color", steps)),
+                "widgets.checkbox.rules[0].checkmark.fades[0].transition.timing",
+            ),
+        ]
+    };
+    for (lines, path) in cases(0) {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&format!(
+                "[[widgets.checkbox.rules]]\n{lines}\n"
+            )))?,
+            path
+        );
+    }
+    for (lines, _) in cases(1) {
+        ThemePatch::from_toml(&format!("[[widgets.checkbox.rules]]\n{lines}\n"))?;
+    }
+    Ok(())
+}
+
 /// Spec §2.5, C8: an icon's fade of a property no reader mixes is refused, its mixed properties
 /// are read; a rule that requires a state may not state an icon's fades.
 #[test]

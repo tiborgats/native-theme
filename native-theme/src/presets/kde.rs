@@ -5224,6 +5224,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
     let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
+    let menu_bold_face = bold_laid_face(ui_bold_face, system.and_then(|s| s.menu_font.as_ref()));
     let toolbar_font = widget_font(system.and_then(|s| s.toolbar_font.as_ref()));
     let title_font = widget_font(system.and_then(|s| s.title_bar_font.as_ref()));
     let layout = LayoutMetrics {
@@ -5390,12 +5391,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &colors,
             &menu_font,
             // kde-more.md K184: Breeze's menu section takes the bold font's
-            // `QFontMetrics::height()`
-            font_height_px(
-                laid_face(ui_face, system.and_then(|s| s.menu_font.as_ref())),
-                menu_font.size_px,
-            ),
-            bold_laid_face(ui_bold_face, system.and_then(|s| s.menu_font.as_ref())),
+            // `QFontMetrics::height()`, of the bold face where the reader read it
+            font_height_px(menu_bold_face, menu_font.size_px),
+            menu_bold_face,
             &layout,
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
@@ -6485,7 +6483,7 @@ fn indicator(
             PartProp::Shadows(None),
             PartProp::MinSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
             PartProp::MaxSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
-            // kde-more.md K52, K53: the box's fill and the radio's dot in 100 ms, linear
+            // kde-more.md K52, K53, K49: the box's fill and the radio's dot in 100 ms in tenths
             // (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze v6.8.4).
             fade(CONTROL_TRANSITION, motion),
             // kde-more.md K186, K196: the hover line fades in and leaves at once; entered again,
@@ -6678,10 +6676,11 @@ fn checkbox(
         [fill(c.checkbox_pressed)],
     )
     // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-    // pointer presses, DecorationFocus in any check state (kde-more.md K166, measured;
-    // breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
+    // pointer presses, DecorationFocus in any check state; a key press, the pointer elsewhere,
+    // sets only the pressed fill: renderCheckBox draws the pen on `mouseOver` alone (kde-more.md
+    // K166, measured, c7-open Q10; breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     .rule(
-        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+        RuleSelector::on(WidgetState::HOVER | WidgetState::PRESSED).except(WidgetState::DISABLED),
         [outline(layout, c.accent)],
     )
     .build();
@@ -6717,7 +6716,7 @@ fn radio(
         .base([
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
-            // kde-more.md K53: the dot grows from 0 in 100 ms, linear, and shrinks the same way
+            // kde-more.md K53, K49: the dot grows from 0 in 100 ms in tenths, and shrinks the same way
             // (breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
             fade(CONTROL_TRANSITION, motion),
         ])
@@ -6763,10 +6762,13 @@ fn radio(
             [fill(c.checkbox_pressed)],
         )
         // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-        // pointer presses, DecorationFocus in any check state, never DecorationHover
-        // (kde-more.md K166, measured; breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
+        // pointer presses, DecorationFocus in any check state, never DecorationHover; a key
+        // press, the pointer elsewhere, sets only the pressed fill: renderRadioButton draws the
+        // pen on `mouseOver` alone (kde-more.md K166, measured, c7-open Q10; breezehelper.cpp
+        // `renderRadioButton` at breeze v6.8.4)
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [outline(layout, c.accent)],
         )
         .build();
@@ -6925,7 +6927,7 @@ fn list(
             // `list.container` focus: kde-more.md K162 (measured 2026-12-15): a focused
             // `QListView`, `QTableView` or `QTreeView` draws no ring, its line alone changes
             PartProp::Focus(None),
-            // kde-more.md K50: the frame's line changes in 100 ms, linear, as a text field's
+            // kde-more.md K50, K49: the frame's line changes in 100 ms in tenths, as a text field's
             fade(CONTROL_TRANSITION, motion),
             flag_fades(motion, &FIELD_FADES),
         ])
@@ -7581,7 +7583,7 @@ fn field_frame<M: Default>(
             corners(layout),
             // `input.border.shadow_enabled`: platform-facts.md (§2.4): no shadow
             PartProp::Shadows(None),
-            // kde-more.md K50: the hover and focus line in 100 ms, linear.
+            // kde-more.md K50, K49: the hover and focus line in 100 ms in tenths.
             fade(CONTROL_TRANSITION, motion),
         ])
         // `input.hover_border_color`: platform-facts.md (§2.4), `[Colors:View]` DecorationHover;
@@ -8034,8 +8036,8 @@ fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
 /// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
-/// menu font's height (K184), and centred by `section_face`, the menu font's
-/// bold face (K188). Items change at once (kde-more.md K51). The item's
+/// height of the menu font's bold face (K184), and centred by `section_face`,
+/// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
 #[allow(
     clippy::too_many_arguments,
@@ -9825,13 +9827,16 @@ fn badge(
         .caption
         .as_ref()
         .map_or_else(TextStyle::default, |caption| label(caption, None));
-    // The caption bold, with the regular face's text line, which the bold face's equals at all
-    // eleven fonts measured (kde-more.md K184, the bold metrics), and the baseline offset (K188)
-    // of the bold face's ascent and descent (`bold_face`) at the caption's size.
+    // The caption bold: the text line (kde-more.md K173, K184) and the baseline offset (K188) of
+    // the bold face's ascent and descent (`bold_face`) at the caption's size, which the regular
+    // face's equal at all eleven fonts K184 measured.
     text.weight = BADGE_TEXT_WEIGHT;
     text.centre_baseline = text
         .centre_baseline
         .map(|_| centre_baseline_px(bold_face, text.size_px));
+    if text.stated.contains(TextStated::LINE_HEIGHT) {
+        text.line_height = text_line_px(bold_face, text.size_px);
+    }
     text.stated |= TextStated::WEIGHT;
     let label = STATUS_KINDS
         .into_iter()

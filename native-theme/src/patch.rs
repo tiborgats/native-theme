@@ -3252,6 +3252,7 @@ pub(crate) mod check {
                 }
                 Ok(())
             }
+            Timing::Steps(0) => Err(invalid(&timing, "0 steps draw no curve")),
             _ => Ok(()),
         }
     }

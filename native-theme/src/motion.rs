@@ -47,7 +47,8 @@ pub enum Timing {
     },
     /// A step function of this many steps: `Steps(n)` is `floor(n * t) / n`
     /// for t below 1, and 1 at t = 1; applied to the progress in either
-    /// direction.
+    /// direction. At least 1: `Steps(0)` draws no curve, and a theme file
+    /// stating it is refused.
     Steps(u16),
     /// Sine ease-in-out.
     SineInOut,

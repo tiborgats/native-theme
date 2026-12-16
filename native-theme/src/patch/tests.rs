@@ -611,6 +611,43 @@ fn a_state_rule_s_fades_are_left_out_where_a_patch_applies() -> Result<(), Strin
     Ok(())
 }
 
+/// An icon part's `fades` as a part's: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, and applied anyway it leaves the arrow's fades as
+/// kde-breeze states them at its base, while the rule's colour applies.
+#[test]
+fn a_state_rule_s_icon_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fades: Arc<[FlagFade<IconStated>]> = Arc::from([FlagFade::new(
+        WidgetState::FOCUSED,
+        WidgetState::NONE,
+        IconStated::OPACITY,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    )]);
+    let hover = ThemePatch::new().input(
+        InputRule::new()
+            .states(WidgetState::HOVER)
+            .step_arrow(IconPatch::new().color(RED).fades(Some(fades))),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.input.rules[0].step_arrow.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let arrow = |theme: &ResolvedTheme, state| theme.input.step_arrow(state);
+    let stated = arrow(&breeze(), WidgetState::NONE).fades;
+    assert!(stated.is_some());
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(arrow(&theme, state).fades, stated, "{state:?}");
+    }
+    assert_eq!(arrow(&theme, WidgetState::HOVER).color, RED);
+    Ok(())
+}
+
 #[test]
 fn monospace_family_replaces_only_the_monospace_family() {
     let base = breeze();
@@ -1291,6 +1328,17 @@ fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fad
         ))),
         "widgets.spinner.fade.timing",
         "not a finite number",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().fade(
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::Steps(0),
+            },
+        ))),
+        "widgets.spinner.fade.timing",
+        "0 steps draw no curve",
     )
 }
 

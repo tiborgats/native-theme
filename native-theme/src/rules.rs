@@ -344,40 +344,71 @@ impl<T, P, M> RuleSet<T, P, M> {
     }
 
     /// The rule set with each property of its rules that `keep` refuses
-    /// taken out, `keep` told the base, all the properties of the rule and
-    /// the one asked about; where it refuses none, nothing is rebuilt or
-    /// copied.
+    /// taken out, `keep` called once per property, told the base, all the
+    /// properties of the rule and the one asked about; where it refuses
+    /// none, nothing is rebuilt or copied.
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&T, &[P], &P) -> bool)
     where
         P: Clone,
         M: Clone,
     {
-        let refused = self.rules.iter().any(|entry| {
+        let mut rebuilt: Option<(Vec<RuleEntry<M>>, Vec<P>)> = None;
+        for (index, entry) in self.rules.iter().enumerate() {
             let own = self.own_props(entry);
-            own.iter().any(|prop| !keep(&self.base, own, prop))
-        });
-        if !refused {
-            return;
+            let mut start = rebuilt.as_ref().map(|(_, props)| props.len());
+            for (at, prop) in own.iter().enumerate() {
+                let kept = keep(&self.base, own, prop);
+                match &mut rebuilt {
+                    Some((_, props)) => {
+                        if kept {
+                            props.push(prop.clone());
+                        }
+                    }
+                    None if !kept => {
+                        let (entries, mut props) = self.copied_before(index);
+                        start = Some(props.len());
+                        props.extend(own.iter().take(at).cloned());
+                        rebuilt = Some((entries, props));
+                    }
+                    None => {}
+                }
+            }
+            if let (Some((entries, props)), Some(start)) = (&mut rebuilt, start) {
+                let (start, len) = stored_range(start, props.len().saturating_sub(start));
+                entries.push(RuleEntry {
+                    selector: entry.selector.clone(),
+                    start,
+                    len,
+                });
+            }
         }
+        if let Some((entries, props)) = rebuilt {
+            self.rules = Arc::from(entries);
+            self.props = Arc::from(props);
+        }
+    }
+
+    /// The rules before the one at `end` and their properties, copied into
+    /// new lists with room for the whole set.
+    fn copied_before(&self, end: usize) -> (Vec<RuleEntry<M>>, Vec<P>)
+    where
+        P: Clone,
+        M: Clone,
+    {
         let mut entries = Vec::with_capacity(self.rules.len());
         let mut props = Vec::with_capacity(self.props.len());
-        for entry in self.rules.iter() {
+        for entry in self.rules.iter().take(end) {
             let own = self.own_props(entry);
             let start = props.len();
-            props.extend(
-                own.iter()
-                    .filter(|prop| keep(&self.base, own, prop))
-                    .cloned(),
-            );
-            let (start, len) = stored_range(start, props.len().saturating_sub(start));
+            props.extend(own.iter().cloned());
+            let (start, len) = stored_range(start, own.len());
             entries.push(RuleEntry {
                 selector: entry.selector.clone(),
                 start,
                 len,
             });
         }
-        self.rules = Arc::from(entries);
-        self.props = Arc::from(props);
+        (entries, props)
     }
 
     /// The properties `entry` applies; none where its range is not the
@@ -407,14 +438,9 @@ impl<T, P, M> RuleSet<T, P, M> {
     /// applies none.
     #[cfg(feature = "serde")]
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RuleSelector<M>, &[P])> {
-        self.rules.iter().map(|entry| {
-            let props = usize::try_from(entry.start)
-                .ok()
-                .zip(usize::try_from(entry.len).ok())
-                .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
-                .unwrap_or_default();
-            (&entry.selector, props)
-        })
+        self.rules
+            .iter()
+            .map(|entry| (&entry.selector, self.own_props(entry)))
     }
 
     /// Steps 0 to 4 of the evaluation contract, applying each property with

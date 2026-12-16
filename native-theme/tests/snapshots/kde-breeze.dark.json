@@ -1450,6 +1450,7 @@
         },
         {
           "states": [
+            "hover",
             "pressed"
           ],
           "not_states": [
@@ -1730,6 +1731,7 @@
         },
         {
           "states": [
+            "hover",
             "pressed"
           ],
           "not_states": [

@@ -1363,10 +1363,43 @@ fn retain_keeps_each_rule_s_own_properties() {
         .rule(RuleSelector::on(WidgetState::OPEN), [fill(GREEN)])
         .build();
     let before = rules.clone();
-    rules.retain(|_, _, _| true);
+    // Eleven properties, the shared range once per rule: `keep` is asked once about each.
+    let mut asked = 0;
+    rules.retain(|_, _, _| {
+        asked += 1;
+        true
+    });
+    assert_eq!(asked, 11);
     assert!(Arc::ptr_eq(&before.props, &rules.props));
     assert!(Arc::ptr_eq(&before.rules, &rules.rules));
-    rules.retain(|_, _, prop| !matches!(prop, PartProp::Opacity(_)));
+    // The first refusal in the middle of a later rule: what comes before it is copied whole.
+    let mut late = before.clone();
+    asked = 0;
+    late.retain(|_, _, prop| {
+        asked += 1;
+        *prop != opacity(0.4)
+    });
+    assert_eq!(asked, 11);
+    assert_eq!(late.props.len(), 10);
+    for state in [
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+        WidgetState::CHECKED,
+        WidgetState::OPEN,
+    ] {
+        let query = StyleQuery::<()>::new(state);
+        assert_eq!(late.eval(&query), before.eval(&query), "{state:?}");
+    }
+    let focused = late.eval(&StyleQuery::<()>::new(WidgetState::FOCUSED));
+    assert_eq!(focused.opacity, 0.3);
+    assert_eq!(focused.fill, Paint::Solid(BLUE));
+    asked = 0;
+    rules.retain(|_, _, prop| {
+        asked += 1;
+        !matches!(prop, PartProp::Opacity(_))
+    });
+    assert_eq!(asked, 11);
     let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
     for (state, color) in [
         (WidgetState::HOVER, RED),

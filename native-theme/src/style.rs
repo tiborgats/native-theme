@@ -183,9 +183,13 @@ impl RippleSpec {
 ///   [`restarts`](Self::restarts) does not turn round: turning on it starts
 ///   again from 0, turning off from 1 ([`start`](Self::start)). Of the parts
 ///   of one widget drawn from one part style (a header's sections, a bar's
-///   tabs) only the one whose restarting fade went off last is drawn going
-///   off: when another goes off, the earlier one's progress is 0 at once.
-///   Under less motion than full no fade runs.
+///   tabs) only one is drawn going off by each restarting fade, the same
+///   entry of the list: when that fade of another part goes off, the
+///   earlier part's progress of it is 0 at once, and its other fades go on
+///   as they stand (a tab's focus line fading out keeps fading while the
+///   pointer leaves another tab; Breeze keeps one outgoing tab per
+///   animation, its hover data and its focus data apart). Under less motion
+///   than full no fade runs.
 /// - The part is drawn in its look at the state now. For each property the
 ///   drawn value is the weighted sum over the states [`fade_states`] gives:
 ///   the first fade of the list that is not [`layered`](Self::layered),
@@ -196,8 +200,10 @@ impl RippleSpec {
 ///   order, replaces every look `look(X)` so read by `mix(look(A), look(B),
 ///   curve(o))`, `(A, B) = ends(X)`. A connector selects no fade and forms
 ///   no weight itself.
-/// - Mixed: a colour by the premultiplied colour mix, a number linearly; a
-///   line per side, its width a number and its colour a colour; an end with
+/// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
+///   [`Color::mix_weighted_srgb`] over the states and weights
+///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
+///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with
 ///   no line or no fill is the other end's at alpha 0, a line at the other
 ///   end's width. What is neither (a line's alignment or dash, a gradient
 ///   against a colour, lists of unequal length) is `look(S)`'s at once. The
@@ -212,9 +218,9 @@ impl RippleSpec {
 ///   that fade's changes at once.
 ///
 /// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs),
-/// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`] and
-/// derives no state of its own: they read `FOCUS_VISIBLE` as `FOCUSED` too,
-/// as rule evaluation does.
+/// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`], sums
+/// colours with [`Color::mix_weighted_srgb`], and derives no state of its
+/// own: they read `FOCUS_VISIBLE` as `FOCUSED` too, as rule evaluation does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -360,29 +366,36 @@ impl<P> FlagFade<P> {
 }
 
 /// The states whose looks are summed, each by its weight, to draw `property`
-/// of a part with `fades` at `state` (spec §2.5, R13). `drawn[i]` is
+/// of a part with `fades` at `state` (spec §2.5, R13). `property` is one
+/// property bit ([`PartStated::FILL`], [`IconStated::COLOR`], …): a call per
+/// property, as two properties named by different fades mix differently;
+/// `None` where `property` holds no bit or more than one. `drawn[i]` is
 /// `Some(curve(o))` where fade `i` [`runs`](FlagFade::runs), else `None`; a
 /// missing entry reads as `None`.
 ///
 /// The result starts as `[(S, 1)]`, S `state` taken with `FOCUSED` where it
 /// holds `FOCUS_VISIBLE`. The first fade that is not
-/// [`layered`](FlagFade::layered), is `Some(c)` and names `property` (shares
-/// a bit with it) replaces it by `[(A, 1 - c), (B, c)]`, `(A, B) =
-/// ends(S)`; then each layered fade that is `Some(c)` and names it, in list
-/// order, replaces every `(X, w)` by `(A, w * (1 - c))` and `(B, w * c)`,
-/// `(A, B) = ends(X)`. The weights sum to 1. The connector reads the
-/// property at each state through the part's query and sums by weight, a
-/// colour premultiplied, a number as it is.
+/// [`layered`](FlagFade::layered), is `Some(c)` and names `property` (holds
+/// its bit) replaces it by `[(A, 1 - c), (B, c)]`, `(A, B) = ends(S)`; then
+/// each layered fade that is `Some(c)` and names it, in list order, replaces
+/// every `(X, w)` by `(A, w * (1 - c))` and `(B, w * c)`, `(A, B) =
+/// ends(X)`. The weights sum to 1. The connector reads the property at each
+/// state through the part's query and sums by weight: a colour with
+/// [`Color::mix_weighted_srgb`] (premultiplied, in gamma-encoded sRGB), a
+/// number as it is.
 #[must_use]
 pub fn fade_states<P>(
     fades: &[FlagFade<P>],
     state: WidgetState,
     property: P,
     drawn: &[Option<f32>],
-) -> Vec<(WidgetState, f32)>
+) -> Option<Vec<(WidgetState, f32)>>
 where
-    P: Copy + Default + PartialEq + std::ops::BitAnd<Output = P>,
+    P: Copy + Default + PartialEq + std::ops::BitAnd<Output = P> + Into<u32>,
 {
+    if property.into().count_ones() != 1 {
+        return None;
+    }
     let names = |fade: &FlagFade<P>| (fade.properties & property) != P::default();
     let curve = |index: usize| drawn.get(index).copied().flatten();
     let now = focus_implied(state);
@@ -413,7 +426,7 @@ where
             })
             .collect();
     }
-    states
+    Some(states)
 }
 
 /// `state` with `FOCUSED` where it holds `FOCUS_VISIBLE` (rule evaluation's
@@ -644,6 +657,12 @@ impl PartStated {
 }
 
 bit_set!(PartStated, u32);
+
+impl From<PartStated> for u32 {
+    fn from(stated: PartStated) -> Self {
+        stated.bits()
+    }
+}
 
 /// The style of a part's text.
 ///
@@ -992,6 +1011,12 @@ impl IconStated {
 
 bit_set!(IconStated, u8);
 
+impl From<IconStated> for u32 {
+    fn from(stated: IconStated) -> Self {
+        u32::from(stated.bits())
+    }
+}
+
 /// How a symbol icon's layers are coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -1274,15 +1299,15 @@ mod tests {
         let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
         assert_eq!(
             fade_states(&fades, state, PartStated::FILL, &[]),
-            vec![(focused, 1.0)]
+            Some(vec![(focused, 1.0)])
         );
         // The second fade runs where the first does not; the layered one is not.
         assert_eq!(
             fade_states(&fades, state, PartStated::STROKE, &[None, Some(0.25), None]),
-            vec![
+            Some(vec![
                 (WidgetState::HOVER | WidgetState::HOVER_WITHIN, 0.75),
                 (focused, 0.25)
-            ]
+            ])
         );
         // The layered fade names no stroke.
         assert_eq!(
@@ -1292,14 +1317,18 @@ mod tests {
                 PartStated::STROKE,
                 &[Some(0.5), None, Some(0.5)]
             ),
-            vec![(WidgetState::HOVER_WITHIN | tabbed, 0.5), (focused, 0.5)]
+            Some(vec![
+                (WidgetState::HOVER_WITHIN | tabbed, 0.5),
+                (focused, 0.5)
+            ])
         );
         let fill = fade_states(
             &fades,
             state,
             PartStated::FILL,
             &[Some(0.3), None, Some(0.6)],
-        );
+        )
+        .unwrap_or_default();
         let expected = [
             (tabbed, 0.7 * 0.4),
             (WidgetState::HOVER_WITHIN | tabbed, 0.7 * 0.6),
@@ -1316,12 +1345,56 @@ mod tests {
         // Only the layered fade runs: it splits the state itself.
         assert_eq!(
             fade_states(&fades, state, PartStated::FILL, &[None, None, Some(1.0)]),
-            vec![(WidgetState::HOVER | tabbed, 0.0), (focused, 1.0)]
+            Some(vec![(WidgetState::HOVER | tabbed, 0.0), (focused, 1.0)])
         );
         // A property no fade names.
         assert_eq!(
             fade_states(&fades, state, PartStated::OPACITY, &[Some(0.5); 3]),
-            vec![(focused, 1.0)]
+            Some(vec![(focused, 1.0)])
+        );
+    }
+
+    /// `fade_states` takes one property bit per call: two bits, or none, are refused, a part's
+    /// and an icon's alike.
+    #[test]
+    fn fade_states_refuses_anything_but_one_property() {
+        let hover = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Both);
+        let fades = [FlagFade {
+            properties: PartStated::FILL | PartStated::STROKE,
+            ..hover
+        }];
+        let drawn = [Some(0.5)];
+        for property in [
+            PartStated::FILL | PartStated::STROKE,
+            PartStated::default(),
+            PartStated::ALL,
+        ] {
+            assert_eq!(
+                fade_states(&fades, WidgetState::HOVER, property, &drawn),
+                None,
+                "{property:?}"
+            );
+        }
+        assert!(fade_states(&fades, WidgetState::HOVER, PartStated::STROKE, &drawn).is_some());
+        let icon = [FlagFade::new(
+            WidgetState::HOVER,
+            WidgetState::NONE,
+            IconStated::COLOR | IconStated::OPACITY,
+            FadeDrawn::Both,
+            hover.transition,
+        )];
+        assert_eq!(
+            fade_states(
+                &icon,
+                WidgetState::HOVER,
+                IconStated::COLOR | IconStated::OPACITY,
+                &drawn
+            ),
+            None
+        );
+        assert_eq!(
+            fade_states(&icon, WidgetState::HOVER, IconStated::COLOR, &drawn),
+            Some(vec![(WidgetState::NONE, 0.5), (WidgetState::HOVER, 0.5)])
         );
     }
 
