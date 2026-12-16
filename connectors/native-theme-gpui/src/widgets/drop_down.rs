@@ -147,7 +147,7 @@ fn chevron_colours(r: &ResolvedTheme, state: WidgetState) -> (Option<Hsla>, Opti
     let colour = |icon: IconStyle| {
         icon.stated
             .contains(IconStated::COLOR)
-            .then(|| crate::hsla(icon.color))
+            .then(|| crate::icon_color(&icon))
     };
     (
         colour(r.combo_box.chevron(state)),
@@ -1743,8 +1743,8 @@ fn edit_arrow(
         let icon = r.combo_box.edit_chevron(s);
         icon.stated
             .contains(IconStated::COLOR)
-            .then(|| crate::hsla(icon.color))
-            .or_else(|| text(s))
+            .then(|| crate::icon_color(&icon))
+            .or_else(|| text(s).map(|text| crate::at_icon_opacity(&icon, text)))
     };
     let chevron = r.combo_box.edit_chevron(at);
     let size = (chevron.stated.contains(IconStated::SIZE)

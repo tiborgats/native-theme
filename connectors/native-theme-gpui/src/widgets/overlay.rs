@@ -454,6 +454,67 @@ struct OpenDialog {
     /// Whether a drop-down or a menu was open as the press came down, which
     /// the press closes then, and not the dialog.
     popup: Rc<Cell<bool>>,
+    enter: Rc<FirstEnter>,
+}
+
+/// Keeps the Enter that opened a dialog from accepting it or pressing what
+/// has the focus in it: while that key is held its repeats do nothing there.
+#[derive(Default)]
+struct FirstEnter {
+    /// Whether Enter was let go, or pressed anew, since the dialog opened.
+    anew: Cell<bool>,
+    /// Whether the dialog is to be accepted unless the key is a repeat: the
+    /// action Enter is bound to runs before the key's own event tells.
+    asked: Cell<bool>,
+}
+
+impl FirstEnter {
+    /// The action of Enter: accepts now, or, where the key may be a repeat,
+    /// once its event has gone through [`Self::watch`].
+    fn accept(self: &Rc<Self>, accept: &Act, window: &mut Window, cx: &mut App) {
+        if self.anew.get() {
+            accept(window, cx);
+            return;
+        }
+        self.asked.set(true);
+        cx.propagate();
+        let (first, accept) = (self.clone(), accept.clone());
+        window.defer(cx, move |window, cx| {
+            if first.asked.take() {
+                accept(window, cx);
+            }
+        });
+    }
+
+    /// `dialog` in what hears its Enter first, and, where it `accepts`,
+    /// keeps the key from the bindings of what lies round it.
+    fn watch(self: Rc<Self>, dialog: AnyElement, accepts: bool) -> AnyElement {
+        let up = self.clone();
+        div()
+            .when(accepts, |round| round.key_context(keys::DIALOG))
+            .capture_key_down(move |event, window, cx| {
+                if event.keystroke.key != "enter" {
+                    return;
+                }
+                if event.is_held && !self.anew.get() {
+                    self.asked.set(false);
+                    window.prevent_default();
+                    cx.stop_propagation();
+                } else {
+                    self.anew.set(true);
+                    if self.asked.get() {
+                        cx.stop_propagation();
+                    }
+                }
+            })
+            .capture_key_up(move |event, _, _| {
+                if event.keystroke.key == "enter" {
+                    up.anew.set(true);
+                }
+            })
+            .child(dialog)
+            .into_any_element()
+    }
 }
 
 /// The overlays of ours in one window: a plugin of its `gpui_base::Root`.
@@ -776,6 +837,7 @@ pub fn open_dialog(
             body: ScrollHandle::new(),
             pressed: Rc::default(),
             popup: Rc::default(),
+            enter: Rc::default(),
         });
         cx.notify();
     });
@@ -1049,6 +1111,8 @@ impl DialogLayer {
             })
             .children(bar_strip(window));
 
+        keys::claim(cx);
+        let (enter, pressed) = (open.enter.clone(), open.enter);
         // The acts close the dialog themselves, so base is told not to.
         let base = gpui_base::Dialog::new(cx)
             .layer(open.layer, topmost)
@@ -1067,7 +1131,7 @@ impl DialogLayer {
             })
             .on_ok(move |_, window, cx| {
                 if accepts {
-                    accept(window, cx);
+                    pressed.accept(&accept, window, cx);
                 } else {
                     // With nothing to accept it is no key of the dialog's.
                     cx.propagate();
@@ -1076,7 +1140,8 @@ impl DialogLayer {
             })
             .backdrop(scrim);
         if look.centred {
-            return Some(base.popup(panel).into_any_element());
+            let dialog = base.popup(panel).into_any_element();
+            return Some(enter.watch(dialog, accepts));
         }
         let down = f32::from(view.height) / 10.0 + lower;
         let down = match look.way {
@@ -1087,15 +1152,15 @@ impl DialogLayer {
             px(f32::from(edge.left) + f32::from(view.width) / 2.0),
             px(f32::from(edge.top) + down),
         );
-        Some(
-            base.items_start()
-                .popup(
-                    Positioner::corner(Anchor::TopCenter, middle)
-                        .margin(margin)
-                        .child(panel),
-                )
-                .into_any_element(),
-        )
+        let dialog = base
+            .items_start()
+            .popup(
+                Positioner::corner(Anchor::TopCenter, middle)
+                    .margin(margin)
+                    .child(panel),
+            )
+            .into_any_element();
+        Some(enter.watch(dialog, accepts))
     }
 
     /// What `button`, or a way to close the dialog without one, does: the

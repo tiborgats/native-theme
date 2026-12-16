@@ -389,7 +389,7 @@ fn sort_arrow(r: &ResolvedTheme) -> Option<SortArrow> {
         colour: own
             .stated
             .contains(IconStated::COLOR)
-            .then(|| crate::hsla(own.color)),
+            .then(|| crate::icon_color(&own)),
         ascending_up: r.list.ascending_arrow_up?,
     })
 }

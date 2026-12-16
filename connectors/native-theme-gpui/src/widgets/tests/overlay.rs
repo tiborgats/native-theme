@@ -642,6 +642,119 @@ fn enter_presses_what_has_the_focus_in_a_dialogs_body(cx: &mut TestAppContext) {
     assert_eq!(place(cx), "close");
 }
 
+gpui::actions!(native_overlay_test, [PagesOwn]);
+
+/// The Enter held as a dialog opens neither accepts it nor presses what has
+/// the focus in it, by its repeats or by its release: with the focus on the
+/// accepting button, on a text field and on a button in the body. The next
+/// press does, and no binding of the page's takes it.
+#[gpui::test]
+fn the_enter_that_opened_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
+    use super::button::{key_down, key_up};
+    use crate::widgets::TextField;
+    use gpui_component::input::{Input, InputState};
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let page = log.clone();
+    let field = cx.update(|window, cx| {
+        let root = gpui::KeyBindingContextPredicate::Identifier("Root".into());
+        let root = Some(Rc::new(root));
+        let binding = gpui::KeyBinding::load("enter", Box::new(PagesOwn), root, false, None, cx);
+        cx.bind_keys([binding.expect("enter parses")]);
+        cx.on_action(move |_: &PagesOwn, _| page.borrow_mut().push("page"));
+        cx.new(|cx| InputState::new(window, cx))
+    });
+    for (at, first) in ["ok", "ok", "button"].into_iter().enumerate() {
+        let (said, text) = (log.clone(), field.clone());
+        open(cx, move |dialog| {
+            let say = |word: &'static str| {
+                let log = said.clone();
+                move |_: &mut Window, _: &mut App| {
+                    log.borrow_mut().push(word);
+                    false
+                }
+            };
+            let button = say("button");
+            let dialog = dialog.title("Title");
+            match at {
+                0 => dialog
+                    .child(body(40.))
+                    .buttons(DialogButton::new("OK").on_click(say("ok")), cancel()),
+                1 => dialog
+                    .child(TextField::input(&text, Input::new(&text)))
+                    .buttons(DialogButton::new("OK").on_click(say("ok")), cancel()),
+                _ => dialog.child(Button::new("b").label("B").on_click(move |_, window, cx| {
+                    button(window, cx);
+                })),
+            }
+        });
+        settle(cx);
+        for _ in 0..3 {
+            key_down(cx, "enter", true);
+            settle(cx);
+        }
+        key_up(cx, "enter");
+        settle(cx);
+        let held: Vec<_> = std::mem::take(&mut *log.borrow_mut());
+        assert!(
+            held.iter().all(|word| *word == "page") && shown(cx, "native-dialog-0"),
+            "case {at}: {held:?}"
+        );
+        press(cx, "enter");
+        assert_eq!(std::mem::take(&mut *log.borrow_mut()), [first], "case {at}");
+        press(cx, "escape");
+        assert!(!shown(cx, "native-dialog-0"), "case {at}");
+    }
+
+    // A press of its own is taken though the dialog saw no release before.
+    let accepted = log.clone();
+    open(cx, move |dialog| {
+        let log = accepted.clone();
+        let ok = DialogButton::new("OK").on_click(move |_, _| {
+            log.borrow_mut().push("ok");
+            true
+        });
+        dialog
+            .child(Checkbox::new("c").label("C"))
+            .buttons(ok, cancel())
+    });
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["ok"]);
+    assert!(!shown(cx, "native-dialog-0"));
+}
+
+/// The rejecting button.
+fn cancel() -> DialogButton {
+    DialogButton::new("Cancel")
+}
+
+/// Enter in a text area in a dialog is the text's: it breaks the line and
+/// accepts nothing.
+#[gpui::test]
+fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
+    use crate::widgets::TextField;
+    use gpui_component::input::{Textarea, TextareaState};
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let text = cx.update(|window, cx| cx.new(|cx| TextareaState::new(window, cx)));
+    let field = text.clone();
+    open(cx, move |dialog| {
+        dialog
+            .child(TextField::area(&field, Textarea::new(&field)))
+            .buttons(DialogButton::new("OK"), cancel())
+    });
+    settle(cx);
+    for lines in ["\n", "\n\n"] {
+        press(cx, "enter");
+        assert!(shown(cx, "native-dialog-0"));
+        assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines);
+    }
+}
+
 /// A button of ours in gpui-component's dialog takes Enter from the
 /// dialog's own, with a theme and without one.
 #[gpui::test]

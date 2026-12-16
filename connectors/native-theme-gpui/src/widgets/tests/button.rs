@@ -624,6 +624,51 @@ fn a_disabled_button_fades_by_its_opacity(cx: &mut TestAppContext) {
     check_body(cx, b, &part, opacity, "disabled");
 }
 
+/// kde-more.md K224 (measured): a disabled button's icon of one colour is
+/// #8a8a8a on its body in light and #929395 in dark, its grey at half its
+/// alpha: the colour the icon is drawn in, read while it is painted.
+#[gpui::test]
+fn a_disabled_buttons_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
+    for (ctx, want) in [
+        (ThemeContext::light(), [0x8a, 0x8a, 0x8a]),
+        (ThemeContext::dark(), [0x92, 0x93, 0x95]),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let body = r.button.body(WidgetState::DISABLED);
+        let Ok(Some(body)) = crate::fill_of(&body, "button.body(DISABLED)") else {
+            panic!("kde-breeze states the disabled button's fill");
+        };
+        let drawn = Rc::new(std::cell::Cell::new(None));
+        let seen = drawn.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                let seen = seen.clone();
+                let icon = gpui::canvas(
+                    |_, _, _| {},
+                    move |_, (), window, _| seen.set(Some(window.text_style().color)),
+                );
+                Button::new("b")
+                    .icon(icon.into_any_element())
+                    .disabled(true)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let icon = drawn.get().expect("the icon is painted").to_rgb();
+        let ground = body.to_rgb();
+        let got = [(icon.r, ground.r), (icon.g, ground.g), (icon.b, ground.b)]
+            .map(|(over, under)| ((over * icon.a + under * (1.0 - icon.a)) * 255.0).round() as u8);
+        assert!(
+            got.iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(want) <= 1),
+            "{got:02x?} where {want:02x?} was measured"
+        );
+    }
+}
+
 /// The node the button `button` writes as it renders, theme-drawn.
 fn node_of(button: Button, window: &mut Window, cx: &mut gpui::App) -> accesskit::Node {
     let built = button.built(None, window, cx).ok();
@@ -1098,7 +1143,7 @@ fn opened(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
     cx.debug_bounds("native-menu-panel-0")
 }
 
-fn key_down(cx: &mut VisualTestContext, key: &'static str, is_held: bool) {
+pub(super) fn key_down(cx: &mut VisualTestContext, key: &'static str, is_held: bool) {
     cx.simulate_event(gpui::KeyDownEvent {
         keystroke: gpui::Keystroke::parse(key).expect("a keystroke"),
         is_held,
@@ -1106,7 +1151,7 @@ fn key_down(cx: &mut VisualTestContext, key: &'static str, is_held: bool) {
     });
 }
 
-fn key_up(cx: &mut VisualTestContext, key: &'static str) {
+pub(super) fn key_up(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse(key).expect("a keystroke"),
     });

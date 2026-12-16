@@ -865,6 +865,9 @@ impl RenderOnce for TabBar {
                         // The label stays where the bottom edge held it.
                         .mb(clear(look.padding_bottom, less(edge, under), under))
                         .ml(clear(pad_left, side_padding, left))
+                        .when_some(tab.selector.clone(), |label, selector| {
+                            label.debug_selector(move || format!("{selector}-label"))
+                        })
                         .child(tab.label)
                         .when(line.is_some(), |label| {
                             label.relative().child(super::underline::text_box(

@@ -17,8 +17,8 @@ use native_theme::{
 };
 
 use super::{
-    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
-    padding_of, radius, radius_of, scrollbar_geometry, shadows_of, state_fill_of,
+    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, icon_color, line_of,
+    normal_window, padding_of, radius, radius_of, scrollbar_geometry, shadows_of, state_fill_of,
     state_stroke_color, state_text_color, stated, stated_line, stroke_sides, stroke_width_of,
     text_color, text_color_of, text_size, theme_color, uncoloured_font,
 };
@@ -1100,7 +1100,7 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
     } else {
         icon.from_state
     };
-    bits.contains(IconStated::COLOR).then(|| hsla(icon.color))
+    bits.contains(IconStated::COLOR).then(|| icon_color(icon))
 }
 
 /// [`super::geometry::inline_code`].

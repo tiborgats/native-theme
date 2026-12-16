@@ -52,10 +52,36 @@ pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
 /// with no line painted before it (on GPUI Fast, whose scene is not in paint
 /// order, the last of all) whose four sides lie under the line, so a part is
 /// one quad on its box, filled and outlined, wherever its
-/// `StrokeAlign` ends the fill.
+/// `StrokeAlign` ends the fill. Where that is within a device pixel, the band
+/// of the fill's colour over that pixel's share is left out.
 #[allow(dead_code, reason = "the showcase's tests read the quads alone")]
 pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     let mut quads = scene_quads(window);
+    let shares: Vec<bool> = quads
+        .iter()
+        .map(|band| {
+            let bare = band.background.is_transparent() && band.border_widths.top.0 == 1.0;
+            let of_fill = |fill: &gpui::Quad| {
+                fill.background.as_solid().is_some_and(|fill| {
+                    let same = |a: f32, b: f32| (a - b).abs() < 1e-4;
+                    let line = band.border_color;
+                    same(fill.h, line.h)
+                        && same(fill.s, line.s)
+                        && same(fill.l, line.l)
+                        && line.a < fill.a
+                }) && ends_under(fill, band)
+            };
+            let under_a_line = |line: &gpui::Quad| {
+                line.background.is_transparent()
+                    && line.border_color != band.border_color
+                    && band.bounds.intersect(&line.bounds) == band.bounds
+                    && line.border_widths.top.0 >= 1.0
+            };
+            bare && quads.iter().any(of_fill) && quads.iter().any(under_a_line)
+        })
+        .collect();
+    let mut share = shares.into_iter();
+    quads.retain(|_| share.next() != Some(true));
     let mut at = 0;
     while let Some(line) = quads.get(at) {
         let bare = line.background.is_transparent() && line.border_widths.top.0 > 0.0;

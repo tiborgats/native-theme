@@ -41,10 +41,14 @@ pub(super) const LINK: &str = "NativePresses";
 /// button; they claim no key.
 pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
+/// What lies round a dialog that Enter accepts, as no binding of the page's
+/// takes that key from it.
+pub(super) const DIALOG: &str = "NativeDialogAccepts";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 10] = [
+const CLAIMED: [(&str, &[&str]); 11] = [
     ("NativePresses", &["enter"]),
+    ("NativeDialogAccepts", &["enter"]),
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
