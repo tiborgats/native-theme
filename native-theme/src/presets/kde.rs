@@ -3709,6 +3709,11 @@ const MESSAGE_ICON_SIZE: f32 = 22.0;
 // (templates/InlineMessage.qml at kirigami v6.33.0)
 const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
 
+/// The radius of the corners of a message's fill, inside its line.
+// `message.fill_corners`: kde-more.md K220 (measured at scales 1 and 2, all four kinds: the fill 1 px
+// inside the container of radius 5; InlineMessage.qml at kirigami v6.33.0)
+const MESSAGE_FILL_RADIUS: f32 = 3.0;
+
 /// A tag's padding, from the line's inner edge.
 // kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
 // and no remove button (controls/Chip.qml at kirigami v6.33.0); measured (`quick_light.png`)
@@ -11178,13 +11183,15 @@ fn message(
             ],
         )
         .build();
-    MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container,
         label,
         icon,
         Some(MESSAGE_ICON_TEXT_GAP),
-    )
+    );
+    message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
+    message
 }
 
 /// Kirigami's `Chip` as a tag with no icon and no remove button: the window's fill in Kirigami's

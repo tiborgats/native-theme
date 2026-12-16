@@ -4628,6 +4628,19 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
     }
 }
 
+/// A message's fill has corners of its own inside the container's 5 (kde-more.md K220).
+#[test]
+fn a_messages_fill_has_corners_of_3() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&context(scheme));
+        assert_eq!(
+            theme.message.fill_corners,
+            Some(Corners::uniform(3.0)),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// `#00000000` is Plasma's "accent from the colour scheme": no accent.
 #[test]
 fn a_fully_transparent_accent_is_no_accent() {
