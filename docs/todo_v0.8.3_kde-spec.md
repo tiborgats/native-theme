@@ -196,7 +196,8 @@ whether the list is there.
 
 **How a part's `fades` are drawn** (K193 to K200, K204; replaces the rule above for such a part). A connector reads a
 part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade::ends`, `FlagFade::start` and
-`fade_states`: it derives no state itself.
+`fade_states` (for a check box's or radio button's indicator line `indicator_line_states`, for a scroll bar handle's
+line `scrollbar_thumb_line_states`, in its place, below): it derives no state itself.
 
 - Each fade keeps a progress `o`: 1 if on (`is_on(S)`), 0 if off when the widget is first drawn; then towards 1 while
   on and towards 0 while off, over its `transition` (its delay first), turning round from where it stands. A fade that
@@ -216,7 +217,8 @@ part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade
   gives `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`; then each `layered` fade that runs and names it, in list
   order, replaces every look `look(X)` so read by `mix(look(A), look(B), curve(o))`, `(A, B) = ends(X)`. A connector
   selects no fade and forms no weight itself. `fade_states` takes one property bit per call and returns `None` for
-  none or more than one. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
+  none or more than one; on `None` a connector draws the part's look at its state, at weight 1, as
+  `indicator_line_states` and `scrollbar_thumb_line_states` fall back. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
   `Entering`: A `S - flags`, B `S`. S is first taken with `FOCUSED` where it holds `FOCUS_VISIBLE` (before the part's
   exclusive groups, which its query applies); taking `FOCUSED` away takes `FOCUS_VISIBLE` with it, and adding
   `FOCUS_VISIBLE` adds `FOCUSED`, so a keyboard focus fades from the unfocused look.
