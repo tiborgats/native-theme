@@ -27,8 +27,9 @@ use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::slider::Slider;
 use native_theme_egui_widgets::spinner::Spinner;
 use native_theme_egui_widgets::switch::Switch;
+use native_theme_egui_widgets::table::Table;
+use native_theme_egui_widgets::table::egui_extras::Column;
 
-use super::data::TableHeader;
 use super::{
     DemoState, Field, Framed, button_min_size, caption, field_frame, input_min_size,
     paint_field_edges, text_area_frame,
@@ -308,7 +309,7 @@ fn group(
         16 => icons_group(reg, state, atlas, ui, chosen),
         17 => tabs(reg, state, atlas, ui),
         18 => expander(reg, ui),
-        _ => table_group(reg, atlas, ui),
+        _ => table_group(reg, ui),
     }
 }
 
@@ -1854,9 +1855,9 @@ fn expander(reg: &mut Registry, ui: &mut egui::Ui) {
 }
 
 /// The Table group.
-fn table_group(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
+fn table_group(reg: &mut Registry, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.table.heading", "Table");
-    table(reg, atlas, ui);
+    table(reg, ui);
 }
 
 /// The Card group: the card surface's frame (`card.container(NONE)`),
@@ -1955,23 +1956,20 @@ pub(crate) fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::Co
     }
 }
 
-/// A list or table row's height, its text's inset and its line box, of the installed 0.8.0
-/// theme `r`, for a body row or, `header`, the table's header, of a list of `variant`: the
-/// stated height, `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`,
-/// else the row's, as a header the theme gives no height is a row), grown above a text scale of
-/// 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside it
-/// (`demo::grown`, as gpui's table and list rows grow); else as tall as its content, the
-/// platform's "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the
-/// font as drawn, in `list.item_label(NONE)` (`list.header_label(NONE)`), `demo::line_box`,
-/// and the part's padding above and below it, its text the part's left padding in. A side the
-/// theme leaves unstated is `own`'s: for the list what egui gives a selectable row there, the
-/// scope's `button_padding` (`egui/src/widgets/button.rs:333-337`); for the table the cell
-/// margin's ([`cell_margin`]). `own` is the top, right, bottom and left side. Without an installed
-/// 0.8.0 theme, egui's own line, the font's row height, padded by `own`.
+/// A list row's height, its text's inset and its line box, of the installed 0.8.0 theme `r`, of
+/// a list of `variant`: the stated height, `list.row(NONE).min_size[1]`, grown above a text
+/// scale of 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside
+/// it (`demo::grown`, as gpui's list rows grow); else as tall as its content, the platform's
+/// "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the font as drawn,
+/// in `list.item_label(NONE)`, `demo::line_box`, and the row's padding above and below it, its
+/// text the row's left padding in. A side the theme leaves unstated is `own`'s, what egui gives
+/// a selectable row there, the scope's `button_padding` (`egui/src/widgets/button.rs:333-337`).
+/// `own` is the top, right, bottom and left side. Without an installed 0.8.0 theme, egui's own
+/// line, the font's row height, padded by `own`.
 pub(crate) fn row_metrics(
     ui: &egui::Ui,
     r: Option<&ResolvedTheme>,
-    (variant, header): (ListVariant, bool),
+    variant: ListVariant,
     font: &egui::FontId,
     [own_top, _, own_bottom, own_left]: [f32; 4],
     rule: f32,
@@ -1984,14 +1982,9 @@ pub(crate) fn row_metrics(
         Some(r) => {
             let l = &r.list;
             let q = list_query(variant, NtState::NONE);
-            let [_, row_height] = l.row(q).min_size;
-            let (part, label, stated) = if header {
-                let part = l.header(q);
-                let stated = part.min_size[1].or(row_height);
-                (part, l.header_label(q), stated)
-            } else {
-                (l.row(q), l.item_label(q), row_height)
-            };
+            let part = l.row(q);
+            let label = l.item_label(q);
+            let stated = part.min_size[1];
             let [top, _, bottom, left] = native_theme_egui::padding_of(&part);
             let padding_y = top.unwrap_or(own_top) + bottom.unwrap_or(own_bottom);
             let line = demo::line_box(r, &label, font.size);
@@ -2237,7 +2230,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             let (row_height, inset, line) = row_metrics(
                 ui,
                 r,
-                (ListVariant::Plain, false),
+                ListVariant::Plain,
                 &font,
                 [padding.y, padding.x, padding.y, padding.x],
                 0.0,
@@ -2498,327 +2491,85 @@ fn paint_cell_text(
     cell
 }
 
-/// The space round a table cell's content, top, right, bottom and left, in `ui`, the table's
-/// `Role::List` scope: `visuals.table.cell_margin`, the theme's `list.row(NONE)` padding of the
-/// table on a side it states and egui's own on one it does not (0.8.0 spec §10, rule 0), which
-/// egui_extras lays round each cell's inner rect and paints its fills across (egui_extras-0.38.0
-/// `src/layout.rs`, `StripLayout::outer_rect`, `StripLayout::add`).
-pub(crate) fn cell_margin(ui: &egui::Ui) -> [f32; 4] {
-    let margin = ui.visuals().table.cell_margin;
-    [margin.top, margin.right, margin.bottom, margin.left].map(f32::from)
-}
-
-/// A table cell's sides across, the Basic, Data and Theme Map tables' alike, of the installed
-/// 0.8.0 theme `r`, in `ui`, the table's scope: a body row's left and right side, the cell
-/// margin's ([`cell_margin`]), and the header's, `list.header(NONE)`'s padding of the table
-/// (`ListVariant::Table`) on a side the theme states, else a body row's. The Basic table draws
-/// them whole. An egui_extras table lays its margin round every cell of the header and the body
-/// alike (egui_extras-0.38.0 `src/table.rs`, `new_table_ui`), so a header cell adds what its side
-/// is larger by ([`Self::cell`]), and one smaller than the margin's cannot be drawn there: the
-/// cell shows the margin's, which a note on the table says ([`Self::header_cut`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct CellSides {
-    /// The header's left and right side.
-    header: [f32; 2],
-    /// A body row's left and right side, the margin's.
-    body: [f32; 2],
-}
-
-impl CellSides {
-    pub(crate) fn of(ui: &egui::Ui, r: Option<&ResolvedTheme>) -> Self {
-        let [_, right, _, left] = cell_margin(ui);
-        let body = [left, right];
-        let header = r.map_or(body, |r| {
-            let q = list_query(ListVariant::Table, NtState::NONE);
-            let [_, header_right, _, header_left] =
-                native_theme_egui::padding_of(&r.list.header(q));
-            [header_left.unwrap_or(left), header_right.unwrap_or(right)]
-        });
-        Self { header, body }
-    }
-
-    /// The left and right side of the header (`header`) or a body row.
-    pub(crate) fn sides(&self, header: bool) -> [f32; 2] {
-        if header { self.header } else { self.body }
-    }
-
-    /// Whether the header's left or right side is smaller than the margin's, which an egui_extras
-    /// table's header cell shows in its place.
-    pub(crate) fn header_cut(&self) -> bool {
-        let ([left, right], [own_left, own_right]) = (self.header, self.body);
-        left < own_left || right < own_right
-    }
-
-    /// What a header (`header`) or body cell's left and right side add, inside an egui_extras
-    /// cell, to the margin egui_extras lays round it.
-    fn excess(&self, header: bool) -> [f32; 2] {
-        let ([left, right], [own_left, own_right]) = (self.sides(header), self.body);
-        [(left - own_left).max(0.0), (right - own_right).max(0.0)]
-    }
-
-    /// The width the sides of a header (`header`) or body cell take inside an egui_extras
-    /// column, whose width is its cells' inner width: what they add to the margin
-    /// ([`Self::cell`]), nothing in a body cell.
-    pub(crate) fn inside(&self, header: bool) -> f32 {
-        self.excess(header).iter().sum()
-    }
-
-    /// An egui_extras cell's content, `add`, in `ui`, the cell of the header (`header`) or a
-    /// body row: between what its sides add to the margin, so a column takes them with its
-    /// widest content (egui_extras-0.38.0 `src/table.rs`, `TableRow::col`, the widths its cells
-    /// used) and a clipped one cuts its text short the right side in; else, and in every body
-    /// cell, the content as egui_extras lays it.
-    pub(crate) fn cell<R>(
-        &self,
-        ui: &mut egui::Ui,
-        header: bool,
-        add: impl FnOnce(&mut egui::Ui) -> R,
-    ) -> R {
-        let [left, right] = self.excess(header);
-        if left + right <= 0.0 {
-            return add(ui);
-        }
-        ui.add_space(left);
-        let mut room = ui.available_rect_before_wrap();
-        room.max.x = (room.max.x - right).max(room.min.x);
-        let inner = ui.scope_builder(
-            egui::UiBuilder::new().max_rect(room).layout(*ui.layout()),
-            add,
-        );
-        ui.expand_to_include_x(inner.response.rect.right() + right);
-        inner.inner
-    }
-}
-
-/// A table header section's fill, of the installed 0.8.0 theme `r`: pressed, which needs the
-/// pointer on it, `list.header(HOVER | PRESSED).fill`, hovered `list.header(HOVER).fill`, each
-/// where a rule states it for the state (0.8.0 spec §2, `from_state`), of the table
-/// (`ListVariant::Table`); `None` at rest, where no rule states it, and without an installed
-/// 0.8.0 theme: egui's own header has no hover (`egui_extras/src/table.rs:490-506`).
-pub(crate) fn header_section_fill(
-    r: Option<&ResolvedTheme>,
-    hovered: bool,
-    pressed: bool,
-) -> Option<egui::Color32> {
-    let state = if pressed {
-        NtState::HOVER.union(NtState::PRESSED)
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return None;
-    };
-    demo::drawn_state_fill(&r?.list.header(list_query(ListVariant::Table, state)))
-}
-
-/// The table: a header and two rows, the second selected, `BASIC_WIDE` across the list's
-/// frame (`list_frame`), the two columns half the width inside it each, in one `Role::List`
-/// scope, of the installed 0.8.0 theme, a table's (`ListVariant::Table`). egui_extras'
-/// `TableBuilder` draws from the scope's `visuals.table` (the Data page's table), which cannot
-/// hold all the theme states of a table, so this one is painted here as the list's rows are, its
-/// lines inside the cells they close where a `TableBuilder`'s take room of their own
-/// (egui-0.38.0 `src/style/table_style.rs`, `TableStyle`, "For table widgets"): the header in
-/// `list.header(NONE).fill` where stated, its titles in `list.header_label(NONE)` (the Data page's
-/// `TableHeader`), `row_metrics` tall, the rows `row_metrics` tall, each cell's text between its
-/// sides ([`CellSides`]: in by its left, cut short its right in from the column's edge), each row
-/// in its `RowLook` (the row's own fill where stated, then over it the selected one's highlight
-/// inset by its margin and, where stated, rounded by its corners), the header's fill rounded at
-/// the top and the last row's highlight at the bottom where they meet the frame and the highlight
-/// states no corners (`inner_corners`); each header section hovered and pressed in its fill where
-/// a rule states it (`header_section_fill`), rounded where the section meets the frame's top
-/// corner; a vertical `list.grid_color` line between the columns through the header and the rows
-/// and a horizontal one under the header, each `separator.thickness` wide, inside the cell it
-/// closes, the header's share of them in `list.header_separator(NONE).fill` where the theme states
-/// it (E7). Without an installed 0.8.0 theme, egui's own: no fills and no grid.
-fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.shown(ui.ctx());
-    let table = ListVariant::Table;
+/// The table: a header and two rows, the second selected, `BASIC_WIDE` across, the two columns
+/// half the width inside its frame each, in the widget crate's `table::Table` (the 0.8.3 spec,
+/// E7), as the theme states a table (`ListVariant::Table`): `list.container`'s frame, the header
+/// `Look::header_height` tall with its titles (`Look::title`: `list.header_label`'s font and
+/// colour, the section's fill in its state, the line between two titles), the rows
+/// `Look::row_height` tall in their `list.row` and `list.highlight` (`Rows::row`), the grid's
+/// lines egui_extras' from the list cell's `visuals.table`. The cells sense clicks, so a hovered
+/// or pressed row and section take their fills; the selection stays the second row. Without an
+/// installed 0.8.0 theme, egui_extras' own table.
+fn table(reg: &mut Registry, ui: &mut egui::Ui) {
     let mut places: Vec<(String, egui::Rect)> = Vec::new();
-    let mut own_notes: Vec<String> = Vec::new();
+    let overrun = std::cell::Cell::new(0.0_f32);
     let frame_response = demo::scoped_container(
         reg,
         ui,
         Role::List,
         RoleVariant::Normal,
         "Table",
-        |ui, _rows, _reg| {
-            let item_font = egui::TextStyle::Body.resolve(ui.style());
-            let head = TableHeader::of(ui, r);
-            let rest = list_query(table, NtState::NONE);
-            let grid = r.map(|r| {
-                egui::Stroke::new(
-                    r.separator.thickness,
-                    native_theme_egui::to_color32(r.list.grid_color),
-                )
-            });
-            let grid_width = grid.map_or(egui::Stroke::NONE.width, |s| s.width);
-            let header_fill = r.and_then(|r| demo::drawn_fill(&r.list.header(rest)));
-            let header_line_colour =
-                r.and_then(|r| demo::drawn_fill(&r.list.header_separator(rest)));
-            let own = cell_margin(ui);
-            let sides = CellSides::of(ui, r);
-            let (row_height, _, line) = row_metrics(ui, r, (table, false), &item_font, own, 0.0);
-            // the grid's line under the header lies inside it
-            let (header_height, _, header_line) =
-                row_metrics(ui, r, (table, true), &head.font, own, grid_width);
-            // a cell's text between its two sides
-            let between = |cell: egui::Rect, header: bool| {
-                let [left, right] = sides.sides(header);
-                (left, cell.width() - left - right)
-            };
-            let (frame, inner_radius) = list_frame(r, table);
-            let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
-            frame
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let rows = 1.0 + TABLE_ROWS.len() as f32;
-                    let height = header_height + (rows - 1.0) * row_height;
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(inner, height), egui::Sense::hover());
-                    let mid = rect.left() + 0.5 * inner;
-                    let painter = ui.painter();
-                    let header =
-                        egui::Rect::from_min_size(rect.min, egui::vec2(inner, header_height));
-                    if let Some(fill) = header_fill {
-                        painter.rect_filled(
-                            header,
-                            inner_corners(inner_radius, [true, true, false, false]),
-                            fill,
-                        );
-                    }
-                    places.push(("basic.table.header".to_string(), header));
-                    for (i, (text, id)) in TABLE_HEADER
-                        .into_iter()
-                        .zip(["basic.table.header.name", "basic.table.header.size"])
-                        .enumerate()
-                    {
-                        let cell = if i == 0 {
-                            egui::Rect::from_x_y_ranges(header.left()..=mid, header.y_range())
-                        } else {
-                            egui::Rect::from_x_y_ranges(mid..=header.right(), header.y_range())
-                        };
-                        // egui_extras' header row has no hover
-                        // (`egui_extras/src/table.rs:490-506`): each section is filled here
-                        // (`header_section_fill`); it takes no focus, as iced's and gpui's do not
-                        let response = ui.interact(
-                            cell,
-                            ui.scope_id().with(("table-head", i)),
-                            egui::Sense::CLICK,
-                        );
-                        let fill = header_section_fill(
-                            r,
-                            response.hovered(),
-                            response.is_pointer_button_down_on(),
-                        );
-                        if let Some(fill) = fill {
-                            painter.rect_filled(
-                                cell,
-                                inner_corners(inner_radius, [i == 0, i == 1, false, false]),
-                                fill,
-                            );
-                        }
-                        let (inset, room) = between(cell, true);
-                        paint_cell_text(
-                            ui,
-                            text,
-                            &head.font,
-                            head.color,
-                            (cell, inset, header_line),
-                            Some(room),
-                        );
-                        places.push((id.to_string(), cell));
-                    }
-                    for (i, cells) in TABLE_ROWS.iter().enumerate() {
-                        let top = header.bottom() + i as f32 * row_height;
-                        let row = egui::Rect::from_min_size(
-                            egui::pos2(rect.left(), top),
-                            egui::vec2(inner, row_height),
-                        );
-                        let look = RowLook::of(ui, r, table, i == TABLE_SELECTED, None);
-                        if let Some(note) = look.own_note()
-                            && !own_notes.contains(&note)
-                        {
-                            own_notes.push(note);
-                        }
-                        let last = i.saturating_add(1) == TABLE_ROWS.len();
-                        // the row first, across the whole of it, then its highlight
-                        if let Some(fill) = look.row {
-                            painter.rect_filled(
-                                row,
-                                inner_corners(inner_radius, [false, false, last, last]),
-                                fill,
-                            );
-                        }
-                        let lit = look.highlight_box(row);
-                        let corners = look.corners.map_or_else(
-                            || inner_corners(inner_radius, [false, false, last, last]),
-                            |radius| to_corner_radius(egui::CornerRadius::ZERO, radius),
-                        );
-                        if let Some(fill) = look.fill {
-                            painter.rect_filled(lit, corners, fill);
-                        }
-                        if look.stroke.width > 0.0 {
-                            painter.rect_stroke(
-                                lit,
-                                corners,
-                                look.stroke,
-                                egui::StrokeKind::Inside,
-                            );
-                        }
-                        for (j, text) in cells.iter().enumerate() {
-                            let cell = if j == 0 {
-                                egui::Rect::from_x_y_ranges(row.left()..=mid, row.y_range())
-                            } else {
-                                egui::Rect::from_x_y_ranges(mid..=row.right(), row.y_range())
-                            };
-                            let (inset, room) = between(cell, false);
-                            paint_cell_text(
-                                ui,
-                                text,
-                                &item_font,
-                                look.text,
-                                (cell, inset, line),
-                                Some(room),
-                            );
-                        }
-                        places.push((format!("basic.table.row_{}", i.saturating_add(1)), row));
-                    }
-                    // The grid: under the header, and between the columns from top to bottom,
-                    // each inside the cell it closes. Over the header, in
-                    // `list.header_separator(NONE).fill` where the theme states it (E7), Breeze's
-                    // translucent section line laid over the header's fill: the column line is
-                    // split at the line under the header, so no pixel takes that colour twice.
-                    let Some(stroke) = grid else {
-                        return;
-                    };
-                    let x = mid - 0.5 * grid_width;
-                    match header_line_colour {
-                        Some(c) => {
-                            let head = egui::Stroke::new(grid_width, c);
-                            painter.hline(
-                                header.x_range(),
-                                header.bottom() - 0.5 * grid_width,
-                                head,
-                            );
-                            painter.vline(x, header.top()..=header.bottom() - grid_width, head);
-                            painter.vline(x, header.bottom()..=rect.bottom(), stroke);
-                        }
-                        None => {
-                            painter.hline(
-                                header.x_range(),
-                                header.bottom() - 0.5 * grid_width,
-                                stroke,
-                            );
-                            painter.vline(x, rect.y_range(), stroke);
-                        }
-                    }
-                })
-                .response
+        |ui, list, reg| {
+            ui.set_max_width(BASIC_WIDE);
+            let lines = ui.visuals().table;
+            let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
+            // the view has the focus while the window has, as the list beside it
+            let focused = ui.input(|i| i.focused);
+            ui.scope(|ui| {
+                Table::new(ui).focused(focused).show(|builder, look| {
+                    overrun.set(look.header_overrun());
+                    let half = (0.5 * (look.width() - spacing)).max(0.0);
+                    builder
+                        .id_salt("basic/table")
+                        .vscroll(false)
+                        .sense(egui::Sense::click())
+                        .cell_layout(super::data::centred_cells())
+                        .columns(Column::exact(half), TABLE_HEADER.len())
+                        .header(look.header_height(), |mut header| {
+                            let mut whole: Option<egui::Rect> = None;
+                            for (text, id) in TABLE_HEADER
+                                .into_iter()
+                                .zip(["basic.table.header.name", "basic.table.header.size"])
+                            {
+                                let title = look.title(&mut header, text, None);
+                                list.record(reg, &title, "table header");
+                                let cell = title.rect;
+                                whole = Some(whole.map_or(cell, |w| w.union(cell)));
+                                places.push((id.to_string(), cell));
+                            }
+                            if let Some(whole) = whole {
+                                places.push(("basic.table.header".to_string(), whole));
+                            }
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            for (i, cells) in TABLE_ROWS.iter().enumerate() {
+                                body.row(look.row_height(), |row| {
+                                    let row = rows.row(row, i == TABLE_SELECTED, |row| {
+                                        for text in cells {
+                                            row.col(|ui| {
+                                                list.add(reg, ui, "table cell", |ui| {
+                                                    ui.label(*text)
+                                                });
+                                            });
+                                        }
+                                    });
+                                    let id = format!("basic.table.row_{}", i.saturating_add(1));
+                                    places.push((id, row.rect));
+                                });
+                            }
+                        });
+                });
+            })
+            .response
         },
     );
-    // The rows are painted, not recorded: the table's record names what egui's own row gives
-    // them, as each list row's does.
-    for note in &own_notes {
-        reg.note_last(OWN_ROW, note);
+    for (what, note) in super::data::TABLE_NOTES {
+        reg.note_last(what, note);
+    }
+    if overrun.get() > 0.0 {
+        let (what, note) = super::data::HEADER_SHORT_NOTE;
+        reg.note_last(what, note);
     }
     reg.tag("basic.table.frame", &frame_response);
     for (id, rect) in places {

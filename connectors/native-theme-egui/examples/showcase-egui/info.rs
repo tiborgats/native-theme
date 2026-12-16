@@ -696,10 +696,19 @@ fn how_line_with(
 /// its width from the highlight, per call in `pages::basic::RowLook::of`.
 const HOVERED_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
      list.highlight(HOVER).stroke, its width included (pages::basic::RowLook::of)";
-/// The route of a Basic table home that only a hovered row would draw.
-const TABLE_ROW_NO_HOVER: &str =
-    "not reachable: the Basic table's rows take no hover (pages::basic::table)";
-/// The route of a list or table row's top and bottom padding.
+/// The route of `layout.border_width` on a table row or frame: the hovered row's outline takes
+/// its width from the highlight, per call in the widget crate's table.
+const TABLE_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outline is \
+     list.highlight(HOVER).stroke, its width included (native-theme-egui-widgets \
+     table::Rows::row)";
+/// The route of a hovered table row's outline colour.
+const TABLE_ROW_OUTLINE: &str = "egui: per call, the hovered row's outline, \
+     list.highlight(HOVER).stroke (native-theme-egui-widgets table::Rows::row)";
+/// The route of a table row's top and bottom padding.
+const TABLE_ROW_HEIGHT: &str = "egui: per call, the row's height where \
+     list.row(NONE).min_size[1] is unstated: its line box and this padding, less the cell margin \
+     above and below (native-theme-egui-widgets table::Look::row_height)";
+/// The route of a list row's top and bottom padding.
 const ROW_PADDING_HEIGHT: &str = "egui: per call, the row's height, above and below its line \
      box, where list.row(NONE).min_size[1] is unstated or the text scale is above 1 \
      (pages::basic::row_metrics)";
@@ -709,40 +718,55 @@ const LIST_ROW_INSET: &str =
 /// The route of a list row's right padding.
 const LIST_ROW_NO_RIGHT: &str =
     "not drawn: a list row's text is not cut short at its right (pages::basic::list_row)";
-/// The route of a table row's left and right padding.
-const TABLE_ROW_SIDE: &str = "egui: per call, the side of a row's cell \
-     (pages::basic::cell_margin), its text in by the left one and cut short the right one in \
-     (pages::basic::CellSides::of)";
-/// The route of a row's top and bottom padding on the table's header, which takes the row's side
-/// where it states none of its own.
-const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height, above and below its line \
-     box, the row's side (pages::basic::cell_margin) where list.header(NONE).padding states none \
-     there, and neither list.header(NONE).min_size[1] nor list.row(NONE).min_size[1] is stated \
-     or the text scale is above 1 (pages::basic::row_metrics)";
+/// The route of a row's top and bottom padding on the table's header: the row's padding is the
+/// cell margin, which the header takes where it states no side of its own.
+const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height where \
+     list.header(NONE).min_size[1] is unstated: its line box and list.header(NONE).padding, this \
+     padding, the cell margin, where that states no side, less the margin \
+     (native-theme-egui-widgets table::Look::header_height)";
 /// The route of a row's left and right padding on the table's header, as
 /// [`TABLE_HEADER_HEIGHT`].
-const TABLE_HEADER_SIDE: &str = "egui: per call, the side of a header's cell, the row's \
-     (pages::basic::cell_margin) where list.header(NONE).padding states none there \
-     (pages::basic::CellSides::of)";
-/// The route of the table header's fill.
-const TABLE_HEADER_FILL: &str = "egui: per call, the header's fill (pages::basic::table)";
-/// The route of the table header's own line colour.
-const TABLE_HEADER_LINES: &str = "egui: per call, the line under the header and the column line \
-     over it, where stated; else list.grid_color (pages::basic::table)";
-/// The route of the table's line width.
-const TABLE_GRID_WIDTH: &str = "egui: per call, the width of the line under the header and of \
-     the column line (pages::basic::table)";
+const TABLE_HEADER_SIDE: &str = "egui: per call, the side of a title, this padding, the cell \
+     margin, where list.header(NONE).padding states none there (native-theme-egui-widgets \
+     table::Look::title)";
+/// The route of the line between two titles.
+const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
+     separator.thickness wide, from the header's top to the line under it \
+     (native-theme-egui-widgets table::Look::title)";
 
-/// The route of a selected list or table row's `colors.selection.unfocused_background`, per call
-/// in `pages::basic::RowLook::of`.
+/// The route of a selected list row's `colors.selection.unfocused_background`, per call in
+/// `pages::basic::RowLook::of`.
 const SELECTED_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight while \
      the window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule states \
      it for that state (pages::basic::RowLook::of)";
-/// The route of a selected list or table row's `colors.selection.unfocused_foreground`, as
+/// The route of a selected list row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_ROW_UNFOCUSED_FILL`].
 const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text colour while \
      the window is not focused, list.item_label's query with UNFOCUSED_VIEW where a rule states \
      it for that state (pages::basic::RowLook::of)";
+/// The route of a selected table row's `colors.selection.unfocused_background`: the table is
+/// focused while the window is (`table::Table::focused`).
+const SELECTED_TABLE_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight \
+     while the window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule \
+     states it for that state (native-theme-egui-widgets table::Rows::row)";
+/// The route of a selected table row's `colors.selection.unfocused_foreground`, as
+/// [`SELECTED_TABLE_ROW_UNFOCUSED_FILL`].
+const SELECTED_TABLE_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text \
+     colour while the window is not focused, list.item_label's query with UNFOCUSED_VIEW where a \
+     rule states it for that state (native-theme-egui-widgets table::Look::body)";
+/// The route of the table frame's corner radius.
+const TABLE_FRAME_CORNERS: &str = "egui: per call, the frame's corner radius, drawn after the \
+     rows over the backdrop outside its arcs (native-theme-egui-widgets table::Table)";
+/// The route of the table frame's line width.
+const TABLE_FRAME_LINE: &str = "egui: per call, the frame's line width, the line drawn once \
+     after the rows (native-theme-egui-widgets table::Table)";
+/// The route of the frame's radius on a fill that meets it: the table style's corners.
+const TABLE_FILL_CORNERS: &str = "egui: per call, the corners of a fill that meets the frame at \
+     the frame's inner radius, this less list.container(NONE).stroke.width and its padding, the \
+     list scope's table style's corner radius (native-theme-egui-widgets table::Table)";
+/// The route of the frame's line width on a fill that meets it, as [`TABLE_FILL_CORNERS`].
+const TABLE_FILL_LINE: &str = "egui: per call, taken off the frame's radius for the corners of \
+     a fill that meets the frame (native-theme-egui-widgets table::Table)";
 
 /// The route of the dialog's default button's outline: its own look where the theme gives it
 /// one, per call, else the primary button's, which the widgets crate draws.
@@ -1419,14 +1443,15 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
      (chrome::toggle_icon_colour)";
 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
-/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and
-/// the table's frames, which `pages::basic::list_frame` paints, the rows whose fills
-/// `pages::basic::inner_corners` rounds where they meet a frame, the rows' padding, which
-/// `pages::basic::row_metrics` and `pages::basic::CellSides` take, the table's sides across and
-/// its header's height through `pages::basic::cell_margin`, the table's header fill and lines,
-/// which `pages::basic::table` paints, the selected rows' unfocused look and a hovered list row's
-/// outline, which `pages::basic::RowLook::of` takes, the hover outline the Basic table's rows
-/// never take, the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
+/// connector writes, or none, by element id (a prefix, for the rows) and home: the List's frame,
+/// which `pages::basic::list_frame` paints, the List's rows whose fills
+/// `pages::basic::inner_corners` rounds where they meet the frame, the List rows' padding, which
+/// `pages::basic::row_metrics` takes, the selected List row's unfocused look and a hovered List
+/// row's outline, which `pages::basic::RowLook::of` takes; the table's frame, its corners and the
+/// corners of the fills that meet it, its rows' and header's heights, its titles' sides and the
+/// line between two titles, a hovered row's outline and the selected row's unfocused look, which
+/// the widget crate's `table::Table` takes (the cell margin, the header's fill and the grid's
+/// lines are the list scope's table style, which egui_extras reads); the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
 /// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
 /// and pressed outlines, which `flat_button` lays over its scope, the scroll bar thumb's corners,
 /// which the atlas writes, the dialog's default button's outline, which `pages::basic` hands it,
@@ -1539,36 +1564,32 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.table.frame",
         "list.container(NONE).corners",
-        "egui: per call, the frame's corner radius (pages::basic::list_frame)",
+        TABLE_FRAME_CORNERS,
     ),
     (
         "basic.table.frame",
         "list.container(NONE).stroke.width",
-        "egui: per call, the frame's line width (pages::basic::list_frame)",
+        TABLE_FRAME_LINE,
     ),
     (
         "basic.table.header",
         "list.container(NONE).corners",
-        "egui: per call, the fill's top corners at the frame's inner radius, this less \
-         list.container(NONE).stroke.width (pages::basic::inner_corners)",
+        TABLE_FILL_CORNERS,
     ),
     (
         "basic.table.header",
         "list.container(NONE).stroke.width",
-        "egui: per call, taken off the frame's radius for the fill's top corners \
-         (pages::basic::inner_corners)",
+        TABLE_FILL_LINE,
     ),
     (
         "basic.table.row_",
         "list.container(NONE).corners",
-        "egui: per call, the last row's bottom corners at the frame's inner radius, this less \
-         list.container(NONE).stroke.width (pages::basic::inner_corners)",
+        TABLE_FILL_CORNERS,
     ),
     (
         "basic.table.row_",
         "list.container(NONE).stroke.width",
-        "egui: per call, taken off the frame's radius for the last row's bottom corners \
-         (pages::basic::inner_corners)",
+        TABLE_FILL_LINE,
     ),
     (
         "basic.list.row_",
@@ -1585,12 +1606,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.table.row_",
         "colors.selection.unfocused_background",
-        SELECTED_ROW_UNFOCUSED_FILL,
+        SELECTED_TABLE_ROW_UNFOCUSED_FILL,
     ),
     (
         "basic.table.row_",
         "colors.selection.unfocused_foreground",
-        SELECTED_ROW_UNFOCUSED_TEXT,
+        SELECTED_TABLE_ROW_UNFOCUSED_TEXT,
     ),
     (
         "basic.list.row_",
@@ -1647,42 +1668,22 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "basic.table.frame",
         "list.row(NONE).padding.top",
-        ROW_PADDING_HEIGHT,
+        TABLE_ROW_HEIGHT,
     ),
     (
         "basic.table.frame",
         "list.row(NONE).padding.bottom",
-        ROW_PADDING_HEIGHT,
-    ),
-    (
-        "basic.table.frame",
-        "list.row(NONE).padding.left",
-        TABLE_ROW_SIDE,
-    ),
-    (
-        "basic.table.frame",
-        "list.row(NONE).padding.right",
-        TABLE_ROW_SIDE,
+        TABLE_ROW_HEIGHT,
     ),
     (
         "basic.table.row_",
         "list.row(NONE).padding.top",
-        ROW_PADDING_HEIGHT,
+        TABLE_ROW_HEIGHT,
     ),
     (
         "basic.table.row_",
         "list.row(NONE).padding.bottom",
-        ROW_PADDING_HEIGHT,
-    ),
-    (
-        "basic.table.row_",
-        "list.row(NONE).padding.left",
-        TABLE_ROW_SIDE,
-    ),
-    (
-        "basic.table.row_",
-        "list.row(NONE).padding.right",
-        TABLE_ROW_SIDE,
+        TABLE_ROW_HEIGHT,
     ),
     (
         "basic.table.header",
@@ -1715,56 +1716,22 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         TABLE_HEADER_SIDE,
     ),
     (
-        "basic.table.frame",
-        "list.header(NONE).fill",
-        TABLE_HEADER_FILL,
-    ),
-    (
-        "basic.table.header",
-        "list.header(NONE).fill",
-        TABLE_HEADER_FILL,
-    ),
-    (
-        "basic.table.frame",
-        "list.header_separator(NONE).fill",
-        TABLE_HEADER_LINES,
-    ),
-    (
-        "basic.table.header",
-        "list.header_separator(NONE).fill",
-        TABLE_HEADER_LINES,
-    ),
-    (
         "basic.table.header.size",
         "list.header_separator(NONE).fill",
-        TABLE_HEADER_LINES,
-    ),
-    ("basic.table.frame", "separator.thickness", TABLE_GRID_WIDTH),
-    (
-        "basic.table.header",
-        "separator.thickness",
-        TABLE_GRID_WIDTH,
+        TABLE_TITLE_LINE,
     ),
     (
         "basic.table.frame",
         "list.highlight(HOVER).stroke.color",
-        TABLE_ROW_NO_HOVER,
+        TABLE_ROW_OUTLINE,
     ),
-    (
-        "basic.table.frame",
-        "layout.border_width",
-        TABLE_ROW_NO_HOVER,
-    ),
+    ("basic.table.frame", "layout.border_width", TABLE_ROW_EDGE),
     (
         "basic.table.row_",
         "list.highlight(HOVER).stroke.color",
-        TABLE_ROW_NO_HOVER,
+        TABLE_ROW_OUTLINE,
     ),
-    (
-        "basic.table.row_",
-        "layout.border_width",
-        TABLE_ROW_NO_HOVER,
-    ),
+    ("basic.table.row_", "layout.border_width", TABLE_ROW_EDGE),
     (
         "chrome.menu_bar",
         "menu_bar.bar(NONE).fill",

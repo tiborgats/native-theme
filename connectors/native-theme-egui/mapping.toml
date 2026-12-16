@@ -3859,7 +3859,7 @@ probe   = true
 leaf    = "list.header_hover_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so the showcase draws the header sections' fills"
+note      = "hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so native-theme-egui-widgets' table::Look::title draws a title's section in its state over the header fill"
 
 ["list.header(NONE).fill"]
 leaf    = "list.header_background"
@@ -3875,7 +3875,7 @@ tested_by = "T18(e)"
 leaf    = "list.header_active_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so the showcase draws the header sections' fills"
+note      = "hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so native-theme-egui-widgets' table::Look::title draws a title's section in its state over the header fill"
 
 ["list.header_label(NONE).color"]
 leaf    = "list.header_font.color"
@@ -3914,7 +3914,7 @@ probe     = 700
 leaf    = "list.header_separator_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
-note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so the showcase draws it per call on the Basic table"
+note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so native-theme-egui-widgets' table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
 
 ["list.highlight(HOVER).fill"]
 leaf    = "list.hover_background"
@@ -3928,7 +3928,7 @@ sinks   = [
 leaf    = "list.hover_border_color"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row with no stroke (egui_extras-0.38.0/src/layout.rs:281-298)"
+note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row, and native-theme-egui-widgets' table::Rows::row a hovered table row, in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row with no stroke (egui_extras-0.38.0/src/layout.rs:281-298)"
 probe   = "#ff000080"
 
 ["list.highlight(PRESSED).fill"]

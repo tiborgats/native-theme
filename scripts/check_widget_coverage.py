@@ -1199,6 +1199,10 @@ EGUI_VIA = {
     # `TableBuilder::body` builds one (table.rs:452, :527, :554), so a table
     # is shown where a `TableBuilder` chain reaches either call.
     "Table": r"\bTableBuilder::new\s*\([^;]*?\.(?:header|body)\s*\(",
+    # native-theme-egui-widgets' `table::Table::show` hands its closure the
+    # `TableBuilder` it made in the theme's scope (`src/table.rs`,
+    # `Table::show`).
+    "TableBuilder": r"\bTable::new\s*\([^;]*?\.show\s*\(",
 }
 
 

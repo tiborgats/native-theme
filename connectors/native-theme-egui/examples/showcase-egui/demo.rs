@@ -1507,7 +1507,7 @@ impl Semibold {
         )];
         // The weights the pages draw text at besides the body's (`weighted_family`): each
         // text role's (`native_theme_egui::text_role_weight`, the section headings and the Typography
-        // group), the table header's where stated (`pages::data::TableHeader`) and the tab
+        // group), the table header's where stated and the tab
         // label's where stated (`tab_label`), of each
         // scheme's installed theme whose body weight is stated (`native_theme_egui::font_weight`).
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -1629,19 +1629,6 @@ pub(crate) fn semibold_font(ui: &egui::Ui, size: f32) -> egui::FontId {
             egui::FontFamily::Proportional
         },
     )
-}
-
-/// The family the installed atlas draws `text` in (`ThemeAtlas::font_family`): the face of its
-/// own the atlas named where `text` states another family, weight or slant than the light
-/// theme's body and the font plan has one; `None` where it named none, or no atlas is
-/// installed.
-pub(crate) fn atlas_family(
-    ui: &egui::Ui,
-    text: &native_theme::TextStyle,
-) -> Option<egui::FontFamily> {
-    native_theme_egui::ThemeAtlas::from_ctx(ui.ctx())
-        .map(|atlas| atlas.font_family(text))
-        .filter(|family| *family != egui::FontFamily::Proportional)
 }
 
 /// The family text at `weight` is drawn in: the proportional one at the body's own weight, the
@@ -2283,6 +2270,75 @@ pub(crate) struct TabLook {
     pub flare: Option<f32>,
     /// A tab's label, one line box tall, at the tab's weight ([`tab_label`]).
     pub label: fn(&egui::Ui, &'static str) -> egui::RichText,
+    /// The focus line under a focused tab's label, by whether the tab is selected and whether
+    /// its focus followed a key ([`focus_lines`]).
+    pub focus: [[Option<native_theme_egui::FocusUnderline>; 2]; 2],
+}
+
+/// The focus line `tab.tab` states under a focused tab's label, `[selected][by key]`: the part
+/// queried `FOCUSED`, and `FOCUS_VISIBLE` too for a focus that followed a key, `SELECTED` for the
+/// selected tab (`native_theme_egui::focus_underline_of`; kde-breeze K164: under the selected
+/// tab's label, keyboard only). egui's `Button` draws none, so [`tab_bar`] draws it.
+fn focus_lines(
+    r: &native_theme::ResolvedTheme,
+) -> [[Option<native_theme_egui::FocusUnderline>; 2]; 2] {
+    use native_theme::WidgetState as S;
+    let of = |selected: bool, by_key: bool| {
+        let mut state = S::FOCUSED;
+        if selected {
+            state = state.union(S::SELECTED);
+        }
+        if by_key {
+            state = state.union(S::FOCUS_VISIBLE);
+        }
+        native_theme_egui::focus_underline_of(&r.tab.tab(state))
+    };
+    [
+        [of(false, false), of(false, true)],
+        [of(true, false), of(true, true)],
+    ]
+}
+
+/// A focused tab's focus line ([`TabLook::focus`]) under its label, laid out as egui's `Button`
+/// lays it: the label's advance by its line box, centred in the tab inside its padding (the tab
+/// scope's `button_padding`, which the connector writes from `tab.tab`'s), each edge moved
+/// outward to a whole logical pixel (`FocusKind::Underline`), the line's device rectangle
+/// `native_theme_egui::focus_underline_rect`'s.
+fn tab_focus_line(
+    ui: &egui::Ui,
+    look: &TabLook,
+    label: &'static str,
+    selected: bool,
+    tab: &egui::Response,
+) {
+    if !tab.has_focus() {
+        return;
+    }
+    let by_key = native_theme_egui::focus_by_key(ui.ctx(), tab.id);
+    let line = look
+        .focus
+        .get(usize::from(selected))
+        .and_then(|row| row.get(usize::from(by_key)))
+        .copied()
+        .flatten();
+    let Some(line) = line.filter(|l| by_key || !l.keyboard_only) else {
+        return;
+    };
+    let galley = egui::WidgetText::from((look.label)(ui, label)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Button,
+    );
+    let room = tab.rect.shrink2(ui.spacing().button_padding);
+    let text = egui::Rect::from_center_size(room.center(), galley.size());
+    let text = egui::Rect::from_min_max(text.min.floor(), text.max.ceil());
+    if let Some(rect) =
+        native_theme_egui::focus_underline_rect(text, &line, tab.rect, ui.pixels_per_point())
+    {
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::ZERO, line.color);
+    }
 }
 
 impl TabLook {
@@ -2314,6 +2370,7 @@ impl TabLook {
             line: r.and_then(indicator_line),
             flare: r.and_then(outward_radius),
             label: tab_label,
+            focus: r.map(focus_lines).unwrap_or_default(),
         }
     }
 }
@@ -2675,6 +2732,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             ui.visuals_mut().widgets = kept;
                             response
                         });
+                        tab_focus_line(ui, look, label, selected, &r);
                         if selected {
                             tab_indicator(ui, r.rect, top, look.line);
                             selected_tab = Some(r.rect);
