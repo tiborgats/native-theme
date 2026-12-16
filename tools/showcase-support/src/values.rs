@@ -800,7 +800,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 54] = [
+const LENGTHS: [&str; 55] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -855,14 +855,17 @@ const LENGTHS: [&str; 54] = [
     "cell_extra_width",
     "centre_baseline",
     "row_inset",
+    "text_inset",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`) or of characters
-/// (`timings.tooltip_hide_per_char.after_chars`), a timing curve's control
-/// points (`Timing::CubicBezier`, in its square of one by one).
-const UNITLESS: [&str; 12] = [
+/// (`combo_box.max_rows`), of characters
+/// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
+/// (`Timing::Steps`), a timing curve's control points
+/// (`Timing::CubicBezier`, in its square of one by one), a share of a
+/// colour's alpha or of its brightest channel.
+const UNITLESS: [&str; 15] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -875,6 +878,9 @@ const UNITLESS: [&str; 12] = [
     "max_rows",
     "after_chars",
     "idle_line_weight",
+    "steps",
+    "checked_fill_alpha",
+    "dark_text_above",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`
