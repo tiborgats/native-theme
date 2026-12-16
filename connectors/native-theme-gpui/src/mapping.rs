@@ -1466,12 +1466,12 @@ fn painted_in(icon: &native_theme::IconStyle, colour: Color) -> Hsla {
     use native_theme::{IconRenderingMode, IconStated, icons};
     let greyed = icon.stated.contains(IconStated::RENDERING_MODE)
         && icon.rendering_mode == IconRenderingMode::Grayscale;
-    let colour = hsla(if greyed { icons::gray(colour) } else { colour });
+    let painted = hsla(if greyed { icons::gray(colour) } else { colour });
     let stated = icon.stated.contains(IconStated::OPACITY);
     if stated && icon.opacity.is_finite() {
-        colour.opacity(icon.opacity)
+        painted.opacity(icon.opacity)
     } else {
-        colour
+        painted
     }
 }
 

@@ -9,9 +9,9 @@
 //! the text is painted at, which it keeps as given.
 
 use gpui::{
-    AnyElement, App, Bounds, Display, Element, ElementId, FlexDirection, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, Style, StyledText,
-    TextAlign, TextStyleRefinement, Window, point, px,
+    AnyElement, App, AvailableSpace, Bounds, Display, Element, ElementId, FlexDirection,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, Style,
+    StyledText, TextAlign, TextStyleRefinement, Window, point, px,
 };
 use native_theme::TextStyle;
 
@@ -57,26 +57,25 @@ impl Paragraph {
         }
     }
 
-    /// The size of the unwrapped lines, each `line` high.
-    fn extent(&self, line: Pixels, window: &Window) -> Size<Pixels> {
-        let style = window.text_style();
-        let size = style.font_size.to_pixels(window.rem_size());
-        let run = style.to_run(self.text.len());
-        let lines = window
-            .text_system()
-            .shape_text(self.text.clone(), size, &[run], None, None)
-            .unwrap_or_default();
-        let width = lines
-            .iter()
-            .map(|line| line.width())
-            .fold(px(0.), Pixels::max);
-        let height = lines.iter().fold(-self.gap, |sum, _| sum + line + self.gap);
+    /// The size of the unwrapped lines, each `line` high: as wide as gpui
+    /// lays the text out, a whole number it then puts on a device pixel, and
+    /// as high as gpui's lines, one for each end of a line, and the gaps.
+    fn extent(&self, line: f32, window: &mut Window, cx: &mut App) -> Size<f32> {
+        let room = Size {
+            width: AvailableSpace::MaxContent,
+            height: AvailableSpace::MaxContent,
+        };
+        let mut text = self.text.clone().into_any_element();
+        let width = f32::from(text.layout_as_root(room, window, cx).width).round();
+        let gap = f32::from(self.gap);
+        let lines = self.text.split('\n');
+        let height = lines.fold(0. - gap, |sum, _| sum + line + gap);
         Size { width, height }
     }
 }
 
 /// The next even number of logical pixels from `length` up.
-fn even_up(length: Pixels) -> Pixels {
+fn even_up(length: f32) -> f32 {
     (length / 2.).ceil() * 2.
 }
 
@@ -103,9 +102,10 @@ impl Element for Paragraph {
         let style = window.text_style();
         let size = style.font_size.to_pixels(window.rem_size());
         let line = style.line_height.to_pixels(size.into(), window.rem_size());
-        let line = window.pixel_snap(line);
+        let line = f32::from(window.pixel_snap(line));
+        let gap = f32::from(self.gap);
         let pitch = TextStyleRefinement {
-            line_height: Some((line + self.gap).into()),
+            line_height: Some(px(line + gap).into()),
             ..Default::default()
         };
         let text = window.with_text_style(Some(pitch), |window| {
@@ -119,16 +119,16 @@ impl Element for Paragraph {
         // The gap below the last line, taken off in a box of its own, as a
         // block would hand a margin on to the box round it.
         let mut lines = column();
-        lines.margin.bottom = (-self.gap).into();
+        lines.margin.bottom = px(0. - gap).into();
         let lines = window.request_layout(lines, [text], cx);
         let mut all = column();
         let mut drop = px(0.);
         if self.even {
-            let extent = self.extent(line, window);
+            let extent = self.extent(line, window, cx);
             let height = even_up(extent.height);
-            all.size.width = even_up(extent.width).into();
-            all.size.height = height.into();
-            drop = (height - extent.height) / 2.;
+            all.size.width = px(even_up(extent.width)).into();
+            all.size.height = px(height).into();
+            drop = px((height - extent.height) / 2.);
         }
         (window.request_layout(all, [lines], cx), drop)
     }
@@ -142,8 +142,12 @@ impl Element for Paragraph {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let origin = bounds.origin + point(px(0.), *drop - self.gap / 2.);
-        let at = Bounds { origin, ..bounds };
+        let down = f32::from(*drop) - f32::from(self.gap) / 2.;
+        let top = px(f32::from(bounds.origin.y) + down);
+        let at = Bounds {
+            origin: point(bounds.origin.x, top),
+            ..bounds
+        };
         self.styled.prepaint(None, None, at, &mut (), window, cx);
     }
 

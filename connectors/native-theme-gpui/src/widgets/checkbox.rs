@@ -1469,7 +1469,7 @@ fn indicator_and_label(
             Some(motion) => {
                 let (share, _) =
                     crossed((id.clone(), "dot-size"), parts.checked, motion, window, cx);
-                (dot * share, share.clamp(0., 1.))
+                (px(f32::from(dot) * share), share.clamp(0., 1.))
             }
             None => (dot, opacity),
         });

@@ -387,7 +387,6 @@ impl TableParts {
                             bounds.origin,
                             gpui::point(span.sections_end, bounds.bottom()),
                         ),
-                        ..window.content_mask()
                     };
                     if !mask.bounds.is_empty() {
                         window.with_content_mask(Some(mask), |window| sections.paint(window, cx));
@@ -768,8 +767,8 @@ impl HeadCell {
     fn reach(&self) -> Edges<Pixels> {
         let table = self.table_padding;
         let line = match self.place.get() {
-            Some(_) => px(GRID_LINE),
-            None => px(0.),
+            Some(_) => GRID_LINE,
+            None => 0.,
         };
         let cell = match self.paddings {
             Some(own) => Edges {
@@ -784,7 +783,7 @@ impl HeadCell {
             None => table,
         };
         Edges {
-            bottom: cell.bottom + line,
+            bottom: px(f32::from(cell.bottom) + line),
             ..cell
         }
     }
