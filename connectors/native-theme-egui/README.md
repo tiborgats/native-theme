@@ -753,8 +753,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   places can stand a pixel off KDE's row. Measured at one pixel per point in
   boxes 30, 32 and 34 high, with Hack and Ubuntu Light: a pixel low at 7 pt in
   both and at 13.5 pt in Hack, on KDE's row at 9 and 10 pt in both and at
-  13.5 pt in Ubuntu Light. At 1.25 and 1.5 pixels per point it is a pixel off,
-  up or down, in some boxes. No setting of egui's moves a row inside its line
+  13.5 pt in Ubuntu Light. At 1.25, 1.5 and 2 pixels per point it is a pixel
+  off, up or down, in some boxes. No setting of egui's moves a row inside its line
   (`FontTweak::y_offset` moves a face at every size and in every box). The
   widgets of `native-theme-egui-widgets` put their texts on KDE's row.
 - **Composed text:** the line under text an input method is composing
