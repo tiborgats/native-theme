@@ -121,7 +121,11 @@
 //!   Disabled group (kde-more.md K32); the hover changes no fill (K22);
 //! - the switch: the disabled outline of the track and of the handle over
 //!   the hovered one (kde.md D39, D40), as the Disabled group gives every
-//!   colour of a disabled control.
+//!   colour of a disabled control, the hovered outline of a disabled switch
+//!   among them (kde-more.md K223);
+//! - every other part with a disabled look: the disabled rules last, the
+//!   looks a disabled part keeps beside it (checked, default, indeterminate,
+//!   hovered) after the plain disabled one (kde-more.md K222, K223).
 //!
 //! An inactive window (`ThemeContext::window_active` false) has the Header
 //! set's inactive title bar and title colours (kde.md D34, D35), the
@@ -299,6 +303,16 @@ use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 // ---------------------------------------------------------------------------
 // The constants
 // ---------------------------------------------------------------------------
+
+/// A status kind's colours in a disabled message and badge, from the Disabled
+/// group: the line, the status colour on the window; the fill, its fifth over
+/// the Disabled Window; the badge's text ([`badge_text_on`]).
+#[derive(Clone, Copy)]
+struct DisabledStatus {
+    line: Color,
+    fill: Color,
+    text: Color,
+}
 
 /// The colours of one scheme the builder works from, and its icon theme: the
 /// constants `kde-breeze.toml` states, each colour from its 8-bit sRGB
@@ -486,6 +500,33 @@ struct SchemeColors {
     /// A disabled group box's fill: `menu_background`'s mix from the Disabled
     /// group.
     group_box_disabled: Color,
+    /// A disabled default button's fill and line and a disabled checked one's
+    /// fill: `button_default`'s, `button_default_frame`'s and
+    /// `button_checked`'s mixes from the Disabled group.
+    button_disabled_default: Color,
+    button_disabled_default_frame: Color,
+    button_disabled_checked: Color,
+    /// DecorationHover of the Button, the Window and the View set from the
+    /// Disabled group: the hovered line of a disabled switch, of a disabled
+    /// tag and of a disabled breadcrumb.
+    button_decoration_hover_disabled: Color,
+    window_decoration_hover_disabled: Color,
+    decoration_hover_disabled: Color,
+    /// A disabled field's placeholder: the View set's ForegroundInactive from
+    /// the Disabled group.
+    placeholder_disabled: Color,
+    /// A disabled progress bar's filled part: `progress_fill`'s overlay from
+    /// the Disabled group.
+    progress_fill_disabled: Color,
+    /// A disabled message's and badge's colours per status kind.
+    error_disabled: DisabledStatus,
+    warning_disabled: DisabledStatus,
+    success_disabled: DisabledStatus,
+    info_disabled: DisabledStatus,
+    /// A disabled card's line and second shadow: `card_border`'s and
+    /// `card_shade`'s from the Disabled group.
+    card_border_disabled: Color,
+    card_shade_disabled: Color,
     /// `kdeglobals` `[KDE] frameContrast`: the system's where it states it,
     /// else KColorScheme's default ([`FRAME_CONTRAST_DEFAULT`]).
     frame_contrast: f64,
@@ -1134,6 +1175,58 @@ const LIGHT: SchemeColors = SchemeColors {
     // towards the Disabled Base, in Qt's 16 bits (breezehelper.cpp `frameBackgroundColor` at
     // breeze v6.8.4)
     group_box_disabled: srgb8(0xe8e9_eaff),
+    // `button.body` DISABLED, the default and the checked button: kde-more.md K223 (measured): the
+    // Disabled Button mixed 0.2 towards the Disabled Highlight, its line the Disabled Highlight
+    // mixed 0.5 towards the button's disabled line; checked, the Disabled Button mixed 0.125
+    // towards the Disabled ButtonText (breezehelper.cpp `Helper::renderButtonFrame` at breeze
+    // v6.8.4)
+    button_disabled_default: srgb8(0xeeee_eeff),
+    button_disabled_default_frame: srgb8(0xe2e3_e4ff),
+    button_disabled_checked: srgb8(0xe7e7_e7ff),
+    // `switch.track` and `switch.thumb`, `tag.container` and `breadcrumb.container` lines DISABLED,
+    // hovered: kde-more.md K223 (measured): DecorationHover of the Button, the Window and the View
+    // set under `[ColorEffects:Disabled]` (BreezeLight.colors at breeze v6.8.4)
+    button_decoration_hover_disabled: srgb8(0xa2d8_f3ff),
+    window_decoration_hover_disabled: srgb8(0x9cd1_ebff),
+    decoration_hover_disabled: srgb8(0xa3da_f5ff),
+    // `input.placeholder` and `text_area.placeholder` DISABLED: kde-more.md K223 (measured): the
+    // Disabled PlaceholderText, [Colors:View] ForegroundInactive under `[ColorEffects:Disabled]`
+    // (BreezeLight.colors at breeze v6.8.4)
+    placeholder_disabled: srgb8(0xc2c8_ceff),
+    // `progress_bar.fill` DISABLED: kde-more.md K223 (measured): the Disabled Highlight at 0.7 over
+    // the Disabled Window (breezehelper.cpp `Helper::renderProgressBarContents` at breeze v6.8.4)
+    progress_fill_disabled: srgb8(0xe3e4_e6ff),
+    // `message.container`, `badge.container` and `badge.label` DISABLED: kde-more.md K223
+    // (measured): the line the status role of [Colors:Window] under `[ColorEffects:Disabled]`, the
+    // fill that colour at 0.2 over the Disabled Window, the badge's text black moved 0.17 towards
+    // the fill, in Qt's 16 bits: 8-bit arithmetic gives #d6e1dd for success's fill
+    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
+    // breeze v6.8.4)
+    error_disabled: DisabledStatus {
+        line: srgb8(0xe5a8_afff),
+        fill: srgb8(0xe3d9_dcff),
+        text: srgb8(0x2726_26ff),
+    },
+    warning_disabled: DisabledStatus {
+        line: srgb8(0xefb9_84ff),
+        fill: srgb8(0xe6dc_d3ff),
+        text: srgb8(0x2727_26ff),
+    },
+    success_disabled: DisabledStatus {
+        line: srgb8(0xa1cf_b5ff),
+        fill: srgb8(0xd6e0_ddff),
+        text: srgb8(0x2626_26ff),
+    },
+    info_disabled: DisabledStatus {
+        line: srgb8(0x9cd1_ebff),
+        fill: srgb8(0xd5e1_e8ff),
+        text: srgb8(0x2727_27ff),
+    },
+    // `card.container` DISABLED: kde-more.md K223: the line (measured) Kirigami's interpolation of
+    // the Disabled Base and Text at 0.2, the second shadow K14's `Qt.darker` of the Disabled Base
+    // at 0.6, computed (DefaultCardBackground.qml at kirigami v6.33.0)
+    card_border_disabled: srgb8(0xe4e5_e5ff),
+    card_shade_disabled: srgb8(0xdddd_dd99),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -1721,6 +1814,48 @@ const DARK: SchemeColors = SchemeColors {
     tab_disabled: srgb8(0x191c_1eff),
     // `group_box.container` DISABLED: kde-more.md K222 (measured), as in the light scheme
     group_box_disabled: srgb8(0x1b1e_20ff),
+    // `button.body` DISABLED, the default and the checked button: kde-more.md K223 (measured), as in
+    // the light scheme
+    button_disabled_default: srgb8(0x2528_2cff),
+    button_disabled_default_frame: srgb8(0x2a2d_30ff),
+    button_disabled_checked: srgb8(0x3033_36ff),
+    // `switch.track` and `switch.thumb`, `tag.container` and `breadcrumb.container` lines DISABLED,
+    // hovered: kde-more.md K223 (measured), as in the light scheme (BreezeDark.colors at breeze
+    // v6.8.4)
+    button_decoration_hover_disabled: srgb8(0x2e55_6bff),
+    window_decoration_hover_disabled: srgb8(0x2850_65ff),
+    decoration_hover_disabled: srgb8(0x2148_5dff),
+    // `input.placeholder` and `text_area.placeholder` DISABLED: kde-more.md K223 (measured), as in
+    // the light scheme
+    placeholder_disabled: srgb8(0x4246_4aff),
+    // `progress_bar.fill` DISABLED: kde-more.md K223 (measured), as in the light scheme
+    progress_fill_disabled: srgb8(0x1e21_24ff),
+    // `message.container`, `badge.container` and `badge.label` DISABLED: kde-more.md K223
+    // (measured), as in the light scheme, the badge's text from white
+    error_disabled: DisabledStatus {
+        line: srgb8(0x5d2c_33ff),
+        fill: srgb8(0x2b24_27ff),
+        text: srgb8(0xdbd5_d8ff),
+    },
+    warning_disabled: DisabledStatus {
+        line: srgb8(0x663c_18ff),
+        fill: srgb8(0x2d27_22ff),
+        text: srgb8(0xdbd6_d2ff),
+    },
+    success_disabled: DisabledStatus {
+        line: srgb8(0x2150_38ff),
+        fill: srgb8(0x1f2b_28ff),
+        text: srgb8(0xd1db_d9ff),
+    },
+    info_disabled: DisabledStatus {
+        line: srgb8(0x2850_65ff),
+        fill: srgb8(0x202b_31ff),
+        text: srgb8(0xcfd7_dcff),
+    },
+    // `card.container` DISABLED: kde-more.md K223: as in the light scheme, the line measured, the
+    // second shadow computed
+    card_border_disabled: srgb8(0x2123_26ff),
+    card_shade_disabled: srgb8(0x1113_1599),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -3960,6 +4095,13 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
             ),
             palette_text: Laid::stated(view_fg),
             link: Laid::stated(os.link),
+            window_hover: Laid::stated(os.kde_window_decoration_hover),
+            button_hover: Laid::stated(os.kde_button_decoration_hover),
+            placeholder: Laid::stated(view.foreground_muted),
+            error: Laid::stated(error),
+            warning: Laid::stated(warning),
+            success: Laid::stated(success),
+            info: Laid::stated(info),
         },
         Recompute::WhereEveryInputIsLaid,
     );
@@ -4021,6 +4163,13 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
             },
             palette_text: laid(c.view_foreground, by_palette),
             link: laid(c.link, true),
+            window_hover: laid(c.window_decoration_hover, true),
+            button_hover: laid(c.button_decoration_hover, true),
+            placeholder: laid(c.placeholder, by_palette),
+            error: laid(c.error, by_palette),
+            warning: laid(c.warning, by_palette),
+            success: laid(c.success, by_palette),
+            info: laid(c.info, true),
         },
         Recompute::WhereAnInputIsLaid,
     );
@@ -4537,6 +4686,15 @@ struct Settings {
     /// group, before any inactive effect.
     palette_text: Laid,
     link: Laid,
+    /// DecorationHover of the Window and the Button set.
+    window_hover: Laid,
+    button_hover: Laid,
+    /// The View set's ForegroundInactive.
+    placeholder: Laid,
+    error: Laid,
+    warning: Laid,
+    success: Laid,
+    info: Laid,
 }
 
 impl Settings {
@@ -4575,6 +4733,13 @@ impl Settings {
             ),
             palette_text: laid(c.view_foreground),
             link: laid(c.link),
+            window_hover: laid(c.window_decoration_hover),
+            button_hover: laid(c.button_decoration_hover),
+            placeholder: laid(c.placeholder),
+            error: laid(c.error),
+            warning: laid(c.warning),
+            success: laid(c.success),
+            info: laid(c.info),
         }
     }
 }
@@ -5121,6 +5286,142 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
                 disabled_q(base, base, background, &fx),
                 MENU_PANEL_MIX,
             ))
+        }),
+    );
+    // kde-more.md K223: the push button's default and checked mixes, as the enabled button's, on
+    // the Disabled group.
+    replace(
+        &mut c.button_disabled_default,
+        rule.given([s.button_bg, s.window_bg]).and_then(|[bg, _]| {
+            disabled_window.map(|highlight| {
+                eight_bit(kcu_mix_qreal(
+                    disabled_q(bg, bg, background, &fx),
+                    highlight,
+                    DEFAULT_BUTTON_MIX,
+                ))
+            })
+        }),
+    );
+    replace(
+        &mut c.button_disabled_default_frame,
+        rule.given([s.button_bg, s.button_fg, s.window_bg])
+            .and_then(|[bg, fg, _]| {
+                disabled_window.map(|highlight| {
+                    eight_bit(kcu_mix_of_mix(
+                        highlight,
+                        disabled_q(bg, bg, background, &fx),
+                        disabled_q(fg, bg, foreground, &fx),
+                        frame_contrast,
+                        DEFAULT_BUTTON_FRAME_MIX,
+                    ))
+                })
+            }),
+    );
+    replace(
+        &mut c.button_disabled_checked,
+        rule.given([s.button_bg, s.button_fg]).map(|[bg, fg]| {
+            eight_bit(kcu_mix_qreal(
+                disabled_q(bg, bg, background, &fx),
+                disabled_q(fg, bg, foreground, &fx),
+                CHECKED_BUTTON_MIX,
+            ))
+        }),
+    );
+    // kde-more.md K223: a set's own colours under the effects, each on the set's background.
+    for (slot, set_bg, own, kind) in [
+        (
+            &mut c.button_decoration_hover_disabled,
+            s.button_bg,
+            s.button_hover,
+            KdeRoleKind::Decoration,
+        ),
+        (
+            &mut c.window_decoration_hover_disabled,
+            s.window_bg,
+            s.window_hover,
+            KdeRoleKind::Decoration,
+        ),
+        (
+            &mut c.decoration_hover_disabled,
+            s.view_bg,
+            s.hover,
+            KdeRoleKind::Decoration,
+        ),
+        (
+            &mut c.placeholder_disabled,
+            s.view_bg,
+            s.placeholder,
+            foreground,
+        ),
+    ] {
+        replace(
+            slot,
+            rule.given([set_bg, own])
+                .map(|[bg, own]| disabled(own, bg, kind, &fx)),
+        );
+    }
+    // kde-more.md K223: the status colours under the effects on the Window set, whose colours
+    // Kirigami's message and badge take, and the fifth of each over the Disabled Window, blended in
+    // 16 bits and drawn rounded to 8: the badge's measured pixels, and the message's, which lays
+    // the fifth over the window as a layer of its own, within a step.
+    for (slot, status) in [
+        (&mut c.error_disabled, s.error),
+        (&mut c.warning_disabled, s.warning),
+        (&mut c.success_disabled, s.success),
+        (&mut c.info_disabled, s.info),
+    ] {
+        let fifth = |bg: Color, status: Color| {
+            tint_stored_wide(
+                held(disabled_q(bg, bg, background, &fx)),
+                held(disabled_q(status, bg, foreground, &fx)),
+                f64::from(STATUS_FILL_ALPHA),
+            )
+        };
+        let given = rule.given([s.window_bg, status]);
+        replace(
+            &mut slot.line,
+            given.map(|[bg, status]| disabled(status, bg, foreground, &fx)),
+        );
+        replace(
+            &mut slot.fill,
+            given.map(|[bg, status]| {
+                let stored = fifth(bg, status);
+                eight_bit(stored.map(|channel| f32::from(channel) / f32::from(u16::MAX)))
+            }),
+        );
+        replace(
+            &mut slot.text,
+            rule.given([s.window_bg, s.window_fg, status])
+                .and_then(|[bg, fg, status]| {
+                    badge_text_on(disabled(fg, bg, foreground, &fx), fifth(bg, status))
+                }),
+        );
+    }
+    replace(
+        &mut c.progress_fill_disabled,
+        disabled_highlight.map(|window| {
+            let [r, g, b, _] = window;
+            eight_bit(kcu_overlay(window, [r, g, b, PROGRESS_FILL_ALPHA]))
+        }),
+    );
+    replace(
+        &mut c.card_border_disabled,
+        rule.given([s.view_bg, s.view_fg]).and_then(|[bg, fg]| {
+            kirigami_lerp(
+                disabled_q(bg, bg, background, &fx),
+                disabled_q(fg, bg, foreground, &fx),
+                frame_contrast,
+            )
+            .map(eight_bit)
+        }),
+    );
+    replace(
+        &mut c.card_shade_disabled,
+        rule.given([s.view_bg]).map(|[bg]| {
+            let [r, g, b, _] = disabled_q(bg, bg, background, &fx);
+            let shade = held([r, g, b, CARD_SHADE_ALPHA]);
+            let [r, g, b, a] = qt_darker_stored(shade, CARD_SHADE_DARKER);
+            Color::from_srgb8(r, g, b, a)
         }),
     );
     // kde-more.md K32: a disabled segment, every colour the Window set's from the Disabled group.
@@ -6382,7 +6683,8 @@ fn button(
     };
     let no_fill = || PartProp::Fill(Paint::None);
     let no_stroke = || PartProp::Stroke(Stroke::None);
-    let body = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_PRESSED_HOVER)
+    // Not `DISABLED_PRESSED_HOVER`: a disabled flat default button keeps a look under the pointer.
+    let body = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         // `button.body` frame: platform-facts.md (§2.3); kde.md U25, U27: the Button set's face in
         // a 1 px `PenWidth::Frame` pen of Button mixed with ButtonText, rounded by
         // `Frame_FrameRadius` 5 (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
@@ -6457,6 +6759,26 @@ fn button(
                 PartProp::Shadows(None),
             ],
         )
+        .rules(
+            window_active.then(|| RuleSelector::on(WidgetState::DISABLED | WidgetState::DEFAULT)),
+            // `button.body` in the default button, disabled: kde-more.md K223 (measured): its
+            // mixes from the Disabled group, in an active window alone (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4)
+            [
+                fill(c.button_disabled_default),
+                outline(layout, c.button_disabled_default_frame),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+            // `button.body` checked, disabled: kde-more.md K223 (measured): the checked mix from
+            // the Disabled group, over the default button's too, in the plain disabled line
+            // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            [
+                fill(c.button_disabled_checked),
+                outline(layout, c.button_disabled_frame),
+            ],
+        )
         // The flat button (QPushButton::flat, an auto-raised QToolButton), after the push
         // button's rules so that its own win, each from Breeze's flat branch of the button frame
         // (`docs/facts/kde/button.toml` on `v0.8.0-rc1` at `78ee0efd`, row K1.24, breeze 6.8.2,
@@ -6529,6 +6851,20 @@ fn button(
         .rule(
             flat(WidgetState::DISABLED).except(WidgetState::CHECKED),
             [no_fill(), no_stroke()],
+        )
+        .rules(
+            window_active.then(|| {
+                flat(WidgetState::DISABLED | WidgetState::DEFAULT | WidgetState::HOVER)
+                    .except(WidgetState::CHECKED)
+            }),
+            // `button.body` in a flat default button, disabled and hovered: kde-more.md K223
+            // (measured in an active window): the Disabled Highlight at FLAT_DEFAULT_ALPHA in the
+            // default button's disabled line (breezehelper.cpp `Helper::renderButtonFrame` at
+            // breeze v6.8.4)
+            [
+                fill(translucent(c.segment_disabled, FLAT_DEFAULT_ALPHA)),
+                outline(layout, c.button_disabled_default_frame),
+            ],
         )
         // Checked and disabled, the checked branch from the Disabled group: ButtonText at
         // FLAT_CHECKED_ALPHA in the mix of Button and ButtonText at the frame contrast
@@ -7064,11 +7400,11 @@ fn row_highlight<M: Default>(
             let hovered = lighter(inactive_highlight, LIST_SELECTED_HOVER_LIGHTER);
             [fill(hovered), outline(layout, hovered)]
         })
-        // `list.highlight` in a disabled view: kde-more.md K222 (measured): the selected row in the
-        // Disabled group's Highlight, lighter under the pointer, with or without the view's focus
-        // (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
         .rule(
             RuleSelector::on(disabled_selected),
+            // `list.highlight` in a disabled view: kde-more.md K222 (measured): the selected row in
+            // the Disabled group's Highlight, with or without the view's focus (breezestyle.cpp
+            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
             [
                 fill(disabled_highlight),
                 outline(layout, disabled_highlight),
@@ -7076,6 +7412,8 @@ fn row_highlight<M: Default>(
         )
         .rules(
             pointer(disabled_selected),
+            // `list.highlight` in a disabled view, hovered: kde-more.md K222 (measured): that
+            // Highlight lighter (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
             [
                 fill(c.list_selected_disabled_hover),
                 outline(layout, c.list_selected_disabled_hover),
@@ -7153,13 +7491,13 @@ fn list(
             RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::DISABLED),
             [outline(layout, c.accent)],
         )
-        // `list.container` disabled: the line from the Disabled group, as a text field's (kde.md
-        // B14); `drawFramePrimitive` sets `mouseOver` and `hasFocus` only on an enabled widget and
-        // takes `frameOutlineColor` from the widget's own palette group (breezestyle.cpp
-        // `drawFramePrimitive`, breezehelper.cpp `frameOutlineColor` at breeze v6.8.4); the fill the
-        // Disabled group's Base, kde-more.md K222 (measured)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `list.container` disabled: the line from the Disabled group, as a text field's
+            // (kde.md B14); `drawFramePrimitive` sets `mouseOver` and `hasFocus` only on an enabled
+            // widget and takes `frameOutlineColor` from the widget's own palette group
+            // (breezestyle.cpp `drawFramePrimitive`, breezehelper.cpp `frameOutlineColor` at breeze
+            // v6.8.4); the fill the Disabled group's Base, kde-more.md K222 (measured)
             [
                 fill(c.view_disabled_background),
                 outline(layout, c.disabled_frame),
@@ -7819,6 +8157,11 @@ fn input(
         .build();
     let placeholder = RuleBuilder::new(TextStyle::default())
         .base([TextProp::Color(c.placeholder)])
+        // `input.placeholder` and `text_area.placeholder` DISABLED: kde-more.md K223 (measured)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.placeholder_disabled)],
+        )
         .build();
     InputWidget::new(
         WidgetOrigin::Native,
@@ -8241,6 +8584,16 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
             ]),
             PartProp::MaxSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
         ])
+        // `progress_bar.track` DISABLED: kde-more.md K223 (measured): the slider's groove and its
+        // line from the Disabled group (breezehelper.cpp `Helper::renderProgressBarGroove` at
+        // breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                fill(c.groove_disabled),
+                groove_line(translucent(c.disabled_text, c.frame_contrast as f32)),
+            ],
+        )
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
         .base([
@@ -8258,6 +8611,20 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
             [fill(c.selection_background), PartProp::Stroke(Stroke::None)],
+        )
+        // `progress_bar.fill` DISABLED: kde-more.md K223 (measured): the same from the Disabled
+        // group, busy the Disabled Highlight without a line (breezehelper.cpp
+        // `Helper::renderProgressBarContents`, `renderProgressBarBusyContents` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                fill(c.progress_fill_disabled),
+                groove_line(translucent(c.segment_disabled, c.frame_contrast as f32)),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::INDETERMINATE),
+            [fill(c.segment_disabled), PartProp::Stroke(Stroke::None)],
         )
         .build();
     let mut bar = ProgressBarWidget::new(
@@ -8303,7 +8670,8 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
     // drawSplitterControl fills separatorColor() with no pen and reads no state
     // (breezestyle.cpp:7581-7587 at breeze f0b1d75); separatorColor() = mix(Window, WindowText,
     // frameIntensityBias 0.2) (breezehelper.cpp:329-332); platform-facts.md (§2.17)
-    // `hover_color`: separatorColor() in every state.
+    // `hover_color`: separatorColor() in every state; disabled, from the Disabled group
+    // (kde-more.md K223, measured).
     let separator = fill(c.checkbox_frame);
     let handle = RuleBuilder::new(PartStyle::default())
         .base([separator.clone()])
@@ -8313,6 +8681,10 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
                 RuleSelector::on(WidgetState::PRESSED),
             ],
             [separator],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(c.disabled_frame)],
         )
         .build();
     SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
@@ -8438,6 +8810,12 @@ fn menu(
             // #3daee9, docs/issues/0004_kde-leftovers-rationale.md, E2).
             [fill(c.accent), outline(layout, c.accent)],
         )
+        // `menu.item` DISABLED: kde-more.md K223 (measured): nothing is drawn behind a disabled
+        // item, the pointer on it included (breezestyle.cpp `drawMenuItemControl` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
+        )
         .build();
     // `menu.hover_text_color`: platform-facts.md (§2.6), `[Colors:Window]` ForegroundNormal, "a
     // hovered item keeps the window text; only a pressed one is HighlightedText", stated for
@@ -8486,6 +8864,12 @@ fn menu(
             PartProp::Margin(MENU_SEPARATOR_MARGIN),
             PartProp::MinSize([None, Some(MENU_SEPARATOR_LINE_HEIGHT)]),
         ])
+        // `menu.separator` DISABLED, in a menu disabled as a whole: kde-more.md K223 (measured):
+        // separatorColor() from the Disabled group
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(c.disabled_frame)],
+        )
         .build();
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
         .base([
@@ -8915,6 +9299,29 @@ fn toolbar(
             RuleSelector::on(WidgetState::PRESSED),
             [fill(c.toolbar_button_pressed), hover_outline],
         )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            // `toolbar.button` DISABLED: kde-more.md K223 (measured): nothing, the pointer on it
+            // included, the line the undrawn one of the rest (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4)
+            [
+                PartProp::Fill(Paint::None),
+                outline(layout, translucent(c.selection_background, 0.0)),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+            // `toolbar.button` checked, disabled: kde-more.md K223 (measured): the Disabled
+            // ButtonText at FLAT_CHECKED_ALPHA in the push button's disabled line (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4)
+            [
+                fill(translucent(
+                    c.button_disabled_foreground,
+                    FLAT_CHECKED_ALPHA,
+                )),
+                outline(layout, c.button_disabled_frame),
+            ],
+        )
         .build();
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
@@ -9314,6 +9721,13 @@ fn switch(
                 track_outline(c.switch_disabled_frame),
             ],
         )
+        // kde-more.md K223 (measured): the pointer keeps its line on a disabled off track and on a
+        // disabled handle, DecorationHover from the Disabled group.
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER)
+                .except(WidgetState::CHECKED),
+            [track_outline(c.button_decoration_hover_disabled)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
             [
@@ -9364,6 +9778,13 @@ fn switch(
                 fill(c.button_disabled_background),
                 quick_line(SWITCH_THUMB_BORDER_WIDTH, c.switch_disabled_frame),
             ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
+            [quick_line(
+                SWITCH_THUMB_BORDER_WIDTH,
+                c.button_decoration_hover_disabled,
+            )],
         )
         .build();
     SwitchWidget::new(
@@ -9857,6 +10278,12 @@ fn segmented_control(
                 PartProp::Shadows(None),
             ],
         )
+        // `segmented_control.segment` disabled, hovered: kde-more.md K223 (measured): K24's
+        // hovered line from the Disabled group, the disabled selected segment's
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
+            [line(c.segment_disabled_selected_frame)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::SELECTED),
             [
@@ -9920,6 +10347,19 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
             CARD_SHADOW,
             layer(0.0, 1.0, 0.0, 0.0, c.card_shade),
         ])])
+        // `card.container` DISABLED: kde-more.md K223: the same expressions on the Disabled Base
+        // and Text, the fill and the line measured
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                fill(c.view_disabled_background),
+                quick_line(CARD_BORDER_WIDTH, c.card_border_disabled),
+                shadows(&[
+                    CARD_SHADOW,
+                    layer(0.0, 1.0, 0.0, 0.0, c.card_shade_disabled),
+                ]),
+            ],
+        )
         .build();
     CardWidget::new(WidgetOrigin::Native, container)
 }
@@ -9997,17 +10437,30 @@ fn expander(
             RuleSelector::on(WidgetState::HOVER),
             [IconProp::Color(c.decoration_hover)],
         )
+        // `expander.arrow` DISABLED: kde-more.md K223 (measured): arrowColor() from the Disabled
+        // group, the same under the pointer (breezehelper.cpp `arrowColor` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.arrow_disabled)],
+        )
         .build();
     // Hovered and pressed, the title as at rest: it is CE_CheckBoxLabel
     // (kcollapsiblegroupbox.cpp:178-180), which Breeze letters `QPalette::WindowText` in every
-    // state (breezestyle.cpp:5736 at breeze f0b1d75).
+    // state (breezestyle.cpp:5736 at breeze f0b1d75), disabled the Disabled group's (kde-more.md
+    // K223, measured).
     let title = label(&typography.body, None);
     let (selectors, color) = rest_color_rules(&title, [WidgetState::HOVER, WidgetState::PRESSED]);
     ExpanderWidget::new(
         WidgetOrigin::Native,
         container,
         header,
-        RuleBuilder::new(title).rules(selectors, color).build(),
+        RuleBuilder::new(title)
+            .rules(selectors, color)
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [TextProp::Color(c.disabled_text)],
+            )
+            .build(),
         arrow,
         Some(EXPANDER_ARROW_SIDE),
         Some(EXPANDER_ARROW_GAP),
@@ -10036,10 +10489,11 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
             PartProp::Shadows(None),
             PartProp::Padding(Edges::all(GROUP_BOX_PADDING)),
         ])
-        // `group_box.container` DISABLED: kde-more.md K222 (measured): both mixes from the Disabled
-        // group (breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `group_box.container` DISABLED: kde-more.md K222 (measured): both mixes from the
+            // Disabled group (breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor` at
+            // breeze v6.8.4)
             [
                 fill(c.group_box_disabled),
                 outline(layout, c.disabled_frame),
@@ -10130,6 +10584,31 @@ fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
     )
 }
 
+/// The colours of a disabled message or badge of `kind` (kde-more.md K223, measured).
+fn status_disabled(c: &SchemeColors, kind: StatusKind) -> DisabledStatus {
+    match kind {
+        StatusKind::Error => c.error_disabled,
+        StatusKind::Warning => c.warning_disabled,
+        StatusKind::Success => c.success_disabled,
+        StatusKind::Information => c.info_disabled,
+    }
+}
+
+/// [`status_disabled`]'s fill and line as a part's.
+fn status_disabled_look(
+    c: &SchemeColors,
+    layout: &LayoutMetrics,
+    kind: StatusKind,
+) -> [PartProp; 2] {
+    let status = status_disabled(c, kind);
+    // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
+    // line of the enabled part (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0)
+    [
+        fill(status.fill),
+        quick_line(layout.border_width, status.line),
+    ]
+}
+
 /// The four status kinds, in the order the rules state them.
 const STATUS_KINDS: [StatusKind; 4] = [
     StatusKind::Error,
@@ -10154,19 +10633,31 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
                 // (controls/InlineMessage.qml at kirigami v6.33.0)
                 .base([corners(layout), PartProp::Padding(MESSAGE_PADDING)]),
             |builder, kind| {
-                builder.rule(
-                    RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-                    // `message.container`: kde-more.md K117: the status colour's 1 px line round
-                    // its fifth over the window (controls/InlineMessage.qml at kirigami v6.33.0)
-                    [
-                        fill(status_fill(c, kind)),
-                        quick_line(layout.border_width, status_color(c, kind)),
-                    ],
-                )
+                builder
+                    .rule(
+                        RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                        // `message.container`: kde-more.md K117: the status colour's 1 px line
+                        // round its fifth over the window (controls/InlineMessage.qml at kirigami
+                        // v6.33.0)
+                        [
+                            fill(status_fill(c, kind)),
+                            quick_line(layout.border_width, status_color(c, kind)),
+                        ],
+                    )
+                    .rule(
+                        RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
+                        status_disabled_look(c, layout, kind),
+                    )
             },
         )
         .build();
-    let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground))).build();
+    let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
+        // `message.label` DISABLED: kde-more.md K223 (measured): the Disabled WindowText
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.disabled_text)],
+        )
+        .build();
     let icon = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(MESSAGE_ICON_SIZE),
@@ -10185,20 +10676,21 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
 /// Kirigami's `Chip` as a tag with no icon and no remove button: the window's fill in Kirigami's
 /// line of the Window set, the default corners; hovered, the line DecorationHover, the fill
 /// unchanged; checked, Highlight at 0.2 in Highlight at 0.9; pressed, 0.3 in 0.7, after the checked
-/// rule as the source tests `down` before `checked`; no look of its own for focus or disabled; the
-/// text WindowText in the general font always (kde-more.md K122:
-/// controls/private/DefaultChipBackground.qml, controls/Chip.qml at kirigami v6.33.0). The fills
-/// and lines are translucent, as the source draws them over what lies behind.
+/// rule as the source tests `down` before `checked`; no look of its own for focus; disabled, the
+/// same expressions on the Disabled group's colours (K223); the text WindowText in the general font
+/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml, controls/Chip.qml at
+/// kirigami v6.33.0). The fills and lines are translucent, as the source draws them over what lies
+/// behind.
 fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> TagWidget {
     // `tag.container` stroke: kde-more.md K122, K216: 1 px, the fill beside it
     // (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
     let line = |color| quick_line(layout.border_width, color);
-    let highlight = |[fill_alpha, line_alpha]: [f32; 2]| {
+    let highlight = |color: Color, [fill_alpha, line_alpha]: [f32; 2]| {
         // `tag.container` in a checked or pressed tag: kde-more.md K122: Highlight at the state's
         // fill and line alphas (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
         [
-            fill(translucent(c.selection_background, fill_alpha)),
-            line(translucent(c.selection_background, line_alpha)),
+            fill(translucent(color, fill_alpha)),
+            line(translucent(color, line_alpha)),
         ]
     };
     let container = RuleBuilder::new(PartStyle::default())
@@ -10219,11 +10711,25 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            highlight(TAG_CHECKED_ALPHA),
+            highlight(c.selection_background, TAG_CHECKED_ALPHA),
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED),
-            highlight(TAG_PRESSED_ALPHA),
+            highlight(c.selection_background, TAG_PRESSED_ALPHA),
+        )
+        // `tag.container` DISABLED: kde-more.md K223 (measured): the same on the Disabled Window,
+        // WindowText, DecorationHover and Highlight
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(c.segment_disabled), line(c.segment_disabled_frame)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
+            [line(c.window_decoration_hover_disabled)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
+            highlight(c.segment_disabled, TAG_CHECKED_ALPHA),
         )
         .build();
     let text = label(&typography.body, Some(c.window_foreground));
@@ -10238,7 +10744,13 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
     TagWidget::new(
         WidgetOrigin::Native,
         container,
-        RuleBuilder::new(text).rules(selectors, color).build(),
+        RuleBuilder::new(text)
+            .rules(selectors, color)
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [TextProp::Color(c.disabled_text)],
+            )
+            .build(),
     )
 }
 
@@ -10261,15 +10773,20 @@ fn badge(
                 PartProp::Padding(BADGE_PADDING),
             ]),
             |builder, kind| {
-                builder.rule(
-                    RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-                    // `badge.container`: kde-more.md K123: the message's 1 px line and fill of its
-                    // kind (controls/Badge.qml at kirigami v6.33.0)
-                    [
-                        fill(status_fill(c, kind)),
-                        quick_line(layout.border_width, status_color(c, kind)),
-                    ],
-                )
+                builder
+                    .rule(
+                        RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                        // `badge.container`: kde-more.md K123: the message's 1 px line and fill of
+                        // its kind (controls/Badge.qml at kirigami v6.33.0)
+                        [
+                            fill(status_fill(c, kind)),
+                            quick_line(layout.border_width, status_color(c, kind)),
+                        ],
+                    )
+                    .rule(
+                        RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
+                        status_disabled_look(c, layout, kind),
+                    )
             },
         )
         .build();
@@ -10291,7 +10808,7 @@ fn badge(
     let label = STATUS_KINDS
         .into_iter()
         .fold(RuleBuilder::new(text), |builder, kind| {
-            match badge_text(
+            let builder = match badge_text(
                 c.window_foreground,
                 c.window_background,
                 status_color(c, kind),
@@ -10301,7 +10818,12 @@ fn badge(
                     [TextProp::Color(color)],
                 ),
                 None => builder,
-            }
+            };
+            // `badge.label` DISABLED: kde-more.md K223 (measured): the same from the Disabled group
+            builder.rule(
+                RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
+                [TextProp::Color(status_disabled(c, kind).text)],
+            )
         })
         .build();
     BadgeWidget::new(WidgetOrigin::Native, container, label)
@@ -10316,11 +10838,16 @@ fn badge(
 /// Badge.qml overrides the theme's text for readability. The badge's own fill is drawn in 8 bits
 /// ([`status_fill`]).
 fn badge_text(text: Color, window: Color, status: Color) -> Option<Color> {
-    let stored = tint_stored(
+    let fill = tint_stored(
         window.to_srgb8(),
         status.to_srgb8(),
         f64::from(STATUS_FILL_ALPHA),
     );
+    badge_text_on(text, fill)
+}
+
+/// [`badge_text`] on the fill of the 16-bit channels `stored`.
+fn badge_text_on(text: Color, stored: [u16; 4]) -> Option<Color> {
     let fill = stored.map(|channel| f32::from(channel) / f32::from(u16::MAX));
     let fill_is_light = kirigami_is_light(stored.map(to_8bit));
     let start = if fill_is_light != kirigami_is_light(text.to_srgb8()) {
@@ -10359,7 +10886,7 @@ fn breadcrumb(
     motion: Motion,
 ) -> BreadcrumbWidget {
     let [min_width, min_height] = BREADCRUMB_MIN_SIZE;
-    let container = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER).base([
+    let container = RuleBuilder::new(PartStyle::default()).base([
         fill(c.list_alternate_row),
         PartProp::MinSize([Some(min_width), Some(min_height)]),
     ]);
@@ -10370,6 +10897,22 @@ fn breadcrumb(
     // kurlnavigator.cpp `paintEvent` at kio v6.33.0)
     let container = field_frame(container, c, roles, layout, motion)
         .base([fade(NO_TRANSITION, motion), PartProp::Fades(None)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            // `breadcrumb.container` DISABLED: kde-more.md K223 (measured): the Disabled
+            // AlternateBase in the frame's line from the Disabled group (breezestyle.cpp
+            // `drawFrameLineEditPrimitive` at breeze v6.8.4)
+            [
+                fill(c.list_alternate_row_disabled),
+                outline(layout, c.disabled_frame),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
+            // `breadcrumb.container` DISABLED, hovered: kde-more.md K223 (measured): the line in
+            // the View set's Disabled DecorationHover
+            [outline(layout, c.decoration_hover_disabled)],
+        )
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         // `breadcrumb.item`: kde-more.md K126: at rest no fill, the flat button's corners,
@@ -10396,6 +10939,11 @@ fn breadcrumb(
                 fill(TOOLBAR_BUTTON_HOVER_BACKGROUND),
                 outline(layout, c.selection_background),
             ],
+        )
+        // `breadcrumb.item` DISABLED: kde-more.md K223 (measured): nothing in any state
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .build();
     let text = label(&typography.body, Some(c.view_foreground));

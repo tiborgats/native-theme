@@ -461,6 +461,12 @@ part for from the Disabled group (K222): `list`, `sidebar`, `scrollbar`, `menu_b
 each derived from the scheme as §3.2's disabled colours are. `DISABLED` wins over `UNFOCUSED_VIEW`, `HOVER`, `PRESSED`,
 `OPEN` and `SELECTED`; three looks keep another state beside it: a selected row and tab (`SELECTED`), a row under the
 pointer (`HOVER`) and the scroll bar under it (`HOVER_WITHIN`). An inactive window changes none of these parts.
+Every other part that has a disabled look in Breeze or Kirigami takes it the same way (K223): the button (the default
+and the checked one too), the tool bar's button, the switch, the fields' placeholder, the progress bar, the menu's item
+and separator, the segment, the expander, the splitter, the tag, the message, the badge, the card and the breadcrumb.
+Under the pointer a disabled tool button, menu item and path part draw nothing; a disabled switch, tag, segment, flat
+default button and breadcrumb keep a hovered line in the Disabled group's colour. The disabled default button has its
+tint in an active window only, as the enabled one.
 
 `colors.shadow` is black at the strongest alpha of the menu's layers, the same in both schemes (K5). No
 part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). The status colours (backlog 1005): `fill` and `standalone` are the scheme's status colour, `foreground` is unstated
