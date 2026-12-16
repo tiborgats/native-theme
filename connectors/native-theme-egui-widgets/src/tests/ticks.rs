@@ -392,7 +392,7 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
         sl.thumb_focus_border_color.ok_or("no focus outline")?,
     );
     let thumb = sl.thumb_color.ok_or("no knob fill")?;
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (mut low, mut high) = (20.0, 80.0);
     let ([a, b], resp) = range_knobs(&ctx, at(0.0), (&mut low, &mut high), true)?;
     for knob in [a, b] {

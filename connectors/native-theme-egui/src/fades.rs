@@ -59,6 +59,39 @@ impl Blend for Color32 {
     }
 }
 
+/// Width and colour part of the way; a line that shows nothing (no width, or transparent) is the
+/// other at alpha 0, at the other's width.
+impl Blend for Stroke {
+    fn part_way(&self, to: &Self, t: f32) -> Self {
+        let from = if shows(self) {
+            *self
+        } else {
+            Self::new(to.width, Color32::TRANSPARENT)
+        };
+        let to = if shows(to) {
+            *to
+        } else {
+            Self::new(from.width, Color32::TRANSPARENT)
+        };
+        Self::new(
+            from.width.part_way(&to.width, t),
+            from.color.part_way(&to.color, t),
+        )
+    }
+}
+
+/// Two parts of one look, such as a box's fill and its line.
+impl<A: Blend, B: Blend> Blend for (A, B) {
+    fn part_way(&self, to: &Self, t: f32) -> Self {
+        (self.0.part_way(&to.0, t), self.1.part_way(&to.1, t))
+    }
+}
+
+/// Whether `line` draws anything.
+fn shows(line: &Stroke) -> bool {
+    line.width > 0.0 && line.color != Color32::TRANSPARENT
+}
+
 /// A timing curve whose parameters can draw it: [`Curve::of`] refuses the others.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Curve(Timing);
@@ -279,13 +312,11 @@ struct Fade<T> {
     mark: f64,
     /// `None` where the look stands at its target.
     motion: Option<Motion>,
-    /// The last pass (`Context::cumulative_pass_nr`) it was asked in.
-    pass: u64,
 }
 
 impl<T: Blend> Fade<T> {
     /// A fade standing at `look`.
-    fn new(look: T, now: f64, pass: u64) -> Self {
+    fn new(look: T, now: f64) -> Self {
         Self {
             left: look.clone(),
             goes_to: look,
@@ -293,7 +324,6 @@ impl<T: Blend> Fade<T> {
             forward: true,
             mark: now,
             motion: None,
-            pass,
         }
     }
 
@@ -343,7 +373,7 @@ impl<T: Blend> Fade<T> {
             return;
         }
         let Some(motion) = motion else {
-            *self = Self::new(look, now, self.pass);
+            *self = Self::new(look, now);
             return;
         };
         let other = if self.forward {
@@ -367,6 +397,61 @@ impl<T: Blend> Fade<T> {
     }
 }
 
+/// What is kept between passes, by id, with the pass it was last asked in: per viewport, as
+/// egui counts passes per viewport (`Context::cumulative_pass_nr`), with the pass of its last
+/// ask.
+#[derive(Clone)]
+struct Kept<T>(egui::ViewportIdMap<(u64, egui::IdMap<(u64, T)>)>);
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self(egui::ViewportIdMap::default())
+    }
+}
+
+/// `change` on what is kept of type `T` under `id`, `None` where nothing is: never asked, or not
+/// in the last pass. It gives what to keep, and the answer. What was not asked in the last pass
+/// is dropped at the pass's first ask, as is what a viewport egui no longer has left.
+fn with_kept<T: Clone + Send + Sync + 'static, R>(
+    ctx: &Context,
+    id: Id,
+    change: impl FnOnce(Option<T>) -> (T, R),
+) -> R {
+    let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+    let key = Id::unique("native_theme_egui::fades");
+    let (answer, others) = ctx.data_mut(|data| {
+        let kept = data.get_temp_mut_or_insert_with(key, Kept::<T>::default);
+        let (last, by_id) = kept.0.entry(viewport).or_default();
+        let first = *last != pass;
+        if first {
+            *last = pass;
+            by_id.retain(|_, (asked, _)| asked.saturating_add(1) >= pass);
+        }
+        let (keep, answer) = change(by_id.remove(&id).map(|(_, kept)| kept));
+        by_id.insert(id, (pass, keep));
+        let others: Vec<_> = kept
+            .0
+            .keys()
+            .filter(|other| first && **other != viewport && **other != egui::ViewportId::ROOT)
+            .copied()
+            .collect();
+        (answer, others)
+    });
+    let closed: Vec<_> = others
+        .into_iter()
+        .filter(|other| ctx.cumulative_pass_nr_for(*other) == 0)
+        .collect();
+    if !closed.is_empty() {
+        ctx.data_mut(|data| {
+            let kept = data.get_temp_mut_or_insert_with(key, Kept::<T>::default);
+            closed.iter().for_each(|closed| {
+                kept.0.remove(closed);
+            });
+        });
+    }
+    answer
+}
+
 /// `look`, or the look shown on the way to it: the one look of a widget's part, kept in `ctx`
 /// under `id`, goes to `look` by `motion` ([`Motion::of`] of the part's `transition` in the
 /// state it goes to), the next frame asked for while it runs; at once where `motion` is `None`.
@@ -385,19 +470,17 @@ pub fn fade<T: Blend + Send + Sync + 'static>(
     motion: Option<Motion>,
 ) -> T {
     let now = ctx.input(|i| i.time);
-    let pass = ctx.cumulative_pass_nr();
-    let (shown, running) = ctx.data_mut(|data| {
-        let fade = data.get_temp_mut_or_insert_with(id.with("native_theme_egui::fade"), || {
-            Fade::new(look.clone(), now, pass)
-        });
-        if fade.pass.saturating_add(1) < pass {
-            *fade = Fade::new(look, now, pass);
-        } else {
-            fade.go(look, motion, now);
-        }
-        fade.pass = pass;
+    let (shown, running) = with_kept(ctx, id, |kept: Option<Fade<T>>| {
+        let fade = match kept {
+            Some(mut fade) => {
+                fade.go(look, motion, now);
+                fade
+            }
+            None => Fade::new(look, now),
+        };
         let running = fade.motion.filter(|_| fade.is_running(now));
-        (fade.look(now), running.zip(Some(fade.mark)))
+        let shown = (fade.look(now), running.zip(Some(fade.mark)));
+        (fade, shown)
     });
     if let Some((motion, mark)) = running {
         motion.request_repaint(ctx, ms_between(mark, now));
@@ -439,10 +522,19 @@ impl Progress {
 /// What is kept of a part's fades between passes.
 #[derive(Clone, Debug)]
 struct Record<P> {
-    /// The last pass (`Context::cumulative_pass_nr`) the part was drawn in.
-    pass: u64,
     fades: Vec<FlagFade<P>>,
     progress: Vec<Progress>,
+}
+
+/// Which part of a widget of several ([`FlagFades::of`]'s `among`) each of their fades went off
+/// in last.
+#[derive(Clone, Debug)]
+struct LastOff<P>(Vec<Option<Id>>, std::marker::PhantomData<P>);
+
+impl<P> Default for LastOff<P> {
+    fn default() -> Self {
+        Self(Vec::new(), std::marker::PhantomData)
+    }
 }
 
 /// A part's `fades` in one pass: which of them are drawn, and how far each has come
@@ -492,67 +584,77 @@ where
         state: WidgetState,
     ) -> Self {
         let now = ctx.input(|i| i.time);
-        let pass = ctx.cumulative_pass_nr();
-        let motion = |fade: &FlagFade<P>| Motion::of(r, Some(fade.transition), "").ok().flatten();
-        let key = id.with("native_theme_egui::FlagFades");
-        let kept = ctx
-            .data(|data| data.get_temp::<Record<P>>(key))
-            .filter(|kept| kept.pass.saturating_add(1) >= pass && kept.fades == fades);
-        let outgoing_key = among.map(|among| among.with(std::any::type_name::<Record<P>>()));
-        let mut outgoing: Vec<Option<Id>> = outgoing_key
-            .and_then(|key| ctx.data(|data| data.get_temp(key)))
-            .unwrap_or_default();
-        outgoing.resize(fades.len(), None);
-        let mut progress = kept.map_or_else(
-            || {
-                let ended = |fade: &FlagFade<P>| Progress::at_end(fade.is_on(state), now);
-                fades.iter().map(ended).collect::<Vec<_>>()
-            },
-            |kept| kept.progress,
-        );
-        let mut drawn = Vec::with_capacity(fades.len());
-        for ((fade, progress), last_off) in fades.iter().zip(&mut progress).zip(&mut outgoing) {
-            let motion = motion(fade);
-            let on = fade.is_on(state);
-            if on != progress.on {
-                let from = fade.start(on, progress.at(motion, now) as f32);
-                *progress = Progress {
-                    from: f64::from(from),
-                    on,
-                    mark: now,
-                };
-                if !on {
-                    *last_off = Some(id);
+        let motions: Vec<_> = fades
+            .iter()
+            .map(|fade| Motion::of(r, Some(fade.transition), "").ok().flatten())
+            .collect();
+        // the fades that turned in this pass, and where each stands
+        let (mut progress, off) = with_kept(ctx, id, |kept: Option<Record<P>>| {
+            let mut progress = kept.filter(|kept| kept.fades == fades).map_or_else(
+                || {
+                    let ended = |fade: &FlagFade<P>| Progress::at_end(fade.is_on(state), now);
+                    fades.iter().map(ended).collect::<Vec<_>>()
+                },
+                |kept| kept.progress,
+            );
+            let mut off = vec![false; fades.len()];
+            let places = fades.iter().zip(&motions).zip(&mut progress).zip(&mut off);
+            for (((fade, motion), progress), off) in places {
+                let on = fade.is_on(state);
+                if on != progress.on {
+                    let from = fade.start(on, progress.at(*motion, now) as f32);
+                    *progress = Progress {
+                        from: f64::from(from),
+                        on,
+                        mark: now,
+                    };
+                    *off = !on;
                 }
             }
-            if !on && fade.restarts && among.is_some() && *last_off != Some(id) {
-                *progress = Progress::at_end(false, now);
+            let record = Record {
+                fades: fades.to_vec(),
+                progress: progress.clone(),
+            };
+            (record, (progress, off))
+        });
+        if let Some(among) = among {
+            let earlier = with_kept(ctx, among, |kept: Option<LastOff<P>>| {
+                let mut last = kept.unwrap_or_default();
+                last.0.resize(fades.len(), None);
+                for (last, off) in last.0.iter_mut().zip(&off) {
+                    if *off {
+                        *last = Some(id);
+                    }
+                }
+                let earlier: Vec<bool> = last.0.iter().map(|last| *last != Some(id)).collect();
+                (last, earlier)
+            });
+            for ((fade, progress), earlier) in fades.iter().zip(&mut progress).zip(earlier) {
+                if earlier && fade.restarts && !progress.on {
+                    *progress = Progress::at_end(false, now);
+                }
             }
+        }
+        let mut drawn = Vec::with_capacity(fades.len());
+        for ((fade, progress), motion) in fades.iter().zip(&progress).zip(motions) {
             let position = progress.at(motion, now);
-            let shown = motion.filter(|_| fade.runs(on, position as f32));
+            let shown = motion.filter(|_| fade.runs(progress.on, position as f32));
             if let Some(motion) = shown {
                 motion.request_repaint(ctx, ms_between(progress.mark, now));
             }
             drawn.push(shown.map(|motion| motion.at(position)));
         }
-        ctx.data_mut(|data| {
-            if let Some(key) = outgoing_key {
-                data.insert_temp(key, outgoing);
-            }
-            data.insert_temp(
-                key,
-                Record {
-                    pass,
-                    fades: fades.to_vec(),
-                    progress,
-                },
-            );
-        });
         Self {
             fades: fades.to_vec(),
             state,
             drawn,
         }
+    }
+
+    /// Whether a fade is drawn in this pass: where none is, the part is its state's look.
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        self.drawn.iter().any(Option::is_some)
     }
 
     /// The states whose looks are summed, each by its weight, to draw `property` (the core's
@@ -602,7 +704,6 @@ impl FlagFades<PartStated> {
             .iter()
             .map(|&(state, weight)| look(state).map(|line| (line, weight)))
             .collect::<Option<_>>()?;
-        let shows = |line: &Stroke| line.width > 0.0 && line.color != Color32::TRANSPARENT;
         let widths = || lines.iter().filter(|(line, _)| shows(line));
         let (first, _) = widths().next()?.to_owned();
         let width = if widths().all(|(line, _)| line.width == first.width) {

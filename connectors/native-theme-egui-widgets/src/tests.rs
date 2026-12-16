@@ -35,6 +35,7 @@ mod keys;
 mod layers;
 mod marks;
 mod menu;
+mod motion;
 #[cfg(feature = "tables")]
 mod table;
 mod ticks;
@@ -280,6 +281,15 @@ fn atlas_of(theme: &NtTheme, adjust: impl Fn(ThemeContext) -> ThemeContext) -> T
 /// light, AccessKit on.
 fn installed(theme: &NtTheme) -> egui::Context {
     installed_atlas(&atlas_of(theme, |ctx| ctx))
+}
+
+/// [`installed`] for a user who asked for less motion: a widget shows each state's look in the
+/// first pass it is in it.
+fn installed_still(theme: &NtTheme) -> egui::Context {
+    use native_theme_egui::native_theme::MotionPreference;
+    installed_atlas(&atlas_of(theme, |ctx| {
+        ctx.with_motion(MotionPreference::Reduced)
+    }))
 }
 
 /// A context with `atlas` installed, drawn light, AccessKit on.
@@ -2330,7 +2340,7 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
     );
     assert_eq!(focus, egui::Color32::from_rgb(0xf0, 0xa0, 0x14));
     assert!(rest != hover && hover != focus && rest != focus);
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let mut value = 50.0;
     let mut show = |ctx: &egui::Context, input: egui::RawInput| -> Result<_, String> {
         let (out, r) = response(ctx, input, |ui| {

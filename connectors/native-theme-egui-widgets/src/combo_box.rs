@@ -9,7 +9,12 @@ use native_theme_egui::{padding_of, register_popup, stroke_width_of};
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{keys, layers, look as pass, reads, scope};
+use crate::{keys, layers, look as pass, motion, reads, scope};
+
+/// The states egui draws the drop-down's button in its active entry in (`Response::widget_state`).
+const ACTIVE: WidgetState = WidgetState::PRESSED
+    .union(WidgetState::FOCUSED)
+    .union(WidgetState::FOCUS_VISIBLE);
 
 /// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
 /// its text and theme padding (`combo_box`).
@@ -35,6 +40,9 @@ use crate::{keys, layers, look as pass, reads, scope};
 ///   inside the border, and where the field's right padding and
 ///   `combo_box.arrow_area_width` are stated, the chevron is centred in a
 ///   column that wide, ending that padding inside the border.
+///
+/// Its fill and line change from one state to another by the fades
+/// `combo_box.field` states, else over its `transition`; with neither, at once.
 ///
 /// Layout, interaction, popup management, keyboard handling, and accessibility
 /// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`].
@@ -286,7 +294,42 @@ impl ComboBox {
             if open {
                 state |= WidgetState::OPEN;
             }
-            let field = atlas.resolved(ui.ctx()).map(|r| r.combo_box.field(state));
+            let resolved = atlas.resolved(ui.ctx());
+            let field = resolved.map(|r| r.combo_box.field(state));
+            let mut look = look;
+            if let Some((r, field)) = resolved.zip(field.as_ref()) {
+                let widgets = &ui.visuals().widgets;
+                let of = |state: WidgetState| {
+                    let slot = if state.contains(WidgetState::OPEN) {
+                        widgets.open
+                    } else if state.intersects(ACTIVE) {
+                        widgets.active
+                    } else if state.contains(WidgetState::HOVER) {
+                        widgets.hovered
+                    } else {
+                        widgets.inactive
+                    };
+                    (slot.weak_bg_fill, slot.bg_stroke)
+                };
+                let rest = r.combo_box.field(WidgetState::NONE);
+                let parts = (&rest, field);
+                let ((fill, line), changing) =
+                    motion::shown(ui.ctx(), button_id, r, parts, state, of);
+                if changing {
+                    look.weak_bg_fill = fill;
+                    look.bg_stroke = line;
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    for slot in [
+                        &mut widgets.inactive,
+                        &mut widgets.hovered,
+                        &mut widgets.active,
+                        &mut widgets.open,
+                    ] {
+                        slot.weak_bg_fill = fill;
+                        slot.bg_stroke = line;
+                    }
+                }
+            }
             let slot = layers::Slot::take(ui);
             // the keys of a focused, closed drop-down (kde-more.md K185, QComboBox): Space opens
             // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on

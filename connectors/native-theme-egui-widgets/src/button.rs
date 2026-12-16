@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::{keys, layers, look, reads, scope};
+use crate::{keys, layers, look, motion, reads, scope};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,6 +55,11 @@ pub enum ButtonKind {
 /// (`native_theme_egui::flat_button`). `Button::selected` is called where the application said the
 /// button is on or off, so a screen reader hears it as a toggle; layout, interaction and the
 /// rest of its accessibility are egui's.
+///
+/// Its fill and outline change from one state to another by the fades the part states
+/// (`fades` of `button.body`, or of `toolbar.button`: kde-breeze's line and pressed fill come at
+/// once and leave over 100 ms), else over the part's `transition`; its label, its icon and
+/// whatever no fade names change at once.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
@@ -214,7 +219,30 @@ impl egui::Widget for Button<'_> {
                     let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
                 }
                 let look = Look::of(r, kind, state, &mut Vec::new());
+                // at rest egui paints no frame of such a button (`Button::frame_when_inactive`)
+                let frameless = |state: WidgetState| {
+                    matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
+                        && !on
+                        && !filled_at_rest
+                        && !state.intersects(FRAMED)
+                };
+                let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
+                let ((fill, line), changing) =
+                    motion::shown(ui.ctx(), id, r, (&rest, &look.body), state, |at| {
+                        if frameless(at) {
+                            return (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
+                        }
+                        let look = Look::of(r, kind, at, &mut Vec::new());
+                        look.frame(ui.visuals(), at, kind, on)
+                    });
                 look.lay(ui.visuals_mut(), state, kind, on);
+                if changing {
+                    let line = egui::Stroke {
+                        color: stroke_color_over(&look.body, line.color, Some(fill)),
+                        ..line
+                    };
+                    lay_frame(ui.visuals_mut(), on, (fill, line));
+                }
                 if image_tint_follows_icon_color && let Some(icon) = look.icon {
                     atoms.map_images(|image| {
                         if image.image_options().tint == egui::Color32::WHITE {
@@ -224,11 +252,11 @@ impl egui::Widget for Button<'_> {
                         }
                     });
                 }
-                let mut button =
-                    egui_button(atoms, kind, selected, filled_at_rest, (small, min_size))
-                        .image_tint_follows_text_color(
-                            image_tint_follows_icon_color && look.icon.is_none(),
-                        );
+                let framed = filled_at_rest || changing;
+                let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
+                    .image_tint_follows_text_color(
+                        image_tint_follows_icon_color && look.icon.is_none(),
+                    );
                 if skips_tab {
                     button = button.sense(egui::Sense::CLICK);
                 }
@@ -495,6 +523,50 @@ impl Look {
     /// which the connector draws it (`RoleVariant`). The outline is composited over the fill
     /// drawn, as the connector hands egui a translucent one ([`stroke_color_over`]).
     fn lay(&self, visuals: &mut egui::Visuals, state: WidgetState, kind: ButtonKind, on: bool) {
+        let mut slot = self.slot(visuals, state, kind, on);
+        let (drawn, _) = self.frame(visuals, state, kind, on);
+        if let Some(color) = self.stroke_color {
+            slot.bg_stroke.color = stroke_color_over(&self.body, color, Some(drawn));
+        }
+        visuals.widgets.inactive = slot;
+        visuals.widgets.hovered = slot;
+        visuals.widgets.active = slot;
+        if on {
+            if let Some(fill) = self.fill {
+                visuals.selection.bg_fill = fill;
+            }
+            if let Some(label) = self.label {
+                visuals.selection.stroke.color = label;
+            }
+        }
+    }
+
+    /// The fill and the line a button in this look shows at `state`, the line's colour as the
+    /// theme states it, not composited over the fill ([`Look::lay`]).
+    fn frame(
+        &self,
+        visuals: &egui::Visuals,
+        state: WidgetState,
+        kind: ButtonKind,
+        on: bool,
+    ) -> motion::Shown {
+        let slot = self.slot(visuals, state, kind, on);
+        let fill = match (on, self.fill) {
+            (true, None) => visuals.selection.bg_fill,
+            _ => slot.weak_bg_fill,
+        };
+        (fill, slot.bg_stroke)
+    }
+
+    /// The scope's slot of `state` with this look over it ([`Look::lay`]), the line's colour as
+    /// the theme states it.
+    fn slot(
+        &self,
+        visuals: &egui::Visuals,
+        state: WidgetState,
+        kind: ButtonKind,
+        on: bool,
+    ) -> egui::style::WidgetVisuals {
         let widgets = &visuals.widgets;
         let mut slot = if state.contains(WidgetState::PRESSED) {
             widgets.active
@@ -512,12 +584,8 @@ impl Look {
             slot.weak_bg_fill = fill;
             slot.bg_fill = fill;
         }
-        let drawn = match (on, self.fill) {
-            (true, None) => visuals.selection.bg_fill,
-            _ => slot.weak_bg_fill,
-        };
         if let Some(color) = self.stroke_color {
-            slot.bg_stroke.color = stroke_color_over(&self.body, color, Some(drawn));
+            slot.bg_stroke.color = color;
         }
         match self.stroke_width {
             // a stroke stated as none is no outline (spec §10, rule 2)
@@ -531,16 +599,30 @@ impl Look {
         if let Some(label) = self.label {
             slot.fg_stroke.color = label;
         }
-        visuals.widgets.inactive = slot;
-        visuals.widgets.hovered = slot;
-        visuals.widgets.active = slot;
-        if on {
-            if let Some(fill) = self.fill {
-                visuals.selection.bg_fill = fill;
-            }
-            if let Some(label) = self.label {
-                visuals.selection.stroke.color = label;
-            }
-        }
+        slot
+    }
+}
+
+/// The states egui draws a button in with its frame (`Response::widget_state`, not `Inactive`).
+const FRAMED: WidgetState = WidgetState::HOVER
+    .union(WidgetState::PRESSED)
+    .union(WidgetState::FOCUSED)
+    .union(WidgetState::FOCUS_VISIBLE);
+
+/// `fill` and `line` as the frame of the button drawn next, in whatever slot egui picks of
+/// `visuals`.
+fn lay_frame(visuals: &mut egui::Visuals, on: bool, (fill, line): motion::Shown) {
+    let widgets = &mut visuals.widgets;
+    for slot in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+    ] {
+        slot.weak_bg_fill = fill;
+        slot.bg_fill = fill;
+        slot.bg_stroke = line;
+    }
+    if on {
+        visuals.selection.bg_fill = fill;
     }
 }

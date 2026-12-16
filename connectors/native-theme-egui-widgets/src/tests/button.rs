@@ -40,9 +40,9 @@ pub(super) fn driven(
 
 /// What a pass painted of a button: the first rectangle of the response's own rect that shows
 /// (a fill or a stroke), its fill and stroke; and the colour of the label `text`.
-type Painted = (Option<(egui::Color32, egui::Stroke)>, Option<egui::Color32>);
+pub(super) type Painted = (Option<(egui::Color32, egui::Stroke)>, Option<egui::Color32>);
 
-fn painted(out: &egui::FullOutput, rect: egui::Rect, text: &str) -> Painted {
+pub(super) fn painted(out: &egui::FullOutput, rect: egui::Rect, text: &str) -> Painted {
     let frame = rects(out)
         .into_iter()
         .find(|r| {

@@ -11,7 +11,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
-use crate::{layers, reads, scope};
+use crate::{layers, motion, reads, scope};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -182,7 +182,8 @@ impl Ticks {
 ///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
 ///   the focus colour shows after Tab, not after a click. Where the width is unstated the
-///   outline is egui's, the interaction state's `fg_stroke`. The knob's centre travels the
+///   outline is egui's, the interaction state's `fg_stroke`. The outline and the fill change by
+///   the fades `slider.thumb` states, else over its `transition`. The knob's centre travels the
 ///   width less one knob radius and `slider.thumb(NONE)`'s margin at each end (the handle's
 ///   space, Breeze's 20 for an 18 px handle: its end marks 10 in, kde-more.md K130).
 /// * The width is egui's `Spacing::slider_width` of the `Ui` it is added to, read before the
@@ -1020,6 +1021,7 @@ fn slider_ui(
                 .hover_pos()
                 .is_some_and(|p| p.distance(centre) <= knob_radius);
         let knob = Knob {
+            id: response.id,
             centre,
             radius: knob_radius,
             own: *ui.style().interact(&response),
@@ -1138,6 +1140,8 @@ fn paint_ticks(
 
 /// One knob of a slider in one pass.
 struct Knob {
+    /// What its fades are kept under.
+    id: egui::Id,
     centre: egui::Pos2,
     radius: f32,
     /// The visuals egui would draw the knob in: its fill and outline where the theme states
@@ -1192,13 +1196,13 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     };
     // E8: the knob's own line where the theme states its width (0: none); else egui's, as
     // without it (the class doc)
-    let mut outline = match g.outline {
+    let outline = |state: WidgetState| match g.outline {
         None => knob.own.fg_stroke,
         Some(width) => {
             let rest = sl.thumb_border_color; // a disabled knob's too
-            let colour = if enabled && knob.on_knob {
+            let colour = if state.contains(WidgetState::HOVER) {
                 sl.thumb_hover_border_color.or(rest) // hover wins over focus
-            } else if enabled && knob.focused {
+            } else if state.contains(WidgetState::FOCUSED) {
                 sl.thumb_focus_border_color.or(rest)
             } else {
                 rest
@@ -1207,6 +1211,18 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
                 .filter(|_| width > 0.0)
                 .map_or(egui::Stroke::NONE, |c| egui::Stroke::new(width, c))
         }
+    };
+    let state = knob.state(enabled);
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let part = resolved.map(|r| r.slider.thumb(state));
+    let (thumb, mut outline) = match resolved.zip(part.as_ref()) {
+        Some((r, part)) => {
+            let rest = r.slider.thumb(WidgetState::NONE);
+            let look = |state| (thumb, outline(state));
+            motion::shown(ui.ctx(), knob.id, r, (&rest, part), state, look).0
+        }
+        None => (thumb, outline(state)),
     };
     // Faded as one: the knob and its outline over the ground, where most of the knob lies
     // (the class doc); a stated outline from its own colour, egui's from the `Disabled`
@@ -1224,11 +1240,6 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     };
     // the knob's own layers in its state (the 0.8.3 spec, E10): the outer ones under it, the
     // inner ones over it, nothing lying over a knob; faded as the knob is
-    let part = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-        atlas
-            .resolved(ui.ctx())
-            .map(|r| r.slider.thumb(knob.state(enabled)))
-    });
     let drawn = layers::Drawn::round(
         egui::Rect::from_center_size(knob.centre, egui::Vec2::splat(knob.radius + knob.radius)),
         thumb,
@@ -1594,6 +1605,7 @@ fn range_ui(
                 widgets.inactive
             };
             let knob = Knob {
+                id: handle_response.id,
                 centre,
                 radius: knob_radius,
                 own,

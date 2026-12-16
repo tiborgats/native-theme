@@ -5,7 +5,7 @@ use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
     LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
+use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, register_focus_shape};
 
 use crate::parts::Parts;
 use crate::{keys, layers, reads, scope};
@@ -34,8 +34,11 @@ use crate::{keys, layers, reads, scope};
 ///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
 ///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
 ///   checked thumb's (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
-///   grows or shrinks, over the scope's `Style::animation_time`, which the connector sets to
-///   `0.0` under reduced motion.
+///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, at once
+///   where none is stated or under reduced motion; meanwhile the track is in its unchecked fill,
+///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
+///   are the new state's at once
+///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190).
 /// * The track is outlined inside its edge in `switch.track`'s stroke at the switch's state,
 ///   and the thumb inside its edge in `switch.thumb(NONE)`'s or `switch.thumb(CHECKED)`'s
 ///   stroke, where the theme states the colour and the width; a stroke stated as none is no
@@ -552,10 +555,33 @@ fn switch_ui(
 
     let hovered = enabled && prepared.response.hovered();
     let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
-    let time = ui.style().animation_time;
-    let position = ui
-        .ctx()
-        .animate_bool_with_time(prepared.response.id, checked, time);
+    let mut state = if enabled {
+        let mut state = WidgetState::NONE;
+        if hovered {
+            state |= WidgetState::HOVER;
+        }
+        if pressed {
+            state |= WidgetState::PRESSED;
+        }
+        if prepared.response.has_focus() {
+            state |= WidgetState::FOCUSED;
+        }
+        state
+    } else {
+        WidgetState::DISABLED
+    };
+    if checked {
+        state |= WidgetState::CHECKED;
+    }
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let part = resolved.map(|r| r.switch.thumb(state));
+    let slide = resolved
+        .zip(part.as_ref())
+        .and_then(|(r, part)| Motion::of(r, part.transition, "").ok())
+        .flatten();
+    let target = if checked { 1.0 } else { 0.0 };
+    let position = fade(ui.ctx(), prepared.response.id, target, slide);
     let (rest_text, hover_text, pressed_text, disabled_text) = if checked {
         (
             sw.checked_text,
@@ -656,6 +682,35 @@ fn switch_ui(
         thumb_edge.map(|(colour, width)| egui::Stroke::new(width, faded(on_ground, colour)));
     let (fill, thumb) = (faded(*ground, fill), faded(on_ground, thumb));
     let painter = ui.painter();
+    // While the thumb travels, the unchecked fill and over it the checked one from the track's
+    // leading end to the thumb's far edge (kde-more.md K190); the track's line, as the thumb's,
+    // is the switch's own at once.
+    let [off, on] = match enabled {
+        true => [
+            sw.hover_unchecked_background
+                .filter(|_| hovered)
+                .unwrap_or(sw.unchecked_background),
+            sw.hover_checked_background
+                .filter(|_| hovered)
+                .unwrap_or(sw.checked_background),
+        ],
+        false => [
+            sw.disabled_unchecked_background
+                .unwrap_or(sw.unchecked_background),
+            sw.disabled_checked_background
+                .unwrap_or(sw.checked_background),
+        ],
+    };
+    let fill = if position > 0.0 && position < 1.0 {
+        let under = ground.map(|ground| ground.blend(off));
+        painter.rect_filled(track, radius, faded(*ground, off));
+        let mut reached = track;
+        reached.set_right((centre.x + 0.5 * diameter).min(track.right()));
+        painter.rect_filled(reached, radius, faded(under, on));
+        egui::Color32::TRANSPARENT
+    } else {
+        fill
+    };
     painter.rect(
         track,
         radius,
@@ -671,26 +726,6 @@ fn switch_ui(
     let inner = 0.5 * diameter - stroke.width;
     // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
     // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
-    let mut state = if enabled {
-        let mut state = WidgetState::NONE;
-        if hovered {
-            state |= WidgetState::HOVER;
-        }
-        if pressed {
-            state |= WidgetState::PRESSED;
-        }
-        if laid.response.has_focus() {
-            state |= WidgetState::FOCUSED;
-        }
-        state
-    } else {
-        WidgetState::DISABLED
-    };
-    if checked {
-        state |= WidgetState::CHECKED;
-    }
-    let part = ThemeAtlas::from_ctx(ui.ctx())
-        .and_then(|atlas| atlas.resolved(ui.ctx()).map(|r| r.switch.thumb(state)));
     let knob = egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter));
     let drawn = layers::Drawn::round(knob, thumb, stroke).faded(ground.map(|_| alpha));
     if let Some(part) = &part {

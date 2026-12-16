@@ -171,6 +171,7 @@ pub mod table;
 mod keys;
 mod layers;
 mod look;
+mod motion;
 mod reads;
 mod scope;
 
@@ -194,7 +195,9 @@ pub use native_theme_egui as connector;
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
-/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still. Empty where every
+/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still. A part's
+/// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
+/// `fades` that name a property other than its fill and line: there the look changes at once. Empty where every
 /// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
@@ -210,6 +213,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     combo_box::noted(r, &mut unmapped);
     menu::noted(r, &mut unmapped);
     progress_bar::noted(r, &mut unmapped);
+    motion::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

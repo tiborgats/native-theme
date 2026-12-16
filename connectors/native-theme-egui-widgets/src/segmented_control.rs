@@ -8,7 +8,7 @@ use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtl
 
 use crate::expander::Padding;
 use crate::parts::Parts;
-use crate::{keys, reads};
+use crate::{keys, look, motion, reads};
 
 /// One control of joined segments, one of them selected (`segmented_control`).
 ///
@@ -26,7 +26,8 @@ use crate::{keys, reads};
 /// * A segment paints no stroke and, at rest, no fill, so a translucent track
 ///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
 ///   fill over the track where a rule for `HOVER` states it, and selected the
-///   scope's selection fill.
+///   scope's selection fill; from one to the other it fades over the segment's
+///   `transition`, its label changing at once.
 /// * Each segment is rounded by `segmented_control.segment(NONE)`'s corners
 ///   where stated, else only on the corners it shares with the frame,
 ///   concentric with it. Where `segmented_control.segment(NONE)` states neither
@@ -710,6 +711,30 @@ fn row(
                     press,
                     |held| held,
                 );
+                let mut state = look::pass_state(ui, id);
+                if press.held {
+                    state |= WidgetState::PRESSED;
+                }
+                if i == *selected {
+                    state |= WidgetState::SELECTED;
+                }
+                let atlas = ThemeAtlas::from_ctx(ui.ctx());
+                if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
+                    let part = |state: WidgetState| r.segmented_control.segment(state);
+                    let fill = |state: WidgetState| {
+                        let fill = if state.contains(WidgetState::SELECTED) {
+                            ui.visuals().selection.bg_fill
+                        } else if state.intersects(WidgetState::HOVER | WidgetState::PRESSED) {
+                            kept.hovered.weak_bg_fill
+                        } else {
+                            kept.inactive.weak_bg_fill
+                        };
+                        (fill, egui::Stroke::NONE)
+                    };
+                    let parts = (&part(WidgetState::NONE), &part(state));
+                    let ((fill, _), _) = motion::shown(ui.ctx(), id, r, parts, state, fill);
+                    button = button.fill(fill);
+                }
                 let response = ui.add(button);
                 ui.visuals_mut().widgets = kept;
                 response
