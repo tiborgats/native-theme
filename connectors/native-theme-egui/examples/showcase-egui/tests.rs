@@ -8429,21 +8429,15 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 }
             }
             // The lines between the columns, in the header and in the first row: in the header
-            // the line between two titles where the theme states one, no column line under it
-            // (`table::Look::title`, 0.8.3 E7 ruling 9); a resize line egui_extras draws over
-            // the table's whole height after the body (egui_extras-0.38.0 `src/table.rs`,
-            // `Table::body`)
+            // the line between two titles where the theme states one, no column or resize line
+            // with it (`table::Look::title`, 0.8.3 E7 ruling 9)
             let separated = reads_separator(&r);
             if !between.is_empty() {
                 for x in &lines_x {
                     for (y, want) in [
                         (
                             header.center(),
-                            if separated && !data {
-                                Vec::new()
-                            } else {
-                                vec![between]
-                            },
+                            if separated { Vec::new() } else { vec![between] },
                         ),
                         (row(0).center(), vec![between]),
                     ] {

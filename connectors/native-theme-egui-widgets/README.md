@@ -194,10 +194,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
 A stock egui_extras table counts its header as row 0 and so stripes the first
 body row; `TableRow::index` restarts with each `rows` call, so a body filled by
 `rows` after single `row`s restarts the stripes. The resize lines take
-`splitter.handle`'s colours and cross the header too, over the line between two
-titles, since egui_extras draws them after the body over the table's whole
-height; where a title draws that line, the column line is kept out of the
-header. `Look::header_overrun` says how much taller than stated a header is
+`splitter.handle`'s colours. Where the theme states the line between two titles
+(`list.header_separator`), the titles draw it, and neither the column lines nor
+the resize lines enter the header; elsewhere egui_extras' lines cross it. `Look::header_overrun` says how much taller than stated a header is
 drawn whose stated height is less than the cell margin above and below and its
 line (egui_extras lays one margin round every cell). The frame's top right
 corner is square while the vertical scroll bar stands beside the header. A

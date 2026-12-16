@@ -155,6 +155,25 @@ fn focus_view(
     press_focuses_view(ui, id, held.unwrap_or(view), pressed);
 }
 
+/// The resize lines egui_extras drew over the table's whole height in the shapes of `ui`'s layer
+/// from `first` on, the upright lines from above `header`'s middle to below it, begun at `top`:
+/// the header has lines of its own between its titles.
+fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect, top: f32) {
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for i in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |drawn| {
+                if let egui::Shape::LineSegment { points, .. } = &mut drawn.shape {
+                    let [from, to] = points;
+                    if from.x == to.x && from.y < header.center().y && to.y > top {
+                        from.y = top;
+                    }
+                }
+            });
+        }
+    });
+}
+
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected.
 fn show_themed<R>(
@@ -235,15 +254,15 @@ fn show_themed<R>(
         // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
         // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
         let column = table.column_stroke;
-        if scope::length(r.separator.thickness).is_some()
+        let lined = scope::length(r.separator.thickness).is_some()
             && reads::fill_of(
                 &r.list.header_separator(query(WidgetState::NONE, false)),
                 "list.header_separator(NONE).fill",
             )
             .ok()
             .flatten()
-            .is_some()
-        {
+            .is_some();
+        if lined {
             table.column_stroke.color = egui::Color32::TRANSPARENT;
         }
         // egui_extras draws the resize lines after the body from these two of the table's `Ui`
@@ -289,7 +308,16 @@ fn show_themed<R>(
             column,
         };
         let bars = ScrollBars::begin(ui);
+        let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
         let out = add(TableBuilder::new(ui), &look);
+        if let Some(header) = look.header.get().filter(|_| lined) {
+            below_header(
+                ui,
+                first,
+                header,
+                header.bottom() + ui.visuals().table.header_stroke.width,
+            );
+        }
         let mut pressed = bars.paint(ui, focused);
         if let Some(header) = look.header.get() {
             pressed |= ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(header);

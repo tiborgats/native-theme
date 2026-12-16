@@ -1312,6 +1312,87 @@ fn a_hovered_button_keeps_the_callers_colour_and_the_resize_line_the_splitters()
     Ok(())
 }
 
+/// The resize line of a table whose header draws its own line between two titles starts below
+/// the header and the line under it, and ends at the table's bottom as egui_extras draws it;
+/// without that header line, it crosses the header as egui_extras draws it.
+#[test]
+fn a_resize_line_starts_below_the_header() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    // a width that is no length is no line of the header's own
+    let unlined = kde
+        .clone()
+        .with_transform(|r| r.separator.thickness = f32::NAN);
+    resize_line(&kde, false)?;
+    resize_line(&unlined, true)
+}
+
+/// The dragged resize line of `theme`'s table of two columns and a header: whether it `crosses`
+/// the header.
+fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
+    let ctx = installed(theme);
+    let edge = std::cell::Cell::new(egui::Pos2::ZERO);
+    let header = std::cell::Cell::new(egui::Rect::NOTHING);
+    let draw = |input: egui::RawInput| {
+        pass(&ctx, input, |ui| {
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .resizable(true)
+                    .column(Column::initial(80.0))
+                    .column(Column::initial(80.0))
+                    .header(look.header_height(), |mut row| {
+                        header.set(look.title(&mut row, "Name", None).rect);
+                        look.title(&mut row, "Size", None);
+                    })
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                let (_, cell) = row.col(|ui| {
+                                    ui.label("a");
+                                });
+                                edge.set(cell.rect.right_center());
+                                row.col(|ui| {
+                                    ui.label("b");
+                                });
+                            });
+                        });
+                    });
+            });
+        })
+    };
+    for _ in 0..3 {
+        let _ = draw(idle());
+    }
+    let line = edge.get() + egui::vec2(1.0, 0.0);
+    let _ = draw(pointer(line, true));
+    let mut out = draw(idle());
+    for _ in 0..2 {
+        out = draw(idle());
+    }
+    let lines: Vec<[egui::Pos2; 2]> = flat(&out.shapes)
+        .into_iter()
+        .filter_map(|s| match s {
+            egui::Shape::LineSegment { points, .. } if points[0].x == points[1].x => Some(points),
+            _ => None,
+        })
+        .filter(|[top, bottom]| bottom.y - top.y > 10.0 && bottom.y > edge.get().y)
+        .collect();
+    assert!(!lines.is_empty(), "no resize line");
+    let header = header.get();
+    for [top, _] in lines {
+        if crosses {
+            assert!(top.y <= header.top(), "from {} across {header:?}", top.y);
+        } else {
+            assert!(
+                top.y >= header.bottom() && top.y <= header.bottom() + 1.5,
+                "from {} below {header:?}",
+                top.y
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A table without columns answers each row with an empty place, adding no cell (egui_extras
 /// would log or panic at a cell past its columns).
 #[test]
