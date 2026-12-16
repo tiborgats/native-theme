@@ -1955,9 +1955,11 @@ struct Titles<'a, Message, Renderer> {
 /// The wait of a bar's open menus: the submenu row the pointer rests on
 /// and the redraw at which it got there, the submenu row last let open,
 /// with its menu's depth, the open submenu the pointer left, and the depth
-/// of the menu the left button went down in.
+/// of the menu the left button went down in. With it the title whose menu
+/// is open, which a bar built anew while it is open takes from here.
 #[derive(Debug, Default)]
 struct Wait {
+    title: Option<usize>,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -2062,6 +2064,9 @@ where
     }
 
     fn diff(&self, tree: &mut Tree) {
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            self.open.set(wait.title);
+        }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 
@@ -2163,7 +2168,10 @@ where
         if open != was {
             self.open.set(open);
             if let Some(wait) = state_mut::<Wait>(tree) {
-                *wait = Wait::default();
+                *wait = Wait {
+                    title: open,
+                    ..Wait::default()
+                };
             }
             shell.request_redraw();
         }

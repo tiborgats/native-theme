@@ -1156,6 +1156,29 @@ fn open_title_fill_beside_a_hovered_one() -> TestResult {
     Ok(())
 }
 
+/// The open title keeps its fill across a view built anew while its menu
+/// is open, as iced builds one after every message, the pointer gone.
+#[test]
+fn the_open_title_keeps_its_fill_across_a_view() -> TestResult {
+    let r = kde();
+    let (mut window, titles, _) = opened(&r)?;
+    let file = titles.first().ok_or("no title")?;
+    let pixel = |window: &mut Window<'_>| {
+        let shot = shot(window, mouse::Cursor::Unavailable);
+        window.pixel(&shot, 1.0, (file.x + 3.0) as u32, file.center_y() as u32)
+    };
+    let before = pixel(&mut window);
+    let view = vec![Entry::new(&r, "Zoom").on_press_maybe(Some(()))];
+    let bar = bar(
+        &r,
+        vec![(title("File"), file_rows(&r)), (title("View"), view)],
+    )?;
+    window.rebuild(framed(bar, None));
+    assert_eq!(open(&mut window).len(), 1, "the menu stays open");
+    assert_eq!(pixel(&mut window), before);
+    Ok(())
+}
+
 /// A row's text stands centred as Qt centres it (K188): Breeze's item, 29
 /// high, at three sizes.
 #[test]
