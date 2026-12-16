@@ -2264,7 +2264,8 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
-    let rows: [(&str, fn() -> gpui::Div); 3] = [
+    type Row = (&'static str, fn() -> gpui::Div);
+    let rows: [Row; 3] = [
         ("centred", gpui_component::h_flex),
         ("start", || div().flex().flex_row().items_start()),
         ("plain", || div().flex()),

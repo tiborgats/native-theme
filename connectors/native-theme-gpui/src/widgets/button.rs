@@ -55,7 +55,7 @@ pub struct ButtonIcon {
 /// Where a [`ButtonIcon`] comes from.
 enum IconSource {
     Named(IconName),
-    Icon(gpui_component::Icon),
+    Icon(Box<gpui_component::Icon>),
     Element(AnyElement),
 }
 
@@ -70,7 +70,7 @@ impl From<IconName> for ButtonIcon {
 impl From<gpui_component::Icon> for ButtonIcon {
     fn from(icon: gpui_component::Icon) -> Self {
         Self {
-            source: IconSource::Icon(icon),
+            source: IconSource::Icon(Box::new(icon)),
         }
     }
 }
@@ -113,7 +113,7 @@ impl ButtonIcon {
     fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
         match self.source {
             IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
-            IconSource::Icon(icon) => Ok(icon),
+            IconSource::Icon(icon) => Ok(*icon),
             IconSource::Element(element) => Err(element),
         }
     }
