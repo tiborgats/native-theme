@@ -18,13 +18,18 @@ use gpui::{
     StatefulInteractiveElement as _, Style, Styled, Subscription, Task, WeakEntity, Window, canvas,
     deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
-use gpui_base::{Align, LayoutDirection, LogicalStyledExt as _, Placement, Positioner};
+use gpui_base::{
+    Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY,
+    Placement, Positioner,
+};
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::{
     IconStated, MarkShape, MenuCheckStyle, MenuSection, PartStated, PartStyle, ResolvedTheme,
     TextStated, TextStyle, WidgetState,
 };
 
+use super::button::bands_inside;
+use super::message::inside;
 use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
@@ -324,9 +329,11 @@ pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyEl
 }
 
 /// `menu` where `positioner` places it, kept `VIEWPORT_MARGIN` inside the
-/// window. While it is open a wheel outside it scrolls nothing, as under
-/// gpui-component's context menu (`DeferredMenu::scroll_blocker`,
-/// context_menu.rs).
+/// window, over a dialog, a sheet or a popover it opened in: gpui draws the
+/// deferred layers of a window in the order of their priorities, those of
+/// one priority in the order they are laid out in. While it is open a wheel
+/// outside it scrolls nothing, as under gpui-component's context menu
+/// (`DeferredMenu::scroll_blocker`, context_menu.rs).
 fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
     let open = menu.clone();
     // Painted after the window's content, so its listener runs first.
@@ -349,7 +356,7 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
             .child(blocker)
             .child(menu),
     )
-    .with_priority(1)
+    .with_priority(POPUP_PRIORITY)
     .into_any_element()
 }
 
@@ -374,6 +381,9 @@ pub struct MenuLook {
     /// `menu.item(NONE)`'s padding, top, right, bottom, left (physical: the
     /// resolved theme's sides follow its direction already).
     padding: [Option<f32>; 4],
+    /// `menu.item(NONE)`'s line, as deep as it lies inside each side, inside
+    /// which its padding starts; 0 where none.
+    bands: [f32; 4],
     /// `menu.item(NONE).min_size[1]`, the row's least height.
     height: Option<f32>,
     /// `menu.item(NONE)`'s margin.
@@ -554,6 +564,7 @@ impl MenuLook {
         Ok(Self {
             panel,
             padding: crate::padding_of(&rest),
+            bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
             height: rest.min_size[1],
             margin: margin_of(&rest),
             font: LabelFont::of(&m.item_label(WidgetState::NONE), line, "menu.item_label")?,
@@ -731,8 +742,10 @@ pub enum MenuEvent {
 /// row where none is; Space does nothing (`SH_Menu_SpaceActivatesItem`
 /// false; both measured 2026-12-16, `kde-measure/menubar-keys/menu_hints.py`);
 /// Right (Left right to left) opens a row's submenu and Left closes it;
-/// Escape closes the innermost menu alone. The keys are bound in the menu's
-/// own key context, `NativeMenu`, so no ancestor's binding takes them.
+/// Escape closes the innermost menu alone. The keys are bound in key
+/// contexts of the menu's own (a popup's `NativePopup` and
+/// `NativePopupList`, `NativeInlineMenu` laid in place), so no ancestor's
+/// binding takes them.
 ///
 /// The row under the pointer is highlighted; the highlight goes, one a key
 /// set too, when the pointer leaves the menu or moves over a separator, a
@@ -744,7 +757,10 @@ pub enum MenuEvent {
 /// its row's top, on the other side where it does not fit. Choosing a row
 /// closes every level, hands the focus back to the element that had it, then
 /// dispatches the row's action from there. A press outside the menu and its
-/// submenus closes it.
+/// submenus closes it. It opens over a dialog, a sheet or a popover it is
+/// in, which a press on a row leaves open; a press outside that closes it
+/// leaves this crate's [`Dialog`](super::Dialog) and [`Sheet`](super::Sheet)
+/// open, while gpui-component's dialog and popover close with it.
 pub struct Menu {
     rows: Vec<Row>,
     highlighted: Option<usize>,
@@ -765,6 +781,9 @@ pub struct Menu {
     label: Option<SharedString>,
     parts: Option<(usize, MenuPartBounds)>,
     inline: bool,
+    /// Held by the first menu of a chain while it, or the submenu of one
+    /// laid in place, is open, so that gpui-base and a dialog know of it.
+    popover: Option<DeferredPopover>,
 }
 
 impl EventEmitter<DismissEvent> for Menu {}
@@ -787,7 +806,11 @@ impl Menu {
         keys::claim(cx);
         let restore = window.focused(cx);
         let rows = f(MenuBuilder::new()).rows;
-        let menu = cx.new(|cx| Self::with(rows, cx.focus_handle(), restore, None, 0));
+        let menu = cx.new(|cx| {
+            let mut menu = Self::with(rows, cx.focus_handle(), restore, None, 0);
+            menu.popover = Some(GlobalState::register_deferred_popover(cx));
+            menu
+        });
         menu.read(cx).focus.clone().focus(window, cx);
         menu
     }
@@ -817,6 +840,7 @@ impl Menu {
             label: None,
             parts: None,
             inline: false,
+            popover: None,
         }
     }
 
@@ -907,6 +931,7 @@ impl Menu {
         self.submenu = None;
         self.hover_task = None;
         self.sloppy_task = None;
+        self.popover = None;
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
         }
@@ -914,10 +939,22 @@ impl Menu {
         cx.notify();
     }
 
-    /// Escape: a submenu closes alone and its menu takes the keys again; a
-    /// top-level menu closes; one laid in place closes its submenu, else
-    /// leaves the key to the elements round it.
+    /// A bar closes the menu itself: it hands no focus back and is no open
+    /// popup any more, though the frame it was drawn in still holds it.
+    fn let_go(&mut self) {
+        self.restore = None;
+        self.popover = None;
+    }
+
+    /// Escape: an open submenu closes alone, whether it or its menu has the
+    /// focus, and its menu takes the keys again; else a top-level menu
+    /// closes. A menu laid in place hears the key only while its submenu is
+    /// open.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.submenu.is_some() {
+            self.close_submenu(window, cx);
+            return;
+        }
         match self.parent.as_ref().and_then(WeakEntity::upgrade) {
             Some(parent) => parent.update(cx, |parent, cx| parent.close_submenu(window, cx)),
             None => {
@@ -933,6 +970,7 @@ impl Menu {
         self.sloppy_task = None;
         if self.submenu.take().is_some() {
             let before = if self.inline {
+                self.popover = None;
                 self.restore.take()
             } else {
                 None
@@ -976,6 +1014,7 @@ impl Menu {
         };
         if self.inline && self.submenu.is_none() {
             self.restore = window.focused(cx);
+            self.popover = Some(GlobalState::register_deferred_popover(cx));
         }
         let parent = cx.entity().downgrade();
         let depth = self.depth.saturating_add(1);
@@ -1123,6 +1162,7 @@ impl Menu {
             "end" => self.highlight(self.next(None, false), cx),
             "pageup" => self.page(false, cx),
             "pagedown" => self.page(true, cx),
+            "escape" if self.submenu.is_some() => self.escape(window, cx),
             _ if self.inline => return,
             "tab" => self.highlight(self.next(self.highlighted, held != back), cx),
             "escape" => self.escape(window, cx),
@@ -1630,20 +1670,10 @@ impl Render for Menu {
         // taking room in the layout.
         let themed_panel = skin.look().and_then(|look| {
             let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
-            let lines = super::frame::stroke_sides_of(&look.panel, "menu.panel").ok()?;
-            let padding = crate::padding_of(&look.panel);
-            let mut inside = [None; 4];
-            for ((side, pad), line) in inside.iter_mut().zip(padding).zip(lines) {
-                let width = line.map(|(_, width)| width);
-                *side = match (pad, width) {
-                    (None, None) => None,
-                    (pad, width) => Some(pad.unwrap_or_default() + width.unwrap_or_default()),
-                };
-            }
-            Some((frame, inside))
+            Some((frame, inside(&look.panel, [0.0; 4], "menu.panel")))
         });
         let around = match &themed_panel {
-            Some((_, [top, _, bottom, _])) => top.unwrap_or_default() + bottom.unwrap_or_default(),
+            Some((_, [top, _, bottom, _])) => top + bottom,
             None => {
                 f32::from(rem) * (KIT_PANEL_PADDING + KIT_PANEL_PADDING)
                     + KIT_PANEL_BORDER
@@ -1660,10 +1690,10 @@ impl Render for Menu {
                 .flex()
                 .flex_col()
                 .min_w(rems(KIT_MIN_WIDTH))
-                .when_some(top, |p, v| p.pt(px(v)))
-                .when_some(right, |p, v| p.pr(px(v)))
-                .when_some(bottom, |p, v| p.pb(px(v)))
-                .when_some(left, |p, v| p.pl(px(v)))
+                .pt(px(top))
+                .pr(px(right))
+                .pb(px(bottom))
+                .pl(px(left))
                 .child(rows)
                 .child(record_panel)
                 .into_any_element(),
@@ -1677,10 +1707,10 @@ impl Render for Menu {
             .id(("native-menu", self.depth))
             .role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
-            .key_context(if self.inline {
-                keys::INLINE_MENU
-            } else {
-                keys::LIST
+            .key_context(match (self.inline, self.submenu.is_some()) {
+                (false, _) => keys::LIST,
+                (true, false) => keys::INLINE_MENU,
+                (true, true) => keys::INLINE_MENU_OPEN,
             })
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_pressed))
@@ -1755,7 +1785,7 @@ impl Menu {
                     .occlude()
                     .child(menu.clone()),
             )
-            .with_priority(self.depth.saturating_add(2))
+            .with_priority(POPUP_PRIORITY)
             .into_any_element(),
         )
     }
@@ -1926,14 +1956,15 @@ impl RowParts<'_> {
             text => text,
         };
         let [top, right, bottom, left] = look.padding;
+        let [top_line, right_line, bottom_line, left_line] = look.bands;
         let kit_padding = f32::from(self.rem) * KIT_ROW_PADDING;
+        let left = left.unwrap_or(kit_padding) + left_line;
+        let right = right.unwrap_or(kit_padding) + right_line;
         let (lead, trail) = if self.rtl {
             (right, left)
         } else {
             (left, right)
         };
-        let lead = lead.unwrap_or(kit_padding);
-        let trail = trail.unwrap_or(kit_padding);
         let icon_size = self.icons.then(|| match look.icon_size {
             Some(size) => size,
             None => f32::from(self.rem) * KIT_ICON,
@@ -1951,8 +1982,8 @@ impl RowParts<'_> {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .when_some(top, |row, v| row.pt(px(v)))
-            .when_some(bottom, |row, v| row.pb(px(v)))
+            .pt(px(top.unwrap_or_default() + top_line))
+            .pb(px(bottom.unwrap_or_default() + bottom_line))
             .when_some(look.height, |row, h| row.min_h(px(h)));
         let row = if self.rtl {
             row.pl(px(trail)).pr(px(at.label))
@@ -2323,6 +2354,7 @@ impl MenuBar {
             }
             menu.parts = parts.map(|observer| (ix, observer));
             menu.label = Some(title);
+            menu.popover = Some(GlobalState::register_deferred_popover(cx));
             menu
         });
         menu.read(cx).focus.clone().focus(window, cx);
@@ -2341,7 +2373,7 @@ impl MenuBar {
             },
         );
         if let Some((_, old, _)) = self.open.replace((ix, menu, [dismissed, moved])) {
-            old.update(cx, |old, _| old.restore = None);
+            old.update(cx, |old, _| old.let_go());
         }
         cx.notify();
     }
@@ -2363,7 +2395,7 @@ impl MenuBar {
     /// Closes the open menu and hands the focus back.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((_, menu, _)) = self.open.take() {
-            menu.update(cx, |menu, _| menu.restore = None);
+            menu.update(cx, |menu, _| menu.let_go());
         }
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
@@ -2382,6 +2414,7 @@ impl MenuBar {
         state: WidgetState,
         r: Option<&ResolvedTheme>,
         font: Option<&LabelFont>,
+        rem: Pixels,
         cx: &App,
     ) -> Option<gpui::Div> {
         let title = self.menus.get(ix)?.title().clone();
@@ -2446,7 +2479,16 @@ impl MenuBar {
         let frame = PartFrame::answering(("native-menu-title-frame", ix), &parts, "menu_bar.item")
             .ok()
             .map(|f| f.absolute().top_0().left_0().size_full());
-        let [top, right, bottom, left] = crate::padding_of(&parts.rest);
+        // From rest, so that no state changes the title's size.
+        let room = [
+            KIT_TITLE_PADDING_Y,
+            KIT_TITLE_PADDING_X,
+            KIT_TITLE_PADDING_Y,
+            KIT_TITLE_PADDING_X,
+        ]
+        .map(|side| side * f32::from(rem));
+        let [top, right, bottom, left] =
+            inside(&bar.item(WidgetState::NONE), room, "menu_bar.item").map(px);
         // On gpui-component's fill, its own text unless the theme states one
         // for the state.
         let text_at = |state: WidgetState| {
@@ -2462,10 +2504,10 @@ impl MenuBar {
         Some(
             div()
                 .relative()
-                .pt(or_kit(top, KIT_TITLE_PADDING_Y))
-                .pb(or_kit(bottom, KIT_TITLE_PADDING_Y))
-                .pr(or_kit(right, KIT_TITLE_PADDING_X))
-                .pl(or_kit(left, KIT_TITLE_PADDING_X))
+                .pt(top)
+                .pb(bottom)
+                .pr(right)
+                .pl(left)
                 .when(!stated, |title| title.child(kit))
                 .children(frame)
                 .child(
@@ -2483,7 +2525,8 @@ impl MenuBar {
 const TITLE_GROUP: &str = "native-menu-title";
 
 impl Render for MenuBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
         let open = self.open.as_ref().map(|(ix, ..)| *ix);
         let count = self.menus.len();
@@ -2503,7 +2546,7 @@ impl Render for MenuBar {
             } else {
                 WidgetState::NONE
             };
-            let Some(title) = self.title(ix, state, theme.as_ref(), font.as_ref(), cx) else {
+            let Some(title) = self.title(ix, state, theme.as_ref(), font.as_ref(), rem, cx) else {
                 continue;
             };
             let titles_at = self.titles_at.clone();
@@ -2550,20 +2593,17 @@ impl Render for MenuBar {
         }
         let popup = self.open.as_ref().and_then(|(ix, menu, _)| {
             let title = self.titles_at.borrow().get(*ix).copied().flatten()?;
+            let under = Positioner::side(title)
+                .placement(Placement::Bottom)
+                .align(Align::Start);
             Some(
                 // At the bar's corner, not centred in its row: gpui rounds
                 // each part of the menu at the place it is laid out at.
-                div().absolute().top_0().left_0().child(
-                    deferred(
-                        Positioner::side(title)
-                            .placement(Placement::Bottom)
-                            .align(Align::Start)
-                            .margin(px(VIEWPORT_MARGIN))
-                            .occlude()
-                            .child(menu.clone()),
-                    )
-                    .with_priority(1),
-                ),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .child(popup_by(menu.clone(), under)),
             )
         });
         let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {

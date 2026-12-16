@@ -476,8 +476,10 @@ impl Button {
     /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
     /// [`on_click`](Self::on_click), which it then never runs. The button
     /// stays down while the menu is open, a press on it closes the menu, and
-    /// the focus comes back to it. `f` runs at each opening, so its rows'
-    /// checks follow the application's state.
+    /// the focus comes back to it. Where gpui-component's button stands in,
+    /// a press leaves the focus where it was, and it comes back there. `f`
+    /// runs at each opening, so its rows' checks follow the application's
+    /// state.
     #[must_use]
     pub fn menu(mut self, f: impl Fn(super::MenuBuilder) -> super::MenuBuilder + 'static) -> Self {
         self.menu = Some(std::rc::Rc::new(f));

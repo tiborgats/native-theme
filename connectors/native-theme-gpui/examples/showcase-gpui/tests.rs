@@ -16140,10 +16140,6 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
         "chrome.menu.theme.preferences",
     ];
     let inset = at(rows[0]).top() - frame.top() - px(frame_width);
-    println!("frame {frame:?}");
-    for row in rows {
-        println!("{row}: {:?}", at(row));
-    }
     println!("first row below the frame's inner edge: {inset:?}");
     assert!(
         near(inset, 3.),

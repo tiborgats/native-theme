@@ -862,7 +862,7 @@ pub fn native_expander(
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:396",
+            "native-theme-gpui/widgets/expander.rs:403",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
@@ -876,7 +876,7 @@ pub fn native_expander(
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:396",
+            "native-theme-gpui/widgets/expander.rs:403",
         ),
     };
     let title = stated_claim(
@@ -890,7 +890,7 @@ pub fn native_expander(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:398",
+            "native-theme-gpui/widgets/expander.rs:405",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -924,7 +924,7 @@ pub fn native_expander(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:397",
+                "native-theme-gpui/widgets/expander.rs:404",
             )
         }),
     );

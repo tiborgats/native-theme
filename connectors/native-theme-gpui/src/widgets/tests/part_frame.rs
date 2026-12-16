@@ -1027,3 +1027,39 @@ fn the_tooltip_draws_its_panel(cx: &mut TestAppContext) {
     });
     assert!(painted, "the panel's fill");
 }
+
+/// The tooltip's padding lies inside its panel's line: a `QTipLabel` under
+/// Breeze is 26 high round a text line of 18 (kde.md B7, U42), its text one
+/// line and one padding from the panel's corner.
+#[gpui::test]
+fn the_tooltips_padding_lies_inside_its_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let [top, _, _, left] = crate::padding_of(&r.tooltip.panel).map(Option::unwrap_or_default);
+    let [line, ..] = crate::widgets::button::bands_inside(&r.tooltip.panel, "tooltip.panel")
+        .map(Option::unwrap_or_default);
+    assert!(line > 0., "kde-breeze states the tooltip's line");
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, cx| {
+            div()
+                .flex()
+                .items_start()
+                .child(cx.new(|_| Tooltip::new("Saves the file")))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let panel = bounds(cx, "native-tooltip");
+    let text = bounds(cx, "native-tooltip-text");
+    assert_eq!(
+        text.origin - panel.origin,
+        point(px(left + line), px(top + line))
+    );
+    assert_eq!(
+        panel.size.height - text.size.height,
+        px(2. * (top + line)),
+        "the panel round its text"
+    );
+    assert_eq!(panel.size.height, px(26.));
+}

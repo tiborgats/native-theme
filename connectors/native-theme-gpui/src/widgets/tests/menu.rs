@@ -1636,6 +1636,64 @@ fn an_inline_menus_submenu_closes_and_hands_the_focus_back(cx: &mut TestAppConte
     }
 }
 
+/// Escape in an inline menu closes its open submenu and leaves the menu.
+#[gpui::test]
+fn escape_closes_an_inline_menus_submenu_first(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = cx.update(|window, cx| {
+        stage.anchor.focus(window, cx);
+        Menu::inline(cx, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+        })
+    });
+    *stage.slot.borrow_mut() = Some(menu.clone());
+    renew(cx);
+    redraw(cx);
+    let more = centre(row(cx, 0, 0));
+    cx.simulate_click(more, Modifiers::default());
+    redraw(cx);
+    let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+    assert!(is_open(cx), "the submenu did not open");
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert!(!is_open(cx), "Escape left the submenu open");
+    assert!(panel(cx, 0).is_some(), "Escape closed the inline menu");
+}
+
+/// Space in a menu no row of which is highlighted goes no further, though
+/// the application gave the element round the menu a key context named as
+/// gpui-component's text field's.
+#[gpui::test]
+fn space_stays_in_a_menu_inside_a_context_named_input(cx: &mut TestAppContext) {
+    let slot: Slot = Rc::default();
+    let heard = Rc::new(Cell::new(0));
+    let (held, count) = (slot.clone(), heard.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        &kde(),
+        Box::new(move |_, _| {
+            let count = count.clone();
+            div()
+                .size_full()
+                .key_context("Input")
+                .on_key_down(move |_, _, _| count.set(count.get() + 1))
+                .children(held.borrow().clone())
+                .into_any_element()
+        }),
+    );
+    let menu = cx.update(|window, cx| Menu::build(window, cx, |b| b.item(MenuItem::new("First"))));
+    *slot.borrow_mut() = Some(menu);
+    renew(cx);
+    redraw(cx);
+    activate_key(cx, "space");
+    assert_eq!(
+        heard.get(),
+        0,
+        "the key went on to what lies under the menu"
+    );
+}
+
 /// A click on a row with a submenu opens it with none of its rows
 /// highlighted, as `QMenu` does; a key highlights the first.
 #[gpui::test]
@@ -1772,6 +1830,53 @@ fn an_open_context_menu_holds_its_place(cx: &mut TestAppContext) {
     redraw(cx);
     notch(cx, aside);
     assert_eq!(scroll.offset().y, px(-20.), "closed, the area scrolls");
+}
+
+/// While a menu bar's menu is open a wheel outside it scrolls nothing under
+/// it, as with a context menu.
+#[gpui::test]
+fn an_open_bar_menu_holds_the_page(cx: &mut TestAppContext) {
+    use gpui::StatefulInteractiveElement as _;
+    let scroll = gpui::ScrollHandle::new();
+    let handle = scroll.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &kde(),
+        Box::new(move |_, _| {
+            div()
+                .children(shown.borrow().clone())
+                .child(
+                    div()
+                        .id("scrolled")
+                        .h(px(300.))
+                        .w(px(300.))
+                        .overflow_y_scroll()
+                        .track_scroll(&handle)
+                        .child(div().flex_none().h(px(900.))),
+                )
+                .into_any_element()
+        }),
+    );
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit"))))
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    renew(cx);
+    redraw(cx);
+    let aside = point(px(280.), px(280.));
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(-20.), "the page scrolls");
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, false, window, cx)));
+    faded_in(cx);
+    assert!(panel(cx, 0).is_some(), "the bar's menu did not open");
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(-20.), "the wheel went through");
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.close(window, cx)));
+    redraw(cx);
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(-40.), "closed, the page scrolls");
 }
 
 /// Each node of the window's accessibility tree with `role`: its name and

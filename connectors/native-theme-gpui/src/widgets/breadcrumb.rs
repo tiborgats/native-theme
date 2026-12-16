@@ -13,6 +13,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _, Placement};
 use gpui_component::{Icon, IconName, StyledExt as _};
 use native_theme::{IconStated, MarkShape, PartStyle, ResolvedTheme, WidgetState};
 
+use super::button::bands_inside;
 use super::message::inside;
 use super::{
     FrameParts, LabelFont, Mark, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen,
@@ -236,8 +237,16 @@ impl RenderOnce for Breadcrumb {
             return self.fallback();
         };
         let rest = &look.parts.rest;
-        let [top, right, bottom, left] =
-            crate::padding_of(rest).map(|side| px(side.unwrap_or_default().max(0.0)));
+        // A stated side lies inside the line; on an unstated one the items
+        // reach the bar's edge (kurlnavigator.cpp, the layout's margins).
+        let mut room = crate::padding_of(rest);
+        for (side, band) in room
+            .iter_mut()
+            .zip(bands_inside(rest, "breadcrumb.container"))
+        {
+            *side = side.map(|v| v + band.unwrap_or_default());
+        }
+        let [top, right, bottom, left] = room.map(|side| px(side.unwrap_or_default().max(0.0)));
         let least = rest.min_size.map(|side| side.and_then(super::length));
         let arrow = || {
             let mark = match &look.arrow {

@@ -31,13 +31,15 @@ pub(super) const LIST: &str = "NativePopup NativePopupList";
 pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 /// A menu laid in place, which leaves Tab and Escape to what lies round it.
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
+/// The same while a submenu of it is open, which Escape closes.
+pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 10] = [
+const CLAIMED: [(&str, &[&str]); 11] = [
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
@@ -60,6 +62,7 @@ const CLAIMED: [(&str, &[&str]); 10] = [
             "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
         ],
     ),
+    ("NativeSubmenu", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
     (
         "NativeSidebar",
@@ -102,8 +105,16 @@ pub(super) fn claim(cx: &mut App) {
 /// focus, since gpui types only a key no listener stopped
 /// (`Window::dispatch_keystroke`).
 pub(super) fn stays(key: &str, window: &Window) -> bool {
-    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`).
-    let types = || window.context_stack().iter().any(|c| c.contains("Input"));
+    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`), inside
+    // the popup: the contexts round the popup are the application's.
+    let types = || {
+        window
+            .context_stack()
+            .iter()
+            .rev()
+            .take_while(|context| !context.contains("NativePopup"))
+            .any(|context| context.contains("Input"))
+    };
     CLAIMED
         .iter()
         .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))

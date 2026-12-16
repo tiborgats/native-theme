@@ -102,8 +102,8 @@ pub struct ExpanderLook {
     /// as its content and padding, as gpui-component's.
     pub header_height: Option<f32>,
     /// `expander.header(NONE)`'s padding, top, right, bottom, left
-    /// ([`padding_of`](crate::padding_of)); else gpui-component's `px_3`
-    /// and `py_2`.
+    /// ([`padding_of`](crate::padding_of)), inside its line; else
+    /// gpui-component's `px_3` and `py_2`.
     pub padding: [Option<f32>; 4],
     /// `expander.arrow_side`; else after the title, as gpui-component's.
     pub arrow_side: Option<ArrowSide>,
@@ -386,6 +386,13 @@ impl RenderOnce for Expander {
         };
         let ThemeSource::Next(r) = source;
         let header_parts = FrameParts::of(WidgetState::NONE, |s| r.expander.header(s));
+        // gpui-component's `py_2` and `px_3` on a side the theme leaves
+        // unstated.
+        let rem = window.rem_size();
+        let own =
+            [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
+        let [top, right, bottom, left] =
+            super::message::inside(&header_parts.rest, own, "expander.header").map(px);
         let container = r.expander.container(WidgetState::NONE);
         let font = source.label_font(
             |r| r.expander.header_label(WidgetState::NONE),
@@ -535,7 +542,11 @@ impl RenderOnce for Expander {
                 });
                 let row = PartFrame::answering((id.clone(), ix), &header_parts, "expander.header")
                     .map(|frame| {
-                        let frame = padded(frame, look.padding)
+                        let frame = frame
+                            .pt(top)
+                            .pr(right)
+                            .pb(bottom)
+                            .pl(left)
                             .w_full()
                             .flex_row_dir(cx)
                             .items_center()
@@ -711,27 +722,6 @@ fn framed_by(
     match PartFrame::new(container, "expander.container") {
         Ok(frame) => frame.w_full().child(content).into_any_element(),
         Err(_) => content.into_any_element(),
-    }
-}
-
-/// `frame` padded by each side `padding` states, top, right, bottom, left,
-/// and gpui-component's `px_3` and `py_2` on a side it leaves unstated.
-fn padded(frame: PartFrame, [top, right, bottom, left]: [Option<f32>; 4]) -> PartFrame {
-    let frame = match top {
-        Some(v) => frame.pt(px(v)),
-        None => frame.pt(PADDING_Y),
-    };
-    let frame = match right {
-        Some(v) => frame.pr(px(v)),
-        None => frame.pr(PADDING_X),
-    };
-    let frame = match bottom {
-        Some(v) => frame.pb(px(v)),
-        None => frame.pb(PADDING_Y),
-    };
-    match left {
-        Some(v) => frame.pl(px(v)),
-        None => frame.pl(PADDING_X),
     }
 }
 
