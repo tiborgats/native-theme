@@ -11,7 +11,8 @@
     "differentiate_without_color": false,
     "window_active": true,
     "text_scale": 1.5,
-    "direction": "ltr"
+    "direction": "ltr",
+    "display_scale": null
   },
   "colors": {
     "window": {

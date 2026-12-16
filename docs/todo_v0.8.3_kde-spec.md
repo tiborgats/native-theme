@@ -372,6 +372,8 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::width_from_content` | `Option<bool>`: the panel as wide as the widest of its header, content and footer with their paddings, and as high as they need; `panel.min_size` and `max_size` bound it where stated | `Some(true)` (K189: `implicitWidth`) | unstated: the toolkit's own width. The application may set a width |
 | `DialogWidget::exit_transition` | `Option<Transition>`: the entrance run backwards; the scrim fades with it; the dialog gives up its focus when it starts to leave, and the window under it gets the pointer and the focus back only when it is gone | 200 ms, ease-in-out quad (K62, K189) | unstated: gone at once |
 | `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit; a prop of family, size, weight, style or width clears it; a rule may restate it with `TextProp::CentreBaseline`, after a weight prop, where the weighted face's metrics are measured (a text patch's `centre_baseline`, applied after its other keys); a font-family patch drops a rule's restatement where it replaces the face it belongs to | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1); the breadcrumb's bold `SELECTED` label, the badge's bold label and the menu's bold section label from the bold face's ascent and descent at their size (`OsFont::bold_line_metrics`, of the UI font, the menu's of the menu font where it names a family; where the reader gives none, the regular face's, which equal the bold face's at every font K184 measured), the badge's and the section's line from it too (K184, the bold metrics) | unstated: the toolkit centres the text its own way |
+| `TextStyle::line_gap` | `Option<f32>`: what the platform adds between two lines of one paragraph, in whole logical pixels, negative where they overlap: n lines take n x `line_height` + (n - 1) x `line_gap`. It belongs to the face and the size as `centre_baseline` does: no `TextStated` bit, cleared by the same props, restated by `TextProp::LineGap` | every typography slot and every label of a paragraph: ceil(ascent + descent + leading) less the text line, 0 in the preset's own faces, 3 in DejaVu Math TeX Gyre at 11 and 13 px (K175, measured); the rows of a list, a side bar and a combo box's list 0; a text area's line has a leading above 0 in itself, its gap is the rest below 0; a field's, a tool button's, a tab's, a menu's and a breadcrumb's text state none | unstated: the lines follow at `line_height` |
+| `ThemeContext::display_scale` | `Option<f32>`: physical pixels per logical pixel of the display the window stands on, told by the program with `with_display_scale`; `None`, not told. A context written without it is read as `None` | told by the connector, resolved again when it changes | the lines, font heights, baseline offsets and text boxes at hint style medium or full (§3.1); `None`, as at any scale but 1 |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -535,9 +537,11 @@ is as high as `QFontMetrics::height()`, the rounded ascent plus the rounded desc
 states (18 at the default, 19 where the text line is 20 at 14 px); `text_area`'s states the text line. The face's
 numbers are Qt's: `hhea`, overridden by OS/2's typo values with `USE_TYPO_METRICS` and by its win values without.
 They come from `OsFont::line_metrics` where the reader gives them (§3.3), else from the preset's own face (Noto Sans
-1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family (limits). With `XftHintStyle` medium or full
-on a display at scale 1, Qt rounds ascent and descent first and every line is the font height; the theme has no
-display scale, so the preset states the unhinted line (limits). `line_height_multiplier` stays 1.36 for text at a size
+1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family (limits). With the hint style medium or full
+(`typography.rendering`) on a display at scale 1 (`ThemeContext::display_scale`), Qt rounds ascent and descent to whole
+pixels first, halves up, and the leading is the rounded sum of all three less both: Hack 10 pt 15, Noto Sans 13.5 pt
+24 with a `line_gap` of 1 (design run 15, measured). Baseline offsets and text boxes take the rounded values too (K245).
+At another scale, or where the context tells none, nothing is rounded. `line_height_multiplier` stays 1.36 for text at a size
 no style gives. kde.md D37's 17.68 and 14.96 are `QFontMetricsF`'s unrounded sum, which Qt lays no line at.
 
 **Heights that are not the text line plus the padding.** A widget's text part states the height its widget gives
@@ -661,7 +665,10 @@ set's background mixed 4 % towards `foreground`, the share Breeze's own alternat
 BreezeLight.colors and BreezeDark.colors at breeze v6.8.4); a rule of the mapping, no platform's.
 
 **Font rendering** (backlog 31): on every Apply of its Fonts page KDE writes to `kdeglobals` `[General]`
-what the page shows (`XftAntialias`, `XftHintStyle`, `XftSubPixel`), and X11 programs get exactly these values.
+what the page shows (`XftAntialias`, `XftHintStyle`, `XftSubPixel`), and an X11 program that reads the X resources gets
+exactly these values. Qt under KDE takes fontconfig's hint style under every platform plug-in
+(qfontconfigdatabase.cpp `defaultHintStyleFromMatch`), so the reader asks `fc-match --format=%{hintstyle}` for the UI
+font's family (Noto Sans where none is stated) and keeps `XftHintStyle` only where that gives nothing.
 The reader fills `typography.rendering` from these keys as written; a missing key is `None`. `XftSubPixel=none`
 and `XftHintStyle=hintnone` are also what the page shows and writes where no fontconfig file, the system's or
 the user's, sets the value; a native Wayland program then draws by fontconfig's own defaults, which the reader

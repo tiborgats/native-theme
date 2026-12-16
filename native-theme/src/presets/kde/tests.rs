@@ -363,13 +363,254 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
+/// The face of `metrics`.
+fn face(metrics: &FaceLineMetrics) -> Face {
+    Face {
+        metrics: metrics.clone(),
+        whole_metrics: false,
+    }
+}
+
+/// Design run 15, Q2 (measured, `kde-measure/design-run-15/out_fcfull_x1.txt`, the rows `px` of
+/// Noto Sans and Hack): with fontconfig's hint style full at scale 1 Qt takes the ascent and the
+/// descent in whole pixels, and the leading is the rounded sum less both.
+#[test]
+fn hinted_metrics_are_whole_pixels() {
+    const PX: [f32; 14] = [
+        9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 24.0,
+    ];
+    let noto = [
+        (10, 3, -1),
+        (11, 3, 0),
+        (12, 3, 0),
+        (13, 4, -1),
+        (14, 4, 0),
+        (15, 4, 0),
+        (16, 4, 0),
+        (17, 5, 0),
+        (18, 5, 0),
+        (19, 5, 1),
+        (20, 6, 0),
+        (21, 6, 0),
+        (22, 6, 1),
+        (26, 7, 0),
+    ];
+    let hack = [
+        (8, 2, 0),
+        (9, 2, 1),
+        (10, 3, 0),
+        (11, 3, 0),
+        (12, 3, 0),
+        (13, 3, 0),
+        (14, 4, -1),
+        (15, 4, 0),
+        (16, 4, 0),
+        (17, 4, 0),
+        (18, 4, 0),
+        (19, 5, -1),
+        (19, 5, 0),
+        (22, 6, 0),
+    ];
+    for (metrics, rows) in [(FONT_FACE, noto), (MONO_FACE, hack)] {
+        let face = Face {
+            metrics,
+            whole_metrics: true,
+        };
+        for (px, (ascent, descent, leading)) in PX.into_iter().zip(rows) {
+            let whole = |pixels: i32| f64::from(pixels) * 64.0;
+            assert_eq!(
+                qt_metrics(&face, px),
+                QtMetrics {
+                    ascent: whole(ascent),
+                    descent: whole(descent),
+                    leading: whole(leading),
+                },
+                "{face:?} {px}"
+            );
+        }
+    }
+}
+
+/// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
+/// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
+/// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
+/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`).
+#[test]
+fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
+    let resolved = |hinting: FontHinting, scale: Option<f32>| {
+        let mut ctx = ThemeContext::light();
+        ctx.display_scale = scale;
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                text_rendering: Some(crate::typography::TextRendering::new(
+                    None,
+                    Some(hinting),
+                    None,
+                    None,
+                )),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx)
+    };
+    for (hinting, scale, mono, title, gap) in [
+        (FontHinting::Full, Some(1.0), 15.0, 24.0, 1.0),
+        (FontHinting::Medium, Some(1.0), 15.0, 24.0, 1.0),
+        (FontHinting::Full, Some(1.25), 16.0, 25.0, 0.0),
+        (FontHinting::Full, Some(2.0), 16.0, 25.0, 0.0),
+        (FontHinting::Full, None, 16.0, 25.0, 0.0),
+        (FontHinting::Slight, Some(1.0), 16.0, 25.0, 0.0),
+        (FontHinting::None, Some(1.0), 16.0, 25.0, 0.0),
+    ] {
+        let theme = resolved(hinting, scale);
+        let case = format!("{hinting:?} {scale:?}");
+        assert_eq!(theme.typography.monospace.line_height, mono, "{case}");
+        let title1 = theme.typography.title1.as_ref().ok_or("no first title")?;
+        assert_eq!(title1.size_px, 18.0);
+        assert_eq!(title1.line_height, title, "{case}");
+        assert_eq!(title1.line_gap, Some(gap), "{case}");
+        // K245: the baseline offset is the rounded ascent's and descent's too.
+        let whole =
+            scale == Some(1.0) && matches!(hinting, FontHinting::Medium | FontHinting::Full);
+        let face = Face {
+            metrics: FONT_FACE,
+            whole_metrics: whole,
+        };
+        assert_eq!(
+            title1.centre_baseline,
+            Some(centre_baseline_px(&face, 18.0)),
+            "{case}"
+        );
+        if whole {
+            assert_eq!(title1.centre_baseline, Some(7.0));
+        }
+    }
+    Ok(())
+}
+
+/// DejaVu Math TeX Gyre's line metrics: OS/2's typo values 792, 208 and the gap 200 of 1000
+/// (kde-more.md K175, `kde-measure/design-run-15/scan_x1.txt`).
+fn gyre() -> FaceLineMetrics {
+    FaceLineMetrics::new(1000, 792, 208).with_line_gap(200)
+}
+
+/// The light theme with the UI, menu and tool bar font `family` at `px` in a face of `metrics`.
+fn theme_in(family: &str, px: f32, metrics: &FaceLineMetrics) -> ResolvedTheme {
+    let font = OsFont::new(
+        Some(Arc::from(family)),
+        Some(FontSize::Px(px)),
+        None,
+        None,
+        None,
+    )
+    .with_line_metrics(metrics.clone());
+    light_with(SystemOverrides {
+        ui_font: Some(font.clone()),
+        menu_font: Some(font.clone()),
+        toolbar_font: Some(font),
+        ..SystemOverrides::default()
+    })
+}
+
+/// kde-more.md K175 (measured, design run 15): in a face with a gap Qt takes, a paragraph's lines
+/// follow at the ascent, the descent and the leading rounded up together, so every paragraph
+/// states the difference from its line; an item view's rows state none, a text area has the
+/// leading in its line, a part of one line states nothing.
+#[test]
+fn a_face_s_line_gap_stands_between_a_paragraph_s_lines() -> TestResult {
+    for (px, line, pitch, area) in [(11.0, 11.0, 14.0, 14.0), (13.0, 13.0, 16.0, 16.0)] {
+        let theme = theme_in("DejaVu Math TeX Gyre", px, &gyre());
+        let rest = WidgetState::NONE;
+        let body = &theme.typography.body;
+        let button = theme.button.label(ButtonQuery::new(rest));
+        for (name, text) in [
+            ("body", body),
+            ("button", &button),
+            ("check box", &theme.checkbox.label(rest)),
+            ("radio button", &theme.radio.label(rest)),
+            ("dialog", &theme.dialog.body),
+            ("message", &theme.message.label(StatusQuery::default())),
+        ] {
+            assert_eq!(text.line_height, line, "{name} {px}");
+            assert_eq!(text.line_gap, Some(pitch - line), "{name} {px}");
+        }
+        let headline = theme.typography.headline.as_ref().ok_or("no headline")?;
+        assert_eq!(
+            headline.line_gap,
+            Some(line_gap_px(&face(&gyre()), headline.size_px))
+        );
+        for (name, text) in [
+            ("list", theme.list.item_label(ListQuery::default())),
+            ("sidebar", theme.sidebar.item_label(rest)),
+            ("combo box", theme.combo_box.item_label(rest)),
+        ] {
+            assert_eq!(text.line_height, line, "{name} {px}");
+            assert_eq!(text.line_gap, Some(0.0), "{name} {px}");
+        }
+        let text_area = theme.text_area.text(rest);
+        assert_eq!(text_area.line_height, area, "{px}");
+        assert_eq!(text_area.line_gap, Some(0.0), "{px}");
+        for (name, text) in [
+            ("field", theme.input.text(rest)),
+            ("tab", theme.tab.label(rest)),
+            ("menu item", theme.menu.item_label(rest)),
+            ("menu section", theme.menu.section_label.clone()),
+            ("tool button", theme.toolbar.button_label(rest)),
+            ("breadcrumb", theme.breadcrumb.item_label(rest)),
+            (
+                "breadcrumb's last",
+                theme.breadcrumb.item_label(WidgetState::SELECTED),
+            ),
+        ] {
+            assert_eq!(text.line_gap, None, "{name} {px}");
+        }
+    }
+    // A `QLabel` of one to three lines at 13 px (kde-more.md K175).
+    let gyre = face(&gyre());
+    let (line, gap) = (text_line_px(&gyre, 13.0), line_gap_px(&gyre, 13.0));
+    assert_eq!(
+        [1.0, 2.0, 3.0].map(|n: f32| n * line + (n - 1.0) * gap),
+        [13.0, 29.0, 45.0]
+    );
+    Ok(())
+}
+
+/// The preset's own faces have no gap Qt takes (kde-more.md K175): nothing is added between two
+/// lines of any text, at any size.
+#[cfg(feature = "serde")]
+#[test]
+fn the_preset_s_own_faces_have_no_line_gap() -> TestResult {
+    fn walk(value: &serde_json::Value, found: &mut usize) {
+        match value {
+            serde_json::Value::Object(map) => {
+                if let Some(gap) = map.get("line_gap") {
+                    assert_eq!(gap.as_f64(), Some(0.0));
+                    *found += 1;
+                }
+                map.values().for_each(|v| walk(v, found));
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, found)),
+            _ => {}
+        }
+    }
+    let scaled =
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_text_scale(2.0));
+    for theme in both_schemes().iter().chain([&scaled]) {
+        assert_eq!(theme.typography.body.line_gap, Some(0.0));
+        assert_eq!(theme.typography.monospace.line_gap, Some(0.0));
+        let mut found = 0;
+        walk(&serde_json::to_value(theme)?, &mut found);
+        assert!(found > 15, "only {found} text styles");
+    }
+    Ok(())
+}
+
 /// kde-more.md K173 (measured, `kde-measure/design-run-4/`): Qt's text line
 /// (`QTextLine::height()`) and font height (`QFontMetrics::height()`) of Noto
 /// Sans and Hack at each measured pixel size, from the faces' metrics (K175).
 #[test]
 fn the_text_line_and_the_font_height_are_qt_s_at_every_measured_size() {
     const PX: [f32; 9] = [11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0];
-    for (face, line, height) in [
+    for (metrics, line, height) in [
         (
             FONT_FACE,
             [15.0, 17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 29.0],
@@ -381,8 +622,9 @@ fn the_text_line_and_the_font_height_are_qt_s_at_every_measured_size() {
             [13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 22.0, 24.0],
         ),
     ] {
-        assert_eq!(PX.map(|px| text_line_px(face, px)), line, "{face:?}");
-        assert_eq!(PX.map(|px| font_height_px(face, px)), height, "{face:?}");
+        let face = face(&metrics);
+        assert_eq!(PX.map(|px| text_line_px(&face, px)), line, "{face:?}");
+        assert_eq!(PX.map(|px| font_height_px(&face, px)), height, "{face:?}");
     }
 }
 
@@ -469,7 +711,7 @@ fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
         }
     };
     let theme = light_with(SystemOverrides {
-        ui_font: Some(font(Some(roboto))),
+        ui_font: Some(font(Some(roboto.clone()))),
         menu_font: Some(font(None)),
         ..SystemOverrides::default()
     });
@@ -481,7 +723,10 @@ fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
         16.0
     );
     let headline = theme.typography.headline.as_ref().ok_or("no headline")?;
-    assert_eq!(headline.line_height, text_line_px(roboto, headline.size_px));
+    assert_eq!(
+        headline.line_height,
+        text_line_px(&face(&roboto), headline.size_px)
+    );
     // The menu font names a family and gives no metrics: the preset's face's line.
     assert_eq!(theme.menu.item_label(rest).line_height, 18.0);
     // A face of 0 units per em, or whose ascent and descent sum to 0 or less, gives no line:
@@ -492,7 +737,7 @@ fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
         FaceLineMetrics::new(2048, 512, -1946),
     ] {
         let theme = light_with(SystemOverrides {
-            ui_font: Some(font(Some(metrics))),
+            ui_font: Some(font(Some(metrics.clone()))),
             ..SystemOverrides::default()
         });
         assert_eq!(theme.typography.body.line_height, 18.0, "{metrics:?}");
@@ -1215,21 +1460,19 @@ fn a_bold_breadcrumb_part_is_centred_by_the_bold_face() {
             None,
             None,
         )
-        .with_line_metrics(regular);
+        .with_line_metrics(regular.clone());
         font.bold_line_metrics = Some(bold);
         light_with(SystemOverrides {
             ui_font: Some(font),
             ..SystemOverrides::default()
         })
     };
-    let resolved = theme(bold);
+    let resolved = theme(bold.clone());
     let last = resolved.breadcrumb.item_label(WidgetState::SELECTED);
     let rest = resolved.breadcrumb.item_label(WidgetState::NONE);
-    assert_eq!(last.centre_baseline, Some(centre_baseline_px(bold, 13.0)));
-    assert_eq!(
-        rest.centre_baseline,
-        Some(centre_baseline_px(regular, 13.0))
-    );
+    let offset = |metrics: &FaceLineMetrics| Some(centre_baseline_px(&face(metrics), 13.0));
+    assert_eq!(last.centre_baseline, offset(&bold));
+    assert_eq!(rest.centre_baseline, offset(&regular));
     assert_ne!(last.centre_baseline, rest.centre_baseline);
     let unusable = theme(FaceLineMetrics::new(0, 1150, 250));
     assert_eq!(
@@ -1237,7 +1480,7 @@ fn a_bold_breadcrumb_part_is_centred_by_the_bold_face() {
             .breadcrumb
             .item_label(WidgetState::SELECTED)
             .centre_baseline,
-        Some(centre_baseline_px(regular, 13.0))
+        offset(&regular)
     );
 }
 
@@ -1258,35 +1501,31 @@ fn the_badge_and_the_menu_section_are_centred_by_the_bold_face() -> TestResult {
             None,
             None,
         )
-        .with_line_metrics(regular);
-        font.bold_line_metrics = Some(bold);
+        .with_line_metrics(regular.clone());
+        font.bold_line_metrics = Some(bold.clone());
         font
     };
+    let offset = |metrics: &FaceLineMetrics, px: f32| Some(centre_baseline_px(&face(metrics), px));
+    let height = |metrics: &FaceLineMetrics, px: f32| font_height_px(&face(metrics), px);
     let theme = light_with(SystemOverrides {
         ui_font: Some(ui_font()),
         ..SystemOverrides::default()
     });
     let caption = theme.typography.caption.as_ref().ok_or("no caption")?;
     let badge = theme.badge.label(StatusQuery::default());
-    assert_eq!(
-        badge.centre_baseline,
-        Some(centre_baseline_px(bold, caption.size_px))
-    );
+    assert_eq!(badge.centre_baseline, offset(&bold, caption.size_px));
     assert_ne!(badge.centre_baseline, caption.centre_baseline);
     // Core C8c minor 4: the badge's line is the bold face's text line too, the menu section's
     // the bold face's font height.
-    assert_eq!(badge.line_height, text_line_px(bold, caption.size_px));
+    assert_eq!(
+        badge.line_height,
+        text_line_px(&face(&bold), caption.size_px)
+    );
     assert_ne!(badge.line_height, caption.line_height);
     let section = &theme.menu.section_label;
-    assert_eq!(
-        section.centre_baseline,
-        Some(centre_baseline_px(bold, section.size_px))
-    );
-    assert_eq!(section.line_height, font_height_px(bold, section.size_px));
-    assert_ne!(
-        section.line_height,
-        font_height_px(regular, section.size_px)
-    );
+    assert_eq!(section.centre_baseline, offset(&bold, section.size_px));
+    assert_eq!(section.line_height, height(&bold, section.size_px));
+    assert_ne!(section.line_height, height(&regular, section.size_px));
     assert_ne!(
         section.centre_baseline,
         theme.menu.item_label(WidgetState::NONE).centre_baseline
@@ -1298,8 +1537,8 @@ fn the_badge_and_the_menu_section_are_centred_by_the_bold_face() -> TestResult {
         None,
         None,
     )
-    .with_line_metrics(regular);
-    menu_font.bold_line_metrics = Some(menu_bold);
+    .with_line_metrics(regular.clone());
+    menu_font.bold_line_metrics = Some(menu_bold.clone());
     let theme = light_with(SystemOverrides {
         ui_font: Some(ui_font()),
         menu_font: Some(menu_font),
@@ -1307,11 +1546,8 @@ fn the_badge_and_the_menu_section_are_centred_by_the_bold_face() -> TestResult {
     });
     let section = &theme.menu.section_label;
     assert_eq!(section.size_px, 15.0);
-    assert_eq!(
-        section.centre_baseline,
-        Some(centre_baseline_px(menu_bold, 15.0))
-    );
-    assert_eq!(section.line_height, font_height_px(menu_bold, 15.0));
+    assert_eq!(section.centre_baseline, offset(&menu_bold, 15.0));
+    assert_eq!(section.line_height, height(&menu_bold, 15.0));
     Ok(())
 }
 
@@ -1353,6 +1589,7 @@ fn every_text_part_with_a_line_states_its_baseline_offset() -> TestResult {
         .label(ButtonQuery::new(WidgetState::NONE));
     let offset = label.centre_baseline;
     assert!(offset.is_some());
+    assert_eq!(label.line_gap, Some(0.0));
     for (prop, kept) in [
         (TextProp::Color(Color::new(0.0, 1.0, 0.0, 1.0)), true),
         (TextProp::LineHeight(30.0), true),
@@ -1365,6 +1602,7 @@ fn every_text_part_with_a_line_states_its_baseline_offset() -> TestResult {
         let mut text = label.clone();
         text.apply(&prop);
         assert_eq!(text.centre_baseline, offset.filter(|_| kept), "{prop:?}");
+        assert_eq!(text.line_gap, label.line_gap.filter(|_| kept), "{prop:?}");
     }
     Ok(())
 }
@@ -2973,7 +3211,7 @@ fn distinct_decorations() -> (SchemeColors, ColorRoles, Typography, LayoutMetric
     c.decoration_hover = DECORATION_HOVER;
     c.accent = DECORATION_FOCUS;
     let colors = roles(&c, None, None, None, false);
-    let typography = typography(&colors, None, ThemeContext::default().text_scale);
+    let typography = typography(&colors, None, font_units(None, &ThemeContext::default()));
     let layout = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light())
         .layout;
@@ -2992,7 +3230,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         &layout,
         Edges::all(0.0),
         None,
-        typography.body.line_height,
+        (typography.body.line_height, None),
         None,
         Motion::Scaled(1.0),
     );
@@ -3745,14 +3983,14 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
                 "{scheme:?} {size:?}"
             );
             assert!(two.stated.contains(TextStated::LINE_HEIGHT), "{scheme:?}");
-            let face = if &*two.family == MONO_FAMILY {
+            let metrics = if &*two.family == MONO_FAMILY {
                 MONO_FACE
             } else {
                 FONT_FACE
             };
             assert_eq!(
                 two.line_height,
-                text_line_px(face, two.size_px),
+                text_line_px(&face(&metrics), two.size_px),
                 "{scheme:?} {size:?}"
             );
         }
@@ -9017,7 +9255,7 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         );
         assert_eq!(
             calendar.title.centre_baseline,
-            Some(centre_baseline_px(FONT_FACE, 15.0))
+            Some(centre_baseline_px(&face(&FONT_FACE), 15.0))
         );
         assert_eq!(calendar.cell_min_height, Some(24.0));
         assert_eq!(calendar.cell_extra_width, Some(2.0));

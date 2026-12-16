@@ -1005,14 +1005,17 @@ fn platform_substitute(_family: &str) -> Option<String> {
 /// `FcNameParse` reads the families up to an unescaped `-`, `,` or `:`, and
 /// takes the character after a `\` as it is, fontconfig 2.15.0
 /// `src/fcname.c` lines 415–443 and 467).
-#[cfg(all(
-    feature = "system-fonts",
-    unix,
-    not(target_os = "macos"),
-    not(target_os = "ios"),
-    not(target_os = "android")
+#[cfg(any(
+    all(
+        feature = "system-fonts",
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    ),
+    all(feature = "kde", target_os = "linux")
 ))]
-fn fontconfig_family(family: &str) -> String {
+pub(crate) fn fontconfig_family(family: &str) -> String {
     let mut pattern = String::with_capacity(family.len());
     for c in family.chars() {
         if matches!(c, '\\' | '-' | ':' | ',') {

@@ -768,8 +768,9 @@ impl OsFont {
 /// of text: the `hhea` table's ascender and descender, replaced by the OS/2
 /// table's typo values where its `fsSelection` has `USE_TYPO_METRICS` and by
 /// its win values where it has not (`QFontEngine::processHheaTable`,
-/// `processOS2Table` at qtbase v6.12.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// `processOS2Table` at qtbase v6.12.1); and the line gap that comes with the
+/// pair taken.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct FaceLineMetrics {
     /// The face's units per em, `head`'s `unitsPerEm`.
@@ -778,17 +779,28 @@ pub struct FaceLineMetrics {
     pub ascent: i32,
     /// The descent below the baseline, in font units, positive below it.
     pub descent: i32,
+    /// What is added between two lines, in font units: `hhea`'s `lineGap`, or
+    /// `sTypoLineGap` with the typo pair; 0 with the win pair.
+    pub line_gap: i32,
 }
 
 impl FaceLineMetrics {
-    /// The line metrics of these fields.
+    /// The line metrics of these fields, with no line gap.
     #[must_use]
     pub const fn new(units_per_em: u16, ascent: i32, descent: i32) -> Self {
         Self {
             units_per_em,
             ascent,
             descent,
+            line_gap: 0,
         }
+    }
+
+    /// These line metrics with the line gap `line_gap`, in font units.
+    #[must_use]
+    pub const fn with_line_gap(mut self, line_gap: i32) -> Self {
+        self.line_gap = line_gap;
+        self
     }
 }
 

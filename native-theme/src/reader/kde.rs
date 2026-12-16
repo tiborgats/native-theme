@@ -39,7 +39,7 @@ use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
 use crate::platform::kde_effects::{KdeGroup, kde_effects};
 use crate::preset::Preset;
 use crate::presets::kde::{
-    CHANGE_SELECTION_COLOR_DEFAULT, eight_bit, kde_scheme_under_accent, rgba,
+    CHANGE_SELECTION_COLOR_DEFAULT, FONT_FAMILY, eight_bit, kde_scheme_under_accent, rgba,
 };
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
@@ -58,7 +58,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
 /// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
-/// size ([`decoration_border_size`]); with `system-fonts`, the system font
+/// size ([`decoration_border_size`]); fontconfig's hint style for the UI
+/// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
 /// `fonts::face_by_style_name`) and each font's face's line metrics
 /// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
@@ -79,6 +80,7 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     #[cfg(not(feature = "portal"))]
     let portal_accent = None;
     let mut snapshot = snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent);
+    lay_hinting(&mut snapshot.overrides, &fontconfig_hinting);
     #[cfg(feature = "system-fonts")]
     name_faces(
         &ini,
@@ -556,10 +558,11 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 /// (`kcms/fonts/kxftconfig.cpp`). A written key is read as written: every
 /// Apply of the Fonts page writes what the page shows, and the page shows
 /// `none` and `hintnone` also where no fontconfig file, the system's or the
-/// user's, sets the value (`FontAASettingsStore::load`, `save`); X11 programs
-/// then get exactly these values, while a native Wayland program draws by
-/// fontconfig's own defaults, which this reader does not read. `None` where
-/// no field is stated.
+/// user's, sets the value (`FontAASettingsStore::load`, `save`). An X11
+/// program that reads the X resources then gets exactly these values; Qt
+/// under KDE takes fontconfig's under every platform plug-in, so [`read`]
+/// lays fontconfig's hint style over the one read here
+/// ([`fontconfig_hinting`]). `None` where no field is stated.
 fn text_rendering(ini: &Ini) -> Option<TextRendering> {
     let subpixel_order = ini
         .get("General", "XftSubPixel")
@@ -594,6 +597,49 @@ fn text_rendering(ini: &Ini) -> Option<TextRendering> {
         subpixel_order,
         None,
     ))
+}
+
+/// The hint style fontconfig gives the font `family`, as Qt under KDE takes
+/// it (design run 15, Q2: qfontconfigdatabase.cpp `defaultHintStyleFromMatch`
+/// at qtbase v6.12.1, which reads the desktop's own setting on no KDE
+/// platform), asked through its `fc-match` tool; `None` where that cannot be
+/// run or says none ([`hint_style`]).
+fn fontconfig_hinting(family: &str) -> Option<FontHinting> {
+    hint_style(&crate::detect::stdout_with_timeout(
+        "fc-match",
+        &[
+            "--format=%{hintstyle}",
+            &crate::fonts::fontconfig_family(family),
+        ],
+        crate::detect::SUBPROCESS_TIMEOUT,
+    )?)
+}
+
+/// The hint style of fontconfig's `hintstyle` value: 0 none, 1 slight, 2
+/// medium, 3 full (fontconfig.h `FC_HINT_NONE` to `FC_HINT_FULL`); `None` for
+/// anything else.
+fn hint_style(value: &str) -> Option<FontHinting> {
+    match value.trim() {
+        "0" => Some(FontHinting::None),
+        "1" => Some(FontHinting::Slight),
+        "2" => Some(FontHinting::Medium),
+        "3" => Some(FontHinting::Full),
+        _ => None,
+    }
+}
+
+/// `overrides` with the hint style `hinting` gives for the UI font's family,
+/// the preset's where the system states none, over the one of
+/// [`text_rendering`], which stays where `hinting` gives none.
+fn lay_hinting(overrides: &mut SystemOverrides, hinting: &impl Fn(&str) -> Option<FontHinting>) {
+    let family = overrides
+        .ui_font
+        .as_ref()
+        .and_then(|font| font.family.as_deref())
+        .unwrap_or(FONT_FAMILY);
+    if let Some(style) = hinting(family) {
+        overrides.text_rendering.get_or_insert_default().hinting = Some(style);
+    }
 }
 
 /// The colours, contrast scalars and colour effects `ini` states.
@@ -1146,7 +1192,9 @@ fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> boo
 /// ascender and descender where the table has 10 bytes and they are not
 /// both 0; then, where OS/2 has 78 bytes, its typo ascender and descender
 /// where `fsSelection` has `USE_TYPO_METRICS` (bit 7), else its win ascent
-/// and descent, each pair taken only where it is not 0 and 0. `None` where
+/// and descent, each pair taken only where it is not 0 and 0; the line gap
+/// is the one beside the pair taken, `hhea`'s `lineGap` or OS/2's
+/// `sTypoLineGap`, and 0 with the win pair. `None` where
 /// the face has embedded bitmaps (`bitmaps`: an `EBLC`, `CBLC` or `bdat`
 /// table, where Qt keeps FreeType's own metrics), where neither table gives
 /// a pair (FreeType's again), and where `head` gives no units per em or 0.
@@ -1165,25 +1213,25 @@ fn qt_line_metrics(
     let units_per_em = head
         .and_then(|head| be_u16(head, 18))
         .filter(|units| *units > 0)?;
-    let pair =
-        |ascent: i32, descent: i32| (ascent != 0 || descent != 0).then_some((ascent, descent));
+    let pair = |ascent: i32, descent: i32, line_gap: i32| {
+        (ascent != 0 || descent != 0).then(|| {
+            super::FaceLineMetrics::new(units_per_em, ascent, descent).with_line_gap(line_gap)
+        })
+    };
+    let signed = |table: &[u8], at: usize| be_i16(table, at).map(i32::from);
     let from_hhea = hhea.filter(|t| t.len() >= 10).and_then(|t| {
-        let ascent = be_i16(t, 4)?;
-        let descent = be_i16(t, 6)?;
-        pair(i32::from(ascent), i32::from(descent).saturating_neg())
+        let descender = signed(t, 6)?;
+        pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
     });
     let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
         if be_u16(t, 62)? & USE_TYPO_METRICS != 0 {
-            pair(
-                i32::from(be_i16(t, 68)?),
-                i32::from(be_i16(t, 70)?).saturating_neg(),
-            )
+            let descender = signed(t, 70)?;
+            pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
         } else {
-            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?))
+            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
         }
     });
-    let (ascent, descent) = from_os2.or(from_hhea)?;
-    Some(super::FaceLineMetrics::new(units_per_em, ascent, descent))
+    from_os2.or(from_hhea)
 }
 
 /// The big-endian `u16` at `at` in `table`.

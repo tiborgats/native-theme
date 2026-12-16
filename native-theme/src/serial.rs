@@ -12,8 +12,9 @@
 //! `[[widgets.<widget>.rules]]` entry. The snapshot is write-only: nothing
 //! reads it back, and a rule that states only some sides of a padding or a
 //! margin, or a text's `defined_size`, is not an entry a patch reads. A
-//! text's `centre_baseline`, the base's or one a rule restates
-//! (`TextProp::CentreBaseline`), is written under the key a text patch reads.
+//! text's `centre_baseline` and `line_gap`, the base's or one a rule restates
+//! (`TextProp::CentreBaseline`, `TextProp::LineGap`), are written under the
+//! keys a text patch reads.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -1140,8 +1141,9 @@ impl Serialize for PartStyle {
 }
 
 /// The properties the style states, as a text patch spells them, then its
-/// source size (`defined_size`) and its baseline's offset from a box's centre
-/// (`centre_baseline`) where it has them.
+/// source size (`defined_size`), its baseline's offset from a box's centre
+/// (`centre_baseline`) and what is added between its lines (`line_gap`) where
+/// it has them.
 impl Serialize for TextStyle {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let has = |bit: TextStated| self.stated.contains(bit);
@@ -1184,6 +1186,9 @@ impl Serialize for TextStyle {
         }
         if let Some(offset) = &self.centre_baseline {
             map.serialize_entry("centre_baseline", offset)?;
+        }
+        if let Some(gap) = &self.line_gap {
+            map.serialize_entry("line_gap", gap)?;
         }
         map.end()
     }
