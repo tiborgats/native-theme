@@ -20028,6 +20028,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 ColourRow::Listed(color) => Some(*color),
             })
             .swatch_texts(|row| *row == ColourRow::Custom)
+            .asks(|row| *row == ColourRow::Custom)
             .themed_font(&combo_label, |ours, font| ours.font(font))
             .id(COLOUR_COMBO_ID)
             .into(),

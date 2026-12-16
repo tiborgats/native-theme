@@ -71,6 +71,11 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
     let _ = named(&mut window, key::Named::End);
     assert_eq!(current(&window), None, "End is the field's");
+    assert!(
+        named(&mut window, key::Named::Enter),
+        "an Enter that chooses no row is the list's"
+    );
+    assert!(is_open(&window) && picked.borrow().is_empty());
     let _ = named(&mut window, key::Named::ArrowDown);
     let _ = named(&mut window, key::Named::ArrowDown);
     assert_eq!(current(&window), Some(1));

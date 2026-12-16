@@ -40,7 +40,8 @@ mod tests;
 /// column closes it; closed, Up, Down, Page Up and Page Down choose another
 /// option without opening it, as Qt's editable combo box does; while it is
 /// open Up and Down move its current row, Enter and Return take it (and
-/// still pass on to the window) and Escape closes the list; Space, Home,
+/// still pass on to the window where `combo_box.list_enter_reaches_parent`
+/// is true) and Escape closes the list; Space, Home,
 /// End and letters stay the field's, and Enter and Return pass on to the
 /// window while it is closed.
 ///
@@ -574,6 +575,7 @@ where
             size,
             font,
             ListKeys::Arrows,
+            &[],
         );
         Some(overlay::Element::new(Box::new(list)))
     }

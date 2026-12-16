@@ -165,6 +165,10 @@ pub(crate) struct DropDownLook {
     /// A colour's box in the field and in a row (`combo_box.swatch`) and
     /// the rows of a colour combo box's list, where the theme states it.
     pub(crate) swatch: Option<SwatchLook>,
+    /// Whether the Enter that chose a row of the open list reaches the
+    /// window too (`combo_box.list_enter_reaches_parent`): not where the
+    /// theme leaves it unstated.
+    pub(crate) enter_passes: bool,
 }
 
 /// `combo_box.swatch` and what it makes of a colour combo box's rows: the
@@ -355,6 +359,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
     Ok(DropDownLook {
         swatch: SwatchLook::of(r)?,
+        enter_passes: c.list_enter_reaches_parent == Some(true),
         states: [
             by_pointer(WidgetState::NONE)?,
             by_pointer(WidgetState::OPEN)?,
@@ -1136,6 +1141,10 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The widest row's text.
     widest: f32,
     keys: ListKeys,
+    /// Whether the Enter that chose a row passes on to the window.
+    enter_passes: bool,
+    /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
+    asks: &'b [bool],
 }
 
 impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
@@ -1148,9 +1157,9 @@ where
     /// of `options` (a row with a colour of `swatches` shown as its box),
     /// the theme's colour combo box's rows where one has a colour,
     /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
-    /// `look` with text `size` large in `font`. Texts that changed while
-    /// the list is open are measured again and the current row kept among
-    /// them.
+    /// `look` with text `size` large in `font`, the Enter on a row `asks`
+    /// marks kept. Texts that changed while the list is open are measured
+    /// again and the current row kept among them.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         state: &'b mut ListState<Renderer::Paragraph>,
@@ -1164,6 +1173,7 @@ where
         size: f32,
         font: Renderer::Font,
         keys: ListKeys,
+        asks: &'b [bool],
     ) -> Self {
         state.measure(texts, font, size, look.row_line(size));
         let opacity = state.appear.opacity(state.open, &look.list.comings);
@@ -1243,6 +1253,8 @@ where
             text_padding: text_padding(&look.list, colour_rows),
             widest: *widest,
             keys,
+            enter_passes: look.enter_passes,
+            asks,
         }
     }
 
@@ -1472,14 +1484,20 @@ where
         }) = event
         {
             let handled = match key {
-                // Enter and Return choose the current row and close, and
-                // still reach the window, as Qt's popup passes them on to
-                // its combo box's parent (K185).
+                // Enter and Return choose the current row and close. Where
+                // the theme says so they still reach the window, as Qt's
+                // popup passes them on to its combo box's parent (K185),
+                // but for a row that asks the application for something:
+                // what that opens has to find the window as it was. One
+                // that chose no row is the list's.
                 keyboard::Key::Named(Named::Enter) => {
                     if !repeat && let Some(row) = self.current.get() {
                         self.take(row, shell);
+                        if self.enter_passes && self.asks.get(row) != Some(&true) {
+                            return;
+                        }
                     }
-                    return;
+                    true
                 }
                 keyboard::Key::Named(Named::Escape) => {
                     if !repeat {
@@ -1609,8 +1627,9 @@ impl<P: text::Paragraph> State<P> {
 /// below the field where it fits, else above, else on the side with more
 /// room; the pointer, Up, Down, Home, End and a letter move the current
 /// row, Enter, Return or a click takes it (Enter and Return still pass on
-/// to the window), Space does nothing, Escape and a press elsewhere close
-/// the list.
+/// to the window where `combo_box.list_enter_reaches_parent` is true, but
+/// for a row of [`Self::asks`]), Space does nothing, Escape and a press
+/// elsewhere close the list.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -1634,6 +1653,8 @@ where
     swatches: Vec<Option<Color>>,
     /// Whether each option's text stands over its colour.
     texted: Vec<bool>,
+    /// Whether each option asks the application for something.
+    asking: Vec<bool>,
     /// The colour the field shows while no option is selected.
     color: Option<Color>,
     look: DropDownLook,
@@ -1678,6 +1699,7 @@ where
             on_close: None,
             swatches: Vec::new(),
             texted: Vec::new(),
+            asking: Vec::new(),
             color: None,
             look,
         })
@@ -1714,6 +1736,17 @@ where
     #[must_use]
     pub fn swatch_texts(mut self, over: impl Fn(&T) -> bool) -> Self {
         self.texted = self.options.iter().map(over).collect();
+        self
+    }
+
+    /// The options that ask the application for something, as a "Custom…" row
+    /// opens its colour dialog ([`Self::swatch_texts`] marks only how such a
+    /// row looks): the Enter that takes one in the open list never passes on
+    /// to the window, so it doesn't accept the dialog the drop-down stands
+    /// in.
+    #[must_use]
+    pub fn asks(mut self, asks: impl Fn(&T) -> bool) -> Self {
+        self.asking = self.options.iter().map(asks).collect();
         self
     }
 
@@ -2184,6 +2217,7 @@ where
             size,
             font,
             ListKeys::All,
+            &self.asking,
         );
         Some(overlay::Element::new(Box::new(list)))
     }

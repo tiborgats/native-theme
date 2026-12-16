@@ -6,10 +6,12 @@ use iced_core::keyboard::key;
 use iced_core::text::{Paragraph as _, Renderer as _};
 use iced_core::time::{Duration, Instant};
 use iced_core::{Renderer as _, clipboard};
+use iced_test::runtime::user_interface::{Cache, UserInterface};
 use native_theme::{ComboBoxRule, Direction, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
+use crate::widgets::{Button, ButtonKind, Dialog};
 
 const ID: &str = "drop-down";
 /// A window that holds the drop-down 20 in from its top left corner.
@@ -1410,6 +1412,76 @@ fn keys() -> TestResult {
     );
     assert!(!open(&window), "Enter closes");
     assert_eq!(*picked.borrow(), ["Blueberry"]);
+    Ok(())
+}
+
+/// What a drop-down in an open dialog of `r` and the dialog's default button
+/// send for a row chosen by `to` and Enter in the open list: of "one" and
+/// of "Custom…", which asks the application for something.
+fn enter_in_a_dialog(
+    r: &ResolvedTheme,
+    to: key::Named,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    const ROWS: [&str; 2] = ["one", "Custom…"];
+    let own = DropDown::new(r, &ROWS[..], ROWS.first(), |row: &str| row.to_owned())?
+        .asks(|row| *row == "Custom…")
+        .id(ID);
+    let accept = Button::new(r, ButtonKind::Default, iced_widget::text("OK"))?
+        .on_press_maybe(Some("OK".to_owned()));
+    let behind = iced_widget::Space::new()
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let dialog: Element<'_, String, Theme, iced::Renderer> = Dialog::new(r, behind, own)?
+        .footer([accept])
+        .open(true)
+        .id("dialog")
+        .into();
+    let mut renderer = renderer()?;
+    let mut ui = UserInterface::build(dialog, SIZE, Cache::new(), &mut renderer);
+    let mut messages = Vec::new();
+    let mut send = |ui: &mut UserInterface<'_, _, _, _>, renderer: &mut _, event| {
+        let _ = ui.update(
+            &[event],
+            mouse::Cursor::Unavailable,
+            renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+    };
+    let start = Instant::now();
+    for at in [start, start + Duration::from_secs(1)] {
+        let frame = Event::Window(window::Event::RedrawRequested(at));
+        send(&mut ui, &mut renderer, frame);
+    }
+    ui.operate(
+        &renderer,
+        &mut widget::operation::focusable::focus::<()>(widget::Id::new(ID)),
+    );
+    for key in [key::Named::Space, to, key::Named::Enter] {
+        let event = key_event(keyboard::Key::Named(key), None, false);
+        send(&mut ui, &mut renderer, event);
+    }
+    // The button the dialog accepted by sends its message in the next frame.
+    let frame = window::Event::RedrawRequested(start + Duration::from_secs(2));
+    send(&mut ui, &mut renderer, Event::Window(frame));
+    Ok(messages)
+}
+
+/// The Enter that takes a row of the open list accepts the dialog behind it
+/// where the theme says it reaches the parent, as kde-breeze does (K185),
+/// not where the theme says nothing, and never on a row that asks the
+/// application for something.
+#[test]
+fn enter_on_a_row_reaches_the_dialog_where_the_theme_says_so() -> TestResult {
+    let kde = kde();
+    let unstated = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(unstated.combo_box.list_enter_reaches_parent, None);
+    let home = key::Named::Home;
+    let end = key::Named::End;
+    assert_eq!(enter_in_a_dialog(&kde, home)?, ["one", "OK"]);
+    assert_eq!(enter_in_a_dialog(&kde, end)?, ["Custom…"]);
+    assert_eq!(enter_in_a_dialog(&unstated, home)?, ["one"]);
+    assert_eq!(enter_in_a_dialog(&unstated, end)?, ["Custom…"]);
     Ok(())
 }
 

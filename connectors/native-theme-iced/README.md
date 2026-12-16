@@ -288,6 +288,12 @@ let controls: Column<'_, Message> = column![
   text stands over their box (a "Custom…" row: the text and the colour dialog
   are the application's), in black or white by the box's colour, and
   `swatch_shown` gives the field a colour that is in no row.
+- Enter and Return on the open list of `widgets::DropDown` and
+  `widgets::ComboBox` take its row and close it, and reach the window too, so
+  that a dialog's default button takes them, only where
+  `combo_box.list_enter_reaches_parent` is true (kde-breeze). On a row
+  `DropDown::asks` marks, one that asks the application for something, as
+  "Custom…" does, they never do.
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
@@ -436,7 +442,10 @@ let controls: Column<'_, Message> = column![
   `Scrollable`'s.
 - `widgets::ProgressBar` — a progress bar filled to a value of 0 to 1, in the
   theme's groove and fill, as high as `progress_bar.track`'s least height and
-  no narrower than its least width (`width`). A new value is shown by
+  no narrower than its least width (`width`). `label` shows the value's text
+  at its end in `progress_bar.label`, centred in the room of "100%" or its
+  own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
+  `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. The bar of an unknown value (`None`) is not finished: it
   is filled whole, without the moving stripes a theme states.
