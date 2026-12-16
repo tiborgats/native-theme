@@ -211,6 +211,48 @@ fn a_hovered_rows_line_is_breezes(cx: &mut TestAppContext) {
     }
 }
 
+/// A selected row's highlight, its line in its fill's colour, is whole in its
+/// round corners at each scale: every pixel there that lies wholly inside it
+/// is that colour.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_selected_rows_corners_are_whole(cx: &mut TestAppContext) {
+    use super::part_frame::{from_edge, shaded};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let chosen = r.list.highlight(WidgetState::SELECTED);
+        let fill = crate::fill_of(&chosen, "list.highlight(SELECTED)");
+        let (Ok(Some(fill)), Some(radius)) = (fill, crate::radius_of(&chosen)) else {
+            panic!("kde-breeze states the selected row's fill and corners");
+        };
+        let want = fill.to_rgb();
+        let cx = rows_window_under(cx, &r);
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let row = bounds(cx, ROWS[1]);
+            let b = quads_in(cx, row)
+                .into_iter()
+                .find(|q| q.background.as_solid() == Some(fill))
+                .expect("the highlight")
+                .bounds;
+            for at in 0..64 {
+                let (x, y) = ((at % 8) as f32 + 0.5, (at / 8) as f32 + 0.5);
+                let (x, y) = (b.origin.x.0 + x, b.origin.y.0 + y);
+                if from_edge(b, radius * scale, x, y) <= -0.5 {
+                    let got = shaded(cx, x, y, gpui::red());
+                    let off = [got.r - want.r, got.g - want.g, got.b - want.b];
+                    assert!(
+                        off.iter().all(|by| by.abs() <= 1.0 / 255.0),
+                        "{:?} at {scale}, {at}: {got:?}",
+                        ctx.scheme
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// A row's text in `list.item_label`'s colour at its state: at rest, under
 /// the pointer and selected, read from the glyphs, under kde-breeze light
 /// given a hovered text colour of its own, as no preset letters a hovered

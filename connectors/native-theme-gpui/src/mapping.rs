@@ -1424,6 +1424,31 @@ pub fn icon_sizes(r: &ResolvedTheme) -> &IconSizes {
     &r.icons.sizes
 }
 
+/// The stated colour of `icon` as an icon of one colour is painted: in its
+/// grey where the icon states `Grayscale`, at the icon's opacity.
+pub(crate) fn icon_color(icon: &native_theme::IconStyle) -> Hsla {
+    use native_theme::{IconRenderingMode, IconStated, icons};
+    let greyed = icon.stated.contains(IconStated::RENDERING_MODE)
+        && icon.rendering_mode == IconRenderingMode::Grayscale;
+    let own = if greyed {
+        icons::gray(icon.color)
+    } else {
+        icon.color
+    };
+    at_icon_opacity(icon, hsla(own))
+}
+
+/// `colour`, which `icon` is painted in, its alpha times the icon's opacity
+/// where that is stated.
+pub(crate) fn at_icon_opacity(icon: &native_theme::IconStyle, colour: Hsla) -> Hsla {
+    let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
+    if stated && icon.opacity.is_finite() {
+        colour.opacity(icon.opacity)
+    } else {
+        colour
+    }
+}
+
 /// The four text roles of 0.7.2's `text_scale`, each the typography's style
 /// at its home laid over the body (`Typography::over_body`), or the body's
 /// where the theme defines no such role (the table of homes, rows

@@ -147,7 +147,7 @@ pub struct ButtonLook {
     /// `button.label(state).color`, with HOVER and PRESSED added.
     pub label: ButtonColors,
     /// `button.icon(state).color`, with HOVER and PRESSED added; where the
-    /// icon states none, the label's.
+    /// icon states none, the label's; at the icon's opacity where stated.
     pub icon: ButtonColors,
     /// `button.icon(state).size`; `None` where unstated, for
     /// [`BUTTON_ICON_SIZE`].
@@ -205,9 +205,9 @@ impl ButtonLook {
         let icon_colour = |extra, label: Hsla| {
             let icon = icon(extra);
             if icon.stated.contains(IconStated::COLOR) {
-                crate::hsla(icon.color)
+                crate::icon_color(&icon)
             } else {
-                label
+                crate::at_icon_opacity(&icon, label)
             }
         };
         let rest_icon = icon(WidgetState::NONE);

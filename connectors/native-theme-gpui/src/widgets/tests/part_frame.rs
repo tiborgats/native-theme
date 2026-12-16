@@ -652,7 +652,13 @@ fn a_parts_fill_ends_where_its_line_is_aligned(cx: &mut TestAppContext) {
     for alpha in [1.0, 0.4] {
         for all_round in [true, false] {
             for (align, share) in ALIGNS {
-                for (width, scale) in [(2.0_f32, 1.0_f32), (1.0, 1.0), (1.0, 2.0)] {
+                for (width, scale) in [
+                    (2.0_f32, 1.0_f32),
+                    (1.0, 1.0),
+                    (1.0, 1.25),
+                    (1.0, 1.5),
+                    (1.0, 2.0),
+                ] {
                     let part = lined(width, alpha, align, all_round);
                     let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
                     cx.simulate_scale_factor_change(scale);
@@ -661,15 +667,137 @@ fn a_parts_fill_ends_where_its_line_is_aligned(cx: &mut TestAppContext) {
                     let y = b.origin.y.0 + (b.size.height.0 / 2.0).floor() + 0.5;
                     let mut at =
                         |x: f32| f32::from(composited(cx, b.origin.x.0 + x, y, gpui::white())[0]);
-                    let line = (width * scale) as usize;
+                    // gpui's: halves toward zero.
+                    let line = (width * scale - 0.5).ceil();
+                    let end = match align {
+                        StrokeAlign::Outside => line,
+                        _ => share * width * scale,
+                    };
+                    let line = line as usize;
                     let what = format!("{align:?}, {width} at {scale}, {alpha}, {all_round}");
                     assert_eq!(at(-0.5), 255.0, "{what}: outside the box");
                     for pixel in 0..line {
-                        let covered = (pixel as f32 + 1.0 - share * width * scale).clamp(0.0, 1.0);
+                        let covered = (pixel as f32 + 1.0 - end).clamp(0.0, 1.0);
                         let (got, want) = (at(pixel as f32 + 0.5), red(covered, alpha));
                         assert!((got - want).abs() <= 1.0, "{what}, {pixel}: {got}, {want}");
                     }
                     assert_eq!(at(line as f32 + 0.5), 0.0, "{what}: the fill");
+                }
+            }
+        }
+    }
+}
+
+/// The signed distance of the device point `(x, y)` from the edge of a box
+/// of the corner radius `radius`, negative inside (gpui-pre-wgpu 0.3.16
+/// `src/shaders.wgsl`, `quad_sdf_impl`).
+#[cfg(not(feature = "gpui-fast"))]
+pub(super) fn from_edge(b: Bounds<gpui::ScaledPixels>, radius: f32, x: f32, y: f32) -> f32 {
+    let half = (b.size.width.0 / 2.0, b.size.height.0 / 2.0);
+    let corner = (
+        (x - b.origin.x.0 - half.0).abs() - half.0 + radius,
+        (y - b.origin.y.0 - half.1).abs() - half.1 + radius,
+    );
+    corner.0.max(0.0).hypot(corner.1.max(0.0)) + corner.0.max(corner.1).min(0.0) - radius
+}
+
+/// The device pixel whose centre is `(x, y)` as gpui's quad shader draws the
+/// window's quads over `ground`, round corners with it (gpui-pre-wgpu 0.3.16
+/// `src/shaders.wgsl`, `fs_quad`): each of one corner radius and one line
+/// width all round. Official GPUI's scene, in paint order.
+#[cfg(not(feature = "gpui-fast"))]
+pub(super) fn shaded(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsla) -> Rgba {
+    let quads = cx.update(|window, _| scene_quads(window));
+    quads.into_iter().fold(ground.to_rgb(), |under, q| {
+        let outer = from_edge(q.bounds, q.corner_radii.top_left.0, x, y);
+        let width = q.border_widths.top.0;
+        let fill = q.background.as_solid().unwrap_or_default().to_rgb();
+        let line = q.border_color.to_rgb();
+        let lined = if width > 0.0 {
+            (0.5 + outer + width).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // The line over the fill, where it is, and both over what is under.
+        let a = line.a + fill.a * (1.0 - line.a);
+        let over = |l: f32, f: f32| {
+            if a > 0.0 {
+                (l * line.a + f * fill.a * (1.0 - line.a)) / a
+            } else {
+                0.0
+            }
+        };
+        let mixed = |f: f32, l: f32| f + (l - f) * lined;
+        let covered = (0.5 - outer).clamp(0.0, 1.0) * mixed(fill.a, a);
+        let laid = |u: f32, l: f32, f: f32| u + (mixed(f, over(l, f)) - u) * covered;
+        Rgba {
+            r: laid(under.r, line.r, fill.r),
+            g: laid(under.g, line.g, fill.g),
+            b: laid(under.b, line.b, fill.b),
+            a: 1.0,
+        }
+    })
+}
+
+/// In a round corner the fill ends under the line as it does on a side: at
+/// scale 4, under a translucent line 2 wide at `Center`, the line's outer
+/// four pixels along the arc lie over the ground alone and its inner four
+/// over the fill.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_parts_fill_ends_under_its_line_in_a_corner_too(cx: &mut TestAppContext) {
+    let mut part = lined(2.0, 0.4, StrokeAlign::Center, true);
+    part.corners.radius = CornerRadius::Uniform(10.0);
+    part.stated |= PartStated::CORNERS;
+    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+    cx.simulate_scale_factor_change(4.0);
+    redraw(cx);
+    let b = device_box(cx);
+    let mut read = [0; 3];
+    for row in 0..40 {
+        for column in 0..40 {
+            let at = |from: f32, by: i32| from + by as f32 + 0.5;
+            let (x, y) = (at(b.origin.x.0, column), at(b.origin.y.0, row));
+            let deep = -from_edge(b, 40.0, x, y);
+            let (band, want) = if (0.5..3.5).contains(&deep) {
+                (0, Color::new(0.6, 0.6, 0.6, 1.0))
+            } else if (4.5..7.5).contains(&deep) {
+                (1, Color::new(0.0, 0.0, 0.6, 1.0))
+            } else if deep >= 8.5 {
+                (2, BLUE)
+            } else {
+                continue;
+            };
+            let got = shaded(cx, x, y, gpui::white());
+            assert!(same(got, want), "{deep} inside: {got:?}");
+            read[band] += 1;
+        }
+    }
+    assert!(read.iter().all(|pixels| *pixels > 20), "{read:?}");
+}
+
+/// A part whose opaque line has its fill's colour is one shape of it: in its
+/// round corners every pixel that lies wholly inside the box is that colour,
+/// at each scale, so nothing of the ground shows between the two.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_line_of_the_fills_colour_leaves_no_speck_in_a_corner(cx: &mut TestAppContext) {
+    let mut part = filled(BLUE);
+    part.stroke = Stroke::uniform_aligned(1.0, BLUE, StrokeAlign::Center);
+    part.corners.radius = CornerRadius::Uniform(5.0);
+    part.stated |= PartStated::STROKE | PartStated::CORNERS;
+    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let b = device_box(cx);
+        for row in 0..8 {
+            for column in 0..8 {
+                let at = |from: f32, by: i32| from + by as f32 + 0.5;
+                let (x, y) = (at(b.origin.x.0, column), at(b.origin.y.0, row));
+                if from_edge(b, 5.0 * scale, x, y) <= -0.5 {
+                    let got = shaded(cx, x, y, gpui::white());
+                    assert!(same(got, BLUE), "{scale}, {column} {row}: {got:?}");
                 }
             }
         }

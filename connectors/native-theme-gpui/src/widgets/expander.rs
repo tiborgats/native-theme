@@ -18,7 +18,7 @@ use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, Widge
 use super::{
     FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds, part_bounds_above,
 };
-use crate::{Mapped, hsla};
+use crate::Mapped;
 
 /// A title row's side padding where `expander.header(NONE)` states no
 /// side, and its body's: gpui-component's `AccordionItem` at the default
@@ -154,7 +154,7 @@ impl ExpanderLook {
                 hovered
                     .from_state
                     .contains(IconStated::COLOR)
-                    .then(|| hsla(hovered.color)),
+                    .then(|| crate::icon_color(&hovered)),
                 "expander.arrow(HOVER).color",
             ),
             arrow_size: arrow
@@ -192,7 +192,7 @@ fn stated<T>(value: Option<T>, home: &'static str) -> Option<T> {
 fn icon_color(icon: &IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| hsla(icon.color))
+        .then(|| crate::icon_color(icon))
 }
 
 /// Where an arrow points: `leading` (before its title) or not, its item

@@ -464,8 +464,8 @@ impl Steps {
         let colour = |icon: &IconStyle| {
             icon.stated
                 .contains(IconStated::COLOR)
-                .then(|| crate::hsla(icon.color))
-                .or(text)
+                .then(|| crate::icon_color(icon))
+                .or_else(|| text.map(|text| crate::at_icon_opacity(icon, text)))
         };
         let rest = arrow(WidgetState::NONE);
         let chevron = r.combo_box.chevron(WidgetState::NONE);

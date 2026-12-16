@@ -131,7 +131,7 @@ impl CheckboxLook {
         disabled: bool,
     ) -> Mapped<Self> {
         use crate::{
-            control_line, fill as part_fill, hsla, padding_of, radius, stated, stroke_color,
+            control_line, fill as part_fill, icon_color, padding_of, radius, stated, stroke_color,
             text_color,
         };
         use native_theme::{IconStated, PartStated, StyleQuery, WidgetState};
@@ -202,7 +202,7 @@ impl CheckboxLook {
             if !check.stated.contains(IconStated::COLOR) {
                 return Err(crate::Unmapped("checkbox.checkmark(CHECKED).color"));
             }
-            hsla(check.color)
+            icon_color(&check)
         };
         let check = r.checkbox.checkmark(WidgetState::NONE);
         finite(
@@ -664,7 +664,7 @@ pub(super) fn checked_disabled_mark(
             "checkbox.checkmark(DISABLED|CHECKED).color",
         ));
     }
-    Ok(Some(crate::hsla(checked.color)))
+    Ok(Some(crate::icon_color(checked)))
 }
 
 /// A disabled, checked control's state.
@@ -1950,7 +1950,7 @@ impl CheckboxLook {
     ///
     /// As [`CheckboxLook::of`]'s.
     pub fn mixed(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use crate::{Unmapped, fill, hsla, stroke_color};
+        use crate::{Unmapped, fill, icon_color, stroke_color};
         use native_theme::{IconStated, IconStyle, PartStated, StyleQuery, WidgetState};
         const MIXED: WidgetState = WidgetState::INDETERMINATE;
         let off = WidgetState::DISABLED | MIXED;
@@ -2021,7 +2021,7 @@ impl CheckboxLook {
         }
         let colour = |icon: &IconStyle, home: &'static str| {
             if icon.stated.contains(IconStated::COLOR) {
-                Ok(hsla(icon.color))
+                Ok(icon_color(icon))
             } else {
                 Err(Unmapped(home))
             }

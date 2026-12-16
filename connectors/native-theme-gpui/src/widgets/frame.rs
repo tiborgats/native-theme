@@ -769,10 +769,17 @@ impl Look {
         if let Some((colour, width)) = border {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
-            // quad's. A fill that ends under the line is a quad of its own.
-            let ends_at_the_edge = self.fill_radii.is_none()
-                && !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
-            let background = if ends_at_the_edge {
+            // quad's. A fill that ends under the line is a quad of its own,
+            // unless an opaque line has its colour: where the fill ends then
+            // shows nowhere, but the pixels a round corner's arc crosses
+            // would show the ground between the two quads. So is a fill with
+            // corners of its own.
+            let ends_at_the_edge =
+                !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
+            let of_one_colour =
+                self.fill == Some(colour) && colour.a >= 1.0 && width * scale >= 1.0;
+            let one_quad = self.fill_radii.is_none() && (ends_at_the_edge || of_one_colour);
+            let background = if one_quad {
                 self.fill.map(faded).unwrap_or_default()
             } else {
                 self.paint_fill(bounds, radii, &faded, window);
@@ -983,7 +990,8 @@ fn border_colour(sides: &StrokeSides) -> Option<(Hsla, f32)> {
 /// The colours of `self` mixed `t` of the way to `to`'s ([`mix`]), its
 /// opacity likewise; the rest is `to`'s at once. A fill or a side that one
 /// look has and the other has not is mixed with a transparent one of its
-/// colour; lists of shadows that differ in length or kind are `to`'s.
+/// colour, the fill ending under it as under that look's line; lists of
+/// shadows that differ in length or kind are `to`'s.
 impl Interpolate for Look {
     fn interpolate(&self, to: &Self, t: f32) -> Self {
         let clear = |colour: Hsla| Hsla { a: 0.0, ..colour };
@@ -999,6 +1007,9 @@ impl Interpolate for Look {
         for (side, (from, target)) in out.sides.iter_mut().zip(self.sides.iter().zip(to.sides)) {
             let width = target.or(*from).map(|(_, width)| width);
             *side = mixed(from.map(|(c, _)| c), target.map(|(c, _)| c)).zip(width);
+        }
+        if to.sides.iter().all(Option::is_none) {
+            out.align = self.align;
         }
         let alike = self.shadows.len() == to.shadows.len()
             && self

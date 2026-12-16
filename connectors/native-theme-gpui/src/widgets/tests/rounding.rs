@@ -419,9 +419,14 @@ mod baselines {
                         .into_any_element()
                 }),
             );
-            for name in ["tab-a", "tab-b"] {
-                let tab = bounds(cx, name);
+            for (name, label) in [("tab-a", "tab-a-label"), ("tab-b", "tab-b-label")] {
+                let (tab, label) = (bounds(cx, name), bounds(cx, label));
                 assert_eq!(tab.size.height, px(high), "{name} at {points} pt");
+                let off = f32::from(centre(label).y) - f32::from(centre(tab).y);
+                assert!(
+                    off.abs() <= 0.5,
+                    "{name} at {points} pt: the label {off} off"
+                );
             }
         }
     }
