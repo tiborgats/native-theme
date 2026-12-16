@@ -19,8 +19,11 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
+use crate::fade::outer_fade;
 use crate::indicator::{Outline, under_line};
 use crate::{look, marks, reads, scope};
+
+const NONE: WidgetState = WidgetState::NONE;
 
 /// What a checkable item is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +106,8 @@ impl<'a> Row<'a> {
 ///
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
-/// no click and no focus. With no atlas installed it is egui's own: a `Button`, a `Checkbox` or
+/// no click and no focus. egui fades it by `Visuals::disabled_alpha`, once, a part apart for
+/// which the theme states another colour or opacity than at rest, which is drawn as stated. With no atlas installed it is egui's own: a `Button`, a `Checkbox` or
 /// a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
@@ -181,7 +185,8 @@ impl egui::Widget for Item<'_> {
 /// left. It is centred in the column `menu.arrow_column` states, `[0]` from the item's trailing
 /// edge and `[1]` wide, painted in the trailing padding as the indicator is in the leading one;
 /// unstated, it is the row's last content. While its submenu is open
-/// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted).
+/// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted),
+/// but not while the submenu waits to close, as a menu has one highlighted row (K225).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
@@ -219,7 +224,10 @@ impl<'a> SubMenu<'a> {
         let open = MenuState::from_ui(ui, |state, _| {
             state.open_item == Some(EguiSubMenu::id_from_widget_id(id))
         });
-        let response = draw(ui, self.row, true, open);
+        let sub = EguiSubMenu::id_from_widget_id(id);
+        let closes = r.timings.menu_hover_close_ms.filter(|_| open);
+        let waits = closes.is_some() && waits_to_close(ui, id, sub);
+        let response = draw(ui, self.row, true, open && !waits);
         let mut config = MenuConfig::find(ui);
         let mut handed = response.clone();
         if let Some([gap, down]) = r.menu.submenu_offset {
@@ -227,14 +235,15 @@ impl<'a> SubMenu<'a> {
             let lift = 0.5 * egui::Frame::menu(ui.style()).total_margin().sum().y;
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
-        let mut call = open
-            || response.clicked()
-            || response.has_focus()
-            || hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
-        let sub = EguiSubMenu::id_from_widget_id(id);
+        let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
+        // a click and a key are egui's in the pass they come in
+        let (clicked, focused) = (response.clicked(), response.has_focus());
+        let mut call = open || clicked || focused || rested;
+        let mut next = false;
         if !open {
             ui.data_mut(|d| d.remove::<Pointer>(left_key(sub)));
-            if call && response.enabled() && on_row(ui, &response) && close_left(ui) {
+            next = rested && !clicked && response.enabled() && on_row(ui, &response);
+            if next && !focused && close_left(ui) {
                 // in the next pass, as the other may be drawn in this one
                 call = false;
                 ui.ctx().request_repaint();
@@ -245,7 +254,10 @@ impl<'a> SubMenu<'a> {
         } else {
             None
         };
-        if let Some(ms) = r.timings.menu_hover_close_ms.filter(|_| open) {
+        if next && focused && close_left(ui) {
+            ui.ctx().request_repaint();
+        }
+        if let Some(ms) = closes {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
         }
         (response, inner)
@@ -265,6 +277,15 @@ enum Pointer {
 /// Where the [`Pointer`] of the open submenu `sub` is kept.
 fn left_key(sub: egui::Id) -> egui::Id {
     sub.with("native_theme_egui_widgets::menu::left_since")
+}
+
+/// Whether the open submenu `sub` of the row `id`, which the pointer has been on or in, has it
+/// elsewhere now: it waits to close, and its row is no longer the menu's highlighted one.
+fn waits_to_close(ui: &egui::Ui, id: egui::Id, sub: egui::Id) -> bool {
+    let row = ui.ctx().read_response(id);
+    ui.data(|d| d.get_temp::<Pointer>(left_key(sub))).is_some()
+        && !row.is_some_and(|row| on_row(ui, &row))
+        && !in_submenu(ui, sub)
 }
 
 /// Closes the submenu open in the menu of `ui` where [`keep_open`] alone keeps it, for another to
@@ -787,6 +808,13 @@ fn icon_size(icon: &IconStyle) -> Option<f32> {
         .and_then(scope::length)
 }
 
+/// An icon style's opacity, where stated.
+fn icon_opacity(icon: &IconStyle) -> Option<f32> {
+    icon.stated
+        .contains(IconStated::OPACITY)
+        .then_some(icon.opacity)
+}
+
 /// An icon style's pen, where stated and finite.
 fn icon_pen(icon: &IconStyle) -> Option<f32> {
     icon.stated
@@ -983,6 +1011,23 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let own_pen = ui.visuals().widgets.inactive.fg_stroke.width;
     let text_color = label.unwrap_or_else(|| ui.visuals().text_color());
 
+    // where the theme states another colour or opacity for a disabled item, that is final: the
+    // opacity `Ui::disable` multiplies by `Visuals::disabled_alpha` is given back, and a part the
+    // theme dims by nothing else takes it by its colour
+    let own_label = !enabled && label != label_rest;
+    let own_icon = !enabled && icon_opacity(&menu.icon(q)) != icon_opacity(&menu.icon(NONE));
+    let own = own_label || own_icon;
+    let alpha = ui.visuals().disabled_alpha();
+    let undimmed = outer_fade(ui).map_or(ui.opacity(), |(_, before)| before);
+    let dim = |stated: bool, color: egui::Color32| {
+        if own && !stated {
+            color.gamma_multiply(alpha)
+        } else {
+            color
+        }
+    };
+    let text_color = dim(own_label, text_color);
+
     // the frame: the state's look, the resting item's paddings and height
     let padding = ui.spacing().button_padding;
     let [top, right, bottom, left] = padding_of(&rest);
@@ -1062,6 +1107,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     if let Some(picture) = picture {
         let icon = menu.icon(q);
         let picture = reads::picture(picture, icon_disabled.filter(|_| !enabled), &icon);
+        let tint = picture.image_options().tint;
+        let picture = picture.tint(dim(own_icon, tint));
         let picture = match icon_size(&icon) {
             Some(side) => picture.fit_to_exact_size(egui::Vec2::splat(side)),
             None => picture,
@@ -1075,18 +1122,20 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     }
     if let Some(shortcut) = shortcut {
         let text = egui::RichText::new(shortcut);
-        contents.push_right(match reads::text_color_of(&menu.shortcut(q)) {
-            Some(color) => text.color(color),
-            None => text.weak(),
-        });
+        let color = reads::text_color_of(&menu.shortcut(q));
+        let stated = color != reads::text_color_of(&menu.shortcut(NONE));
+        let color = color.unwrap_or_else(|| ui.visuals().weak_text_color());
+        contents.push_right(text.color(dim(stated, color)));
     }
     // the label and the shortcut, as egui's `Button::shortcut_text` reports them
     let label_text = contents.text().map(|t| t.to_string()).unwrap_or_default();
     let arrow = arrow.then(|| {
         let icon = menu.submenu_arrow(q);
+        let color = reads::icon(&icon);
+        let stated = color != reads::icon(&menu.submenu_arrow(NONE));
         Arrow {
             side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
-            color: reads::icon(&icon),
+            color: color.map(|color| dim(stated, color)),
             width: icon_pen(&icon).unwrap_or(own_pen),
             mark: r.marks.arrow.clone().filter(marks::known),
             rtl,
@@ -1112,12 +1161,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     }
 
     let font = item_font(ui, atlas.as_ref(), r);
-    // the theme's disabled colours are final: the disabled scope keeps the click and the focus
-    // away, and the opacity it multiplies by `Visuals::disabled_alpha` is given back
-    let outer = ui.opacity();
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
-            ui.set_opacity(outer);
+            if own {
+                ui.set_opacity(undimmed);
+            }
             let shown = egui::WidgetAtom::new(contents)
                 .id(id)
                 .sense(egui::Sense::click())

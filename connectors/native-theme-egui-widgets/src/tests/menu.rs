@@ -656,6 +656,258 @@ fn an_open_submenu_closes_wherever_the_pointer_has_gone() -> TestResult {
     Ok(())
 }
 
+/// An open menu of three submenus with a plain item among them, drawn pass by pass.
+struct Subs {
+    ctx: egui::Context,
+    t: Cell<f64>,
+    /// The rows: the submenus `"First"`, `"Middle"`, the item `"Plain"`, the submenu `"Last"`.
+    rows: RefCell<Vec<egui::Response>>,
+    /// The place of each submenu that shows.
+    shown: Cell<[Option<egui::Rect>; 3]>,
+}
+
+impl Subs {
+    fn new(theme: &NtTheme) -> Self {
+        let subs = Self {
+            ctx: installed(theme),
+            t: Cell::new(0.0),
+            rows: RefCell::default(),
+            shown: Cell::new([None; 3]),
+        };
+        let _ = opened(&subs.ctx, &subs.t, &mut |ui| subs.content(ui));
+        subs.t.set(subs.t.get() + 1.0);
+        subs
+    }
+
+    fn content(&self, ui: &mut egui::Ui) {
+        let sub = |ui: &mut egui::Ui, name: &str| {
+            let (row, shown) = SubMenu::new(name).show(ui, |ui| ui.add(Item::new("Inner")));
+            (row, shown.map(|shown| shown.response.rect))
+        };
+        let (first, in_first) = sub(ui, "First");
+        let (middle, in_middle) = sub(ui, "Middle");
+        let plain = ui.add(Item::new("Plain"));
+        let (last, in_last) = sub(ui, "Last");
+        self.rows.replace(vec![first, middle, plain, last]);
+        self.shown.set([in_first, in_middle, in_last]);
+    }
+
+    fn step(&self, after: f64, events: Vec<egui::Event>) -> egui::FullOutput {
+        self.t.set(self.t.get() + after);
+        self.shown.set([None; 3]);
+        let input = at_with(self.t.get(), events);
+        bar(&self.ctx, input, &mut |ui| self.content(ui)).0
+    }
+
+    /// Which submenus show.
+    fn open(&self) -> [bool; 3] {
+        self.shown.get().map(|shown| shown.is_some())
+    }
+
+    fn row(&self, n: usize) -> egui::Rect {
+        self.rows.borrow()[n].rect
+    }
+
+    /// Which rows are filled, in a pass.
+    fn filled(&self, out: &egui::FullOutput) -> Vec<bool> {
+        let rows = self.rows.borrow();
+        let filled = |row: &egui::Response| fill_over(out, row.rect).is_some();
+        rows.iter().map(filled).collect()
+    }
+
+    /// The submenu `"Middle"` opened by the pointer on its row, which has then left it for the
+    /// row `n` a moment ago.
+    fn left_for(theme: &NtTheme, n: usize) -> Self {
+        let subs = Self::new(theme);
+        let _ = subs.step(0.0, moved(subs.row(1).center()));
+        for _ in 0..3 {
+            let _ = subs.step(1.0, vec![]);
+        }
+        assert_eq!(subs.open(), [false, true, false]);
+        let _ = subs.step(0.01, moved(subs.row(n).center()));
+        subs
+    }
+}
+
+/// A click on the row of another submenu, or Enter on it while it has the focus, opens that one in
+/// its own pass while the one left waits to close, above it and below.
+#[test]
+fn a_click_on_another_submenu_is_not_put_off() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (n, want) in [(0, [true, false, false]), (3, [false, false, true])] {
+        let subs = Subs::left_for(&theme, n);
+        assert_eq!(subs.open(), [false, true, false], "{n}: it waits");
+        let at = subs.row(n).center();
+        let _ = subs.step(0.02, button(at, true));
+        assert_eq!(subs.open(), [false, true, false], "{n}: held");
+        let _ = subs.step(0.02, button(at, false));
+        for after in [0.0, 0.02, 1.0] {
+            let _ = subs.step(after, vec![]);
+            assert_eq!(subs.open(), want, "{n}: clicked, {after}");
+        }
+
+        let subs = Subs::left_for(&theme, n);
+        let id = subs.rows.borrow()[n].id;
+        subs.ctx.memory_mut(|m| m.request_focus(id));
+        for _ in 0..40 {
+            // the time to open it runs out while it has the focus
+            let _ = subs.step(0.01, vec![]);
+        }
+        assert_eq!(subs.open(), want, "{n}: focused, the pointer on it");
+
+        let subs = Subs::left_for(&theme, n);
+        let id = subs.rows.borrow()[n].id;
+        subs.ctx.memory_mut(|m| m.request_focus(id));
+        let _ = subs.step(0.01, vec![]);
+        assert_eq!(subs.open(), [false, true, false], "{n}: focused");
+        let _ = subs.step(0.01, pressed(egui::Key::Enter).events);
+        let _ = subs.step(0.01, vec![]);
+        assert_eq!(subs.open(), want, "{n}: Enter");
+    }
+}
+
+/// A click beside the open submenu, on a plain item, ends it and the menu at once; a pointer that
+/// stands still on another row closes it when the time is over.
+#[test]
+fn a_click_ends_the_wait_of_an_open_submenu() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let subs = Subs::left_for(&theme, 2);
+    let at = subs.row(2).center();
+    let _ = subs.step(0.02, button(at, true));
+    let _ = subs.step(0.02, button(at, false));
+    let _ = subs.step(0.02, vec![]);
+    assert_eq!(subs.open(), [false; 3], "clicked");
+
+    let subs = Subs::left_for(&theme, 2);
+    for n in 0..28 {
+        assert_eq!(subs.open(), [false, true, false], "still, {n}");
+        let _ = subs.step(0.01, vec![]);
+    }
+    for _ in 0..4 {
+        let _ = subs.step(0.01, vec![]);
+    }
+    assert_eq!(subs.open(), [false; 3], "the time is over");
+}
+
+/// Where the theme states no time the submenu is egui's own: gone as soon as the pointer is on
+/// another row and does not move towards it, its row highlighted to the end.
+#[test]
+fn without_a_stated_time_a_submenu_closes_as_eguis() {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).timings.menu_hover_close_ms, None);
+    let subs = Subs::left_for(&theme, 0);
+    let out = subs.step(0.0, vec![]);
+    let gone = subs.open() == [true, false, false] || subs.open() == [false; 3];
+    assert!(gone, "{:?}", subs.open());
+    assert!(!subs.filled(&out)[1]);
+}
+
+/// A menu has one highlighted row: while an open submenu waits to close its row is at rest and
+/// the row under the pointer alone is highlighted, none with the pointer out of the menu; with the
+/// pointer in the submenu its row is highlighted again, and so it is where a key has opened it
+/// (K225).
+#[test]
+fn one_row_of_a_menu_is_highlighted() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let only = |n: usize| (0..4).map(|row| row == n).collect::<Vec<bool>>();
+    let subs = Subs::new(&theme);
+    let _ = subs.step(0.0, moved(subs.row(1).center()));
+    for _ in 0..3 {
+        let _ = subs.step(1.0, vec![]);
+    }
+    assert_eq!(subs.filled(&subs.step(0.1, vec![])), only(1), "open");
+    for n in [0, 2, 3] {
+        let out = subs.step(0.01, moved(subs.row(n).center()));
+        assert_eq!(subs.filled(&out), only(n), "on {n}, in its pass");
+        assert_eq!(subs.filled(&subs.step(0.02, vec![])), only(n), "on {n}");
+        assert!(subs.open()[1], "{n}: it waits");
+        let inside = subs.shown.get()[1].ok_or("it shows")?.center();
+        let out = subs.step(0.01, moved(inside));
+        assert_eq!(subs.filled(&out), only(1), "in it, from {n}");
+        assert_eq!(subs.filled(&subs.step(1.0, vec![])), only(1), "in it");
+    }
+    let out = subs.step(0.01, moved(egui::pos2(700.0, 500.0)));
+    assert_eq!(subs.filled(&out), vec![false; 4], "out of the menu");
+    assert!(subs.open()[1], "it waits");
+
+    let subs = Subs::new(&theme);
+    let id = subs.rows.borrow()[1].id;
+    subs.ctx.memory_mut(|m| m.request_focus(id));
+    let _ = subs.step(0.1, vec![]);
+    for _ in 0..3 {
+        let events = pressed(egui::Key::Enter).events;
+        if !subs.open()[1] {
+            let _ = subs.step(0.1, events);
+        }
+        let _ = subs.step(0.1, vec![]);
+    }
+    assert_eq!(subs.open(), [false, true, false], "opened by a key");
+    assert_eq!(subs.filled(&subs.step(0.1, vec![])), only(1), "by a key");
+    Ok(())
+}
+
+/// The colour the first letter of the text `text` is painted in, with the opacity of its painter.
+fn ink(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => {
+            let row = t.galley.rows.first()?;
+            let color = row.visuals.mesh.vertices.first()?.color;
+            let own = (color != egui::Color32::PLACEHOLDER).then_some(color);
+            Some(own.unwrap_or(t.fallback_color))
+        }
+        _ => None,
+    })
+}
+
+/// A disabled item is dimmed once, on its own or in a disabled `Ui`: by the scope's
+/// `disabled_alpha` where the theme states no other look for it (adwaita), its text, its icon and
+/// its shortcut alike; where the theme states the label's colour that is final, and what it states
+/// nothing of takes the fade (iOS), or its own opacity (kde-breeze's icon).
+#[test]
+fn a_disabled_item_is_dimmed_once() -> TestResult {
+    let image = || {
+        let texture = egui::TextureId::User(1);
+        egui::Image::from_texture(egui::load::SizedTexture::new(texture, [16.0, 16.0]))
+    };
+    for (preset, text_at, icon_at) in [
+        (Preset::Adwaita, 0.5, 0.5),
+        (Preset::Ios13, 1.0, 0.3),
+        (Preset::KdeBreeze, 1.0, 0.5),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let label = light(&theme).menu.item_label(WidgetState::DISABLED);
+        let label = native_theme_egui::text_color_of(&label).ok_or("no colour")?;
+        for whole in [false, true] {
+            let case = format!("{preset:?}, {whole}");
+            let ctx = installed(&theme);
+            let shown = |disabled: bool| {
+                let out = response(&ctx, at(0.0), |ui| {
+                    if disabled && whole {
+                        ui.disable();
+                    }
+                    let item = Item::new("Open").icon(image()).shortcut("Ctrl+O");
+                    ui.add(item.enabled(whole || !disabled))
+                });
+                out.0
+            };
+            let rest = ink(&shown(false), "Ctrl+O").ok_or("no shortcut")?;
+            let out = shown(true);
+            assert_eq!(
+                ink(&out, "Open"),
+                Some(label.gamma_multiply(text_at)),
+                "{case}"
+            );
+            let (_, tint) = picture(&out).ok_or("no picture")?;
+            assert_eq!(tint, egui::Color32::WHITE.gamma_multiply(icon_at), "{case}");
+            if preset != Preset::KdeBreeze {
+                let shortcut = ink(&out, "Ctrl+O");
+                assert_eq!(shortcut, Some(rest.gamma_multiply(icon_at)), "{case}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// In a menu of three items, the last checkable, all three texts start in one column.
 #[test]
 fn three_items_the_last_checkable_share_one_text_column() {
@@ -755,22 +1007,6 @@ fn a_disabled_item_takes_no_click_and_no_focus() {
         let _ = response(&ctx, tab(), add);
         let (_, item) = response(&ctx, idle(), add);
         assert_eq!(item.has_focus(), enabled, "enabled {enabled}: focused");
-    }
-}
-
-/// A disabled item's text is drawn at the full opacity of its `Ui`: the theme's disabled colours
-/// are final, and the disabled scope that keeps the click away does not fade them again.
-#[test]
-fn a_disabled_items_text_is_not_faded_again() {
-    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
-    let add = |ui: &mut egui::Ui| ui.add(Item::new("Open").shortcut("Ctrl+O").enabled(false));
-    let (out, _) = response(&ctx, at(0.0), add);
-    for text in ["Open", "Ctrl+O"] {
-        let factor = flat(&out.shapes).into_iter().find_map(|s| match s {
-            egui::Shape::Text(t) if t.galley.text() == text => Some(t.opacity_factor),
-            _ => None,
-        });
-        assert_eq!(factor, Some(1.0), "{text}");
     }
 }
 
