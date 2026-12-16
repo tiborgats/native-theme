@@ -1538,9 +1538,9 @@ impl TableDelegate for SampleTableDelegate {
         // table's height below the data are no rows a pointer marks.
         #[cfg(feature = "widgets")]
         let tr = if filler {
-            tr
+            self.parts.filler(row_ix, tr)
         } else {
-            self.parts.row(tr, self.row_shown_selected(row_ix))
+            self.parts.row(row_ix, tr, self.row_shown_selected(row_ix))
         };
         #[cfg(not(feature = "widgets"))]
         let _ = filler;

@@ -9,11 +9,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::HeadlessAppContext;
+use gpui_component::Selectable as _;
+use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
 use native_theme::icons::IconData;
 
 use super::*;
 use crate::widgets::{
-    Button, Expander, ExpanderItem, Sidebar, SidebarItem, ViewFrame, scroll_area,
+    Button, Expander, ExpanderItem, ListRow, Sidebar, SidebarItem, Tab, TabBar, TabLook,
+    TableLayer, TableParts, ViewFrame, scroll_area,
 };
 
 /// Whether the tests are told that the machine has no GPU adapter.
@@ -163,15 +166,18 @@ fn a_one_colour_icon_turns_grey_with_its_button() {
     assert_eq!(drawn.a, 0.5);
 }
 
+/// Whether the pixel at (`x`, `y`) is `want`, each channel within a step.
+fn at_is(at: &impl Fn(u32, u32) -> [u8; 3], x: u32, y: u32, want: u32) -> bool {
+    let mut drawn = at(x, y).into_iter().zip(rgb(want));
+    drawn.all(|(a, b)| a.abs_diff(b) <= 1)
+}
+
 /// How many pixels of a window 160 by 120 are `want`, each channel within a
 /// step.
 fn seen(at: &impl Fn(u32, u32) -> [u8; 3], want: u32) -> usize {
     (0..160)
         .flat_map(|x| (0..120).map(move |y| (x, y)))
-        .filter(|&(x, y)| {
-            let drawn = at(x, y).into_iter().zip(rgb(want));
-            drawn.into_iter().all(|(a, b)| a.abs_diff(b) <= 1)
-        })
+        .filter(|&(x, y)| at_is(at, x, y, want))
         .count()
 }
 
@@ -260,6 +266,376 @@ fn a_disabled_sidebar_is_drawn_in_the_disabled_colours() {
         let hovered = drawn(Some([60., 15.]));
         let count = seen(&hovered, want.selected_hover);
         assert!(count >= 1000, "under the pointer: {count} pixels");
+    }
+}
+
+/// Three rows of two columns 50 wide drawn through [`TableParts`], the first
+/// row selected, the header's cells counting their presses.
+struct OffTable {
+    parts: TableParts,
+    sorts: Rc<Cell<usize>>,
+}
+
+impl TableDelegate for OffTable {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        3
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), "").width(px(50.))
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.header(div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let sorts = self.sorts.clone();
+        self.parts
+            .head_cell(col_ix, "")
+            .last(col_ix == 1)
+            .on_sort(move |_, _, _| sorts.set(sorts.get() + 1))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let row = div().id(("row", row_ix));
+        if row_ix < 3 {
+            self.parts.row(row_ix, row, row_ix == 0)
+        } else {
+            self.parts.filler(row_ix, row)
+        }
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        _: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        self.parts.cell("", row_ix == 0)
+    }
+}
+
+/// A table of [`OffTable`] 150 by 115 in its frame, disabled or not.
+fn off_table(parts: TableParts, striped: bool, disabled: bool, sorts: Rc<Cell<usize>>) -> Build {
+    let parts = parts.disabled(disabled).striped(striped);
+    Box::new(move |window, cx| {
+        let (parts, sorts) = (parts.clone(), sorts.clone());
+        let state = window.use_keyed_state("off", cx, |window, cx| {
+            TableState::new(OffTable { parts, sorts }, window, cx)
+        });
+        let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+        let table = DataTable::new(&state).bordered(false).stripe(striped);
+        ViewFrame::new("view")
+            .of_view(&focus)
+            .disabled(disabled)
+            .w(px(150.))
+            .h(px(115.))
+            .child(TableLayer::new(table))
+            .into_any_element()
+    })
+}
+
+/// K222, K226, K227: a disabled table's ground, rows, grid, header and the
+/// header's empty part, whose line is the header's own in an enabled table
+/// too.
+#[test]
+fn a_disabled_table_is_drawn_in_the_disabled_colours() {
+    if no_gpu() {
+        return;
+    }
+    // Ground, alternate row, selected row and it under the pointer, a
+    // hovered row's line, grid, header, the line between its sections, the
+    // line of its empty part, disabled and enabled.
+    let light = [
+        0xf3f3f3, 0xebebeb, 0xe3e5e7, 0xfafcfe, 0xe6e7e9, 0xbbc0c5, 0xf0f0f0, 0xe0e0e1, 0xe9e9e9,
+        0xe6e6e6,
+    ];
+    let dark = [
+        0x131517, 0x1c1e20, 0x1f2124, 0x222528, 0x1d1f21, 0x1b1d20, 0x272a2e, 0x34373b, 0x2e3134,
+        0x3e4144,
+    ];
+    for (context, want) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
+        let [
+            ground,
+            alternate,
+            selected,
+            selected_hover,
+            _,
+            grid,
+            header,
+            section,
+            rest,
+            rest_on,
+        ] = want;
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let parts =
+            TableParts::new(&r, gpui_component::Size::default()).expect("the table's parts map");
+        let drawn = |striped, disabled, pointer| {
+            let build = off_table(parts.clone(), striped, disabled, Rc::default());
+            pixels(&r, false, pointer, build)
+        };
+        let plain = drawn(false, true, None);
+        for (what, colour, least) in [
+            ("ground", ground, 6500),
+            ("selected row", selected, 2000),
+            ("grid", grid, 300),
+            ("header", header, 2000),
+            ("sections' line", section, 100),
+            ("empty header's line", rest, 30),
+        ] {
+            let count = seen(&plain, colour);
+            assert!(count >= least, "{what} #{colour:06x}: {count} pixels");
+        }
+        let striped = drawn(true, true, None);
+        let count = seen(&striped, alternate);
+        assert!(count >= 2000, "alternate row: {count} pixels");
+        let hovered = drawn(false, true, Some([30., 50.]));
+        let count = seen(&hovered, selected_hover);
+        assert!(count >= 2000, "selected, pointed at: {count} pixels");
+        let enabled = drawn(false, false, None);
+        let count = seen(&enabled, rest_on);
+        assert!(count >= 30, "enabled empty header's line: {count} pixels");
+        // One line below the whole header: the sections' up to their end.
+        let y = (10..120)
+            .find(|&y| at_is(&plain, 130, y, rest))
+            .expect("the empty header's line");
+        assert_close(plain(20, y), section, "below the sections");
+        assert_close(plain(20, y - 1), header, "above the line");
+        assert_close(plain(130, y - 1), header, "above the empty part's");
+    }
+}
+
+/// K222: the text and the arrow of a disabled table's parts.
+#[test]
+fn a_disabled_tables_text_is_the_disabled_one() {
+    use crate::widgets::table_parts::TableLook;
+    for (context, item, chosen, header) in [
+        (ThemeContext::light(), 0xaaabac, 0xa0a1a3, 0xa8a9aa),
+        (ThemeContext::dark(), 0x606263, 0x686a6c, 0x6d6f72),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let look = TableLook::of(&r, true).expect("a look");
+        let bytes = |colour: Option<gpui::Hsla>| {
+            let c = colour.expect("stated").to_rgb();
+            [c.r, c.g, c.b].map(|c| (c * 255.0).round() as u8)
+        };
+        let rows = look.disabled.expect("a disabled view's rows");
+        assert_close(bytes(rows.text), item, "a row's text");
+        assert_close(bytes(look.selected[1].text), chosen, "the selected row's");
+        assert_close(bytes(look.header_text), header, "the header's");
+    }
+}
+
+/// A disabled table's header cells sort nothing.
+#[gpui::test]
+fn a_disabled_table_sorts_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for disabled in [false, true] {
+        let parts =
+            TableParts::new(&r, gpui_component::Size::default()).expect("the table's parts map");
+        let sorts: Rc<Cell<usize>> = Rc::default();
+        let build = off_table(parts, false, disabled, sorts.clone());
+        let cx = window_with_preset_resolved(cx, &r, build);
+        redraw(cx);
+        redraw(cx);
+        let at = centre(bounds(cx, "native-head-cell-0"));
+        cx.simulate_click(at, gpui::Modifiers::default());
+        assert_eq!(sorts.get(), usize::from(!disabled));
+    }
+}
+
+/// Rows of their own icons in kde-breeze: a disabled view's, one chosen,
+/// and an enabled view's one disabled row; the icon lies
+/// `list.icon_inset` from the row's side, mirrored right to left.
+#[test]
+fn rows_draw_their_icons_and_disabled_colours() {
+    if no_gpu() {
+        return;
+    }
+    for (context, want, ink) in schemes() {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let drawn = |rtl, pointer, view: bool| {
+            pixels(
+                &r,
+                rtl,
+                pointer,
+                Box::new(move |_, _| {
+                    let row = |id: &'static str, chosen| {
+                        ListRow::new(id)
+                            .icon(square(ink, ""))
+                            .child("")
+                            .selected(chosen)
+                            .view_disabled(view)
+                            .disabled(!view)
+                    };
+                    div()
+                        .w(px(120.))
+                        .h(px(100.))
+                        .bg(gpui::rgb(want.ground))
+                        .child(row("a", true))
+                        .child(row("b", false))
+                        .into_any_element()
+                }),
+            )
+        };
+        let view = drawn(false, None, true);
+        assert!(seen(&view, want.selected) >= 1000, "the chosen row");
+        assert!(seen(&view, want.icon) >= 150, "its icon");
+        let count = seen(&drawn(false, Some([60., 10.]), true), want.selected_hover);
+        assert!(count >= 1000, "pointed at: {count}");
+        let alone = drawn(false, None, false);
+        assert_eq!(seen(&alone, want.selected), 0, "a disabled row is chosen");
+        // The icon's columns, from the row's side.
+        let inset = r.list.icon_inset.expect("stated") as u32;
+        let size = r.list.icon_size.expect("stated") as u32;
+        for (rtl, first) in [(false, inset), (true, 120 - inset - size)] {
+            let at = drawn(rtl, None, true);
+            let columns: Vec<u32> = (0..120)
+                .filter(|&x| (0..20).filter(|&y| at_is(&at, x, y, want.icon)).count() >= 10)
+                .collect();
+            let ends = (columns.first().copied(), columns.last().copied());
+            assert_eq!(ends, (Some(first), Some(first + size - 1)), "rtl {rtl}");
+        }
+    }
+}
+
+/// K222: a disabled tab bar's tabs, the same under the pointer, the selected
+/// one in the frame's line with its indicator, and every label.
+#[test]
+fn a_disabled_tab_bar_is_drawn_in_the_disabled_colours() {
+    for (context, tab, selected, line, text) in [
+        (
+            ThemeContext::light(),
+            0xbdbfc0,
+            0xe3e5e7,
+            0xd6d7d9,
+            0xa0a1a3,
+        ),
+        (ThemeContext::dark(), 0x191c1e, 0x1f2124, 0x2d3033, 0x686a6c),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let look = TabLook::at(&r, native_theme::WidgetState::DISABLED).expect("a look");
+        let indicator = look.indicator.expect("kde-breeze states the indicator");
+        for (what, drawn, want) in [
+            ("selected tab", look.active, selected),
+            ("outline", look.border, line),
+            ("indicator", indicator.color, selected),
+            ("selected label", look.active_text, text),
+            ("label", look.idle_text, text),
+            ("label under the pointer", look.hover_text, text),
+        ] {
+            let c = drawn.to_rgb();
+            let bytes = [c.r, c.g, c.b].map(|c| (c * 255.0).round() as u8);
+            assert_close(bytes, want, what);
+        }
+        if no_gpu() {
+            continue;
+        }
+        for pointer in [None, Some([110., 15.])] {
+            let bar: Build = Box::new(|_, _| {
+                TabBar::new("t")
+                    .disabled(true)
+                    .children([Tab::new(""), Tab::new("")])
+                    .into_any_element()
+            });
+            let at = pixels(&r, false, pointer, bar);
+            for (what, colour) in [("tab", tab), ("selected tab", selected)] {
+                let count = seen(&at, colour);
+                assert!(count >= 1000, "{what}, {pointer:?}: {count} pixels");
+            }
+        }
+    }
+}
+
+/// A disabled tab bar selects no tab, scrolls by no wheel, is no Tab stop
+/// and hands on a focus it has.
+#[gpui::test]
+fn a_disabled_tab_bar_is_inert(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let off = Rc::new(Cell::new(false));
+    let hits: Rc<Cell<usize>> = Rc::default();
+    let (told, count) = (off.clone(), hits.clone());
+    let scroll = gpui::ScrollHandle::new();
+    let (held, after) = (scroll.clone(), cx.update(|cx| cx.focus_handle()));
+    let stop = after.clone().tab_stop(true);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let count = count.clone();
+            let bar = TabBar::new("t")
+                .disabled(told.get())
+                .track_scroll(&held)
+                .children((0..8).map(|ix| Tab::new("x").debug_selector(move || format!("t{ix}"))))
+                .on_click(move |_, _, _| count.set(count.get() + 1));
+            div()
+                .w(px(200.))
+                .child(bar)
+                .child(div().size(px(10.)).track_focus(&stop))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    for disabled in [false, true] {
+        hits.set(0);
+        scroll.set_offset(point(px(0.), px(0.)));
+        off.set(false);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        cx.update(|window, cx| {
+            window.blur(cx);
+            window.focus_next(cx);
+        });
+        redraw(cx);
+        assert!(
+            !cx.update(|window, _| after.is_focused(window)),
+            "a tab has it"
+        );
+        off.set(disabled);
+        cx.update(|window, _| window.refresh());
+        for _ in 0..4 {
+            redraw(cx);
+            cx.run_until_parked();
+        }
+        let handed_on = cx.update(|window, _| after.is_focused(window));
+        assert_eq!(handed_on, disabled, "the focus");
+        let at = centre(bounds(cx, "t1"));
+        cx.simulate_click(at, gpui::Modifiers::default());
+        redraw(cx);
+        assert_eq!(hits.get(), usize::from(!disabled), "a click");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        assert_eq!(scroll.offset().x == px(0.), disabled, "the wheel");
+        cx.update(|window, cx| {
+            window.blur(cx);
+            window.focus_next(cx);
+        });
+        let first = cx.update(|window, _| after.is_focused(window));
+        assert_eq!(first, disabled, "the first Tab stop");
     }
 }
 
