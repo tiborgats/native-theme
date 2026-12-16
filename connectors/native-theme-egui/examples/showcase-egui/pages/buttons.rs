@@ -100,10 +100,6 @@ pub(crate) fn show(
                 )
             },
         );
-        // Two lines, whose box the theme can ask to be even (`button.even_label_box`).
-        demo::widget(reg, ui, Role::Button, normal, "button (two lines)", |ui| {
-            ui.add(ThemedButton::new("Two\nlines").min_size(min))
-        });
         demo::scoped(
             reg,
             ui,
@@ -164,6 +160,11 @@ pub(crate) fn show(
             "ui.toggle_value",
             "egui's own width, its label's and padding; button.body(NONE).min_size[0] is not applied",
         );
+        // The companion crate's, of two lines, whose box the theme can ask to be even
+        // (`button.even_label_box`).
+        demo::widget(reg, ui, Role::Button, normal, "button (two lines)", |ui| {
+            ui.add(ThemedButton::new("Two\nlines").min_size(min))
+        });
     });
 
     caption(reg, ui, "Selectable (the base style)");
