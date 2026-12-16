@@ -14,9 +14,10 @@ use native_theme_gpui::{fill_of, padding_of, state_fill_of, state_text_color_of,
 use super::{
     ColorClaim, WidgetInfo,
     chrome::{GhostContent, chrome_icon_note, ghost_colours},
-    claim, edge_claim, icon_color_of, px_text, state_icon_color_of, stated_claim, stroke_color_of,
-    stroke_width_of,
+    claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
+#[cfg(feature = "widgets")]
+use super::{icon_color_of, state_icon_color_of};
 use crate::Page;
 use crate::demo::{
     FOLDER_TAB_HEIGHT, GroupBoxKind, SEGMENT_PADDING, SegmentedLook, SeparatorKind, SpacingBox,

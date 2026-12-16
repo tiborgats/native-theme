@@ -421,6 +421,7 @@ impl NativeTheme {
     /// that finds another than it last drew snaps to the new theme's look,
     /// as Breeze repaints a colour scheme change at once and animates only a
     /// widget's own change of state (hover, focus, check).
+    #[cfg(feature = "widgets")]
     pub(crate) fn shown(&self, cx: &App) -> (u64, bool) {
         (self.installs, self.is_dark(cx))
     }
