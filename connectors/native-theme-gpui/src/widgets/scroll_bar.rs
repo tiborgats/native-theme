@@ -567,6 +567,11 @@ impl Element for Bar {
             memory.set(Memory::default());
             return None;
         }
+        // Clipped away whole, as in a menu closed and on its way out
+        // (`popup::Inert`), the bar is no longer held.
+        if window.content_mask().bounds.is_empty() && bar.grab.take().is_some() {
+            handle.end_drag();
+        }
         let now = Instant::now();
         let scrolled = px(-f32::from(at(handle.offset(), axis)));
         if bar.last.is_some_and(|last| last != scrolled) {

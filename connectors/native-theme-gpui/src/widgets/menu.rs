@@ -628,6 +628,8 @@ pub struct MenuLook {
     section_text: Option<Hsla>,
     submenu_offset: Option<[f32; 2]>,
     hover_open: Option<Duration>,
+    /// `timings.menu_hover_close_ms`.
+    hover_close: Option<Duration>,
     /// How the panel vanishes, `menu.exit_transition`; `None`, at once,
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
@@ -814,6 +816,10 @@ impl MenuLook {
                 .timings
                 .menu_hover_open_ms
                 .map(|ms| Duration::from_millis(u64::from(ms))),
+            hover_close: r
+                .timings
+                .menu_hover_close_ms
+                .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
             native: m.is_native(),
             rows,
@@ -871,11 +877,10 @@ const KIT_TITLE_PADDING_Y: f32 = 0.125;
 const KIT_TITLE_DARK_ALPHA: f32 = 0.5;
 
 /// How long an open submenu stays while the pointer is on another row of
-/// its menu without a submenu: `SH_Menu_SubMenuSloppyCloseTimeout`, 300 ms
-/// under Breeze, which KStyle sets (frameworkintegration kstyle.cpp,
-/// `KStyle::styleHint`; measured 2026-12-16 with Breeze 6.8.4 and Qt
-/// 6.12.1, `kde-measure/menubar-keys/menu_hints.py`). The model states no
-/// such time.
+/// its menu without a submenu, where the theme states no
+/// `timings.menu_hover_close_ms` or there is none: this crate's own choice,
+/// Breeze's time for every theme (kde-more.md K225), not a value of the
+/// theme drawn.
 const SLOPPY_CLOSE: Duration = Duration::from_millis(300);
 
 /// gpui-component's panel line, `border_1` (`PopupMenu::render`), in px.
@@ -981,7 +986,9 @@ pub enum MenuEvent {
 /// heading or a disabled row, and a key's stays while the pointer rests
 /// (`QMenu::leaveEvent`, `QMenu::mouseMoveEvent`). A submenu opens after
 /// `timings.menu_hover_open_ms` under the pointer (at once where unstated,
-/// as gpui-component's) and at once by key or a click, its first row
+/// as gpui-component's), closes `timings.menu_hover_close_ms` after the
+/// pointer went to another row (300 ms where unstated), and opens at once by
+/// key or a click, its first row
 /// highlighted by a key alone, at `submenu_offset` from its menu's edge and
 /// its row's top, on the other side where it does not fit. Choosing a row
 /// closes every level, hands the focus back to the element that had it, then
@@ -1585,14 +1592,19 @@ impl Menu {
                 .is_some_and(|(_, menu, _)| menu.read(cx).holds_pointer(cx))
     }
 
-    /// Closes the open submenu after [`SLOPPY_CLOSE`], unless the pointer is
-    /// in it by then or back on its row.
+    /// Closes the open submenu after `timings.menu_hover_close_ms`
+    /// ([`SLOPPY_CLOSE`] where unstated), unless the pointer is in it by
+    /// then or back on its row.
     fn close_submenu_soon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.submenu.is_none() || self.sloppy_task.is_some() {
             return;
         }
+        let stays = Skin::of(cx)
+            .look()
+            .and_then(|look| look.hover_close)
+            .unwrap_or(SLOPPY_CLOSE);
         self.sloppy_task = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(SLOPPY_CLOSE).await;
+            cx.background_executor().timer(stays).await;
             this.update_in(cx, |this, window, cx| {
                 this.sloppy_task = None;
                 if this.under.is_none() {
@@ -1606,7 +1618,7 @@ impl Menu {
 
     /// The pointer came onto the enabled row `row`, or onto none. With a
     /// submenu open, a row without one takes the highlight and the submenu
-    /// stays open for [`SLOPPY_CLOSE`], so the pointer can cross other rows
+    /// stays open for `menu_hover_close_ms`, so the pointer can cross others
     /// on its way into it; once there, the submenu's row is highlighted
     /// again (Qt's sloppy submenus, which Breeze turns on:
     /// `QMenuSloppyState`, qmenu.cpp).
@@ -3304,6 +3316,16 @@ impl ButtonMenu {
 
     pub(super) fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// Closes the open menu once this frame is drawn: its button takes no
+    /// input any more.
+    pub(super) fn close_soon(&self, window: &Window, cx: &mut App) {
+        if let Some(menu) = self.open.clone() {
+            window.defer(cx, move |window, cx| {
+                menu.update(cx, |menu, cx| menu.dismiss(window, cx));
+            });
+        }
     }
 
     /// Whether the open menu hands the focus back to `focus`, which its

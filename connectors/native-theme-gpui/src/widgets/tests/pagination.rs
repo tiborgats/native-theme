@@ -228,6 +228,46 @@ fn an_open_gaps_rows_ask_for_the_pages_they_name(cx: &mut TestAppContext) {
     assert_eq!(*asked.borrow(), [8], "the first row reads 8");
 }
 
+/// Disabled while the menu of a gap is open, the pagination closes it, and
+/// enabled again it does not open it.
+#[gpui::test]
+fn disabled_it_closes_an_open_gaps_menu(cx: &mut TestAppContext) {
+    let (off, asked) = (Rc::new(Cell::new(false)), Asked::default());
+    let (now, seen) = (off.clone(), asked.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            Pagination::new("pages")
+                .current_page(5)
+                .total_pages(20)
+                .visible_pages(7)
+                .disabled(now.get())
+                .on_change(move |page, _, _| seen.borrow_mut().push(page))
+                .into_any_element()
+        }),
+    );
+    let more = bounds(cx, "pages-after").center();
+    cx.simulate_click(more, Modifiers::default());
+    settle(cx);
+    assert!(
+        shown(cx, "native-menu-panel-0"),
+        "precondition: the menu opens"
+    );
+    for disabled in [true, false] {
+        off.set(disabled);
+        cx.update(|window, _| window.refresh());
+        settle(cx);
+        assert!(
+            !shown(cx, "native-menu-panel-0"),
+            "disabled {disabled}: the menu is open"
+        );
+    }
+    press(cx, "enter");
+    assert!(asked.borrow().is_empty(), "no page is asked for");
+}
+
 /// No pages are one page, and a page past either end is the one at that
 /// end.
 #[gpui::test]

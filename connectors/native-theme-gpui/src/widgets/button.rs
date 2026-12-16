@@ -646,6 +646,9 @@ impl RenderOnce for Button {
             .menu
             .take()
             .map(|build| ButtonMenu::of((self.id.clone(), "menu").into(), build, window, cx));
+        if let Some(menu) = menu.as_ref().filter(|_| self.disabled || self.loading) {
+            menu.close_soon(window, cx);
+        }
         let button = match self.built(menu.as_ref(), window, cx) {
             Ok(built) => built.into_any_element(),
             Err(fallback) => fallback,

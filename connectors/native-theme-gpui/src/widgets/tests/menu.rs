@@ -689,6 +689,33 @@ fn a_submenu_stays_open_while_the_pointer_crosses_a_row_into_it(cx: &mut TestApp
     );
 }
 
+/// An open submenu stays `timings.menu_hover_close_ms` after the pointer
+/// left its row for another, and 300 ms where the theme states none.
+#[gpui::test]
+fn a_submenu_stays_for_the_themes_hover_close_time(cx: &mut TestAppContext) {
+    for (stated, before, after) in [
+        (Some(900), 700, 400),
+        (Some(100), 50, 100),
+        (None, 200, 200),
+    ] {
+        let mut r = kde();
+        r.timings.menu_hover_close_ms = stated;
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+                .item(MenuItem::new("After"))
+        });
+        let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+        let (more, other) = (row(cx, 0, 0), row(cx, 0, 1));
+        move_and_wait(cx, centre(more), 200);
+        assert!(is_open(cx), "{stated:?}: the submenu did not open");
+        move_and_wait(cx, centre(other), before);
+        assert!(is_open(cx), "{stated:?}: closed within {before} ms");
+        super::overlay::later(cx, after);
+        assert!(!is_open(cx), "{stated:?}: still open {after} ms later");
+    }
+}
+
 /// G9 review, must 3: Right (Left right to left) on a row without a
 /// submenu asks for the next menu of the bar, Left (Right) for the one
 /// before, as `QMenuBar` reads the keys its menu passes on.
@@ -2539,6 +2566,65 @@ fn a_vanishing_menu_does_not_scroll(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(clicks.get(), 1, "the scroll bar took the press");
     assert!(highlit(cx, first), "the press scrolled the menu");
+}
+
+/// A menu closed while a press holds its scroll bar's handle lets go of it:
+/// the pointer moving on with the button down scrolls nothing.
+#[gpui::test]
+fn a_menu_closed_during_a_drag_of_its_scroll_bar_ends_the_drag(cx: &mut TestAppContext) {
+    let cx = window_with_preset_resolved(
+        cx,
+        &kde(),
+        Box::new(|_, _| {
+            div()
+                .id("page")
+                .size(px(700.))
+                .native_context_menu(|b| {
+                    (0..80).fold(b, |b, row| b.item(MenuItem::new(format!("Row {row}"))))
+                })
+                .into_any_element()
+        }),
+    );
+    let at = gpui::point(px(60.), px(60.));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let left = Some(gpui::MouseButton::Left);
+    let on = bounds(cx, "native-scroll-bar-vertical-thumb").center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    cx.simulate_mouse_down(on, gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    cx.simulate_mouse_move(
+        on + gpui::point(px(0.), px(10.)),
+        left,
+        Modifiers::default(),
+    );
+    redraw(cx);
+    cx.simulate_mouse_move(on, left, Modifiers::default());
+    redraw(cx);
+    activate_key(cx, "down");
+    redraw(cx);
+    let (Some(menu), first) = (panel(cx, 0), row(cx, 0, 0)) else {
+        panic!("the menu is not open");
+    };
+    assert!(
+        shown_at(cx, first).is_some(),
+        "precondition: its current row"
+    );
+    activate_key(cx, "escape");
+    redraw(cx);
+    super::overlay::later(cx, 100);
+    assert!(shown_at(cx, menu).is_some(), "precondition: on its way out");
+    cx.simulate_mouse_move(
+        on + gpui::point(px(0.), px(60.)),
+        left,
+        Modifiers::default(),
+    );
+    redraw(cx);
+    assert!(
+        shown_at(cx, first).is_some(),
+        "the held handle scrolled the closed menu"
+    );
 }
 
 /// G15: a menu bar's menu left for its neighbour vanishes while the
