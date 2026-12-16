@@ -1260,17 +1260,19 @@ fn switch_look_of(
     [thumb_on, _]: [Option<f32>; 2],
     [thumb_off, _]: [Option<f32>; 2],
 ) -> crate::SwitchLook {
+    use crate::undrawn::Undrawn;
     use iced_core::Widget;
     use iced_widget::toggler;
 
-    type IcedToggler = iced_widget::Toggler<'static, (), iced_core::Theme, ()>;
+    type IcedToggler = iced_widget::Toggler<'static, (), iced_core::Theme, Undrawn>;
     let mut iced = IcedToggler::new(false);
     if let Some(height) = track_height {
         iced = iced.size(height);
     }
-    let mut tree = iced_core::widget::Tree::new(&iced as &dyn Widget<(), iced_core::Theme, ()>);
+    let mut tree =
+        iced_core::widget::Tree::new(&iced as &dyn Widget<(), iced_core::Theme, Undrawn>);
     let limits = iced_core::layout::Limits::new(iced_core::Size::ZERO, iced_core::Size::INFINITE);
-    let track = iced.layout(&mut tree, &(), &limits).size();
+    let track = iced.layout(&mut tree, &Undrawn, &limits).size();
     let height = track_height.unwrap_or(track.height);
     // iced's default style states its ratio alike in every theme and status
     // (`src/toggler.rs:611`); the light theme stands for them all.

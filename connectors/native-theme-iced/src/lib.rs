@@ -91,6 +91,8 @@ pub mod spinner;
 #[cfg(feature = "widgets")]
 mod tab_flares;
 mod toolkit;
+#[cfg(feature = "widgets")]
+mod undrawn;
 #[cfg(feature = "watch")]
 mod watch;
 #[cfg(feature = "widgets")]

@@ -24,6 +24,7 @@ use crate::fade::{Fades, FlagRuns, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::paint::{Look, paint_indicator, paint_part};
 use crate::toolkit::styles::{composite_over, faded_as_one};
+use crate::undrawn::Undrawn;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
 
 /// A check box's state.
@@ -344,7 +345,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let size = match (own, control) {
         (Some(own), _) => own,
         (None, Control::Checkbox) => iced_checkbox_size(),
-        (None, Control::Radio) => iced_widget::Radio::<(), Theme, ()>::DEFAULT_SIZE,
+        (None, Control::Radio) => iced_widget::Radio::<(), Theme, Undrawn>::DEFAULT_SIZE,
     };
     let own_corners = match control {
         Control::Checkbox => {
@@ -470,10 +471,10 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
 /// The side of iced's own check box's box: an iced `Checkbox` with no
 /// label laid out (its `DEFAULT_SIZE` is private).
 fn iced_checkbox_size() -> f32 {
-    let mut iced = iced_widget::Checkbox::<(), Theme, ()>::new(false);
-    let mut tree = Tree::new(&iced as &dyn Widget<(), Theme, ()>);
+    let mut iced = iced_widget::Checkbox::<(), Theme, Undrawn>::new(false);
+    let mut tree = Tree::new(&iced as &dyn Widget<(), Theme, Undrawn>);
     let limits = layout::Limits::new(Size::ZERO, Size::INFINITE);
-    iced.layout(&mut tree, &(), &limits).size().width
+    iced.layout(&mut tree, &Undrawn, &limits).size().width
 }
 
 /// `Unmapped` at the window's colour where the look fades a disabled
