@@ -268,7 +268,7 @@ impl SheetLayer {
         let room = if placement.is_horizontal() {
             view.width
         } else {
-            (view.height - bar).max(px(0.0))
+            px((f32::from(view.height) - f32::from(bar)).max(0.0))
         };
         let size = sheet.size.unwrap_or(UPSTREAM_EXTENT).min(room);
 
@@ -324,13 +324,17 @@ impl SheetLayer {
             .when_some(name, |surface, name| surface.aria_label(name))
             .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
             .map(|surface| match placement {
-                Placement::Top => surface.top(bar + out).left_0().right_0().h(size),
+                Placement::Top => surface
+                    .top(px(f32::from(bar) + f32::from(out)))
+                    .left_0()
+                    .right_0()
+                    .h(size),
                 Placement::Bottom => surface.bottom(out).left_0().right_0().h(size),
                 Placement::Left => surface.left(out).top(bar).bottom_0().w(size),
                 Placement::Right => surface.right(out).top(bar).bottom_0().w(size),
             })
             .child(frame);
-        let below = edge.top + bar;
+        let below = px(f32::from(edge.top) + f32::from(bar));
         let (before, popup) = (open.popup.clone(), open.popup);
         let scrim = div()
             .size_full()

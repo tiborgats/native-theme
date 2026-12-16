@@ -278,6 +278,8 @@ fn steps(ring: Ring, ctx: &ThemeContext, checked: bool, breeze: &Quarter) -> u32
 
 /// The ring [`Radio`] draws is nearer Breeze's than either other drawing,
 /// and no further from it than measured on 2026-12-16 on both engines.
+/// Checked, most of the difference is the connector's: it lays the line once
+/// where Breeze lays it twice (kde-more.md K211).
 #[test]
 fn the_radio_ring_against_breeze() {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {

@@ -1043,9 +1043,14 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    glyphs inside it. What is left is `[toolkit]` with the numbers.
 2. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
    `paint_path` is tried against the quad's border.
+   **Result (2026-12-16, both engines, scale 1; no picture of Breeze's at scale 2 was read):** unchecked, the quad is
+   at most 3 steps of 255 off in the light scheme and 4 in the dark, two discs 6, the fill and the line as two quads 5
+   and 8: the quad stays, `[toolkit]`. Checked it is 37 and 40 off, as the line is laid once where Breeze lays it twice
+   (K211): the connector's, ended by drawing `indicator_passes`, and measured again then.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
    since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
+   **Result:** with an empty font directory both engines have no font name at all and `resolve_font` panics.
 4. **Where a centred text's baseline falls** (K188, shared §3.1; part of item 1's question where gpui snaps the
    glyphs): Qt puts it `floor(H / 2 + centre_baseline + 0.5)` below the top of a box H high. The trial, on GPUI Fast
    where glyphs are read and on the hidden display for the default engine, kde-breeze, scale 1: G3's `Button` label
@@ -1056,6 +1061,10 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    and tab labels first, one test per widget; where component lays the text, the difference per size goes into the
    report and README *Limits*, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scale 1.25 is recorded, not
    asserted (K188 was measured at scale 1).
+   **Result (both engines, 7 to 14 pt, scale 1):** the labels of the push button, the toolbar button, the segment, the
+   list row, the check box, the radio and the switch stand on Qt's row. At 9 pt the tab's and the drop-down's stand 1 px
+   above it (row 19, Qt's 20): open, not built. A text field's, which component lays, stands on 18 at 9 pt where the
+   rule gives 19; K188 was not measured on a line edit, so which is Breeze's is open.
 
 ## How KDE's new properties are drawn here
 
