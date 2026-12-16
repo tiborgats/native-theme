@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 26 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 27 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -16,7 +16,7 @@ use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
 use super::layout::{LayoutMetrics, TitleAlign};
 use super::marks::Marks;
-use super::motion::{CaretSpec, MotionTokens, UiTimings};
+use super::motion::{CaretSpec, MotionTokens, Transition, UiTimings};
 use super::preset::Preset;
 use super::query::{ButtonQuery, ListQuery, Scheme, StyleQuery, ThemeContext};
 use super::required::Unstated;
@@ -53,6 +53,7 @@ type IconRules<M = ()> = RuleSet<IconStyle, IconProp, M>;
 
 mod badge;
 mod breadcrumb;
+mod calendar;
 mod card;
 mod combo_box;
 mod dialog;
@@ -79,6 +80,7 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
+pub use calendar::CalendarWidget;
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
@@ -709,6 +711,9 @@ pub struct TooltipWidget {
     /// Whether a shown tooltip glides to the next control the pointer moves
     /// to, instead of jumping there; `None` where no source states it.
     pub glides: Option<bool>,
+    /// How the panel vanishes: its opacity from 1 to 0 over this transition;
+    /// `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
     /// The panel.
     pub panel: PartStyle,
     /// The text.
@@ -721,6 +726,7 @@ impl TooltipWidget {
         Self {
             origin,
             glides: None,
+            exit_transition: None,
             panel,
             text,
         }
@@ -745,7 +751,7 @@ impl TooltipWidget {
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
 /// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
 /// `marks`),
-/// `window` chrome, all 32 widgets, and any application custom tokens.
+/// `window` chrome, all 33 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -846,6 +852,8 @@ pub struct ResolvedTheme {
     pub badge: BadgeWidget,
     /// The breadcrumb.
     pub breadcrumb: BreadcrumbWidget,
+    /// The calendar, a date picker's month view.
+    pub calendar: CalendarWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).

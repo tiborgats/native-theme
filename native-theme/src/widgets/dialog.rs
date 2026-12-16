@@ -28,6 +28,15 @@ pub struct DialogWidget {
     pub entrance_distance: Option<f32>,
     /// The entrance's duration and curve; `None` where no source states it.
     pub entrance_transition: Option<Transition>,
+    /// How the dialog leaves: its entrance run backwards over this
+    /// transition; `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
+    /// The least distance between the panel and the window's edge, in
+    /// logical pixels; `None` where no source states it.
+    pub window_margin: Option<f32>,
+    /// Whether the panel is as wide as its header, content and footer need;
+    /// `None` where no source states it (the toolkit's own width).
+    pub width_from_content: Option<bool>,
     /// Where the dialog is placed; `None` where no source states it (the
     /// toolkit's own place).
     pub placement: Option<DialogPlacement>,
@@ -83,6 +92,9 @@ impl DialogWidget {
             entrance,
             entrance_distance: None,
             entrance_transition: None,
+            exit_transition: None,
+            window_margin: None,
+            width_from_content: None,
             placement: None,
             button_icons: None,
             header_padding: None,

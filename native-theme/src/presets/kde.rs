@@ -275,7 +275,9 @@ use crate::style::{
     IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::Typography;
-use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -1980,6 +1982,29 @@ const POPUP_TRANSITION: Transition = Transition {
     timing: Timing::Linear,
 };
 
+/// How a menu's, a tooltip's and a combo box list's window vanishes: KWin's
+/// fading popups.
+// `menu.exit_transition`, `tooltip.exit_transition`, `combo_box.list_exit_transition`:
+// kde-more.md K59: opacity 1 to 0 in 600 ms, ease-out quart (`fadeOutDuration =
+// animationTime(150) * 4`, `QEasingCurve.OutQuart`; kwin fadingpopups/main.js at kwin v6.8.4, on
+// by default)
+const POPUP_EXIT_TRANSITION: Transition = Transition {
+    duration_ms: 600,
+    delay_ms: 0,
+    timing: Timing::QuartOut,
+};
+
+/// The busy indicator's fade as it starts and stops: 100 ms, ease-out cubic,
+/// under the user's `AnimationDurationFactor` (the turn is not).
+// `spinner.fade`: kde-more.md K68: `Behavior on opacity`, `Kirigami.Units.shortDuration`,
+// Easing.OutCubic (BusyIndicator.qml at qqc2-desktop-style v6.33.0); ease-out cubic is exactly the
+// Bézier curve (1/3, 1, 2/3, 1)
+const SPINNER_FADE: Transition = Transition {
+    duration_ms: 100,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+};
+
 /// A segment's change of fill and line: 100 ms, ease-out cubic.
 // `segmented_control.segment` transition: kde-more.md K34: `shortDuration`, Easing.OutCubic (the
 // two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2); ease-out cubic is exactly
@@ -3016,6 +3041,12 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
 
+/// A dialog's least distance from the window's edge: `largeSpacing` 8.
+// `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
+// `absoluteMaximumHeight`, the window's width and height less `Platform.Units.largeSpacing * 2`
+// (Dialog.qml at kirigami v6.33.0)
+const DIALOG_WINDOW_MARGIN: f32 = 8.0;
+
 /// The width of the line under a dialog's header and above its footer.
 // `dialog.area_line`: kde-more.md K136 (settled 2026-12-15): 1 px Kirigami `Separator`s, the whole
 // width, only while the content scrolls, in the Window set (Separator.qml's interpolation at
@@ -3267,6 +3298,40 @@ const GROUP_BOX_TITLE_ALIGN: TitleAlign = TitleAlign::Center;
 // box, 4 + 6 from it to the content, 2 - 1 at the sides; breezemetrics.h `GroupBox_TitleMarginWidth`
 // 4 at breeze v6.8.4); measured on the offscreen sheets of 2026-12-15
 const GROUP_BOX_TITLE_PADDING: Edges = Edges::new(5.0, 1.0, 10.0, 1.0);
+
+/// The colour of a day of rest in the month view: Qt's dark red, in no
+/// colour scheme.
+// `calendar.holiday`: kde-more.md K133, K187: the Sundays of the shown month and the names of the
+// days that are not working days `Qt::darkRed`, #800000, in both schemes, also on the chosen
+// day's Highlight (measured); the window's text where `isHighContrastColorSchemeInUse` (kdatetable.cpp
+// `paintCell` at kwidgetsaddons v6.33.0; highcontrasthelper.cpp)
+const CALENDAR_HOLIDAY: Color = srgb8(0x8000_00ff);
+
+/// The points the month's and the year's buttons are larger than the
+/// general font.
+// `calendar.title`: kde-more.md K187: `d->fontsize++`, "Make a little bigger", over the general
+// font's whole point size, set on the month and the year button (kdatepicker.cpp `initWidget`,
+// `setFontSize` at kwidgetsaddons v6.33.0; measured 11 pt, 15 px, at the default 10 pt)
+const CALENDAR_TITLE_EXTRA_PT: f32 = 1.0;
+
+/// What a day's cell is higher than the text's ascent and descent:
+/// `setFontSize` adds 4 and `sizeHint` 2.
+// `calendar.cell_min_height`: kde-more.md K187: `m_maxCell` the highest short weekday name's
+// `boundingRect` + 4, the row `qRound(m_maxCell.height() + 2)` (kdatetable.cpp `setFontSize`,
+// `sizeHint` at kwidgetsaddons v6.33.0; measured 24 at Noto Sans 10 pt)
+const CALENDAR_CELL_EXTRA_HEIGHT: f64 = 6.0;
+
+/// What a day's cell is wider than the widest short weekday name.
+// `calendar.cell_extra_width`: kde-more.md K187: `m_maxCell.width() + 2`, at least the width of
+// "88" (kdatetable.cpp `setFontSize` at kwidgetsaddons v6.33.0)
+const CALENDAR_CELL_EXTRA_WIDTH: f32 = 2.0;
+
+/// The chosen or hovered day's fill inside its cell: 1 above and below, 2
+/// at the sides.
+// `calendar.highlight_margin`: kde-more.md K187: measured, the fill #3daee9 from 2 inside the
+// cell's sides and 1 inside its top and bottom, with and without the focus (`kde-measure/
+// design-run-6/` m2)
+const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
 
 /// The share of the status colour in a message's and a badge's fill.
 // kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
@@ -5316,7 +5381,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         progress_bar: progress_bar(c),
         splitter: splitter(c),
         separator: separator(c, &layout),
-        spinner: spinner(c),
+        spinner: spinner(c, motion),
         popover: popover(c, &colors, &typography, &layout, motion),
         switch: switch(c, &colors, &typography, motion),
         dialog: dialog(c, &colors, &typography, motion),
@@ -5337,6 +5402,20 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: tag(c, &typography, &layout),
         badge: badge(c, &typography, &layout),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, motion),
+        // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
+        // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
+        // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
+        // sets for every contrast but `Normal`, `Contrast::Increased` included; and
+        // `isDefaultColorSchemeInUse`, the application has chosen no colour scheme of its own
+        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty), which the model cannot know: taken
+        // as met (limits.md, the holiday colour's second condition)
+        calendar: calendar(
+            c,
+            &typography,
+            ui_face,
+            units,
+            inputs.requested_contrast != Contrast::Normal,
+        ),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -5577,6 +5656,19 @@ fn font_height_px(face: FaceLineMetrics, px: f32) -> f32 {
     (round(ascent) + round(descent)) as f32
 }
 
+/// How far below the centre of a box Qt puts the baseline of a text of
+/// `face` at the whole-pixel size `px` centred in it, before rounding, in
+/// logical pixels: half the ascent less half the descent, each in Qt's
+/// 1/64 px (kde-more.md K188: `qt_format_text` centres the text's unrounded
+/// height, `yoff = (r.height() - height) / 2`, and the raster engine rounds
+/// the baseline, `drawCachedGlyphs` `qRound(positions[i].y)`; qpainter.cpp,
+/// qpaintengine_raster.cpp at qtbase v6.12.1; measured, 50 of 50: Noto Sans
+/// 5.046875 at 13 px, Hack 4.5).
+fn centre_baseline_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    ((ascent - descent) / 128.0) as f32
+}
+
 /// `line` rounded up to an even number of logical pixels: the height Qt
 /// gives a push button's text (kde-more.md K180). Breeze's
 /// `pushButtonSizeFromContents` measures the text with
@@ -5615,7 +5707,8 @@ fn line_height_px(face: FaceLineMetrics, size: FontSize, units: FontUnits) -> f3
 /// size, weight and style stated, the style normal where neither states one
 /// (`src/resolve/validate_helpers.rs`, `require_font`); `color`, where
 /// given; and its line height, the text line of `os`'s face, else of `face`,
-/// the preset's ([`face_of`], [`line_height_px`]).
+/// the preset's ([`face_of`], [`line_height_px`]), with that face's baseline
+/// offset ([`centre_baseline_px`]).
 fn font(
     os: Option<&OsFont>,
     (family, size, weight, face): (&str, FontSize, u16, FaceLineMetrics),
@@ -5623,15 +5716,18 @@ fn font(
     units: FontUnits,
 ) -> TextStyle {
     let size = os.and_then(|f| f.size).unwrap_or(size);
+    let face = face_of(os, face);
+    let px = font_px(size, units);
     let mut font = TextStyle {
         family: os
             .and_then(|f| f.family.clone())
             .unwrap_or_else(|| Arc::from(family)),
-        size_px: font_px(size, units),
+        size_px: px,
         defined_size: Some(size),
         weight: os.and_then(|f| f.weight).unwrap_or(weight),
         style: os.and_then(|f| f.style).unwrap_or(FontStyle::Normal),
-        line_height: line_height_px(face_of(os, face), size, units),
+        line_height: line_height_px(face, size, units),
+        centre_baseline: Some(centre_baseline_px(face, px)),
         stated: TextStated::FAMILY
             | TextStated::SIZE_PX
             | TextStated::WEIGHT
@@ -5660,9 +5756,9 @@ fn laid_face(base_face: FaceLineMetrics, os: Option<&OsFont>) -> FaceLineMetrics
 /// widget laid over the UI font `base` field by field, its family, size,
 /// weight and style where `os` gives them (0.7.2's `kde/fonts.rs`,
 /// `populate_fonts`; a widget font's unstated fields are `defaults.font`'s,
-/// `resolve_font_inheritance`); the size converted in `units`. Its line is
-/// the text line at its size of its face ([`laid_face`]), `base_face`
-/// being `base`'s.
+/// `resolve_font_inheritance`); the size converted in `units`. Its line and
+/// its baseline offset are those at its size of its face ([`laid_face`]),
+/// `base_face` being `base`'s.
 fn laid_over(
     base: &TextStyle,
     base_face: FaceLineMetrics,
@@ -5688,24 +5784,28 @@ fn laid_over(
         font.style = style;
     }
     font.line_height = text_line_px(face, font.size_px);
+    font.centre_baseline = Some(centre_baseline_px(face, font.size_px));
     font.stated |= TextStated::LINE_HEIGHT;
     font
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
 /// stated, nothing else (0.7.2's `TextScaleEntry`); the line height the text
-/// line of `face`, the face of the UI font it is drawn in.
+/// line of `face`, the face of the UI font it is drawn in, and the baseline
+/// offset of that face ([`centre_baseline_px`]).
 fn text_scale_entry(
     size: FontSize,
     weight: u16,
     face: FaceLineMetrics,
     units: FontUnits,
 ) -> TextStyle {
+    let px = font_px(size, units);
     TextStyle {
-        size_px: font_px(size, units),
+        size_px: px,
         defined_size: Some(size),
         weight,
         line_height: line_height_px(face, size, units),
+        centre_baseline: Some(centre_baseline_px(face, px)),
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -6943,6 +7043,7 @@ fn tooltip(
     // kde-more.md K97: it jumps to the next control, the same tip window moved at once
     // (qtooltip.cpp `showText`, `reuseTip`, `placeTip` at qtbase v6.12.1)
     tooltip.glides = Some(false);
+    tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     tooltip
 }
 
@@ -7056,7 +7157,14 @@ fn input(
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        .base([fill(c.view_background), PartProp::Padding(padding)])
+        .base([
+            fill(c.view_background),
+            PartProp::Padding(padding),
+            // `input.field`, `text_area.field` focus: kde-more.md K162 (the review of the heights
+            // batch): a focused Breeze frame draws no ring, its line alone shows the focus, here
+            // `[Colors:View]` DecorationFocus (the focused rule below)
+            PartProp::Focus(None),
+        ])
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
     let field = field_frame(field, c, roles, layout, motion)
         .rule(
@@ -7548,7 +7656,7 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
 /// icon's `ColorScheme-Text` at breeze-icons v6.31.0), drawn at 32 px in a
 /// room of 36, one turn in [`SPINNER_PERIOD_MS`]; its ring's width and least
 /// diameter unstated (S §2.1, §2.2).
-fn spinner(c: &SchemeColors) -> SpinnerWidget {
+fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
     // `spinner.min_diameter`, `spinner.stroke_width`: kde.md D21, D22, U59, U60: NO SOURCE,
     // BusyIndicator states no floor and KDE's spinner is the filled icon `process-working-symbolic`,
     // so the crate's defaults, left unstated by `resolve` (S §2.1).
@@ -7565,6 +7673,7 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     spinner.kind = Some(SpinnerKind::Icon);
     spinner.room = Some(SPINNER_ROOM);
     spinner.icon_sizes = Some(Arc::from(SPINNER_ICON_SIZES));
+    spinner.fade = Some(transition(SPINNER_FADE, motion));
     spinner
 }
 
@@ -7742,10 +7851,13 @@ fn menu(
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
+    menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
     );
+    // Bold keeps the menu font's baseline offset (K188): the bold face's ascent and descent in
+    // 1/64 px are the regular's at all eleven fonts measured (kde-more.md K184, the bold metrics).
     section_label.weight = MENU_SECTION_WEIGHT;
     section_label.line_height = section_line;
     section_label.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
@@ -8290,12 +8402,16 @@ fn popover(
     ]) {
         panel.apply(&prop);
     }
-    PopoverWidget::new(
+    let mut popover = PopoverWidget::new(
         WidgetOrigin::Native,
         panel,
         PartStyle::default(),
         label(&typography.body, None),
-    )
+    );
+    // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
+    // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
+    popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    popover
 }
 
 /// The switch's label, qqc2-desktop-style's Switch's own: `control.font`,
@@ -8514,6 +8630,7 @@ fn dialog(
         title.defined_size = title1.defined_size;
         title.weight = title1.weight;
         title.line_height = title1.line_height;
+        title.centre_baseline = title1.centre_baseline;
     }
     let mut dialog = DialogWidget::new(
         WidgetOrigin::Native,
@@ -8527,6 +8644,13 @@ fn dialog(
     );
     dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
     dialog.entrance_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    // kde-more.md K62, K189: closing, `opacity` 1 to 0 in 200 ms, ease-in-out quad, `y` bound to
+    // `gridUnit * 2 * (1 - opacity)`: the entrance backwards (Dialog.qml at kirigami v6.33.0)
+    dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
+    // kde-more.md K189: `implicitWidth` the widest of the content, the header and the footer with
+    // the paddings (Dialog.qml at kirigami v6.33.0)
+    dialog.width_from_content = Some(true);
     // kde-more.md K65: in the window, centred both ways (Dialog.qml at kirigami v6.33.0)
     dialog.placement = Some(DialogPlacement::Centered);
     // kde-more.md K67: OK `dialog-ok`, Cancel `dialog-cancel` (kstyle.cpp `standardIcon`,
@@ -8761,6 +8885,7 @@ fn combo_box(
         COMBO_SWATCH_ROW_INSET,
         COMBO_SWATCH_RADIUS,
     ));
+    combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     combo_box
 }
 
@@ -9057,6 +9182,50 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
     )
 }
 
+/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in Qt's dark red
+/// ([`CALENDAR_HOLIDAY`]), none where the context asks for high contrast (`high_contrast`); the
+/// month and the year in the general font's whole point size one point larger
+/// ([`CALENDAR_TITLE_EXTRA_PT`]), in WindowText at the font's weight, laid as every text style at
+/// its text line in `face`, the general font's; a row the general font's ascent and descent
+/// ([`qt_ascent_descent`]) and [`CALENDAR_CELL_EXTRA_HEIGHT`], rounded; a cell
+/// [`CALENDAR_CELL_EXTRA_WIDTH`] wider than the widest weekday name; the chosen and the hovered
+/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell.
+fn calendar(
+    c: &SchemeColors,
+    typography: &Typography,
+    face: FaceLineMetrics,
+    units: FontUnits,
+    high_contrast: bool,
+) -> CalendarWidget {
+    let body = &typography.body;
+    // kdatepicker.cpp `initWidget` at kwidgetsaddons v6.33.0: the general font's `pointSize()`,
+    // else `QFontInfo::pointSize()` for a font set in pixels, both whole numbers (`qRound`)
+    let points = body.defined_size.map(|size| match size {
+        FontSize::Pt(points) => points.round(),
+        FontSize::Px(pixels) => (pixels * 72.0 / units.dpi).round(),
+    });
+    let title = points.map_or_else(TextStyle::default, |points| {
+        let size = FontSize::Pt(points + CALENDAR_TITLE_EXTRA_PT);
+        let px = font_px(size, units);
+        let mut title = label(body, Some(c.window_foreground));
+        title.size_px = px;
+        title.defined_size = Some(size);
+        title.line_height = text_line_px(face, px);
+        title.centre_baseline = Some(centre_baseline_px(face, px));
+        title
+    });
+    let (ascent, descent) = qt_ascent_descent(face, body.size_px);
+    let cell_min_height = ((ascent + descent) / 64.0 + CALENDAR_CELL_EXTRA_HEIGHT).round() as f32;
+    CalendarWidget::new(
+        WidgetOrigin::Native,
+        (!high_contrast).then_some(CALENDAR_HOLIDAY),
+        title,
+        Some(cell_min_height),
+        Some(CALENDAR_CELL_EXTRA_WIDTH),
+        Some(CALENDAR_HIGHLIGHT_MARGIN),
+    )
+}
+
 /// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
 /// ForegroundActive (kde-more.md K117).
 fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
@@ -9213,15 +9382,20 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
             },
         )
         .build();
-    let text = typography
+    let mut text = typography
         .caption
         .as_ref()
         .map_or_else(TextStyle::default, |caption| label(caption, None));
+    // The caption bold, with the regular face's metrics and baseline offset (K188) as the menu's
+    // bold section label: the bold face's ascent and descent in 1/64 px, its text line and its
+    // font height are the regular's at all eleven fonts measured, and a centred bold "H" stands
+    // on the regular's row in every box 20 to 40 high (kde-more.md K184, the bold metrics).
+    text.weight = BADGE_TEXT_WEIGHT;
+    text.stated |= TextStated::WEIGHT;
     let label = STATUS_KINDS
         .into_iter()
-        .fold(
-            RuleBuilder::new(text).base([TextProp::Weight(BADGE_TEXT_WEIGHT)]),
-            |builder, kind| match badge_text(
+        .fold(RuleBuilder::new(text), |builder, kind| {
+            match badge_text(
                 c.window_foreground,
                 c.window_background,
                 status_color(c, kind),
@@ -9231,8 +9405,8 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
                     [TextProp::Color(color)],
                 ),
                 None => builder,
-            },
-        )
+            }
+        })
         .build();
     BadgeWidget::new(WidgetOrigin::Native, container, label)
 }
