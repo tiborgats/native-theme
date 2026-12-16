@@ -10,7 +10,7 @@ use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::operation::scrollable::Scrollable as Scrolled;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
+    Clipboard, Color, Element, Event, Font, Length, Padding, Point, Rectangle, Shell, Size, Theme,
     Vector, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{
@@ -29,6 +29,7 @@ use super::scroll::{
     scroll_look, scroll_looks, scroll_with, unfocus_disabled,
 };
 use super::text_field::{state_mut, state_of};
+use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
@@ -415,6 +416,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
 /// A column of a [`Table`]: its header, its width and its sort.
 pub struct Column<'a, Message, Renderer> {
     header: Element<'a, Message, Theme, Renderer>,
+    /// The header over a selected cell, where it is another.
+    selected: Option<Element<'a, Message, Theme, Renderer>>,
     width: Length,
     sort: Option<Sort>,
 }
@@ -424,8 +427,34 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
     pub fn new(header: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
         Self {
             header: header.into(),
+            selected: None,
             width: Length::Shrink,
             sort: None,
+        }
+    }
+
+    /// A column titled `title` in `list.header_label`'s size, line height
+    /// and font of the theme `r`, those of `SELECTED` while the column holds
+    /// a selected cell (kde-breeze: bold), else as [`Self::new`]'s. The
+    /// title takes the wider one's room in both, so that no column moves
+    /// when a cell is chosen.
+    pub fn titled(r: &ResolvedTheme, title: impl text::IntoFragment<'a>) -> Self
+    where
+        Message: 'a,
+        Renderer: text::Renderer<Font = Font> + 'a,
+    {
+        let style = |flags| r.list.header_label(table_query(flags, false));
+        let rest = TextLine::new(r, &style(WidgetState::NONE), title);
+        let chosen = rest.styled(r, &style(WidgetState::SELECTED));
+        let title = |line: &TextLine<'a>, other: &TextLine<'a>| Title {
+            line: line.clone(),
+            other: other.clone(),
+            align: r.list.header_align,
+            rtl: r.context.direction == Direction::Rtl,
+        };
+        Self {
+            selected: Some(Element::new(title(&chosen, &rest))),
+            ..Self::new(Element::new(title(&rest, &chosen)))
         }
     }
 
@@ -446,6 +475,98 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
     }
 }
 
+/// A column's title of the crate's own ([`Column::titled`]), as wide as the
+/// wider of its two looks where there is room.
+struct Title<'a> {
+    line: TextLine<'a>,
+    /// The title in the look it has not now.
+    other: TextLine<'a>,
+    align: Option<TitleAlign>,
+    rtl: bool,
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Title<'_>
+where
+    Renderer: text::Renderer<Font = Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        as_widget::<Message, Renderer>(&self.line).tag()
+    }
+
+    fn state(&self) -> tree::State {
+        as_widget::<Message, Renderer>(&self.line).state()
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let line: &mut dyn iced_core::Widget<Message, Theme, Renderer> = &mut self.line;
+        let line = line.layout(tree, renderer, limits);
+        let own = line.size();
+        let other = self.other.whole_size(renderer);
+        let size = limits.resolve(
+            Length::Shrink,
+            Length::Shrink,
+            Size::new(own.width.max(other.width), own.height.max(other.height)),
+        );
+        let free = size.width - own.width;
+        let start = match self.align {
+            Some(TitleAlign::Center) => free / 2.0,
+            Some(TitleAlign::End) => free,
+            _ => 0.0,
+        };
+        let x = if self.rtl { free - start } else { start };
+        let y = (size.height - own.height) / 2.0;
+        layout::Node::with_children(size, vec![line.move_to(Point::new(x, y))])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(line) = layout.children().next() {
+            let title: &mut dyn iced_core::Widget<Message, Theme, Renderer> = &mut self.line;
+            title.operate(tree, line, renderer, operation);
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let Some(line) = layout.children().next() {
+            as_widget::<Message, Renderer>(&self.line)
+                .draw(tree, renderer, theme, style, line, cursor, viewport);
+        }
+    }
+}
+
+/// `line` as the widget of one message and one renderer.
+fn as_widget<'b, Message, Renderer>(
+    line: &'b TextLine<'_>,
+) -> &'b dyn iced_core::Widget<Message, Theme, Renderer>
+where
+    Renderer: text::Renderer<Font = Font>,
+{
+    line
+}
+
 /// The platform's table view: a frame round a row of column headers over a
 /// grid of cells, the row at `selected` chosen (none where it is `None` or
 /// past the last).
@@ -459,8 +580,9 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 ///
 /// A header is `list.header` in its state, hovered, pressed while hovered
 /// and `SELECTED` where its column holds a selected cell (with a row
-/// chosen, every column), with its line; its title the caller's element in
-/// `list.header_label`'s colour, aligned by `list.header_align` (else at
+/// chosen, every column), with its line; its title the caller's element, or
+/// the caller's text in `list.header_label`'s font of those states
+/// ([`Column::titled`]), in `list.header_label`'s colour, aligned by `list.header_align` (else at
 /// the leading padding) in the room inside its padding that ends
 /// `list.sort_arrow_gap` before a sorted column's arrow. That arrow is
 /// `marks.arrow` in `combo_box.chevron(NONE)`'s size and stroke, in
@@ -748,12 +870,16 @@ where
         let mut headers = Vec::with_capacity(columns.len());
         let mut lengths = Vec::with_capacity(columns.len());
         let mut sorts = Vec::with_capacity(columns.len());
+        let count = rows.len();
+        let chosen = selected.is_some_and(|row| row < count);
         for column in columns {
-            headers.push(column.header);
+            headers.push(match column.selected.filter(|_| chosen) {
+                Some(header) => header,
+                None => column.header,
+            });
             lengths.push(column.width);
             sorts.push(column.sort);
         }
-        let count = rows.len();
         let grid = grid.unwrap_or(look.grid_shown).then_some(look.grid_width);
         let body = Body {
             rows,

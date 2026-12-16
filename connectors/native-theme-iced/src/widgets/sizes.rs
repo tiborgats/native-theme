@@ -8,7 +8,7 @@ use super::*;
 
 type Drawn = iced_widget::Renderer;
 
-/// The most a widget takes on the stack, in bytes.
+/// The most a widget may take on the stack, in bytes.
 const MOST: usize = 1024;
 
 #[test]

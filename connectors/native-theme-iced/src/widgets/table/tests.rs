@@ -1221,6 +1221,42 @@ fn a_press_selects_and_keys_move() -> TestResult {
     Ok(())
 }
 
+/// K248: a title of the crate's own stands in `SELECTED`'s font while its
+/// column holds a selected cell, and no column is wider then: the width is
+/// the larger font's in both.
+#[test]
+fn a_title_takes_the_selected_font_and_its_column_keeps_its_width() -> TestResult {
+    let large = ListRule::new()
+        .states(WidgetState::SELECTED)
+        .header_label(native_theme::TextPatch::new().size_px(20.0));
+    let plain = kde();
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(large))
+        .resolve(&ThemeContext::light());
+    let table = |r: &ResolvedTheme, selected| {
+        let columns = vec![Column::titled(r, "ooooooo"), Column::titled(r, "oo")];
+        let rows = vec![vec![label("o"), label("o")]];
+        Table::new(r, columns, rows, selected, |_| ())
+            .map(|table| Window::new(table.into(), SIZE))?
+            .map_err(Into::<Box<dyn std::error::Error>>::into)
+    };
+    let shown = |window: &Window<'_>| -> Option<(f32, Rectangle)> {
+        let header = Layout::new(&window.node).children().next()?;
+        let line = header.children().next()?.children().next()?;
+        Some((header.bounds().width, line.bounds()))
+    };
+    let of = |r, selected| -> Result<(f32, Rectangle), Box<dyn std::error::Error>> {
+        Ok(shown(&table(r, selected)?).ok_or("no title")?)
+    };
+    let (small, rest, chosen) = (of(&plain, None)?, of(&r, None)?, of(&r, Some(0))?);
+    assert_eq!(rest.0, chosen.0, "the column moves");
+    assert!(rest.0 > small.0, "{} is not over {}", rest.0, small.0);
+    assert_eq!(rest.1.width, small.1.width, "unselected");
+    assert!(chosen.1.width > rest.1.width, "selected");
+    assert!((rest.1.center_x() - chosen.1.center_x()).abs() < 0.01);
+    Ok(())
+}
+
 /// From right to left the columns are mirrored: the first column on the
 /// right, its grid line on its left.
 #[test]
