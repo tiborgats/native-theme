@@ -1495,6 +1495,44 @@ fn spacing_scale_leaves_a_control_s_own_sizes() {
     assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
 }
 
+/// `spacing_scale` leaves the year entry's padding, which holds its raised frame's lines, and the
+/// frame as they are; the box's margin is scaled as any part's and its corners follow
+/// `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_year_entry_s_frame() -> Result<(), String> {
+    let base = breeze().calendar;
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]).calendar;
+    assert_ne!(base.year_popup.padding, Edges::ZERO);
+    assert_eq!(theme.year_popup, base.year_popup);
+    assert!(base.year_bevel.is_some());
+    assert_eq!(theme.year_bevel, base.year_bevel);
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(
+            CalendarPatch::new().year_popup(
+                PartPatch::new()
+                    .margin(margin)
+                    .corners(Corners::uniform(2.0)),
+            ),
+        ),
+    );
+    let scales = ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE);
+    let popup = patched([stated, scales]).calendar.year_popup;
+    assert_eq!(popup.margin, scaled_edges(margin));
+    assert_eq!(popup.padding, base.year_popup.padding);
+    assert_eq!(popup.corners, scaled(Corners::uniform(2.0), SCALE)?);
+    Ok(())
+}
+
+/// The layout's section gap is scaled with the others.
+#[test]
+fn spacing_scale_scales_the_section_gap() {
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let gap = breeze().layout.section_gap;
+    assert!(gap.is_some());
+    assert_eq!(theme.layout.section_gap, gap.map(|gap| gap * SCALE));
+}
+
 /// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
 /// inset, but not the heading's least height, as it keeps every least size.
 #[test]

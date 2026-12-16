@@ -42,7 +42,8 @@ use super::style::{
 };
 use super::typography::Typography;
 use super::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
+    TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1049,8 +1050,8 @@ impl LayoutPatch {
 }
 
 sparse! {
-    /// A sparse [`UiTimings`]: the timings it states of the tooltip and of a
-    /// submenu.
+    /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
+    /// submenu and of a number field's arrows.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1060,6 +1061,10 @@ sparse! {
         tooltip_hide_per_char: opt TooltipCharTime,
         /// `menu_hover_close_ms`.
         menu_hover_close_ms: opt u32,
+        /// `spin_repeat_delay_ms`.
+        spin_repeat_delay_ms: opt u32,
+        /// `spin_repeat_interval_ms`.
+        spin_repeat_interval_ms: opt u32,
     }
 }
 
@@ -1076,6 +1081,11 @@ impl TimingsPatch {
             self.tooltip_hide_per_char,
         );
         set_some(&mut timings.menu_hover_close_ms, self.menu_hover_close_ms);
+        set_some(&mut timings.spin_repeat_delay_ms, self.spin_repeat_delay_ms);
+        set_some(
+            &mut timings.spin_repeat_interval_ms,
+            self.spin_repeat_interval_ms,
+        );
     }
 }
 
@@ -1129,7 +1139,7 @@ widget_patch! {
     ruled button: ButtonWidget, ButtonPatch, ButtonRule<ButtonMatcher> {
         parts { body: PartPatch, label: TextPatch, icon: IconPatch }
         set { icon_text_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, even_label_box: bool => none }
     }
 }
 
@@ -1147,6 +1157,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             step_column: [f32; 3] => sizes,
             text_box_height: f32 => size,
+            wheel_steps: bool => none,
         }
     }
 }
@@ -1449,7 +1460,7 @@ widget_patch! {
 
 widget_patch! {
     static calendar: CalendarWidget, CalendarPatch {
-        parts { title: TextPatch }
+        parts { title: TextPatch, year_popup: PartPatch }
         set {}
         opt {
             holiday: Color => color,
@@ -1458,6 +1469,8 @@ widget_patch! {
             highlight_margin: Edges => padding,
             refused_day_fill: Color => color,
             refused_day_hover_fill: Color => color,
+            year_bevel: BevelFrame => bevel,
+            year_field_chars: f32 => positive,
         }
     }
 }
@@ -1522,6 +1535,7 @@ widget_patch! {
             kind: SpinnerKind => none,
             room: f32 => size,
             icon_sizes: Arc<[f32]> => ascending_sizes,
+            disabled_color: Color => color,
             fade: Transition => transition,
         }
     }
@@ -1753,7 +1767,17 @@ finite_without_numbers!(
 
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
-        self.width.is_finite() && self.color.all_finite()
+        self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for BevelFrame {
+    fn all_finite(&self) -> bool {
+        self.light.all_finite()
+            && self.mid.all_finite()
+            && self.dark.all_finite()
+            && self.line_width.is_finite()
+            && self.mid_width.is_finite()
     }
 }
 
@@ -2299,9 +2323,12 @@ impl Rescale {
             };
         }
         let list_container = theme.list.container.clone();
+        // Its padding holds its frame's lines, and lines are not scaled (KDE spec §2).
+        let year_popup_padding = theme.calendar.year_popup.padding;
         for_each_widget!(rescale_each);
         theme.list.container = list_container;
         self.frame(&mut theme.list.container);
+        theme.calendar.year_popup.padding = year_popup_padding;
         self.gap(&mut theme.button.icon_text_gap);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
@@ -2929,9 +2956,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FlagFade, FocusIndicator,
-        GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer,
-        Stroke, TextDecoration, Timing, Transform, Transition,
+        BevelFrame, Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FlagFade,
+        FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
+        ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3186,10 +3213,25 @@ pub(crate) mod check {
         }
     }
 
-    /// A progress bar's stripes: a width above zero and a colour.
+    /// A progress bar's stripes: a width above zero, a colour, and the
+    /// disabled bar's where stated.
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
         positive(&format!("{path}.width"), &value.width)?;
-        self::color(&format!("{path}.color"), &value.color)
+        self::color(&format!("{path}.color"), &value.color)?;
+        match &value.disabled_color {
+            Some(color) => self::color(&format!("{path}.disabled_color"), color),
+            None => Ok(()),
+        }
+    }
+
+    /// A raised frame: three colours, its lines' width above zero, its
+    /// middle's a size.
+    pub(super) fn bevel(path: &str, value: &BevelFrame) -> Result<(), Error> {
+        self::color(&format!("{path}.light"), &value.light)?;
+        self::color(&format!("{path}.mid"), &value.mid)?;
+        self::color(&format!("{path}.dark"), &value.dark)?;
+        positive(&format!("{path}.line_width"), &value.line_width)?;
+        size(&format!("{path}.mid_width"), &value.mid_width)
     }
 
     /// A menu's heading: its padding, least height and gap, each a size.

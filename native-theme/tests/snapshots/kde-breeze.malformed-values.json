@@ -220,7 +220,7 @@
     "widget_gap": 6.0,
     "container_margin": 6.0,
     "window_margin": 10.0,
-    "section_gap": null,
+    "section_gap": 16.0,
     "corner_radius": 5.0,
     "corner_radius_lg": 5.0,
     "border_width": 1.0,
@@ -248,7 +248,9 @@
     "menu_hover_open_ms": 150,
     "menu_hover_close_ms": 300,
     "key_repeat_delay_ms": null,
-    "key_repeat_interval_ms": null
+    "key_repeat_interval_ms": null,
+    "spin_repeat_delay_ms": 500,
+    "spin_repeat_interval_ms": 150
   },
   "motion_tokens": {
     "fast": {
@@ -420,6 +422,7 @@
     "origin": "native",
     "icon_text_gap": 4.0,
     "disabled_opacity": 1.0,
+    "even_label_box": true,
     "body": {
       "exclusive": [
         [
@@ -937,6 +940,7 @@
       20.0
     ],
     "text_box_height": 18.0,
+    "wheel_steps": true,
     "field": {
       "exclusive": [
         [
@@ -1197,6 +1201,7 @@
     "disabled_opacity": 1.0,
     "step_column": null,
     "text_box_height": null,
+    "wheel_steps": null,
     "field": {
       "exclusive": [
         [
@@ -2535,7 +2540,8 @@
     "indeterminate_period_ms": 800,
     "indeterminate_stripes": {
       "width": 14.0,
-      "color": "#355a6f"
+      "color": "#355a6f",
+      "disabled_color": "#2f3338"
     },
     "label_gap": 4.0,
     "label_end_inset": 2.0,
@@ -6332,6 +6338,7 @@
     "origin": "native",
     "kind": "icon",
     "color": "#fcfcfc",
+    "disabled_color": "srgb(0.41568628, 0.41568628, 0.41568628, 0.5)",
     "diameter": 32.0,
     "min_diameter": 16.0,
     "stroke_width": 2.0,
@@ -7244,11 +7251,31 @@
     "highlight_margin": {
       "top": 1.0,
       "right": 2.0,
-      "bottom": 1.0,
+      "bottom": 2.0,
       "left": 2.0
     },
     "refused_day_fill": "#212427",
-    "refused_day_hover_fill": "#25282b"
+    "refused_day_hover_fill": "#25282b",
+    "year_popup": {
+      "fill": "#232629",
+      "stroke": "none",
+      "corners": "none",
+      "shadows": "none",
+      "padding": {
+        "top": 5.0,
+        "right": 6.0,
+        "bottom": 5.0,
+        "left": 6.0
+      }
+    },
+    "year_bevel": {
+      "light": "#4c545c",
+      "mid": "#2a2e33",
+      "dark": "#181a1d",
+      "line_width": 1.0,
+      "mid_width": 2.0
+    },
+    "year_field_chars": 17.0
   },
   "custom_colors": {},
   "custom_metrics": {}
