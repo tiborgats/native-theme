@@ -6386,11 +6386,13 @@ pub(crate) fn disabled_select(
 }
 
 /// The colours the Inputs page's colour field offers: sample data, gpui's
-/// named colours, as an application gives its own.
+/// named colours, as an application gives its own, after the row for a
+/// colour of the user's.
 #[cfg(feature = "widgets")]
 pub(crate) fn color_field_choices() -> Vec<native_theme_gpui::widgets::ColorChoice> {
     use native_theme_gpui::widgets::ColorChoice;
     vec![
+        ColorChoice::custom("Custom…"),
         ColorChoice::new("Red", gpui::red()),
         ColorChoice::new("Yellow", gpui::yellow()),
         ColorChoice::new("Green", gpui::green()),
@@ -6401,20 +6403,27 @@ pub(crate) fn color_field_choices() -> Vec<native_theme_gpui::widgets::ColorChoi
 }
 
 /// The connector's colour field over `state`, `width` wide (`ColorField`,
-/// KDE's `KColorCombo`).
+/// KDE's `KColorCombo`), its custom row taking the colour `picker` holds.
 #[cfg(feature = "widgets")]
 pub(crate) fn color_field(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     state: &Entity<native_theme_gpui::widgets::ColorFieldState>,
+    picker: &Entity<ColorPickerState>,
     width: Pixels,
 ) -> Stateful<Div> {
+    let (field, picker) = (state.clone(), picker.clone());
     div()
         .w(width)
         .child(
             native_theme_gpui::widgets::ColorField::new(state)
                 .accessibility_label("Colour")
+                .on_custom(move |window, cx| {
+                    if let Some(colour) = picker.read(cx).value() {
+                        field.update(cx, |field, cx| field.set_color(colour, window, cx));
+                    }
+                })
                 .w(width),
         )
         .info(ui, id, info::inputs::color_field(cx.theme(), resolved(cx)))

@@ -161,22 +161,31 @@ pub struct PartFrame {
 pub(crate) struct FramePointer {
     hitbox: Rc<RefCell<Option<Hitbox>>>,
     pressed: Rc<RefCell<Option<Rc<Cell<bool>>>>>,
+    through_keys: bool,
 }
 
 impl FramePointer {
+    /// A pointer that stays over its hitbox after a key press, which
+    /// `Hitbox::is_hovered` takes it away at: a row of an item view, hovered
+    /// until the pointer leaves it.
+    pub(crate) fn through_keys() -> Self {
+        Self {
+            through_keys: true,
+            ..Self::default()
+        }
+    }
+
     /// Which of the three looks the frame that shares this slot shows:
     /// pressed from a press on its hitbox until the button is up, else
-    /// hovered (`Hitbox::is_hovered`), else at rest.
+    /// hovered (`Hitbox::is_hovered`, [`Self::through_keys`]), else at rest.
     pub(crate) fn look(&self, window: &Window) -> FrameLook {
         let pressed = self.pressed.borrow().as_ref().is_some_and(|p| p.get());
         if pressed {
             FrameLook::Pressed
-        } else if self
-            .hitbox
-            .borrow()
-            .as_ref()
-            .is_some_and(|hitbox| hitbox.is_hovered(window))
-        {
+        } else if self.hitbox.borrow().as_ref().is_some_and(|hitbox| {
+            // The hit test without the last input's kind.
+            hitbox.is_hovered(window) || (self.through_keys && hitbox.should_handle_scroll(window))
+        }) {
             FrameLook::Hovered
         } else {
             FrameLook::Rest
@@ -303,6 +312,7 @@ impl PartFrame {
         let pointer = FramePointer {
             hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
             pressed: Rc::new(RefCell::new(self.pressed.clone())),
+            through_keys: self.shared.as_ref().is_some_and(|p| p.through_keys),
         };
         pointer.look(window)
     }

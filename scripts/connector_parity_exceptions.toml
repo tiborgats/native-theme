@@ -71,6 +71,12 @@ kind = "absent"
 reason = "the atlas's role styles are immutable `Arc`s, so the preferences are a build input, not an in-place rescale: the application resolves its two themes again for the new context and builds the atlas anew (`ThemeAtlas::next_builder`, `NextBuilder::build`), whose text sizes the resolve has scaled (src/atlas.rs, `ThemeAtlas::accessibility`'s doc)"
 
 [[exception]]
+connector = ["iced", "egui"]
+name = "set_motion_preference"
+kind = "absent"
+reason = "gpui holds one reduced-motion flag for the whole application, which `apply` sets from the theme's context, so an application's own choice needs a place where the next `apply` keeps it (connectors/native-theme-gpui/src/lib.rs, `set_motion_preference`'s doc); iced and egui hold none: the application's choice is the `motion` of the context it resolves the theme for, which iced's widgets and egui's atlas read (connectors/native-theme-iced/README.md, `reduce_motion`; connectors/native-theme-egui/README.md, `context.motion`)"
+
+[[exception]]
 connector = ["gpui", "egui"]
 name = "theme_changes"
 kind = "absent"

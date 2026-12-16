@@ -1316,6 +1316,10 @@ impl Menu {
     /// The pointer came onto the panel, or left it for a submenu, for the
     /// menu this one is a submenu of, or for neither.
     fn pointer_crossed(&mut self, inside: &bool, window: &mut Window, cx: &mut Context<Self>) {
+        // GPUI Fast tells a panel no longer drawn that the pointer left it.
+        if self.closed {
+            return;
+        }
         if *inside {
             if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
                 parent.update(cx, |parent, cx| parent.child_entered(cx));

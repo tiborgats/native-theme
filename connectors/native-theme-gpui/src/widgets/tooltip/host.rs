@@ -112,6 +112,7 @@ pub(crate) struct Tips {
     staying: Option<Task<()>>,
     sooner: Option<Task<()>>,
     _keys: Subscription,
+    _active: Subscription,
     _closed: Subscription,
 }
 
@@ -125,6 +126,7 @@ impl Tips {
                 tips.update(cx, |tips, cx| tips.dismiss(cx));
             }
         });
+        let active = cx.observe_window_activation(window, |tips, _, cx| tips.dismiss(cx));
         let closed = cx.on_release(|tips, cx| {
             if tips.sooner.is_some() {
                 crate::retime_tooltips(None, cx);
@@ -143,6 +145,7 @@ impl Tips {
             staying: None,
             sooner: None,
             _keys: keys,
+            _active: active,
             _closed: closed,
         }
     }
@@ -270,8 +273,8 @@ impl Tips {
         cx.notify();
     }
 
-    /// A press, a key, the wheel or a change of focus: no tooltip, and the
-    /// next one comes after the whole delay.
+    /// A press, a key, the wheel or a change of focus or of window: no
+    /// tooltip, and the next one comes after the whole delay.
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.waiting = None;
         self.last = None;
@@ -417,8 +420,8 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// `tooltip_show_ms`, or after `tooltip_reshow_delay_ms` while less than
 /// `tooltip_reshow_ms` have passed since the last one was shown. It stays
 /// `tooltip_linger_ms` after the pointer has left, and `tooltip_hide_ms` at
-/// most; a press, a key, the wheel or a change of focus takes it away and
-/// ends the shorter delay. It fades in over `tooltip.panel`'s `transition`
+/// most; a press, a key, the wheel or a change of focus or of window takes
+/// it away and ends the shorter delay. It fades in over `tooltip.panel`'s `transition`
 /// and out over `tooltip.exit_transition`, and goes from one control to the
 /// next without either. Where the theme states no time, gpui-base's
 /// `TooltipDefaults` hold.

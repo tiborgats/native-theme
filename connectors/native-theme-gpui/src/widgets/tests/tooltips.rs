@@ -76,6 +76,8 @@ fn open(cx: &mut TestAppContext) -> (VisualTestContext, Entity<Page>) {
     let handle = cx.add_window(|window, cx| gpui_component::Root::new(shown, window, cx));
     let mut cx = VisualTestContext::from_window(handle.into(), cx);
     cx.simulate_resize(size(px(1000.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     redraw(&mut cx);
     (cx, page)
 }
@@ -89,9 +91,12 @@ fn hosted(cx: &mut TestAppContext, r: &ResolvedTheme) -> (VisualTestContext, Ent
     open(cx)
 }
 
-/// `ms` later on the test's clock, nothing drawn.
+/// `ms` later on the test's clock, nothing drawn; what a frame asked of the
+/// next one is heard, as GPUI Fast keeps a view's last render until it is
+/// notified.
 fn wait(cx: &mut VisualTestContext, ms: u64) {
     cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
 }
 
@@ -338,12 +343,13 @@ fn a_tooltip_without_motion_comes_and_goes_at_once(cx: &mut TestAppContext) {
     }
 }
 
-/// A key, the wheel and a change of focus take it away and end the short
-/// delay, as a press does.
+/// A key, the wheel and a change of focus or of window take it away and end
+/// the short delay, as a press does.
 #[gpui::test]
 fn a_key_the_wheel_and_the_focus_take_it_away(cx: &mut TestAppContext) {
     type Act = fn(&mut VisualTestContext, &Entity<Page>);
-    let acts: [(&str, Act); 3] = [
+    let acts: [(&str, Act); 4] = [
+        ("another window", |cx, _| cx.deactivate_window()),
         ("a key", |cx, _| activate_key(cx, "x")),
         ("the wheel", |cx, _| {
             let position = bounds(cx, "a").center();
