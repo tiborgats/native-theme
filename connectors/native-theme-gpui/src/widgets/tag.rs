@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, RenderOnce, SharedString,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
     prelude::FluentBuilder as _, px,
 };
@@ -15,7 +15,8 @@ use gpui_component::{IconName, Sizable as _, StyledExt as _};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::{space_held_row, space_hold};
-use super::message::{flat_tool, inside};
+use super::frame::padding_inside;
+use super::message::flat_tool;
 use super::{
     BUTTON_ICON_SIZE, FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes, ThemeSource,
     focus_seen,
@@ -27,9 +28,9 @@ use crate::Mapped;
 /// at a rem of 16 px (`tag.rs`, `RenderOnce for Tag`).
 const PADDING: [f32; 4] = [4.0, 10.0, 4.0, 10.0];
 
-/// The space between the text and the remove button: Kirigami's
-/// `smallSpacing` (kde-more.md K122; controls/Chip.qml at kirigami v6.33.0,
-/// `rightPadding`).
+/// The space between the text and the remove button. No theme states it:
+/// KDE's, for every theme that states a tag (Kirigami's `smallSpacing`,
+/// kde-more.md K122; controls/Chip.qml at kirigami v6.33.0, `rightPadding`).
 const REMOVE_GAP: Pixels = px(4.);
 
 /// The group the label takes its hovered and pressed colours from.
@@ -65,11 +66,15 @@ impl Look {
         let parts = if held {
             FrameParts::held(state, part)
         } else {
-            FrameParts::of(state, part)
+            FrameParts::pointed(state, part)
         };
         PartFrame::answering("look", &parts, "tag.container")?;
         let colour = |s: WidgetState| crate::text_color(&r.tag.label(state | s), "tag.label.color");
-        let pressed = colour(WidgetState::PRESSED)?;
+        let pressed = colour(if held {
+            WidgetState::PRESSED
+        } else {
+            WidgetState::HOVER | WidgetState::PRESSED
+        })?;
         Ok(Self {
             parts,
             rest: part(WidgetState::NONE),
@@ -101,7 +106,9 @@ impl Look {
 /// stop that a click, Enter and Space press; Space holds it down and acts
 /// at its release. With [`on_remove`](Self::on_remove) it ends in a flat
 /// button that takes it away, which presses nothing but itself. Its size is
-/// the resting tag's in every state.
+/// the resting tag's in every state; where its place is narrower than its
+/// text, the text ends in an ellipsis. Without an `on_click` a screen reader
+/// is told its text, not a button.
 ///
 /// gpui-component's `Tag` answers no pointer; `geometry::tag` gives it this
 /// one's resting look. Without a native theme, and where the theme leaves
@@ -248,7 +255,7 @@ impl RenderOnce for Tag {
         else {
             return self.fallback();
         };
-        let [top, right, bottom, left] = inside(&look.rest, PADDING, "tag.container");
+        let [top, right, bottom, left] = padding_inside(&look.rest, PADDING, "tag.container");
         let rtl = LayoutDirection::global(cx).is_rtl();
         let size = look.font.size;
         let line = look
@@ -256,6 +263,7 @@ impl RenderOnce for Tag {
             .line_height
             .to_pixels(size.into(), window.rem_size());
         let high = px(top + bottom + f32::from(line));
+        let removable = self.on_remove.is_some();
         let remove = self.on_remove.map(|f| {
             let icon = look
                 .icon
@@ -289,7 +297,8 @@ impl RenderOnce for Tag {
                 move || format!("{id}-label")
             })
             .flex_1()
-            .whitespace_nowrap()
+            .min_w_0()
+            .truncate()
             .text_center()
             .pt(px(top))
             .pb(px(bottom))
@@ -306,6 +315,7 @@ impl RenderOnce for Tag {
             .child(self.label.clone());
         let frame = frame
             .flex_grow(1.)
+            .min_w_0()
             .flex_row_dir(cx)
             .items_center()
             .when_some(crate::radius_of(&look.rest), |frame, radius| {
@@ -321,14 +331,18 @@ impl RenderOnce for Tag {
         let base = gpui_base::Button::new(self.id)
             .track_focus(&focus)
             .focusable(pressable)
+            .when(!pressable, |base| {
+                base.role(if removable { Role::Group } else { Role::Label })
+            })
             .accessibility_label(self.label)
             .when_some(self.selected, |base, on| base.aria_toggled(toggled(on)))
             .when_some(self.on_click, |base, f| {
                 base.on_click(move |event, window, cx| f(event, window, cx))
             });
-        space_held_row(base, &hold)
+        space_held_row(base, &hold, &focus)
             .group(GROUP)
-            .flex_none()
+            .min_w_0()
+            .max_w_full()
             .debug_selector(move || format!("{id}"))
             .child(frame)
             .refine_style(&self.style)

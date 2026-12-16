@@ -480,7 +480,9 @@ impl RenderOnce for SegmentedControl {
             let on_change = on_change.clone();
             let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)));
             let toggle = match holds.get(ix) {
-                Some((hold, _)) if !disabled => super::button::space_held_row(toggle, hold),
+                Some((hold, _)) if !disabled => {
+                    super::button::space_held_row(toggle, hold, &handle)
+                }
                 _ => toggle,
             }
             .track_focus(&handle)

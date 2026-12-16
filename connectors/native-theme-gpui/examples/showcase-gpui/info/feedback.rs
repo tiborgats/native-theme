@@ -1366,7 +1366,7 @@ pub fn filter_tag(
         .config("font", format!("tag.label(NONE): {}", super::drawn_font(&text, &super::typography::line_box_text(&r.typography, &text))))
         .instance("label", label.to_string());
     if removable {
-        info.instance("remove", "a flat button with the theme's window-close at its end, which takes the tag away until the page is shown again and presses nothing but itself")
+        info.instance("remove", "a flat button at its end with the icon theme's edit-delete-remove, else its window-close, which takes the tag away until the page is shown again and presses nothing but itself")
     } else {
         info.instance(
             "keys",
@@ -1484,7 +1484,7 @@ pub fn native_badge(
                 Severity::Warning => ("warning", t.warning),
                 Severity::Error => ("danger", t.danger),
             };
-            WidgetInfo::new("Badge").config("drawn by", format!("gpui-component's own: no native theme is installed, or it leaves badge.container or badge.label without a value gpui can take, so widgets::Badge draws upstream's Badge for a count and its Tag for a label, in the theme's {name} colour, {} (native-theme-gpui/widgets/badge.rs, Badge::fallback)", super::as_rgba(colour)))
+            WidgetInfo::new("Badge").config("drawn by", format!("gpui-component's own: no native theme is installed, or it leaves badge.container or badge.label without a value gpui can take, so widgets::Badge draws upstream's Badge for a count at the corner of a child and its Tag for a label or by itself, in the theme's {name} colour, {} (native-theme-gpui/widgets/badge.rs, Badge::fallback)", super::as_rgba(colour)))
         }
     };
     let info = info

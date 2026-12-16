@@ -15,9 +15,8 @@ use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
 use native_theme::{IconStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
 
 use super::button::bands_inside;
-use super::frame::{FramePointer, pointer_area};
+use super::frame::{FramePointer, padding_inside, pointer_area};
 use super::list_row::margin_of;
-use super::message::inside;
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes,
     ThemeSource, focus_seen, scroll_area,
@@ -124,7 +123,9 @@ struct Section {
 /// the items of every section, Enter and Space do what a click on the
 /// current one does. After a key the current item has the theme's focus
 /// ring, or the hovered look where the theme says the sidebar has no ring,
-/// as a drop-down's list marks its current row.
+/// as a drop-down's list marks its current row; a click takes the mark away
+/// until the next key that moves it. It goes back to the chosen item when
+/// the application chooses another or changes how many there are.
 ///
 /// gpui-component's `Sidebar` fixes its rows' sizes itself;
 /// `geometry::sidebar` gives it the theme's width. It stands in without a
@@ -350,7 +351,7 @@ struct ItemLook {
 impl ItemLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
-        let parts = FrameParts::of(state, |at| s.item(at));
+        let parts = FrameParts::pointed(state, |at| s.item(at));
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
         let icon = s.item_icon(state);
@@ -372,10 +373,17 @@ impl ItemLook {
     }
 }
 
-/// The item the keyboard is at, kept from one frame to the next.
-#[derive(Default)]
+/// The item the keyboard is at, kept from one frame to the next while the
+/// chosen item and the number of items stay the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Walk {
+    /// Where a key or a click moved it; `None` at the chosen item.
     current: Option<usize>,
+    /// Whether its mark is shown, where a key or a click said so since the
+    /// sidebar got the focus; else as that focus came ([`focus_seen`]).
+    shown: Option<bool>,
+    /// The chosen item and the number of items it was kept for.
+    among: (Option<usize>, usize),
 }
 
 /// Where each item was laid out in the last frame.
@@ -433,12 +441,21 @@ impl RenderOnce for Sidebar {
             items().map(|item| item.on_click.clone()).collect();
         let count = handlers.len();
         places.borrow_mut().resize(count, Bounds::default());
-        let current = walk
-            .read(cx)
-            .current
-            .filter(|ix| *ix < count)
-            .or_else(|| items().position(|item| item.selected))
-            .unwrap_or_default();
+        let chosen = items().position(|item| item.selected);
+        let last = *walk.read(cx);
+        let mut at = last;
+        if at.among != (chosen, count) {
+            at.current = None;
+            at.among = (chosen, count);
+        }
+        if !focused {
+            at.shown = None;
+        }
+        if at != last {
+            walk.update(cx, |walk, _| *walk = at);
+        }
+        let current = at.current.or(chosen).unwrap_or_default();
+        let shown = focused && at.shown.unwrap_or(by_key);
         let row = RowContext {
             id: &id,
             look: &look,
@@ -446,7 +463,7 @@ impl RenderOnce for Sidebar {
             walk: &walk,
             places: &places,
             focused,
-            marked: by_key.then_some(current),
+            marked: shown.then_some(current),
         };
         let mut ix = 0;
         let mut groups = Vec::new();
@@ -503,7 +520,10 @@ impl RenderOnce for Sidebar {
                     _ => return,
                 };
                 cx.stop_propagation();
-                walk.update(cx, |walk, _| walk.current = Some(target));
+                walk.update(cx, |walk, _| {
+                    walk.current = Some(target);
+                    walk.shown = Some(true);
+                });
                 if let Some(place) = places.borrow().get(target) {
                     reveal(&scroll, *place);
                 }
@@ -511,7 +531,7 @@ impl RenderOnce for Sidebar {
             }
         };
         let [top, right, bottom, left] =
-            inside(&look.container, [0.0; 4], "sidebar.container").map(px);
+            padding_inside(&look.container, [0.0; 4], "sidebar.container").map(px);
         let list = scroll_area(
             (id.clone(), "items"),
             &scroll,
@@ -612,7 +632,7 @@ impl RowContext<'_> {
         let id = ElementId::from((self.id.clone(), format!("item-{ix}")));
         let frame = PartFrame::answering((id.clone(), "fill"), &look.parts, "sidebar.item").ok();
         let margin = margin_of(&look.rest);
-        let mut room = inside(&look.rest, [0.0; 4], "sidebar.item");
+        let mut room = padding_inside(&look.rest, [0.0; 4], "sidebar.item");
         for (side, margin) in room.iter_mut().zip(margin) {
             *side += margin;
         }
@@ -703,7 +723,10 @@ impl RowContext<'_> {
             .pl(px(left))
             .gap(self.look.icon_gap)
             .on_click(move |event, window, cx| {
-                walk.update(cx, |walk, _| walk.current = Some(ix));
+                walk.update(cx, |walk, _| {
+                    walk.current = Some(ix);
+                    walk.shown = Some(false);
+                });
                 window.focus(&focus, cx);
                 if let Some(f) = &handler {
                     f(event, window, cx);

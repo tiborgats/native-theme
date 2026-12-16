@@ -884,12 +884,13 @@ fn space_pressed<E: InteractiveElement>(
     window: &mut Window,
     cx: &mut App,
 ) -> E {
-    let focused = window
+    let focus = window
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
-        .is_focused(window);
+        .clone();
+    let focused = focus.is_focused(window);
     let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
-    super::button::space_held_row(space_only(row), &hold)
+    super::button::space_held_row(space_only(row), &hold, &focus)
 }
 
 use super::frame::{FramePointer, Motion, Passes, pointer_area};

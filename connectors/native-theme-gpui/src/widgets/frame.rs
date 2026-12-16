@@ -80,6 +80,16 @@ impl FrameParts {
         }
     }
 
+    /// [`FrameParts::of`] with the press under the pointer that makes it: the
+    /// pressed look is the one at HOVER and PRESSED, as Breeze draws a pressed
+    /// part's hover line too.
+    pub(crate) fn pointed(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        Self {
+            pressed: part(state | WidgetState::HOVER | WidgetState::PRESSED),
+            ..Self::of(state, part)
+        }
+    }
+
     /// The looks of a part a key holds down, for an answering frame: at
     /// `state` with PRESSED and without HOVER while the pointer is away, as
     /// a key press sets no hover (Breeze draws its hover line on the
@@ -379,6 +389,19 @@ impl PartFrame {
             Looks::Three { rest, .. } => rest,
         }
     }
+}
+
+/// The distance of a part's content from the edge of its box, top, right,
+/// bottom, left: its padding, `own` on a side it leaves unstated, inside its
+/// line, which a [`PartFrame`] draws inside the box.
+pub(super) fn padding_inside(part: &PartStyle, own: [f32; 4], home: &'static str) -> [f32; 4] {
+    let mut sides = [0.0; 4];
+    let stated = crate::padding_of(part);
+    let bands = super::button::bands_inside(part, home);
+    for (((side, stated), own), band) in sides.iter_mut().zip(stated).zip(own).zip(bands) {
+        *side = (stated.unwrap_or(own) + band.unwrap_or_default()).max(0.0);
+    }
+    sides
 }
 
 impl Styled for PartFrame {

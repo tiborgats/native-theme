@@ -2758,7 +2758,26 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 "showcase",
             ))
             .colors(stated_claim(
-                "chosen item's fill",
+                "chosen item's fill, the focus elsewhere",
+                "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+                state_fill_of(
+                    &r.sidebar
+                        .item(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                    "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's text, the focus elsewhere",
+                "sidebar.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                state_text_color_of(
+                    &r.sidebar
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "chosen item's fill, the sidebar focused",
                 "sidebar.item(SELECTED).fill",
                 state_fill_of(
                     &r.sidebar.item(WidgetState::SELECTED),
@@ -2767,7 +2786,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 "showcase",
             ))
             .colors(stated_claim(
-                "chosen item's text",
+                "chosen item's text, the sidebar focused",
                 "sidebar.item_label(SELECTED).color",
                 state_text_color_of(&r.sidebar.item_label(WidgetState::SELECTED)),
                 "showcase",

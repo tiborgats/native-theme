@@ -10,7 +10,7 @@ use gpui_base::LogicalStyledExt as _;
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::{PartStyle, ResolvedTheme, StatusKind};
 
-use super::message::inside;
+use super::frame::padding_inside;
 use super::{ButtonIcon, LabelFont, PartFrame, ThemeSource};
 use crate::{Mapped, Unmapped};
 
@@ -28,9 +28,14 @@ const MAX: usize = 99;
 /// `Badge`'s at its default size (`badge.rs`, `RenderOnce for Badge`).
 const COUNT_OUT: f32 = 3.0;
 
-/// The space between the icon and the text (kde-more.md K123;
-/// templates/Badge.qml at kirigami v6.33.0).
+/// The space between the icon and the text. No theme states it: KDE's, for
+/// every theme that states a badge (kde-more.md K123; templates/Badge.qml at
+/// kirigami v6.33.0), and in gpui-component's `Tag` in its place.
 const ICON_GAP: Pixels = px(4.);
+
+/// The text size of gpui-component's `Tag` at its default size, `text_xs`
+/// (`tag.rs`, `RenderOnce for Tag`), an icon's in it.
+const TAG_TEXT: gpui::Rems = gpui::rems(0.75);
 
 /// What a badge paints, from `BadgeWidget` at its kind.
 struct Look {
@@ -72,8 +77,9 @@ impl Look {
 /// text in it never wraps.
 ///
 /// Without a native theme, and where the theme leaves the badge unstated,
-/// it is gpui-component's `Badge` in the theme's colour of the kind, and its
-/// status `Tag` for a label.
+/// it is gpui-component's `Badge` in the theme's colour of the kind at the
+/// corner of its children, and its status `Tag` for a label or without
+/// children, where a `Badge` would take no room.
 pub struct Badge {
     kind: StatusKind,
     count: Option<usize>,
@@ -140,19 +146,32 @@ impl Badge {
         })
     }
 
-    fn fallback(self, cx: &App) -> AnyElement {
+    fn fallback(self, window: &Window, cx: &App) -> AnyElement {
         use gpui_component::badge::Badge as Upstream;
         use gpui_component::tag::Tag;
-        if let Some(label) = self.label {
+        let text = self.text();
+        if self.children.is_empty() && text.is_none() && self.icon.is_none() {
+            return div()
+                .flex_none()
+                .refine_style(&self.style)
+                .into_any_element();
+        }
+        if self.children.is_empty() || self.label.is_some() {
             let tag = match self.kind {
                 StatusKind::Error => Tag::danger(),
                 StatusKind::Warning => Tag::warning(),
                 StatusKind::Success => Tag::success(),
                 _ => Tag::info(),
             };
-            let tag = tag.child(label);
+            let tag = tag
+                .gap(ICON_GAP)
+                .children(
+                    self.icon
+                        .map(|icon| icon.drawn(TAG_TEXT.to_pixels(window.rem_size()))),
+                )
+                .children(text);
             if self.children.is_empty() {
-                return tag.refine_style(&self.style).into_any_element();
+                return tag.flex_none().refine_style(&self.style).into_any_element();
             }
             return div()
                 .relative()
@@ -174,7 +193,7 @@ impl Badge {
             .color(colour)
             .children(self.children);
         let badge = match self.icon.map(ButtonIcon::upstream) {
-            Some(Ok(icon)) if self.count.is_none() => badge.icon(icon),
+            Some(Ok(icon)) if text.is_none() => badge.icon(icon),
             _ => badge,
         };
         div()
@@ -201,10 +220,10 @@ impl RenderOnce for Badge {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.kind)));
         let Some(look) = look else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
         let Ok(frame) = PartFrame::new(&look.container, "badge.container") else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
         let text = self.text();
         // How far a count reaches out over the corner.
@@ -213,7 +232,8 @@ impl RenderOnce for Badge {
             _ => None,
         };
         let shown = text.is_some() || self.icon.is_some();
-        let [top, right, bottom, left] = inside(&look.container, PADDING, "badge.container");
+        let [top, right, bottom, left] =
+            padding_inside(&look.container, PADDING, "badge.container");
         let size = look.font.size;
         let line = look
             .font

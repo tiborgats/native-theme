@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
     prelude::FluentBuilder as _, px, rems,
 };
@@ -938,7 +938,9 @@ impl Button {
                     .on_click(menu.clicked(focus))
             })
             .when(!inert, |base| base.key_context(keys::BUTTON))
-            .when(!inert && menu.is_none(), |base| space_held(base, &hold))
+            .when(!inert && menu.is_none(), |base| {
+                space_held(base, &hold, &focus)
+            })
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
                     if let ClickEvent::Keyboard(key) = event
@@ -999,15 +1001,18 @@ pub(super) fn space_hold(
 /// lifted, or that no press of Space on it began, has its default
 /// prevented in the capture phase, so no click follows (gpui
 /// `elements/div.rs`, `Interactivity::paint`, clicks only where the
-/// event's default is not prevented).
+/// event's default is not prevented). Only while `focus`, the control's own
+/// handle, has the focus: Space on a button inside it is that button's.
 pub(super) fn space_held_row<E: gpui::InteractiveElement>(
     row: E,
     hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
 ) -> E {
     let gate = hold.clone();
-    space_held(row, hold).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+    let own = focus.clone();
+    space_held(row, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
         let stroke = &event.keystroke;
-        if stroke.key == "space" && !stroke.modifiers.modified() {
+        if stroke.key == "space" && !stroke.modifiers.modified() && own.is_focused(window) {
             let armed = gate.read(cx).armed;
             gate.update(cx, |hold, _| hold.armed = false);
             if !armed {
@@ -1018,12 +1023,17 @@ pub(super) fn space_held_row<E: gpui::InteractiveElement>(
 }
 
 /// `base` held down by Space and lifted by its release or by Escape
-/// ([`SpaceHold`]).
-fn space_held<E: gpui::InteractiveElement>(base: E, hold: &gpui::Entity<SpaceHold>) -> E {
+/// ([`SpaceHold`]) while `focus`, its own handle, has the focus.
+fn space_held<E: gpui::InteractiveElement>(
+    base: E,
+    hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
+) -> E {
     let (down, up) = (hold.clone(), hold.clone());
+    let own = focus.clone();
     base.on_key_down(move |event: &KeyDownEvent, window, cx| {
         let key = &event.keystroke;
-        if key.modifiers.modified() {
+        if key.modifiers.modified() || !own.is_focused(window) {
             return;
         }
         match key.key.as_str() {

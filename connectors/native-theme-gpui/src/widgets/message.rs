@@ -15,7 +15,7 @@ use gpui_component::alert::Alert;
 use native_theme::icons::IconRole;
 use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
 
-use super::button::bands_inside;
+use super::frame::padding_inside;
 use super::named_icon::{ByName, Named, icon_size, named_icon};
 use super::{Button, ButtonIcon, LabelFont, PartFrame, ThemeSource};
 use crate::{Mapped, Unmapped};
@@ -26,7 +26,8 @@ use crate::{Mapped, Unmapped};
 const PADDING: [f32; 4] = [10.0, 16.0, 10.0, 16.0];
 
 /// How high a message is, in heights of its icon, up to which the icon is
-/// in its middle; in a higher one it keeps the place it has there
+/// in its middle; in a higher one it keeps the place it has there. No theme
+/// states it: KDE's, for every theme that states a message
 /// (templates/InlineMessage.qml at kirigami v6.33.0, the states of `icon`).
 const ICON_CENTRED_TO: f32 = 1.7;
 
@@ -63,7 +64,7 @@ impl Look {
             .and_then(super::length)
             .ok_or(Unmapped("message.icon_text_gap"))?;
         Ok(Self {
-            inside: inside(&container, PADDING, "message.container"),
+            inside: padding_inside(&container, PADDING, "message.container"),
             container,
             fill_corners: m.fill_corners,
             colour: crate::text_color(&label, "message.label.color")?,
@@ -78,19 +79,6 @@ impl Look {
 fn frame(container: &PartStyle, fill_corners: Option<&Corners>) -> Mapped<PartFrame> {
     PartFrame::new(container, "message.container")?
         .fill_corners(fill_corners, "message.fill_corners")
-}
-
-/// The content's distance from the edge of a box drawn as `part`, top,
-/// right, bottom, left: its padding, `own` on a side it leaves unstated,
-/// inside its line.
-pub(super) fn inside(part: &PartStyle, own: [f32; 4], home: &'static str) -> [f32; 4] {
-    let mut sides = [0.0; 4];
-    let stated = crate::padding_of(part);
-    let bands = bands_inside(part, home);
-    for (((side, stated), own), band) in sides.iter_mut().zip(stated).zip(own).zip(bands) {
-        *side = (stated.unwrap_or(own) + band.unwrap_or_default()).max(0.0);
-    }
-    sides
 }
 
 /// A message inline in a page, of a status kind: `message.container` of the

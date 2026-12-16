@@ -29,7 +29,7 @@ use native_theme::{
 };
 
 use super::button::bands_inside;
-use super::message::inside;
+use super::frame::padding_inside;
 use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
@@ -760,7 +760,10 @@ pub enum MenuEvent {
 /// submenus closes it. It opens over a dialog, a sheet or a popover it is
 /// in, which a press on a row leaves open; a press outside that closes it
 /// leaves this crate's [`Dialog`](super::Dialog) and [`Sheet`](super::Sheet)
-/// open, while gpui-component's dialog and popover close with it.
+/// open, while gpui-component's dialog and popover close with it. It is laid
+/// over the page at gpui-base's `POPUP_PRIORITY`, so a menu opened from an
+/// application's own `deferred` layer is over it only where that layer's
+/// priority is no higher.
 pub struct Menu {
     rows: Vec<Row>,
     highlighted: Option<usize>,
@@ -1670,7 +1673,7 @@ impl Render for Menu {
         // taking room in the layout.
         let themed_panel = skin.look().and_then(|look| {
             let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
-            Some((frame, inside(&look.panel, [0.0; 4], "menu.panel")))
+            Some((frame, padding_inside(&look.panel, [0.0; 4], "menu.panel")))
         });
         let around = match &themed_panel {
             Some((_, [top, _, bottom, _])) => top + bottom,
@@ -2488,7 +2491,7 @@ impl MenuBar {
         ]
         .map(|side| side * f32::from(rem));
         let [top, right, bottom, left] =
-            inside(&bar.item(WidgetState::NONE), room, "menu_bar.item").map(px);
+            padding_inside(&bar.item(WidgetState::NONE), room, "menu_bar.item").map(px);
         // On gpui-component's fill, its own text unless the theme states one
         // for the state.
         let text_at = |state: WidgetState| {

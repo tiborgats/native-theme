@@ -392,7 +392,7 @@ impl RenderOnce for Expander {
         let own =
             [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
         let [top, right, bottom, left] =
-            super::message::inside(&header_parts.rest, own, "expander.header").map(px);
+            super::frame::padding_inside(&header_parts.rest, own, "expander.header").map(px);
         let container = r.expander.container(WidgetState::NONE);
         let font = source.label_font(
             |r| r.expander.header_label(WidgetState::NONE),

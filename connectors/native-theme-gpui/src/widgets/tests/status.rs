@@ -1047,3 +1047,443 @@ fn under_adwaita_the_sidebar_is_components(cx: &mut TestAppContext) {
     cx.simulate_click(point(px(60.), px(28.)), Modifiers::default());
     assert_eq!(*chosen.borrow(), [0]);
 }
+
+/// Space on a tag's remove button removes the tag, whether a press on the
+/// tag itself does something or not.
+#[gpui::test]
+fn space_on_the_remove_button_removes_the_tag(cx: &mut TestAppContext) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let kept = log.clone();
+    let r = kde(&ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let say = |what: &'static str| {
+                let log = kept.clone();
+                move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {
+                    log.borrow_mut().push(what);
+                }
+            };
+            div()
+                .flex()
+                .items_start()
+                .child(Tag::new("only", "Only").on_remove(say("remove only")))
+                .child(
+                    Tag::new("both", "Both")
+                        .on_click(say("click"))
+                        .on_remove(say("remove both")),
+                )
+                .into_any_element()
+        }),
+    );
+    for wanted in ["remove only", "click", "remove both"] {
+        focus_next(cx);
+        activate_key(cx, "space");
+        assert_eq!(log.borrow_mut().drain(..).collect::<Vec<_>>(), [wanted]);
+    }
+}
+
+/// A badge without children stands beside its neighbour: a count and an
+/// icon, where the theme states a badge, where it does not and without a
+/// theme.
+#[gpui::test]
+fn a_badge_by_itself_takes_its_room_in_kde(cx: &mut TestAppContext) {
+    badges_by_themselves(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
+}
+
+#[gpui::test]
+fn a_badge_by_itself_takes_its_room_in_adwaita(cx: &mut TestAppContext) {
+    badges_by_themselves(cx, Some((Preset::Adwaita, ThemeContext::light())));
+}
+
+#[gpui::test]
+fn a_badge_by_itself_takes_its_room_without_a_theme(cx: &mut TestAppContext) {
+    badges_by_themselves(cx, None);
+}
+
+fn badges_by_themselves(cx: &mut TestAppContext, theme: Option<(Preset, ThemeContext)>) {
+    let cx = window_with(
+        cx,
+        theme,
+        Box::new(|_, _| {
+            let icon = gpui_component::IconName::Info;
+            let badge = || Badge::new(StatusKind::Error);
+            let named = |name: &'static str, badge: Badge| {
+                div().debug_selector(named(name)).flex_none().child(badge)
+            };
+            div()
+                .flex()
+                .items_start()
+                .child(named("count", badge().count(7)))
+                .child(named("icon", badge().icon(icon.clone())))
+                .child(named("label", badge().label("New")))
+                .child(named("both", badge().label("New").icon(icon.clone())))
+                .child(named("none", badge().count(0)))
+                .child(named("none-icon", badge().count(0).icon(icon)))
+                .into_any_element()
+        }),
+    );
+    let mut end = px(0.);
+    for name in ["count", "icon", "label", "both", "none-icon"] {
+        let b = bounds(cx, name);
+        assert!(b.left() >= end, "{name} covers its neighbour");
+        assert!(b.size.width >= px(12.), "{name}: {b:?}");
+        assert!(b.size.height >= px(12.), "{name}: {b:?}");
+        assert!(
+            quads_within(cx, b)
+                .iter()
+                .any(|q| q.background.as_solid().is_some_and(|c| c.a > 0.0)),
+            "{name}: a fill of its own"
+        );
+        end = b.right();
+    }
+    assert_eq!(bounds(cx, "none").size.width, px(0.));
+    let (label, both) = (bounds(cx, "label"), bounds(cx, "both"));
+    assert!(
+        both.size.width > label.size.width + px(8.),
+        "the icon is kept"
+    );
+}
+
+/// After a click the keyboard's place is not marked; a key that moves it
+/// shows it from then on, until the next click.
+#[gpui::test]
+fn a_key_after_a_click_shows_its_place(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let r = kde(&ThemeContext::light());
+    let cx = window_with_preset_resolved(cx, &r, sidebar(None, &chosen));
+    let marked = |cx: &mut VisualTestContext, ix: usize| {
+        let hover = r.sidebar.item(WidgetState::HOVER);
+        let line = crate::widgets::stroke_sides_of(&hover, "sidebar.item")
+            .unwrap_or_default()
+            .into_iter()
+            .flatten()
+            .next();
+        let fill = crate::fill_of(&hover, "sidebar.item").ok().flatten();
+        let b = bounds(cx, ITEMS[ix]).inset(px(1.));
+        quads_on(cx, b).iter().any(|q| {
+            line.is_some_and(|(line, _)| q.border_widths.top.0 > 0.0 && same(q.border_color, line))
+                || q.background
+                    .as_solid()
+                    .zip(fill)
+                    .is_some_and(|(a, b)| a.a > 0.0 && same(a, b))
+        })
+    };
+    click_on(cx, ITEMS[0]);
+    away(cx);
+    for ix in 0..3 {
+        assert!(!marked(cx, ix), "{ix} after the click");
+    }
+    activate_key(cx, "down");
+    settle(cx);
+    assert!(marked(cx, 1), "Down marks the next");
+    activate_key(cx, "down");
+    settle(cx);
+    assert!(!marked(cx, 1) && marked(cx, 2));
+    click_on(cx, ITEMS[0]);
+    away(cx);
+    for ix in 0..3 {
+        assert!(!marked(cx, ix), "{ix} after the next click");
+    }
+}
+
+/// The keyboard's place is the chosen item's again once the application
+/// chooses another or the number of items changes.
+#[gpui::test]
+fn the_keyboards_place_follows_the_applications_choice(cx: &mut TestAppContext) {
+    let state = Rc::new(Cell::new((0, 4)));
+    let shown = state.clone();
+    let chosen = Chosen::default();
+    let log = chosen.clone();
+    let r = kde(&ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let (selected, count) = shown.get();
+            (0..count)
+                .fold(Sidebar::new("side"), |side, ix| {
+                    let log = log.clone();
+                    side.item(
+                        SidebarItem::new(format!("{ix}"))
+                            .selected(ix == selected)
+                            .on_click(move |_, _, _| log.borrow_mut().push(ix)),
+                    )
+                })
+                .into_any_element()
+        }),
+    );
+    focus_next(cx);
+    settle(cx);
+    let enter = |cx: &mut VisualTestContext| {
+        activate_key(cx, "enter");
+        chosen.borrow_mut().pop()
+    };
+    let set = |cx: &mut VisualTestContext, to: (usize, usize)| {
+        state.set(to);
+        cx.update(|window, _| window.refresh());
+        settle(cx);
+    };
+    activate_key(cx, "end");
+    settle(cx);
+    assert_eq!(enter(cx), Some(3));
+    set(cx, (1, 4));
+    assert_eq!(enter(cx), Some(1), "another is chosen");
+    activate_key(cx, "down");
+    settle(cx);
+    assert_eq!(enter(cx), Some(2));
+    set(cx, (1, 3));
+    assert_eq!(enter(cx), Some(1), "one is gone");
+}
+
+/// A part pressed with the pointer is under it too: Breeze's hover outline
+/// stays on a pressed breadcrumb item.
+#[gpui::test]
+fn a_pressed_breadcrumb_item_keeps_its_outline(cx: &mut TestAppContext) {
+    for ctx in schemes() {
+        let r = kde(&ctx);
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                Breadcrumb::new("path")
+                    .child(BreadcrumbItem::new("Home").on_click(|_, _, _| {}))
+                    .child("Here")
+                    .into_any_element()
+            }),
+        );
+        let both = r.breadcrumb.item(WidgetState::HOVER | WidgetState::PRESSED);
+        assert_ne!(both, r.breadcrumb.item(WidgetState::PRESSED));
+        press(cx, "native-crumb-0");
+        settle(cx);
+        let b = bounds(cx, "native-crumb-0");
+        check_body(cx, b, &both, 1.0, "pressed");
+    }
+}
+
+/// The bar's direction, for the two tests of long contents.
+fn in_both_directions(cx: &mut TestAppContext, check: impl Fn(&mut TestAppContext, bool)) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        cx.update(|cx| {
+            match direction {
+                Direction::Rtl => gpui_base::LayoutDirection::Rtl,
+                _ => gpui_base::LayoutDirection::Ltr,
+            }
+            .set_global(cx);
+        });
+        check(cx, direction == Direction::Rtl);
+    }
+}
+
+/// A path longer than its place stays in it and shows its last item; a
+/// short one is as wide as its items.
+#[gpui::test]
+fn a_long_path_is_cut_off_at_its_start(cx: &mut TestAppContext) {
+    in_both_directions(cx, |cx, rtl| {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let r = kde(&ThemeContext::light().with_direction(direction));
+        let cx = window_with_preset_resolved(cx, &r, long_path());
+        let bar = bounds(cx, "long");
+        assert_eq!(bar.size.width, px(160.), "rtl {rtl}");
+        let last = bounds(cx, "native-crumb-4");
+        assert!(
+            last.left() >= bar.left() && last.right() <= bar.right(),
+            "rtl {rtl}: {last:?} in {bar:?}"
+        );
+        let first = bounds(cx, "native-crumb-0");
+        if rtl {
+            assert!(first.left() > bar.right(), "the path's start is cut off");
+            assert!(last.left() - bar.left() <= px(4.));
+        } else {
+            assert!(first.right() < bar.left(), "the path's start is cut off");
+            assert!(bar.right() - last.right() <= px(4.));
+        }
+    });
+}
+
+/// Right to left a path runs from the right, each arrow between its items.
+#[gpui::test]
+fn a_path_is_mirrored_with_its_arrows(cx: &mut TestAppContext) {
+    in_both_directions(cx, |cx, rtl| {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let r = kde(&ThemeContext::light().with_direction(direction));
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .child(Breadcrumb::new("path").child("Home").child("Here"))
+                    .into_any_element()
+            }),
+        );
+        let home = bounds(cx, "native-crumb-0");
+        let arrow = bounds(cx, "native-crumb-arrow");
+        let here = bounds(cx, "native-crumb-1");
+        if rtl {
+            assert_eq!(home.left(), arrow.right());
+            assert_eq!(arrow.left(), here.right());
+        } else {
+            assert_eq!(home.right(), arrow.left());
+            assert_eq!(arrow.right(), here.left());
+        }
+    });
+}
+
+/// A tag narrower than its text ends it in an ellipsis and keeps its remove
+/// button.
+#[gpui::test]
+fn a_long_tag_stays_in_its_place(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let cx = window_with_preset_resolved(cx, &r, long_tag());
+    let (tag, label) = (bounds(cx, "tag"), bounds(cx, "tag-label"));
+    assert_eq!(tag.size, gpui::size(px(120.), px(28.)));
+    assert_eq!(tag.right() - label.right(), px(28.), "the remove button");
+}
+
+/// A tag and a path longer than their places.
+fn long_tag() -> Build {
+    Box::new(|_, _| {
+        div()
+            .flex()
+            .items_start()
+            .w(px(120.))
+            .child(
+                Tag::new("tag", "A label much longer than its place is wide")
+                    .on_click(|_, _, _| {})
+                    .on_remove(|_, _, _| {}),
+            )
+            .into_any_element()
+    })
+}
+
+fn long_path() -> Build {
+    Box::new(|_, _| {
+        let names = ["Home", "Documents", "Projects", "Pictures", "Here"];
+        div()
+            .p(px(40.))
+            .flex()
+            .flex_col()
+            .items_start()
+            .w(px(240.))
+            .child(Breadcrumb::new("long").children(names))
+            .into_any_element()
+    })
+}
+
+/// No letter of a long path or tag is painted outside the part's text,
+/// read from the glyphs, which GPUI Fast alone gives a test.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn what_does_not_fit_is_not_painted(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    in_both_directions(&mut app, |app, rtl| {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let r = kde(&ThemeContext::light().with_direction(direction));
+        for (name, build) in [("long", long_path()), ("tag-label", long_tag())] {
+            let cx = window_with_preset_resolved(app, &r, build);
+            let b = bounds(cx, name);
+            let (b, painted) = cx.update(|window, _| {
+                (
+                    b.scale(window.scale_factor()),
+                    scene_read::scene_glyphs(window),
+                )
+            });
+            assert!(!painted.is_empty());
+            for (glyph, _) in &painted {
+                assert!(
+                    glyph.left().0 >= b.left().0 - 1.0 && glyph.right().0 <= b.right().0 + 1.0,
+                    "{name}, rtl {rtl}: {glyph:?} outside {b:?}"
+                );
+            }
+        }
+    });
+}
+
+/// A message's text wraps beside its icon, at text scale 2 and right to
+/// left too, and the box grows with it.
+#[gpui::test]
+fn a_long_message_wraps(cx: &mut TestAppContext) {
+    in_both_directions(cx, |cx, rtl| {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        for scale in [1.0, 2.0] {
+            let ctx = ThemeContext::light()
+                .with_text_scale(scale)
+                .with_direction(direction);
+            let r = kde(&ctx);
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    div()
+                        .w(px(300.))
+                        .child(Message::new("short", StatusKind::Warning, "Text"))
+                        .child(
+                            Message::new(
+                                "long",
+                                StatusKind::Warning,
+                                "A text of many more words than one line of a message this narrow holds, at any text scale",
+                            )
+                            .on_close(|_, _, _| {}),
+                        )
+                        .into_any_element()
+                }),
+            );
+            let what = format!("rtl {rtl} at {scale}");
+            let (short, long) = (bounds(cx, "short"), bounds(cx, "long"));
+            assert_eq!(long.size.width, px(300.), "{what}");
+            assert!(long.size.height > short.size.height, "{what}");
+            // The long one's text, the last laid out under this name.
+            let text = bounds(cx, "native-message-text");
+            assert!(
+                text.left() > long.left()
+                    && text.right() < long.right()
+                    && text.top() > long.top()
+                    && text.bottom() < long.bottom(),
+                "{what}: {text:?} in {long:?}"
+            );
+            // The icon's end is the wider one: the close button is smaller.
+            let line = f32::from(short.size.height);
+            assert!(f32::from(text.size.height) > line / 2., "{what}");
+        }
+    });
+}
+
+/// A screen reader is told a button only of a tag with a handler.
+#[gpui::test]
+fn a_tag_without_a_handler_is_no_button(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            div()
+                .child(Tag::new("inert", "Inert"))
+                .child(Tag::new("held", "Removable").on_remove(|_, _, _| {}))
+                .child(Tag::new("live", "Live").on_click(|_, _, _| {}))
+                .into_any_element()
+        }),
+    );
+    let nodes = a11y_tree(cx);
+    for (label, role) in [
+        ("Inert", "Label"),
+        ("Removable", "Group"),
+        ("Remove", "Button"),
+        ("Live", "Button"),
+    ] {
+        let told = |key: &str, value: &str, n: &serde_json::Value| {
+            n.get(key).and_then(|v| v.as_str()) == Some(value)
+        };
+        assert!(
+            nodes
+                .iter()
+                .any(|n| told("label", label, n) && told("role", role, n)),
+            "{label}: {nodes:?}"
+        );
+    }
+}

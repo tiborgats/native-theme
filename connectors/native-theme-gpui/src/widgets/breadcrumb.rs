@@ -14,9 +14,10 @@ use gpui_component::{Icon, IconName, StyledExt as _};
 use native_theme::{IconStated, MarkShape, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
-use super::message::inside;
+use super::frame::padding_inside;
 use super::{
-    FrameParts, LabelFont, Mark, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen,
+    A11yDisabled, FrameParts, LabelFont, Mark, OwnTrigger, PartFrame, RingHomes, ThemeSource,
+    focus_seen,
 };
 use crate::{Mapped, Unmapped};
 
@@ -89,7 +90,8 @@ impl<T: Into<SharedString>> From<T> for BreadcrumbItem {
 /// focus from a key, with the theme's focus ring only where the theme
 /// states no such look. The bar does not light up with it, as KDE's does
 /// not (kurlnavigator.cpp `paintEvent` at kio v6.33.0). Its size is the
-/// resting one's in every state; right to left it is mirrored.
+/// resting one's in every state; right to left it is mirrored. A path longer
+/// than its place is cut off at its start, so its last item stays in view.
 ///
 /// Without a native theme, and where the theme leaves the breadcrumb
 /// unstated, it is gpui-component's `Breadcrumb`.
@@ -169,7 +171,7 @@ struct CrumbLook {
 impl CrumbLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let b = &r.breadcrumb;
-        let parts = FrameParts::of(state, |s| b.item(s));
+        let parts = FrameParts::pointed(state, |s| b.item(s));
         PartFrame::answering("look", &parts, "breadcrumb.item")?;
         let label = b.item_label(state);
         let colour = |s| crate::text_color(&b.item_label(s), "breadcrumb.item_label.color");
@@ -189,7 +191,7 @@ impl CrumbLook {
 
 impl BarLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
-        let parts = FrameParts::of(WidgetState::NONE, |s| r.breadcrumb.container(s));
+        let parts = FrameParts::pointed(WidgetState::NONE, |s| r.breadcrumb.container(s));
         PartFrame::answering("look", &parts, "breadcrumb.container")?;
         let items = [
             CrumbLook::of(r, WidgetState::NONE)?,
@@ -296,18 +298,43 @@ impl RenderOnce for Breadcrumb {
             .debug_selector(move || format!("{id}"))
             .role(Role::Navigation)
             .flex()
-            .flex_none()
+            .min_w_0()
+            .max_w_full()
             .child(
                 bar.flex_1()
-                    .flex_row_dir(cx)
-                    .items_stretch()
+                    .flex()
+                    .min_w_0()
                     .pt(top)
                     .pr(right)
                     .pb(bottom)
                     .pl(left)
                     .when_some(least[0], |bar, width| bar.min_w(width))
                     .when_some(least[1], |bar, height| bar.min_h(height))
-                    .children(row),
+                    .child(
+                        // Laid from its end, so what does not fit is cut off
+                        // at the path's start.
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_x_hidden()
+                            .flex()
+                            .items_stretch()
+                            .map(|place| {
+                                if LayoutDirection::global(cx).is_rtl() {
+                                    place.justify_start()
+                                } else {
+                                    place.justify_end()
+                                }
+                            })
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .min_w_full()
+                                    .flex_row_dir(cx)
+                                    .items_stretch()
+                                    .children(row),
+                            ),
+                    ),
             )
             .refine_style(&self.style)
             .into_any_element()
@@ -388,7 +415,8 @@ impl RenderOnce for Crumb {
                 RING,
             )
         });
-        let [top, right, bottom, left] = inside(&look.rest, [0.0; 4], "breadcrumb.item").map(px);
+        let [top, right, bottom, left] =
+            padding_inside(&look.rest, [0.0; 4], "breadcrumb.item").map(px);
         let hovered = look.hovered;
         let label = look
             .font
@@ -426,7 +454,7 @@ impl RenderOnce for Crumb {
         });
         let name = move || format!("native-crumb-{ix}");
         if !live {
-            return div()
+            let inert = div()
                 .id(id)
                 .debug_selector(name)
                 .group(GROUP)
@@ -434,8 +462,8 @@ impl RenderOnce for Crumb {
                 .aria_label(item.label)
                 .flex()
                 .flex_none()
-                .children(frame)
-                .into_any_element();
+                .children(frame);
+            return A11yDisabled::new(inert, item.disabled).into_any_element();
         }
         gpui_base::Link::new(id)
             .accessibility_label(item.label)

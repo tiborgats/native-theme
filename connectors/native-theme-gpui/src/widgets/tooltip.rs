@@ -8,7 +8,7 @@ use gpui::{
 use gpui_component::StyledExt as _;
 use native_theme::ResolvedTheme;
 
-use super::message::inside;
+use super::frame::padding_inside;
 use super::{PartFrame, ThemeSource};
 use crate::Mapped;
 use crate::toolkit::geometry;
@@ -52,7 +52,7 @@ fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement)> {
     let frame = PartFrame::new(panel, "tooltip.panel")?;
     // The rem `apply` installs.
     let rem = r.typography.body.size_px;
-    let room = inside(panel, PADDING.map(|side| side * rem), "tooltip.panel");
+    let room = padding_inside(panel, PADDING.map(|side| side * rem), "tooltip.panel");
     let text = geometry::coloured_text(
         geometry::padding(StyleRefinement::default(), room.map(Some)),
         &crate::font(&r.tooltip.text, "tooltip.text")?,

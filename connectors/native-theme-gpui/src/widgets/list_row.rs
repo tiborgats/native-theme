@@ -53,7 +53,7 @@ impl ListRowLook {
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
     /// draw, or leaves without a value `geometry::list_item` needs.
     pub(crate) fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
-        let highlight = FrameParts::of(query.state, |s| {
+        let highlight = FrameParts::pointed(query.state, |s| {
             let mut asked = query;
             asked.state = s;
             r.list.highlight(asked)
