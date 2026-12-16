@@ -277,8 +277,8 @@ let controls: Column<'_, Message> = column![
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
   the pointer left, wherever it is by then. A menu has one highlighted row:
-  the one under the pointer, else the one whose submenu is open, but none
-  while that submenu waits to close. `bar_disabled`
+  the one under the pointer, drawn pressed while the button is down, else
+  the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.

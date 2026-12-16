@@ -864,15 +864,17 @@ impl<Message> EntryWidget<Message> {
         }
     }
 
-    /// Whether the row is held pressed: pressed and, in a bar's menu, by
-    /// the press still down, as the row of one menu sees no release in
-    /// another.
+    /// Whether the row under the pointer is held pressed: in a bar's menu
+    /// while the button is down, whichever row it went down on, as
+    /// `QMenu::initStyleOption` (qtbase v6.12.1
+    /// `src/widgets/widgets/qmenu.cpp`) has the current row; alone, where
+    /// the row itself was pressed.
     fn held(&self, state: &RowState) -> bool {
-        state.pressed
-            && self.shared.borrow().spots.as_ref().is_none_or(|spots| {
-                let record = spots.borrow();
-                record.down && Some(record.press) == state.press
-            })
+        let shared = self.shared.borrow();
+        match &shared.spots {
+            Some(spots) => spots.borrow().down,
+            None => state.pressed,
+        }
     }
 
     /// The state's index into [`STATES`]: hovered where the pointer `draw`
@@ -2655,6 +2657,9 @@ where
             ) {
                 record.press = record.press.wrapping_add(1);
                 record.down = true;
+                // The row under the pointer is drawn pressed, also where
+                // `iced_aw` hands it no press.
+                shell.request_redraw();
             }
             record.release = match release {
                 Release::Act(depth) => Some(depth),
@@ -2676,6 +2681,7 @@ where
                     )
             ) {
                 record.down = false;
+                shell.request_redraw();
             }
             std::mem::take(&mut record.acted)
         };
