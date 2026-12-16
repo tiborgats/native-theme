@@ -8651,6 +8651,7 @@ fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
         let body = theme.button.body(ButtonQuery::new(checked | pressed));
         assert_eq!(solid(&body.fill).ok_or("no solid fill")?, hex(held));
         assert_eq!(outline_color(&body.stroke), Some(hex(0x3daee9)));
+        assert!(body.shadows.as_deref().is_none_or(<[_]>::is_empty));
     }
     Ok(())
 }
