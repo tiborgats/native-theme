@@ -8,6 +8,7 @@ use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::list::tests::assert_kept_in_the_corners;
 use crate::widgets::text_field::tests::{
     El, TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde,
     lined,
@@ -38,6 +39,7 @@ struct Spec {
     widths: Vec<Length>,
     sorts: Vec<Option<Sort>>,
     rows: usize,
+    cell: &'static str,
     selected: Option<usize>,
     grid: Option<bool>,
     stripes: Option<bool>,
@@ -50,6 +52,7 @@ impl Default for Spec {
             widths: vec![Length::Shrink, Length::Shrink],
             sorts: vec![None, None],
             rows: 3,
+            cell: "Cell",
             selected: None,
             grid: None,
             stripes: None,
@@ -78,7 +81,7 @@ fn table_of(
         })
         .collect();
     let rows = (0..spec.rows)
-        .map(|_| spec.widths.iter().map(|_| label("Cell")).collect())
+        .map(|_| spec.widths.iter().map(|_| label(spec.cell)).collect())
         .collect();
     let mut table = Table::new(r, columns, rows, spec.selected, move |i| {
         select.borrow_mut().push(Sent::Row(i));
@@ -657,6 +660,100 @@ fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
                     assert!(!near(got, selected, 2.0), "row {row}: ({x}, {y}) {got:?}");
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+/// Every preset's table keeps its headers, its rows and its bars inside its
+/// frame's rounded corners, the first row selected and the last, the bars
+/// beside the rows and over them, its rows all shown and cut.
+#[test]
+fn every_table_keeps_inside_its_frames_corners() -> TestResult {
+    for preset in Preset::ALL {
+        for overlay in [false, true] {
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+            r.scrollbar.overlay_mode = overlay;
+            let look = table_look(&r)?;
+            for (rows, selected, height, width) in [
+                (20, 0, Length::Fixed(120.0), Length::Shrink),
+                (20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
+                (2, 1, Length::Shrink, Length::Shrink),
+            ] {
+                let spec = Spec {
+                    widths: vec![width; 2],
+                    rows,
+                    // iced clips a text to a rectangle alone: no text.
+                    cell: " ",
+                    height,
+                    selected: Some(selected),
+                    stripes: Some(true),
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                let what = format!("{preset:?}, overlay {overlay}, {rows} rows, {width:?}");
+                assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where the frame's rounded inside touches the headers and the cells,
+/// adwaita with no padding in its frame, its corners 12 round and its
+/// headers red, their fills are rounded with it: the headers' at its top,
+/// the last row's at its foot. The first row is square under the headers,
+/// where no corner of the frame lies.
+#[test]
+fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
+    let frame = native_theme::PartPatch::new()
+        .corners(native_theme::Corners::uniform(12.0))
+        .padding(native_theme::Edges::all(0.0));
+    let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let header = native_theme::PartPatch::new().fill(red);
+    let rule = ListRule::new().container(frame).header(header);
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light());
+    let highlight = r
+        .list
+        .highlight(q(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW));
+    assert_eq!(
+        crate::mapping::radius_of(&highlight),
+        None,
+        "its own corners"
+    );
+    let selected = fill(&highlight)?;
+    let header = fill(&r.list.header(q(WidgetState::SELECTED)))?;
+    for row in [0, 2] {
+        let spec = Spec {
+            selected: Some(row),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (table, headers, rows) = nodes(&window);
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let at = |x: f32, y: f32| px(&window, &shot, x, y);
+        let (right, foot) = (table.width - 2.0, table.height - 2.0);
+        for (x, y) in [(1.0, 1.0), (right, 1.0)] {
+            assert!(!near(at(x, y), header, 2.0), "row {row}: header ({x}, {y})");
+        }
+        let top = headers.first().ok_or("no header")?;
+        let (x, y) = (top.x + 12.0, top.y);
+        let got = at(x, y);
+        assert!(
+            near(got, header, 2.0),
+            "row {row}: header ({x}, {y}) {got:?}"
+        );
+        let cell = *rows
+            .get(row)
+            .and_then(|cells| cells.first())
+            .ok_or("no cell")?;
+        if row == 0 {
+            assert!(near(at(cell.x, cell.y), selected, 2.0), "under the header");
+        } else {
+            assert!(near(at(cell.x, cell.y), selected, 2.0), "under a row");
+            assert!(!near(at(cell.x, foot), selected, 2.0), "the foot's corner");
         }
     }
     Ok(())

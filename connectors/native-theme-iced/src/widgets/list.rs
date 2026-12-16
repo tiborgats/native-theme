@@ -8,7 +8,7 @@ use iced_core::{Length, Padding, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::button::IconPaint;
-use super::row::RowLook;
+use super::row::{Fitted, RowLook};
 use super::rows::{FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW};
 use super::scroll::{ScrollLook, scroll_looks};
 use crate::paint::Look;
@@ -57,12 +57,12 @@ pub(crate) fn row_states() -> Vec<(WidgetState, String)> {
 pub(crate) fn row_under(
     part: &native_theme::PartStyle,
     home: &'static str,
-) -> Mapped<Option<Look>> {
+) -> Mapped<Option<Fitted>> {
     if part
         .stated
         .intersects(PartStated::FILL | PartStated::STROKE)
     {
-        Look::of(part, home, None).map(Some)
+        Fitted::of(part, home).map(Some)
     } else {
         Ok(None)
     }
@@ -271,4 +271,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

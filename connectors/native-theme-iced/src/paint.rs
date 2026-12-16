@@ -252,7 +252,6 @@ impl Look {
     }
 
     /// Whether the look holds a shadow.
-    #[cfg(feature = "iced_aw")]
     pub(crate) fn has_shadows(&self) -> bool {
         !self.shadows.is_empty()
     }

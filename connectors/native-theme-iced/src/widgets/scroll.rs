@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use iced_core::layout::{self, Layout};
-use iced_core::renderer::{self, Quad};
+use iced_core::renderer;
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -20,10 +20,10 @@ use native_theme::{
     StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
+use super::row::{fill_inside, paint_inside};
 use super::text_field::state_of;
 use crate::fade::{FadedPart, Fades, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
-use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped};
 
@@ -356,6 +356,7 @@ where
         look,
         unfocused: None,
         pressed: None,
+        framed: None,
         from_right: false,
     }
 }
@@ -377,6 +378,14 @@ where
     /// press on a Qt view's bar gives the view the focus (K212).
     pub(crate) fn telling_presses(mut self, pressed: Rc<Cell<bool>>) -> Self {
         self.pressed = Some(pressed);
+        self
+    }
+
+    /// The area keeping its bars inside the rounded corners of its owner's
+    /// frame: `frame` holds the frame's inside in the window at a draw, its
+    /// corners rounded by `radius`.
+    pub(crate) fn framed(mut self, frame: Rc<Cell<Rectangle>>, radius: f32) -> Self {
+        self.framed = Some((frame, radius));
         self
     }
 
@@ -404,6 +413,9 @@ where
     /// Set at a press on the bars or their corner, where the area's owner
     /// takes the focus from one.
     pressed: Option<Rc<Cell<bool>>>,
+    /// The inside of the owner's frame and its corners' radius, where the
+    /// area stands in one ([`Self::framed`]).
+    framed: Option<(Rc<Cell<Rectangle>>, f32)>,
     /// The content is anchored at its right end: iced's `Scrollable` then
     /// counts the horizontal offset it is moved to or by from there, the
     /// translation it reports still from the left.
@@ -1173,6 +1185,10 @@ where
         };
         let look = self.look_now();
         let [v_look, _] = &look.bars;
+        let part = |renderer: &mut Renderer, bounds: Rectangle, look: &Look| match &self.framed {
+            Some((frame, radius)) => paint_inside(renderer, bounds, frame.get(), *radius, look),
+            None => paint_part(renderer, bounds, look),
+        };
         let paint = |renderer: &mut Renderer| {
             for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
                 .into_iter()
@@ -1183,19 +1199,17 @@ where
                 let Some(bar) = bar else {
                     continue;
                 };
-                paint_part(renderer, bar.groove, &bar_look.track);
+                part(renderer, bar.groove, &bar_look.track);
                 if let Some(thumb) = look.thumb(bar_look, at, fades) {
-                    paint_part(renderer, bar.handle, &thumb);
+                    part(renderer, bar.handle, &thumb);
                 }
             }
             if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
-                renderer.fill_quad(
-                    Quad {
-                        bounds: corner,
-                        ..Quad::default()
-                    },
-                    ink(fill),
-                );
+                let (frame, radius) = self
+                    .framed
+                    .as_ref()
+                    .map_or((corner, 0.0), |(frame, radius)| (frame.get(), *radius));
+                fill_inside(renderer, corner, area, frame, radius, fill);
             }
         };
         if self.look.overlay {

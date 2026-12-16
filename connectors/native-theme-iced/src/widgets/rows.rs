@@ -13,14 +13,14 @@ use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    keyboard, mouse, renderer, svg, text, touch, window,
+    Vector, keyboard, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{ResolvedTheme, WidgetState};
 
 use super::button::{Icon, IconPaint};
 use super::drop_down::Reveal;
-use super::row::{RowLook, paint_row};
-use super::scroll::{Scroll, ScrollLook, scroll_with};
+use super::row::{Fitted, RowLook, inside, paint_row};
+use super::scroll::{Scroll, ScrollLook, offset_of, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -211,7 +211,7 @@ impl<'a, Message, Renderer> From<Element<'a, Message, Theme, Renderer>>
 /// its icon's paint.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RowPaint {
-    pub(crate) under: Option<Look>,
+    pub(crate) under: Option<Fitted>,
     pub(crate) look: RowLook,
     pub(crate) icon: IconPaint,
 }
@@ -339,7 +339,8 @@ where
         let mut area = scroll_with(scroll, Scroll::Vertical, Element::new(content))
             .width(inner)
             .height(tall)
-            .telling_presses(Rc::clone(&shared.hit));
+            .telling_presses(Rc::clone(&shared.hit))
+            .framed(Rc::clone(&shared.frame), look.inner_radius);
         if let Some(unfocused) = unfocused {
             area = area.following(unfocused, Rc::clone(&shared.focused));
         }
@@ -358,12 +359,16 @@ where
 }
 
 /// What the view's panel and its rows share: whether the view holds the
-/// focus, which its rows' view state and its bars follow, and whether the
-/// last press fell on a row or on a bar.
+/// focus, which its rows' view state and its bars follow, whether the last
+/// press fell on a row or on a bar, and, as the panel was last drawn, the
+/// frame's inside in the window, where the rows' corners round, and the
+/// rows' scroll translation.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
     hit: Rc<Cell<bool>>,
+    frame: Rc<Cell<Rectangle>>,
+    scrolled: Cell<Vector>,
 }
 
 /// The view as drawn: the frame, its focus and keys, round the scroll area
@@ -716,6 +721,12 @@ where
             &look.frame.look(&state.fades, focused, state.over),
         );
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
+            self.view
+                .frame
+                .set(inside(bounds, look.frame.rest().line_sides()));
+            self.view
+                .scrolled
+                .set(offset_of(child).unwrap_or(Vector::ZERO));
             self.area
                 .as_widget()
                 .draw(child, renderer, theme, style, area, cursor, viewport);
@@ -1062,6 +1073,9 @@ where
         };
         let look = &*self.look;
         let clip = *viewport;
+        // The rows draw in the scroll area's content coordinates, the
+        // window's moved by its translation.
+        let frame = self.view.frame.get() + self.view.scrolled.get();
         let hovered = self.row_at(layout, cursor);
         let mut nodes = layout.children();
         let mut children = tree.children.iter();
@@ -1077,9 +1091,16 @@ where
                 continue;
             }
             if let Some(under) = &paint.under {
-                paint_part(renderer, bounds, under);
+                under.paint(renderer, bounds, clip, frame, look.inner_radius);
             }
-            paint_row(renderer, bounds, clip, clip, look.inner_radius, &paint.look);
+            paint_row(
+                renderer,
+                bounds,
+                clip,
+                frame,
+                look.inner_radius,
+                &paint.look,
+            );
             let color = paint.look.text().map_or(style.text_color, ink);
             let mut parts = node.children();
             if let Some(label) = parts.next() {
