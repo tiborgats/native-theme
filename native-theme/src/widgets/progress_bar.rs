@@ -1,13 +1,14 @@
 //! The progress bar, `progress_bar` (spec §5).
 
-use super::{PartRules, WidgetOrigin, unstated_part};
+use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
 use crate::color::Color;
 use crate::query::StyleQuery;
-use crate::style::PartStyle;
+use crate::style::{PartStyle, TextStyle};
 
 /// The stripes of an indeterminate progress bar's fill, drawn in the part
 /// [`ProgressBarWidget::fill`] gives for a query with
 /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
+/// They belong to an enabled bar: a disabled busy bar draws its fill alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -46,8 +47,17 @@ pub struct ProgressBarWidget {
     /// whose colour is the first stripes'; `None` where no source states
     /// them.
     pub indeterminate_stripes: Option<ProgressStripes>,
+    /// Between the groove and the box of the value's text
+    /// ([`label`](Self::label)), in logical pixels; `None` where no source
+    /// states it. Read only where the application shows the text.
+    pub label_gap: Option<f32>,
+    /// Between the box of the value's text ([`label`](Self::label)) and the
+    /// bar's own edge at that end, in logical pixels; `None` where no source
+    /// states it. Read only where the application shows the text.
+    pub label_end_inset: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
+    pub(crate) label: TextRules,
 }
 
 /// The parts of a progress bar for one query.
@@ -58,6 +68,8 @@ pub struct ProgressBarParts {
     pub track: PartStyle,
     /// The filled portion.
     pub fill: PartStyle,
+    /// The value's text beside the groove.
+    pub label: TextStyle,
 }
 
 impl ProgressBarWidget {
@@ -72,8 +84,11 @@ impl ProgressBarWidget {
             origin,
             indeterminate_period_ms,
             indeterminate_stripes: None,
+            label_gap: None,
+            label_end_inset: None,
             track,
             fill,
+            label: unstated_text(),
         }
     }
 
@@ -103,6 +118,22 @@ impl ProgressBarWidget {
         self.fill.eval(&query.into())
     }
 
+    /// The style for `query` of the text beside the groove that says the
+    /// value, "40%", where the application shows one.
+    ///
+    /// The text stands at a horizontal bar's trailing end, mirrored from
+    /// right to left, in a box as wide as the wider of itself and "100%",
+    /// centred in it across and centred in the bar's height. The bar stays
+    /// as large as without the text: the groove ends
+    /// [`label_gap`](Self::label_gap) before the box and the box
+    /// [`label_end_inset`](Self::label_end_inset) before the bar's edge. A
+    /// busy bar has neither the text nor room for it, and a vertical one has
+    /// none. Where no source states a font or a colour, the body text's.
+    #[must_use]
+    pub fn label(&self, query: impl Into<StyleQuery>) -> TextStyle {
+        self.label.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ProgressBarParts {
@@ -110,6 +141,7 @@ impl ProgressBarWidget {
         ProgressBarParts {
             track: self.track.eval(&query),
             fill: self.fill.eval(&query),
+            label: self.label.eval(&query),
         }
     }
 }

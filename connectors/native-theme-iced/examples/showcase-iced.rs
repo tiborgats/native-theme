@@ -5362,25 +5362,33 @@ fn disabled_tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme) -> 
 /// rule states it for `DISABLED`, else `toolbar.button_label(DISABLED).color`
 /// where a rule states it, the label the button is lettered in
 /// (`native_theme_iced::styles::toolbar_button`), a colour stated at rest being no
-/// disabled one (spec §10, rule 0). `None` where neither, and the icon keeps
+/// disabled one (spec §10, rule 0); its alpha times the icon's opacity there
+/// where stated (kde-more.md K224). `None` where neither, and the icon keeps
 /// its own colours ([`chrome_icon`]).
 fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<Color> {
     use native_theme::IconStated;
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
-    if icon.from_state.contains(IconStated::COLOR) {
-        return Some(iced_colour(icon.color));
-    }
     let label = r.toolbar.button_label(WidgetState::DISABLED);
-    label
-        .from_state
-        .contains(TextStated::COLOR)
-        .then(|| iced_colour(label.color))
+    let colour = if icon.from_state.contains(IconStated::COLOR) {
+        icon.color
+    } else if label.from_state.contains(TextStated::COLOR) {
+        label.color
+    } else {
+        return None;
+    };
+    let colour = iced_colour(colour);
+    Some(if icon.from_state.contains(IconStated::OPACITY) {
+        colour.scale_alpha(icon.opacity)
+    } else {
+        colour
+    })
 }
 
 /// `icon` at `size`, an svg drawn in `color` alone by iced's colour filter
 /// (`svg::Style::color`, iced_widget 0.14.2 `src/svg.rs`), which keeps each
-/// pixel's coverage and takes `color` for every colour of its own; an image
-/// as [`chrome_icon`] draws it, which takes no colour.
+/// pixel's coverage and takes `color` for every colour of its own, and at
+/// `color`'s alpha as its opacity, as the renderers drop the filter's; an
+/// image as [`chrome_icon`] draws it, which takes no colour.
 fn tinted_icon<'a>(
     icon: &IconData,
     size: Option<f32>,
@@ -5392,7 +5400,10 @@ fn tinted_icon<'a>(
             svg(handle)
                 .width(side)
                 .height(side)
-                .style(move |_, _| iced::widget::svg::Style { color: Some(color) })
+                .opacity(color.a)
+                .style(move |_, _| iced::widget::svg::Style {
+                    color: Some(Color { a: 1.0, ..color }),
+                })
                 .into()
         }),
         _ => recoloured_icon(icon, size, None),
@@ -27258,18 +27269,17 @@ mod tests {
     /// The Basic page's Save, a disabled tool button, under kde-breeze light
     /// with an OS icon theme whose `document-save` sets its own colour in its
     /// stylesheet, as Breeze's does (`current-color-scheme`, #232629): the
-    /// theme states `toolbar.button_label(DISABLED).color` and no
-    /// `toolbar.button_icon(DISABLED).color`, so the icon is drawn in that
-    /// label over its own colour ([`disabled_tool_tint`]), as gpui draws it,
-    /// and none of its pixels is the stylesheet's colour. The theme is a
-    /// fixture, so on every host.
+    /// icon is drawn in `toolbar.button_icon(DISABLED)`'s grey at its
+    /// opacity (kde-more.md K224) over its own colour
+    /// ([`disabled_tool_tint`]), and none of its pixels is the stylesheet's
+    /// colour. The theme is a fixture, so on every host.
     #[cfg(target_os = "linux")]
     #[test]
-    fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label()
-    -> std::io::Result<()> {
+    fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey() -> std::io::Result<()>
+    {
         use native_theme::IconStated;
         const NAME: &str =
-            "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label";
+            "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey";
         const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
         if native_theme_test_fixtures::in_child() {
             let mut state = State::default();
@@ -27287,21 +27297,16 @@ mod tests {
                 "the fixture's document-save is not loaded"
             );
             let r = state.shown().clone();
-            let label = r.toolbar.button_label(WidgetState::DISABLED);
+            let stated = r.toolbar.button_icon(WidgetState::DISABLED);
             assert!(
-                label.from_state.contains(TextStated::COLOR),
-                "kde-breeze states no toolbar.button_label(DISABLED).color"
-            );
-            assert!(
-                !r.toolbar
-                    .button_icon(WidgetState::DISABLED)
+                stated
                     .from_state
-                    .contains(IconStated::COLOR),
-                "kde-breeze states toolbar.button_icon(DISABLED).color"
+                    .contains(IconStated::COLOR | IconStated::OPACITY),
+                "kde-breeze states no toolbar.button_icon(DISABLED) colour and opacity"
             );
-            let want = iced_colour(label.color).into_rgba8();
+            let tint = iced_colour(stated.color).scale_alpha(stated.opacity);
+            assert_eq!(disabled_tool_tint(&r), Some(tint));
             let own = Color::from_rgb8(0x23, 0x26, 0x29).into_rgba8();
-            assert_eq!(disabled_tool_tint(&r).map(Color::into_rgba8), Some(want));
             let near = |colour: [u8; 4]| {
                 move |p: &&[u8; 4]| {
                     p.iter()
@@ -27317,10 +27322,16 @@ mod tests {
                     .unwrap_or_default()
             };
             let icon = icon_pixels(&state);
-            assert!(!icon.is_empty(), "Save's icon is not drawn");
+            // The picture leaves its corner free: what the icon lies on.
+            let [red, green, blue, _] = icon
+                .first()
+                .copied()
+                .ok_or_else(|| std::io::Error::other("Save's icon is not drawn"))?;
+            let want =
+                styles::composite_over(tint, Color::from_rgb8(red, green, blue)).into_rgba8();
             assert!(
                 icon.iter().filter(near(want)).count() * 4 > icon.len(),
-                "Save's OS icon is not drawn in toolbar.button_label(DISABLED).color"
+                "Save's OS icon is not drawn in toolbar.button_icon(DISABLED)'s grey at its opacity"
             );
             assert!(
                 !icon.iter().any(|p| near(own)(&p)),
@@ -45770,7 +45781,8 @@ mod tests {
 
     /// Issue #4's leftovers, E5: under kde-breeze a hovered, unselected row
     /// of the Basic list is outlined once, by its fill ([`LIST_FILLS`],
-    /// `LIST_EDGES`): #3daee9cc over the #3daee94d hover fill, 1 px wide, on
+    /// `LIST_EDGES`): #3daee9cc over the #3daee94d hover fill at half its
+    /// alpha, as the fill ends at the line's middle (K215), 1 px wide, on
     /// the fill's shape; its button draws no border (`LIST_ROW_BORDERS`). A
     /// command palette row, whose button draws its own fill, is outlined by
     /// its button; a selected row under the pointer or pressed is outlined
@@ -45811,7 +45823,8 @@ mod tests {
                 && want.map(|b| b.color)
                     != Some(styles::composite_over(
                         iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xcc)),
-                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0x4d)),
+                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0x4d))
+                            .scale_alpha(0.5),
                     ))
             {
                 failures.push(format!("{label}: the outline is {want:?}"));

@@ -407,10 +407,8 @@ fn a_disabled_toolbar_button_takes_the_disabled_stroke() -> TestResult {
             "{preset:?}"
         );
     }
-    assert!(
-        stating.is_empty(),
-        "presets state the disabled stroke: {stating:?}"
-    );
+    // kde-more.md K122: Breeze's disabled tool button.
+    assert_eq!(stating, [Preset::KdeBreeze]);
     Ok(())
 }
 

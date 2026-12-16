@@ -256,7 +256,33 @@ impl WidgetState {
     /// The view holding the part (an item view, a text field) lacks the
     /// keyboard focus; every view of an inactive window is such a view.
     pub const UNFOCUSED_VIEW: Self = Self(1 << 5);
-    /// The part is disabled.
+    /// The part is disabled: the control it belongs to, the view or the bar
+    /// that control is, or one row of a view.
+    ///
+    /// A disabled control asks every part it draws with `DISABLED`, in
+    /// addition to the flags it would pass enabled; only
+    /// [`PRESSED`](Self::PRESSED) and the focus flags cannot occur.
+    /// [`HOVER`](Self::HOVER) is passed with it wherever the pointer is over
+    /// the part: the theme's rules say whether anything shows.
+    ///
+    /// - A disabled view (a list, a table, a sidebar) asks so its container,
+    ///   rows, highlight, labels, row icons, the headers' sections, labels,
+    ///   separators and rest, the sort arrow and the parts of its scroll
+    ///   bars; its grid is
+    ///   [`grid_color_disabled`](crate::ListWidget::grid_color_disabled).
+    /// - A disabled tab bar asks so its bar, every tab, label, indicator and
+    ///   close button, and a disabled menu bar every title.
+    /// - A disabled group box asks so its frame and its title; each control
+    ///   in it is disabled itself and asks its own parts so.
+    ///
+    /// There are two kinds of disabled rows. A row of a disabled view is
+    /// asked with `DISABLED`, and with [`SELECTED`](Self::SELECTED) where it
+    /// is selected. A disabled row of an enabled view is asked with
+    /// `DISABLED`, its icon, its label, its highlight and the row itself, and
+    /// never with `SELECTED` or `PRESSED`: it cannot be chosen, and the keys
+    /// pass over it. So `DISABLED | SELECTED` always means the selected row
+    /// of a disabled view, while `DISABLED` alone and `DISABLED | HOVER` mean
+    /// either kind, which look the same.
     pub const DISABLED: Self = Self(1 << 6);
     /// The part is checked.
     pub const CHECKED: Self = Self(1 << 7);

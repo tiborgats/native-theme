@@ -108,7 +108,10 @@ impl ToolbarWidget {
         self.button_icon.eval(&query.into())
     }
 
-    /// The separator's style for `query`: its colour is the `fill`.
+    /// The separator's style for `query`: its colour is the `fill`, the
+    /// line's width `min_size[0]` where stated, its `margin` the room round
+    /// the line; it is as high as the bar's items less that margin. In a
+    /// disabled bar it is asked with `DISABLED`.
     #[must_use]
     pub fn separator(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.separator.eval(&query.into())

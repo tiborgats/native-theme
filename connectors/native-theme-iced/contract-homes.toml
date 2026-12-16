@@ -3598,8 +3598,8 @@ moves = [
 
 [homes."toolbar.button(NONE).stroke.color"]
 moves = [
-  { row = "styles::toolbar_button.border", statuses = ["(false, Active)", "(false, Disabled)"] },
-  { row = "styles::toolbar_button.border", statuses = ["(false, Hovered)", "(false, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Active)"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Disabled)", "(false, Hovered)", "(false, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::toolbar_button.border", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark"] },
 ]
 

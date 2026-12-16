@@ -1150,6 +1150,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
+            menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
         },

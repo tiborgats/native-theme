@@ -161,6 +161,7 @@ query, or from a style function's `Background` and `Border` with a part's shadow
   path for opaque and translucent lines. A line narrower than a device pixel is one device pixel at its share of the alpha.
 - `styles::*` keep one quad, since iced draws it, in the colour the module `mapping` computes; a `widgets::Button` draws its
   style function's answer, which holds the fill in a translucent line's colour already, so that fill ends at the line's inner edge.
+  Where one of iced's own widgets draws the part, the contract's border colour, and the limit is recorded (shared §2.5).
 
 *Not used:* gradients, which differ between the renderers: iced_wgpu eases between two stops, iced_tiny_skia does not.
 

@@ -37,7 +37,10 @@
 //! an `Inside` one, which the theme lays over the fill, is the stroke
 //! composited over the fill; a `Center` one, over the fill at half its
 //! alpha, the band's mean (spec §2, `StrokeAlign`). Under an opaque stroke
-//! the three are the stated colour. iced on tiny-skia fills the whole bounds
+//! the three are the stated colour, which is the stated picture on every
+//! pixel the stroke covers whole; on those it covers partly, a round
+//! corner's rim, iced shows its own fill's end in place of the stated one.
+//! iced on tiny-skia fills the whole bounds
 //! under the border, as gpui does; a style function does not know the
 //! renderer, so the connector computes for wgpu and its README records
 //! tiny-skia.

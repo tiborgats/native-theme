@@ -1271,7 +1271,7 @@ fn a_styles_translucent_line_lies_on_no_fill() {
     let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
     for (alpha, inset) in [(1.0, 0.0), (0.25, 1.0)] {
         let border = Border {
-            color: Color { a: alpha, ..fill },
+            color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
             width: 1.0,
             radius: Radius::from(3.0),
         };
@@ -1285,6 +1285,211 @@ fn a_styles_translucent_line_lies_on_no_fill() {
         assert_eq!(outline.bounds, edge);
         assert_eq!(outline.border, border);
     }
+}
+
+/// An opaque line all round in the fill's own colour is one shape with it,
+/// the part's box on its corners, at every alignment; in another colour,
+/// translucent, or with an inner shadow between the two it is a quad of its
+/// own.
+#[test]
+fn a_line_in_the_fills_colour_is_one_shape_with_it() {
+    let fill = ModelColor::new(0.2, 0.6, 0.9, 1.0);
+    let outer = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(5.0);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        part.stroke = Stroke::uniform_aligned(1.0, fill, align);
+        let quads = quads_of(&part, None);
+        let [(one, color)] = quads.as_slice() else {
+            panic!("{align:?}: one quad: {quads:?}")
+        };
+        assert_eq!(one.bounds, outer, "{align:?}");
+        assert_eq!(one.border.radius, Radius::from(5.0), "{align:?}");
+        assert_eq!(*color, Background::Color(to_color(fill)), "{align:?}");
+        for other in [fill.with_alpha(0.5), ModelColor::new(0.2, 0.6, 0.8, 1.0)] {
+            part.stroke = Stroke::uniform_aligned(1.0, other, align);
+            assert_eq!(quads_of(&part, None).len(), 2, "{align:?}, {other:?}");
+        }
+    }
+    part.stroke = Stroke::uniform(1.0, fill);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 2.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.5),
+        inset: true,
+    }]));
+    part.stated |= PartStated::SHADOWS;
+    let quads = quads_of(&part, None);
+    let outlines = quads.iter().filter(|(quad, _)| quad.border.width == 1.0);
+    assert_eq!(outlines.count(), 1, "the line over the inner shadow");
+}
+
+/// The first `count` physical pixels in from the left edge of `part`'s box,
+/// 40 square, on `ground` at `scale`, half-way down.
+fn left_edge(part: &PartStyle, ground: Color, scale: f32, count: usize) -> Vec<[u8; 3]> {
+    // 8 is a whole number of pixels at 1.25 and 1.5 too.
+    let (at, side) = (8.0, 40.0);
+    let size = Size::new(side + 2.0 * at, side + 2.0 * at);
+    let content = iced_widget::Space::new().width(side).height(side);
+    let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+    let framed =
+        iced_widget::container(boxed)
+            .padding(at)
+            .style(move |_| iced_widget::container::Style {
+                background: Some(ground.into()),
+                ..iced_widget::container::Style::default()
+            });
+    let mut element = window_scale(Some(scale), framed);
+    let rgba = shot(&mut renderer(), &mut element, size, scale);
+    let width = (size.width * scale).round() as usize;
+    let row = (size.height * scale / 2.0) as usize;
+    let first = (at * scale) as usize;
+    (first..first + count)
+        .filter_map(|x| {
+            let pixel = rgba.get((row * width + x) * 4..)?;
+            Some([*pixel.first()?, *pixel.get(1)?, *pixel.get(2)?])
+        })
+        .collect()
+}
+
+/// The edge pixels measured under Breeze's and Kirigami's translucent lines,
+/// each within 2 steps: the scroll bar's handle over the window, its one
+/// line pixel at scale 1 and its two at 2 (kde-more.md K172); a side bar
+/// row under the pointer with and without the view's focus (K167); a
+/// pressed tag, one tone at 2 too, as its fill ends at the line's inner
+/// edge (K216); a table's cell under the pointer, half the pen (K217).
+#[test]
+fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str> {
+    use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let schemes = [
+        (
+            ThemeContext::light(),
+            ([0xb8baba], [0xc6c8c9, 0xa9acac]),
+            (0x5ebbec, 0xcce5f7),
+        ),
+        (
+            ThemeContext::dark(),
+            ([0x5b5d60], [0x4c4e50, 0x6a6c6e]),
+            (0x3694c5, 0x1a3a4b),
+        ),
+    ];
+    let assert_edge = |part: &PartStyle, ground: Color, scale: f32, want: &[u32], what: &str| {
+        let got = left_edge(part, ground, scale, want.len());
+        assert_eq!(got.len(), want.len(), "{what}");
+        for (got, want) in got.iter().zip(want) {
+            let [_, red, green, blue] = want.to_be_bytes();
+            let near = got
+                .iter()
+                .zip([red, green, blue])
+                .all(|(got, want)| got.abs_diff(want) <= 2);
+            assert!(near, "{what} at {scale}: {got:02x?}, not {want:06x}");
+        }
+    };
+    for (ctx, (one, two), (focused, not_focused)) in schemes {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let window = r.colors.window.background.map(to_color).ok_or("window")?;
+        let base = r.colors.view.background.map(to_color).ok_or("view")?;
+        let thumb = r.scrollbar.thumb(unfocused);
+        assert_edge(&thumb, window, 1.0, &one, "the handle");
+        assert_edge(&thumb, window, 2.0, &two, "the handle");
+        let row = r.sidebar.item(WidgetState::HOVER);
+        assert_edge(&row, base, 1.0, &[focused], "a row");
+        let row = r.sidebar.item(WidgetState::HOVER | unfocused);
+        assert_edge(&row, base, 1.0, &[not_focused], "a row without the focus");
+    }
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let window = r.colors.window.background.map(to_color).ok_or("window")?;
+    let base = r.colors.view.background.map(to_color).ok_or("view")?;
+    let tag = r.tag.container(WidgetState::PRESSED);
+    assert_edge(&tag, window, 1.0, &[0x72c2eb], "a pressed tag");
+    assert_edge(&tag, window, 2.0, &[0x72c2eb; 2], "a pressed tag");
+    let cell = r
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell");
+    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell");
+    Ok(())
+}
+
+/// At 1.25 and 1.5 the fill ends inside a device pixel: the line's first
+/// pixel holds it by its share, 1 less half the line at `Center`, all of it
+/// at `Inside`, none at `Outside`, under the translucent line. tiny-skia
+/// covers a pixel in quarters (0.11.4 `src/scan/path_aa.rs`,
+/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one: 0.375 at
+/// 1.25 is drawn as 0.25.
+#[test]
+fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
+    let alpha = 0.4;
+    let half_a_quarter = 0.125 * 255.0 * (1.0 - alpha);
+    for scale in [1.25_f32, 1.5] {
+        for (align, share) in [
+            (StrokeAlign::Inside, 1.0),
+            (StrokeAlign::Center, 1.0 - scale / 2.0),
+            (StrokeAlign::Outside, 0.0),
+        ] {
+            let mut part = PartStyle::default();
+            part.fill = Paint::Solid(ModelColor::new(0.0, 0.0, 1.0, 1.0));
+            part.stroke =
+                Stroke::uniform_aligned(1.0, ModelColor::new(0.0, 0.0, 0.0, alpha), align);
+            part.stated = PartStated::FILL | PartStated::STROKE;
+            let got = left_edge(&part, Color::WHITE, scale, 1);
+            // White is red 255, the fill and the line red 0.
+            let want = 255.0 * (1.0 - share) * (1.0 - alpha);
+            let off = got.first().map(|[red, ..]| (f32::from(*red) - want).abs());
+            assert!(
+                off.is_some_and(|off| off <= half_a_quarter + 2.0),
+                "{align:?} at {scale}: {got:?}, not red {want}"
+            );
+        }
+    }
+}
+
+/// In a round corner under an opaque line, the outermost pixel the part
+/// covers in part shows the red fill through the line's rest most where the
+/// fill runs to the edge, less where it ends at the line's middle and not
+/// at all where it ends at its inner edge (kde-more.md K215).
+#[test]
+fn a_corners_rim_shows_the_fill_by_how_far_it_runs() -> Mapped<()> {
+    let size = Size::new(40.0, 40.0);
+    let bounds = Rectangle::new(Point::new(8.0, 8.0), Size::new(24.0, 24.0));
+    let mut renderer = renderer();
+    let mut tints = Vec::new();
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        let mut part = PartStyle::default();
+        part.fill = Paint::Solid(ModelColor::new(1.0, 0.0, 0.0, 1.0));
+        part.stroke = Stroke::uniform_aligned(1.0, ModelColor::new(0.0, 0.0, 0.0, 1.0), align);
+        part.corners = Corners::uniform(5.0);
+        part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+        renderer.reset(Rectangle::with_size(size));
+        paint_part(&mut renderer, bounds, &Look::of(&part, "test", None)?);
+        let rgba = renderer.screenshot(Size::new(40, 40), 1.0, Color::WHITE);
+        // Along the diagonal, the first pixel that is not the white ground.
+        let rim = (8..20)
+            .filter_map(|i: usize| {
+                let pixel = rgba.get((i * 40 + i) * 4..)?;
+                Some([*pixel.first()?, *pixel.get(1)?])
+            })
+            .find(|[_, green]| *green < 250);
+        tints.extend(rim.map(|[red, green]| red.abs_diff(green)));
+    }
+    assert!(
+        matches!(tints.as_slice(), [whole, half, 0] if whole > half && *half > 0),
+        "red less green inside, centred, outside: {tints:?}"
+    );
+    Ok(())
 }
 
 /// The largest difference between the screenshots `a` and `b` of a

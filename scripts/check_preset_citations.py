@@ -24,14 +24,18 @@ Presets: each native-theme/src/presets/*.rs but mod.rs.
 
 Citations. A citation is a `//` comment (not `///` or `//!`) that starts
 with the keys it cites, each in backticks, joined by `, `, ` and ` or
-`, also `, the list going on to the next line after a trailing comma, then
-optionally one word (`corners`) or words that start with `in` (`in the
-view that has the focus`), then `:` and its source; the source runs over the `//` lines below it up to the
-next citation or the comment's end, the lines joined by a space (spec rule
-4: a comment is not stretched over the lines below it). A key is a model
-key, lower case (`list.hover_border_color`), its alternatives in braces
-(`defaults.{danger,warning}_text_color`); a comment that starts with
-another backticked word (`L2`) is no citation.
+`, also `, then optionally words that say which of their values it cites
+(`corners`, `focus stroke`, `DISABLED`, `in the view that has the focus`),
+more keys among them, then `:` and its source. Keys and words go on to the
+next line where a line ends before the `:`. Outside backticks the words hold
+no `;`, no parenthesis, no sentence's end (`. `), no `is` or `are` and no
+document's name (`kde.md`), so prose that starts a line with a key is no
+citation. The source runs over the `//` lines below it up to the next
+citation or the comment's end, the lines joined by a space (spec rule 4: a
+comment is not stretched over the lines below it). A key is a model key,
+lower case (`list.hover_border_color`), its alternatives in braces
+(`defaults.{danger,warning}_text_color`); a comment that starts with another
+backticked word (`L2`) is no citation.
 
 Kinds. By the start of the source:
 
@@ -143,8 +147,11 @@ RS_COMMENT = re.compile(r"^\s*//(?![/!])\s?(.*)$")
 RS_ANY_COMMENT = re.compile(r"^\s*//[/!]?\s?(.*)$")
 RS_KEY = r"`[a-z_{][a-z0-9_.{},]*`"
 RS_KEYS = rf"{RS_KEY}(?:(?:, also |, | and ){RS_KEY})*"
-RS_HEAD = re.compile(rf"^({RS_KEYS})((?: in [^:`]*| [a-z]+)?):\s*(.*)$")
-RS_KEYS_GO_ON = re.compile(rf"^{RS_KEYS},$")
+# The words after the keys: outside backticks no `:`, no `;`, no parenthesis,
+# no sentence's end, no `is` or `are` and no document's name.
+RS_WORDS = r"(?:(?=[ ,])(?:`[^`]+`|(?!\.\s|\.md\b|\b(?:is|are)\b)[^:;()`])*)?"
+RS_HEAD = re.compile(rf"^({RS_KEYS}{RS_WORDS}):(?:\s+(.*))?$")
+RS_HEAD_GOES_ON = re.compile(rf"^{RS_KEYS}{RS_WORDS}(?<!\.)$")
 RS_FACTS = re.compile(
     r"(?<![\w.-])(?:docs/)?platform-facts\.md"
     r"(?::(?P<line>\d+)|\s+\((?P<paren>§[^)]*)\)|\s+(?P<bare>§\d+(?:\.\d+)*))"
@@ -172,9 +179,9 @@ def comment_runs(lines: list[str], pattern: re.Pattern) -> list[list[tuple[int, 
 
 
 def citations(text: str) -> list[tuple[int, str, str, int]]:
-    """The citations of a builder: each one's line, its keys (as written),
-    its source (its lines joined by a space) and the last line of the comment
-    it stands in."""
+    """The citations of a builder: each one's line, its keys with their words
+    (as written), its source (its lines joined by a space) and the last line
+    of the comment it stands in."""
     out: list[tuple[int, str, str, int]] = []
     for run in comment_runs(text.splitlines(), RS_COMMENT):
         run_end = run[-1][0]
@@ -184,14 +191,14 @@ def citations(text: str) -> list[tuple[int, str, str, int]]:
             number, line = run[i]
             head = line
             j = i
-            while RS_KEYS_GO_ON.match(head) and j + 1 < len(run):
+            while RS_HEAD_GOES_ON.match(head) and j + 1 < len(run):
                 j += 1
                 head = f"{head} {run[j][1]}"
             m = RS_HEAD.match(head)
             if m:
                 if current is not None:
                     out.append((current[0], current[1], " ".join(current[2]).strip(), run_end))
-                current = (number, m.group(1), [m.group(3)])
+                current = (number, m.group(1), [m.group(2) or ""])
                 i = j + 1
                 continue
             if current is not None:
@@ -466,6 +473,15 @@ const A: u8 = 0;
     // `list.hover_border_color`: "a quote", another source
     // `defaults.{danger,warning}_text_color`: platform-facts.md (§2.3), braces
     // `inputs.palette` and `inputs.accent` are not applied yet: no citation
+    // `tab.tab` focus stroke: docs/issues/x.md (S4): words before the source
+    // `slider.track`, `slider.active_track` DISABLED: platform-facts.md (§2.3): a state
+    // `switch.track` off and `switch.thumb` stroke, HOVER and FOCUS_VISIBLE: x.qml: two parts
+    // `scrollbar.thumb` in the view that has the focus, the pointer on the
+    // bar but off the handle: platform-facts.md (§2.3): words split over lines
+    // `card.container`: platform-facts.md (§2.3), the line of
+    // `list.row_border_color`, kde.md U27: a document, so the source still
+    // `button.body`, drawn in x.cpp (here: a parenthesis), no citation, and
+    // `menu.item` as well. No citation: a sentence's end
 """
 
 
@@ -507,7 +523,7 @@ def self_test() -> int:
     facts = Facts(SELF_TEST_FACTS)
     presets = frozenset({"p.toml"})
     counts = count_builder_citations({"p.rs": SELF_TEST_BUILDER}, facts, presets)
-    want = {"citations": 8, "facts": 4, "uncited": 2, "other": 2}
+    want = {"citations": 13, "facts": 7, "uncited": 2, "other": 4}
     if dict(counts["p.rs"]) != want:
         failures.append(f"builder counts: got {dict(counts['p.rs'])}, want {want}")
     for label, builder in (
@@ -519,6 +535,8 @@ def self_test() -> int:
         ("a builder citation with no source", "// `a`:\n"),
         ("a builder citing a TOML that does not exist", "// `a`: 0.7.2 q.toml (uncited)\n"),
         ("a builder's `(uncited)` in another form", "// `a`: p.toml (uncited)\n"),
+        ("a builder citation with words and no source", "// `a` focus stroke:\n"),
+        ("a builder's `(uncited)` in another form after words", "// `a` HOVER: p.toml (uncited)\n"),
     ):
         try:
             count_builder_citations({"p.rs": builder}, facts, presets)

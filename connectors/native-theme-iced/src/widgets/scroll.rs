@@ -234,7 +234,7 @@ fn scroll_look_with(
         let track = s.track(q(WidgetState::NONE));
         let [rest, groove, handle, held] = homes;
         let thumb = |flags: WidgetState, home: &'static str| {
-            Look::of(&s.thumb(q(view | flags)), home, None).map(Look::filled_from_line_middle)
+            Look::of(&s.thumb(q(view | flags)), home, None)
         };
         let track_look = Look::of(&track, "scrollbar.track(NONE)", None)?;
         let inside = if track_look.draws_line() {
@@ -250,10 +250,7 @@ fn scroll_look_with(
                 &s.thumb(q(WidgetState::NONE)),
                 "scrollbar.thumb(NONE).fades",
                 &THUMB_FLAGS,
-                |flags| {
-                    Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None)
-                        .map(Look::filled_from_line_middle)
-                },
+                |flags| Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None),
             )?,
         };
         Ok(BarLook {

@@ -839,10 +839,13 @@ fn lined(motion: MotionPreference) -> ResolvedTheme {
     let line = |flag: WidgetState, r, g, b| {
         SliderRule::new()
             .states(flag)
-            .thumb(PartPatch::new().stroke(native_theme::Stroke::uniform(
-                1.0,
-                native_theme::Color::rgb(r, g, b),
-            )))
+            .thumb(
+                PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
+                    1.0,
+                    native_theme::Color::rgb(r, g, b),
+                    native_theme::StrokeAlign::Center,
+                )),
+            )
     };
     let patch = ThemePatch::new()
         .slider(line(WidgetState::FOCUSED, 0.0, 0.0, 1.0))

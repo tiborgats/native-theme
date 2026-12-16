@@ -55,14 +55,22 @@ fn the_slide_bar_is_the_groove() -> TestResult {
     );
     assert_eq!(ours.height, track.min_size[1].map(Length::Fixed));
     let (
-        native_theme::Stroke::Uniform { width, color, .. },
+        native_theme::Stroke::Uniform {
+            width,
+            color,
+            align: native_theme::StrokeAlign::Center,
+        },
         native_theme::CornerRadius::Uniform(radius),
     ) = (track.stroke.clone(), track.corners.radius)
     else {
         return Err("no one line or radius".into());
     };
     let fill = fill_of(&track, "track")?.ok_or("no fill")?;
-    let line = crate::toolkit::styles::composite_over(crate::mapping::to_color(color), fill);
+    // The fill runs under half the line: the band's mean.
+    let line = crate::toolkit::styles::composite_over(
+        crate::mapping::to_color(color),
+        fill.scale_alpha(0.5),
+    );
     assert_eq!((ours.border_width, ours.border_color), (width, line));
     assert_eq!(ours.border_radius, radius);
     let ours = slide_bar(&r, bar().height(Some(Length::Fixed(30.0))))?;

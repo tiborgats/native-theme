@@ -1052,8 +1052,9 @@ scripts/check_window_scale_iced.sh
 ## check_preset_citations.py
 
 Reads the citations in the 0.8.0 builders' comments,
-`native-theme/src/presets/*.rs`: each `` // `key`: source `` comment is
-a citation, counted as `platform-facts.md` (by its sections, in parentheses
+`native-theme/src/presets/*.rs`: each `` // `key`: source `` comment,
+words between the keys and the colon allowed (`` // `key` focus stroke: source ``),
+is a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
 no line (a line number drifts with every edit above it), and a builder

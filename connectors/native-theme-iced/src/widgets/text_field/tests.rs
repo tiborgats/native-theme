@@ -266,9 +266,10 @@ pub(crate) fn lined(
     part: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
 ) -> ResolvedTheme {
     let line = |r, g, b| {
-        PartPatch::new().stroke(native_theme::Stroke::uniform(
+        PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
             1.0,
             native_theme::Color::rgb(r, g, b),
+            native_theme::StrokeAlign::Center,
         ))
     };
     let patch = part(ThemePatch::new(), WidgetState::HOVER, line(1.0, 0.0, 0.0));
