@@ -193,6 +193,9 @@ pub(crate) struct BaseSource {
     pub thumb: [Read<Rgba>; 3],
     pub title_bar_fill: Option<Rgba>,
     pub line_height: Read<f32>,
+    /// The body's own line box, in logical pixels, where the theme states one: in place of
+    /// `line_height` times the body's size (the 0.8.3 spec's S §3.1, the text line).
+    pub body_line: Read<f32>,
     pub groove_width: Read<f32>,
     pub thumb_width: Read<f32>,
     pub window_shadow: bool,
@@ -565,8 +568,14 @@ pub(crate) fn base_style_from(
     w.hovered.fg_stroke.width = hovered;
     w.open.fg_stroke.width = width;
 
-    // §6.15: the line spacing, from the Body size the atlas writes and the row `Builder::build` measured
-    if let Some((line_height, path)) = src.line_height {
+    // §6.15: the line spacing, from the Body size the atlas writes and the row `Builder::build`
+    // measured; where the body states its line box, that box as it is (0.8.3, S §3.1)
+    if let Some((line, path)) = src.body_line {
+        if !line.is_finite() {
+            push_note(notes, Note::ValueSanitised { path });
+        }
+        s.spacing.extra_text_line_spacing = line_spacing(line, 1.0, row_height);
+    } else if let Some((line_height, path)) = src.line_height {
         if !line_height.is_finite() {
             push_note(notes, Note::ValueSanitised { path });
         }
@@ -1116,10 +1125,58 @@ mod tests {
         assert!(notes.is_empty(), "adwaita, no hidden duration: {notes:?}");
     }
 
-    /// §6.15: the delta between the theme's line box and the row, floored at egui's 0.0.
+    /// 0.8.3 (S §3.1, the text line): a body that states its line box gets it as it is, the
+    /// multiplier left aside: kde-breeze's 18 at 13 px, less the row; a stated line that is not
+    /// finite is reported and adds nothing.
+    #[test]
+    fn a_stated_body_line_is_the_line_box_as_it_is() {
+        let mut r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let body = &r.typography.body;
+        assert!(body.stated.contains(TextStated::LINE_HEIGHT));
+        assert_eq!((body.size_px, body.line_height), (13.0, 18.0));
+        let row = 15.25;
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 18.0 - row);
+        r.typography.line_height_multiplier = 3.0;
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 18.0 - row);
+        r.typography.body.line_height = f32::NAN;
+        let (s, notes) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 0.0);
+        assert!(notes.contains(&Note::ValueSanitised {
+            path: "typography.body.line_height"
+        }));
+    }
+
+    /// The body's stated line moves no other preset's spacing: where one states it, it is the
+    /// multiplier times the size to a ten-thousandth, as before.
+    #[test]
+    fn no_other_presets_line_spacing_moves() {
+        for &preset in Preset::ALL {
+            if preset == Preset::KdeBreeze {
+                continue;
+            }
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                let r = resolved(preset, scheme);
+                let t = &r.typography;
+                let row = t.body.size_px;
+                let (s, _) = build(scheme, &r, Some(row));
+                let before = line_spacing(t.line_height_multiplier, t.body.size_px, Some(row));
+                assert!(
+                    (s.spacing.extra_text_line_spacing - before).abs() < 1.0e-4,
+                    "{preset:?} {scheme:?}: {} against {before}",
+                    s.spacing.extra_text_line_spacing
+                );
+            }
+        }
+    }
+
+    /// §6.15: the delta between the theme's line box and the row, floored at egui's 0.0, for a
+    /// body that states no line box of its own.
     #[test]
     fn line_spacing_is_the_theme_line_box_less_the_row() {
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        r.typography.body.stated = r.typography.body.stated.difference(TextStated::LINE_HEIGHT);
         assert!(r.typography.body.stated.contains(TextStated::SIZE_PX));
         let size = r.typography.body.size_px;
         let row = 1.0 * size; // a row exactly one em tall

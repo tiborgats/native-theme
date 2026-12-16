@@ -42,6 +42,7 @@ or the API reference on docs.rs):
 | `colors.window.foreground`, `.foreground_muted` | `visuals.widgets.*.fg_stroke`, `visuals.weak_text_color` |
 | `button.body` (rest, hover, pressed) | `visuals.widgets.{inactive,hovered,active,open}`, `spacing.button_padding`, `spacing.interact_size.y` |
 | `colors.{selection,link,warning,error}` | `visuals.{selection,hyperlink_color,warn_fg_color,error_fg_color}` |
+| `typography.body.line_height` where stated (a line box in logical pixels, as kde-breeze states Qt's text line), else `typography.line_height_multiplier` times the body's size | `spacing.extra_text_line_spacing`, less epaint's row of the body's face: egui has one spacing for every text, so every line is the body's, and epaint puts each row on whole physical pixels, so the line is exact at one pixel per point |
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |

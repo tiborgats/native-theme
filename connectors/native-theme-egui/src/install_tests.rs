@@ -2113,7 +2113,13 @@ mod t6_fonts {
                         .ok_or("a Body size")?
                         .size;
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
-                    let want = t.typography.line_height_multiplier * size;
+                    // the body's own line where stated (0.8.3, S §3.1), else the multiplier's
+                    let body = &t.typography.body;
+                    let want = if body.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+                        body.line_height
+                    } else {
+                        t.typography.line_height_multiplier * size
+                    };
                     let expected = clamp_length(want - row);
                     for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten())
                     {
@@ -4142,8 +4148,15 @@ mod t13_accessibility {
                     let _ = pass(&ctx, egui::RawInput::default(), |_| {});
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size))); // egui/src/context.rs:1114
                     let multiplier = t.typography.line_height_multiplier;
-                    let want = multiplier * size;
-                    let expected = if multiplier.is_finite() {
+                    // the body's own line where stated (0.8.3, S §3.1), else the multiplier's
+                    let body = &t.typography.body;
+                    let stated = body.stated.contains(native_theme::TextStated::LINE_HEIGHT);
+                    let want = if stated {
+                        body.line_height
+                    } else {
+                        multiplier * size
+                    };
+                    let expected = if stated || multiplier.is_finite() {
                         clamp_length(want - row)
                     } else {
                         0.0
@@ -4877,6 +4890,33 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
         });
     }
     (height, label)
+}
+
+/// 0.8.3 (S §3.1, the text line): under kde-breeze a body text's line is its stated 18, so a
+/// body label of three lines is 54 high at one pixel per point. egui adds one spacing in points
+/// to the face's row, which epaint measures at each scale on its own whole physical pixels, and
+/// the atlas knows no scale: measured 2026-12-16, three lines are 52.78 high at 1.25, 54 at 1.5
+/// and 52.5 at 2 (the 0.8.3 spec's E20, trial O6), so only 1 is asserted.
+#[test]
+fn a_kde_body_label_is_three_stated_lines_high() -> TestResult {
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let t = atlas
+        .resolved_for(egui::Theme::Light)
+        .cloned()
+        .ok_or("no 0.8.0 theme")?;
+    let line = t.typography.body.line_height;
+    assert_eq!(line, 18.0, "kde-breeze's body line (K173)");
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut label = 0.0;
+    for _ in 0..3 {
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            label = ui.label("one\ntwo\nthree").rect.height();
+        });
+    }
+    assert_eq!(label, 3.0 * line, "three body lines");
+    Ok(())
 }
 
 /// A stated `menu.item(NONE).max_size[1]` and `list.row(NONE).min_size[1]` are the drawn height

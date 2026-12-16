@@ -7205,6 +7205,28 @@ fn a_theme_map_cell_cut_short_shows_its_whole_text_on_hover() {
     );
 }
 
+/// 0.8.3 (S §3.1, the text line; K150): under kde-breeze the Basic list's rows are the item
+/// label's stated line, 18, and the row's padding, 3 above and 3 below: each of the three rows
+/// the list shows 24 high, each 24 below the one before, as Breeze lays a framed list's rows at
+/// 0, 24, 48, 72 and 96.
+#[test]
+fn the_basic_list_rows_are_the_stated_text_line_and_padding() {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let places = harness.state().registry.places();
+    let rows: Vec<egui::Rect> = (1..=3)
+        .filter_map(|n| places.get(&format!("basic.list.row_{n}")).copied())
+        .collect();
+    assert_eq!(rows.len(), 3, "three rows placed: {places:?}");
+    for (k, row) in rows.iter().enumerate() {
+        assert_eq!(row.height(), 24.0, "row {k}: {row:?}");
+        assert_eq!(
+            row.top() - rows[0].top(),
+            24.0 * k as f32,
+            "row {k}: {row:?}"
+        );
+    }
+}
+
 /// M9x CI item I2 (M9-170): each Basic list row's label is placed for the layout dump as the
 /// text it paints, centred down its row, as the iced and gpui showcases place theirs: under
 /// windows-11 (rows `list.row(NONE).min_size[1]` 40, no vertical padding), `basic.list.row_N.text` is where

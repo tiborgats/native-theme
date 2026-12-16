@@ -498,6 +498,11 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             t.line_height_multiplier,
             "typography.line_height_multiplier",
         )),
+        body_line: t
+            .body
+            .stated
+            .contains(TextStated::LINE_HEIGHT)
+            .then_some((t.body.line_height, "typography.body.line_height")),
         groove_width: sb.track(vertical).min_size[0]
             .map(|v| (v, "scrollbar.track(NONE; orientation=Vertical).min_size[0]")),
         thumb_width: sb.thumb(vertical).min_size[0]
