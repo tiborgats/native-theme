@@ -181,6 +181,36 @@ fn store_key() -> egui::Id {
     egui::Id::unique("native-theme-egui-widgets::parts")
 }
 
+/// `rect` less its `margin`.
+pub(crate) fn inside(rect: egui::Rect, margin: egui::epaint::MarginF32) -> egui::Rect {
+    egui::Rect::from_min_max(
+        egui::pos2(rect.min.x + margin.left, rect.min.y + margin.top),
+        egui::pos2(rect.max.x - margin.right, rect.max.y - margin.bottom),
+    )
+}
+
+/// Where a check box's or a radio button's `response` holds its box and its label: a block in
+/// the layout's frame, less its `margin`, aligned in it by the style's `align`, else the layout's,
+/// as wide as they are where they fit, the whole width where they wrap
+/// (`egui/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`).
+pub(crate) fn block(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    align: Option<egui::Align2>,
+    margin: egui::epaint::MarginF32,
+) -> egui::Rect {
+    let inner = inside(response.rect, margin);
+    let align = align.unwrap_or_else(|| ui.layout().align2());
+    let block = match response.intrinsic_size() {
+        Some(size) => {
+            let [x, y] = [size.x - margin.sum().x, size.y - margin.sum().y];
+            egui::vec2(x.min(inner.width()), y.min(inner.height()))
+        }
+        None => inner.size(),
+    };
+    align.align_size_within_rect(block, inner)
+}
+
 /// The rectangle of a text atom laid out after an atom whose cell is `before`, `gap` apart, as
 /// egui 0.37's `WidgetAtom` places it: at the start of the cell after the gap, centred on the
 /// row (`egui-0.37.0/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`; an atom's

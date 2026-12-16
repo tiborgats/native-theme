@@ -108,7 +108,9 @@ pub(crate) struct Look {
     /// the outline's.
     pub(crate) separator: Option<egui::Color32>,
     /// Whether there are dividers: none where the theme states the space between two segments
-    /// (`segmented_control.segment_gap`), which then meet in their own lines.
+    /// (`segmented_control.segment_gap`), as its segments are boxes there, each with a line of
+    /// its own. Neither that line nor that space is drawn: the segments stand `separator_width`
+    /// apart.
     pub(crate) divided: bool,
     /// `segmented_control.track(NONE)`'s padding round the segments, inside the outline, top,
     /// right, bottom, left, each side where stated; none on a side it leaves unstated, as egui's

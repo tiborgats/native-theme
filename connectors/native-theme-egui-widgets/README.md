@@ -233,7 +233,8 @@ egui_extras' own `TableBuilder::striped`.
   and not by area, up to 15 of 255 from Breeze's pixels.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour; there are none where the theme states
-  `segmented_control.segment_gap`.
+  `segmented_control.segment_gap`. The segments stand `separator_width` apart
+  there too, not that space, and have no line of their own.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).

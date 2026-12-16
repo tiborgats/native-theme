@@ -1019,6 +1019,58 @@ fn a_large_corner_under_a_small_blur_builds_no_table() -> Result<(), String> {
     Ok(())
 }
 
+/// No corner of a preset's shadow drawn in rings is summed without a table, at up to 4 pixels
+/// per point: its products stay below a tenth of [`TABLE_WORK`].
+#[test]
+fn every_presets_corner_has_its_table() {
+    let none = WidgetState::NONE;
+    let (mut most, mut layers) = (0.0_f64, 0);
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&context);
+            let parts = [
+                r.button.body(none),
+                r.card.container(none),
+                r.checkbox.indicator(none),
+                r.combo_box.field(none),
+                r.dialog.panel.clone(),
+                r.expander.container(none),
+                r.input.field(none),
+                r.list.container(none),
+                r.menu.panel(none),
+                r.popover.panel.clone(),
+                r.progress_bar.track(none),
+                r.radio.indicator(none),
+                r.segmented_control.track(none),
+                r.segmented_control.segment(none),
+                r.sidebar.container(none),
+                r.slider.thumb(none),
+                r.status_bar.bar.clone(),
+                r.switch.thumb(none),
+                r.tooltip.panel.clone(),
+                r.window.frame(WindowState::default()),
+            ];
+            for part in parts {
+                let radius = f64::from(crate::radius_of(&part).unwrap_or_default());
+                for layer in part.shadows.as_deref().unwrap_or_default() {
+                    for ppp in [1.0, 1.25, 1.5, 2.0, 3.0, 4.0] {
+                        let sigma = 0.5 * f64::from(layer.blur) * ppp;
+                        if layer.inset || sigma < RINGS_FROM {
+                            continue;
+                        }
+                        let r = (radius + f64::from(layer.spread).max(0.0)) * ppp;
+                        assert!(Table::fits(r, sigma), "{preset:?}: {r} under {sigma}");
+                        most = most.max(Table::work(r, sigma));
+                        layers += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(layers > 0);
+    assert!(most < TABLE_WORK / 10.0, "{most:.2e} products");
+}
+
 /// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2
 /// pixels per point, kept twice, fits it.
 #[test]

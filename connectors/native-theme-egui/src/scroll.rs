@@ -268,7 +268,7 @@ impl Bar {
 
     /// The track and the handle `Prepared::end` painted for this bar after `first`: the last two
     /// rectangles of the layer added one after the other, of which the first lies in the strip,
-    /// along the whole of it, and holds the second.
+    /// along the whole of it, and holds the second, or is shorter than it.
     fn painted(&self, ui: &Ui, first: ShapeIdx) -> Option<Painted> {
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let spans = |track: Rect| {
@@ -278,6 +278,19 @@ impl Bar {
                 near(track.left(), self.strip.left()) && near(track.right(), self.strip.right())
             };
             along && self.strip.expand(0.01).contains_rect(track)
+        };
+        // in a view shorter than its least length the handle is longer than the bar
+        let holds = |track: Rect, handle: Rect| {
+            let track = track.expand(0.01);
+            if self.is_vertical() {
+                track.x_range().contains(handle.left())
+                    && track.x_range().contains(handle.right())
+                    && (track.contains_rect(handle) || handle.height() > track.height())
+            } else {
+                track.y_range().contains(handle.top())
+                    && track.y_range().contains(handle.bottom())
+                    && (track.contains_rect(handle) || handle.width() > track.width())
+            }
         };
         ui.ctx().graphics_mut(|graphics| {
             let entries = graphics.entry(ui.layer_id());
@@ -289,8 +302,7 @@ impl Bar {
                 .enumerate()
                 .filter_map(|(n, (track, handle))| match (&track.shape, &handle.shape) {
                     (Shape::Rect(track), Shape::Rect(handle))
-                        if spans(track.rect)
-                            && track.rect.expand(0.01).contains_rect(handle.rect) =>
+                        if spans(track.rect) && holds(track.rect, handle.rect) =>
                     {
                         Some(Painted {
                             at: first.0.saturating_add(n),

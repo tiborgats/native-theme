@@ -73,7 +73,10 @@ const PROFILE_STEP: f64 = TABLE_STEP / 4.0;
 /// summed faster each near itself than the table is built. Measured 2026-12-16 on radii of 2 to
 /// 128 pixels under standard deviations of 2 to 16, a release build
 /// (`a_corners_table_is_timed_against_the_sum_near_each_place`): the table took 93 ms against 115
-/// at 1.4e8 products, 191 against 156 at 2.9e8.
+/// at 1.4e8 products, 191 against 156 at 2.9e8. Above it every new size of the box is summed
+/// anew, so one that is resized costs that in each pass; no preset's corner comes to a tenth of
+/// it at up to 4 pixels per point (`every_presets_corner_has_its_table`), which takes a corner
+/// some 28 times as large as its blur's standard deviation.
 const TABLE_WORK: f64 = 2.0e8;
 
 /// The standard deviation, in physical pixels, below which a layer is drawn in cells, not rings:
@@ -1686,11 +1689,21 @@ impl Table {
     /// holds ([`CACHE_BOUND`]) and no more products than it saves ([`TABLE_WORK`]): its places
     /// grow with the square of the radius over the blur, its products with the cube.
     fn fits(r: f64, sigma: f64) -> bool {
+        let bytes = Self::places(r, sigma) * (size_of::<f64>() as f64);
+        bytes <= CACHE_BOUND as f64 && Self::work(r, sigma) <= TABLE_WORK
+    }
+
+    /// How many places it holds.
+    fn places(r: f64, sigma: f64) -> f64 {
         let reach = 0.5 + REACH * sigma;
         let count = ((r + 2.0 * reach) / (TABLE_STEP * sigma)).ceil() + 1.0;
-        let places = count * count;
+        count * count
+    }
+
+    /// How many products it is summed from.
+    fn work(r: f64, sigma: f64) -> f64 {
         let nodes = f64::from(Corner::node_pieces(r, sigma)) * NODES_PER_PIECE;
-        places * (size_of::<f64>() as f64) <= CACHE_BOUND as f64 && places * nodes <= TABLE_WORK
+        Self::places(r, sigma) * nodes
     }
 
     /// The table of a corner of radius `r` under `sigma`: each node's vertical share once per

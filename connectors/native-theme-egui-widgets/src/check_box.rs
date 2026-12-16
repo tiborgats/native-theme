@@ -182,7 +182,7 @@ fn pressed_alone(
 }
 
 /// What a check box paints itself by where the theme states how its indicator is painted or how
-/// it changes ([`indicator::stated`]).
+/// it changes ([`indicator::stated`]), or corners between two whole points.
 struct Painted<'a> {
     r: &'a ResolvedTheme,
     /// The box's state but for its check.
@@ -218,7 +218,7 @@ fn add_box(
     let checkbox = &painted.r.checkbox;
     let rest = checkbox.indicator(WidgetState::NONE);
     let stated = (checkbox.checked_fill_alpha, checkbox.hover_line_over);
-    let own_box = indicator::stated(&rest, stated);
+    let own_box = indicator::stated(&rest, stated) || indicator::fractional_radius(&rest).is_some();
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
     let label = style.atom_layout.text_style.color;
@@ -229,33 +229,10 @@ fn add_box(
     }
     let response = ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
     // where egui placed the box: its icon atom first in the row, inside the layout's
-    // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`);
-    // the row's contents a block aligned in that frame by the style's `align2`, else the
-    // layout's, as wide as they are where they fit, the whole width where they wrap
-    // (`egui/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`)
+    // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`)
     let margin = style.atom_layout.frame.total_margin();
-    let inner = egui::Rect::from_min_max(
-        egui::pos2(
-            response.rect.min.x + margin.left,
-            response.rect.min.y + margin.top,
-        ),
-        egui::pos2(
-            response.rect.max.x - margin.right,
-            response.rect.max.y - margin.bottom,
-        ),
-    );
-    let align = style
-        .atom_layout
-        .align2
-        .unwrap_or_else(|| ui.layout().align2());
-    let block = match response.intrinsic_size() {
-        Some(size) => {
-            let [x, y] = [size.x - margin.sum().x, size.y - margin.sum().y];
-            egui::vec2(x.min(inner.width()), y.min(inner.height()))
-        }
-        None => inner.size(),
-    };
-    let contents = align.align_size_within_rect(block, inner);
+    let inner = crate::parts::inside(response.rect, margin);
+    let contents = crate::parts::block(ui, &response, style.atom_layout.align2, margin);
     let box_rect = egui::Rect::from_center_size(
         egui::pos2(
             contents.left() + 0.5 * style.checkbox_size,

@@ -154,6 +154,25 @@ fn box_outline(r: &Resolved, place: egui::Rect) -> Outline {
     outline
 }
 
+/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too.
+#[test]
+fn a_fractional_corner_needs_no_motion() {
+    let patch = "[[widgets.checkbox.rules]]\nstates = []\nindicator.corners = { radius = 4.5 }\n";
+    let theme = patched_theme(Preset::Windows11, patch);
+    let r = light(&theme);
+    let rest = r.checkbox.indicator(S::NONE);
+    let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
+    assert!(!crate::indicator::stated(&rest, stated));
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let drawn = shot(&mut scene, &r, 0.0, vec![]);
+    let paths = drawn.shapes.iter().filter(|shape| {
+        matches!(shape, egui::Shape::Path(path)
+            if path.closed && drawn.place.expand(1.0).contains_rect(shape.visual_bounding_rect()))
+    });
+    assert!(paths.count() > 0, "{:?}", drawn.shapes);
+}
+
 /// K211: a checked indicator's line is laid twice, so on a pixel it covers partly, at a box's
 /// corner or along a circle, the pixel is the one two strokes give and not the one of one.
 #[test]

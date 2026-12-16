@@ -677,8 +677,8 @@ impl Wide {
     }
 }
 
-/// K189: the panel is as wide as its content while it is open too: it follows the title and
-/// the window in the frame they change in, the body in the one after.
+/// K189: the panel is as wide as its content while it is open too: it follows the window in the
+/// frame it changes in, the title and the body in the one after.
 #[test]
 fn the_width_is_measured_again() -> TestResult {
     let wide = Wide::new();
@@ -699,9 +699,11 @@ fn the_width_is_measured_again() -> TestResult {
     assert_eq!(wide.frame(window)?.0, 200.0 + around, "wide again");
     wide.title
         .set("A title that is wider than the body is by far, and then some more");
+    wide.frame(window)?;
     let titled = wide.frame(window)?.0;
     assert!(titled > 200.0 + around, "{titled}");
     wide.title.set("Title");
+    wide.frame(window)?;
     assert_eq!(wide.frame(window)?.0, 200.0 + around);
     Ok(())
 }

@@ -1195,8 +1195,17 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     if ring.keyboard_only && !by_key {
         return; // the theme says keyboard only, and this focus did not follow a key (D4)
     }
+    let mut shown = widget.interact_rect;
     let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
-        Some((_, rect, radius)) => (*rect, *radius),
+        Some((_, rect, radius)) => {
+            // the shape may stand where the widget did not yet: a knob a key has just moved
+            if let Some(parent) =
+                ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
+            {
+                shown = shown.union(parent.interact_rect);
+            }
+            (*rect, *radius)
+        }
         None => indicator
             .and_then(|indicator| indicator_of(ctx, &widget, indicator))
             .unwrap_or_else(|| {
@@ -1209,9 +1218,7 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
         return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
     let corners = ring.corners.unwrap_or_else(|| grow(radius, ring.offset));
-    let clip = widget
-        .interact_rect
-        .expand((ring.offset + ring.stroke.width).max(0.0));
+    let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
     let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
     painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
     // the second ring inside the first, its outer edge the first's inner edge

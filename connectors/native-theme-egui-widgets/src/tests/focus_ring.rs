@@ -6,7 +6,7 @@ use super::*;
 
 use crate::check_box::CheckBox;
 use crate::slider::RangeSlider;
-use native_theme_egui::native_theme::{Direction, PartStyle, Stroke, WidgetState as S};
+use native_theme_egui::native_theme::{Direction, FocusKind, PartStyle, Stroke, WidgetState as S};
 
 type Add<'a> = Box<dyn FnMut(&mut egui::Ui) -> egui::Response + 'a>;
 
@@ -165,6 +165,54 @@ fn a_centred_box_is_ringed_where_it_stands() -> TestResult {
     Ok(())
 }
 
+/// Our check box and our radio button in such a cell, centred in it or not: the box and the circle
+/// stand where egui's own do, and the ring goes round them.
+#[test]
+fn a_centred_indicator_stands_before_its_label() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let box_ring = ring_of(&r.checkbox.indicator(S::FOCUS_VISIBLE))?;
+    let circle_ring = ring_of(&r.radio.indicator(S::FOCUS_VISIBLE))?;
+    let size = [200.0, 30.0];
+    for justified in [false, true] {
+        let cell = |ui: &mut egui::Ui, add: &dyn Fn(&mut egui::Ui) -> egui::Response| {
+            if justified {
+                let layout = egui::Layout::top_down_justified(egui::Align::Center);
+                let placed = ui.allocate_ui_with_layout(size.into(), layout, add);
+                return placed.inner;
+            }
+            let centred = egui::Layout::centered_and_justified(egui::Direction::TopDown);
+            ui.allocate_ui_with_layout(size.into(), centred, add).inner
+        };
+        for (name, ring) in [("check box", box_ring), ("radio button", circle_ring)] {
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+                cell(ui, &|ui| match name {
+                    "check box" => ui.add(CheckBox::new(&mut true, "Label")),
+                    _ => ui.add(RadioButton::new(true, "Label")),
+                })
+            });
+            let (out, widget) = scene.at(0.0, tab_events());
+            let at = painted_text(&out, "Label")?.pos.x;
+            let parts = Parts::of(&widget).ok_or("no parts")?;
+            let indicator = parts.get("indicator").ok_or("no indicator")?;
+            let spacing = scene.ctx.global_style().spacing.icon_spacing;
+            let case = format!("{name}, justified {justified}: {:?}", widget.rect);
+            assert!(
+                indicator.left() > widget.rect.left() + 16.0,
+                "{case}: the test proves nothing"
+            );
+            let gap = at - indicator.right();
+            assert!(
+                (gap - spacing).abs() <= 1.0,
+                "{case}: {gap} before the label"
+            );
+            let ringed: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
+            assert_eq!(ringed, [indicator], "{case}");
+        }
+    }
+    Ok(())
+}
+
 /// A button, a link and a text field in a check box's scope have no box, and a check box whose
 /// theme states no ring on it takes the scheme's: each is ringed whole.
 #[test]
@@ -269,7 +317,42 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
             assert_ne!(before, after, "{part}: the key moved the knob");
             let at: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
             assert_eq!(at, [after.expand(-0.5)], "{part}, rtl {rtl}, moved");
+            let whole = after.expand(ring.2 + ring.0);
+            let seen = out.shapes.iter().any(|s| {
+                matches!(&s.shape, egui::Shape::Rect(r) if r.rect == after.expand(-0.5)
+                    && r.stroke == egui::Stroke::new(ring.0, ring.1)
+                    && s.clip_rect.contains_rect(whole))
+            });
+            assert!(
+                seen,
+                "{part}, rtl {rtl}: the ring is cut where the knob was"
+            );
         }
     }
+    Ok(())
+}
+
+/// A theme whose `slider.thumb` states no ring of its own has its ring round the whole slider.
+#[test]
+fn a_slider_without_a_knobs_ring_is_ringed_whole() -> TestResult {
+    let theme = Preset::ALL.iter().map(|&preset| NtTheme::preset(preset));
+    let theme = theme
+        .filter(|theme| light(theme).slider.thumb(S::FOCUS_VISIBLE).focus.is_none())
+        .find(|theme| light(theme).focus_ring.kind == FocusKind::Ring)
+        .ok_or("every preset states a knob's ring")?;
+    let r = light(&theme);
+    let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+        return Err("the ring is one line".into());
+    };
+    let colour = native_theme_egui::focus_ring_color(&r);
+    let offset = r.focus_ring.offset;
+    let mut value = 30.0;
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    let (out, widget) = scene.at(0.0, tab_events());
+    let at = rings(&out, (width, colour, offset));
+    let at: Vec<_> = at.into_iter().map(|(at, _)| at).collect();
+    assert_eq!(at, [widget.rect.expand(offset)]);
     Ok(())
 }

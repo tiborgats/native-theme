@@ -48,6 +48,12 @@ pub(crate) fn stated(rest: &PartStyle, (alpha, over): Stated) -> bool {
         || over == Some(true)
 }
 
+/// The radius the theme states for `part`'s corners where that is no whole number of points,
+/// which egui's own boxes round.
+pub(crate) fn fractional_radius(part: &PartStyle) -> Option<f32> {
+    reads::radius_of(part).filter(|r| *r > 0.0 && r.is_finite() && r.fract() > 0.0)
+}
+
 impl Indicator {
     /// The indicator of the widget `id` at `state` in this pass, `rest` its part at its base and
     /// `now` the part at `state`, whose transition the check goes by. Call it once per pass, in
@@ -125,11 +131,9 @@ impl Outline {
         part: &PartStyle,
         corners: egui::CornerRadius,
     ) -> Self {
-        match reads::radius_of(part) {
-            Some(radius) if radius > 0.0 && radius.is_finite() && radius.fract() > 0.0 => {
-                Self::Rounded(rect, radius)
-            }
-            _ => Self::Box(rect, corners),
+        match fractional_radius(part) {
+            Some(radius) => Self::Rounded(rect, radius),
+            None => Self::Box(rect, corners),
         }
     }
 
