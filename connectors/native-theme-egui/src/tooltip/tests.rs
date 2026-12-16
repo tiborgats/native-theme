@@ -395,6 +395,305 @@ fn a_tooltip_closed_by_time_stays_closed_until_the_pointer_leaves() -> TestResul
     Ok(())
 }
 
+/// One pass at `time` of `add`'s widgets with `events`, the window the active one where
+/// `focused`.
+fn scene(
+    ctx: &egui::Context,
+    (time, focused): (f64, bool),
+    events: Vec<egui::Event>,
+    add: impl FnMut(&mut egui::Ui),
+) {
+    let input = egui::RawInput {
+        time: Some(time),
+        events,
+        focused,
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(input, add);
+    out.textures_delta.clear();
+}
+
+/// The window no longer being the active one closes an open tooltip at once, ends a running delay
+/// and the short delay of the next one (K98); while it is not active none opens. Active again,
+/// with the pointer where it was, none opens before the pointer moves, which then waits the whole
+/// `tooltip_show_ms` (Qt's `QApplication::notify` starts the wake-up timer on a move).
+#[test]
+fn a_window_no_longer_active_has_no_tooltip() -> TestResult {
+    let (_, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    for opened in [true, false] {
+        let (ctx, _) = kde()?;
+        let mut at = egui::Pos2::ZERO;
+        let mut pass = |time: f64, focused: bool, events: Vec<egui::Event>| {
+            let mut shown = [false; 2];
+            scene(&ctx, (time, focused), events, |ui| {
+                ui.horizontal(|ui| {
+                    for (shown, name) in shown.iter_mut().zip(["First", "Second"]) {
+                        let button = ui.button(name);
+                        *shown = native_tooltip(&button).show(|ui| ui.label(name)).is_some();
+                        if name == "Second" {
+                            at = button.rect.center();
+                        }
+                    }
+                });
+            });
+            (shown, at)
+        };
+        let (_, second) = pass(0.0, true, vec![]);
+        let first = egui::pos2(12.0, second.y);
+        let _ = pass(0.1, true, vec![egui::Event::PointerMoved(first)]);
+        let mut now = 0.1 + if opened { show + 0.1 } else { 0.5 * show };
+        for t in [0.5 * show, 0.9 * show] {
+            let _ = pass(0.1 + t.min(now - 0.1), true, vec![]);
+        }
+        let _ = pass(now, true, vec![]);
+        let (before, _) = pass(now + 0.01, true, vec![]);
+        assert_eq!(before, [opened, false], "the premise");
+        now += 0.02;
+        let (left, _) = pass(now, false, vec![egui::Event::WindowFocused(false)]);
+        assert_eq!(left, [false; 2], "{opened}: at once");
+        for ms in [10.0, 500.0, 2000.0] {
+            let (shown, _) = pass(now + ms / 1000.0, false, vec![]);
+            assert_eq!(shown, [false; 2], "{opened}: {ms} ms inactive");
+        }
+        // over the other one while it is not active: none either
+        now += 2.1;
+        let _ = pass(now, false, vec![egui::Event::PointerMoved(second)]);
+        for ms in [100.0, 1500.0] {
+            let (shown, _) = pass(now + ms / 1000.0, false, vec![]);
+            assert_eq!(shown, [false; 2], "{opened}: {ms} ms, the pointer moved");
+        }
+        now += 1.6;
+        let _ = pass(now, true, vec![egui::Event::WindowFocused(true)]);
+        for ms in [10.0, 800.0, 1600.0] {
+            let (shown, _) = pass(now + ms / 1000.0, true, vec![]);
+            assert_eq!(shown, [false; 2], "{opened}: {ms} ms active, no move");
+        }
+        now += 1.7;
+        let to = second + egui::vec2(1.0, 0.0);
+        let _ = pass(now, true, vec![egui::Event::PointerMoved(to)]);
+        let (early, _) = pass(now + show - 0.002, true, vec![]);
+        assert_eq!(early, [false; 2], "{opened}: before the show time");
+        let _ = pass(now + show + 0.2, true, vec![]);
+        let (late, _) = pass(now + show + 0.21, true, vec![]);
+        assert_eq!(late, [false, true], "{opened}: after it");
+    }
+    Ok(())
+}
+
+/// The wheel over a scroll area, which scrolls the next widget under the pointer, closes the
+/// tooltip and ends the short delay: the next one waits the whole `tooltip_show_ms` after it.
+#[test]
+fn the_wheel_over_a_scroll_area_ends_the_short_delay() -> TestResult {
+    let (ctx, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    let pass = |time: f64, events: Vec<egui::Event>| {
+        let mut shown = [false; 2];
+        let mut rects = [egui::Rect::NOTHING; 2];
+        scene(&ctx, (time, true), events, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(60.0)
+                .show(ui, |ui| {
+                    for (i, shown) in shown.iter_mut().enumerate() {
+                        let size = egui::vec2(200.0, 50.0);
+                        let button = ui.add_sized(size, egui::Button::new(format!("{i}")));
+                        rects[i] = button.rect;
+                        *shown = native_tooltip(&button).show(|ui| ui.label("tip")).is_some();
+                    }
+                    ui.add_space(400.0);
+                });
+        });
+        (shown, rects)
+    };
+    let (_, rects) = pass(0.0, vec![]);
+    let on = rects[0].center();
+    let _ = pass(0.1, vec![egui::Event::PointerMoved(on)]);
+    let _ = pass(0.1 + show + 0.1, vec![]);
+    let (shown, _) = pass(0.1 + show + 0.2, vec![]);
+    assert_eq!(shown, [true, false], "the premise");
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -50.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let start = 0.1 + show + 0.21;
+    assert_eq!(pass(start, vec![wheel]).0, [false; 2], "closed at once");
+    let mut opened = None;
+    for ms in 1..3000 {
+        let time = start + f64::from(ms) / 1000.0;
+        let (shown, rects) = pass(time, vec![]);
+        assert!(!shown[0], "{ms} ms: the first again");
+        if shown[1] {
+            assert!(rects[1].contains(on), "the second is under the pointer");
+            opened = Some(time - start);
+            break;
+        }
+    }
+    let opened = opened.ok_or("the second never showed")?;
+    assert!(opened >= show - 0.001, "the second at {opened}, not {show}");
+    Ok(())
+}
+
+/// How the outer of two nested controls is made: with a sense of its own, asking for its tooltip
+/// before or after the inner one, or as the response of a container.
+#[derive(Clone, Copy, Debug)]
+enum Outer {
+    AsksFirst(egui::Sense),
+    AsksLast(egui::Sense),
+    Container,
+}
+
+/// Of two nested controls with tooltips the innermost under the pointer has its own, never both
+/// at once; back on the outer one the outer's comes, and on the inner one again the inner's; and
+/// where the inner one's has closed by its time, the outer one's does not come in its place.
+#[test]
+fn the_innermost_control_has_the_tooltip() -> TestResult {
+    let (_, r) = kde()?;
+    let (show, hide) = (s(r.timings.tooltip_show_ms), s(r.timings.tooltip_hide_ms));
+    for outer in [
+        Outer::AsksFirst(egui::Sense::click()),
+        Outer::AsksLast(egui::Sense::click()),
+        Outer::AsksFirst(egui::Sense::hover()),
+        Outer::AsksLast(egui::Sense::hover()),
+        Outer::Container,
+    ] {
+        let (ctx, _) = kde()?;
+        let pass = |time: f64, events: Vec<egui::Event>| {
+            let mut shown = [false; 2];
+            let mut at = [egui::Pos2::ZERO; 2];
+            scene(&ctx, (time, true), events, |ui| {
+                let tip =
+                    |r: &egui::Response| native_tooltip(r).show(|ui| ui.label("tip")).is_some();
+                let sense = match outer {
+                    Outer::AsksFirst(sense) | Outer::AsksLast(sense) => sense,
+                    Outer::Container => {
+                        let row = ui.horizontal(|ui| {
+                            ui.set_min_size(egui::vec2(300.0, 60.0));
+                            ui.button("Inner")
+                        });
+                        at[1] = row.inner.rect.center();
+                        shown[1] = tip(&row.inner);
+                        at[0] = row.response.rect.right_center() - egui::vec2(20.0, 0.0);
+                        shown[0] = tip(&row.response);
+                        return;
+                    }
+                };
+                let size = egui::vec2(300.0, 60.0);
+                let (rect, row) = ui.allocate_exact_size(size, sense);
+                at[0] = rect.right_center() - egui::vec2(20.0, 0.0);
+                if matches!(outer, Outer::AsksFirst(_)) {
+                    shown[0] = tip(&row);
+                }
+                let inside = egui::Rect::from_min_size(rect.min, egui::vec2(60.0, 30.0));
+                let inner = ui.put(inside, egui::Button::new("Inner"));
+                at[1] = inner.rect.center();
+                shown[1] = tip(&inner);
+                if matches!(outer, Outer::AsksLast(_)) {
+                    shown[0] = tip(&row);
+                }
+            });
+            (shown, at)
+        };
+        let (_, at) = pass(0.0, vec![]);
+        let mut now = 0.1;
+        for (step, on) in [1, 0, 1].into_iter().enumerate() {
+            let what = format!("{outer:?} step {step}");
+            let _ = pass(now, vec![egui::Event::PointerMoved(at[on])]);
+            let mut seen = None;
+            let mut last = [false; 2];
+            for ms in 1..1200 {
+                let time = now + f64::from(ms) / 1000.0;
+                let (shown, _) = pass(time, vec![]);
+                assert!(shown != [true; 2], "{what}: both at {ms} ms");
+                assert!(step > 0 || !shown[0], "{what}: the outer one's at {ms} ms");
+                if shown[on] && seen.is_none() {
+                    seen = Some(ms);
+                }
+                assert!(
+                    seen.is_none() || shown[on],
+                    "{what}: gone again at {ms} ms, shown at {seen:?}"
+                );
+                last = shown;
+            }
+            assert_eq!(last, [on == 0, on == 1], "{what}");
+            let seen = f64::from(seen.ok_or(format!("{what}: never shown"))?) / 1000.0;
+            assert!(seen <= show + 0.005, "{what}: at {seen}");
+            now += 1.3;
+        }
+        // the inner one's time over: neither, for as long as the pointer rests there
+        for later in [0.0, 0.5, 2.0] {
+            let (shown, _) = pass(now + hide + later, vec![]);
+            assert_eq!(shown, [false; 2], "{outer:?}: {later} s after its time");
+        }
+    }
+    Ok(())
+}
+
+/// The tooltip of a container comes over a widget in it that has none, and stays its whole time
+/// there.
+#[test]
+fn a_containers_tooltip_stays_over_a_plain_widget() -> TestResult {
+    let (ctx, r) = kde()?;
+    let (show, hide) = (s(r.timings.tooltip_show_ms), s(r.timings.tooltip_hide_ms));
+    let pass = |time: f64, events: Vec<egui::Event>| {
+        let mut shown = false;
+        let mut at = egui::Pos2::ZERO;
+        scene(&ctx, (time, true), events, |ui| {
+            let row = ui.horizontal(|ui| ui.button("Plain"));
+            at = row.inner.rect.center();
+            shown = native_tooltip(&row.response)
+                .show(|ui| ui.label("tip"))
+                .is_some();
+        });
+        (shown, at)
+    };
+    let (_, at) = pass(0.0, vec![]);
+    let _ = pass(0.1, vec![egui::Event::PointerMoved(at)]);
+    assert!(!pass(0.1 + show - 0.001, vec![]).0, "before the show time");
+    let opened = 0.1 + show;
+    assert!(pass(opened, vec![]).0, "at the show time");
+    for ms in (10..10_000_u32).step_by(10) {
+        let after = f64::from(ms) / 1000.0;
+        assert!(pass(opened + after, vec![]).0 == (after < hide), "{after}");
+    }
+    for after in [0.5, 3.0] {
+        assert!(!pass(opened + hide + after, vec![]).0, "{after}: gone");
+    }
+    Ok(())
+}
+
+/// Which wait the next tooltip has is settled when the pointer comes to its widget: one it comes
+/// to within `tooltip_reshow_ms` waits `tooltip_reshow_delay_ms`, also where the window ends in
+/// between.
+#[test]
+fn the_short_wait_outlasts_the_window() -> TestResult {
+    let (ctx, r) = kde()?;
+    let t = &r.timings;
+    let (show, reshow, delay) = (
+        s(t.tooltip_show_ms),
+        s(t.tooltip_reshow_ms),
+        s(t.tooltip_reshow_delay_ms),
+    );
+    let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None)
+        .ok_or("the first never showed")?;
+    let moved = first + reshow - 0.5 * delay;
+    let w = pass(&ctx, moved - 0.001, None, false, None);
+    let _ = pass(&ctx, moved, Some(w.b.center()), false, None);
+    let second = shows_at(&ctx, 1, (moved, moved + 2.0 * show)).ok_or("never shown")?;
+    assert!(
+        (second - moved - delay).abs() <= 0.0025,
+        "the second at {}, not {delay}",
+        second - moved
+    );
+    Ok(())
+}
+
 /// `on_native_hover_text` describes its widget for a screen reader, as egui's `on_hover_text`
 /// does: the text is the description, and the name of a widget that has none.
 #[test]
