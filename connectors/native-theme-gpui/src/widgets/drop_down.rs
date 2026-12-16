@@ -606,10 +606,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 };
                 let letter = letter.to_lowercase();
                 let delegate = &self.list.read(cx).delegate().delegate;
-                let start = current.map(|at| at + 1).unwrap_or_default();
+                let start = current.map(|at| at.saturating_add(1)).unwrap_or_default();
                 let count = rows.len();
                 (0..count)
-                    .filter_map(|step| rows.get((start + step) % count.max(1)).copied())
+                    .filter_map(|step| {
+                        let at = start.saturating_add(step).checked_rem(count)?;
+                        rows.get(at).copied()
+                    })
                     .find(|ix| {
                         delegate
                             .item(*ix)
@@ -625,7 +628,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// `rows`, the first where none is current.
     fn neighbour(rows: &[IndexPath], current: Option<usize>, forward: bool) -> Option<IndexPath> {
         match current {
-            Some(at) if forward => rows.get(at + 1).copied(),
+            Some(at) if forward => rows.get(at.saturating_add(1)).copied(),
             Some(at) => at.checked_sub(1).and_then(|at| rows.get(at).copied()),
             None => rows.first().copied(),
         }
@@ -1043,7 +1046,7 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
     let lowered: Vec<(char, usize, usize)> = text
         .char_indices()
         .flat_map(|(at, c)| {
-            let end = at + c.len_utf8();
+            let end = at.saturating_add(c.len_utf8());
             c.to_lowercase().map(move |l| (l, at, end))
         })
         .collect();
@@ -1052,16 +1055,15 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
     if wanted.is_empty() {
         return ranges;
     }
-    let mut i = 0;
-    while i + wanted.len() <= lowered.len() {
-        let window = lowered.get(i..i + wanted.len()).unwrap_or_default();
+    let mut i: usize = 0;
+    while let Some(window) = lowered.get(i..i.saturating_add(wanted.len())) {
         if window.iter().map(|(c, _, _)| *c).eq(wanted.iter().copied())
             && let (Some(first), Some(last)) = (window.first(), window.last())
         {
             ranges.push(first.1..last.2);
-            i += wanted.len();
+            i = i.saturating_add(wanted.len());
         } else {
-            i += 1;
+            i = i.saturating_add(1);
         }
     }
     ranges
@@ -2073,9 +2075,9 @@ fn panel<D: SearchableListDelegate>(
         _ => ([0.0; 4], [0.0; 4]),
     };
     let [mt, mr, mb, ml] = margin;
-    let width = (bounds.size.width - px(ml + mr)).max(px(0.));
+    let width = px((f32::from(bounds.size.width) - ml - mr).max(0.));
     let mut anchor = bounds;
-    anchor.origin.x += px(ml);
+    anchor.origin.x = px(f32::from(anchor.origin.x) + ml);
     anchor.size.width = width;
     let max_h: gpui::Length = match theme
         .filter(|r| item_stated(r))
