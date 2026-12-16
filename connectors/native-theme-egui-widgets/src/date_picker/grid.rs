@@ -116,7 +116,8 @@ impl Letters {
     fn paint(&self, ui: &egui::Ui, cell: egui::Rect, words: &str, color: egui::Color32) {
         let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
         let size = galley.size();
-        let centre = egui::Rect::from_min_size(cell.min, cell.size() - egui::Vec2::splat(PEN));
+        let room = egui::vec2(cell.width() - PEN, cell.height() - PEN);
+        let centre = egui::Rect::from_min_size(cell.min, room);
         let centre = centre.center();
         let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
         let at = egui::pos2(centre.x - 0.5 * size.x, top);
