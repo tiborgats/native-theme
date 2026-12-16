@@ -509,10 +509,10 @@ where
 
 #[cfg(feature = "iced_aw")]
 mod number;
-#[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use number::StepColors;
 #[cfg(feature = "iced_aw")]
 pub use number::number_arrows;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use number::{StepColors, StepColumn};
 
 #[cfg(test)]
 mod tests;

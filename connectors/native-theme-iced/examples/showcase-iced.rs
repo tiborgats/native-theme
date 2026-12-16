@@ -13308,8 +13308,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 
 /// The Number input's "Not themeable" line on its step buttons: iced_aw's
-/// own places, laid out by the field's padding, `pad`, as the Basic page
-/// pads the field ([`input_padding`]): side by side where its top, bottom
+/// own places where the theme states no `input.step_column`, laid out by
+/// the field's padding, `pad`, as the Basic page pads the field ([`input_padding`]): side by side where its top, bottom
 /// or right side is under [`AW_NUMBER_STEPS_PADDING`], one over the other
 /// otherwise (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each
 /// `size × 2.5 / 4` against the field's right edge (`:535`, `:577-581`).
@@ -13454,7 +13454,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             )
             .into(),
         ],
-        "Number input" => {
+        // Where the theme states `input.step_column`,
+        // `widgets::number_arrows` puts the step buttons there.
+        "Number input" if state.shown().input.step_column.is_none() => {
             vec![number_steps_line(state.shown(), input_padding(state.shown())).into()]
         }
         _ => Vec::new(),

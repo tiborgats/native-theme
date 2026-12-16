@@ -20,7 +20,7 @@ use native_theme::{
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::shadow::{self, Cells, Shape};
-use crate::toolkit::styles::{Line, faded_as_one};
+use crate::toolkit::styles::{Line, composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
 /// What [`paint_part`] draws of a part, read from its style
@@ -294,6 +294,15 @@ impl Look {
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;
         top_left
+    }
+
+    /// This look with its fill, where it has one, composited over `under`,
+    /// the opaque colour it lies on.
+    pub(crate) fn filled_over(self, under: Color) -> Self {
+        Self {
+            fill: self.fill.map(|fill| composite_over(fill, under)),
+            ..self
+        }
     }
 
     /// This look faded by `opacity` as one with the widget it is part of

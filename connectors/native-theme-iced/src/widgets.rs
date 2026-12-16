@@ -57,7 +57,7 @@ pub(crate) use list::{list_look, row_states as list_row_states};
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use mark::{MarkPaint, StepColors};
+pub(crate) use mark::{MarkPaint, StepColors, StepColumn};
 pub use mark::{Turn, expander_arrow, mark};
 pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]

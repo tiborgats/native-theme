@@ -20,7 +20,7 @@ use native_theme::{
 
 use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, faded_focus};
+use crate::fade::{Fades, FlagRuns, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::paint::{Look, paint_indicator, paint_part};
 use crate::toolkit::styles::{composite_over, faded_as_one};
@@ -100,17 +100,26 @@ pub(crate) struct StateLook {
     pub(crate) dot: Option<Look>,
     /// The label's colour, where stated.
     pub(crate) label: Option<Color>,
+    /// The box of the whole control, `checkbox.container` or
+    /// `radio.container`.
+    pub(crate) container: Look,
 }
 
 impl StateLook {
     /// This state faded by `opacity` as one control over `backdrop`.
     fn faded_over(&self, backdrop: Color, opacity: f32) -> Self {
-        let under = self
-            .indicator
-            .fill()
-            .map_or(backdrop, |fill| composite_over(fill, backdrop));
+        let on = |fill: Option<Color>, ground: Color| {
+            fill.map_or(ground, |fill| composite_over(fill, ground))
+        };
+        let inside = on(self.container.fill(), backdrop);
+        let under = on(self.indicator.fill(), inside);
         Self {
-            indicator: self.indicator.clone().faded_over(backdrop, opacity),
+            container: self.container.clone().faded_over(backdrop, opacity),
+            indicator: self
+                .indicator
+                .clone()
+                .filled_over(inside)
+                .faded_over(backdrop, opacity),
             mark: MarkPaint {
                 color: self
                     .mark
@@ -124,7 +133,7 @@ impl StateLook {
                 .map(|dot| dot.faded_over(backdrop, opacity)),
             label: self
                 .label
-                .map(|color| faded_as_one(backdrop, backdrop, color, opacity)),
+                .map(|color| faded_as_one(backdrop, inside, color, opacity)),
         }
     }
 }
@@ -215,11 +224,13 @@ impl ToggleLook {
 }
 
 /// The box of a whole check box or radio button, as `checkbox.container`
-/// and `radio.container` state it: the indicator and the label stand in its
-/// padding, and a focus draws a line under the label.
+/// and `radio.container` state it: the indicator and the label stand inside
+/// its line and its padding, and a focus draws a line under the label; what
+/// it paints is in each [`StateLook`].
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ContainerLook {
-    /// 0 on a side the theme leaves unstated.
+    /// The room between its edge and its content: its line at rest plus its
+    /// padding, 0 on a side the theme leaves unstated.
     padding: Padding,
     /// 0 where unstated.
     min_size: Size,
@@ -237,10 +248,7 @@ impl ContainerLook {
     /// [`crate::Unmapped`] where it states a focus of another kind than a
     /// line under the label, or one of its fades a curve that draws none.
     fn of(r: &ResolvedTheme, control: Control) -> Mapped<Self> {
-        let part = |q: WidgetState| match control {
-            Control::Checkbox => r.checkbox.container(q),
-            Control::Radio => r.radio.container(q),
-        };
+        let part = |q: WidgetState| container(r, control, q);
         let (homes, fades_home) = match control {
             Control::Checkbox => (
                 RingHomes::CHECKBOX_CONTAINER,
@@ -258,15 +266,16 @@ impl ContainerLook {
             }
         };
         let rest = part(WidgetState::NONE);
+        let stated = crate::padding_with(&rest, 0.0, Padding::ZERO);
         let [top, right, bottom, left] =
-            crate::padding_of(&rest).map(|side| side.unwrap_or_default());
+            container_look(r, control, WidgetState::NONE)?.line_sides();
         let [width, height] = rest.min_size.map(Option::unwrap_or_default);
         Ok(Self {
             padding: Padding {
-                top,
-                right,
-                bottom,
-                left,
+                top: stated.top + top,
+                right: stated.right + right,
+                bottom: stated.bottom + bottom,
+                left: stated.left + left,
             },
             min_size: Size::new(width, height),
             underlines: [
@@ -292,6 +301,23 @@ fn parts(r: &ResolvedTheme, control: Control, q: WidgetState) -> (PartStyle, Tex
         Control::Checkbox => (r.checkbox.indicator(q), r.checkbox.label(q)),
         Control::Radio => (r.radio.indicator(q), r.radio.label(q)),
     }
+}
+
+/// The box of the whole `control` at `q`.
+fn container(r: &ResolvedTheme, control: Control, q: WidgetState) -> PartStyle {
+    match control {
+        Control::Checkbox => r.checkbox.container(q),
+        Control::Radio => r.radio.container(q),
+    }
+}
+
+/// What [`container`] draws.
+fn container_look(r: &ResolvedTheme, control: Control, q: WidgetState) -> Mapped<Look> {
+    let home = match control {
+        Control::Checkbox => "checkbox.container",
+        Control::Radio => "radio.container",
+    };
+    Look::of(&container(r, control, q), home, None)
 }
 
 /// The [`ToggleLook`] of `control` in `r`: in each state the indicator's
@@ -363,6 +389,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                 )?),
             },
             label: text_color_of(&label),
+            container: container_look(r, control, q)?,
         })
     };
     let mut states = Vec::new();
@@ -947,7 +974,7 @@ where
         }
     }
 
-    /// The indicator in its passes; the check box's mark, or the radio
+    /// The container; the indicator in its passes; the check box's mark, or the radio
     /// button's dot, centred on it; the label in the state's colour, the
     /// container's line under it; the focus ring round the indicator or the
     /// whole control.
@@ -968,6 +995,16 @@ where
         let (Some(look), Some(indicator)) = (self.look_at(shown), layout.children().next()) else {
             return;
         };
+        let container = faded_look(
+            self.look.container.fades.as_ref(),
+            &state.container,
+            shown,
+            |state| {
+                self.look_at(state)
+                    .map_or_else(|| look.container.clone(), |look| look.container)
+            },
+        );
+        paint_part(renderer, layout.bounds(), &container);
         let bounds = indicator.bounds();
         draw_indicator(
             renderer,

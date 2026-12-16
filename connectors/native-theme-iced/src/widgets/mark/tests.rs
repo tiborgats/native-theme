@@ -445,6 +445,88 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
     Ok(())
 }
 
+/// K161: the two step buttons stand in `input.step_column`, one column
+/// centred in the field's height, the increase button above, each half its
+/// height, the arrow centred in it; iced_aw's own places where the theme
+/// states no column. A press in a button steps.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
+    use iced_aw::widget::NumberInput;
+    use iced_core::{Event, Vector};
+    use native_theme::{Direction, Preset, ThemeContext};
+
+    let size = Size::new(160.0, 60.0);
+    let input = || {
+        NumberInput::new(&5_i32, 0..=10, |_| ())
+            .padding(8.0)
+            .width(120.0)
+    };
+    let boxes = |window: &Window<'_>| -> Option<[Rectangle; 3]> {
+        let whole = Layout::new(&window.node);
+        let mut buttons = whole.children().nth(1)?.children();
+        Some([
+            whole.children().next()?.bounds(),
+            buttons.next()?.bounds(),
+            buttons.next()?.bounds(),
+        ])
+    };
+    let r = kde();
+    let [gap, width, height] = r.input.step_column.ok_or("K161's column")?;
+    let mut window = Window::new(number_arrows(&r, input())?, size)?;
+    let [field, up, down] = boxes(&window).ok_or("no step buttons")?;
+    let column = Rectangle::new(
+        Point::new(
+            field.x + field.width - gap - width,
+            field.y + (field.height - height) / 2.0,
+        ),
+        Size::new(width, height / 2.0),
+    );
+    assert_eq!(up, column);
+    assert_eq!(down, column + Vector::new(0.0, height / 2.0));
+    let shot = window.shot(1.0);
+    let ink = |button: Rectangle| {
+        let background = window.pixel(&shot, 1.0, button.x as u32, button.y as u32);
+        let xs = (button.x as u32..(button.x + button.width) as u32).filter(|x| {
+            (button.y as u32..(button.y + button.height) as u32)
+                .any(|y| window.pixel(&shot, 1.0, *x, y) != background)
+        });
+        let xs: Vec<u32> = xs.collect();
+        Some((xs.first()? + xs.last()? + 1) as f32 / 2.0)
+    };
+    for button in [up, down] {
+        let centre = ink(button).ok_or("no arrow")?;
+        assert!((centre - button.center_x()).abs() <= 0.5, "{centre}");
+    }
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let foot = Point::new(down.x + 1.0, down.y + down.height - 1.0);
+    let stepped = window.event(press, mouse::Cursor::Available(foot));
+    assert_eq!(stepped.published, 1);
+
+    // From right to left the column stands at the field's left, the number
+    // at its right.
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let mut window = Window::new(number_arrows(&rtl, input())?, size)?;
+    let [field, up, down] = boxes(&window).ok_or("no step buttons")?;
+    assert_eq!([up.x, down.x], [field.x + gap; 2]);
+    let shot = window.shot(1.0);
+    let y = field.center_y() as u32;
+    let background = window.pixel(&shot, 1.0, field.center_x() as u32, field.y as u32 + 4);
+    let last = (0..(field.x + field.width) as u32 - 3)
+        .rev()
+        .find(|x| window.pixel(&shot, 1.0, *x, y) != background)
+        .ok_or("no number")?;
+    assert!(last as f32 > field.center_x(), "the number ends at {last}");
+
+    let mut own = kde();
+    own.input.step_column = None;
+    let theirs = Window::new(input().into(), size)?;
+    let own = Window::new(number_arrows(&own, input())?, size)?;
+    assert_eq!(boxes(&own), boxes(&theirs));
+    Ok(())
+}
+
 /// A number input's field takes the theme's line by its state, fading as
 /// the text field's does (K194), and each arrow `input.step_arrow`'s colour
 /// by its own button's state and fade (K203): the one left fades out as the

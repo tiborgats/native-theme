@@ -1171,6 +1171,10 @@ impl Reading {
             "crate::widgets::number_arrows",
             crate::widgets::StepColors::of(r),
         );
+        x.accessor(
+            "crate::widgets::number_arrows (step buttons)",
+            crate::widgets::StepColumn::of(r),
+        );
         // What the boxes draw: each part's box and its text colour
         // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`).
         for (name, part, home, text) in [

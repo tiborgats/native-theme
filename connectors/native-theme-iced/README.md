@@ -223,9 +223,11 @@ let controls: Column<'_, Message> = column![
   or the focus leaving, and Enter is left to the application; a click on a
   mixed box asks `true`),
   and draw the focus ring round the indicator where its part
-  states one, else round the whole control. Indicator and label stand in
-  `checkbox.container`'s and `radio.container`'s padding, at least its
-  least size, with the line a focus draws under the label inside it. The
+  states one, else round the whole control. `checkbox.container` and
+  `radio.container` are drawn round both, where the theme states a fill, a
+  line or a shadow for them; indicator and label stand in their padding, at
+  least their least size, with the line a focus draws under the label
+  inside it. The
   indicator's lines are laid one over the other where the theme says so
   (`checked_fill_alpha`, `hover_line_over`), the hover line and the
   label's line fading as the theme's fades state.
@@ -251,7 +253,9 @@ let controls: Column<'_, Message> = column![
   `marks.arrow` up and down at its step buttons, in place of its font's
   letters: in `input.step_arrow`'s colour for the button at rest, under the
   pointer, pressed and unable to step, fading as that states, or in the
-  field's text colour where the theme leaves it unstated.
+  field's text colour where the theme leaves it unstated; the buttons stand
+  in `input.step_column`, at the field's left from right to left, where the
+  theme states one, else where `iced_aw` puts them.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
   `section`, `panel`, `bar`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
   with rows, separators and headings of the connector's own: a row draws

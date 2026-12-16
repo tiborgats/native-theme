@@ -1063,6 +1063,59 @@ fn the_labels_focus_line_is_clipped_to_the_control() -> TestResult {
     Ok(())
 }
 
+/// A theme's `container` fill and line are painted round the indicator and
+/// the label, which stand inside the line and the padding; under the
+/// pointer they take the hovered state's, by the container's own fades.
+#[test]
+fn the_container_is_painted_where_the_theme_states_it() -> TestResult {
+    use native_theme::{
+        CheckboxRule, Color as Native, Paint, PartPatch, RadioRule, Stroke, ThemePatch,
+    };
+    let part = |line, fill| {
+        PartPatch::new()
+            .fill(Paint::Solid(fill))
+            .stroke(Stroke::uniform(2.0, line))
+    };
+    let [rest, hovered] = [
+        part(Native::rgb(0.0, 0.0, 1.0), Native::rgb(1.0, 1.0, 0.0)),
+        part(Native::rgb(1.0, 0.0, 0.0), Native::rgb(0.0, 1.0, 0.0)),
+    ];
+    let hover = WidgetState::HOVER;
+    let patch = ThemePatch::new()
+        .checkbox(CheckboxRule::new().container(rest.clone()))
+        .checkbox(CheckboxRule::new().states(hover).container(hovered.clone()))
+        .radio(RadioRule::new().container(rest))
+        .radio(RadioRule::new().states(hover).container(hovered));
+    let boxed = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let plain = kde();
+    let none = mouse::Cursor::Unavailable;
+    for which in [Control::Checkbox, Control::Radio] {
+        let bare = Window::new(control(&plain, which, false, 1.0)?, SIZE)?;
+        let (_, bare, _) = placed(&bare).ok_or("no control")?;
+        let mut t = Timed::new(control(&boxed, which, false, 1.0)?, SIZE)?;
+        let (whole, indicator, label) = placed(&t.window).ok_or("no control")?;
+        assert_eq!(indicator.x, bare.x + 2.0, "{which:?}: inside the line");
+        let line = (whole.x as u32 + 1, whole.center_y() as u32);
+        let gap = (
+            ((indicator.x + indicator.width + label.x) / 2.0) as u32,
+            whole.center_y() as u32,
+        );
+        let t = t.at(0, none);
+        assert_eq!(t.px(line), [0, 0, 255], "{which:?}");
+        assert_eq!(t.px(gap), [255, 255, 0], "{which:?}");
+        let over = mouse::Cursor::Available(whole.center());
+        let mut t = Timed::new(control(&boxed, which, false, 1.0)?, SIZE)?;
+        let _ = t.at(0, none);
+        let _ = t.at(100, over);
+        let _ = t.at(1000, over);
+        assert_eq!(t.px(line), [255, 0, 0], "{which:?}");
+        assert_eq!(t.px(gap), [0, 255, 0], "{which:?}");
+    }
+    Ok(())
+}
+
 /// The pixels of the indicator of a control ([`control`]) of `r` settled at
 /// rest, row by row.
 fn indicator_pixels(
