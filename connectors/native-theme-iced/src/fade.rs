@@ -257,6 +257,17 @@ impl Motion {
             curve,
         })
     }
+
+    /// The motion of `part`'s own `transition`, stated at `home`
+    /// ([`Self::of`]): at once too where the part states its fades, or that
+    /// it has none, as its transition is then not read (the shared
+    /// specification's §2.5).
+    pub(crate) fn of_part(r: &ResolvedTheme, part: &PartStyle, home: &'static str) -> Option<Self> {
+        match part.stated_fades() {
+            Some(_) => None,
+            None => Self::of(r, part.transition, home),
+        }
+    }
 }
 
 /// A look on its way from one to another: `left` at position 0, `goes_to`

@@ -295,6 +295,10 @@ let controls: Column<'_, Message> = column![
 - `widgets::transitions_unmapped` — the theme's transitions whose timing's
   parameters draw no curve, by their names, for an application that reports
   what it can't draw. Such a part changes at once and keeps its whole look.
+  A part that states its `fades`, or that it has none, is drawn by them and
+  its `transition` is not read: the popover, the tooltip and the list come
+  in, and a switch's thumb moves, at once. A check box's or a radio button's
+  check alone runs by its indicator's transition all the same.
 - `widgets::group_box` — content under a title in `group_box.container`'s
   box, the title on one line inside the line, shortened with "…" to its room,
   at the side `group_box.title_align` names (mirrored from right to left) and
