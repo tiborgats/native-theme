@@ -4,8 +4,6 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
-use std::time::Duration;
-
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
@@ -308,7 +306,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// the theme says keyboard only. A loading button shows the theme's spinner
 /// in the icon's place, at rest and inert, faded to [`LOADING_OPACITY`] as
 /// gpui-component's. Its tooltip is the theme-drawn [`super::Tooltip`],
-/// after `timings.tooltip_show_ms` where stated, and its text the button's
+/// shown as [`super::hosted_tooltip`] says, and its text the button's
 /// description, or its name where the button has neither a label nor an
 /// accessibility label. While it has the focus, its body, label and icon are
 /// read with the flag its ring is read at, `FOCUS_VISIBLE` for a focus that
@@ -713,7 +711,6 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
-        let delay = r.timings.tooltip_show_ms;
         let inert = self.disabled || self.loading;
         // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
         let held = !inert && (open || focused && held_now);
@@ -923,10 +920,7 @@ impl Button {
             .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {
-                base.tooltip(move |window, cx| super::Tooltip::new(text.clone()).build(window, cx))
-                    .when_some(delay, |base, ms| {
-                        base.tooltip_show_delay(Duration::from_millis(u64::from(ms)))
-                    })
+                super::hosted_tooltip(base, text, window, cx)
             })
             .when_some(menu, |base, menu| {
                 let base = base.aria_expanded(open);

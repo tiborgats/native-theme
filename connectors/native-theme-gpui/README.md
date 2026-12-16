@@ -22,10 +22,12 @@ switches:
   own formula over the stated colours (the hover and pressed fills, the
   `_light` hues, a selected row's line, the drag and drop colours, the group
   box and description list fills).
-- **Fonts, radii, focus ring, caret blink, and tooltip delay**: families,
+- **Fonts, radii, focus ring, caret blink, and timings**: families,
   scaled sizes, `radius`, `window_radius`, `shadow`, `focus_ring` (with a
   `Root` plugin enforcing keyboard-only focus rings when the platform requires
-  it), `scrollbar_mode`, `cursor_blink`, and `TooltipDefaults` show delay.
+  it), `scrollbar_mode`, `cursor_blink`, the three values of `TooltipDefaults`
+  (show delay, grace period, move transition), and `motion.duration_fast` and
+  `duration_normal` from `motion_tokens`.
 - **Base layer & persistence**: writes native scrollbar geometry/colours and
   `gpui-base` splitter handle colours, and installs a global observer that
   restores private base-palette colours, uncapped `list_active` /
@@ -206,7 +208,7 @@ a theme of another name stored it.
 ## Core API
 
 - `apply(&resolved, cx)` installs a resolved theme as gpui-component's theme
-  for its scheme, with its `ThemeConfig`, the base layer, the tooltip delay,
+  for its scheme, with its `ThemeConfig`, the base layer, the timings,
   the caret blink and the reduced-motion request; stores it; installs the
   re-apply observer once; and repaints every window. A theme carries the
   context it was resolved for: to follow a change of the context (text scale,
@@ -406,7 +408,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
-| `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
+| `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, and `Button::tooltip` uses it |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not) |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
@@ -564,7 +566,10 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
 - **Accessibility:** the theme is resolved for a `ThemeContext`
   (`Theme::from_system()` reads the OS's into it). `text_scale` scales the
   theme's fonts and so GPUI's `rem`; a `motion` other than `Full` switches
-  `App::reduce_motion` on; `reduced_transparency` hides the overlay behind a
+  `App::reduce_motion` on, unless the application chose otherwise through
+  `set_motion_preference`, the call for a motion setting of its own (one made
+  through gpui-base's `set_reduce_motion_preference` is not seen here, and the
+  next `apply` may switch motion off over it); `reduced_transparency` hides the overlay behind a
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
@@ -814,6 +819,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   alike, neither measured against KDE. The language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.
+- **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a
+  window whose `Root` was opened after the first `apply`
+  (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own
+  `.tooltip()` with `timings.tooltip_show_ms`. gpui-component's tooltips keep
+  gpui-component's look, with the theme's show delay, grace period and
+  `tooltip.glides`: one comes after the short `tooltip_reshow_delay_ms` where
+  the last tooltip was ours, but ours does not where the last was
+  gpui-component's, which tells nobody that it was shown. The time a long text
+  adds to a tooltip's stay (`timings.tooltip_hide_per_char`) is not read yet:
+  every tooltip stays `tooltip_hide_ms`.
+- **Menus that vanish:** `widgets::Menu` leaves over `menu.exit_transition`;
+  gpui-component removes its own menus at once.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.

@@ -6,7 +6,8 @@
 
 use std::time::Duration;
 
-use gpui::{Hsla, Rgba};
+use gpui::{App, Hsla, Rgba, Window};
+use gpui_base::{MotionStatus, TransitionState};
 use native_theme::{Timing, Transition};
 
 /// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
@@ -118,6 +119,44 @@ impl Motion {
                 .delay(m.delay)
                 .ease(move |t| at(m.timing, t, m.duration)),
         }
+    }
+}
+
+/// How a panel comes and goes, in and out each with a motion of its own.
+/// gpui-base's `Presence` reads how far it has come by the motion it is
+/// handed, so one that turns round into another motion jumps.
+#[derive(Default)]
+pub(crate) struct Fade {
+    share: TransitionState<f32>,
+    drawn: bool,
+}
+
+impl Fade {
+    /// A panel that stands whole from the start.
+    pub(crate) fn whole() -> Self {
+        Self {
+            share: TransitionState::default(),
+            drawn: true,
+        }
+    }
+
+    /// How much of the panel is drawn in this frame, on its way in over
+    /// `motion`, or out where it `leaves`; `None` once it is out.
+    pub(crate) fn sample(
+        &mut self,
+        leaves: bool,
+        motion: Option<Motion>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<f32> {
+        let policy = Motion::policy(motion);
+        if !std::mem::replace(&mut self.drawn, true) {
+            self.share.sample(0.0, policy.clone(), window, cx);
+        }
+        let to = if leaves { 0.0 } else { 1.0 };
+        let at = self.share.sample(to, policy, window, cx);
+        let arrived = matches!(at.status, MotionStatus::Idle | MotionStatus::Finished);
+        (!(leaves && arrived)).then_some(at.value)
     }
 }
 

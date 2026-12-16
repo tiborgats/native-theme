@@ -193,7 +193,7 @@ pub fn progress(t: &Theme, label: &str, value: Option<f32>, reduce_motion: bool)
             t.progress_bar.opacity(0.2),
             "gpui-component/progress/progress.rs:92",
         ))
-        .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). Theme::motion is a writable field (theme/mod.rs, MotionTokens) the connector leaves at its default, because native-theme models no motion -- our model's gap, not upstream's");
+        .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). native_theme_gpui::apply writes the duration from the theme's motion_tokens.standard where stated; the curve is gpui-component's, which has one curve for every move where the theme states one for each part");
     let Some(value) = value else {
         return loading(
             info,
@@ -285,7 +285,7 @@ fn progress_look(
         } else {
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })
-        .not_themeable("animation", "gpui-component's eased transition to a new value, and a loading bar's sweep (progress/progress.rs, Progress): native-theme models no motion");
+        .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
         None => loading(
@@ -1043,12 +1043,12 @@ pub fn tooltip(
             defaults.grace_period().as_millis(),
         );
         let info = match delay {
-            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
-            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
+            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay, and its timings.tooltip_linger_ms as the grace period where stated (native-theme-gpui/lib.rs, install_tooltip_timing); less than timings.tooltip_reshow_ms after a tooltip of widgets::hosted_tooltip it waits timings.tooltip_reshow_delay_ms instead; the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
+            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_timing), and the showcase installs none")),
         };
         info
             .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
-            .not_themeable("size change", "moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui/elements/animation.rs, AnimationExt)")
+            .not_themeable("size change", "where the theme's tooltip.glides is false, and apply so turned TooltipDefaults' move transition off (native-theme-gpui/lib.rs, install_tooltip_timing), none: the next tooltip stands at its place at once; else, moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui/elements/animation.rs, AnimationExt)")
     };
     let trigger = match built {
         Some(ButtonKind::Bordered) => format!(

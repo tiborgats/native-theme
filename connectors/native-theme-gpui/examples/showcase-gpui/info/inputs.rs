@@ -963,7 +963,7 @@ pub fn switch(
         .not_themeable("disabled", "the track at 50%, never the thumb: gpui multiplies each primitive's alpha rather than fading the subtree as a group, so fading both would let the track show through (gpui-component/switch.rs, Switch::render disabled_bg)")
         .not_themeable("size", "Tier U: track and thumb are px literals per Size, on children of the wrapper the refinement lands on (gpui-component/switch.rs, Switch::render), while the model states switch.track(NONE).min_size[0], switch.track(NONE).min_size[1] and switch.thumb(CHECKED).min_size[0]")
         .not_themeable("corner radius", "fully round unless the theme's radius is under 4px, in which case the theme's is used (gpui-component/switch.rs, Switch::render radius). switch.track(NONE).corners is modelled and has no receiver")
-        .not_themeable("animation timing", "reads the theme's spring_move (gpui-component/switch.rs, Switch), the same writable Theme::motion the Accordion and Collapsible use; the connector leaves it at its default because native-theme models no motion")
+        .not_themeable("animation timing", "reads the theme's spring_move (gpui-component/switch.rs, Switch), the same writable Theme::motion the Accordion and Collapsible use; the connector leaves the spring at its default: gpui-component has one for many parts, where a theme states a transition for each part")
         .instance("label", label);
     toggled(info, SWITCH, checked, disabled)
 }

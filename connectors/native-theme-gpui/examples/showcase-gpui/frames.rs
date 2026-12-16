@@ -3,13 +3,13 @@
 //! fills, lines and corners as stated, and `widgets::Mark` for each mark
 //! the theme shapes.
 
-use gpui::{App, Div, Entity, div, prelude::*, px};
+use gpui::{AnyElement, App, Div, Entity, Window, div, prelude::*, px};
 use gpui_component::h_flex;
 use native_theme::{
     IconStated, IconStyle, MarkShape, PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke,
     StrokeAlign, WidgetState,
 };
-use native_theme_gpui::widgets::{FrameParts, Mark, PartFrame, Tooltip};
+use native_theme_gpui::widgets::{FrameParts, Mark, PartFrame, hosted_tooltip};
 use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of};
 
 use crate::info::{
@@ -175,16 +175,27 @@ fn frame(
             .child(format!("{}: {unmapped}", framed.home))
             .into_any_element(),
     };
-    let element = div().child(element).info(ui, framed.id, info);
-    if framed.home != "tooltip.panel" {
-        return element;
-    }
-    element
-        .tooltip(|window, cx| Tooltip::new("A tooltip drawn by widgets::Tooltip").build(window, cx))
-        .when_some(
-            native_theme_gpui::tooltip_show_delay(r),
-            |element, delay| element.tooltip_show_delay(delay),
+    let element = if framed.home == "tooltip.panel" {
+        Tipped(element).into_any_element()
+    } else {
+        element
+    };
+    div().child(element).info(ui, framed.id, info)
+}
+
+/// An element with a tooltip of the window's host.
+#[derive(IntoElement)]
+struct Tipped(AnyElement);
+
+impl RenderOnce for Tipped {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        hosted_tooltip(
+            div().id("tipped").child(self.0),
+            "A tooltip drawn by widgets::Tooltip",
+            window,
+            cx,
         )
+    }
 }
 
 /// What the frame of `part` reads, `unmapped` the read that failed where
@@ -248,7 +259,7 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     if framed.home == "tooltip.panel" {
         info.instance(
             "hover",
-            "a widgets::Tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms",
+            "a widgets::Tooltip by widgets::hosted_tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms, or after tooltip_reshow_delay_ms less than tooltip_reshow_ms after the last one was shown; in over tooltip.panel.transition, out over tooltip.exit_transition, tooltip_linger_ms after the pointer has left and tooltip_hide_ms after it was shown at the latest",
         )
     } else {
         info

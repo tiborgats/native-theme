@@ -1088,6 +1088,40 @@ fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext)
     check(cx, 0, WidgetState::HOVER);
 }
 
+/// kde-more.md K224 (measured): a disabled row's icon of one colour is its
+/// grey at half its alpha, #8c8e8f on the dark menu's #1c1f22.
+#[gpui::test]
+fn a_disabled_rows_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let drawn = Rc::new(Cell::new(None));
+    let seen = drawn.clone();
+    open(cx, &stage, |b| {
+        b.item(
+            MenuItem::new("Gone")
+                .disabled(true)
+                .icon_drawn(move |size, colour| {
+                    seen.set(colour);
+                    div().size(size).into_any_element()
+                }),
+        )
+    });
+    let icon = drawn.get().map(|colour: Hsla| colour.to_rgb());
+    let got = icon.map(|icon| {
+        [(icon.r, 0x1c), (icon.g, 0x1f), (icon.b, 0x22)].map(|(over, under)| {
+            (over * icon.a * 255. + f32::from(under as u8) * (1. - icon.a)).round() as u8
+        })
+    });
+    let want = [0x8c, 0x8e, 0x8f];
+    assert!(
+        got.is_some_and(|got| got
+            .iter()
+            .zip(want)
+            .all(|(got, want)| got.abs_diff(want) <= 1)),
+        "{got:02x?} where {want:02x?} was measured"
+    );
+}
+
 /// At text scale 1 and 2 each row holds its text: the text lies inside the
 /// row, and the highlight does not move it.
 #[gpui::test]
@@ -2165,4 +2199,179 @@ fn the_bar_takes_the_keys_as_qmenubar_does(cx: &mut TestAppContext) {
         !filled(cx, file, open_fill) && !filled(cx, file, hover_fill),
         "the title is not at rest after Escape"
     );
+}
+
+/// A page with a context menu on it, a submenu in the menu, and how often
+/// the page under them is clicked.
+fn page_with_a_context_menu(clicks: Rc<Cell<usize>>) -> Build {
+    use gpui::StatefulInteractiveElement as _;
+    Box::new(move |_, _| {
+        let clicks = clicks.clone();
+        div()
+            .id("page")
+            .debug_selector(|| "page".into())
+            .size(px(400.))
+            .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+            .native_context_menu(|b| {
+                b.item(MenuItem::new("Cut"))
+                    .submenu("More", |b| b.item(MenuItem::new("Deep")))
+            })
+            .into_any_element()
+    })
+}
+
+/// The context menu of [`page_with_a_context_menu`] opened at 60, 60 with
+/// its submenu, both faded in, and the bounds of the two panels.
+fn opened_with_its_submenu(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 2] {
+    let at = gpui::point(px(60.), px(60.));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    activate_key(cx, "end");
+    activate_key(cx, "right");
+    faded_in(cx);
+    let (Some(menu), Some(submenu)) = (panel(cx, 0), panel(cx, 1)) else {
+        panic!("the menu and its submenu are not both open");
+    };
+    [menu, submenu]
+}
+
+/// The alpha of the panel's fill at `b`; `None` where nothing is drawn.
+fn shown_at(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<f32> {
+    super::overlay::fill_on(cx, b).map(|fill| fill.a)
+}
+
+/// G15: a closed menu vanishes over `menu.exit_transition`, 600 ms ease-out
+/// quart (K59), its submenus with it as they were drawn last: half way its
+/// opacity is 1 - (1 - 0.5^4) = 0.0625. As KWin fades the picture of a
+/// window already closed, it takes no input: what lies under it is pressed,
+/// the focus is back at once, and a screen reader hears of no menu.
+#[gpui::test]
+fn a_closed_menu_vanishes_and_takes_no_input(cx: &mut TestAppContext) {
+    let r = kde();
+    let chosen = fill(&r.menu.item(WidgetState::HOVER), "menu.item(HOVER)");
+    let clicks = Rc::new(Cell::new(0));
+    let cx = window_with_preset_resolved(cx, &r, page_with_a_context_menu(clicks.clone()));
+    cx.simulate_accessibility_activation();
+    let panels = opened_with_its_submenu(cx);
+    for b in panels {
+        assert_eq!(shown_at(cx, b), Some(1.0), "a whole panel");
+    }
+    let more = row(cx, 0, 1);
+
+    activate_key(cx, "enter");
+    redraw(cx);
+    assert!(
+        panel(cx, 0).is_none() && panel(cx, 1).is_none(),
+        "a row chosen left a menu open"
+    );
+    assert!(nodes(cx, "Menu").is_empty() && nodes(cx, "MenuItem").is_empty());
+    assert!(
+        filled(cx, more, chosen),
+        "the submenu's row lost its highlight on the way out"
+    );
+    super::overlay::later(cx, 300);
+    for b in panels {
+        let half = shown_at(cx, b);
+        assert!(
+            half.is_some_and(|a| (a - 0.0625).abs() < 0.002),
+            "half way out: {half:?}"
+        );
+    }
+    let on_a_row = more.center();
+    cx.simulate_click(on_a_row, Modifiers::default());
+    assert_eq!(clicks.get(), 1, "the vanishing menu took the press");
+    super::overlay::later(cx, 300);
+    super::overlay::later(cx, 1);
+    for b in panels {
+        assert_eq!(shown_at(cx, b), None, "gone after 600 ms");
+    }
+}
+
+/// G15: a menu bar's menu left for its neighbour vanishes while the
+/// neighbour appears.
+#[gpui::test]
+fn a_bars_menu_vanishes_as_the_next_one_appears(cx: &mut TestAppContext) {
+    let (cx, bar, _) = bar_stage(cx);
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+    faded_in(cx);
+    let Some(file) = panel(cx, 0) else {
+        panic!("File is not open");
+    };
+    activate_key(cx, "right");
+    redraw(cx);
+    super::overlay::later(cx, 300);
+    let Some(view) = panel(cx, 0) else {
+        panic!("View is not open");
+    };
+    assert_ne!(view.origin, file.origin, "precondition: two places");
+    assert_eq!(shown_at(cx, view), Some(1.0), "View has appeared");
+    let half = shown_at(cx, file);
+    assert!(
+        half.is_some_and(|a| (a - 0.0625).abs() < 0.002),
+        "File half way out: {half:?}"
+    );
+    super::overlay::later(cx, 301);
+    super::overlay::later(cx, 1);
+    assert_eq!(shown_at(cx, file), None, "File is gone");
+    assert_eq!(shown_at(cx, view), Some(1.0), "View stays");
+}
+
+/// G15: a menu closed while it still appears goes on from the opacity it
+/// had reached.
+#[gpui::test]
+fn a_menu_closed_on_its_way_in_turns_round(cx: &mut TestAppContext) {
+    let r = kde();
+    let cx = window_with_preset_resolved(cx, &r, page_with_a_context_menu(Rc::default()));
+    let at = gpui::point(px(60.), px(60.));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    redraw(cx);
+    super::overlay::later(cx, 75);
+    let Some(b) = panel(cx, 0) else {
+        panic!("the menu is not open");
+    };
+    let in_way = shown_at(cx, b);
+    assert!(
+        in_way.is_some_and(|a| (a - 0.5).abs() < 0.02),
+        "half way in, 75 of 150 ms: {in_way:?}"
+    );
+    activate_key(cx, "escape");
+    redraw(cx);
+    let turned = shown_at(cx, b);
+    assert!(
+        turned.is_some_and(|a| (a - 0.5).abs() < 0.02),
+        "where it stood: {turned:?}"
+    );
+}
+
+/// G15: at once where the theme states no exit, where it lasts 0 ms, and
+/// where the application asks for less motion.
+#[gpui::test]
+fn a_menu_without_an_exit_is_gone_at_once(base: &mut TestAppContext) {
+    for (what, exit_ms, reduced) in [
+        ("unstated", None, false),
+        ("0 ms", Some(0), false),
+        ("reduced", Some(600), true),
+    ] {
+        let mut r = kde();
+        r.menu.exit_transition = match (exit_ms, r.menu.exit_transition) {
+            (Some(ms), Some(mut exit)) => {
+                exit.duration_ms = ms;
+                Some(exit)
+            }
+            _ => None,
+        };
+        assert_eq!(r.menu.exit_transition.map(|t| t.duration_ms), exit_ms);
+        // A host of its own for each theme.
+        let mut cx = base.new_app();
+        let cx = window_with_preset_resolved(&mut cx, &r, page_with_a_context_menu(Rc::default()));
+        let panels = opened_with_its_submenu(cx);
+        cx.update(|_, cx| cx.set_reduce_motion(reduced));
+        activate_key(cx, "escape");
+        activate_key(cx, "escape");
+        redraw(cx);
+        for b in panels {
+            assert_eq!(shown_at(cx, b), None, "{what}: still drawn");
+        }
+    }
 }

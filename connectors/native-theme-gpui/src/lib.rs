@@ -111,6 +111,7 @@ pub use native_theme::detect::LinuxDesktop;
 pub struct ReadmeDoctests;
 
 use gpui::{App, Global, Hsla, SharedString, TextRenderingMode, px};
+use gpui_base::ReduceMotionPreference;
 use gpui_base::input::CursorBlink;
 use gpui_component::highlighter::HighlightThemeStyle;
 use gpui_component::scroll::ScrollbarMode;
@@ -470,6 +471,42 @@ pub fn apply_accessibility(prefs: &AccessibilityPreferences, cx: &mut App) {
     forward_reduce_motion(prefs.reduce_motion, cx);
 }
 
+/// The application's own choice of motion ([`set_motion_preference`]).
+#[derive(Default)]
+struct MotionChoice(ReduceMotionPreference);
+
+impl Global for MotionChoice {}
+
+/// Sets the application's own choice of motion, as a setting of its own, over
+/// the system's and the theme's: gpui-base's `set_reduce_motion_preference`,
+/// whose choice [`apply`] and [`apply_accessibility`] then keep.
+///
+/// `Allow` keeps motion on though the system or the theme's context asks for
+/// less, `Reduce` keeps it reduced, and `System`, the default, hands the
+/// decision back: what the installed theme's preferences ask for, else the
+/// system. A theme resolved for less motion states durations of 0 all the
+/// same, so for `Allow` resolve it with `MotionPreference::Full`.
+///
+/// Call this in place of gpui-base's function: a choice made there is not
+/// seen here, and the next `apply` of a theme that asks for less motion
+/// switches it on over an `Allow`.
+pub fn set_motion_preference(choice: ReduceMotionPreference, cx: &mut App) {
+    cx.default_global::<MotionChoice>().0 = choice;
+    // The flag is gpui-base's from here on. `System` keeps the flag as it is
+    // until a reading arrives, so the connector's own request is taken back
+    // first.
+    if std::mem::take(&mut cx.default_global::<ReduceMotionRequest>().0) {
+        cx.set_reduce_motion(false);
+    }
+    gpui_base::set_reduce_motion_preference(choice, cx);
+    let reduce = cx
+        .try_global::<NativeTheme>()
+        .is_some_and(|nt| nt.accessibility.reduce_motion);
+    if reduce {
+        forward_reduce_motion(reduce, cx);
+    }
+}
+
 /// Whether the connector switched `App::reduce_motion` on and has not yet
 /// switched it back (GPUI Kit 0.6.4 spec §5).
 #[derive(Default)]
@@ -482,11 +519,14 @@ impl Global for ReduceMotionRequest {}
 /// own switch, if any, and ask gpui-base (which reads the OS preference itself)
 /// to re-read the system. gpui-base writes only a flag it still
 /// owns, so a flag the application set is never cleared here. An explicit
-/// choice through gpui-base's `set_reduce_motion_preference`
-/// (`ReduceMotionPreference`, gpui-base 0.10.0 `src/reduce_motion.rs:85-127`)
-/// is protected from gpui-base's readings only: a request still switches the
-/// flag on over an explicit `Allow`.
+/// choice the application made through [`set_motion_preference`] wins over
+/// both; one made through gpui-base's `set_reduce_motion_preference` is
+/// protected from gpui-base's readings only, as gpui-base tells nobody of it:
+/// a request still switches the flag on over an `Allow` made there.
 fn forward_reduce_motion(reduce: bool, cx: &mut App) {
+    if cx.default_global::<MotionChoice>().0 != ReduceMotionPreference::System {
+        return;
+    }
     if reduce {
         if !cx.reduce_motion() {
             cx.default_global::<ReduceMotionRequest>().0 = true;
@@ -500,111 +540,154 @@ fn forward_reduce_motion(reduce: bool, cx: &mut App) {
     gpui_base::apply_system_reduce_motion(cx);
 }
 
-/// The show delay the connector last installed on gpui-base's
-/// `TooltipDefaults`, and the application's own, which a theme without a
-/// delay brings back (GPUI Kit 0.7.3 spec §7.4).
+/// A setting of the application's that the connector writes where the theme
+/// states it: what the connector wrote last and the application's own value,
+/// which a theme that states none brings back (GPUI Kit 0.7.3 spec §7.4).
 #[derive(Default)]
-struct TooltipDelayWrite {
+struct Written<T> {
     /// What the connector last installed; `None` before its first write.
-    last_written: Option<Duration>,
-    /// The delay installed before the connector's first write, or set by the
+    last: Option<T>,
+    /// The value installed before the connector's first write, or set by the
     /// application since.
-    app_delay: Duration,
+    own: T,
 }
 
-impl Global for TooltipDelayWrite {}
+impl<T: Copy + PartialEq> Written<T> {
+    /// The value to install over `current`: `theme`'s, or the application's
+    /// where the theme states none. A current value that is not the one the
+    /// connector last wrote was set by the application (or is the toolkit's
+    /// default, before the first write), so it becomes the application's.
+    /// The result is recorded as the connector's last write. Decided by
+    /// value, as gpui-base decides reduced motion: an application value equal
+    /// to the one the connector last wrote is taken for the connector's.
+    fn next(&mut self, current: T, theme: Option<T>) -> T {
+        if self.last != Some(current) {
+            self.own = current;
+        }
+        let value = theme.unwrap_or(self.own);
+        self.last = Some(value);
+        value
+    }
+}
 
-/// Install `theme`'s delay as the `TooltipDefaults` show delay, or the
-/// application's where the theme states none. A show delay that is not the
-/// one the connector last wrote was set by the application (or is gpui-base's
-/// default, before the first write), so it becomes the application's delay.
-/// The grace period is never touched. Decided by value, as gpui-base decides
-/// reduced motion: an application delay equal to the one the connector last
-/// wrote is taken for the connector's.
-fn install_tooltip_delay(theme: Option<Duration>, cx: &mut App) {
+/// The three values of gpui-base's `TooltipDefaults`, its delay, its grace
+/// period and whether a tooltip glides, as the connector wrote them.
+#[derive(Default)]
+struct TooltipWrite {
+    show: Written<Duration>,
+    linger: Written<Duration>,
+    glides: Written<bool>,
+}
+
+impl Global for TooltipWrite {}
+
+/// Installs the tooltip timing of `theme` as gpui-base's `TooltipDefaults`,
+/// each value the application's where the theme states none.
+fn install_tooltip_timing(theme: TooltipTiming, cx: &mut App) {
     let current = gpui_base::TooltipDefaults::global(cx);
-    let state = cx.default_global::<TooltipDelayWrite>();
-    if state.last_written != Some(current.show_delay()) {
-        state.app_delay = current.show_delay();
-    }
-    let delay = theme.unwrap_or(state.app_delay);
-    state.last_written = Some(delay);
-    if delay != current.show_delay() {
-        current.with_show_delay(delay).install(cx);
+    let state = cx.default_global::<TooltipWrite>();
+    let next = current
+        .with_show_delay(state.show.next(current.show_delay(), theme.show))
+        .with_grace_period(state.linger.next(current.grace_period(), theme.linger))
+        .with_move_transition(state.glides.next(current.move_transition(), theme.glides));
+    if next != current {
+        next.install(cx);
     }
 }
 
-/// The caret blink the connector last installed on the styled theme, and the
-/// application's own, which a theme without a blink brings back (rationale
-/// B5).
+/// The two durations of gpui-component's `Theme::motion` the connector
+/// writes, `duration_fast` and `duration_normal`.
 #[derive(Default)]
-struct CursorBlinkWrite {
-    /// What the connector last installed; `None` before its first write.
-    last_written: Option<CursorBlink>,
-    /// The blink installed before the connector's first write, or set by the
-    /// application since.
-    app_blink: CursorBlink,
+struct MotionWrite {
+    fast: Written<Duration>,
+    normal: Written<Duration>,
 }
+
+impl Global for MotionWrite {}
+
+/// Installs `theme`'s two durations on the styled theme, each the
+/// application's where the theme states none, and returns whether either
+/// changed: the caller then projects the styled theme onto gpui-base
+/// (`sync_base`). `duration_slow`, the curves, the springs and the distances
+/// stay as they are: no theme states the first, and gpui-component draws
+/// each of the others with every duration and for many parts.
+fn install_motion_durations([fast, normal]: [Option<Duration>; 2], cx: &mut App) -> bool {
+    let motion = &GpuiTheme::global(cx).motion;
+    let current = (motion.duration_fast, motion.duration_normal);
+    let state = cx.default_global::<MotionWrite>();
+    let next = (
+        state.fast.next(current.0, fast),
+        state.normal.next(current.1, normal),
+    );
+    if next == current {
+        return false;
+    }
+    let motion = &mut GpuiTheme::global_mut(cx).motion;
+    (motion.duration_fast, motion.duration_normal) = next;
+    true
+}
+
+/// The styled theme's caret blink as the connector wrote it (rationale B5).
+#[derive(Default)]
+struct CursorBlinkWrite(Written<CursorBlink>);
 
 impl Global for CursorBlinkWrite {}
 
 /// The `cursor_blink` to install: `theme`'s blink, or the application's where
-/// the theme states none. An installed blink that is not the one the
-/// connector last wrote was set by the application (or is gpui-component's
-/// default, before the first write), so it becomes the application's blink.
-/// The result is recorded as the connector's last write. Decided by value, as
-/// [`install_tooltip_delay`] decides: an application blink equal to the one
-/// the connector last wrote is taken for the connector's.
+/// the theme states none ([`Written`]).
 fn cursor_blink_to_install(theme: Option<CursorBlink>, cx: &mut App) -> CursorBlink {
     let current = GpuiTheme::global(cx).cursor_blink;
     let state = cx.default_global::<CursorBlinkWrite>();
-    if state.last_written != Some(current) {
-        state.app_blink = current;
-    }
-    let blink = theme.unwrap_or(state.app_blink);
-    state.last_written = Some(blink);
-    blink
+    state.0.next(current, theme)
 }
 
-/// The text rendering mode the connector last installed, and the
-/// application's own, which a theme without a rendering brings back (G16).
+/// The `App`'s text rendering mode as the connector wrote it (G16).
 #[derive(Default)]
-struct TextRenderingWrite {
-    /// What the connector last installed; `None` before its first write.
-    last_written: Option<TextRenderingMode>,
-    /// The mode set before the connector's first write, or by the
-    /// application since.
-    app_mode: TextRenderingMode,
-}
+struct TextRenderingWrite(Written<TextRenderingMode>);
 
 impl Global for TextRenderingWrite {}
 
 /// Installs `theme`'s text rendering mode on the `App`, or the application's
-/// where the theme states none. A current mode that is not the one the
-/// connector last wrote was set by the application (or is gpui's default,
-/// before the first write), so it becomes the application's mode. Decided
-/// by value, as [`cursor_blink_to_install`] decides.
+/// where the theme states none ([`Written`]).
 fn install_text_rendering(theme: Option<TextRenderingMode>, cx: &mut App) {
     let current = cx.text_rendering_mode();
-    let state = cx.default_global::<TextRenderingWrite>();
-    if state.last_written != Some(current) {
-        state.app_mode = current;
-    }
-    let mode = theme.unwrap_or(state.app_mode);
-    state.last_written = Some(mode);
+    let mode = cx
+        .default_global::<TextRenderingWrite>()
+        .0
+        .next(current, theme);
     if mode != current {
         cx.set_text_rendering_mode(mode);
     }
 }
 
-/// [`install_tooltip_delay`] for the stored variant of the styled theme's
-/// current mode, or for no delay where none is stored.
-fn install_variant_tooltip_delay(cx: &mut App) {
-    let delay = cx
-        .try_global::<NativeTheme>()
+/// What the stored variant of the styled theme's current mode states of the
+/// tooltips' timing and of the two durations, or nothing where none is
+/// stored.
+fn variant_timings(cx: &App) -> (TooltipTiming, [Option<Duration>; 2]) {
+    cx.try_global::<NativeTheme>()
         .and_then(|nt| nt.source(nt.is_dark(cx)))
-        .and_then(|installed| installed.tooltip_delay);
-    install_tooltip_delay(delay, cx);
+        .map(|installed| (installed.tooltip, installed.durations))
+        .unwrap_or_default()
+}
+
+/// [`install_tooltip_timing`] and [`install_motion_durations`], whose answer
+/// it returns, for [`variant_timings`].
+fn install_variant_timings(cx: &mut App) -> bool {
+    let (tooltip, durations) = variant_timings(cx);
+    install_tooltip_timing(tooltip, cx);
+    install_motion_durations(durations, cx)
+}
+
+/// Gives gpui-component's own tooltips the delay `soon`, or the installed
+/// theme's again where it is `None`.
+#[cfg(feature = "widgets")]
+pub(crate) fn retime_tooltips(soon: Option<Duration>, cx: &mut App) {
+    let (theme, _) = variant_timings(cx);
+    let timing = TooltipTiming {
+        show: soon.or(theme.show),
+        ..theme
+    };
+    install_tooltip_timing(timing, cx);
 }
 
 pub(crate) fn apply_inner(
@@ -660,8 +743,9 @@ pub(crate) fn apply_inner(
     };
     // The four settings are the application's, not theme data: upstream's own
     // switch (`Theme::change` -> `apply_config`, gpui-component
-    // src/theme/schema.rs:1082-1129) leaves them, and so does `apply`; the
-    // blink is the theme's, or the application's where the theme states none.
+    // src/theme/schema.rs:1082-1129) leaves them, and so does `apply`, but
+    // for the two durations of `motion` written below; the blink is the
+    // theme's, or the application's where the theme states none.
     let installed = GpuiTheme::global_mut(cx);
     theme.notification = installed.notification.clone();
     theme.list = installed.list.clone();
@@ -694,19 +778,22 @@ pub(crate) fn apply_inner(
         }
     }
 
+    install_variant_timings(cx);
     GpuiTheme::sync_base(cx);
     // `false`: this write's notification may be delivered before the observer
     // is active (§3.3), so it must not be marked as the observer's own.
     write_base_overrides(cx, false);
     forward_reduce_motion(prefs.reduce_motion, cx);
-    install_variant_tooltip_delay(cx);
     if let Some(rendering) = variant_rendering {
         install_text_rendering(rendering, cx);
     }
     install_observer_once(cx);
     gpui_base::Root::register_plugin::<FocusBand>(cx, |_, _| FocusBand::default());
     #[cfg(feature = "widgets")]
-    gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
+    {
+        gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
+        gpui_base::Root::register_plugin::<widgets::Tips>(cx, widgets::Tips::new);
+    }
     // D37: paint now. A change from a timer, portal signal or menu action must
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
@@ -866,9 +953,10 @@ fn restore_capped_colors(cx: &mut App) -> bool {
 }
 
 /// Observe `gpui_base::Theme` (§3.3). On every delivery it repairs the base
-/// palette ([`repair_base_palette`]), installs the current mode's tooltip delay,
-/// and restores the two colours gpui-component caps ([`restore_capped_colors`]);
-/// a restore ends in `sync_base`, which resets the base overrides, so it is
+/// palette ([`repair_base_palette`]), installs the current mode's tooltip timing
+/// and durations, and restores the two colours gpui-component caps
+/// ([`restore_capped_colors`]); a changed duration and a restore end in
+/// `sync_base`, which resets the base overrides, so each is
 /// followed by a marked write of them and the delivery ends there. Otherwise the
 /// delivery that carries the observer's own write is absorbed by `reapplying`,
 /// and any other one is answered with a marked write. Terminates because
@@ -897,17 +985,20 @@ fn install_observer_once(cx: &mut App) {
         // a plain comparison makes this safe on every delivery.
         repair_base_palette(cx);
         // A mode switch upstream (`Theme::change`) ends in this rebuild, and
-        // the new mode's variant may state another delay. It writes only a
-        // changed delay, to `TooltipDefaults`, which this observer does not
-        // watch.
-        install_variant_tooltip_delay(cx);
+        // the new mode's variant may state other timings. It writes only a
+        // changed one; gpui-component's plot motion on gpui-base is made of
+        // the durations, so they are projected again.
+        let retimed = install_variant_timings(cx);
+        if retimed {
+            GpuiTheme::sync_base(cx);
+        }
         // Before the branch below: a rebuild merged into the notification of
         // this observer's own write caps the two too, and the flag alone
         // would swallow it (v0.5.8 spec §3.3, limit). The restore ended in
         // `sync_base`, which reset the base overrides; this write's
         // notification, merged with the sync's, is the one further delivery,
         // and `reapplying` absorbs it.
-        if restore_capped_colors(cx) {
+        if restore_capped_colors(cx) || retimed {
             write_base_overrides(cx, true);
             return;
         }
@@ -1077,13 +1168,14 @@ mod tests {
             "tokens",
             "transparent",
             // Left to the application: native-theme models no notification
-            // placement, list highlight default, sheet margin or motion
-            // tokens (`ResolvedTheme` has no such field), so `to_theme`
-            // leaves upstream's default and `apply` keeps the installed
-            // theme's.
+            // placement, list highlight default or sheet margin
+            // (`ResolvedTheme` has no such field), so `to_theme` leaves
+            // upstream's default and `apply` keeps the installed theme's.
             "notification",
             "list",
             "sheet",
+            // The application's too, but for two durations, which `apply`
+            // writes from `motion_tokens` (`install_motion_durations`).
             "motion",
         ];
         // `{:#?}` puts each top-level field on a line of its own, indented

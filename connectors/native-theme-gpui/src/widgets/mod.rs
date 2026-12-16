@@ -1050,7 +1050,8 @@ mod tooltip;
 
 pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
-pub use tooltip::Tooltip;
+pub(crate) use tooltip::Tips;
+pub use tooltip::{Tooltip, hosted_tooltip};
 
 into_element!(Mark);
 

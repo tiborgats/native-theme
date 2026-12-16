@@ -11065,9 +11065,9 @@ fn the_layout_page_shows_a_grid_layout(cx: &mut TestAppContext) {
     );
 }
 
-/// The GridLayout's info says its gap and its motion are upstream's: the
-/// gap is spacing_tokens().md, which no theme field reaches, and the
-/// connector's ResolvedTheme has no motion to give.
+/// The GridLayout's info says its gap and its motion's curve are upstream's:
+/// the gap is spacing_tokens().md, which no theme field reaches, and of the
+/// motion a theme states the duration alone.
 #[test]
 fn the_grid_layouts_info_says_its_gap_and_motion_are_upstreams() {
     let info = crate::info::layout::grid_layout(&Theme::default());
@@ -11085,8 +11085,9 @@ fn the_grid_layouts_info_says_its_gap_and_motion_are_upstreams() {
         note("gap")
     );
     assert!(
-        note("motion").is_some_and(|motion| motion.contains("ResolvedTheme has no motion field")),
-        "the GridLayout's info does not say ResolvedTheme has no motion field: {:?}",
+        note("motion").is_some_and(|motion| motion.contains("motion_tokens.standard")
+            && motion.contains("leaves the curve")),
+        "the GridLayout's info does not say which of its motion a theme states: {:?}",
         note("motion")
     );
 }
@@ -26532,17 +26533,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:248");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:257");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:266");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:246");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:246");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:255");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:264");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:244");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:255",
+        "native-theme-gpui/widgets/button.rs:253",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:264",
+        "native-theme-gpui/widgets/button.rs:262",
     );
     let mut wrong = Vec::new();
     let mut checked = 0usize;

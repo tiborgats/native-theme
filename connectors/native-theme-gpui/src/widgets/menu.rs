@@ -29,7 +29,7 @@ use native_theme::{
 };
 
 use super::button::bands_inside;
-use super::frame::padding_inside;
+use super::frame::{Fade, Motion, padding_inside};
 use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
@@ -320,12 +320,35 @@ impl MenuBuilder {
 /// `QMenu::popup` moves the menu left by its width under a right-to-left
 /// layout (qmenu.cpp).
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
+    popup_by(menu, at_point(at, cx))
+}
+
+/// Where [`popup_at`] places a menu.
+fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
     let anchor = if LayoutDirection::global(cx).is_rtl() {
         Anchor::TopRight
     } else {
         Anchor::TopLeft
     };
-    popup_by(menu, Positioner::corner(anchor, at))
+    Positioner::corner(anchor, at)
+}
+
+/// The vanishing menus of `leaving`, each where [`popup_at`] placed it.
+pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<AnyElement> {
+    leaving
+        .shown(cx)
+        .into_iter()
+        .map(|(menu, at)| vanishing_by(menu, at_point(at, cx)))
+        .collect()
+}
+
+/// A closed `menu` where `positioner` places it, in the layer
+/// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
+/// window that is closed already, and what lies under it has the pointer.
+fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
+    deferred(positioner.margin(px(VIEWPORT_MARGIN)).child(menu))
+        .with_priority(POPUP_PRIORITY)
+        .into_any_element()
 }
 
 /// `menu` where `positioner` places it, kept `VIEWPORT_MARGIN` inside the
@@ -403,6 +426,9 @@ pub struct MenuLook {
     section_text: Option<Hsla>,
     submenu_offset: Option<[f32; 2]>,
     hover_open: Option<Duration>,
+    /// How the panel vanishes, `menu.exit_transition`; `None`, at once,
+    /// where it is unstated or its curve is one nothing can draw.
+    exit: Option<Motion>,
     native: bool,
 }
 
@@ -512,7 +538,7 @@ fn margin_of(part: &PartStyle) -> [Option<f32>; 4] {
 fn icon_colour(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| crate::hsla(icon.color))
+        .then(|| crate::icon_color(icon))
 }
 
 impl MenuLook {
@@ -586,6 +612,7 @@ impl MenuLook {
                 .timings
                 .menu_hover_open_ms
                 .map(|ms| Duration::from_millis(u64::from(ms))),
+            exit: Motion::drawn(m.exit_transition),
             native: m.is_native(),
             rows,
         })
@@ -760,7 +787,10 @@ pub enum MenuEvent {
 /// submenus closes it. It opens over a dialog, a sheet or a popover it is
 /// in, which a press on a row leaves open; a press outside that closes it
 /// leaves this crate's [`Dialog`](super::Dialog) and [`Sheet`](super::Sheet)
-/// open, while gpui-component's dialog and popover close with it. It is laid
+/// open, while gpui-component's dialog and popover close with it. A closed
+/// menu vanishes over `menu.exit_transition`, where the theme states one,
+/// taking no press meanwhile; in an element that goes on drawing it, it
+/// draws nothing once it is gone. It is laid
 /// over the page at gpui-base's `POPUP_PRIORITY`, so a menu opened from an
 /// application's own `deferred` layer is over it only where that layer's
 /// priority is no higher.
@@ -787,6 +817,41 @@ pub struct Menu {
     /// Held by the first menu of a chain while it, or the submenu of one
     /// laid in place, is open, so that gpui-base and a dialog know of it.
     popover: Option<DeferredPopover>,
+    /// How it comes and goes.
+    fade: Fade,
+    /// Closed: on its way out, or gone.
+    closed: bool,
+    /// Closed and vanished: nothing is drawn of it any more.
+    gone: bool,
+    /// Its submenus closed and still on their way out, by their rows.
+    leaving: Leaving<usize>,
+}
+
+/// The menus an element has closed that still vanish, the last one closed on
+/// top, each with where it stands.
+pub(super) struct Leaving<P>(Vec<(Entity<Menu>, P)>);
+
+impl<P> Default for Leaving<P> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<P: Clone> Leaving<P> {
+    /// Keeps `menu`, closed at `place`, until it has vanished.
+    pub(super) fn add(&mut self, menu: Entity<Menu>, place: P, cx: &App) {
+        self.0.retain(|(menu, _)| !menu.read(cx).gone);
+        self.0.push((menu, place));
+    }
+
+    /// The menus still to be drawn.
+    pub(super) fn shown(&self, cx: &App) -> Vec<(Entity<Menu>, P)> {
+        self.0
+            .iter()
+            .filter(|(menu, _)| !menu.read(cx).gone)
+            .cloned()
+            .collect()
+    }
 }
 
 impl EventEmitter<DismissEvent> for Menu {}
@@ -844,6 +909,10 @@ impl Menu {
             parts: None,
             inline: false,
             popover: None,
+            fade: Fade::default(),
+            closed: false,
+            gone: false,
+            leaving: Leaving::default(),
         }
     }
 
@@ -928,25 +997,45 @@ impl Menu {
         Some(at)
     }
 
-    /// Closes the whole chain: drops the submenus, hands the focus back and
-    /// tells the opener.
+    /// Closes the whole chain, hands the focus back and tells the opener.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.submenu = None;
-        self.hover_task = None;
-        self.sloppy_task = None;
-        self.popover = None;
-        if let Some(focus) = self.restore.take() {
+        if self.closed {
+            return;
+        }
+        self.leave(cx);
+        if let Some(focus) = &self.restore {
             focus.focus(window, cx);
         }
         cx.emit(DismissEvent);
+    }
+
+    /// Closes the menu and those under it, with no focus handed back: it is
+    /// no open popup any more and takes no input, and vanishes as it was
+    /// drawn last, over `menu.exit_transition`, wherever it is still drawn.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        self.hover_task = None;
+        self.sloppy_task = None;
+        self.popover = None;
+        let opened = self.submenu.as_ref().map(|(row, ..)| *row);
+        self.highlighted = self.highlighted.or(opened);
+        self.let_submenu_go(cx);
         cx.notify();
     }
 
-    /// A bar closes the menu itself: it hands no focus back and is no open
-    /// popup any more, though the frame it was drawn in still holds it.
-    fn let_go(&mut self) {
-        self.restore = None;
-        self.popover = None;
+    /// Closes the open submenu where it stands; whether one was open.
+    fn let_submenu_go(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((row, menu, _)) = self.submenu.take() else {
+            return false;
+        };
+        self.leaving.add(menu.clone(), row, cx);
+        // After this update: the submenu may be the one that closes its
+        // menu.
+        cx.defer(move |cx| menu.update(cx, |menu, cx| menu.leave(cx)));
+        true
     }
 
     /// Escape: an open submenu closes alone, whether it or its menu has the
@@ -971,7 +1060,7 @@ impl Menu {
     /// hands them back to the element that had them before the submenu.
     fn close_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sloppy_task = None;
-        if self.submenu.take().is_some() {
+        if self.let_submenu_go(cx) {
             let before = if self.inline {
                 self.popover = None;
                 self.restore.take()
@@ -1035,6 +1124,7 @@ impl Menu {
             cx.subscribe_in(&menu, window, |this, _, _: &DismissEvent, window, cx| {
                 this.dismiss(window, cx);
             });
+        self.let_submenu_go(cx);
         self.submenu = Some((ix, menu, subscription));
         self.sloppy_task = None;
         cx.notify();
@@ -1055,16 +1145,13 @@ impl Menu {
         match self.root(cx) {
             None if self.inline => self.close_submenu(window, cx),
             None => self.dismiss(window, cx),
-            Some(root) => {
-                self.restore = None;
-                root.update(cx, |root, cx| {
-                    if root.inline {
-                        root.close_submenu(window, cx);
-                    } else {
-                        root.dismiss(window, cx);
-                    }
-                });
-            }
+            Some(root) => root.update(cx, |root, cx| {
+                if root.inline {
+                    root.close_submenu(window, cx);
+                } else {
+                    root.dismiss(window, cx);
+                }
+            }),
         }
         if let Some(action) = item.action {
             window.dispatch_action(action, cx);
@@ -1541,6 +1628,28 @@ fn recorder(slot: impl Fn(Bounds<Pixels>) + 'static) -> impl IntoElement {
 impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let skin = Skin::of(cx);
+        // The panel's padding from its line's inner edge (K88: Breeze's
+        // items 3 inside the 1 px line); the frame paints the line without
+        // taking room in the layout.
+        let themed_panel = skin.look().and_then(|look| {
+            let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
+            Some((frame, padding_inside(&look.panel, [0.0; 4], "menu.panel")))
+        });
+        let motion = skin
+            .look()
+            .filter(|_| themed_panel.is_some())
+            .and_then(|look| {
+                if self.closed {
+                    look.exit
+                } else {
+                    Motion::drawn(look.panel.transition)
+                }
+            });
+        let Some(shown) = self.fade.sample(self.closed, motion, window, cx) else {
+            self.gone = true;
+            self.leaving = Leaving::default();
+            return div().into_any_element();
+        };
         let rtl = LayoutDirection::global(cx).is_rtl();
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
@@ -1556,7 +1665,8 @@ impl Render for Menu {
             .any(|i| i.check.is_some());
         let count = self.rows.len();
         self.rows_at.borrow_mut().resize(count, None);
-        let report = self.parts.clone().filter(|_| self.depth == 0);
+        let closed = self.closed;
+        let report = self.parts.clone().filter(|_| self.depth == 0 && !closed);
         let set_size = self.rows.iter().filter(|row| row.item().is_some()).count();
         let mut position = 0_usize;
         let mut children: Vec<AnyElement> = Vec::with_capacity(count);
@@ -1595,43 +1705,47 @@ impl Render for Menu {
                         (Skin::Theme(look), Some(r)) => parts.themed(look, r, cx),
                         _ => parts.kit(cx),
                     };
-                    drawn
-                        .role(Role::MenuItem)
-                        .aria_label(item.label.clone())
-                        .aria_position_in_set(position)
-                        .aria_size_of_set(set_size)
-                        .aria_selected(highlighted)
-                        .when_some(item.check, |row, check| {
-                            row.aria_toggled(if check.checked() {
-                                gpui::Toggled::True
-                            } else {
-                                gpui::Toggled::False
+                    if closed {
+                        drawn.into_any_element()
+                    } else {
+                        drawn
+                            .role(Role::MenuItem)
+                            .aria_label(item.label.clone())
+                            .aria_position_in_set(position)
+                            .aria_size_of_set(set_size)
+                            .aria_selected(highlighted)
+                            .when_some(item.check, |row, check| {
+                                row.aria_toggled(if check.checked() {
+                                    gpui::Toggled::True
+                                } else {
+                                    gpui::Toggled::False
+                                })
                             })
-                        })
-                        .when(!item.disabled, |el| {
-                            el.on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, window, cx| {
-                                    window.prevent_default();
-                                    if this.inline {
-                                        this.focus.focus(window, cx);
-                                    }
-                                    this.pressed = Some(ix);
-                                    this.highlighted = Some(ix);
-                                    cx.notify();
-                                }),
-                            )
-                            .on_mouse_up(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, window, cx| {
-                                    this.pressed = None;
-                                    if this.highlighted == Some(ix) {
-                                        this.choose(ix, false, window, cx);
-                                    }
-                                }),
-                            )
-                        })
-                        .into_any_element()
+                            .when(!item.disabled, |el| {
+                                el.on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, window, cx| {
+                                        window.prevent_default();
+                                        if this.inline {
+                                            this.focus.focus(window, cx);
+                                        }
+                                        this.pressed = Some(ix);
+                                        this.highlighted = Some(ix);
+                                        cx.notify();
+                                    }),
+                                )
+                                .on_mouse_up(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.pressed = None;
+                                        if this.highlighted == Some(ix) {
+                                            this.choose(ix, false, window, cx);
+                                        }
+                                    }),
+                                )
+                            })
+                            .into_any_element()
+                    }
                 }
             };
             let depth = self.depth;
@@ -1641,7 +1755,9 @@ impl Render for Menu {
             children.push(
                 div()
                     .relative()
-                    .debug_selector(move || format!("native-menu-row-{depth}-{ix}"))
+                    .when(!closed, |row| {
+                        row.debug_selector(move || format!("native-menu-row-{depth}-{ix}"))
+                    })
                     .child(element)
                     .child(record)
                     .children(reported)
@@ -1668,13 +1784,6 @@ impl Render for Menu {
             .flex()
             .flex_col()
             .children(children);
-        // The panel's padding from its line's inner edge (K88: Breeze's
-        // items 3 inside the 1 px line); the frame paints the line without
-        // taking room in the layout.
-        let themed_panel = skin.look().and_then(|look| {
-            let frame = PartFrame::new(&look.panel, "menu.panel").ok()?;
-            Some((frame, padding_inside(&look.panel, [0.0; 4], "menu.panel")))
-        });
         let around = match &themed_panel {
             Some((_, [top, _, bottom, _])) => top + bottom,
             None => {
@@ -1689,7 +1798,7 @@ impl Render for Menu {
             .max_h(px(room.max(0.0)));
         let panel = match themed_panel {
             Some((frame, [top, right, bottom, left])) => frame
-                .appearing(("native-menu-panel", self.depth))
+                .shown_by(shown)
                 .flex()
                 .flex_col()
                 .min_w(rems(KIT_MIN_WIDTH))
@@ -1702,13 +1811,37 @@ impl Render for Menu {
                 .into_any_element(),
             None => kit_panel(rows, record_panel, cx),
         };
-        let submenu = self
-            .submenu
-            .as_ref()
-            .and_then(|(at, menu, _)| self.submenu_at(*at, menu, &skin, rem, rtl));
-        div()
-            .id(("native-menu", self.depth))
-            .role(Role::Menu)
+        let vanishing: Vec<AnyElement> = self
+            .leaving
+            .shown(cx)
+            .into_iter()
+            .filter_map(|(menu, at)| {
+                let place = self.submenu_at(at, &skin, rem, rtl)?;
+                Some(vanishing_by(menu, place))
+            })
+            .collect();
+        let menu = div().id(("native-menu", self.depth));
+        if closed {
+            let depth = self.depth;
+            return menu
+                .debug_selector(move || format!("native-menu-vanishing-{depth}"))
+                .child(panel)
+                .children(vanishing)
+                .into_any_element();
+        }
+        let submenu = self.submenu.as_ref().and_then(|(at, menu, _)| {
+            let place = self.submenu_at(*at, &skin, rem, rtl)?;
+            Some(
+                deferred(
+                    place
+                        .margin(px(VIEWPORT_MARGIN))
+                        .occlude()
+                        .child(menu.clone()),
+                )
+                .with_priority(POPUP_PRIORITY),
+            )
+        });
+        menu.role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
             .key_context(match (self.inline, self.submenu.is_some()) {
                 (false, _) => keys::LIST,
@@ -1732,21 +1865,16 @@ impl Render for Menu {
                 move || format!("native-menu-panel-{depth}")
             })
             .child(panel)
+            .children(vanishing)
             .children(submenu)
+            .into_any_element()
     }
 }
 
 impl Menu {
-    /// The open submenu `menu` of row `at`, placed by its row's and this
-    /// panel's bounds of the last frame.
-    fn submenu_at(
-        &self,
-        at: usize,
-        menu: &Entity<Menu>,
-        skin: &Skin,
-        rem: Pixels,
-        rtl: bool,
-    ) -> Option<AnyElement> {
+    /// Where the submenu of row `at` stands, by its row's and this panel's
+    /// bounds of the last frame.
+    fn submenu_at(&self, at: usize, skin: &Skin, rem: Pixels, rtl: bool) -> Option<Positioner> {
         let row = self.rows_at.borrow().get(at).copied().flatten()?;
         let panel = (*self.panel_at.borrow())?;
         let f = f32::from;
@@ -1779,17 +1907,10 @@ impl Menu {
             Placement::Right
         };
         Some(
-            deferred(
-                Positioner::side(trigger)
-                    .placement(side)
-                    .align(Align::Start)
-                    .offset(offset)
-                    .margin(px(VIEWPORT_MARGIN))
-                    .occlude()
-                    .child(menu.clone()),
-            )
-            .with_priority(POPUP_PRIORITY)
-            .into_any_element(),
+            Positioner::side(trigger)
+                .placement(side)
+                .align(Align::Start)
+                .offset(offset),
         )
     }
 }
@@ -2259,6 +2380,7 @@ impl BarMenu {
 pub struct MenuBar {
     menus: Vec<BarMenu>,
     open: Option<(usize, Entity<Menu>, [Subscription; 2])>,
+    leaving: Leaving<usize>,
     restore: Option<FocusHandle>,
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     parts: Option<MenuPartBounds>,
@@ -2286,6 +2408,7 @@ impl MenuBar {
         Self {
             menus,
             open: None,
+            leaving: Leaving::default(),
             restore: None,
             titles_at: Rc::default(),
             parts: None,
@@ -2363,7 +2486,7 @@ impl MenuBar {
         menu.read(cx).focus.clone().focus(window, cx);
         let dismissed = cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, _, cx| {
             if this.open.as_ref().is_some_and(|(at, ..)| *at == ix) {
-                this.open = None;
+                this.let_menu_go(cx);
             }
             cx.notify();
         });
@@ -2375,10 +2498,17 @@ impl MenuBar {
                 MenuEvent::Escaped => this.close(window, cx),
             },
         );
-        if let Some((_, old, _)) = self.open.replace((ix, menu, [dismissed, moved])) {
-            old.update(cx, |old, _| old.let_go());
-        }
+        self.let_menu_go(cx);
+        self.open = Some((ix, menu, [dismissed, moved]));
         cx.notify();
+    }
+
+    /// Closes the open menu under its title.
+    fn let_menu_go(&mut self, cx: &mut Context<Self>) {
+        if let Some((ix, menu, _)) = self.open.take() {
+            menu.update(cx, |menu, cx| menu.leave(cx));
+            self.leaving.add(menu, ix, cx);
+        }
     }
 
     /// Opens the menu next to `from`, wrapping.
@@ -2397,9 +2527,7 @@ impl MenuBar {
 
     /// Closes the open menu and hands the focus back.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((_, menu, _)) = self.open.take() {
-            menu.update(cx, |menu, _| menu.let_go());
-        }
+        self.let_menu_go(cx);
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
         }
@@ -2594,21 +2722,29 @@ impl Render for MenuBar {
                     .into_any_element(),
             );
         }
-        let popup = self.open.as_ref().and_then(|(ix, menu, _)| {
-            let title = self.titles_at.borrow().get(*ix).copied().flatten()?;
-            let under = Positioner::side(title)
-                .placement(Placement::Bottom)
-                .align(Align::Start);
+        let under = |ix: usize| {
+            let title = self.titles_at.borrow().get(ix).copied().flatten()?;
             Some(
-                // At the bar's corner, not centred in its row: gpui rounds
-                // each part of the menu at the place it is laid out at.
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .child(popup_by(menu.clone(), under)),
+                Positioner::side(title)
+                    .placement(Placement::Bottom)
+                    .align(Align::Start),
             )
-        });
+        };
+        let popups: Vec<AnyElement> = self
+            .leaving
+            .shown(cx)
+            .into_iter()
+            .filter_map(|(menu, ix)| Some(vanishing_by(menu, under(ix)?)))
+            .chain(
+                self.open
+                    .as_ref()
+                    .and_then(|(ix, menu, _)| Some(popup_by(menu.clone(), under(*ix)?))),
+            )
+            .collect();
+        // At the bar's corner, not centred in its row: gpui rounds each part
+        // of a menu at the place it is laid out at.
+        let popups =
+            (!popups.is_empty()).then(|| div().absolute().top_0().left_0().children(popups));
         let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {
             crate::fill_of(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar")
                 .ok()
@@ -2624,7 +2760,7 @@ impl Render for MenuBar {
             .when_some(gap, |bar, gap| bar.gap(px(gap)))
             .when_some(fill, |bar, fill| bar.bg(fill))
             .children(titles)
-            .children(popup)
+            .children(popups)
     }
 }
 
@@ -2637,13 +2773,13 @@ impl Render for MenuBar {
 #[derive(Default)]
 struct ContextState {
     menu: Option<OpenContext>,
+    leaving: Leaving<(Point<Pixels>, Drawn)>,
 }
 
-/// An open context menu, where it opened, and which element draws it.
+/// An open context menu, where it opened and which element draws it.
 struct OpenContext {
     menu: Entity<Menu>,
-    at: Point<Pixels>,
-    drawn: Drawn,
+    place: (Point<Pixels>, Drawn),
     _dismissed: Subscription,
 }
 
@@ -2651,11 +2787,12 @@ struct OpenContext {
 /// with the frame's elements, so the next frame's first one takes it anew.
 type Drawn = Rc<RefCell<std::rc::Weak<()>>>;
 
-/// The open menu's layer, drawn by the first element of the frame that
-/// shares the menu, so rows built at one line of code show it once, and it
-/// stays where it opened however the rows under it move.
+/// The layer of an open or a vanishing menu, drawn by the first element of
+/// the frame that shares the menu, so rows built at one line of code show it
+/// once, and it stays where it opened however the rows under it move.
 struct OpenMenu {
-    menu: Option<(AnyElement, Drawn)>,
+    menu: AnyElement,
+    drawn: Drawn,
     draws: Option<Rc<()>>,
 }
 
@@ -2694,16 +2831,14 @@ impl Element for OpenMenu {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let Some((menu, drawn)) = &mut self.menu else {
-            return;
-        };
-        if drawn.borrow().upgrade().is_some() {
+        if self.drawn.borrow().upgrade().is_some() {
             return;
         }
         let own = Rc::new(());
-        *drawn.borrow_mut() = Rc::downgrade(&own);
+        *self.drawn.borrow_mut() = Rc::downgrade(&own);
         self.draws = Some(own);
-        menu.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
+        self.menu
+            .prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
     }
 
     fn paint(
@@ -2716,8 +2851,8 @@ impl Element for OpenMenu {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some((menu, _)) = self.menu.as_mut().filter(|_| self.draws.is_some()) {
-            menu.paint(window, cx);
+        if self.draws.is_some() {
+            self.menu.paint(window, cx);
         }
     }
 }
@@ -2782,12 +2917,16 @@ fn open_context(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (menu, dismissed) = opened_for(state, build, |state| state.menu = None, window, cx);
+    let closed = |state: &mut ContextState, cx: &App| {
+        if let Some(open) = state.menu.take() {
+            state.leaving.add(open.menu, open.place, cx);
+        }
+    };
+    let (menu, dismissed) = opened_for(state, build, closed, window, cx);
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
-            at,
-            drawn: Drawn::default(),
+            place: (at, Drawn::default()),
             _dismissed: dismissed,
         });
         cx.notify();
@@ -2795,13 +2934,14 @@ fn open_context(
 }
 
 /// Opens `build`'s menu for the element that keeps it in `state`, which
-/// `forget` empties when the menu closes. The state holds the menu, so what
+/// `closed` puts among the vanishing when it closes. The state holds the
+/// menu, so what
 /// hears it close holds the state weakly: an element gone with its menu open
 /// leaves neither behind.
 fn opened_for<S: 'static>(
     state: &Entity<S>,
     build: &Build,
-    forget: fn(&mut S),
+    closed: fn(&mut S, &App),
     window: &mut Window,
     cx: &mut App,
 ) -> (Entity<Menu>, Subscription) {
@@ -2810,7 +2950,7 @@ fn opened_for<S: 'static>(
     let dismissed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
         if let Some(state) = held.upgrade() {
             state.update(cx, |state, cx| {
-                forget(state);
+                closed(state, cx);
                 cx.notify();
             });
         }
@@ -2822,11 +2962,22 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ContextState::default());
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let open = state
-            .read(cx)
-            .menu
-            .as_ref()
-            .map(|open| (open.menu.clone(), open.at, open.drawn.clone()));
+        let held = state.read(cx);
+        let layers: Vec<OpenMenu> = held
+            .leaving
+            .shown(cx)
+            .into_iter()
+            .map(|(menu, (at, drawn))| (vanishing_by(menu, at_point(at, cx)), drawn))
+            .chain(held.menu.as_ref().map(|open| {
+                let (at, drawn) = open.place.clone();
+                (popup_at(open.menu.clone(), at, cx), drawn)
+            }))
+            .map(|(menu, drawn)| OpenMenu {
+                menu,
+                drawn,
+                draws: None,
+            })
+            .collect();
         // This element's bounds as last painted.
         let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
         let recorded = bounds.clone();
@@ -2853,10 +3004,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                     }
                 },
             )
-            .child(OpenMenu {
-                menu: open.map(|(menu, at, drawn)| (popup_at(menu, at, cx), drawn)),
-                draws: None,
-            })
+            .children(layers)
     }
 }
 
@@ -2868,6 +3016,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
 #[derive(Default)]
 struct ButtonState {
     menu: Option<(Entity<Menu>, Subscription)>,
+    leaving: Leaving<()>,
 }
 
 /// The menu of a button ([`super::Button::menu`]) as one frame has it.
@@ -2877,14 +3026,23 @@ pub(super) struct ButtonMenu {
     build: Build,
     /// The menu open in this frame.
     open: Option<Entity<Menu>>,
+    /// Those closed before it that still vanish.
+    leaving: Vec<(Entity<Menu>, ())>,
 }
 
 impl ButtonMenu {
     /// The menu `build` builds, its state kept under `id`.
     pub(super) fn of(id: ElementId, build: Build, window: &mut Window, cx: &mut App) -> Self {
         let state = window.use_keyed_state(id, cx, |_, _| ButtonState::default());
-        let open = state.read(cx).menu.as_ref().map(|(menu, _)| menu.clone());
-        Self { state, build, open }
+        let held = state.read(cx);
+        let open = held.menu.as_ref().map(|(menu, _)| menu.clone());
+        let leaving = held.leaving.shown(cx);
+        Self {
+            state,
+            build,
+            open,
+            leaving,
+        }
     }
 
     pub(super) fn is_open(&self) -> bool {
@@ -2911,13 +3069,12 @@ impl ButtonMenu {
         if let Some(focus) = focus {
             focus.focus(window, cx);
         }
-        let menu = opened_for(
-            &self.state,
-            &self.build,
-            |state| state.menu = None,
-            window,
-            cx,
-        );
+        let closed = |state: &mut ButtonState, cx: &App| {
+            if let Some((menu, _)) = state.menu.take() {
+                state.leaving.add(menu, (), cx);
+            }
+        };
+        let menu = opened_for(&self.state, &self.build, closed, window, cx);
         self.state.update(cx, |state, cx| {
             state.menu = Some(menu);
             cx.notify();
@@ -2969,7 +3126,8 @@ impl ButtonMenu {
         MenuUnder {
             button,
             menu: self.open,
-            popup: None,
+            leaving: self.leaving,
+            popups: Vec::new(),
         }
         .into_any_element()
     }
@@ -2983,7 +3141,8 @@ impl ButtonMenu {
 struct MenuUnder {
     button: AnyElement,
     menu: Option<Entity<Menu>>,
-    popup: Option<AnyElement>,
+    leaving: Vec<(Entity<Menu>, ())>,
+    popups: Vec<AnyElement>,
 }
 
 impl Element for MenuUnder {
@@ -3018,14 +3177,19 @@ impl Element for MenuUnder {
         cx: &mut App,
     ) {
         self.button.prepaint(window, cx);
-        self.popup = self.menu.take().map(|menu| {
-            let under = Positioner::side(bounds)
+        let under = || {
+            Positioner::side(bounds)
                 .placement(Placement::Bottom)
-                .align(Align::Start);
-            let mut popup = popup_by(menu, under);
+                .align(Align::Start)
+        };
+        self.popups = std::mem::take(&mut self.leaving)
+            .into_iter()
+            .map(|(menu, ())| vanishing_by(menu, under()))
+            .chain(self.menu.take().map(|menu| popup_by(menu, under())))
+            .collect();
+        for popup in &mut self.popups {
             popup.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
-            popup
-        });
+        }
     }
 
     fn paint(
@@ -3039,7 +3203,7 @@ impl Element for MenuUnder {
         cx: &mut App,
     ) {
         self.button.paint(window, cx);
-        if let Some(popup) = &mut self.popup {
+        for popup in &mut self.popups {
             popup.paint(window, cx);
         }
     }

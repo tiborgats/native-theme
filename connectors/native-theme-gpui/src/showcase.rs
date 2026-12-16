@@ -4861,12 +4861,10 @@ fn every_how_route_reads_its_leaf() {
     );
     let lines = lines.unwrap_or_default();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets");
-    let mut widgets: Vec<(String, String)> = std::fs::read_dir(&dir)
+    let mut sources = Vec::new();
+    collect_sources(&dir, &mut sources);
+    let mut widgets: Vec<(String, String)> = sources
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
         .filter_map(|path| {
             let raw = std::fs::read_to_string(&path).ok()?;
             Some((shorten(&path), blanked(&raw)))

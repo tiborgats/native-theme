@@ -1,6 +1,8 @@
 //! A tooltip drawn as the theme states it (0.8.3 spec, the gpui part, G1):
 //! `tooltip.panel` in a [`PartFrame`] with `tooltip.text` in it.
 
+mod host;
+
 use gpui::{
     AnyView, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Window, div,
@@ -8,31 +10,66 @@ use gpui::{
 use gpui_component::StyledExt as _;
 use native_theme::ResolvedTheme;
 
-use super::frame::padding_inside;
+use super::frame::{Fade, Motion, padding_inside};
 use super::{PartFrame, ThemeSource};
 use crate::Mapped;
 use crate::toolkit::geometry;
+
+pub(crate) use host::Tips;
+pub use host::hosted_tooltip;
 
 /// `tooltip.panel` in a [`PartFrame`], its shadows, fill, line and corners
 /// as the theme states them, with `tooltip.text` in it: a view for gpui's
 /// `.tooltip()`, which gives it its own timing, as gpui-component's
 /// `Tooltip` has none of its own (`tooltip.rs`, `Tooltip`).
+/// [`hosted_tooltip`] shows it at the theme's times.
 ///
 /// Its padding is the panel's stated sides, gpui-component's where one is
-/// unstated, inside the panel's line, its text the text's font and colour, and the text wraps at the panel's outer width less its padding
-/// and line (`geometry::tooltip_content`). It keeps gpui-component's
-/// margin round the panel (`.m_3()`, `tooltip.rs`, `Render for
-/// Tooltip`), which keeps it off the pointer. Without a native theme, or
-/// where the theme states what it cannot draw, it renders gpui-component's
-/// `Tooltip`.
+/// unstated, inside the panel's line, its text the text's font and colour,
+/// and the text wraps at the panel's outer width less its padding and line
+/// (`geometry::tooltip_content`). It keeps gpui-component's margin round the
+/// panel (`.m_3()`, `tooltip.rs`, `Render for Tooltip`), which keeps it off
+/// the pointer. Without a native theme, or where the theme states what it
+/// cannot draw, it renders gpui-component's `Tooltip`.
 pub struct Tooltip {
     text: SharedString,
+    /// How it comes and goes, where the window's host shows it.
+    fade: Option<Fade>,
+    /// On its way out, over `tooltip.exit_transition`.
+    leaves: bool,
+    /// Vanished: nothing is drawn of it any more.
+    gone: bool,
 }
 
 impl Tooltip {
     /// A tooltip saying `text`.
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            fade: None,
+            leaves: false,
+            gone: false,
+        }
+    }
+
+    /// One that fades in over `tooltip.panel`'s `transition`, or that stands
+    /// `whole` at once.
+    fn appearing(text: SharedString, whole: bool) -> Self {
+        let fade = if whole {
+            Fade::whole()
+        } else {
+            Fade::default()
+        };
+        Self {
+            fade: Some(fade),
+            ..Self::new(text)
+        }
+    }
+
+    /// Sends it on its way out.
+    fn vanish(&mut self, cx: &mut Context<Self>) {
+        self.leaves = true;
+        cx.notify();
     }
 
     /// The tooltip as the view gpui's `.tooltip()` takes.
@@ -62,19 +99,47 @@ fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement)> {
 }
 
 impl Render for Tooltip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let leaves = self.leaves;
+        let share = match &mut self.fade {
+            Some(fade) => {
+                let motion = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+                    Motion::drawn(if leaves {
+                        r.tooltip.exit_transition
+                    } else {
+                        r.tooltip.panel.transition
+                    })
+                });
+                let Some(share) = fade.sample(leaves, motion, window, cx) else {
+                    self.gone = true;
+                    return div().into_any_element();
+                };
+                Some(share)
+            }
+            None => None,
+        };
         let text = self.text.clone();
         let theme = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Ok((look(r)?, crate::geometry::tooltip_content(r)?))));
         match theme {
             Some(((frame, refinement), content)) => {
+                let frame = match share {
+                    Some(share) => frame.shown_by(share),
+                    None => frame,
+                };
                 let label = div()
                     .debug_selector(|| "native-tooltip-text".into())
                     .child(text)
                     .refine_style(&content);
                 let panel = div()
                     .m_3()
-                    .debug_selector(|| "native-tooltip".into())
+                    .debug_selector(move || {
+                        if leaves {
+                            "native-tooltip-vanishing".into()
+                        } else {
+                            "native-tooltip".into()
+                        }
+                    })
                     .child(frame.refine_style(&refinement).child(label));
                 div().child(panel).into_any_element()
             }

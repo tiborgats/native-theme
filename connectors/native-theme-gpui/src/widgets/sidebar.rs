@@ -368,7 +368,7 @@ impl ItemLook {
             icon: icon
                 .stated
                 .contains(IconStated::COLOR)
-                .then(|| crate::hsla(icon.color)),
+                .then(|| crate::icon_color(&icon)),
         })
     }
 }

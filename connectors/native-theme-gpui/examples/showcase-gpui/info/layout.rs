@@ -508,7 +508,7 @@ fn upstream_accordion(
             "per-Size literals, py_2 / px_3 on the title row and pb_2 / px_3 under the content at the default Size -- rems -- each followed by the caller's title_style or content_style (gpui-component/accordion.rs, AccordionItem::render), so both are reachable"
         })
         .not_themeable("chevron", "a ChevronDown built inline at XSmall in muted_foreground, with no setter (gpui-component/accordion.rs, AccordionItem::render), so expander.arrow(NONE)'s size and colour have no receiver -- Tier U")
-        .not_themeable("animation", "reads the theme's spring_control (gpui-component/accordion.rs, AccordionItem). Theme::motion is a writable field (theme/mod.rs, MotionTokens) the connector leaves at its default, because native-theme models no motion -- our model's gap, not upstream's")
+        .not_themeable("animation", "reads the theme's spring_control (gpui-component/accordion.rs, AccordionItem). Theme::motion is a writable field (theme/mod.rs, MotionTokens), whose springs the connector leaves at their defaults: gpui-component has one for many parts, where a theme states a transition for each part")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so an item's content opens and closes at once (gpui-base/motion.rs, spring)"
         } else {
@@ -1966,7 +1966,7 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config("focus_ring", format!("{}", t.focus_ring))
         .not_themeable("slide fill", "none: a Carousel paints no slide background. The one theme colour it draws is the focus ring, on an overlay the size of the frame while focus is visible (carousel/carousel.rs, Carousel)")
-        .not_themeable("snap motion", "Theme::motion's spring_move (carousel/carousel.rs, spring_move); ResolvedTheme has no motion field")
+        .not_themeable("snap motion", "Theme::motion's spring_move (carousel/carousel.rs, spring_move), which the connector leaves at its default: a theme states no carousel and no spring for every part")
         .not_themeable("reduced motion", "gpui's App::reduce_motion, which native_theme_gpui::apply switches on where the installed theme's motion is reduced (the showcase installs every theme through it) -- the spring jumps straight to its target (gpui-base/motion.rs, spring)")
         .not_themeable("slide controls", "outline Buttons the widget builds itself, disabled at the ends (carousel/carousel.rs, carousel_control)")
         .instance("animation", if reduce_motion {
@@ -2642,7 +2642,7 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
     )
     .config("focus_ring", format!("{}", t.focus_ring))
     .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:617-619; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
-    .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66); ResolvedTheme has no motion field, and apply keeps the application's")
+    .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66): apply writes the duration from the theme's motion_tokens.standard where stated, the application's else, and leaves the curve")
     .not_themeable("dragged card", "shadow_lg, two black layers at 10%, gpui's literal (gpui-component/grid_layout.rs:67, dragging_item)")
     .not_themeable("rings", "both are the card's shadow, so the focus ring replaces the selection ring while the keyboard drives the grid, and a read-only grid shows no selection (gpui-component/grid_layout.rs:28-31, :68-73)")
     .not_themeable("placeholder", "a 1px dashed edge round the cells the dragged card will take (gpui-component/grid_layout.rs:74-84)")

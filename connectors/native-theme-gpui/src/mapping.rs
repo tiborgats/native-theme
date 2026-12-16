@@ -1116,6 +1116,17 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<GpuiTheme> {
 // Installation
 // ---------------------------------------------------------------------------
 
+/// What a theme states of gpui-base's `TooltipDefaults`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct TooltipTiming {
+    /// [`tooltip_show_delay`].
+    pub(crate) show: Option<Duration>,
+    /// `timings.tooltip_linger_ms`, the grace period.
+    pub(crate) linger: Option<Duration>,
+    /// `tooltip.glides`, whether a tooltip moves from the last one's place.
+    pub(crate) glides: Option<bool>,
+}
+
 /// What [`apply`] installs from a 0.8.0 resolved theme beside the styled
 /// theme, computed when it stores the theme in [`crate::NativeTheme`], for
 /// the connector's observer to restore after an upstream rebuild.
@@ -1130,7 +1141,10 @@ pub(crate) struct Installed {
     pub(crate) palette: ThemeColor,
     pub(crate) capped: CappedNatives,
     pub(crate) caret_blink: Option<CursorBlink>,
-    pub(crate) tooltip_delay: Option<Duration>,
+    pub(crate) tooltip: TooltipTiming,
+    /// `motion_tokens.fast`'s and `standard`'s durations, for
+    /// gpui-component's `duration_fast` and `duration_normal`.
+    pub(crate) durations: [Option<Duration>; 2],
     /// gpui's mode for the theme's text rendering; `None` where it states
     /// none ([`text_rendering_mode_of`]).
     pub(crate) text_rendering: Option<TextRenderingMode>,
@@ -1172,7 +1186,13 @@ impl Installed {
                 r.caret.blink_off_ms,
                 r.caret.blink_timeout_ms,
             ),
-            tooltip_delay: tooltip_show_delay(r),
+            tooltip: TooltipTiming {
+                show: tooltip_show_delay(r),
+                linger: r.timings.tooltip_linger_ms.map(millis),
+                glides: r.tooltip.glides,
+            },
+            durations: [r.motion_tokens.fast, r.motion_tokens.standard]
+                .map(|token| token.map(|transition| millis(transition.duration_ms))),
             text_rendering: text_rendering_mode_of(&r.typography.rendering),
             keyboard_focus_band: r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
                 && focus_ring_width(r)? > 0.0,
@@ -1243,11 +1263,14 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 ///    asks gpui-base (which reads the OS preference itself) to re-read the
 ///    system;
 /// 7. installs the theme's [`tooltip_show_delay`] as gpui-base's
-///    application-wide `TooltipDefaults` show delay, keeping the grace period
-///    installed; where the theme states no delay, the application's comes back:
-///    the one installed before the connector's first write, or set by the
-///    application since (gpui-base's 500 ms where it set none); and installs
-///    the theme's text rendering as the `App`'s text rendering mode, or the
+///    application-wide `TooltipDefaults` show delay, `timings.tooltip_linger_ms`
+///    as their grace period and `tooltip.glides` as their move transition, and
+///    the durations of `motion_tokens.fast` and `standard` as the styled
+///    theme's `motion.duration_fast` and `duration_normal`, its curves,
+///    springs and other durations as they are; of these, each value the theme
+///    does not state is the application's again: the one installed before the
+///    connector's first write, or set by the application since (the toolkits'
+///    own where it set none); and installs the theme's text rendering as the `App`'s text rendering mode, or the
 ///    application's where the theme states none (*The text rendering*
 ///    below);
 /// 8. installs, once per `App`, the observer that, whenever upstream rebuilds
@@ -1259,7 +1282,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 ///    a colour the config states included, gpui-component 0.13.0
 ///    src/theme/schema.rs:1057-1067; since 0.13.0 a `selection` the config
 ///    states is kept as given, `:1069-1079`), through `Theme::update`, which
-///    keeps the tokens in step and ends in `sync_base`; restores step 5; and installs step 7's delay for the mode then current;
+///    keeps the tokens in step and ends in `sync_base`; restores step 5; and installs step 7's timings for the mode then current;
 ///    together with one deferred repeat for the update that installs it (the
 ///    subscription activates only at the end of that update's effect flush);
 /// 9. registers the plugin of gpui-base's `Root` that, in every window whose
@@ -1286,7 +1309,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// therefore leaves the window light and replaces the theme's light config
 /// with the empty one: a later change back to light shows upstream's
 /// constants too, while the base palette, scrollbars, resize handles and
-/// tooltip delay still follow the stored light variant (`selection`,
+/// step 7's timings still follow the stored light variant (`selection`,
 /// `list_active` and `table_active` keep upstream's constants: they hold no
 /// cap of the light variant's colours), until the next `apply`. Call `apply`
 /// once per scheme, the theme resolved for each, to store both and avoid
@@ -1299,13 +1322,11 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// withdrawn, macOS and Windows are re-read at once and Linux follows again
 /// from the portal's next change signal. gpui-base decides by value, not by
 /// provenance, so an application flag that happens to equal gpui-base's own
-/// last reading is replaced when the OS reading changes. To force the flag
-/// either way regardless of the OS, call `cx.set_reduce_motion` after `apply`.
-/// gpui-base's `ReduceMotionPreference` and `set_reduce_motion_preference`
-/// (gpui-base 0.10.0 `src/reduce_motion.rs:85-127`) protect an explicit choice
-/// from gpui-base's own readings, not from the connector: its request still
-/// switches the flag on over an explicit `Allow`, so an application that keeps
-/// motion sets the flag after `apply`.
+/// last reading is replaced when the OS reading changes. An application with a
+/// setting of its own calls [`crate::set_motion_preference`], whose choice
+/// this keeps; gpui-base's `set_reduce_motion_preference` protects a choice
+/// from gpui-base's own readings, not from the connector's request, which
+/// switches the flag on over an `Allow` made there.
 ///
 /// The caret's blink: where the theme states one (`caret.blink_on_ms`,
 /// `blink_off_ms`, `blink_timeout_ms`), `cursor_blink` is
@@ -1692,9 +1713,11 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
 /// `None` where the theme states none.
 #[must_use]
 pub fn tooltip_show_delay(r: &ResolvedTheme) -> Option<Duration> {
-    r.timings
-        .tooltip_show_ms
-        .map(|ms| Duration::from_millis(u64::from(ms)))
+    r.timings.tooltip_show_ms.map(millis)
+}
+
+pub(crate) fn millis(ms: u32) -> Duration {
+    Duration::from_millis(u64::from(ms))
 }
 
 /// The scroll bar's values for gpui-base.
