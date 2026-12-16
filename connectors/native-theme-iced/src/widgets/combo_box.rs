@@ -17,8 +17,10 @@ use super::drop_down::{
     DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved, row_for_key,
     text_size,
 };
+use super::mark::faded_paint;
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
+use crate::fade::Fades;
 
 #[cfg(test)]
 mod tests;
@@ -209,6 +211,8 @@ struct State<P: text::Paragraph> {
     list: ListState<P>,
     /// Whether the pointer is on the arrow's column.
     on_column: bool,
+    /// The arrow's fades.
+    arrow: Fades,
 }
 
 impl<T, Message, Renderer> Combo<'_, T, Message, Renderer>
@@ -224,6 +228,17 @@ where
 
     fn font_of(&self, renderer: &Renderer) -> Renderer::Font {
         self.font.unwrap_or_else(|| renderer.default_font())
+    }
+
+    /// The arrow's state, the pointer on its column or not.
+    fn arrow_state(&self, on_column: bool) -> WidgetState {
+        if !self.enabled {
+            WidgetState::DISABLED
+        } else if on_column {
+            WidgetState::HOVER
+        } else {
+            WidgetState::NONE
+        }
     }
 
     /// The arrow's column in the field `bounds`, at the place of the
@@ -273,6 +288,7 @@ where
         tree::State::new(State::<Renderer::Paragraph> {
             list: ListState::new(),
             on_column: false,
+            arrow: Fades::default(),
         })
     }
 
@@ -337,6 +353,12 @@ where
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
                 state.on_column = on_column;
+                shell.request_redraw();
+            }
+            if let Event::Window(window::Event::RedrawRequested(now)) = event
+                && let Some(runs) = &self.look.edit_fades
+                && state.arrow.frame(runs, self.arrow_state(on_column), *now).1
+            {
                 shell.request_redraw();
             }
             if !self.enabled && state.list.open {
@@ -468,26 +490,32 @@ where
                 viewport,
             );
         }
-        let on_column = state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|s| s.on_column);
-        let [rest, hover, disabled] = self.look.edit_arrow;
-        let paint = match (self.enabled, on_column) {
-            (false, _) => disabled,
-            (true, true) => hover,
-            (true, false) => rest,
+        let Some(state) = state_of::<State<Renderer::Paragraph>>(tree) else {
+            return;
         };
+        let [rest, hover, disabled] = self.look.edit_arrow;
+        let color = self.field.text_color(theme);
+        let paint = faded_paint(
+            self.look.edit_fades.as_ref(),
+            &state.arrow,
+            self.arrow_state(state.on_column),
+            color,
+            |x| {
+                if x.contains(WidgetState::DISABLED) {
+                    disabled
+                } else if x.contains(WidgetState::HOVER) {
+                    hover
+                } else {
+                    rest
+                }
+            },
+        );
         let size = match self.look.text_size {
             Some(size) => size,
             None => renderer.default_size().0,
         };
         let column = self.column(layout.bounds(), size);
-        draw_arrow(
-            renderer,
-            &self.look,
-            column,
-            paint,
-            self.field.text_color(theme),
-            size,
-        );
+        draw_arrow(renderer, &self.look, column, paint, color, size);
     }
 
     fn mouse_interaction(

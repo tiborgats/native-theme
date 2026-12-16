@@ -22,6 +22,7 @@ use native_theme::{
 };
 
 use super::text_field::{state_mut, state_of};
+use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::paint::{Look, paint_part, shadows_of};
@@ -99,6 +100,7 @@ struct Homes {
     shadows: &'static str,
     focus_color: &'static str,
     focus_width: &'static str,
+    fades: &'static str,
 }
 
 impl ButtonKind {
@@ -158,6 +160,15 @@ impl ButtonKind {
             shadows,
             focus_color,
             focus_width,
+            fades: match self {
+                Self::Plain | Self::Success | Self::Warning => "button.body(NONE).fades",
+                Self::Primary => "button.body(NONE; variant=Primary).fades",
+                Self::Default => "button.body(DEFAULT).fades",
+                Self::Flat => "button.body(NONE; variant=Flat).fades",
+                Self::Danger => "button.body(NONE; variant=Destructive).fades",
+                Self::Link => "button.body(NONE; variant=Link).fades",
+                Self::Toolbar => "toolbar.button(NONE).fades",
+            },
         }
     }
 
@@ -224,6 +235,8 @@ pub(crate) struct ButtonLook {
     /// The line under the title an expander's header shows its focus by,
     /// in place of a ring, where the theme states one.
     pub(crate) underline: Option<UnderlineLook>,
+    /// The body's fades, where the theme states them.
+    pub(crate) fades: Option<FlagRuns>,
 }
 
 impl ButtonLook {
@@ -244,6 +257,7 @@ impl ButtonLook {
             space_at_release: false,
             acts_at_press: false,
             underline: None,
+            fades: None,
         }
     }
 
@@ -327,6 +341,13 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         space_at_release: true,
         acts_at_press: false,
         underline: None,
+        fades: FlagRuns::of(
+            r,
+            source
+                .body(r, WidgetState::NONE, WidgetState::NONE)
+                .stated_fades(),
+            homes.fades,
+        )?,
     })
 }
 
@@ -850,9 +871,58 @@ struct State {
     key_held: bool,
     focus: Focus,
     status: Option<Status>,
+    /// The body's fades.
+    fades: Fades,
+}
+
+/// The status iced's button is drawn in for a body at `state`.
+fn status_of(state: WidgetState) -> Status {
+    if state.contains(WidgetState::DISABLED) {
+        Status::Disabled
+    } else if state.contains(WidgetState::PRESSED) {
+        Status::Pressed
+    } else if state.contains(WidgetState::HOVER) {
+        Status::Hovered
+    } else {
+        Status::Active
+    }
 }
 
 impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
+    /// The body's state in `status` with `focus`: `FOCUS_VISIBLE` while the
+    /// focus followed a key, as its line shows.
+    fn flags(&self, status: Status, focus: Focus) -> WidgetState {
+        let state = match status {
+            Status::Disabled => return WidgetState::DISABLED,
+            Status::Active => WidgetState::NONE,
+            Status::Hovered => WidgetState::HOVER,
+            Status::Pressed => WidgetState::PRESSED,
+        };
+        if focus.field && self.focusable() && focus.window && focus.by_key {
+            state | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE
+        } else {
+            state
+        }
+    }
+
+    /// The body at `state`: the style function's fill and line in its
+    /// status, the line for `FOCUS_VISIBLE` in their place, the status's
+    /// shadows.
+    fn body(&self, theme: &Theme, state: WidgetState) -> Look {
+        let status = status_of(state);
+        let style = (self.style)(theme, status);
+        let look = self.look.state(self.checked, status);
+        let mut border = style.border;
+        if state.contains(WidgetState::FOCUS_VISIBLE)
+            && let Some((line, width)) = look.and_then(|look| look.focus_line)
+        {
+            border.color = line.over(painted(style.background));
+            border.width = line.width(width);
+        }
+        let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
+        Look::of_style(style.background, border, shadows)
+    }
+
     /// Whether the button is a Tab stop and takes the focus: enabled and
     /// of a kind that does.
     fn focusable(&self) -> bool {
@@ -896,6 +966,7 @@ where
                 by_key: false,
             },
             status: None,
+            fades: Fades::default(),
         })
     }
 
@@ -1101,8 +1172,15 @@ where
             state.key_held = false;
         }
         let status = self.status(state, bounds, cursor);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
+            if let Some(runs) = &self.look.fades {
+                let flags = self.flags(status, state.focus);
+                let (_, running) = state.fades.frame(runs, flags, *now);
+                if running {
+                    shell.request_redraw();
+                }
+            }
         } else if state.status.is_some_and(|last| last != status) || state.focus != before {
             shell.request_redraw();
         }
@@ -1110,7 +1188,8 @@ where
 
     /// The body through the part painter: the style function's fill and
     /// line in the status, the line for `FOCUS_VISIBLE` while the focus
-    /// followed a key, the state's shadows under it; then the content, its
+    /// followed a key, both by the body's fades where the theme states
+    /// them, the state's shadows under it; then the content, its
     /// text in the style's label colour and the icon in the state's paint;
     /// then the focus ring over all of it, round the drawn corners.
     fn draw(
@@ -1135,20 +1214,16 @@ where
             field: state.focus.field && self.focusable(),
             ..state.focus
         };
-        let mut border = style.border;
-        if focus.field
-            && focus.window
-            && focus.by_key
-            && let Some((line, width)) = look.focus_line
-        {
-            border.color = line.over(painted(style.background));
-            border.width = line.width(width);
-        }
         let bounds = layout.bounds();
         paint_part(
             renderer,
             bounds,
-            &Look::of_style(style.background, border, Arc::clone(&look.shadows)),
+            &faded_look(
+                self.look.fades.as_ref(),
+                &state.fades,
+                self.flags(status, focus),
+                |flags| self.body(theme, flags),
+            ),
         );
         self.icon.set(IconPaint {
             color: if self.own_colors {

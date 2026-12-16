@@ -678,6 +678,76 @@ fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
     Ok(())
 }
 
+/// [`Look::mixed`] sums two looks' lines side by side by their weights
+/// (design run 9, ruling 9): colour and width; a side one of them leaves
+/// out at the other's width, the colour fading in from nothing; lines of
+/// different alignments are the part's own at once; and their fills, a
+/// missing one the other's at alpha 0.
+#[test]
+fn two_looks_mix_their_lines_side_by_side() -> Result<(), Unmapped> {
+    let side = |width: f32, color: ModelColor| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let (red, blue) = (
+        ModelColor::new(1.0, 0.0, 0.0, 1.0),
+        ModelColor::new(0.0, 0.0, 1.0, 1.0),
+    );
+    let look = |top: StrokeSide, rest: StrokeSide, align, fill: Option<ModelColor>| {
+        let mut part = PartStyle::default();
+        part.stroke = Stroke::sides(top, rest.clone(), rest.clone(), rest, align);
+        part.stated = PartStated::STROKE;
+        if let Some(fill) = fill {
+            part.fill = Paint::Solid(fill);
+            part.stated |= PartStated::FILL;
+        }
+        Look::of(&part, "tab.tab", None)
+    };
+    let inside = StrokeAlign::Inside;
+    let thin = look(side(1.0, red), side(1.0, red), inside, None)?;
+    let wide = look(side(3.0, blue), side(3.0, blue), inside, Some(blue))?;
+    let bare = look(StrokeSide::default(), StrokeSide::default(), inside, None)?;
+    let mix = |a: &Look, b: &Look, part: f32| {
+        let of = [(a.clone(), 1.0 - part), (b.clone(), part)];
+        b.clone().mixed(&of, &of)
+    };
+    let uniform = |look: &Look| match look.line {
+        Some(Lines::Uniform { width, color, .. }) => Some((width, color)),
+        _ => None,
+    };
+    let near = |got: Option<(f32, Color)>, width: f32, color: [f32; 4]| {
+        got.is_some_and(|(w, c)| {
+            (w - width).abs() < 1e-4
+                && [c.r, c.g, c.b, c.a]
+                    .into_iter()
+                    .zip(color)
+                    .all(|(got, want)| (got - want).abs() < 1e-4)
+        })
+    };
+    let half = mix(&thin, &wide, 0.5);
+    assert!(near(uniform(&half), 2.0, [0.5, 0.0, 0.5, 1.0]), "{half:?}");
+    let fill = half.fill().ok_or("no fill").map_err(|_| Unmapped("fill"))?;
+    assert!(near(Some((0.0, fill)), 0.0, [0.0, 0.0, 1.0, 0.5]));
+    let fading = mix(&bare, &wide, 0.25);
+    assert!(
+        near(uniform(&fading), 3.0, [0.0, 0.0, 1.0, 0.25]),
+        "{fading:?}"
+    );
+    assert_eq!(mix(&bare, &bare, 0.5).line, None);
+
+    let top = look(side(2.0, red), StrokeSide::default(), inside, None)?;
+    let Some(Lines::Sides { widths, colors, .. }) = mix(&top, &wide, 0.5).line else {
+        panic!("a line of its own on each side")
+    };
+    assert_eq!(widths, [2.5, 3.0, 3.0, 3.0]);
+    assert!(near(colors[0].map(|c| (0.0, c)), 0.0, [0.5, 0.0, 0.5, 1.0]));
+    assert!(near(colors[1].map(|c| (0.0, c)), 0.0, [0.0, 0.0, 1.0, 0.5]));
+
+    let outside = look(side(1.0, red), side(1.0, red), StrokeAlign::Outside, None)?;
+    assert_eq!(mix(&outside, &wide, 0.5).line, wide.line, "at once");
+    Ok(())
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`; `None` where no cell lies there.
 fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {

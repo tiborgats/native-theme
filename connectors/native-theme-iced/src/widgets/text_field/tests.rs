@@ -3,7 +3,7 @@ use iced::advanced::renderer::Headless;
 use iced_core::time::Duration;
 use iced_core::widget::operation::{focusable, text_input as text_operation};
 use iced_core::{Renderer as _, clipboard};
-use native_theme::{Preset, ThemeContext};
+use native_theme::{PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 
@@ -45,6 +45,8 @@ pub(crate) struct Handled {
     pub(crate) published: usize,
     /// Whether the widget captured the event.
     pub(crate) captured: bool,
+    /// Whether the widget asked for a frame.
+    pub(crate) redraw: bool,
 }
 
 /// Whether the shell asked for the input method.
@@ -146,7 +148,9 @@ impl<'a> Window<'a> {
             InputMethodShown::Disabled
         };
         let captured = shell.is_event_captured();
+        let redraw = shell.redraw_request() == window::RedrawRequest::NextFrame;
         Handled {
+            redraw,
             layout_invalid,
             input_method,
             published: messages.len(),
@@ -155,10 +159,12 @@ impl<'a> Window<'a> {
     }
 
     pub(crate) fn redraw_at(&mut self, now: Instant) -> Handled {
-        self.event(
-            Event::Window(window::Event::RedrawRequested(now)),
-            mouse::Cursor::Unavailable,
-        )
+        self.frame(now, mouse::Cursor::Unavailable)
+    }
+
+    /// The frame at `now` with the pointer at `cursor`.
+    pub(crate) fn frame(&mut self, now: Instant, cursor: mouse::Cursor) -> Handled {
+        self.event(Event::Window(window::Event::RedrawRequested(now)), cursor)
     }
 
     /// The window drawn at `scale` over white: red, green, blue, alpha by
@@ -191,6 +197,165 @@ impl<'a> Window<'a> {
         let rgb = shot.get(at..at + 3)?;
         Some([rgb[0], rgb[1], rgb[2]])
     }
+}
+
+/// A window whose frames are taken at set times, to follow a fade.
+pub(crate) struct Timed<'a> {
+    pub(crate) window: Window<'a>,
+    start: Instant,
+    shot: Vec<u8>,
+    /// Whether the last frame asked for another.
+    pub(crate) redraw: bool,
+}
+
+impl<'a> Timed<'a> {
+    /// `element` at rest, the pointer away, its first frame 1 s before the
+    /// times [`Self::at`] counts.
+    pub(crate) fn new(element: El<'a>, size: Size) -> Result<Self, String> {
+        let start = Instant::now() + Duration::from_secs(1);
+        let mut window = Window::new(element, size)?;
+        let _ = window.redraw_at(start - Duration::from_secs(1));
+        Ok(Self {
+            window,
+            start,
+            shot: Vec::new(),
+            redraw: false,
+        })
+    }
+
+    /// The frame `ms` ms in with the pointer at `cursor`, drawn at scale 1.
+    pub(crate) fn at(&mut self, ms: u64, cursor: mouse::Cursor) -> &Self {
+        let handled = self
+            .window
+            .frame(self.start + Duration::from_millis(ms), cursor);
+        self.redraw = handled.redraw;
+        self.shot = self.window.shot(1.0);
+        self
+    }
+
+    /// The pixel at `(x, y)` in the last frame; white outside it.
+    pub(crate) fn px(&self, (x, y): (u32, u32)) -> [u8; 3] {
+        self.window
+            .pixel(&self.shot, 1.0, x, y)
+            .unwrap_or([u8::MAX; 3])
+    }
+}
+
+/// Asserts that `got` is `part` of the way from `a` to `b`, within two steps
+/// a channel.
+#[track_caller]
+pub(crate) fn assert_between(got: [u8; 3], a: [u8; 3], b: [u8; 3], part: f32, what: &str) {
+    for ((got, a), b) in got.into_iter().zip(a).zip(b) {
+        let want = f32::from(a) + (f32::from(b) - f32::from(a)) * part;
+        assert!(
+            (f32::from(got) - want).abs() <= 2.0,
+            "{what}: {got}, expected {want} ({part} from {a} to {b})"
+        );
+    }
+}
+
+/// kde-breeze with a field's line, set by `part`, red under the pointer and
+/// blue with the focus.
+pub(crate) fn lined(
+    part: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
+) -> ResolvedTheme {
+    let line = |r, g, b| {
+        PartPatch::new().stroke(native_theme::Stroke::uniform(
+            1.0,
+            native_theme::Color::rgb(r, g, b),
+        ))
+    };
+    let patch = part(ThemePatch::new(), WidgetState::HOVER, line(1.0, 0.0, 0.0));
+    let patch = part(patch, WidgetState::FOCUSED, line(0.0, 0.0, 1.0));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// K194: a field's line fades both ways under the pointer, and gaining or
+/// losing the focus it mixes the line of that moment without the focus, the
+/// hovered or the resting one, with the focused: `field`, its line red
+/// under the pointer and blue with the focus ([`lined`]), the point `line`
+/// on that line and `over` inside it, the id [`widget::Id`] `id`.
+pub(crate) fn assert_focus_fades_from_the_hovered_line(
+    field: El<'_>,
+    size: Size,
+    line: (u32, u32),
+    over: Point,
+    id: &'static str,
+) -> TestResult {
+    let (red, blue) = ([255, 0, 0], [0, 0, 255]);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(over);
+    let mut t = Timed::new(field, size)?;
+    let rest = t.at(0, none).px(line);
+    assert!(!t.redraw, "at rest");
+    assert_eq!(t.at(0, over).px(line), rest, "the pointer just on it");
+    assert!(t.redraw);
+    assert_between(t.at(50, over).px(line), rest, red, 0.5, "50 ms under it");
+    assert_between(t.at(100, over).px(line), rest, red, 1.0, "hovered");
+    assert!(!t.redraw, "hovered and settled");
+
+    t.window.focus(id);
+    assert_between(t.at(200, over).px(line), red, blue, 0.0, "focused");
+    assert_between(t.at(250, over).px(line), red, blue, 0.5, "50 ms on");
+    // The pointer leaves: the fade goes on from the resting line.
+    assert_between(t.at(265, none).px(line), rest, blue, 0.6, "left");
+    assert_between(t.at(300, none).px(line), rest, blue, 1.0, "settled");
+
+    // The pointer on a focused field shows nothing; the focus then leaves
+    // towards the hovered line.
+    assert_between(t.at(400, over).px(line), rest, blue, 1.0, "hovered");
+    t.window.operate(&mut focusable::unfocus::<()>());
+    let _ = t.at(500, over);
+    assert_between(t.at(550, over).px(line), blue, red, 0.5, "unfocused");
+    assert_between(t.at(600, over).px(line), blue, red, 1.0, "back");
+    Ok(())
+}
+
+#[test]
+fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.input(native_theme::InputRule::new().states(state).field(part))
+    });
+    let field = ours(&r, "text", |field| field)?;
+    assert_focus_fades_from_the_hovered_line(field, SIZE, (0, 10), Point::new(80.0, 10.0), ID)
+}
+
+/// The fields' lines change in one frame where the theme was resolved for
+/// less motion than full, and where a field is disabled under the pointer.
+#[test]
+fn less_motion_and_disabling_change_the_line_at_once() -> TestResult {
+    let (line, none) = ((0, 10), mouse::Cursor::Unavailable);
+    let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+    for motion in [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let mut t = Timed::new(ours(&r, "text", |field| field)?, SIZE)?;
+        let rest = t.at(0, none).px(line);
+        let hovered = t.at(100, over).px(line);
+        assert!(!t.redraw, "{motion:?}");
+        assert_ne!(rest, hovered, "{motion:?}");
+        assert_eq!(t.at(101, over).px(line), hovered, "{motion:?}");
+        assert_eq!(t.at(200, none).px(line), rest, "{motion:?}");
+    }
+    let r = kde();
+    let disabled = || -> Result<El<'static>, Unmapped> {
+        Ok(Element::new(
+            TextField::new(&r, "", "text")?.width(160.0).size(14.0),
+        ))
+    };
+    let mut off = Timed::new(disabled()?, SIZE)?;
+    let want = off.at(0, over).px(line);
+    let mut t = Timed::new(ours(&r, "text", |field| field)?, SIZE)?;
+    let _ = t.at(0, over);
+    let _ = t.at(200, over);
+    t.window.rebuild(disabled()?);
+    assert_eq!(t.at(210, over).px(line), want);
+    Ok(())
 }
 
 const SIZE: Size = Size::new(200.0, 40.0);

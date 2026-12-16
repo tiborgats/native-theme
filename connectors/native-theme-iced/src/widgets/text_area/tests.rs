@@ -3,7 +3,9 @@ use iced_core::time::Duration;
 use iced_widget::text_editor::{Action, Motion};
 
 use super::*;
-use crate::widgets::text_field::tests::{InputMethodShown, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{
+    InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+};
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "area";
@@ -19,6 +21,21 @@ fn area<'a>(
             .size(14.0)
             .height(Length::Fixed(100.0)),
     ))
+}
+
+#[test]
+fn the_areas_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.text_area(native_theme::InputRule::new().states(state).field(part))
+    });
+    let content = Content::with_text("text");
+    assert_focus_fades_from_the_hovered_line(
+        area(&r, &content)?,
+        SIZE,
+        (0, 50),
+        Point::new(80.0, 50.0),
+        ID,
+    )
 }
 
 /// How many pixels of `shot`'s first text line, inside the area's

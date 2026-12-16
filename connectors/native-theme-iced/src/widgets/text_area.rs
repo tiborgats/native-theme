@@ -15,9 +15,13 @@ use iced_core::{
     Theme, Widget, mouse, window,
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
-use native_theme::ResolvedTheme;
+use iced_widget::text_input;
+use native_theme::{ResolvedTheme, WidgetState};
 
-use super::text_field::{TextLook, field_rings, state_mut, state_of, text_look};
+use super::text_field::{
+    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+};
+use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
@@ -31,6 +35,16 @@ const ICED_EDITOR_PADDING: f32 = 5.0;
 /// ms off (iced_widget 0.14.2 `src/text_editor.rs`, `Focus`,
 /// `is_cursor_visible`).
 const ICED_HIDDEN: Duration = Duration::from_millis(750);
+
+/// The status iced's area is drawn in at `state`.
+fn editor_status(state: WidgetState) -> Status {
+    match field_status(state) {
+        text_input::Status::Active => Status::Active,
+        text_input::Status::Hovered => Status::Hovered,
+        text_input::Status::Focused { is_hovered } => Status::Focused { is_hovered },
+        text_input::Status::Disabled => Status::Disabled,
+    }
+}
 
 /// What a run of the area's text is painted in: the area's text colour,
 /// the style's value as [`crate::styles::text_editor`] gives it for the
@@ -250,6 +264,10 @@ struct State {
     /// The caret iced reported to the input method at the last redraw
     /// request (`Shell::input_method`).
     caret_at: Option<Rectangle>,
+    /// The area's state at the last redraw request, as iced keeps its own
+    /// status, and its line's fades.
+    shown: Option<WidgetState>,
+    fades: Fades,
 }
 
 impl State {
@@ -262,6 +280,8 @@ impl State {
             changed: now,
             now,
             caret_at: None,
+            shown: None,
+            fades: Fades::default(),
         }
     }
 
@@ -320,6 +340,8 @@ where
     /// The selection's fill while the window is in the background; iced's
     /// style's own while it is not.
     selection: Rc<Cell<Option<Color>>>,
+    /// The line's fades.
+    fades: FieldFades,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
 }
@@ -344,6 +366,12 @@ where
         let (ring, key_ring) =
             field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA)?;
         let selection = Rc::new(Cell::new(None));
+        let fades = FieldFades::of(
+            r,
+            &r.text_area.field(WidgetState::NONE),
+            "text_area.field(NONE).fades",
+        )?;
+        let lined = fades.lined();
         let style = text_editor_from(&source);
         let fill = Rc::clone(&selection);
         // The value colours iced's caret alone, since every byte of the
@@ -359,6 +387,7 @@ where
             .style(move |theme, status| {
                 let own = style(theme, status);
                 text_editor::Style {
+                    border: lined(own.border),
                     value,
                     selection: fill.get().unwrap_or(own.selection),
                     ..own
@@ -383,6 +412,7 @@ where
             enabled: false,
             padding: Padding::new(ICED_EDITOR_PADDING),
             selection,
+            fades,
             ring,
             key_ring,
         })
@@ -664,6 +694,9 @@ where
             return;
         };
         state.caret_at = caret_at;
+        let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
+        state.shown = Some(shown);
+        self.fades.frame(&mut state.fades, shown, now, shell);
         if focused
             && state.window
             && self.enabled
@@ -706,6 +739,11 @@ where
                 .shown(state.now.saturating_duration_since(state.changed));
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
+        self.fades.draw(
+            &state.fades,
+            state.shown.unwrap_or(WidgetState::DISABLED),
+            |x| text_editor_from(&self.source)(theme, editor_status(x)).border,
+        );
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );

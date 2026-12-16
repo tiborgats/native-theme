@@ -1789,17 +1789,37 @@ moves = [
   { row = "styles::text_input.placeholder", statuses = ["Active", "Disabled", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
 ]
 
+[homes."input.step_arrow(DISABLED).color"]
+moves = [
+  { row = "crate::widgets::number_arrows" },
+]
+
+[homes."input.step_arrow(HOVER).color"]
+moves = [
+  { row = "crate::widgets::number_arrows" },
+]
+
+[homes."input.step_arrow(NONE).color"]
+moves = [
+  { row = "crate::widgets::number_arrows" },
+]
+
+[homes."input.step_arrow(PRESSED).color"]
+moves = [
+  { row = "crate::widgets::number_arrows" },
+]
+
 [homes."input.text(DISABLED).color"]
 leaves = ["input.disabled_text_color"]
 moves = [
-  { row = "crate::widgets::number_arrows" },
+  { row = "crate::widgets::number_arrows", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::text_input.value", statuses = ["Disabled"] },
 ]
 
 [homes."input.text(NONE).color"]
 leaves = ["input.font.color"]
 moves = [
-  { row = "crate::widgets::number_arrows" },
+  { row = "crate::widgets::number_arrows", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::text_input.value", statuses = ["Active", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
 ]
 
@@ -4754,7 +4774,7 @@ homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item
 
 [rows."crate::widgets::number_arrows"]
 cfg = "iced_aw"
-homes = ["input.text(DISABLED).color", "input.text(NONE).color"]
+homes = ["input.step_arrow(DISABLED).color", "input.step_arrow(HOVER).color", "input.step_arrow(NONE).color", "input.step_arrow(PRESSED).color", "input.text(DISABLED).color", "input.text(NONE).color"]
 
 [rows."crate::widgets::part_box (card.container(NONE))"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]

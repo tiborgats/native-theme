@@ -1,4 +1,4 @@
-use iced_core::time::Instant;
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Point, keyboard::key};
 use native_theme::{
@@ -6,7 +6,7 @@ use native_theme::{
 };
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";
@@ -546,7 +546,9 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
         1,
         "one click at the release"
     );
+    // The pressed fill leaves over the body's fade.
     redraw(&mut window);
+    let _ = window.redraw_at(Instant::now() + Duration::from_millis(200));
     let shot = window.shot(1.0);
     assert!(
         !near(window.pixel(&shot, 1.0, inside.0, inside.1), pressed),
@@ -584,6 +586,136 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
         0,
         "a press elsewhere took the focus"
     );
+    Ok(())
+}
+
+/// A button of `kind` in a window, its fades followed frame by frame: the
+/// pixel of its line at the left edge and one of its fill inside it.
+struct Followed {
+    timed: Timed<'static>,
+    over: mouse::Cursor,
+    line: (u32, u32),
+    fill: (u32, u32),
+}
+
+impl Followed {
+    /// `button` settled at rest ([`Timed::new`]).
+    fn new(button: Ours) -> Result<Self, Box<dyn std::error::Error>> {
+        let timed = Timed::new(framed(button), SIZE)?;
+        let b = bounds(&timed.window).ok_or("no button")?;
+        Ok(Self {
+            timed,
+            over: mouse::Cursor::Available(b.center()),
+            line: (b.x as u32, b.center_y() as u32),
+            fill: ((b.x + 4.0) as u32, b.center_y() as u32),
+        })
+    }
+
+    /// The frame `ms` ms in with the pointer at `cursor`: the line's and the
+    /// fill's pixel, and whether another frame was asked for.
+    fn at(&mut self, ms: u64, cursor: mouse::Cursor) -> ([u8; 3], [u8; 3], bool) {
+        let frame = self.timed.at(ms, cursor);
+        (frame.px(self.line), frame.px(self.fill), frame.redraw)
+    }
+
+    fn button(&mut self, event: mouse::Event) {
+        let _ = self.timed.window.event(Event::Mouse(event), self.over);
+    }
+}
+
+/// K193: Breeze's highlighted line comes whole in the first frame under the
+/// pointer and leaves over 100 ms, half gone after 50; a push button's and
+/// a tool button's.
+#[test]
+fn the_line_comes_at_once_and_leaves_in_100_ms() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for kind in [ButtonKind::Plain, ButtonKind::Toolbar] {
+        let mut b = Followed::new(labelled(&r, kind, true)?)?;
+        let over = b.over;
+        let (rest, ..) = b.at(0, none);
+        let (hovered, _, running) = b.at(0, over);
+        assert_ne!(rest, hovered, "{kind:?}");
+        assert!(!running, "{kind:?}: nothing to draw further");
+        assert_eq!(b.at(200, over).0, hovered, "{kind:?}");
+        let (line, _, running) = b.at(300, none);
+        assert_eq!(line, hovered, "{kind:?}: whole as the pointer leaves");
+        assert!(running, "{kind:?}");
+        assert_between(b.at(350, none).0, rest, hovered, 0.5, "50 ms out");
+        let (line, _, running) = b.at(400, none);
+        assert_eq!(line, rest, "{kind:?}");
+        assert!(!running, "{kind:?}");
+    }
+    Ok(())
+}
+
+/// K193: the pressed fill is whole in the first frame and leaves over
+/// 100 ms from the progress it had reached, its time running while it is
+/// held: let go 50 ms after the press it starts half gone. The line's fade
+/// runs on its own clock.
+#[test]
+fn the_pressed_fill_leaves_from_where_it_stood() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+    let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+    let mut b = Followed::new(labelled(&r, ButtonKind::Plain, true)?)?;
+    let over = b.over;
+    let (rest_line, ..) = b.at(0, none);
+    let (line, hovered, _) = b.at(0, over);
+    b.button(press);
+    let (_, pressed, _) = b.at(200, over);
+    assert_ne!(hovered, pressed, "a pressed fill");
+    b.button(release);
+    // The release at 400, the pointer out 50 ms later.
+    assert_eq!(b.at(400, over).1, pressed);
+    assert_between(b.at(450, none).1, hovered, pressed, 0.5, "the fill");
+    let (pen, fill, _) = b.at(500, none);
+    assert_eq!(fill, hovered, "the fill at rest");
+    assert_between(pen, rest_line, line, 0.5, "the line 50 ms after it");
+    assert_eq!(b.at(550, none).0, rest_line);
+
+    let _ = b.at(600, over);
+    b.button(press);
+    assert_eq!(b.at(700, over).1, pressed, "whole at once");
+    b.button(release);
+    assert_between(b.at(750, over).1, hovered, pressed, 0.5, "from half");
+    assert_eq!(b.at(800, over).1, hovered);
+    Ok(())
+}
+
+/// What no fade covers changes in one frame (K202): the button disabled
+/// under the pointer, and its check changed without a press; and every
+/// change under less motion than `Full`.
+#[test]
+fn disabling_checking_and_less_motion_are_at_once() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let plain = |checked: bool, enabled: bool| -> Mapped<Ours> {
+        Ok(labelled(&r, ButtonKind::Plain, enabled)?.checked(checked))
+    };
+    for (checked, enabled) in [(false, false), (true, true)] {
+        let mut fresh = Followed::new(plain(checked, enabled)?)?;
+        let cursor = if enabled { none } else { fresh.over };
+        let want = fresh.at(0, cursor);
+        let mut b = Followed::new(plain(false, true)?)?;
+        let _ = b.at(0, cursor);
+        b.timed.window.rebuild(framed(plain(checked, enabled)?));
+        let (line, fill, _) = b.at(200, cursor);
+        assert_eq!((line, fill), (want.0, want.1), "checked {checked}");
+    }
+    for motion in [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let mut b = Followed::new(labelled(&r, ButtonKind::Plain, true)?)?;
+        let (rest, over) = (b.at(0, none), b.over);
+        let _ = b.at(100, over);
+        assert_eq!(b.at(200, none), rest, "{motion:?}");
+        assert!(!rest.2);
+    }
     Ok(())
 }
 

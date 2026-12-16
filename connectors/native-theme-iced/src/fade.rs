@@ -11,10 +11,21 @@
 //! Not `iced_core::animation::Animation`: its curve is a plain `fn(f32) ->
 //! f32` (iced_core 0.14.0 `src/animation.rs`, `easing`), which cannot hold
 //! the numbers of a `Timing::CubicBezier` or a `Timing::Spring`.
+//!
+//! A part that states fades of its own (`PartStyle::fades`,
+//! `IconStyle::fades`) is drawn by them in place of its transition: each
+//! fade's progress kept in the widget's tree ([`Fades`]), what it shows the
+//! sum the core gives ([`native_theme::fade_states`], [`faded_look`]).
+
+use std::sync::Arc;
 
 use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Shell};
-use native_theme::{MotionPreference, ResolvedTheme, Timing, Transition};
+use native_theme::{
+    FlagFade, MotionPreference, PartStated, ResolvedTheme, Timing, Transition, WidgetState,
+};
+
+use crate::paint::Look;
 
 /// A look that can stand part of the way between two others.
 pub(crate) trait Blend: Clone + PartialEq {
@@ -335,6 +346,328 @@ impl<T: Blend> Fade<T> {
             shell.request_redraw();
         }
     }
+}
+
+/// A part's stated fades (the shared specification's §2.5, R13), each with
+/// the motion its progress runs by: `None` for one of 0 ms, or under less
+/// motion than `MotionPreference::Full`, which never runs.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FlagRuns<P = PartStated> {
+    fades: Arc<[FlagFade<P>]>,
+    motions: Arc<[Option<Motion>]>,
+}
+
+impl<P: Copy> FlagRuns<P> {
+    /// The runs of `fades`, a part's or an icon's `stated_fades()` in a
+    /// theme `r`: `None` where the theme states none (the part is then
+    /// drawn by its `transition`), an empty list where it states that it
+    /// has none.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] at `home` where a fade's transition states a curve
+    /// whose parameters draw none ([`Curve::of`]).
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        fades: Option<&[FlagFade<P>]>,
+        home: &'static str,
+    ) -> crate::Mapped<Option<Self>> {
+        let Some(fades) = fades else {
+            return Ok(None);
+        };
+        let motions = fades
+            .iter()
+            .map(|fade| Motion::of(r, Some(fade.transition), home))
+            .collect::<crate::Mapped<Vec<_>>>()?;
+        Ok(Some(Self {
+            fades: fades.into(),
+            motions: motions.into(),
+        }))
+    }
+
+    /// The fades, in the theme's order.
+    pub(crate) fn fades(&self) -> &[FlagFade<P>] {
+        &self.fades
+    }
+
+    fn each(&self) -> impl Iterator<Item = (&FlagFade<P>, Option<Motion>)> {
+        self.fades.iter().zip(self.motions.iter().copied())
+    }
+}
+
+/// One fade's progress: 0 off, 1 on, `at` at `mark`, moving towards `on`
+/// after the motion's delay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Progress {
+    at: f32,
+    on: bool,
+    mark: Instant,
+}
+
+impl Progress {
+    fn settled(on: bool, now: Instant) -> Self {
+        Self {
+            at: if on { 1.0 } else { 0.0 },
+            on,
+            mark: now,
+        }
+    }
+
+    /// The progress at `now`: at its end at once without a motion; else
+    /// held for the delay after each turn, then moving by the duration.
+    fn at(&self, motion: Option<Motion>, now: Instant) -> f32 {
+        let Some(motion) = motion else {
+            return if self.on { 1.0 } else { 0.0 };
+        };
+        let since = now.saturating_duration_since(self.mark);
+        let Some(running) = since.checked_sub(motion.delay) else {
+            return self.at;
+        };
+        let moved = running.as_secs_f32() / motion.duration.as_secs_f32();
+        if self.on {
+            (self.at + moved).min(1.0)
+        } else {
+            (self.at - moved).max(0.0)
+        }
+    }
+}
+
+/// The progress of each of a part's fades (R13): 1 if on and 0 if off at
+/// the first frame, then moving towards on or off over the fade's
+/// transition, turning round from where it stands, or starting again where
+/// the fade [`restarts`](FlagFade::restarts) ([`FlagFade::start`]). A fade
+/// not drawn the way it moves still moves, unseen, in time.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Progresses(Vec<Progress>);
+
+impl Progresses {
+    /// Each fade settled at `state`, as at the first frame.
+    pub(crate) fn settled<P: Copy>(runs: &FlagRuns<P>, state: WidgetState, now: Instant) -> Self {
+        Self(
+            runs.fades()
+                .iter()
+                .map(|fade| Progress::settled(fade.is_on(state), now))
+                .collect(),
+        )
+    }
+
+    /// Each fade turned on or off at `now` by `state` ([`FlagFade::is_on`]);
+    /// the indices of the fades that [`restart`](FlagFade::restarts) and
+    /// went off.
+    pub(crate) fn update<P: Copy>(
+        &mut self,
+        runs: &FlagRuns<P>,
+        state: WidgetState,
+        now: Instant,
+    ) -> Vec<usize> {
+        let mut gone = Vec::new();
+        for (index, (fade, motion)) in runs.each().enumerate() {
+            let on = fade.is_on(state);
+            if self.0.len() <= index {
+                self.0.push(Progress::settled(on, now));
+                continue;
+            }
+            let Some(progress) = self.0.get_mut(index) else {
+                continue;
+            };
+            if progress.on != on {
+                let at = progress.at(motion, now);
+                *progress = Progress {
+                    at: fade.start(on, at),
+                    on,
+                    mark: now,
+                };
+                if fade.restarts && !on {
+                    gone.push(index);
+                }
+            }
+        }
+        gone
+    }
+
+    /// Fade `index` at its end at once: no longer drawn going off.
+    pub(crate) fn settle(&mut self, index: usize, now: Instant) {
+        if let Some(progress) = self.0.get_mut(index) {
+            *progress = Progress::settled(progress.on, now);
+        }
+    }
+
+    /// For each fade, `Some(curve(o))` where it [`runs`](FlagFade::runs) at
+    /// `now`, else `None`: what [`native_theme::fade_states`] takes.
+    pub(crate) fn drawn<P: Copy>(&self, runs: &FlagRuns<P>, now: Instant) -> Vec<Option<f32>> {
+        runs.each()
+            .zip(&self.0)
+            .map(|((fade, motion), progress)| {
+                let motion = motion?;
+                let o = progress.at(Some(motion), now);
+                fade.runs(progress.on, o)
+                    .then(|| motion.curve.at(o, motion.duration))
+            })
+            .collect()
+    }
+}
+
+/// What a part keeps of its fades in its widget's tree: the progress, made
+/// at the first frame, and the state and the time of the last frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Fades {
+    progress: Option<Progresses>,
+    shown: Option<(WidgetState, Instant)>,
+}
+
+impl Fades {
+    /// The frame at `now` (a `RedrawRequested`'s instant) showing `state`:
+    /// the fades settled at the first frame, else turned by `state`; the
+    /// indices of the restarting fades that went off, and whether a fade is
+    /// drawn after it, so that the widget asks for the next frame. A flag's
+    /// change is taken at the frame that shows it.
+    pub(crate) fn frame<P: Copy>(
+        &mut self,
+        runs: &FlagRuns<P>,
+        state: WidgetState,
+        now: Instant,
+    ) -> (Vec<usize>, bool) {
+        let gone = match &mut self.progress {
+            Some(progress) => progress.update(runs, state, now),
+            None => {
+                self.progress = Some(Progresses::settled(runs, state, now));
+                Vec::new()
+            }
+        };
+        self.shown = Some((state, now));
+        let running = self
+            .progress
+            .as_ref()
+            .is_some_and(|progress| progress.drawn(runs, now).iter().any(Option::is_some));
+        (gone, running)
+    }
+
+    /// What [`native_theme::fade_states`] takes to draw the part at `state`:
+    /// the fades' curves at the last frame where it showed `state`; none
+    /// drawn where the part has had no frame yet or has changed since its
+    /// last, which shows the change at once until a frame takes it.
+    pub(crate) fn drawn<P: Copy>(
+        &self,
+        runs: &FlagRuns<P>,
+        state: WidgetState,
+    ) -> Vec<Option<f32>> {
+        match (&self.progress, self.shown) {
+            (Some(progress), Some((shown, now))) if shown == state => progress.drawn(runs, now),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The states `property` is drawn from at `state`, each with its weight
+    /// ([`native_theme::fade_states`]).
+    pub(crate) fn states<P>(
+        &self,
+        runs: &FlagRuns<P>,
+        state: WidgetState,
+        property: P,
+    ) -> Vec<(WidgetState, f32)>
+    where
+        P: Copy + Default + PartialEq + std::ops::BitAnd<Output = P> + Into<u32>,
+    {
+        native_theme::fade_states(runs.fades(), state, property, &self.drawn(runs, state))
+            .unwrap_or_else(|| vec![(state, 1.0)])
+    }
+
+    /// Fade `index` at its end at once ([`Progresses::settle`]).
+    pub(crate) fn settle(&mut self, index: usize) {
+        if let (Some(progress), Some((_, now))) = (&mut self.progress, self.shown) {
+            progress.settle(index, now);
+        }
+    }
+}
+
+/// The frame at `now` of the parts of one widget drawn from one part style,
+/// part `i` showing `states[i]` (a tab bar's tabs, a header's sections):
+/// each part's [`Fades::frame`]; and of the parts whose restarting fade went
+/// off, only the last is drawn going off, the others' at their end at once
+/// (R13). Whether a fade is drawn after it.
+pub(crate) fn frame_parts<P: Copy>(
+    parts: &mut [Fades],
+    runs: &FlagRuns<P>,
+    states: &[WidgetState],
+    now: Instant,
+) -> bool {
+    let mut running = false;
+    let mut gone: Vec<(usize, usize)> = Vec::new();
+    for (i, (part, state)) in parts.iter_mut().zip(states).enumerate() {
+        let (went, runs_on) = part.frame(runs, *state, now);
+        running |= runs_on;
+        gone.extend(went.into_iter().map(|fade| (i, fade)));
+    }
+    for (at, (i, fade)) in gone.iter().enumerate() {
+        // Of the parts whose fade went off in this frame, the last.
+        if gone.iter().skip(at + 1).any(|(_, later)| later == fade) {
+            continue;
+        }
+        for (j, part) in parts.iter_mut().enumerate() {
+            if j != *i && part.leaves(*fade) {
+                part.settle(*fade);
+            }
+        }
+    }
+    running
+}
+
+/// The look of a part at `state`, `look` giving its look at any state: its
+/// own where it has no `runs` or none is drawn, else its fill and its line
+/// each summed over the states [`native_theme::fade_states`] gives for it,
+/// everything else at once (R13).
+pub(crate) fn faded_look(
+    runs: Option<&FlagRuns>,
+    fades: &Fades,
+    state: WidgetState,
+    look: impl Fn(WidgetState) -> Look,
+) -> Look {
+    let now = look(state);
+    let Some(runs) = runs else {
+        return now;
+    };
+    if fades.drawn(runs, state).iter().all(Option::is_none) {
+        return now;
+    }
+    let sum = |property: PartStated| looks(&fades.states(runs, state, property), &look);
+    now.mixed(&sum(PartStated::FILL), &sum(PartStated::STROKE))
+}
+
+/// The look at each of `states`, with its weight.
+pub(crate) fn looks<L>(
+    states: &[(WidgetState, f32)],
+    look: impl Fn(WidgetState) -> L,
+) -> Vec<(L, f32)> {
+    states.iter().map(|&(x, w)| (look(x), w)).collect()
+}
+
+impl Fades {
+    /// Whether fade `index` is off and not yet at its end.
+    fn leaves(&self, index: usize) -> bool {
+        self.progress
+            .as_ref()
+            .and_then(|progress| progress.0.get(index))
+            .is_some_and(|progress| !progress.on && progress.at > 0.0)
+    }
+}
+
+/// `looks`' colours summed, each by its weight, by
+/// [`native_theme::Color::mix_weighted_srgb`]: one that is `None` counts as
+/// the others' at alpha 0; `None` where all are.
+pub(crate) fn mix_colors(looks: &[(Option<Color>, f32)]) -> Option<Color> {
+    if looks.iter().all(|(c, _)| c.is_none()) {
+        return None;
+    }
+    let native: Vec<(native_theme::Color, f32)> = looks
+        .iter()
+        .map(|&(c, w)| {
+            let c = c.unwrap_or(Color::TRANSPARENT);
+            (native_theme::Color::new(c.r, c.g, c.b, c.a), w)
+        })
+        .collect();
+    Some(crate::to_color(native_theme::Color::mix_weighted_srgb(
+        &native,
+    )))
 }
 
 #[cfg(test)]
@@ -702,5 +1035,316 @@ mod tests {
             Motion::of(&r, Some(broken), "button.body.transition"),
             Err(crate::Unmapped("button.body.transition"))
         );
+    }
+
+    use native_theme::{FadeDrawn, fade_states};
+
+    fn light(motion: MotionPreference) -> ResolvedTheme {
+        native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light().with_motion(motion))
+    }
+
+    /// A fade on `flags` of `properties`, drawn `drawn`, over `ms` ms in
+    /// `timing` after `delay` ms.
+    fn fade(
+        flags: WidgetState,
+        properties: PartStated,
+        drawn: FadeDrawn,
+        ms: u32,
+        delay: u32,
+        timing: Timing,
+    ) -> FlagFade {
+        FlagFade::new(
+            flags,
+            WidgetState::NONE,
+            properties,
+            drawn,
+            Transition {
+                duration_ms: ms,
+                delay_ms: delay,
+                timing,
+            },
+        )
+    }
+
+    fn runs_of(fades: &[FlagFade]) -> FlagRuns {
+        let r = light(MotionPreference::Full);
+        match FlagRuns::of(&r, Some(fades), "test") {
+            Ok(Some(runs)) => runs,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn hover_line() -> FlagFade {
+        fade(
+            WidgetState::HOVER,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            100,
+            0,
+            Timing::Linear,
+        )
+    }
+
+    /// Each fade at its end in the first frame, at the state shown.
+    #[test]
+    fn the_first_frame_is_settled() {
+        let runs = runs_of(&[hover_line()]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        assert!(!fades.frame(&runs, WidgetState::HOVER, start).1);
+        assert_eq!(fades.drawn(&runs, WidgetState::HOVER), vec![None]);
+    }
+
+    /// On at the first frame, off at 0, back on at 30: the progress turns
+    /// round from 0.7, so 0.7 at 30, 1 at 60 (R13, K49).
+    #[test]
+    fn a_progress_turns_round_from_where_it_stands() {
+        let runs = runs_of(&[hover_line()]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::HOVER, start);
+        let (_, running) = fades.frame(&runs, WidgetState::NONE, start);
+        assert!(running);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(30));
+        let at = fades.drawn(&runs, WidgetState::HOVER);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.7).abs() < 1e-4),
+            "{at:?}"
+        );
+        let (_, running) = fades.frame(&runs, WidgetState::HOVER, start + ms(60));
+        assert!(!running);
+        assert_eq!(fades.drawn(&runs, WidgetState::HOVER), vec![None]);
+    }
+
+    /// A fade that restarts starts again from 0 turning on and from 1
+    /// turning off ([`FlagFade::start`]), where one that turns round goes
+    /// on from where it stands.
+    #[test]
+    fn a_restarting_fade_starts_again() {
+        let runs = runs_of(&[hover_line().restarting()]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::NONE, start);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start);
+        let (gone, _) = fades.frame(&runs, WidgetState::NONE, start + ms(30));
+        assert_eq!(gone, vec![0], "a restarting fade went off");
+        let at = fades.drawn(&runs, WidgetState::NONE);
+        assert!(matches!(at.as_slice(), [Some(c)] if *c == 1.0), "{at:?}");
+        let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(40));
+        let at = fades.drawn(&runs, WidgetState::HOVER);
+        assert!(matches!(at.as_slice(), [Some(c)] if *c == 0.0), "{at:?}");
+    }
+
+    /// Of two tabs drawn from one part style, the one whose restarting fade
+    /// went off last alone is drawn going off: when the second goes off, the
+    /// first's progress is at its end at once (R13, the C9c bookkeeping).
+    #[test]
+    fn one_outgoing_part_per_restarting_fade() {
+        let runs = runs_of(&[hover_line().restarting()]);
+        let start = Instant::now();
+        let mut tabs = [Fades::default(), Fades::default()];
+        let (none, hover) = (WidgetState::NONE, WidgetState::HOVER);
+        assert!(!frame_parts(&mut tabs, &runs, &[hover, none], start));
+        // The pointer from the first tab to the second: the first goes off.
+        assert!(frame_parts(
+            &mut tabs,
+            &runs,
+            &[none, hover],
+            start + ms(200)
+        ));
+        let [first, second] = &tabs;
+        assert_eq!(first.drawn(&runs, none), vec![Some(1.0)]);
+        assert_eq!(second.drawn(&runs, hover), vec![Some(0.0)]);
+        // Off the second 30 ms later: it goes off from 1, the first is gone.
+        assert!(frame_parts(
+            &mut tabs,
+            &runs,
+            &[none, none],
+            start + ms(230)
+        ));
+        let [first, second] = &tabs;
+        assert_eq!(first.drawn(&runs, none), vec![None], "the earlier one");
+        assert_eq!(second.drawn(&runs, none), vec![Some(1.0)], "the last one");
+        // Both off in one frame: the last alone is drawn going off.
+        let mut tabs = [Fades::default(), Fades::default()];
+        let _ = frame_parts(&mut tabs, &runs, &[hover, hover], start);
+        assert!(frame_parts(
+            &mut tabs,
+            &runs,
+            &[none, none],
+            start + ms(200)
+        ));
+        let [first, second] = &tabs;
+        assert_eq!(first.drawn(&runs, none), vec![None], "the first of two");
+        assert_eq!(second.drawn(&runs, none), vec![Some(1.0)], "the last");
+        // A fade that turns round keeps both.
+        let runs = runs_of(&[hover_line()]);
+        let mut tabs = [Fades::default(), Fades::default()];
+        let _ = frame_parts(&mut tabs, &runs, &[hover, none], start);
+        let _ = frame_parts(&mut tabs, &runs, &[none, hover], start + ms(200));
+        let _ = frame_parts(&mut tabs, &runs, &[none, none], start + ms(230));
+        let [first, _] = &tabs;
+        let at = first.drawn(&runs, none);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.7).abs() < 1e-4),
+            "{at:?}"
+        );
+    }
+
+    /// The delay is waited after each turn before the progress moves.
+    #[test]
+    fn the_delay_is_waited_after_each_turn() {
+        let runs = runs_of(&[fade(
+            WidgetState::HOVER,
+            PartStated::FILL,
+            FadeDrawn::Both,
+            100,
+            20,
+            Timing::Linear,
+        )]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::NONE, start);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(20));
+        assert_eq!(fades.drawn(&runs, WidgetState::HOVER), vec![Some(0.0)]);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(70));
+        let at = fades.drawn(&runs, WidgetState::HOVER);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.5).abs() < 1e-4),
+            "{at:?}"
+        );
+        let _ = fades.frame(&runs, WidgetState::NONE, start + ms(70));
+        let _ = fades.frame(&runs, WidgetState::NONE, start + ms(85));
+        let at = fades.drawn(&runs, WidgetState::NONE);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.5).abs() < 1e-4),
+            "{at:?}"
+        );
+    }
+
+    /// `Steps(10)` floors the progress to tenths in both directions.
+    #[test]
+    fn steps_floor_the_progress() {
+        let runs = runs_of(&[fade(
+            WidgetState::HOVER,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            100,
+            0,
+            Timing::Steps(10),
+        )]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::NONE, start);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start);
+        let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(37));
+        let at = fades.drawn(&runs, WidgetState::HOVER);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.3).abs() < 1e-4),
+            "{at:?}"
+        );
+        let _ = fades.frame(&runs, WidgetState::NONE, start + ms(37));
+        let _ = fades.frame(&runs, WidgetState::NONE, start + ms(45));
+        let at = fades.drawn(&runs, WidgetState::NONE);
+        assert!(
+            matches!(at.as_slice(), [Some(c)] if (c - 0.2).abs() < 1e-4),
+            "{at:?}"
+        );
+    }
+
+    /// A `Leaving` fade comes at once and leaves over its time; an
+    /// `Entering` one the other way round, its progress moving unseen.
+    #[test]
+    fn leaving_and_entering_are_drawn_one_way() {
+        let start = Instant::now();
+        for (drawn, on_drawn, off_drawn) in [
+            (FadeDrawn::Leaving, false, true),
+            (FadeDrawn::Entering, true, false),
+        ] {
+            let runs = runs_of(&[fade(
+                WidgetState::HOVER,
+                PartStated::STROKE,
+                drawn,
+                100,
+                0,
+                Timing::Linear,
+            )]);
+            let mut fades = Fades::default();
+            let _ = fades.frame(&runs, WidgetState::NONE, start);
+            let (_, running) = fades.frame(&runs, WidgetState::HOVER, start);
+            assert_eq!(running, on_drawn, "{drawn:?} on");
+            let _ = fades.frame(&runs, WidgetState::HOVER, start + ms(200));
+            let (_, running) = fades.frame(&runs, WidgetState::NONE, start + ms(200));
+            assert_eq!(running, off_drawn, "{drawn:?} off");
+        }
+    }
+
+    /// Under less motion than `Full`, and at 0 ms, no fade runs: the first
+    /// frame after a change shows the new state whole.
+    #[test]
+    fn less_motion_and_0_ms_never_run() {
+        let start = Instant::now();
+        for motion in [MotionPreference::None, MotionPreference::Reduced] {
+            let r = light(motion);
+            let Ok(Some(runs)) = FlagRuns::of(&r, Some(&[hover_line()]), "test") else {
+                panic!("no runs");
+            };
+            let mut fades = Fades::default();
+            let _ = fades.frame(&runs, WidgetState::NONE, start);
+            assert!(!fades.frame(&runs, WidgetState::HOVER, start).1);
+            assert_eq!(fades.drawn(&runs, WidgetState::HOVER), vec![None]);
+        }
+        let runs = runs_of(&[fade(
+            WidgetState::HOVER,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            0,
+            0,
+            Timing::Linear,
+        )]);
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::NONE, start);
+        assert!(!fades.frame(&runs, WidgetState::HOVER, start).1);
+    }
+
+    /// Unstated fades are `None` (the part's `transition` draws it); stated
+    /// none, an empty list.
+    #[test]
+    fn an_unstated_list_is_none_a_stated_none_is_empty() -> crate::Mapped<()> {
+        let r = light(MotionPreference::Full);
+        assert_eq!(FlagRuns::<PartStated>::of(&r, None, "test")?, None);
+        let empty = FlagRuns::<PartStated>::of(&r, Some(&[]), "test")?;
+        assert!(empty.is_some_and(|runs| runs.fades().is_empty()));
+        Ok(())
+    }
+
+    /// A state changed since the last frame is drawn at once until a frame
+    /// takes it.
+    #[test]
+    fn a_change_no_frame_took_is_drawn_at_once() {
+        let runs = runs_of(&[hover_line()]);
+        let start = Instant::now();
+        let mut fades = Fades::default();
+        let _ = fades.frame(&runs, WidgetState::NONE, start);
+        assert!(fades.drawn(&runs, WidgetState::HOVER).is_empty());
+        let states = fade_states(
+            runs.fades(),
+            WidgetState::HOVER,
+            PartStated::STROKE,
+            &fades.drawn(&runs, WidgetState::HOVER),
+        );
+        assert_eq!(states, Some(vec![(WidgetState::HOVER, 1.0)]));
+    }
+
+    /// A colour mixed with none is the colour at the weight's alpha; none
+    /// with none is none.
+    #[test]
+    fn a_missing_colour_counts_as_transparent() {
+        let blue = Color::from_rgb(0.0, 0.0, 1.0);
+        let half = mix_colors(&[(Some(blue), 0.5), (None, 0.5)]);
+        assert_eq!(half, Some(Color { a: 0.5, ..blue }));
+        assert_eq!(mix_colors(&[(None, 1.0)]), None);
     }
 }

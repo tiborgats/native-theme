@@ -1,7 +1,9 @@
 //! [`TextField`]: iced's single-line `TextInput` with the theme's text,
 //! caret and selection painted over it.
 
+use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use iced_core::alignment;
 use iced_core::layout::{self, Layout};
@@ -10,14 +12,16 @@ use iced_core::text::{self, Paragraph as _, paragraph};
 use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
-    Theme, Vector, Widget, mouse, window,
+    Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell,
+    Size, Theme, Vector, Widget, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
 
 use super::blink::Blink;
+use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, to_color};
 
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
@@ -126,25 +130,127 @@ pub(crate) fn state_mut<T: 'static>(tree: &mut Tree) -> Option<&mut T> {
     }
 }
 
+/// A field's fades, whose frame iced paints from a style closure: the
+/// closure lays the line the fades give over the style's own
+/// ([`Self::lined`]).
+pub(crate) struct FieldFades {
+    runs: Option<FlagRuns>,
+    line: Rc<Cell<Option<Border>>>,
+}
+
+impl FieldFades {
+    /// The fades of `part`, a field at rest, stated at `home`.
+    ///
+    /// # Errors
+    ///
+    /// [`FlagRuns::of`]'s.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        part: &native_theme::PartStyle,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        Ok(Self {
+            runs: FlagRuns::of(r, part.stated_fades(), home)?,
+            line: Rc::new(Cell::new(None)),
+        })
+    }
+
+    /// What a style closure answers for its border in place of `own`: the
+    /// line [`Self::draw`] last gave, where it gave one.
+    pub(crate) fn lined(&self) -> impl Fn(Border) -> Border + use<> {
+        let line = Rc::clone(&self.line);
+        move |own| line.get().unwrap_or(own)
+    }
+
+    /// The frame at `now` of a field at `state`, its progress in `fades`,
+    /// asking for the next one while a fade runs.
+    pub(crate) fn frame<Message>(
+        &self,
+        fades: &mut Fades,
+        state: WidgetState,
+        now: Instant,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if let Some(runs) = &self.runs
+            && fades.frame(runs, state, now).1
+        {
+            shell.request_redraw();
+        }
+    }
+
+    /// Gives the closure the line of a field at `state`, `border` giving
+    /// the style's border at any state.
+    pub(crate) fn draw(
+        &self,
+        fades: &Fades,
+        state: WidgetState,
+        border: impl Fn(WidgetState) -> Border,
+    ) {
+        self.line.set(self.runs.as_ref().map(|runs| {
+            faded_look(Some(runs), fades, state, |x| {
+                Look::of_style(None, border(x), Arc::from([]))
+            })
+            .border()
+        }));
+    }
+}
+
+/// The state of a field enabled or not, holding the focus or not, the
+/// pointer over it or not.
+pub(crate) fn field_state(enabled: bool, focused: bool, over: bool) -> WidgetState {
+    if !enabled {
+        return WidgetState::DISABLED;
+    }
+    let mut state = WidgetState::NONE;
+    if focused {
+        state |= WidgetState::FOCUSED;
+    }
+    if over {
+        state |= WidgetState::HOVER;
+    }
+    state
+}
+
+/// The status iced's field is drawn in at `state`.
+pub(crate) fn field_status(state: WidgetState) -> Status {
+    let is_hovered = state.contains(WidgetState::HOVER);
+    if state.contains(WidgetState::DISABLED) {
+        Status::Disabled
+    } else if state.contains(WidgetState::FOCUSED) {
+        Status::Focused { is_hovered }
+    } else if is_hovered {
+        Status::Hovered
+    } else {
+        Status::Active
+    }
+}
+
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
 /// iced's field showing `value`, and `placeholder` while it is empty, in
-/// `style` with its value and selection transparent: the field paints them.
+/// `style` with its value and selection transparent, as the field paints
+/// them, and its line by `fades`.
 fn input_of_style<'a, Message, Renderer>(
     placeholder: &str,
     value: &str,
     style: &StyleFn<'a>,
+    fades: &FieldFades,
 ) -> TextInput<'a, Message, Theme, Renderer>
 where
     Message: Clone,
     Renderer: text::Renderer,
 {
     let inner = Rc::clone(style);
-    TextInput::new(placeholder, value).style(move |theme, status| text_input::Style {
-        value: Color::TRANSPARENT,
-        selection: Color::TRANSPARENT,
-        ..inner(theme, status)
+    let lined = fades.lined();
+    TextInput::new(placeholder, value).style(move |theme, status| {
+        let own = inner(theme, status);
+        text_input::Style {
+            border: lined(own.border),
+            value: Color::TRANSPARENT,
+            selection: Color::TRANSPARENT,
+            ..own
+        }
     })
 }
 
@@ -186,6 +292,7 @@ where
     align_x: alignment::Horizontal,
     enabled: bool,
     style: StyleFn<'a>,
+    fades: FieldFades,
     look: TextLook,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
@@ -208,8 +315,13 @@ where
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
         let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
+        let fades = FieldFades::of(
+            r,
+            &r.input.field(WidgetState::NONE),
+            "input.field(NONE).fades",
+        )?;
         Ok(Self {
-            input: input_of_style(placeholder, value, &style),
+            input: input_of_style(placeholder, value, &style, &fades),
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
@@ -219,6 +331,7 @@ where
             align_x: alignment::Horizontal::Left,
             enabled: false,
             style,
+            fades,
             look: text_look(r)?,
             ring,
             key_ring,
@@ -232,7 +345,7 @@ where
     /// keeps.
     pub(crate) fn with_placeholder(mut self, placeholder: &str) -> Self {
         let value = self.value.to_string();
-        let mut input = input_of_style(placeholder, &value, &self.style)
+        let mut input = input_of_style(placeholder, &value, &self.style, &self.fades)
             .secure(self.secure)
             .line_height(self.line_height)
             .align_x(self.align_x);
@@ -373,8 +486,11 @@ struct State<P: text::Paragraph> {
     now: Instant,
     /// The field's focus and cursor as last seen.
     seen: (bool, cursor::Cursor),
-    /// The status at the last redraw request, as iced keeps its own.
-    status: Option<Status>,
+    /// The field's state at the last redraw request, as iced keeps its own
+    /// status.
+    shown: Option<WidgetState>,
+    /// The line's fades.
+    fades: Fades,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -387,7 +503,8 @@ impl<P: text::Paragraph> State<P> {
             changed: now,
             now,
             seen: (false, cursor::Cursor::default()),
-            status: None,
+            shown: None,
+            fades: Fades::default(),
         }
     }
 
@@ -590,16 +707,9 @@ where
             return;
         };
         let (focused, caret) = state.seen;
-        let over = cursor.is_over(layout.bounds());
-        state.status = Some(if !self.enabled {
-            Status::Disabled
-        } else if focused {
-            Status::Focused { is_hovered: over }
-        } else if over {
-            Status::Hovered
-        } else {
-            Status::Active
-        });
+        let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
+        state.shown = Some(shown);
+        self.fades.frame(&mut state.fades, shown, *now, shell);
         let index = matches!(caret.state(&value), cursor::State::Index(_));
         if focused
             && state.window
@@ -615,8 +725,8 @@ where
         }
     }
 
-    /// iced's field, which paints its fill, border, icon and placeholder;
-    /// then over it the text and the caret, or in a layer clipped to the
+    /// iced's field, which paints its fill, border (by the line's fades),
+    /// icon and placeholder; then over it the text and the caret, or in a layer clipped to the
     /// text box the selection and the text in pieces, where and as iced
     /// would paint them.
     fn draw(
@@ -629,9 +739,16 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let Some(child) = tree.children.first() else {
+        let (Some(child), Some(state)) = (
+            tree.children.first(),
+            state_of::<State<Renderer::Paragraph>>(tree),
+        ) else {
             return;
         };
+        let shown = state.shown.unwrap_or(WidgetState::DISABLED);
+        self.fades.draw(&state.fades, shown, |x| {
+            (self.style)(theme, field_status(x)).border
+        });
         Widget::draw(
             &self.input,
             child,
@@ -642,15 +759,14 @@ where
             cursor,
             viewport,
         );
-        let (Some(state), Some((focused, caret)), Some(text_layout)) = (
-            state_of::<State<Renderer::Paragraph>>(tree),
+        let (Some((focused, caret)), Some(text_layout)) = (
             input_of::<Renderer::Paragraph>(tree),
             layout.children().next(),
         ) else {
             return;
         };
         let bounds = text_layout.bounds();
-        let colors = (self.style)(theme, state.status.unwrap_or(Status::Disabled));
+        let colors = (self.style)(theme, field_status(shown));
         let value = self.shown();
         let raw = state.value.raw();
         let caret = caret.state(&value);

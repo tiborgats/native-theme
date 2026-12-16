@@ -444,3 +444,89 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
     assert!(has(down, enabled), "down is enabled");
     Ok(())
 }
+
+/// A number input's field takes the theme's line by its state, fading as
+/// the text field's does (K194), and each arrow `input.step_arrow`'s colour
+/// by its own button's state and fade (K203): the one left fades out as the
+/// other fades in, a press changes nothing, and a press let go of outside
+/// the button leaves the arrow at rest.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_number_inputs_line_and_arrows_fade() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, lined};
+    use iced_aw::widget::NumberInput;
+    use iced_core::Event;
+    use native_theme::{Color as Native, IconPatch, InputRule};
+
+    let r = lined(|patch, state, part| {
+        let patch = patch.input(InputRule::new().states(state).field(part));
+        if state != WidgetState::HOVER {
+            return patch;
+        }
+        let arrow = |rule: InputRule, r, g, b| {
+            rule.step_arrow(IconPatch::new().color(Native::rgb(r, g, b)))
+        };
+        patch
+            .input(arrow(InputRule::new(), 1.0, 0.0, 0.0))
+            .input(arrow(InputRule::new().states(state), 0.0, 0.0, 1.0))
+    });
+    let input = NumberInput::new(&5_i32, 0..=10, |_| ())
+        .padding(8.0)
+        .id("number");
+    let mut t = Timed::new(number_arrows(&r, input)?, Size::new(160.0, 60.0))?;
+    let [up, down] = Layout::new(&t.window.node)
+        .children()
+        .nth(1)
+        .map(|buttons| buttons.children().map(|b| b.bounds()).collect::<Vec<_>>())
+        .and_then(|buttons| <[Rectangle; 2]>::try_from(buttons).ok())
+        .ok_or("no step buttons")?;
+    let arrow = |t: &Timed<'_>, button: Rectangle| {
+        let mut darkest = [u8::MAX; 3];
+        for x in button.x as u32..(button.x + button.width) as u32 {
+            for y in button.y as u32..(button.y + button.height) as u32 {
+                let p = t.px((x, y));
+                if p[1] < darkest[1] {
+                    darkest = p;
+                }
+            }
+        }
+        darkest
+    };
+    let none = mouse::Cursor::Unavailable;
+    let [on_up, on_down] = [up, down].map(|b| mouse::Cursor::Available(b.center()));
+    let line = (0, t.window.node.bounds().center_y() as u32);
+
+    let _ = t.at(0, none);
+    let (rest, red) = (t.px(line), arrow(&t, up));
+    let _ = t.at(100, on_up);
+    let _ = t.at(200, on_up);
+    let blue = arrow(&t, up);
+    assert!(red[0] > 200 && blue[2] > 200, "{red:?} {blue:?}");
+    let hovered = t.px(line);
+    assert_ne!(rest, hovered);
+    assert_eq!(arrow(&t, down), arrow(t.at(201, on_up), down));
+    let still = arrow(&t, down);
+
+    let _ = t.at(300, on_down);
+    let _ = t.at(350, on_down);
+    assert_between(arrow(&t, up), red, blue, 0.5, "the arrow left");
+    assert_between(arrow(&t, down), still, blue, 0.5, "the other");
+    assert_eq!(t.px(line), hovered, "the pointer still on the field");
+
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = t.at(500, on_down);
+    let _ = t.window.event(press, on_down);
+    let pressed = arrow(t.at(510, on_down), down);
+    assert_between(pressed, still, blue, 1.0, "pressed");
+    let _ = t.window.event(release, none);
+    let _ = t.at(600, none);
+    let _ = t.at(650, none);
+    assert_between(t.px(line), rest, hovered, 0.5, "the pointer gone");
+    assert_eq!(arrow(t.at(700, none), down), still);
+
+    t.window.focus("number");
+    let _ = t.at(800, none);
+    assert_between(t.at(850, none).px(line), rest, [0, 0, 255], 0.5, "focused");
+    Ok(())
+}

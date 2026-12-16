@@ -15,6 +15,7 @@ use iced_core::{
 };
 use native_theme::{IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState};
 
+use crate::fade::{Fades, FlagRuns, looks, mix_colors};
 use crate::{Mapped, Unmapped, to_color};
 
 /// Which way a mark is turned. A shape is stated pointing down, as
@@ -239,6 +240,35 @@ impl MarkPaint {
                 .contains(IconStated::OPACITY)
                 .then_some(style.opacity),
         }
+    }
+}
+
+/// A mark's paint at `state` with its colour and its opacity each summed
+/// over the states its `runs` give ([`Fades::states`]), `paint` giving it
+/// at any state and `handed` the colour where it states none; its opacity
+/// at once where one of the states leaves it unstated.
+pub(crate) fn faded_paint(
+    runs: Option<&FlagRuns<IconStated>>,
+    fades: &Fades,
+    state: WidgetState,
+    handed: Color,
+    paint: impl Fn(WidgetState) -> MarkPaint,
+) -> MarkPaint {
+    let now = paint(state);
+    let Some(runs) = runs else {
+        return now;
+    };
+    let colors = looks(&fades.states(runs, state, IconStated::COLOR), |x| {
+        Some(paint(x).color.unwrap_or(handed))
+    });
+    let opacity: Option<f32> = fades
+        .states(runs, state, IconStated::OPACITY)
+        .iter()
+        .map(|&(x, w)| paint(x).opacity.map(|opacity| opacity * w))
+        .sum();
+    MarkPaint {
+        color: mix_colors(&colors),
+        opacity: opacity.or(now.opacity),
     }
 }
 

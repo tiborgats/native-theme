@@ -14,6 +14,7 @@ use iced_core::{
 };
 use native_theme::{CornerRadius, Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle};
 
+use crate::fade::mix_colors;
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::shadow::{self, Cells, Shape};
 use crate::toolkit::styles::{Line, faded_as_one};
@@ -146,6 +147,42 @@ impl Look {
     /// The fill; `None` where the part states none.
     pub(crate) fn fill(&self) -> Option<Color> {
         self.fill
+    }
+
+    /// The look's line and corners as iced's border: a line of one width
+    /// and colour all round, as [`Self::of_style`]'s is; none for another.
+    pub(crate) fn border(&self) -> Border {
+        let (width, color) = match &self.line {
+            Some(Lines::Uniform { width, color, .. }) => (*width, *color),
+            Some(Lines::Sides { .. }) | None => (0.0, Color::TRANSPARENT),
+        };
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii;
+        Border {
+            color,
+            width,
+            radius: Radius {
+                top_left,
+                top_right,
+                bottom_right,
+                bottom_left,
+            },
+        }
+    }
+
+    /// This look, the part's at the state it is in, with its fill the sum
+    /// of `fill`'s looks' fills and its line the sum of `line`'s looks'
+    /// lines, each by its weight (the shared specification's §2.5, R13; the
+    /// states and weights [`native_theme::fade_states`] gives): a colour by
+    /// the premultiplied colour mix, a width linearly, a line side by side;
+    /// a look with no fill, or no line on a side, counts as the others' at
+    /// alpha 0, a line at their width. Lines of different alignments are
+    /// this look's at once. Everything else is this look's.
+    pub(crate) fn mixed(self, fill: &[(Self, f32)], line: &[(Self, f32)]) -> Self {
+        let fills: Vec<(Option<Color>, f32)> =
+            fill.iter().map(|(look, w)| (look.fill, *w)).collect();
+        let fill = mix_colors(&fills);
+        let line = mix_lines(line).unwrap_or_else(|| self.line.clone());
+        Self { fill, line, ..self }
     }
 
     /// Whether a shadow is drawn.
@@ -292,6 +329,85 @@ impl Look {
             ..self
         }
     }
+}
+
+/// A line's width and colour on each side, top, right, bottom, left (a side
+/// drawn where both hold), and its alignment.
+fn sides_of(line: &Lines) -> ([f32; 4], [Option<Color>; 4], LineAlign) {
+    match line {
+        Lines::Uniform {
+            width,
+            color,
+            align,
+        } => ([*width; 4], [Some(*color); 4], *align),
+        Lines::Sides {
+            widths,
+            colors,
+            align,
+        } => (*widths, *colors, *align),
+    }
+}
+
+/// The lines of `looks` summed side by side, each by its weight
+/// ([`Look::mixed`]): `Some(None)` where no look draws a line, `None` where
+/// two drawn lines differ in alignment.
+fn mix_lines(looks: &[(Look, f32)]) -> Option<Option<Lines>> {
+    let lines: Vec<(Option<_>, f32)> = looks
+        .iter()
+        .map(|(look, w)| (look.line.as_ref().map(sides_of), *w))
+        .collect();
+    let mut aligns = lines
+        .iter()
+        .filter_map(|(sides, _)| sides.as_ref().map(|(_, _, align)| *align));
+    let Some(align) = aligns.next() else {
+        return Some(None);
+    };
+    if aligns.any(|other| other != align) {
+        return None;
+    }
+    let mut widths = [0.0; 4];
+    let mut colors = [None; 4];
+    for (k, (width_k, color_k)) in widths.iter_mut().zip(colors.iter_mut()).enumerate() {
+        let side: Vec<(Option<(f32, Color)>, f32)> = lines
+            .iter()
+            .map(|(sides, w)| {
+                let drawn = sides.as_ref().and_then(|(widths, colors, _)| {
+                    let width = widths.get(k).filter(|width| **width > 0.0)?;
+                    Some((*width, colors.get(k).copied().flatten()?))
+                });
+                (drawn, *w)
+            })
+            .collect();
+        let (sum, weight) = side
+            .iter()
+            .filter_map(|(drawn, w)| drawn.map(|(width, _)| (width * w, *w)))
+            .fold((0.0, 0.0), |(sum, all), (width, w)| (sum + width, all + w));
+        if weight > 0.0 {
+            *width_k = sum / weight;
+            let side: Vec<_> = side
+                .iter()
+                .map(|(drawn, w)| (drawn.map(|(_, color)| color), *w))
+                .collect();
+            *color_k = mix_colors(&side);
+        }
+    }
+    let [first, ..] = widths;
+    let [color, ..] = colors;
+    let uniform =
+        widths.iter().all(|width| *width == first) && colors.iter().all(|other| *other == color);
+    Some(match color {
+        Some(color) if uniform && first > 0.0 => Some(Lines::Uniform {
+            width: first,
+            color,
+            align,
+        }),
+        _ if colors.iter().all(Option::is_none) => None,
+        _ => Some(Lines::Sides {
+            widths,
+            colors,
+            align,
+        }),
+    })
 }
 
 /// The shadows `part` states, front to back; none where it states none.

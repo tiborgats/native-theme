@@ -79,9 +79,9 @@ use native_theme::icons::{
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
 use native_theme::{
-    ButtonQuery, Contrast, Direction, MotionPreference, Orientation, Palette, PartStated,
-    PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated, TextStyle,
-    ThemeContext, Typography, WidgetState,
+    ButtonQuery, Contrast, Direction, IconStated, MotionPreference, Orientation, Palette,
+    PartStated, PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated,
+    TextStyle, ThemeContext, Typography, WidgetState,
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
@@ -9323,7 +9323,7 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             ])
         }
         // The number input's step arrows are `widgets::number_arrows`'s, in
-        // the field's text colour.
+        // `input.step_arrow`'s colours, else the field's text colour.
         _ if under("basic.number_input") => {
             Drawing::enabled(&["styles::text_input.", "crate::widgets::number_arrows"])
         }
@@ -13313,44 +13313,48 @@ const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 /// or right side is under [`AW_NUMBER_STEPS_PADDING`], one over the other
 /// otherwise (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each
 /// `size × 2.5 / 4` against the field's right edge (`:535`, `:577-581`).
-/// The model has no number-input leaf, so nothing in the theme chooses
-/// them. In them `widgets::number_arrows` draws `marks.arrow` where `r`
-/// states it at `combo_box.chevron(NONE)`'s size and line, and iced_aw's
-/// letters stay otherwise, "+" and "-" side by side, "▲" over "▼".
+/// In them `widgets::number_arrows` draws `marks.arrow` where `r` states it,
+/// at `input.step_arrow(NONE)`'s size and line, `combo_box.chevron(NONE)`'s
+/// where unstated, and iced_aw's letters stay otherwise, "+" and "-" side by
+/// side, "▲" over "▼".
 fn number_steps_line(r: &native_theme::ResolvedTheme, pad: Padding) -> String {
     let side_by_side = [pad.top, pad.bottom, pad.right]
         .iter()
         .any(|side| *side < AW_NUMBER_STEPS_PADDING);
-    let arrows = mark_written(
-        r.marks.arrow.as_ref(),
-        &r.combo_box.chevron(WidgetState::NONE),
-    );
-    let layout = match (arrows, side_by_side) {
-        (true, true) => {
-            "side by side, as the field's top, bottom or right padding is under 5 (iced_aw's \
-             own rule), marks.arrow up and down in them at combo_box.chevron(NONE)'s size and \
-             line (widgets::number_arrows)"
-        }
-        (true, false) => {
-            "one over the other, as the field's top, bottom and right padding are 5 or more \
-             (iced_aw's own rule), marks.arrow up and down in them at \
-             combo_box.chevron(NONE)'s size and line (widgets::number_arrows)"
-        }
-        (false, true) => {
-            "+ and - side by side, as the field's top, bottom or right padding is under 5 \
-             (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
-             marks.arrow or not its size and line"
-        }
-        (false, false) => {
-            "▲ and ▼ one over the other, as the field's top, bottom and right padding are 5 \
-             or more (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
-             marks.arrow or not its size and line"
-        }
+    let own = r.input.step_arrow(WidgetState::NONE);
+    let chevron = r.combo_box.chevron(WidgetState::NONE);
+    let colour = if own.stated.contains(IconStated::COLOR) {
+        "input.step_arrow's colours"
+    } else {
+        "the field's text colour"
     };
-    format!(
-        "step buttons: iced_aw's places, {layout}, against the field's right edge, in the \
-         field's text colour"
-    )
+    let (arrow, home) = if own.stated.contains(IconStated::SIZE) {
+        (own, "input.step_arrow(NONE)")
+    } else {
+        (chevron, "combo_box.chevron(NONE)")
+    };
+    let written = format!(
+        "marks.arrow up and down in them at {home}'s size and line (widgets::number_arrows)"
+    );
+    let layout = match (mark_written(r.marks.arrow.as_ref(), &arrow), side_by_side) {
+        (true, true) => format!(
+            "side by side, as the field's top, bottom or right padding is under 5 (iced_aw's \
+             own rule), {written}"
+        ),
+        (true, false) => format!(
+            "one over the other, as the field's top, bottom and right padding are 5 or more \
+             (iced_aw's own rule), {written}"
+        ),
+        (false, true) => "+ and - side by side, as the field's top, bottom or right padding is \
+             under 5 (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
+             marks.arrow or not its size and line"
+            .to_owned(),
+        (false, false) => "▲ and ▼ one over the other, as the field's top, bottom and right \
+             padding are 5 or more (iced_aw's own rule), at its text size × 2.5 / 4, as the \
+             theme states no marks.arrow or not its size and line"
+            .to_owned(),
+    };
+    format!("step buttons: iced_aw's places, {layout}, against the field's right edge, in {colour}")
 }
 
 /// Whether the installed 0.8.0 theme outlines the slider's handle at rest:
@@ -15796,8 +15800,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // and height as [`themed_text_field`] sets a field's.
     let input_field = next.input.field(WidgetState::NONE);
     let inp_pad = input_padding(next);
-    // Its step buttons the connector's `widgets::number_arrows`:
-    // `marks.arrow` up and down in the field's text colour, iced_aw's
+    // Its field's style and its step buttons the connector's
+    // `widgets::number_arrows`: `marks.arrow` up and down, iced_aw's
     // letters where the theme states no arrow.
     let number = native_theme_iced::widgets::number_arrows(
         next,
@@ -15812,10 +15816,6 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             ))
             .themed_font(&input_label, |field, font| field.font(font))
             .padding(inp_pad)
-            .themed_style(
-                native_theme_iced::styles::text_input(next),
-                |field, style| field.input_style(style),
-            )
             .width(Length::Fixed(BASIC_WIDTH)),
     )
     .unwrap_or_else(|unmapped| text(unmapped.to_string()).body(next).into());

@@ -7,7 +7,9 @@ use crate::widgets::drop_down::tests::{
     Picked, SIZE, field, framed, k185_keys, key_event, letter, list, named, near, press, px, send,
     shot,
 };
-use crate::widgets::text_field::tests::{TestResult, Window, kde};
+use crate::widgets::text_field::tests::{
+    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
+};
 
 const ID: &str = "combo-box";
 
@@ -298,6 +300,67 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
         near(drawn, hex(0x424447), 6.0),
         "focused, at rest {drawn:?}"
     );
+    Ok(())
+}
+
+/// The editable box's line is the text field's, its focus mixing the line
+/// of that moment without it (K194).
+#[test]
+fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.input(native_theme::InputRule::new().states(state).field(part))
+    });
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    assert_focus_fades_from_the_hovered_line(ours.into(), SIZE, (0, 10), Point::new(80.0, 10.0), ID)
+}
+
+/// K203: the editable box's arrow fades both ways in 100 ms with the
+/// pointer on its column, and turns round from where it stands.
+#[test]
+fn the_arrow_fades_with_the_pointer_on_its_column() -> TestResult {
+    let r = arrow_theme(
+        native_theme::Color::rgb(1.0, 0.0, 0.0),
+        native_theme::Color::rgb(0.0, 0.0, 1.0),
+    );
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(ours.into(), SIZE)?;
+    let at = t.window.node.bounds();
+    let on = Point::new(
+        at.x + at.width - look.padding.right - column_width / 2.0,
+        at.center_y(),
+    );
+    let over = mouse::Cursor::Available(on);
+    // The darkest pixel of the arrow's column but for the line's, as the
+    // green of both colours is 0: its red and blue are the arrow's.
+    let arrow = |t: &Timed<'_>| {
+        let mut darkest = [u8::MAX; 3];
+        for x in (on.x - 5.0) as u32..(on.x + 5.0) as u32 {
+            for y in (on.y - 5.0) as u32..(on.y + 5.0) as u32 {
+                let p = t.px((x, y));
+                if p[1] < darkest[1] {
+                    darkest = p;
+                }
+            }
+        }
+        darkest
+    };
+    let red = arrow(t.at(0, none));
+    let _ = t.at(100, over);
+    let blue = arrow(t.at(200, over));
+    assert!(red[0] > 200 && blue[2] > 200, "{red:?} {blue:?}");
+    let _ = t.at(300, none);
+    assert_between(arrow(t.at(350, none)), blue, red, 0.5, "left");
+    let _ = t.at(370, over);
+    assert_between(arrow(t.at(390, over)), blue, red, 0.5, "turned round");
+    assert_eq!(arrow(t.at(440, over)), blue);
+    assert!(!t.redraw);
     Ok(())
 }
 

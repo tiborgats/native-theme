@@ -242,8 +242,11 @@ let controls: Column<'_, Message> = column![
   and, where the application says the header is hovered, under the
   pointer (the renderer's own chevron where the theme states no arrow).
 - `widgets::number_arrows` (feature `iced_aw`) — `iced_aw`'s `NumberInput`
-  with `marks.arrow` up and down at its step buttons, in the field's text
-  colour, in place of its font's letters.
+  in the theme's field, its line fading as `input.field`'s fades state, with
+  `marks.arrow` up and down at its step buttons, in place of its font's
+  letters: in `input.step_arrow`'s colour for the button at rest, under the
+  pointer, pressed and unable to step, fading as that states, or in the
+  field's text colour where the theme leaves it unstated.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
   `section`, `panel`, `bar`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
   with rows, separators and headings of the connector's own: a row draws

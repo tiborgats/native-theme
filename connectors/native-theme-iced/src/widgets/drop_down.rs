@@ -22,6 +22,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::row::{Label, RowLook, merged, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
+use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::mapping::{padding_inside, padding_with};
 use crate::paint::{Look, paint_part};
@@ -150,6 +151,8 @@ pub(crate) struct DropDownLook {
     /// The editable box's arrow at rest, under the pointer and disabled
     /// (`combo_box.edit_chevron`).
     pub(crate) edit_arrow: [MarkPaint; 3],
+    /// That arrow's fades, where the theme states them.
+    pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
     /// A colour's box in the field and in a row (`combo_box.swatch`),
     /// where the theme states it.
     pub(crate) swatch: Option<ColorSwatch>,
@@ -293,6 +296,11 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             edit(WidgetState::HOVER),
             edit(WidgetState::DISABLED),
         ],
+        edit_fades: FlagRuns::of(
+            r,
+            c.edit_chevron(WidgetState::NONE).stated_fades(),
+            "combo_box.edit_chevron(NONE).fades",
+        )?,
     })
 }
 

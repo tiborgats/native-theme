@@ -575,8 +575,9 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
   unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application
   says it, since iced's button tells its content no status.
 - **A number input's arrows** (K46). iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
-  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at `combo_box.chevron`'s size and stroke (as the sorted header's arrow), at its two buttons' places, read from its
-  layout, in the field's text colour by state, as the showcase's `number_steps` colours them today, which moves here.
+  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at `input.step_arrow`'s size and stroke (`combo_box.chevron`'s where unstated), at its two buttons' places, read
+  from its layout, each in `input.step_arrow`'s colour for its own button's state by that arrow's fades (K203), in the field's text colour by state where the theme leaves it unstated. It sets the field's
+  style itself (`styles::text_input`, replacing an application's), so that the field's line fades as a text field's (K194).
 
 *Decided:* a check box of ours: iced's draws a glyph of a font, has no mixed state and no focus. SVG and not a canvas, see the rules.
 *Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box (off, on and mixed, each at rest,
