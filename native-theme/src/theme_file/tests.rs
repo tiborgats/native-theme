@@ -15,8 +15,8 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconStated,
-    PartStated, TextDecoration,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
+    IconStated, PartStated, TextDecoration,
 };
 use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -1146,9 +1146,11 @@ mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
+menu_hover_close_ms = 450
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
+text_box_height = 21.0
 
 [[widgets.input.rules]]
 states = ["hover"]
@@ -1178,6 +1180,8 @@ title.color = "#00ff00"
 cell_min_height = 30.0
 cell_extra_width = 4.0
 highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
+refused_day_fill = "#ff0000"
+refused_day_hover_fill = "#00ff00"
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1208,10 +1212,18 @@ icon_size = 20.0
 icon_room = 4.0
 sort_arrow_gap = 6.0
 header_align = "start"
+grid_color_disabled = "#ff0000"
+
+[[widgets.list.rules]]
+header_rest.fill = "#00ff00"
 
 [[widgets.list.rules]]
 states = ["hover"]
 sort_arrow.color = "#0000ff"
+
+[[widgets.list.rules]]
+states = ["disabled"]
+item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
 
 [widgets.sidebar]
 width = 200.0
@@ -1227,6 +1239,7 @@ row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
 swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+list_enter_reaches_parent = false
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
@@ -1252,6 +1265,11 @@ fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+label_gap = 7.0
+label_end_inset = 3.0
+
+[[widgets.progress_bar.rules]]
+label.color = "#0000ff"
 
 [widgets.group_box]
 title_align = "start"
@@ -1324,12 +1342,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
+    assert_eq!(resolved.timings.menu_hover_close_ms, Some(450));
     assert_eq!(
         resolved.timings.tooltip_hide_per_char,
         Some(TooltipCharTime::new(50, 80))
     );
 
     assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(resolved.input.text_box_height, Some(21.0));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
     assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
@@ -1367,6 +1387,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.tooltip.exit_transition, quart);
     assert_eq!(resolved.popover.exit_transition, quart);
     assert_eq!(resolved.combo_box.list_exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1378,6 +1399,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
         calendar.highlight_margin,
         Some(Edges::new(2.0, 3.0, 2.0, 3.0))
     );
+    assert_eq!(calendar.refused_day_fill, Some(RED));
+    assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
     assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
@@ -1407,6 +1430,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.icon_size, Some(20.0));
     assert_eq!(resolved.list.icon_room, Some(4.0));
     assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    let item_icon = resolved.list.item_icon(WidgetState::DISABLED);
+    assert_eq!(item_icon.opacity, 0.25);
+    assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
+    let header_rest = resolved.list.header_rest(WidgetState::NONE);
+    assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
@@ -1458,6 +1487,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
     );
+    let bar = &resolved.progress_bar;
+    assert_eq!((bar.label_gap, bar.label_end_inset), (Some(7.0), Some(3.0)));
+    assert_eq!(bar.label(WidgetState::NONE).color, BLUE);
     assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
     assert_eq!(
         resolved.group_box.title_padding,
@@ -1535,8 +1567,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(marks.mixed);
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(timings.menu_hover_close_ms);
+    differs_from_base!(list.grid_color_disabled);
+    differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
+    differs_from_base!(input.text_box_height);
     differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
@@ -1558,6 +1594,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.cell_min_height);
     differs_from_base!(calendar.cell_extra_width);
     differs_from_base!(calendar.highlight_margin);
+    differs_from_base!(calendar.refused_day_fill);
+    differs_from_base!(calendar.refused_day_hover_fill);
+    differs_from_base!(progress_bar.label_gap);
+    differs_from_base!(progress_bar.label_end_inset);
     assert_ne!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         base.checkbox.container(WidgetState::NONE).padding
@@ -1756,6 +1796,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
             "widgets.input.step_column[2]",
+        ),
+        (
+            "[widgets.input]\ntext_box_height = -18.0",
+            "widgets.input.text_box_height",
         ),
         (
             "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",

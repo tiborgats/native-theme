@@ -35,7 +35,8 @@ pub struct ColorSwatch {
     /// [`ListWidget::item_label`](crate::ListWidget::item_label), queried as
     /// a list's row in a view with the focus (`SELECTED` the current row,
     /// `HOVER` the pointer's, `PRESSED` with it while a button is held
-    /// there, `DISABLED` a disabled row, never with `SELECTED`), the
+    /// there, `DISABLED` a disabled row, never with `SELECTED`:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED)), the
     /// highlight this far inside the row in place of the list highlight's
     /// margin, under the box.
     pub highlight_margin: Edges,
@@ -130,6 +131,10 @@ pub struct ComboBoxWidget {
     /// How the open list vanishes: its opacity from 1 to 0 over this
     /// transition; `None` where no source states it (it is gone at once).
     pub list_exit_transition: Option<Transition>,
+    /// Whether Enter or Return on the open list, having chosen the row and
+    /// closed the list, also reaches the window, where a dialog's default
+    /// button takes it. `None` where no source states it: it does not.
+    pub list_enter_reaches_parent: Option<bool>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -178,6 +183,7 @@ impl ComboBoxWidget {
             max_rows: None,
             swatch: None,
             list_exit_transition: None,
+            list_enter_reaches_parent: None,
             field,
             label,
             list: unstated_part(),

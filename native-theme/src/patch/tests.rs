@@ -1484,6 +1484,8 @@ fn spacing_scale_leaves_a_control_s_own_sizes() {
     let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
     assert!(base.input.step_column.is_some());
     assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.text_box_height.is_some());
+    assert_eq!(theme.input.text_box_height, base.input.text_box_height);
     assert!(base.slider.tick_length_above_only.is_some());
     assert_eq!(
         theme.slider.tick_length_above_only,

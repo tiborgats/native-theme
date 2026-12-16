@@ -246,6 +246,7 @@
     "drag_threshold_px": 10.0,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": 150,
+    "menu_hover_close_ms": 300,
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null
   },
@@ -912,7 +913,19 @@
     "icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     }
   },
   "input": {
@@ -923,6 +936,7 @@
       20.0,
       20.0
     ],
+    "text_box_height": 18.0,
     "field": {
       "exclusive": [
         [
@@ -1062,7 +1076,7 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 4.890625
       },
       "rules": [
         {
@@ -1093,7 +1107,8 @@
     },
     "placeholder": {
       "base": {
-        "color": "#a1a9b1"
+        "color": "#a1a9b1",
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -1107,7 +1122,19 @@
       ]
     },
     "helper_text": {
-      "base": {}
+      "base": {
+        "color": "#a1a9b1"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#4a4e53"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {
@@ -1169,6 +1196,7 @@
     "origin": "native",
     "disabled_opacity": 1.0,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "exclusive": [
         [
@@ -1349,7 +1377,19 @@
       ]
     },
     "helper_text": {
-      "base": {}
+      "base": {
+        "color": "#a1a9b1"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#4a4e53"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {}
@@ -2497,6 +2537,8 @@
       "width": 14.0,
       "color": "#355a6f"
     },
+    "label_gap": 4.0,
+    "label_end_inset": 2.0,
     "track": {
       "base": {
         "fill": "#3e4144",
@@ -2584,6 +2626,30 @@
           "fill": {
             "fill": "#2f3338",
             "stroke": "none"
+          }
+        }
+      ]
+    },
+    "label": {
+      "base": {
+        "family": "Noto Sans",
+        "color": "#fcfcfc",
+        "size_px": 13.0,
+        "weight": 400,
+        "style": "normal",
+        "line_height": 18.0,
+        "defined_size": {
+          "pt": 10.0
+        },
+        "centre_baseline": 5.046875
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#606263"
           }
         }
       ]
@@ -3390,7 +3456,19 @@
     "icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "submenu_arrow": {
       "base": {
@@ -3488,7 +3566,8 @@
             "disabled"
           ],
           "item": {
-            "fill": "none"
+            "fill": "none",
+            "stroke": "none"
           }
         }
       ]
@@ -3535,6 +3614,7 @@
     "icon_room": 2.0,
     "sort_arrow_gap": 4.0,
     "header_align": "center",
+    "grid_color_disabled": "#282c30",
     "container": {
       "exclusive": [
         [
@@ -4301,6 +4381,72 @@
           }
         }
       ]
+    },
+    "item_icon": {
+      "base": {},
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
+    },
+    "header_rest": {
+      "base": {
+        "fill": "#292c30",
+        "stroke": {
+          "top": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "right": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "bottom": {
+            "width": 1.0,
+            "paint": "#fcfcfc1a"
+          },
+          "left": {
+            "width": 0.0,
+            "paint": "none"
+          }
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "header_rest": {
+            "fill": "#272a2e",
+            "stroke": {
+              "top": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "right": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "bottom": {
+                "width": 1.0,
+                "paint": "#6d6f721a"
+              },
+              "left": {
+                "width": 0.0,
+                "paint": "none"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "sidebar": {
@@ -4719,7 +4865,19 @@
     "item_icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "section_header": {
       "base": {}
@@ -4949,10 +5107,44 @@
     "button_icon": {
       "base": {
         "size": 22.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_icon": {
+            "color": "#6e6e6e",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "separator": {
-      "base": {}
+      "base": {
+        "fill": "#535659",
+        "margin": {
+          "top": 0.0,
+          "right": 3.0,
+          "bottom": 0.0,
+          "left": 4.0
+        },
+        "min_size": [
+          1.0,
+          "none"
+        ]
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "separator": {
+            "fill": "#35383b"
+          }
+        }
+      ]
     }
   },
   "status_bar": {
@@ -5033,6 +5225,7 @@
       "delay_ms": 0,
       "timing": "quart_out"
     },
+    "list_enter_reaches_parent": true,
     "field": {
       "exclusive": [
         [
@@ -5732,7 +5925,8 @@
     },
     "separator": {
       "base": {
-        "fill": "none"
+        "fill": "none",
+        "stroke": "none"
       }
     }
   },
@@ -6387,10 +6581,10 @@
           ],
           "variant": "error",
           "container": {
-            "fill": "#2b2427",
+            "fill": "#3a343a",
             "stroke": {
               "width": 1.0,
-              "color": "#5d2c33",
+              "color": "#673840",
               "align": "outside"
             }
           }
@@ -6412,10 +6606,10 @@
           ],
           "variant": "warning",
           "container": {
-            "fill": "#2d2722",
+            "fill": "#3c3834",
             "stroke": {
               "width": 1.0,
-              "color": "#663c18",
+              "color": "#704825",
               "align": "outside"
             }
           }
@@ -6437,10 +6631,10 @@
           ],
           "variant": "success",
           "container": {
-            "fill": "#1f2b28",
+            "fill": "#2e3b3b",
             "stroke": {
               "width": 1.0,
-              "color": "#215038",
+              "color": "#2b5c45",
               "align": "outside"
             }
           }
@@ -6462,10 +6656,10 @@
           ],
           "variant": "information",
           "container": {
-            "fill": "#202b31",
+            "fill": "#303b44",
             "stroke": {
               "width": 1.0,
-              "color": "#285065",
+              "color": "#335c72",
               "align": "outside"
             }
           }
@@ -6500,7 +6694,18 @@
       "base": {
         "size": 22.0,
         "rendering_mode": "multicolor"
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     }
   },
   "tag": {
@@ -6681,10 +6886,10 @@
           ],
           "variant": "error",
           "container": {
-            "fill": "#2b2427",
+            "fill": "#3a343a",
             "stroke": {
               "width": 1.0,
-              "color": "#5d2c33",
+              "color": "#673840",
               "align": "outside"
             }
           }
@@ -6706,10 +6911,10 @@
           ],
           "variant": "warning",
           "container": {
-            "fill": "#2d2722",
+            "fill": "#3c3834",
             "stroke": {
               "width": 1.0,
-              "color": "#663c18",
+              "color": "#704825",
               "align": "outside"
             }
           }
@@ -6731,10 +6936,10 @@
           ],
           "variant": "success",
           "container": {
-            "fill": "#1f2b28",
+            "fill": "#2e3b3b",
             "stroke": {
               "width": 1.0,
-              "color": "#215038",
+              "color": "#2b5c45",
               "align": "outside"
             }
           }
@@ -6756,10 +6961,10 @@
           ],
           "variant": "information",
           "container": {
-            "fill": "#202b31",
+            "fill": "#303b44",
             "stroke": {
               "width": 1.0,
-              "color": "#285065",
+              "color": "#335c72",
               "align": "outside"
             }
           }
@@ -6789,7 +6994,7 @@
           ],
           "variant": "error",
           "label": {
-            "color": "#dbd5d8"
+            "color": "#dedadd"
           }
         },
         {
@@ -6804,7 +7009,7 @@
           ],
           "variant": "warning",
           "label": {
-            "color": "#dbd6d2"
+            "color": "#dedbd9"
           }
         },
         {
@@ -6819,7 +7024,7 @@
           ],
           "variant": "success",
           "label": {
-            "color": "#d1dbd9"
+            "color": "#d5dedd"
           }
         },
         {
@@ -6834,7 +7039,7 @@
           ],
           "variant": "information",
           "label": {
-            "color": "#cfd7dc"
+            "color": "#d4dbdf"
           }
         }
       ]
@@ -7041,7 +7246,9 @@
       "right": 2.0,
       "bottom": 1.0,
       "left": 2.0
-    }
+    },
+    "refused_day_fill": "#212427",
+    "refused_day_hover_fill": "#25282b"
   },
   "custom_colors": {},
   "custom_metrics": {}

@@ -1350,7 +1350,7 @@ macro_rules! ruled_widget {
 ruled_widget! {
     ButtonWidget { origin, icon_text_gap, disabled_opacity; body, label, icon }
     InputWidget {
-        origin, disabled_opacity, step_column;
+        origin, disabled_opacity, step_column, text_box_height;
         field, text, placeholder, helper_text, step_arrow
     }
     CheckboxWidget {
@@ -1369,7 +1369,10 @@ ruled_widget! {
         origin, tick_length, tick_length_above_only, disabled_opacity;
         track, active_track, thumb, tick
     }
-    ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
+    ProgressBarWidget {
+        origin, indeterminate_period_ms, indeterminate_stripes, label_gap, label_end_inset;
+        track, fill, label
+    }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;
@@ -1383,8 +1386,9 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align;
-        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled;
+        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
+        item_icon, header_rest
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
@@ -1396,7 +1400,7 @@ ruled_widget! {
     }
     ComboBoxWidget {
         origin, arrow_area_width, disabled_opacity, row_padding, max_rows, swatch,
-        list_exit_transition;
+        list_exit_transition, list_enter_reaches_parent;
         field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {

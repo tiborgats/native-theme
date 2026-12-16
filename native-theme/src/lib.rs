@@ -207,6 +207,8 @@ pub(crate) mod gnome;
 /// - [`icons::load_icon`] and [`icons::load_icon_indicator`], which load from
 ///   whichever set they are given.
 /// - The icon-set choice of a settings UI, [`icons::IconSetChoice`].
+/// - An icon in its greys, [`icons::gray`] and [`icons::gray_icon`], for a
+///   style that states [`IconRenderingMode::Grayscale`].
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(crate) mod kde;
