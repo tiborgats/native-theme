@@ -62,8 +62,19 @@ struct Times {
     again: Option<(Duration, Duration)>,
     /// How long it stays once the pointer has left its control.
     linger: Duration,
-    /// How long it stays at all.
-    stay: Option<Duration>,
+}
+
+/// How long a tooltip saying `text` stays at all: longer by the theme's
+/// time for each UTF-16 unit of it beyond those that add none.
+fn stay(text: &str, cx: &App) -> Option<Duration> {
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    let plain = r.timings.tooltip_hide_ms?;
+    let Some(per) = r.timings.tooltip_hide_per_char else {
+        return Some(millis(plain));
+    };
+    let units = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
+    let more = units.saturating_sub(per.after_chars).saturating_mul(per.ms);
+    Some(millis(plain.saturating_add(more)))
 }
 
 impl Times {
@@ -74,7 +85,6 @@ impl Times {
                 show: defaults.show_delay(),
                 again: None,
                 linger: defaults.grace_period(),
-                stay: None,
             };
         };
         let t = &r.timings;
@@ -90,7 +100,6 @@ impl Times {
             linger: t
                 .tooltip_linger_ms
                 .map_or_else(|| defaults.grace_period(), millis),
-            stay: t.tooltip_hide_ms.map(millis),
         }
     }
 }
@@ -251,7 +260,7 @@ impl Tips {
         let Some(at) = trigger.bounds() else {
             return;
         };
-        let times = Times::of(cx);
+        let stay = stay(&trigger.text, cx);
         let tooltip = cx.new(|_| Tooltip::appearing(trigger.text.clone(), moves));
         let view = tooltip.clone();
         let request = TooltipRequest::new(at, move |_, _| view.clone().into())
@@ -265,9 +274,8 @@ impl Tips {
             at,
         });
         self.last = Some(cx.background_executor().now());
-        self.staying = times
-            .stay
-            .map(|stay| Self::later(stay, |tips, _, cx| tips.take_down(true, cx), window, cx));
+        self.staying =
+            stay.map(|stay| Self::later(stay, |tips, _, cx| tips.take_down(true, cx), window, cx));
         cx.notify();
     }
 
@@ -481,7 +489,7 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// `tooltip_show_ms`, or after `tooltip_reshow_delay_ms` while less than
 /// `tooltip_reshow_ms` have passed since the last one was shown. It stays
 /// `tooltip_linger_ms` after the pointer has left, and `tooltip_hide_ms` at
-/// most; a press, a key, the wheel or a change of focus or of window takes
+/// most, a long text longer by `tooltip_hide_per_char`; a press, a key, the wheel or a change of focus or of window takes
 /// it away and ends the shorter delay. It fades in over `tooltip.panel`'s `transition`
 /// and out over `tooltip.exit_transition`, and goes from one control to the
 /// next without either. Where the theme states no time, gpui-base's

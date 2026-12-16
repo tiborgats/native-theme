@@ -834,9 +834,6 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   after one of gpui-component's, or before one, the whole delay is waited.
   Under kde-breeze the last 200 of the 600 ms over which ours vanishes, at an
   opacity of 0.013 and less, fall under one of gpui-component's that comes.
-  The time a long text
-  adds to a tooltip's stay (`timings.tooltip_hide_per_char`) is not read yet:
-  every tooltip stays `tooltip_hide_ms`.
 - **Menus and lists that vanish:** `widgets::Menu` leaves over
   `menu.exit_transition`, a drop-down's list over
   `combo_box.list_exit_transition`; gpui-component removes its own menus and

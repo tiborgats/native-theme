@@ -231,6 +231,40 @@ fn a_tooltip_stays_ten_seconds(cx: &mut TestAppContext) {
     assert!(!stands_in(cx, 5_000), "nor does it come again by itself");
 }
 
+/// K82: 40 ms longer for each UTF-16 unit of its text beyond 100; where the
+/// theme states no such time, the plain 10 seconds.
+#[gpui::test]
+fn a_long_tip_stays_longer(cx: &mut TestAppContext) {
+    let mut plain = kde();
+    plain.timings.tooltip_hide_per_char = None;
+    // A floppy disk is one character of two units.
+    let long = || format!("{}\u{1f4be}", "i".repeat(148));
+    for (r, text, stay) in [
+        (kde(), "i".repeat(100), 10_000),
+        (kde(), long(), 12_000),
+        (plain, long(), 10_000),
+    ] {
+        let mut app = cx.new_app();
+        let build: Build = Box::new(move |window, cx| {
+            div()
+                .pt(px(60.))
+                .child(hosted_tooltip(
+                    control("a", 120., 30.),
+                    text.clone(),
+                    window,
+                    cx,
+                ))
+                .into_any_element()
+        });
+        let mut cx = hosted_in(&mut app, &r, build);
+        let cx = &mut cx;
+        rested(cx, "a");
+        assert!(stands_in(cx, stay - 1), "1 ms before {stay}");
+        assert!(!stands_in(cx, 1), "{stay} ms after it was shown");
+        assert!(vanishes(cx));
+    }
+}
+
 /// gpui's own tooltip, with the theme's one delay, in a window whose `Root`
 /// is older than the theme.
 #[gpui::test]
