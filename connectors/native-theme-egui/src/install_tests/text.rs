@@ -260,35 +260,40 @@ fn the_composition_underline_without_a_plan_is_eguis_faces() -> Res<()> {
 /// has no line for keeps egui's and is reported.
 #[test]
 fn composed_text_of_another_kind() -> Res<()> {
-    let adwaita = themes(Preset::Adwaita, |_| {});
-    assert_eq!(
-        adwaita[0].typography.composition_underline, None,
-        "the premise"
-    );
-    let kind = |kind| {
-        themes(Preset::KdeBreeze, |r| {
-            r.typography.composition_underline = Some(TextDecoration {
-                kind,
-                color: Some(Color::from_srgb8(1, 2, 3, 255)),
-                thickness: Some(2.5),
-            });
-        })
-    };
     let note = Note::Unmapped {
         path: "typography.composition_underline.kind",
     };
-    for scheme in SCHEMES {
-        let ime = scheme.default_style().visuals.ime_composition;
-        let own = [ime.active_underline_stroke, ime.inactive_underline_stroke];
-        for (themes, want, noted) in [
-            (adwaita.clone(), own, false),
-            (kind(DecorationKind::None), [Stroke::NONE; 2], false),
-            (kind(DecorationKind::LineThrough), own, true),
-            (kind(DecorationKind::WavyUnderline), own, true),
-        ] {
-            let atlas = atlas(&themes, None)?;
-            assert_eq!(lines(&atlas, scheme), want);
-            assert_eq!(atlas.notes().contains(&note), noted);
+    for (kind, drawn, noted) in [
+        (None, true, false),
+        (Some(DecorationKind::None), false, false),
+        (Some(DecorationKind::LineThrough), true, true),
+        (Some(DecorationKind::WavyUnderline), true, true),
+    ] {
+        let atlas = match kind {
+            None => {
+                let adwaita = themes(Preset::Adwaita, |_| {});
+                let stated = adwaita[0].typography.composition_underline;
+                assert_eq!(stated, None, "the premise");
+                atlas(&adwaita, None)?
+            }
+            Some(kind) => {
+                let line = TextDecoration {
+                    kind,
+                    color: Some(Color::from_srgb8(1, 2, 3, 255)),
+                    thickness: Some(2.5),
+                };
+                let breeze = themes(Preset::KdeBreeze, |r| {
+                    r.typography.composition_underline = Some(line);
+                });
+                atlas(&breeze, None)?
+            }
+        };
+        assert_eq!(atlas.notes().contains(&note), noted, "{kind:?}");
+        for scheme in SCHEMES {
+            let ime = scheme.default_style().visuals.ime_composition;
+            let own = [ime.active_underline_stroke, ime.inactive_underline_stroke];
+            let want = if drawn { own } else { [Stroke::NONE; 2] };
+            assert_eq!(lines(&atlas, scheme), want, "{kind:?}");
         }
     }
     Ok(())
