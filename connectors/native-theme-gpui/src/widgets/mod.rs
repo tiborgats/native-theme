@@ -1058,7 +1058,7 @@ into_element!(Expander);
 // The text fields (0.8.3 spec, the gpui part, G4).
 mod text_field;
 
-pub use text_field::TextField;
+pub use text_field::{InputMenuLabels, TextField};
 
 into_element!(TextField);
 

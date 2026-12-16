@@ -303,6 +303,26 @@ impl MenuBuilder {
     }
 }
 
+/// `menu` opened at `at`, a press's place or an element's corner: its top
+/// start corner there, its top right corner right to left, as
+/// `QMenu::popup` moves the menu left by its width under a right-to-left
+/// layout (qmenu.cpp), kept `VIEWPORT_MARGIN` inside the window.
+pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
+    let anchor = if LayoutDirection::global(cx).is_rtl() {
+        Anchor::TopRight
+    } else {
+        Anchor::TopLeft
+    };
+    deferred(
+        Positioner::corner(anchor, at)
+            .margin(px(VIEWPORT_MARGIN))
+            .occlude()
+            .child(menu),
+    )
+    .with_priority(1)
+    .into_any_element()
+}
+
 /// The parts a menu's row is drawn from at one state.
 #[derive(Clone, Debug)]
 struct RowState {
@@ -2453,11 +2473,6 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
         let (by_pointer, by_key) = (self.build.clone(), self.build);
         let (pointer_state, key_state) = (state.clone(), state);
         let (pointer_bounds, key_bounds) = (bounds.clone(), bounds);
-        let anchor = if rtl {
-            Anchor::TopRight
-        } else {
-            Anchor::TopLeft
-        };
         div()
             .id(self.id)
             .relative()
@@ -2482,16 +2497,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             )
             .child(OpenedOn {
                 draws,
-                menu: open.map(|(menu, at, _)| {
-                    deferred(
-                        Positioner::corner(anchor, at)
-                            .margin(px(VIEWPORT_MARGIN))
-                            .occlude()
-                            .child(menu),
-                    )
-                    .with_priority(1)
-                    .into_any_element()
-                }),
+                menu: open.map(|(menu, at, _)| popup_at(menu, at, cx)),
             })
     }
 }

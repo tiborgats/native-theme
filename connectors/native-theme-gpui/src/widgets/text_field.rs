@@ -152,9 +152,24 @@ trait FieldState: 'static + Sized {
     fn masked_all_selected(&self) -> bool;
     fn restyle(&mut self, style: InputEditorStyle);
     fn decorate(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>);
+    /// Sets what a right click on the field opens in place of component's
+    /// menu.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler);
+    /// The misspelled word the context menu was opened on.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling>;
 }
 
 impl FieldState for InputState {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler) {
+        self.on_context_menu(handler);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling> {
+        self.context_menu_misspelling(cx)
+    }
     fn is_off(&self) -> bool {
         self.presentation().is_disabled()
     }
@@ -177,6 +192,14 @@ impl FieldState for InputState {
 }
 
 impl FieldState for TextareaState {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler) {
+        self.on_context_menu(handler);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling> {
+        self.context_menu_misspelling(cx)
+    }
     fn is_off(&self) -> bool {
         self.presentation().is_disabled()
     }
@@ -635,6 +658,236 @@ impl RenderOnce for TextField {
     }
 }
 
+/// The labels of a themed text field's context menu, drawn as a
+/// [`super::Menu`] where the menu is not the system's (Linux and the other
+/// systems but macOS and Windows; 0.8.3 spec, the gpui part, G9). English,
+/// as gpui-component's own `en` labels (locales/ui.yml, `Input`), unless
+/// the application sets its own ([`InputMenuLabels::set_global`]):
+/// component's translations are its own, and the rows it builds cannot be
+/// read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct InputMenuLabels {
+    /// "Cut".
+    pub cut: SharedString,
+    /// "Copy".
+    pub copy: SharedString,
+    /// "Paste".
+    pub paste: SharedString,
+    /// "Select All".
+    pub select_all: SharedString,
+    /// "No Guesses Found", a misspelled word's row where the checker has
+    /// none.
+    pub no_guesses: SharedString,
+    /// "Learn Spelling".
+    pub learn_spelling: SharedString,
+    /// "Go to Definition", in a code editor.
+    pub go_to_definition: SharedString,
+    /// "Show Code Actions", in a code editor.
+    pub show_code_actions: SharedString,
+}
+
+impl Default for InputMenuLabels {
+    fn default() -> Self {
+        Self {
+            cut: "Cut".into(),
+            copy: "Copy".into(),
+            paste: "Paste".into(),
+            select_all: "Select All".into(),
+            no_guesses: "No Guesses Found".into(),
+            learn_spelling: "Learn Spelling".into(),
+            go_to_definition: "Go to Definition".into(),
+            show_code_actions: "Show Code Actions".into(),
+        }
+    }
+}
+
+impl gpui::Global for InputMenuLabels {}
+
+macro_rules! label_setters {
+    ($($(#[$doc:meta])* $name:ident;)*) => {
+        $(
+            $(#[$doc])*
+            #[must_use]
+            pub fn $name(mut self, label: impl Into<SharedString>) -> Self {
+                self.$name = label.into();
+                self
+            }
+        )*
+    };
+}
+
+impl InputMenuLabels {
+    label_setters! {
+        /// Sets the label of Cut.
+        cut;
+        /// Sets the label of Copy.
+        copy;
+        /// Sets the label of Paste.
+        paste;
+        /// Sets the label of Select All.
+        select_all;
+        /// Sets the label of the row a misspelled word with no guesses shows.
+        no_guesses;
+        /// Sets the label of Learn Spelling.
+        learn_spelling;
+        /// Sets the label of Go to Definition.
+        go_to_definition;
+        /// Sets the label of Show Code Actions.
+        show_code_actions;
+    }
+
+    /// Makes `labels` the labels of every themed field's menu from its next
+    /// opening.
+    pub fn set_global(cx: &mut App, labels: Self) {
+        cx.set_global(labels);
+    }
+
+    /// The labels set, else the English ones.
+    pub fn global(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+}
+
+/// The context menu of a themed field where the menu is not the system's
+/// (0.8.3 spec, the gpui part, G9): component's rows, in its order and
+/// enabled as the field allows, lettered from [`InputMenuLabels`], drawn as
+/// a [`super::Menu`] at the pointer.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod field_menu {
+    use std::rc::Rc;
+
+    use gpui::{App, DismissEvent, Entity, Pixels, Point, Subscription, Window};
+    use gpui_base::input::{
+        Copy, CorrectSpelling, Cut, GoToDefinition, InputContextMenuCapabilities, LearnSpelling,
+        Misspelling, NativeMenu, Paste, SelectAll, ToggleCodeActions,
+    };
+
+    use super::super::{Menu, MenuBuilder, MenuItem, menu::popup_at};
+    use super::InputMenuLabels;
+
+    /// The rows component's field menu holds, in its order and enabled as
+    /// it enables them (gpui-component input.rs, `spelling_context_menu` and
+    /// `default_context_menu`), lettered from `labels`: a misspelled word's
+    /// guesses (or "No Guesses Found", disabled) and "Learn Spelling"; a
+    /// code editor's "Go to Definition" and "Show Code Actions"; Cut, Copy,
+    /// Paste; Select All.
+    pub(super) fn rows(
+        b: MenuBuilder,
+        labels: &InputMenuLabels,
+        found: Option<&Misspelling>,
+        capabilities: &InputContextMenuCapabilities,
+    ) -> MenuBuilder {
+        let b = match found {
+            Some(found) => {
+                let b = if found.guesses.is_empty() {
+                    b.item(
+                        MenuItem::new(labels.no_guesses.clone())
+                            .action(Box::new(LearnSpelling))
+                            .disabled(true),
+                    )
+                } else {
+                    b
+                };
+                found
+                    .guesses
+                    .iter()
+                    .fold(b, |b, guess| {
+                        b.item(
+                            MenuItem::new(guess.clone()).action(Box::new(CorrectSpelling {
+                                replacement: guess.clone(),
+                            })),
+                        )
+                    })
+                    .separator()
+                    .item(
+                        MenuItem::new(labels.learn_spelling.clone())
+                            .action(Box::new(LearnSpelling)),
+                    )
+                    .separator()
+            }
+            None => b,
+        };
+        let enabled = !capabilities.is_disabled();
+        let editable = enabled && !capabilities.is_readonly();
+        let b = if capabilities.is_code_editor() {
+            b.item(
+                MenuItem::new(labels.go_to_definition.clone())
+                    .action(Box::new(GoToDefinition))
+                    .disabled(!(enabled && capabilities.has_definition())),
+            )
+            .item(
+                MenuItem::new(labels.show_code_actions.clone())
+                    .action(Box::new(ToggleCodeActions))
+                    .disabled(!(editable && capabilities.has_code_actions())),
+            )
+            .separator()
+        } else {
+            b
+        };
+        b.item(
+            MenuItem::new(labels.cut.clone())
+                .action(Box::new(Cut))
+                .disabled(!(editable && capabilities.is_copyable())),
+        )
+        .item(
+            MenuItem::new(labels.copy.clone())
+                .action(Box::new(Copy))
+                .disabled(!capabilities.is_copyable()),
+        )
+        .item(
+            MenuItem::new(labels.paste.clone())
+                .action(Box::new(Paste))
+                .disabled(!editable),
+        )
+        .separator()
+        .item(MenuItem::new(labels.select_all.clone()).action(Box::new(SelectAll)))
+    }
+
+    /// What gpui-base calls on a right click on the field, with the input
+    /// released (`InputBaseState::on_context_menu`).
+    pub(super) type Handler =
+        Rc<dyn Fn(NativeMenu, InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App)>;
+
+    /// The field's open menu and where it opened.
+    #[derive(Default)]
+    pub(super) struct Open {
+        menu: Option<(Entity<Menu>, Point<Pixels>, Subscription)>,
+    }
+
+    /// The handler that opens the menu, kept in `open`, with the misspelled
+    /// word `misspelling` reads where there is one.
+    pub(super) fn handler(
+        open: Entity<Open>,
+        misspelling: impl Fn(&App) -> Option<gpui_base::input::Misspelling> + 'static,
+    ) -> Handler {
+        Rc::new(move |_, capabilities, at, window, cx| {
+            let found = misspelling(cx);
+            let labels = InputMenuLabels::global(cx);
+            let menu = Menu::build(window, cx, |b| {
+                rows(b, &labels, found.as_ref(), &capabilities)
+            });
+            let held = open.clone();
+            let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
+                held.update(cx, |open, cx| {
+                    open.menu = None;
+                    cx.notify();
+                });
+            });
+            open.update(cx, |open, cx| {
+                open.menu = Some((menu, at, closed));
+                cx.notify();
+            });
+        })
+    }
+
+    /// The open menu's layer, where one is open.
+    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Option<gpui::AnyElement> {
+        let (menu, at, _) = open.read(cx).menu.as_ref()?;
+        Some(popup_at(menu.clone(), *at, cx))
+    }
+}
+
 /// The field `build` gives, over `state`, framed and ringed as `kind`'s
 /// part at its state, its editor's style and decorations set by a `canvas`
 /// before it. `build` is handed the colours to letter the field with, or
@@ -656,6 +909,19 @@ fn layered<S: FieldState>(
     // the selected text's colour while all of it is selected (*Open* 12).
     let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (menu_handler, menu) = {
+        let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
+            field_menu::Open::default()
+        });
+        let read = state.downgrade();
+        let handler = field_menu::handler(open.clone(), move |cx| {
+            read.upgrade().and_then(|s| s.read(cx).misspelling(cx))
+        });
+        (handler, field_menu::drawn(&open, cx))
+    };
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let menu: Option<AnyElement> = None;
     let Some(theme) = ThemeSource::of(cx) else {
         return build(None);
     };
@@ -695,6 +961,10 @@ fn layered<S: FieldState>(
         move |_, window, cx| {
             state.update(cx, |s, cx| {
                 s.restyle(style);
+                // After component's `Input::render`, which sets its own
+                // handler on every frame (input.rs, `Input::render`).
+                #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                s.menu_on_right_click(menu_handler);
                 let mut all = decorations;
                 let range = s.selected();
                 if s.selection_focused(window, cx) && !range.is_empty() {
@@ -717,7 +987,8 @@ fn layered<S: FieldState>(
         .relative()
         .flex()
         .child(editor)
-        .child(div().flex_1().min_w_0().child(field));
+        .child(div().flex_1().min_w_0().child(field))
+        .children(menu);
     // A disabled field faded once, as a whole: an element opacity reaches
     // every quad, glyph and path painted inside it (gpui `window.rs`,
     // `with_element_opacity`), component's prefix, suffix and buttons too.
