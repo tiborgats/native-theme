@@ -244,7 +244,8 @@ D37).
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's; where the bold face of the UI or the menu font is not found or cannot be read, the breadcrumb's bold last part, the badge and the menu's bold section label are centred by the regular face (K184: the bold face's ascent and descent equal to the regular's at the eleven fonts measured) | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
+| reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048), the default the specification names (§3.1) | U | `[unknown]`: no source, fontconfig holds no line metrics and the face is not read. Left are: the feature `system-fonts` off (no face is read at all), no face found, a `CBLC` or `bdat` table, an `EBLC` table with `USE_TYPO_METRICS`, no units per em, no ascent and descent. Each such font is reported (`Theme::diagnostics`, source "font metrics"). A face with an `EBLC` table alone is read since core C15, by the rule measured on three faces; a bold face that is not read takes the regular one's metrics (K184) | native-theme | - | NEW | design run 4 (K175); design run 15, Q1 (measured: FreeType's rule, 70 of 70 face and size pairs) | - |
+| the connectors' text | A line that holds glyphs of a fallback face is as high as the style's own line | U | Qt lays the larger metrics of the faces in the line: "Hxg" in Noto Traditional Nushu, whose Latin letters come from Noto Sans, 18 high at 13 px. Which face a toolkit falls back to for which glyph is the toolkit's, so the theme cannot state the line | gpui, egui, iced | - | NEW | design run 15 (measured) | - |
 | the connectors' contexts | Hint style medium or full at scale 1 is not followed until a connector tells the display's scale | E | There Qt rounds ascent and descent before it sums them (Hack 13 px 15, not 16; Noto Sans 18 px 24 with 1 between two lines, not 25). The core's part is built (core C15: `ThemeContext::display_scale`, the hint style read from fontconfig); open until each connector gives its context the window's scale and resolves again when it changes | connectors | S | NEW | K173; design run 15, Q2 (measured: hint style medium and full at scale 1, 1.25 and 2, Noto Sans and Hack); X11 not run | 0.8.3 |
 | the connectors' text | Glyph shapes and text widths under hint style medium and full are the toolkit's own | U | At scale 1 Qt draws fitted glyphs with whole-pixel advances ("Hamburgefonstiv" 106 at 13 px in Noto Sans); gpui obeys no hinting, iced reads none, egui has one fitting, on or off | gpui, egui, iced | - | NEW | design run 15, Q2 | - |
 | the connectors' contexts | The scale that decides on whole-pixel lines is the window's, not the highest of all screens | U | Qt hints nothing once any of the application's screens has another ratio than 1 (`isDprScaling()`); a connector knows its window's scale. Shows only with hint style medium or full and screens of different scales | gpui, egui, iced | - | NEW | design run 15, Q2; qfontconfigdatabase.cpp | - |
@@ -326,13 +327,13 @@ The second row of design run 13 is sized by part, so it stands in no size column
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 134 | 84 | 36 | 36 | 11 |
+| E | 133 | 83 | 36 | 35 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 7 | 3 | 0 | 0 | 0 |
+| U | 9 | 5 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 26 | 4 | 0 | 1 | 0 |
-| all | 209 | 112 | 52 | 41 | 12 |
+| all | 210 | 113 | 52 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

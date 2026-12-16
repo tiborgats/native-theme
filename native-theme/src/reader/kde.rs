@@ -19,12 +19,14 @@ use std::sync::Arc;
 
 use configparser::ini::Ini;
 
+#[cfg(any(test, feature = "system-fonts"))]
+use super::StrikeLineMetrics;
 use super::kde_color_scheme::{self, kde_color_scheme};
 use super::qfont_from_string::{QtFontFields, qfont_from_string};
 use super::{
-    KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
-    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
-    SystemSnapshot,
+    DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
+    KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides,
+    SystemOverrides, SystemSnapshot,
 };
 use crate::color::Color;
 use crate::error::Error;
@@ -39,7 +41,8 @@ use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
 use crate::platform::kde_effects::{KdeGroup, kde_effects};
 use crate::preset::Preset;
 use crate::presets::kde::{
-    CHANGE_SELECTION_COLOR_DEFAULT, FONT_FAMILY, eight_bit, kde_scheme_under_accent, rgba,
+    CHANGE_SELECTION_COLOR_DEFAULT, FONT_FAMILY, MONO_FAMILY, eight_bit, kde_scheme_under_accent,
+    rgba,
 };
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
@@ -64,7 +67,7 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `fonts::face_by_style_name`) and each font's face's line metrics
 /// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
-/// stated.
+/// stated, and a font without its face's line metrics is reported.
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -87,7 +90,6 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         &mut snapshot.overrides,
         &crate::fonts::face_by_style_name,
     );
-    #[cfg(feature = "system-fonts")]
     measure_faces(&mut snapshot.overrides, &system_line_metrics);
     if let Some(kwinrc) = read_kwinrc() {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
@@ -1094,13 +1096,11 @@ fn with_named_face(
 
 /// A font's weight where its string states none: `QFont::Normal`, 400
 /// (qfont.h:69, qtbase v6.12.0), the weight a `QFont` keeps.
-#[cfg(any(test, feature = "system-fonts"))]
 const QFONT_DEFAULT_WEIGHT: u16 = 400;
 
 /// The weight of a bold font: `QFont::Bold`, 700, which `QFont::setBold`
 /// sets (qfont.h, qtbase v6.12.0), as a breadcrumb's last part is drawn
 /// (kurlnavigatorbutton.cpp `setBold` at kio v6.33.0; kde-more.md K126).
-#[cfg(any(test, feature = "system-fonts"))]
 const QFONT_BOLD_WEIGHT: u16 = 700;
 
 /// The UI, monospace, caption, menu, toolbar and title bar fonts of
@@ -1111,79 +1111,151 @@ const QFONT_BOLD_WEIGHT: u16 = 700;
 /// fonts' line metrics). The UI and the menu font also get the line metrics
 /// of their bold face, their family and style at [`QFONT_BOLD_WEIGHT`], the
 /// same way: a breadcrumb's last part, a badge and a menu's section draw
-/// them bold.
-#[cfg(any(test, feature = "system-fonts"))]
+/// them bold. Where `metrics` gives the cause of there being none, the font
+/// is reported with it, once for the same font and cause, its bold face only
+/// where the regular one is read; but not a font of the family the preset
+/// has for it ([`FONT_FAMILY`], [`MONO_FAMILY`]), as the preset's line
+/// metrics are that family's (design run 15, Q1).
 fn measure_faces(
     overrides: &mut SystemOverrides,
-    metrics: &impl Fn(&str, u16, FontStyle) -> Option<super::FaceLineMetrics>,
+    metrics: &impl Fn(&str, u16, FontStyle) -> Result<super::FaceLineMetrics, &'static str>,
 ) {
-    for font in [&mut overrides.ui_font, &mut overrides.menu_font]
-        .into_iter()
-        .flatten()
-    {
-        font.bold_line_metrics = font.family.as_deref().and_then(|family| {
-            metrics(
-                family,
-                QFONT_BOLD_WEIGHT,
-                font.style.unwrap_or(FontStyle::Normal),
-            )
-        });
-    }
-    for font in [
-        &mut overrides.ui_font,
-        &mut overrides.monospace_font,
-        &mut overrides.caption_font,
-        &mut overrides.menu_font,
-        &mut overrides.toolbar_font,
-        &mut overrides.title_bar_font,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        font.line_metrics = font.family.as_deref().and_then(|family| {
-            metrics(
-                family,
-                font.weight.unwrap_or(QFONT_DEFAULT_WEIGHT),
-                font.style.unwrap_or(FontStyle::Normal),
-            )
-        });
+    for (font, preset_family, has_bold) in [
+        (&mut overrides.ui_font, FONT_FAMILY, true),
+        (&mut overrides.monospace_font, MONO_FAMILY, false),
+        (&mut overrides.caption_font, FONT_FAMILY, false),
+        (&mut overrides.menu_font, FONT_FAMILY, true),
+        (&mut overrides.toolbar_font, FONT_FAMILY, false),
+        (&mut overrides.title_bar_font, FONT_FAMILY, false),
+    ] {
+        let Some(font) = font else {
+            continue;
+        };
+        let Some(family) = font.family.clone() else {
+            continue;
+        };
+        let style = font.style.unwrap_or(FontStyle::Normal);
+        let read = |weight| metrics(&family, weight, style);
+        let regular = read(font.weight.unwrap_or(QFONT_DEFAULT_WEIGHT));
+        let bold = has_bold.then(|| read(QFONT_BOLD_WEIGHT));
+        let unread = match (&regular, &bold) {
+            (Err(cause), _) => Some(format!("{family}: no line metrics, {cause}")),
+            (Ok(_), Some(Err(cause))) => Some(format!("{family}, bold: no line metrics, {cause}")),
+            _ => None,
+        };
+        if let Some(message) = unread.filter(|_| &*family != preset_family) {
+            let entry = DiagnosticEntry::new(FONT_METRICS_SOURCE, message);
+            if !overrides.diagnostics.contains(&entry) {
+                overrides.diagnostics.push(entry);
+            }
+        }
+        font.line_metrics = regular.ok();
+        font.bold_line_metrics = bold.and_then(Result::ok);
     }
 }
+
+/// The source of the diagnostics of a font without line metrics
+/// ([`measure_faces`]).
+const FONT_METRICS_SOURCE: &str = "font metrics";
 
 /// The line metrics of the system's face for `family`, `weight` and
 /// `style` ([`crate::fonts::system_face`]), the face of fontconfig's
 /// substitute where the family has none ([`crate::fonts::substitute_family_cached`]),
-/// read from its tables as Qt reads them ([`qt_line_metrics`]); `None` where
-/// no face is found or its tables give none.
+/// read from its tables as Qt reads them ([`qt_line_metrics`]); the cause
+/// where no face is found or its tables give none.
 #[cfg(feature = "system-fonts")]
 fn system_line_metrics(
     family: &str,
     weight: u16,
     style: FontStyle,
-) -> Option<super::FaceLineMetrics> {
-    let face = crate::fonts::system_face(family, weight, style).or_else(|| {
-        crate::fonts::substitute_family_cached(family)
-            .and_then(|substitute| crate::fonts::system_face(&substitute, weight, style))
-    })?;
-    let raw = ttf_parser::RawFace::parse(&face.data, face.index).ok()?;
+) -> Result<super::FaceLineMetrics, &'static str> {
+    let face = crate::fonts::system_face(family, weight, style)
+        .or_else(|| {
+            crate::fonts::substitute_family_cached(family)
+                .and_then(|substitute| crate::fonts::system_face(&substitute, weight, style))
+        })
+        .ok_or("no face was found")?;
+    let raw = ttf_parser::RawFace::parse(&face.data, face.index)
+        .map_err(|_| "the face's file cannot be parsed")?;
     let table = |tag: &[u8; 4]| raw.table(ttf_parser::Tag::from_bytes(tag));
     qt_line_metrics(
         table(b"head"),
         table(b"hhea"),
         table(b"OS/2"),
-        has_embedded_bitmaps(table),
+        &embedded_bitmaps(table),
     )
 }
 
-/// Whether a face whose tables `table` gives has embedded bitmaps as Qt
-/// tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
+/// No face is read without the feature.
+#[cfg(not(feature = "system-fonts"))]
+fn system_line_metrics(
+    _family: &str,
+    _weight: u16,
+    _style: FontStyle,
+) -> Result<super::FaceLineMetrics, &'static str> {
+    Err("the feature `system-fonts` is off")
+}
+
+/// The embedded bitmaps of a face.
+#[cfg(any(test, feature = "system-fonts"))]
+#[derive(Clone, Debug, PartialEq)]
+enum EmbeddedBitmaps {
+    /// None.
+    Absent,
+    /// An `EBLC` table's, with these strikes.
+    Strikes(Vec<StrikeLineMetrics>),
+    /// A `CBLC` or `bdat` table's, for which what FreeType does was not
+    /// measured.
+    Unmeasured,
+}
+
+/// The embedded bitmaps of a face whose tables `table` gives, which it has
+/// as Qt tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
 /// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
 #[cfg(any(test, feature = "system-fonts"))]
-fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> bool {
-    [b"EBLC", b"CBLC", b"bdat"]
+fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> EmbeddedBitmaps {
+    let stated = |tag| table(tag).filter(|bytes| !bytes.is_empty());
+    if stated(b"CBLC").or_else(|| stated(b"bdat")).is_some() {
+        return EmbeddedBitmaps::Unmeasured;
+    }
+    stated(b"EBLC").map_or(EmbeddedBitmaps::Absent, |eblc| {
+        EmbeddedBitmaps::Strikes(eblc_strikes(eblc))
+    })
+}
+
+/// The horizontal line metrics of the strikes of an `EBLC` table that have
+/// the same size in both directions and a height above 0, which are the ones
+/// that replace a face's scaled metrics at their size (design run 15, Q1,
+/// measured). The table (OpenType, "EBLC"): the number of strikes at 4, then
+/// from 8 one `BitmapSize` record of 48 bytes each, with the horizontal
+/// `ascender` and `descender` at 16 and 17, `ppemX` and `ppemY` at 44 and 45.
+/// A record the table does not hold whole ends the list.
+#[cfg(any(test, feature = "system-fonts"))]
+fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
+    const HEADER: usize = 8;
+    const RECORD: usize = 48;
+    let count = eblc
+        .get(4..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_be_bytes)
+        .and_then(|count| usize::try_from(count).ok());
+    let records = eblc
+        .get(HEADER..)
         .into_iter()
-        .any(|tag| table(tag).is_some_and(|bytes| !bytes.is_empty()))
+        .flat_map(|records| records.as_chunks::<RECORD>().0);
+    count
+        .map(|count| records.take(count))
+        .into_iter()
+        .flatten()
+        .filter_map(|record| {
+            let signed = |at: usize| record.get(at).map(|byte| i32::from(byte.cast_signed()));
+            let (ascender, descender) = (signed(16)?, signed(17)?);
+            let (ppem_x, ppem_y) = (*record.get(44)?, *record.get(45)?);
+            (ppem_x == ppem_y && ascender > descender)
+                .then(|| StrikeLineMetrics::new(ppem_x, ascender, -descender))
+        })
+        .collect()
 }
 
 /// A face's line metrics from its `head`, `hhea` and OS/2 tables, as Qt
@@ -1194,25 +1266,27 @@ fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> boo
 /// where `fsSelection` has `USE_TYPO_METRICS` (bit 7), else its win ascent
 /// and descent, each pair taken only where it is not 0 and 0; the line gap
 /// is the one beside the pair taken, `hhea`'s `lineGap` or OS/2's
-/// `sTypoLineGap`, and 0 with the win pair. `None` where
-/// the face has embedded bitmaps (`bitmaps`: an `EBLC`, `CBLC` or `bdat`
-/// table, where Qt keeps FreeType's own metrics), where neither table gives
-/// a pair (FreeType's again), and where `head` gives no units per em or 0.
+/// `sTypoLineGap`, and 0 with the win pair. A face with embedded bitmaps
+/// (`bitmaps`) keeps FreeType's own metrics in Qt: there `hhea`'s values
+/// with the strikes of its `EBLC` table, where OS/2 has no
+/// `USE_TYPO_METRICS` (design run 15, Q1, measured on three such faces). Else
+/// the cause there are none: bitmaps of the kinds that were not measured,
+/// neither table with a pair (FreeType's metrics again), a pair that sums to
+/// 0 or less, and no units per em in `head`, or 0.
 #[cfg(any(test, feature = "system-fonts"))]
 fn qt_line_metrics(
     head: Option<&[u8]>,
     hhea: Option<&[u8]>,
     os2: Option<&[u8]>,
-    bitmaps: bool,
-) -> Option<super::FaceLineMetrics> {
+    bitmaps: &EmbeddedBitmaps,
+) -> Result<super::FaceLineMetrics, &'static str> {
     /// `fsSelection`'s `USE_TYPO_METRICS` bit.
     const USE_TYPO_METRICS: u16 = 0x80;
-    if bitmaps {
-        return None;
-    }
+    let uses_typo = |os2: &[u8]| be_u16(os2, 62).is_some_and(|flags| flags & USE_TYPO_METRICS != 0);
     let units_per_em = head
         .and_then(|head| be_u16(head, 18))
-        .filter(|units| *units > 0)?;
+        .filter(|units| *units > 0)
+        .ok_or("the face states no units per em")?;
     let pair = |ascent: i32, descent: i32, line_gap: i32| {
         (ascent != 0 || descent != 0).then(|| {
             super::FaceLineMetrics::new(units_per_em, ascent, descent).with_line_gap(line_gap)
@@ -1224,14 +1298,28 @@ fn qt_line_metrics(
         pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
     });
     let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
-        if be_u16(t, 62)? & USE_TYPO_METRICS != 0 {
+        if uses_typo(t) {
             let descender = signed(t, 70)?;
             pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
         } else {
             pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
         }
     });
-    from_os2.or(from_hhea)
+    let taken = match bitmaps {
+        EmbeddedBitmaps::Absent => from_os2.or(from_hhea),
+        EmbeddedBitmaps::Strikes(_) if os2.is_some_and(uses_typo) => {
+            return Err("the face has embedded bitmaps and takes OS/2's typo metrics");
+        }
+        EmbeddedBitmaps::Strikes(strikes) => {
+            from_hhea.map(|metrics| metrics.with_freetype_strikes(strikes.as_slice()))
+        }
+        EmbeddedBitmaps::Unmeasured => {
+            return Err("the face has embedded bitmaps in a `CBLC` or `bdat` table");
+        }
+    };
+    taken
+        .filter(|metrics| metrics.ascent.saturating_add(metrics.descent) > 0)
+        .ok_or("the face's tables state no ascent and descent")
 }
 
 /// The big-endian `u16` at `at` in `table`.

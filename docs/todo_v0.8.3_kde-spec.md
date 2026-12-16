@@ -388,7 +388,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `WindowChrome::tiled` | `Option<TiledFrame>`: `keeps_shadows` and `squares_every_corner`, what the frame does where the window is tiled at any edge | both true: the shadow stays and all four corners are square whichever edges are tiled, the line stays (K106: `recalculateBorders`, `paint`) | unstated: the corners touching a tiled edge square and the inset shadows alone, as today |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
-| `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
+| `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent`, `descent` and `line_gap` in font units, as Qt picks them; and `freetype_strikes: Option<Arc<[StrikeLineMetrics]>>`, `Some` where the face has embedded bitmaps and Qt keeps FreeType's metrics, each strike's `ppem`, `ascent` and `descent` in pixels | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
 | `OsFont::bold_line_metrics` | `Option<FaceLineMetrics>`: the same of the face the font's bold is drawn in, its family and style at `QFont::Bold` (700) | the KDE reader, with `system-fonts`: the UI font's and the menu font's bold face (§3.3); `None` for every other font and from every other reader | a bold label's line and baseline offset (the breadcrumb's last part, the badge, the menu's section; K184, K188); `None`, the regular face's |
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 | `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
@@ -536,8 +536,11 @@ part's line plus its padding (a list row 18 + 3 + 3, K150) and a connector multi
 is as high as `QFontMetrics::height()`, the rounded ascent plus the rounded descent, which is what `input`'s text part
 states (18 at the default, 19 where the text line is 20 at 14 px); `text_area`'s states the text line. The face's
 numbers are Qt's: `hhea`, overridden by OS/2's typo values with `USE_TYPO_METRICS` and by its win values without.
-They come from `OsFont::line_metrics` where the reader gives them (§3.3), else from the preset's own face (Noto Sans
-1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family (limits). With the hint style medium or full
+They come from `OsFont::line_metrics` where the reader gives them (§3.3), else by default from the preset's own face
+(Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family, which the reader then reports
+(limits). A face with embedded bitmaps has FreeType's metrics, which Qt keeps: `hhea`'s ascent and descent scaled and
+each rounded up to a whole pixel, the leading the rounded sum with `lineGap` less both, and at the size of a strike of
+its `EBLC` table the strike's ascent and descent with the same leading (design run 15, measured). With the hint style medium or full
 (`typography.rendering`) on a display at scale 1 (`ThemeContext::display_scale`), Qt rounds ascent and descent to whole
 pixels first, halves up, and the leading is the rounded sum of all three less both: Hack 10 pt 15, Noto Sans 13.5 pt
 24 with a `line_gap` of 1 (design run 15, measured). Baseline offsets and text boxes take the rounded values too (K245).
@@ -679,12 +682,16 @@ lane's document.
 `fonts::system_face` finds for its family, weight and style (after fontconfig's substitute where the family has no
 face), its `hhea` ascent and descent, replaced by OS/2's typo values where `fsSelection` bit 7 is set and by
 `usWinAscent` and `usWinDescent` where it is not (a pair of 0 and 0 is skipped), as `QFontEngine::processHheaTable`
-and `processOS2Table` do (qtbase v6.12.1; equal to Qt's metrics for 14 families at 14 sizes, design-run-4). `None`
-where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table that is not empty (Qt's
-`!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent), its units
-per em are 0, or neither `hhea` nor OS/2 gives a pair; with embedded bitmaps and without a pair Qt keeps FreeType's
-own metrics, which the reader does not compute. The preset also refuses metrics whose ascent and descent sum to 0 or
-less and takes its own face's. The UI font and the menu font also get `bold_line_metrics`, found and read the same way
+and `processOS2Table` do (qtbase v6.12.1; equal to Qt's metrics for 14 families at 14 sizes, design-run-4), with the
+line gap beside the pair taken (0 with the win pair). A face whose `EBLC` table is not empty (Qt's
+`!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent) gives
+`hhea`'s values with the table's strikes of one size in both directions. `None` where no face is found, the face has a
+`CBLC` or `bdat` table that is not empty, or an `EBLC` table and `USE_TYPO_METRICS` (neither was measured), its units
+per em are 0, or neither `hhea` nor OS/2 gives a pair that sums to more than 0; and for every font without
+`system-fonts`. Each font left without metrics is reported as a `DiagnosticEntry` of the source "font metrics" with its
+family and the cause, once for the same two, unless its family is the preset's own for that font (Noto Sans; Hack for
+the monospace font). The preset also refuses metrics whose ascent and descent sum to 0 or less and takes its own
+face's. The UI font and the menu font also get `bold_line_metrics`, found and read the same way
 for their family and style at `QFont::Bold` (700), as a `QFont` set bold asks fontconfig: a breadcrumb's last part, a
 badge and a menu's section draw them bold (K184). The preset takes them for those labels' baseline offset and for the
 badge's text line and the section's font height; where they are `None` or refused, the regular face's (equal to the

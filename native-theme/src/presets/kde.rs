@@ -263,7 +263,8 @@ use crate::query::{
 };
 use crate::reader::{
     FaceLineMetrics, KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
-    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, StrikeLineMetrics,
+    SystemOverrides,
 };
 use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
@@ -1867,7 +1868,7 @@ const FONT_WEIGHT: u16 = 400;
 /// The monospace font's family.
 // `defaults.mono_font.family`: platform-facts.md (§1.3.1): [General] fixed, Breeze default Hack,
 // 10pt, 400 (kfontsettingsdata.cpp)
-const MONO_FAMILY: &str = "Hack";
+pub(crate) const MONO_FAMILY: &str = "Hack";
 
 /// The monospace font's size, in points.
 // `defaults.mono_font.size`: [General] fixed's default, 10pt (kfontsettingsdata.cpp:48,
@@ -6245,9 +6246,13 @@ struct QtMetrics {
 /// metrics are whole, the ascent and the descent are each rounded to a whole
 /// pixel, halves up, and the leading is what the rounded sum of all three
 /// has beyond them, -1, 0 or 1 in a face without a gap (design run 15, Q2,
-/// measured).
+/// measured). A face with embedded bitmaps has FreeType's metrics instead,
+/// hinted or not ([`freetype_metrics`]).
 fn qt_metrics(face: &Face, px: f32) -> QtMetrics {
     let metrics = &face.metrics;
+    if let Some(strikes) = &metrics.freetype_strikes {
+        return freetype_metrics(metrics, strikes, px);
+    }
     let fixed = |units: i32| {
         (f64::from(units) * f64::from(px) / f64::from(metrics.units_per_em) * 64.0).trunc()
     };
@@ -6265,6 +6270,40 @@ fn qt_metrics(face: &Face, px: f32) -> QtMetrics {
         ascent,
         descent,
         leading: whole(cut.ascent + cut.descent + cut.leading) - ascent - descent,
+    }
+}
+
+/// FreeType's metrics at `px` pixels, in 1/64 px, which Qt keeps for a face
+/// with embedded bitmaps: each value scaled and rounded to 1/64 px; the
+/// ascent and the descent then rounded up to whole pixels, the leading the
+/// sum of all three rounded to the nearest one less both; and at the size of
+/// one of `strikes` that strike's ascent and descent, the leading as before
+/// (design run 15, Q1, measured on three faces at 14 sizes:
+/// `kde-measure/design-run-15/out_bitmap_x1.txt`; `QFontEngineFT::init`,
+/// `initializeHeightMetrics` at qtbase v6.12.1).
+fn freetype_metrics(
+    metrics: &FaceLineMetrics,
+    strikes: &[StrikeLineMetrics],
+    px: f32,
+) -> QtMetrics {
+    let scaled = |units: i32| {
+        (f64::from(units) * f64::from(px) * 64.0 / f64::from(metrics.units_per_em)).round()
+    };
+    let up = |fixed: f64| (fixed / 64.0).ceil() * 64.0;
+    let ascent = up(scaled(metrics.ascent));
+    let descent = up(scaled(metrics.descent));
+    let height = scaled(
+        metrics
+            .ascent
+            .saturating_add(metrics.descent)
+            .saturating_add(metrics.line_gap),
+    );
+    let leading = ((height + 32.0) / 64.0).floor() * 64.0 - ascent - descent;
+    let strike = strikes.iter().find(|strike| f32::from(strike.ppem) == px);
+    QtMetrics {
+        ascent: strike.map_or(ascent, |strike| f64::from(strike.ascent) * 64.0),
+        descent: strike.map_or(descent, |strike| f64::from(strike.descent) * 64.0),
+        leading,
     }
 }
 

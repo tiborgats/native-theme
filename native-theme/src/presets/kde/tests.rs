@@ -431,6 +431,100 @@ fn hinted_metrics_are_whole_pixels() {
     }
 }
 
+/// Design run 15, Q1 (measured, `kde-measure/design-run-15/out_bitmap_x1.txt`): a face with an
+/// `EBLC` table has FreeType's metrics, `hhea`'s ascent and descent rounded up to whole pixels,
+/// and a strike's at its size with the leading of the scaled values; hinted or not.
+#[test]
+fn a_face_with_embedded_bitmaps_has_freetype_s_metrics() {
+    const PX: [f32; 14] = [
+        9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 24.0,
+    ];
+    // The three faces have the same strikes.
+    let strikes = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ]
+    .map(|(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent));
+    let new_sung = [
+        (8, 2, -1),
+        (9, 2, -1),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -1),
+        (11, 3, -1),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 3, 0),
+        (16, 3, 0),
+        (17, 3, 0),
+        (18, 4, -1),
+        (19, 4, -1),
+        (22, 4, -1),
+    ];
+    let mono = [
+        (8, 2, 0),
+        (9, 2, 0),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -1),
+        (11, 3, -1),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 4, -1),
+        (16, 4, -1),
+        (17, 4, -1),
+        (18, 4, -1),
+        (19, 4, -1),
+        (22, 5, -1),
+    ];
+    let ext_b = [
+        (8, 2, -1),
+        (9, 2, -1),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -2),
+        (11, 3, -2),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 3, -1),
+        (16, 3, -1),
+        (17, 3, -1),
+        (18, 4, -2),
+        (19, 4, -2),
+        (21, 4, 0),
+    ];
+    for (name, (ascent, descent), rows) in [
+        ("AR PL New Sung", (900, 159), new_sung),
+        ("AR PL New Sung Mono", (900, 189), mono),
+        ("AR PL New Sung ExtB", (880, 159), ext_b),
+    ] {
+        for whole_metrics in [false, true] {
+            let face = Face {
+                metrics: FaceLineMetrics::new(1024, ascent, descent)
+                    .with_line_gap(6)
+                    .with_freetype_strikes(strikes),
+                whole_metrics,
+            };
+            for (px, (ascent, descent, leading)) in PX.into_iter().zip(rows) {
+                let whole = |pixels: i32| f64::from(pixels) * 64.0;
+                assert_eq!(
+                    qt_metrics(&face, px),
+                    QtMetrics {
+                        ascent: whole(ascent),
+                        descent: whole(descent),
+                        leading: whole(leading),
+                    },
+                    "{name} {px}"
+                );
+            }
+        }
+    }
+}
+
 /// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
 /// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
 /// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
