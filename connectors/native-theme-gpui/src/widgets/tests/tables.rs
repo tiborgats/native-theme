@@ -280,8 +280,8 @@ const PARTED_HEADS: [&str; 2] = ["native-head-cell-0", "native-head-cell-1"];
 /// counted in `sorts`; the columns' own paddings `paddings`; every section a
 /// selected column's where `selected_head`; the row `selected_row`
 /// selected, in a view with the focus where `focused`; the header row
-/// `header_row_height` tall where given. The table's state is kept in
-/// `held`.
+/// `header_row_height` tall where given; the table without component's
+/// border where `borderless`. The table's state is kept in `held`.
 #[derive(Clone, Default)]
 struct PartedOptions {
     held: Rc<RefCell<Option<Entity<TableState<Parted>>>>>,
@@ -293,6 +293,7 @@ struct PartedOptions {
     selected_row: Option<usize>,
     focused: bool,
     header_row_height: Option<Pixels>,
+    borderless: bool,
 }
 
 /// A table of three rows of two columns 120 wide drawn through
@@ -417,11 +418,12 @@ fn parted_window_in(
             let options = options.clone();
             let header = options.header_row_height;
             let held = options.held.clone();
+            let bordered = !options.borderless;
             let state = window.use_keyed_state("parted", cx, |window, cx| {
                 TableState::new(Parted { parts, options }, window, cx)
             });
             *held.borrow_mut() = Some(state.clone());
-            let table = DataTable::new(&state);
+            let table = DataTable::new(&state).bordered(bordered);
             let table = match header {
                 Some(height) => table.header_row_height(height),
                 None => table,
@@ -774,6 +776,39 @@ fn the_last_section_has_no_separator(cx: &mut TestAppContext) {
     );
 }
 
+/// Right to left a header's separator stays at the cell's right edge: Breeze
+/// draws it at the section's left there (`drawHeaderSectionControl`,
+/// `reverseLayout`), as `QHeaderView` lays the sections from the right, and
+/// component's `DataTable` lays its columns from the left in both
+/// directions (`table/state.rs`, `TableState::render_table_header`, plain
+/// rows), so the right edge is the one between two sections. This test
+/// turns red when component mirrors its columns.
+#[gpui::test]
+fn right_to_left_the_separator_lies_between_the_sections(cx: &mut TestAppContext) {
+    let (r, cx) = parted_window(cx, |_| {}, sorting(None, false));
+    cx.update(|window, cx| {
+        gpui_base::LayoutDirection::Rtl.set_global(cx);
+        window.refresh();
+    });
+    redraw(cx);
+    redraw(cx);
+    let separator = stated_fill(
+        &r.list
+            .header_separator(table_query(native_theme::WidgetState::NONE)),
+        "list.header_separator",
+    );
+    let scale = cx.update(|window, _| window.scale_factor());
+    let [first, last] = PARTED_HEADS.map(|head| whole_cell(bounds(cx, head)));
+    let drawn = !lines_ending_at(cx, first, first.right().scale(scale), separator).is_empty();
+    cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    assert_eq!(
+        first.right(),
+        last.left(),
+        "component mirrors its columns now: the separator belongs at the left edge"
+    );
+    assert!(drawn, "no separator between the sections");
+}
+
 /// G7 review, must 3: a sort arrow takes `list.sort_arrow`'s colour, else
 /// the header's text colour, else component's own: under every preset that
 /// maps, and at least one falls back to the header's text.
@@ -878,14 +913,24 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
 /// one, before it. gpui draws boxes by their order and, within one order,
 /// as they stand in the scene (`Scene::finish`, a stable sort), which the
 /// position in [`scene_quads`] gives: a nested layer's boxes go into the
-/// scene after its parent layer's (`Scene::pop_layer`). Not on GPUI Fast
-/// (0.1.23): there, measured, the separator is drawn at the table layer's
-/// order and component's line at the next, after it, in a layer or not;
-/// the README's limit says so, and this test turns red when that changes.
+/// scene after its parent layer's (`Scene::pop_layer`).
+///
+/// On GPUI Fast (0.1.23) only in a table without component's border: a
+/// bordered one rounds its header's clip (`TableState::
+/// header_corner_radius`), and GPUI Fast draws what a rounded clip holds
+/// in a scene of its own, which the layers open round the clip are not
+/// opened in (`fast/rounded_clip_scene.rs`, `compile`). There the
+/// separator's layer is the first thing at its place and component's line,
+/// painted after it in no layer, lies above it. The README's limit says
+/// so, and this test turns red when that changes.
 #[gpui::test]
 fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppContext) {
-    for layered in [false, true] {
-        let (r, cx) = parted_window_in(cx, |_| {}, sorting(None, false), layered);
+    for (layered, borderless) in [(false, false), (false, true), (true, false), (true, true)] {
+        let options = PartedOptions {
+            borderless,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window_in(cx, |_| {}, options, layered);
         let separator = stated_fill(
             &r.list
                 .header_separator(table_query(native_theme::WidgetState::NONE)),
@@ -913,12 +958,14 @@ fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppCont
             (at(separator), at(hairline))
         });
         let (Some(ours), Some(theirs)) = drawn else {
-            panic!("layered {layered}: the separator and component's line: {drawn:?}");
+            panic!(
+                "layered {layered}, borderless {borderless}: the separator and component's line: {drawn:?}"
+            );
         };
         assert_eq!(
             ours > theirs,
-            layered && cfg!(not(feature = "gpui-fast")),
-            "layered {layered}: the separator at {ours:?} and component's line at {theirs:?}"
+            layered && (borderless || cfg!(not(feature = "gpui-fast"))),
+            "layered {layered}, borderless {borderless}: the separator at {ours:?} and component's line at {theirs:?}"
         );
     }
 }

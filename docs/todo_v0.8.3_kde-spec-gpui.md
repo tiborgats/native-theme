@@ -527,7 +527,7 @@ impl MenuBuilder {
     pub fn item(self, item: MenuItem) -> Self;       // icon, checked, radio, disabled, danger, on_click
     pub fn separator(self) -> Self;
     pub fn section(self, label: impl Into<SharedString>) -> Self;   // a heading
-    pub fn submenu(self, label: impl Into<SharedString>, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Self;
+    pub fn submenu(self, label: impl Into<SharedString>, f: impl Fn(MenuBuilder) -> MenuBuilder + 'static) -> Self;
 }
 pub struct MenuBar;   // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>; of(menus, cx) -> Self; menu(title, f: impl Fn(MenuBuilder) -> MenuBuilder)
 pub struct InputMenuLabels;   // Default (English), a method per label, set_global(cx, labels)
@@ -555,8 +555,8 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
   theme's danger role as component's `PopupMenu` draws it.
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
   A menu with checkable rows is given by `MenuBar::menu`, as `gpui::Menu` cannot say that a row is checkable and off
-  (K40). Escape closes one level; from a bar's menu it leaves the title current, drawn as `menu_bar.item(HOVER)`, and a
-  second Escape hands the focus back (qmenu.cpp).
+  (K40). Escape closes one level; from a bar's menu it closes the menu, leaves no title current and hands the focus back
+  at once, and Alt alone does nothing, as QMenuBar does under Plasma (measured: Breeze 6.8.4, Qt 6.12.1).
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our

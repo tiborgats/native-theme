@@ -668,6 +668,61 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's `DataTable` is in a `widgets::TableLayer`: official GPUI
+/// draws its header's separator over gpui-component's resize line at the
+/// first column's right edge, GPUI Fast under it, as the header's info says
+/// of each engine. Boxes are drawn by their order and, within one, as they
+/// stand in the scene.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_data_tables_separators_lie_where_its_info_says(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let separator = theme(&mut cx, &showcase)
+        .and_then(|r| drawn_fill(&r.list.header_separator(native_theme::WidgetState::NONE)));
+    let cell = bounds_of(&mut cx, "native-head-cell-0");
+    let (ours, theirs) = cx.update(|window, cx| {
+        let line = Theme::global(cx).table_row_border;
+        let middle = cell.center().scale(window.scale_factor());
+        // The column's right edge: that of the nearest resize line right of
+        // the cell's middle.
+        let quads = scene_quads(window);
+        let edge = quads
+            .iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(line)
+                    && q.bounds.size.width.0 < 4.
+                    && q.bounds.left() > middle.x
+                    && q.bounds.top() <= middle.y
+                    && q.bounds.bottom() >= middle.y
+            })
+            .map(|q| q.bounds.right())
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let at = |colour: Option<gpui::Hsla>| {
+            quads.iter().enumerate().find_map(|(ix, q)| {
+                (q.background.as_solid() == colour
+                    && Some(q.bounds.right()) == edge
+                    && q.bounds.size.width.0 < 4.
+                    && q.bounds.top() <= middle.y
+                    && q.bounds.bottom() >= middle.y)
+                    .then_some((q.order, ix))
+            })
+        };
+        (at(separator), at(Some(line)))
+    });
+    assert!(
+        separator.is_some() && ours.is_some() && theirs.is_some(),
+        "no separator {ours:?} and resize line {theirs:?} at the first column's edge"
+    );
+    assert_eq!(
+        ours > theirs,
+        cfg!(not(feature = "gpui-fast")),
+        "the separator at {ours:?} and gpui-component's line at {theirs:?}"
+    );
+}
+
 /// The page body lays gpui-component's `ScrollbarLayer` over its right edge
 /// (setting/page.rs:350-384, scroll/scrollable.rs:19-31) and reserves only the
 /// `px_4` each group's row is wrapped in, inside the list (setting/page.rs:367-371);

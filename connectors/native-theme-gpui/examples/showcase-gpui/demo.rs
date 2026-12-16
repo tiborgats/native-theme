@@ -6333,7 +6333,9 @@ pub(crate) fn data_table(
         .bordered(true);
     // The connector's scroll bars round the table, on the table's own
     // handles, in place of gpui-base's, which the table lays in a 16px box
-    // (table/state.rs, TableState): `widgets::ScrollBars`.
+    // (table/state.rs, TableState): `widgets::ScrollBars`. The table is in
+    // one `widgets::TableLayer`, its header's separators over
+    // gpui-component's resize lines.
     #[cfg(feature = "widgets")]
     {
         let (vertical, horizontal) = {
@@ -6356,9 +6358,12 @@ pub(crate) fn data_table(
             .h(height)
             .debug_selector(move || format!("{id}-bars"))
             .child(
-                native_theme_gpui::widgets::ScrollBars::new(format!("{id}-scroll-bars"), table)
-                    .vertical(&vertical)
-                    .horizontal(&horizontal),
+                native_theme_gpui::widgets::ScrollBars::new(
+                    format!("{id}-scroll-bars"),
+                    native_theme_gpui::widgets::TableLayer::new(table),
+                )
+                .vertical(&vertical)
+                .horizontal(&horizontal),
             )
     }
     #[cfg(not(feature = "widgets"))]

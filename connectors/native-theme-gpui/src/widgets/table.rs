@@ -49,6 +49,12 @@ fn paint_in_layer(
 /// layer of their own inside it, above component's 1 px line at a resizable
 /// column's edge, and its title and sort arrow in layers after that, above
 /// the fill.
+///
+/// GPUI Fast draws what a rounded clip holds in a scene of its own, outside
+/// the layers open round the clip (gpui-fast `fast/rounded_clip_scene.rs`,
+/// `compile`): the header of a table with component's border, whose top
+/// corners it rounds (`TableState::header_corner_radius`), is then drawn
+/// part by part, component's line at a column's edge above the separator.
 pub struct TableLayer {
     child: AnyElement,
 }

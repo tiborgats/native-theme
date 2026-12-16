@@ -390,7 +390,10 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// The columns stay unsortable for component, which then draws no sort
 /// control of its own: the application sorts in its handler. Inside a
 /// [`super::TableLayer`] the fill and the separator are painted in a layer
-/// of their own, over component's 1 px line at a resizable column's edge.
+/// of their own, over component's 1 px line at a resizable column's edge;
+/// on GPUI Fast in a table without component's border alone
+/// ([`super::TableLayer`]). Right to left the separator stays at the right
+/// edge, as component lays its columns from the left in both directions.
 pub struct HeadCell {
     look: Option<Rc<TableLook>>,
     col_ix: usize,

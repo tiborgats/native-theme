@@ -722,9 +722,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
   rows' inset, gap, padding and height, and a shortcut's own colour,
   `menu.shortcut`: a row draws its key binding as a `Kbd` in the
-  `muted_foreground` token in every state, so an application that wants
-  Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
-  showcase's menu bar does), `AppMenuBar`'s bar and titles, a
+  `muted_foreground` token in every state, where `widgets::Menu` draws it as
+  text in `menu.shortcut(state)`), `AppMenuBar`'s bar and titles, a
   hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
@@ -736,7 +735,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   built by `widgets::MenuBuilder`, `widgets::MenuBar`, and a context menu
   through `widgets::ContextMenuExt`; a `PopupMenu` an application meets
   elsewhere, as a `DropdownButton`'s, a `TableDelegate::context_menu`, a
-  dock's menus and a text field's, keeps the look above), and draws a splitter's line in the groups `widgets::h_resizable`
+  dock's menus and an `Input`'s outside `widgets::TextField`, keeps the look
+  above), and draws a splitter's line in the groups `widgets::h_resizable`
   and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), and
   the scroll bars round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
@@ -777,12 +777,18 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   sort buttons, and its sort by several keys, an application that needs
   them keeps instead. Where a column is resizable gpui-component paints its
   own 1 px line in `table_row_border` (`list.grid_color`), `border` under
-  the pointer, at the column's trailing edge after the cell: inside a
-  `widgets::TableLayer` official GPUI draws the header's separator over it,
-  while outside one, and on GPUI Fast in any case, the line lies over the
-  separator. gpui-component draws a 1 px line in `border` along the header
-  row's lower edge, outside the cells it clips, so a theme whose header has
-  a bottom line of its own (`kde-breeze`) shows two lines there. A row's
+  the pointer, at the column's right edge after the cell; inside a
+  `widgets::TableLayer` the header's separator is drawn over it, outside one
+  under it. On GPUI Fast that holds only for a table without gpui-component's
+  border (`DataTable::bordered(false)`): a bordered one rounds its header's
+  clip, and GPUI Fast draws a rounded clip's content as a scene of its own,
+  outside the layers open round it, so there the line lies over the
+  separator. gpui-component lays a `DataTable`'s columns from the left under
+  a right-to-left layout as well, so the separators and the grid stay at the
+  cells' right edges, between the columns. It draws a 1 px
+  line in `border` along the header row's lower edge, outside the cells it
+  clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
+  shows two lines there. A row's
   hover fill is gpui-component's, in the `table_hover` token
   (`list.highlight(HOVER)`'s fill).
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
@@ -848,7 +854,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a suffix that take the field's text colour; with a part of it selected it
   keeps the text's colour. The number field's step column is placed by
   `TextField` itself, at the trailing end, so it is mirrored right to left
-  (gpui-base lays its own column in a row it does not mirror).
+  (gpui-base lays its own column in a row it does not mirror). Its context
+  menu is a `widgets::Menu` with gpui-component's rows where the menu is not
+  the system's (all but macOS and Windows), lettered in English unless the
+  application sets `widgets::InputMenuLabels` (`InputMenuLabels::set_global`),
+  as gpui-component's translations of them are private.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
