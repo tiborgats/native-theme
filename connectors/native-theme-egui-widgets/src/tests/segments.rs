@@ -195,6 +195,157 @@ fn kde_segments_mirror_from_right_to_left() -> TestResult {
     Ok(())
 }
 
+/// `rect` in the mirror in the middle of `about`, and `corners` in it.
+fn mirrored(
+    about: egui::Rect,
+    rect: egui::Rect,
+    corners: egui::CornerRadius,
+) -> (egui::Rect, egui::CornerRadius) {
+    let across = |x: f32| about.left() + about.right() - x;
+    let egui::CornerRadius { nw, ne, sw, se } = corners;
+    (
+        egui::Rect::from_x_y_ranges(across(rect.right())..=across(rect.left()), rect.y_range()),
+        egui::CornerRadius {
+            nw: ne,
+            ne: nw,
+            sw: se,
+            se: sw,
+        },
+    )
+}
+
+/// In one frame too, wrapped or not, the control from right to left is the mirror image of the
+/// one from left to right, in the same place: the segments from the right, the corners, the
+/// dividers and the lines round shorter rows; also in a `Ui` egui lays from the right itself.
+#[test]
+fn framed_segments_mirror_from_right_to_left() -> TestResult {
+    let labels = ["Monday", "Tuesday", "Wed", "Thu"];
+    let mut framed = 0;
+    for preset in Preset::ALL {
+        let theme = NtTheme::preset(*preset);
+        if light(&theme).segmented_control.segment_gap.is_some() {
+            continue;
+        }
+        framed += 1;
+        let shown = |direction, width: Option<f32>, from_right: bool| {
+            let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx.with_direction(direction)));
+            let add = |ui: &mut egui::Ui| {
+                let layout = if from_right {
+                    egui::Layout::top_down(egui::Align::Max)
+                } else {
+                    *ui.layout()
+                };
+                let control = |ui: &mut egui::Ui, chosen: &mut usize| match width {
+                    Some(width) => {
+                        ui.set_max_width(width);
+                        ui.add(SegmentedControl::new(chosen, labels).wrap())
+                    }
+                    None => ui.add(SegmentedControl::new(chosen, labels)),
+                };
+                ui.with_layout(layout, |ui| control(ui, &mut 1)).inner
+            };
+            let _ = response(&ctx, at(0.0), add);
+            response(&ctx, at(0.1), add)
+        };
+        let (_, one_row) = shown(Direction::Ltr, None, false);
+        let parts = Parts::of(&one_row).ok_or("no parts")?;
+        let third = parts.get("segment_2").ok_or("no segment_2")?;
+        let narrow = third.center().x - one_row.rect.left();
+        for width in [None, Some(narrow)] {
+            let what = format!("{preset:?} {width:?}");
+            let (ltr, from_left) = shown(Direction::Ltr, width, false);
+            for laid_from_right in [false, true] {
+                let what = format!("{what} {laid_from_right}");
+                let (rtl, control) = shown(Direction::Rtl, width, laid_from_right);
+                assert_eq!(control.rect.size(), from_left.rect.size(), "{what}");
+                let moved = control.rect.min - from_left.rect.min;
+                if !laid_from_right {
+                    assert_eq!(moved, egui::Vec2::ZERO, "{what}");
+                }
+                let same = |(a, ca): (egui::Rect, egui::CornerRadius),
+                            (b, cb): (egui::Rect, egui::CornerRadius)| {
+                    (a.min - b.min).length() < 0.1 && (a.max - b.max).length() < 0.1 && ca == cb
+                };
+                let zero = egui::CornerRadius::ZERO;
+                let parts = Parts::of(&control).ok_or("no parts")?;
+                let expected = Parts::of(&from_left).ok_or("no parts")?;
+                assert_eq!(parts.iter().count(), expected.iter().count(), "{what}");
+                for (name, rect) in expected.iter() {
+                    let there = parts.get(name).ok_or(format!("{what}: no {name}"))?;
+                    let image = mirrored(control.rect, rect.translate(moved), zero);
+                    assert!(
+                        same((there, zero), image),
+                        "{what} {name}: {there:?}, not {image:?}"
+                    );
+                }
+                let painted = rects(&rtl);
+                assert_eq!(painted.len(), rects(&ltr).len(), "{what}");
+                for shape in rects(&ltr) {
+                    let rect = shape.rect.translate(moved);
+                    let image = mirrored(control.rect, rect, shape.corner_radius);
+                    assert!(
+                        painted
+                            .iter()
+                            .any(|s| s.fill == shape.fill
+                                && same((s.rect, s.corner_radius), image)),
+                        "{what}: no {image:?} in {painted:#?}"
+                    );
+                }
+                let first = parts.get("segment_0").ok_or("no segment_0")?;
+                let text = painted_text(&rtl, "Monday")?;
+                let letters = text.galley.rect.translate(text.pos.to_vec2());
+                assert!(
+                    (letters.center().x - first.center().x).abs() < 1.0,
+                    "{what}"
+                );
+            }
+        }
+    }
+    assert!(framed > 0);
+    Ok(())
+}
+
+/// From right to left the keys go through the segments by their index, boxes and one frame
+/// alike: Tab's first is the right-most, and Space chooses it.
+#[test]
+fn the_first_focus_stop_is_the_right_most_from_right_to_left() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let theme = NtTheme::preset(preset);
+        let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl)));
+        let mut selected = 2;
+        let mut focused = None;
+        let mut add = |ui: &mut egui::Ui| {
+            let control = ui.add(SegmentedControl::new(&mut selected, THREE));
+            let id = ui.ctx().memory(|m| m.focused());
+            focused = id.and_then(|id| ui.ctx().read_response(id));
+            control
+        };
+        let _ = response(&ctx, idle(), &mut add);
+        let _ = response(&ctx, tab(), &mut add);
+        let _ = response(&ctx, idle(), &mut add);
+        let mut down = pressed(egui::Key::Space);
+        let _ = response(&ctx, down.clone(), &mut add);
+        for event in &mut down.events {
+            if let egui::Event::Key { pressed, .. } = event {
+                *pressed = false;
+            }
+        }
+        let (_, control) = response(&ctx, down, &mut add);
+        assert!(control.changed(), "{preset:?}");
+        let focused = focused.ok_or(format!("{preset:?}: no focus"))?;
+        let parts = Parts::of(&control).ok_or("no parts")?;
+        assert_eq!(parts.get("segment_0"), Some(focused.rect), "{preset:?}");
+        for (name, rect) in parts.iter() {
+            assert!(
+                focused.rect.right() >= rect.right(),
+                "{preset:?}: {name} lies right of the first"
+            );
+        }
+        assert_eq!(selected, 0, "{preset:?}");
+    }
+    Ok(())
+}
+
 /// K24, K33: a segment a key gave the focus to has the blue line and no ring; one the program
 /// gave it to keeps its resting line.
 #[test]
@@ -308,6 +459,51 @@ fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
             .any(|s| [0x10, 0x20, 0x30, 0x50].map(grey).contains(&s.fill)),
         "enabled"
     );
+    Ok(())
+}
+
+/// A disabled control in one frame fades the fill a rule for `DISABLED` states for its segments
+/// over the track, and each label over its segment, as it fades the rest: none of it stands at
+/// full strength.
+#[test]
+fn a_disabled_framed_control_fades_its_unselected_segments() -> TestResult {
+    let patch = "[widgets.segmented_control]\ndisabled_opacity = 0.5\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
+                 track.fill = \"#101010\"\nsegment.fill = \"#c0303080\"\nlabel.color = \"#40c04080\"\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
+                 segment.fill = \"#3030c080\"\nlabel.color = \"#c0c04080\"\n";
+    let theme = patched_theme(Preset::Adwaita, patch);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let ground = crate::reads::window_background(&r).ok_or("no window background")?;
+    let (out, control) = response(&ctx, at(0.0), |ui| {
+        ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+    });
+    let parts = Parts::of(&control).ok_or("no parts")?;
+    let track = egui::Color32::from_gray(0x10);
+    let off = S::DISABLED;
+    for (i, (text, state)) in [("Day", off | S::SELECTED), ("Week", off)]
+        .into_iter()
+        .enumerate()
+    {
+        let segment = native_theme_egui::fill_of(&r.segmented_control.segment(state), "segment")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no fill")?;
+        let label = native_theme_egui::text_color_of(&r.segmented_control.label(state))
+            .ok_or("no label colour")?;
+        let own = track.blend(segment);
+        let faded = |colour| crate::fade::faded(ground, colour, 0.5);
+        let rect = parts
+            .get(&format!("segment_{i}"))
+            .ok_or("no such segment")?;
+        let shown = rects(&out)
+            .into_iter()
+            .find(|s| s.rect == rect)
+            .map(|s| s.fill);
+        assert_eq!(shown, Some(faded(own)), "{text}'s fill");
+        let letters = painted_text(&out, text)?.fallback_color;
+        assert_eq!(letters, faded(own.blend(label)), "{text}'s label");
+    }
     Ok(())
 }
 
