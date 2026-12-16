@@ -594,6 +594,13 @@ is also the alt text. `icon_size` is `Unmapped` where the theme states no size
 for the context; the recipe then draws no icon. `icons::to_image` takes icon
 data the application loaded itself.
 
+An icon of a theme that follows the colour scheme, as Breeze does
+(`FollowsColorScheme` in its `index.theme`), is drawn in the installed theme's
+own colours (`native_theme::icons::IconColors`), as KDE draws it. For a picture
+on a selected row add `IconKey::selected(true)`: KDE's selected colours, which
+the widgets crate's `menu::Item::icon_selected` draws over the highlight. An
+icon theme that does not follow the scheme keeps its own colours.
+
 ### Animated spinners
 
 `native_theme_egui_widgets::spinner::Spinner` plays animated indicators

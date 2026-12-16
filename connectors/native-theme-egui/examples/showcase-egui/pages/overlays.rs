@@ -9,7 +9,7 @@ use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeResponseExt as _, NativeThemeUiExt as _};
 use native_theme_egui::{Role, RoleVariant, Surface};
-use native_theme_egui::{dialog_button_order, window_title_bar_text_color};
+use native_theme_egui::{dialog_button_order, to_color32, window_title_bar_text_color};
 use native_theme_egui_widgets::dialog::{self, Dialog};
 use native_theme_egui_widgets::menu;
 
@@ -314,6 +314,7 @@ pub(crate) fn show(
 
     caption(reg, ui, "Menus in a page MenuBar (Role::Menu)");
     let icon_size = menu_icon_size(r);
+    let over_highlight = r.map(|r| to_color32(r.colors.selection.foreground));
     let (set, icon_theme) = chosen;
     let (menu_checked, menu_choice) = (&mut state.menu_checked, &mut state.menu_choice);
     demo::menu_bar(
@@ -405,8 +406,19 @@ pub(crate) fn show(
                     demo::role_image(ui, IconRole::ActionEdit, *set, icon_theme.as_deref(), size)
                 });
                 let r = match image {
-                    Some(Some(image)) => ui.menu_button((image, "With icon"), |ui| {
+                    Some(Some(image)) => ui.menu_button((image.clone(), "With icon"), |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "icon menu (open)");
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
+                            let mut item = menu::Item::new("Edit").icon(image);
+                            let selected = icon_size.zip(over_highlight);
+                            if let Some(selected) = selected.and_then(|(size, colour)| {
+                                let icon = (IconRole::ActionEdit, *set);
+                                demo::selected_image(ui, icon, icon_theme.as_deref(), size, colour)
+                            }) {
+                                item = item.icon_selected(selected);
+                            }
+                            ui.add(item)
+                        });
                         demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
                             ui.button("An item")
                         });

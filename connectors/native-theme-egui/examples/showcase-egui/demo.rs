@@ -982,7 +982,7 @@ pub(crate) fn role_image(
 
 /// [`role_image`] in `colour` alone, as gpui draws an `Icon` in its one colour: loaded in
 /// `colour` (`IconKey::tint`), and then, as a freedesktop icon whose own stylesheet sets its
-/// colour keeps it there (Breeze's `current-color-scheme`), its `currentColor`, black and
+/// colour takes no tint there (Breeze's `current-color-scheme`), its `currentColor`, black and
 /// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`). An image
 /// is as [`role_image`] gives it, taking no colour.
 pub(crate) fn role_image_in(
@@ -1011,6 +1011,20 @@ pub(crate) fn role_image_in(
             .alt_text(role.name())
             .fit_to_exact_size(egui::Vec2::splat(size)),
     )
+}
+
+/// [`role_image`] on a selected row: an icon that follows the colour scheme in the colours
+/// KDE's icon loader swaps for a selected one (`IconKey::selected`), another in `colour`.
+pub(crate) fn selected_image(
+    ui: &egui::Ui,
+    (role, set): (IconRole, IconSet),
+    icon_theme: Option<&str>,
+    size: f32,
+    colour: egui::Color32,
+) -> Option<egui::Image<'static>> {
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
+    icons::custom_icon_to_image(ui.ctx(), &role, &key.tint(colour).selected(true))
+        .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
 /// `key` at `size`, from `icon_theme` where one is chosen, tinted the `Ui`'s text colour: a
