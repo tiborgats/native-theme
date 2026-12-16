@@ -1,9 +1,10 @@
 //! The chrome: menu bar, toolbar, status bar, side panel, page tabs, overlays (spec §10.4).
 
 use egui::IntoAtoms as _;
-use native_theme::WidgetState;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
+use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
+use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
@@ -1816,8 +1817,101 @@ pub(crate) fn central_panel(
     app.registry.untarget(&out.response);
 }
 
-/// The theme errors, one per line, in a card across the content.
+/// What a [`message`] takes of the theme's `message` for its status kind, each where stated.
+struct MessageLook {
+    frame: egui::Frame,
+    label: Option<egui::Color32>,
+    icon: Option<f32>,
+    gap: Option<f32>,
+}
+
+impl MessageLook {
+    /// `None` where the theme states nothing of a message of `kind`.
+    fn of(ui: &egui::Ui, kind: StatusKind) -> Option<Self> {
+        use native_theme_egui::{
+            fill_of, padding_of, radius_of, stroke_color_of, stroke_width_of, text_color_of,
+        };
+        demo::value(ui, |r| {
+            let parts = r.message.parts(kind);
+            let box_ = &parts.container;
+            if box_.stated == PartStated::default() {
+                return None;
+            }
+            let mut frame = egui::Frame::group(ui.style());
+            if let Some(fill) = fill_of(box_, "message.container.fill").ok().flatten() {
+                frame = frame.fill(fill);
+            }
+            if let (Some(width), Some(colour)) = (stroke_width_of(box_), stroke_color_of(box_)) {
+                frame = frame.stroke(egui::Stroke::new(width, colour));
+            }
+            if let Some(radius) = radius_of(box_) {
+                frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
+            }
+            let margin = to_margin(frame.inner_margin, padding_of(box_));
+            let icon = &parts.icon;
+            Some(Self {
+                frame: frame.inner_margin(margin),
+                label: text_color_of(&parts.label),
+                icon: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+                gap: r.message.icon_text_gap,
+            })
+        })
+        .flatten()
+    }
+}
+
+/// `text` across the content in the theme's `message` of `kind`: the icon of
+/// `IconRole::for_message(kind)` from the chosen icon theme first, where it has one and the theme
+/// states its size. Its frame, its icon and its text are recorded as `frame`, `image` and `words`.
+fn message(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    (kind, look): (StatusKind, &MessageLook),
+    [frame, image, words]: [&'static str; 3],
+    text: String,
+) {
+    let (set, icon_theme) = app.chosen_icons();
+    demo::contained(&mut app.registry, ui, frame, |ui, reg| {
+        let shown = look.frame.show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let gap = ui.spacing().item_spacing.x;
+                ui.spacing_mut().item_spacing.x = look.gap.unwrap_or(gap);
+                let role = IconRole::for_message(kind);
+                let icon = look
+                    .icon
+                    .and_then(|size| demo::role_image(ui, role, set, icon_theme.as_deref(), size));
+                if let Some(icon) = icon {
+                    demo::contained(reg, ui, image, |ui, _| ui.add(icon));
+                }
+                demo::contained(reg, ui, words, |ui, _| {
+                    let text = egui::RichText::new(text);
+                    ui.label(match look.label {
+                        Some(colour) => text.color(colour),
+                        None => text,
+                    })
+                });
+            });
+        });
+        shown.response
+    });
+    app.registry.note_last(
+        "message",
+        "read by the showcase with the connector's public readers, as neither egui nor this \
+         crate's companion draws one: message.container's fill, line, corners and padding of the \
+         message's status kind, message.label's colour, message.icon's size and \
+         message.icon_text_gap",
+    );
+}
+
+/// The theme errors, one per line, in an error message across the content, or in a card where the
+/// theme states no message.
 fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
+    if let Some(look) = MessageLook::of(ui, StatusKind::Error) {
+        let names = ["theme error", "Image · theme error", "theme error text"];
+        message(app, ui, (StatusKind::Error, &look), names, error);
+        return;
+    }
     // As the gpui showcase's error banner (`showcase-gpui/demo.rs:3124-3148`):
     // across the content, the chosen icon theme's error icon first, where it
     // has one — `IconRole::DialogError`, the role gpui's `CircleX` maps to
@@ -1848,9 +1942,15 @@ fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
     );
 }
 
-/// The watcher's note, in a card across the content under the errors: in the body text's
-/// colour, since it reports no failed theme, only that the OS's changes are not followed.
+/// The watcher's note, in an information message across the content under the errors, or, where
+/// the theme states no message, in a card in the body text's colour: it reports no failed theme,
+/// only that the OS's changes are not followed.
 fn watcher_note_banner(app: &mut App, ui: &mut egui::Ui, note: String) {
+    if let Some(look) = MessageLook::of(ui, StatusKind::Information) {
+        let names = ["watcher note", "Image · watcher note", "watcher note text"];
+        message(app, ui, (StatusKind::Information, &look), names, note);
+        return;
+    }
     demo::framed(
         &mut app.registry,
         ui,

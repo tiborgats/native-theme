@@ -17,7 +17,7 @@ use native_theme_egui::{
 };
 
 use crate::button::{Button, ButtonKind};
-use crate::{keys, reads, scope};
+use crate::{keys, popups, reads, scope};
 
 mod stack;
 mod width;
@@ -498,6 +498,7 @@ impl<'a> Dialog<'a> {
         } = self;
         let close = on_close.is_some().then_some(close_label.as_ref());
         let mut close_button = None;
+        let popup_open = popups::any_open(ctx);
         let mut response = modal.show(ctx, |ui| {
             let mut panel = Panel {
                 key,
@@ -528,6 +529,7 @@ impl<'a> Dialog<'a> {
             }
             (shown.inner, shown.response.rect)
         });
+        response.any_popup_open = popup_open;
         if opacity < 1.0 {
             let rise = way.and_then(|way| way.rise);
             let offset = rise.map(|rise| egui::vec2(0.0, (1.0 - opacity) * rise));
@@ -905,7 +907,7 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
 /// An icon by its freedesktop name alone: in another icon set it is none, as no other stands for
 /// it.
 #[derive(Debug)]
-struct Named(&'static str);
+pub(crate) struct Named(pub(crate) &'static str);
 
 impl IconProvider for Named {
     fn icon_name(&self, set: IconSet) -> Option<&str> {
@@ -919,7 +921,7 @@ impl IconProvider for Named {
 
 /// `icon` of the atlas's icon set and theme, `size` points a side, in `color` where it is of one
 /// colour.
-fn load(
+pub(crate) fn load(
     ui: &egui::Ui,
     atlas: &ThemeAtlas,
     icon: &dyn IconProvider,
@@ -934,7 +936,7 @@ fn load(
     Some(image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
-fn stated_size(icon: &IconStyle) -> Option<f32> {
+pub(crate) fn stated_size(icon: &IconStyle) -> Option<f32> {
     let stated = icon.stated.contains(IconStated::SIZE);
     stated.then_some(icon.size).and_then(scope::length)
 }

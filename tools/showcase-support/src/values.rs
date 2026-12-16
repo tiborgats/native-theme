@@ -803,7 +803,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 55] = [
+const LENGTHS: [&str; 57] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -859,6 +859,8 @@ const LENGTHS: [&str; 55] = [
     "centre_baseline",
     "row_inset",
     "text_inset",
+    "label_end_inset",
+    "text_box_height",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or

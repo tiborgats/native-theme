@@ -1,0 +1,266 @@
+//! The editable drop-down: a text field with the drop-down's arrow and list.
+
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{Direction, ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup,
+};
+
+use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
+use super::{ComboBox, Sides, popup_id, shown_height};
+use crate::field::{Field, cursor_at_end};
+use crate::marks::{self, Arrow};
+use crate::parts::Parts;
+use crate::scope;
+
+/// What an editable drop-down answers ([`ComboBox::show_editable`]).
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Edited {
+    /// The text field's; `changed()` where the text changed in this pass, by typing or by a
+    /// choice.
+    pub response: egui::Response,
+    /// Enter was pressed in the field with the list closed: the text stands as typed. The key
+    /// is not used, so a dialog's default button takes it too.
+    pub activated: bool,
+}
+
+impl ComboBox {
+    /// Show the drop-down as a text field whose text the list's rows fill in, `len` rows of
+    /// `get`: `text` may be any text, not a row's alone. It is `input.field`'s frame with
+    /// `combo_box.edit_chevron` in its arrow's column, and the list [`Self::show_index`] shows.
+    ///
+    /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
+    /// F4 open the list, whose keys are [`Self::show_index`]'s. [`Self::selected_text`] and
+    /// [`Self::truncate`] do nothing here. Without an atlas the field and the list are in
+    /// egui's own look.
+    pub fn show_editable<T: Into<Item>>(
+        self,
+        ui: &mut egui::Ui,
+        text: &mut String,
+        len: usize,
+        get: impl Fn(usize) -> T,
+    ) -> Edited {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        let ctx = ui.ctx().clone();
+        let items = items(len, get);
+        let id = ui.make_persistent_id(egui::IdSalt::new(self.id_salt));
+        let popup = popup_id(id);
+        let enabled = self.enabled && ui.is_enabled();
+
+        // the row a key moves on from: the text's, else the one chosen last
+        let key = id.with("native_theme_egui_widgets::combo_box::chosen");
+        let mut chosen = items
+            .iter()
+            .position(|item| item.text == *text)
+            .or_else(|| ctx.data(|d| d.get_temp(key)));
+        let before = text.clone();
+        let was_open = egui::Popup::is_id_open(&ctx, popup);
+        let mut picked = None;
+        if was_open && !enabled {
+            egui::Popup::close_id(&ctx, popup);
+        } else if was_open {
+            hold_focus(&ctx, id);
+            let done = open_keys(&ctx, popup, &items, chosen);
+            grab(&ctx);
+            picked = done.chosen;
+            if done.closed {
+                egui::Popup::close_id(&ctx, popup);
+            }
+        } else if enabled && ctx.memory(|m| m.has_focus(id)) {
+            picked = closed_keys(&ctx, &items, chosen, true);
+            if opening(&ctx) && !items.is_empty() {
+                egui::Popup::open_id(&ctx, popup);
+            }
+        }
+        let take = |picked: Option<usize>, chosen: &mut Option<usize>, text: &mut String| {
+            if let Some((row, item)) = picked.and_then(|row| Some((row, items.get(row)?))) {
+                text.clone_from(&item.text);
+                *chosen = Some(row);
+                cursor_at_end(&ctx, id, text);
+            }
+        };
+        take(picked, &mut chosen, text);
+
+        let column = Column::of(ui, r);
+        let field = Field {
+            id,
+            width: Some(self.width.unwrap_or(ui.spacing().combo_width)),
+            enabled: self.enabled,
+            trailing: column.distance + column.width,
+        };
+        let mut arrow = None;
+        let (mut response, _) = field.show(ui, text, &[], |ui, field, words| {
+            let column = column.place(field.rect, r);
+            let mut parts = Parts::default();
+            parts.push("text", words);
+            parts.push("arrow", column);
+            parts.store(ui.ctx(), id);
+            arrow = Some(draw_arrow(ui, r, id, column, items.is_empty()));
+        });
+        if egui::Popup::is_id_open(&ctx, popup) {
+            hold_focus(&ctx, id);
+        }
+        let activated = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if activated {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+
+        if let Some(arrow) = arrow.filter(|_| enabled) {
+            if arrow.clicked() {
+                ctx.memory_mut(|m| m.request_focus(id));
+            }
+            let modifier = self.popup_style.or_else(|| {
+                native_theme_egui::role_modifier(ui, Role::ComboBoxList, RoleVariant::Normal)
+            });
+            let height = r
+                .and_then(|r| r.combo_box.max_rows)
+                .zip(modifier.as_ref())
+                .and_then(|(rows, modifier)| {
+                    let mut style = (*ctx.global_style()).clone();
+                    modifier.apply(&mut style);
+                    shown_height(ui, &style, rows)
+                })
+                .unwrap_or(ui.spacing().combo_height);
+            let mut list = egui::Popup::menu(&arrow)
+                .id(popup)
+                .anchor(&response)
+                .anchor_widget(id)
+                .width(response.rect.width());
+            if let Some(modifier) = modifier {
+                list = list.style(modifier);
+            }
+            let clicked = list.show(|ui| {
+                register_popup(ui, Role::ComboBoxList);
+                ui.set_min_width(ui.available_width());
+                let area = egui::ScrollArea::vertical().max_height(height);
+                ui.native_scroll(area, true, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    rows(ui, &items, chosen, true)
+                })
+                .inner
+            });
+            take(clicked.and_then(|out| out.inner), &mut chosen, text);
+        }
+        let open = egui::Popup::is_id_open(&ctx, popup);
+        if was_open && !open {
+            close(&ctx, id);
+        }
+        ctx.data_mut(|d| match chosen {
+            Some(row) => {
+                d.insert_temp(key, row);
+            }
+            None => d.remove::<usize>(key),
+        });
+        let _ = ctx.accesskit_node_builder(id, |node| {
+            node.set_role(egui::accesskit::Role::EditableComboBox);
+            node.set_expanded(open);
+        });
+        let changed = *text != before;
+        response.flags.set(egui::response::Flags::CHANGED, changed);
+        if changed {
+            // a choice in the list comes after the field was drawn
+            ctx.request_repaint();
+        }
+        Edited {
+            response,
+            activated,
+        }
+    }
+}
+
+/// The column the arrow stands in, at the field's trailing end: the one a number field's arrows
+/// stand in (`input.step_column`), which is KDE's in both
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K160, K161), else the drop-down's
+/// ([`Sides`]), else an icon's width inside egui's padding.
+#[derive(Clone, Copy, Debug)]
+struct Column {
+    distance: f32,
+    width: f32,
+}
+
+impl Column {
+    fn of(ui: &egui::Ui, r: Option<&NtResolvedTheme>) -> Self {
+        let field = r.and_then(|r| {
+            let [distance, width, _] = r.input.step_column?;
+            Some(Self {
+                distance: scope::length(distance)?,
+                width: scope::length(width)?,
+            })
+        });
+        let own = || {
+            let sides = r.and_then(Sides::of)?;
+            Some(Self {
+                distance: sides.right? + sides.border.unwrap_or_default(),
+                width: sides.column?,
+            })
+        };
+        field.or_else(own).unwrap_or(Self {
+            distance: ui.spacing().button_padding.x,
+            width: ui.spacing().icon_width,
+        })
+    }
+
+    /// Its place in `field`, all of the height.
+    fn place(self, field: egui::Rect, r: Option<&NtResolvedTheme>) -> egui::Rect {
+        let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        let across = if rtl {
+            let left = field.left() + self.distance;
+            egui::Rangef::new(left, left + self.width)
+        } else {
+            let right = field.right() - self.distance;
+            egui::Rangef::new(right - self.width, right)
+        };
+        egui::Rect::from_x_y_ranges(across, field.y_range())
+    }
+}
+
+/// The arrow of the field `field` in `column`, in its look under the pointer where the pointer
+/// is on it, and its disabled one where the field is disabled or the list is `empty`.
+fn draw_arrow(
+    ui: &egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    field: egui::Id,
+    column: egui::Rect,
+    empty: bool,
+) -> egui::Response {
+    let id = field.with("arrow");
+    let sense = if empty {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::CLICK
+    };
+    let response = ui
+        .interact(column, id, sense)
+        .on_hover_cursor(egui::CursorIcon::Default);
+    let own = ui.visuals().widgets.inactive.fg_stroke;
+    let shape = match r {
+        Some(r) => {
+            let state = if empty || !ui.is_enabled() {
+                WidgetState::DISABLED
+            } else if response.hovered() {
+                WidgetState::HOVER
+            } else {
+                WidgetState::NONE
+            };
+            let look = |state: WidgetState| r.combo_box.edit_chevron(state);
+            let color = marks::color(ui.ctx(), id, r, state, look, own.color);
+            let stroke = egui::Stroke::new(own.width, color);
+            Arrow::of(r, &look(WidgetState::NONE)).shape(ui.ctx(), column, 0.0, stroke)
+        }
+        None => {
+            let box_ = egui::Vec2::splat(column.width());
+            let place = egui::Rect::from_center_size(column.center(), box_);
+            marks::chevron(place, 0.0, own)
+        }
+    };
+    ui.painter().add(shape);
+    response
+}
+
+/// A [`Note::Unmapped`] where `combo_box.edit_chevron` states a fade the arrow does not draw.
+pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
+    let arrow = r.combo_box.edit_chevron(WidgetState::NONE);
+    marks::noted_fades(r, &arrow, "combo_box.edit_chevron(NONE).fades", unmapped);
+}

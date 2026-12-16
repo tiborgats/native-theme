@@ -49,9 +49,16 @@
 //!   [`menu::section`]: a menu's rows in the theme's look of each state, with the theme's two
 //!   paddings, check column, submenu arrow, delay and place; egui pads a menu entry alike on
 //!   both sides and draws a menu-bar title from the pointer alone.
+//! * [`group_box::group_box`]: a frame round related controls in the theme's group box, its title
+//!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
+//! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
+//!   `DragValue` is a number dragged in a button.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
+//! * `date_picker::DatePickerButton` (feature `datepicker`): a date on a button that opens the
+//!   theme's calendar; egui_extras' date picker writes its sizes, its names and the mark on
+//!   today in itself.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
 //! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
@@ -74,7 +81,9 @@
 //! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
 //! with its title and buttons as egui's own,
-//! [`expander::Expander`] as `egui::CollapsingHeader`, the [`menu`] rows as egui's own
+//! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
+//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the [`menu`] rows as
+//! egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
 //! ```rust,no_run
@@ -157,9 +166,12 @@
 pub mod button;
 pub mod check_box;
 pub mod combo_box;
+#[cfg(feature = "datepicker")]
+pub mod date_picker;
 pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
+pub mod group_box; // Tier C: `group_box`
 pub mod links; // Tier W: `link`, `hyperlink`
 pub mod marks;
 pub mod menu;
@@ -168,20 +180,27 @@ pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
 pub mod slider;
+pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
+mod field;
 mod focus_line;
+mod highlight;
 mod indicator;
 mod keys;
 mod layers;
 mod look;
 mod motion;
+mod popups;
 mod reads;
 mod scope;
+mod text;
 
+#[cfg(feature = "datepicker")]
+pub use jiff;
 pub use native_theme_egui as connector;
 
 /// The fills the crate's widgets read of the theme `r` that egui cannot paint, each a
@@ -204,7 +223,9 @@ pub use native_theme_egui as connector;
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
 /// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still. A part's
 /// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
-/// `fades` that name a property other than its fill and line: there the look changes at once. Empty where every
+/// `fades` that name a property other than its fill and line: there the look changes at once. A
+/// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
+/// lays the title at the leading side. Empty where every
 /// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
@@ -221,6 +242,10 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     menu::noted(r, &mut unmapped);
     progress_bar::noted(r, &mut unmapped);
     motion::noted(r, &mut unmapped);
+    group_box::noted(r, &mut unmapped);
+    spin_box::noted(r, &mut unmapped);
+    #[cfg(feature = "datepicker")]
+    date_picker::noted(r, &mut unmapped);
     unmapped
 }
 

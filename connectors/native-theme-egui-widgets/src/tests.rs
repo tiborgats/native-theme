@@ -24,12 +24,19 @@ use crate::progress_bar::ProgressBar;
 use crate::radio_button::RadioButton;
 use crate::segmented_control::SegmentedControl;
 use crate::slider::Slider;
+use crate::spin_box::SpinBox;
 use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod busy;
 mod button;
+mod combo_color;
+mod combo_items;
 mod combo_list;
+#[cfg(feature = "datepicker")]
+mod date_in_dialog;
+#[cfg(feature = "datepicker")]
+mod date_picker;
 mod dialog;
 mod dialog_keys;
 mod dialog_width;
@@ -37,13 +44,16 @@ mod drawn;
 mod edges;
 mod focus_line;
 mod focus_ring;
+mod group_box;
 mod indicator;
 mod keys;
 mod layers;
+mod list_bars;
 mod marks;
 mod menu;
 mod motion;
 mod pixels;
+mod spin_box;
 #[cfg(feature = "tables")]
 mod table;
 mod ticks;
@@ -208,6 +218,18 @@ fn with_no_atlas_every_widget_is_its_egui_counterpart() {
         ),
     ];
     let mut cases = cases;
+    cases.push((
+        "spin box",
+        Box::new(|ui| ui.add(SpinBox::new(&mut 7.0, 0.0..=10.0))),
+        Box::new(|ui| {
+            ui.add(
+                egui::DragValue::new(&mut 7.0)
+                    .range(0.0..=10.0)
+                    .speed(1.0)
+                    .fixed_decimals(0),
+            )
+        }),
+    ));
     cases.push((
         "button",
         Box::new(|ui| ui.add(Button::new("Save"))),
@@ -2659,8 +2681,8 @@ fn literals(code: &str) -> Vec<String> {
 /// texture one row high, the busy bar's bands), egui's spinner constants `240` `8` `128`,
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
-/// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), Qt's
-/// mitre limit `2.0` and egui's separator room `6.0`.
+/// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), the
+/// calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0` and the spin box's ten steps.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2671,7 +2693,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     for (file, code) in painting_sources()? {
         for line in code.lines() {
             let own = NAMED_LITERALS.iter().find(|(f, name, value)| {
-                file == *f && line.trim() == format!("const {name}: f32 = {value};")
+                let declared = line.trim().trim_start_matches("pub(super) ");
+                file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
                 named.push(*entry);
@@ -2692,11 +2715,18 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 }
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
-/// order: Qt's mitre limit (`marks::MITRE_LIMIT`) and egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`).
-const NAMED_LITERALS: [(&str, &str, &str); 2] = [
-    ("marks.rs", "MITRE_LIMIT", "2.0"),
-    ("menu.rs", "EGUI_SEPARATOR_SPACING", "6.0"),
+/// order: the calendar's gap, twelve months, bold weight, seven days and six weeks
+/// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`), egui's separator room
+/// (`menu::EGUI_SEPARATOR_SPACING`) and the spin box's ten steps (`spin_box::PAGE`).
+const NAMED_LITERALS: [(&str, &str, &str); 8] = [
+    ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
+    ("date_picker.rs", "MONTHS: usize", "12"),
+    ("date_picker/grid.rs", "BOLD: u16", "700"),
+    ("date_picker/grid.rs", "COLUMNS: usize", "7"),
+    ("date_picker/grid.rs", "WEEKS: usize", "6"),
+    ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
+    ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("spin_box.rs", "PAGE: f64", "10.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

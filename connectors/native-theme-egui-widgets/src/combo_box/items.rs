@@ -1,0 +1,438 @@
+//! The drop-down that knows its rows, and its keys
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K185).
+
+use std::cell::Cell;
+
+use native_theme_egui::ThemeAtlas;
+use native_theme_egui::egui;
+
+use super::{ComboBox, Current, Shown, color, current_key, list_row, popup_id};
+
+/// A row of a drop-down that knows its rows ([`ComboBox::show_index`],
+/// [`ComboBox::show_editable`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub(super) text: String,
+    pub(super) enabled: bool,
+    pub(super) color: Option<egui::Color32>,
+}
+
+impl Item {
+    /// The row of `text`.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            enabled: true,
+            color: None,
+        }
+    }
+
+    /// The row shows `color`, under its text where it has one: a row of a drop-down of colours.
+    #[must_use]
+    pub fn color(mut self, color: egui::Color32) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// `false` shows the row disabled; the keys pass over it.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl From<&str> for Item {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Item {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<egui::Color32> for Item {
+    fn from(color: egui::Color32) -> Self {
+        Self::new("").color(color)
+    }
+}
+
+/// The `len` rows of `get`.
+pub(super) fn items<T: Into<Item>>(len: usize, get: impl Fn(usize) -> T) -> Vec<Item> {
+    (0..len).map(|row| get(row).into()).collect()
+}
+
+impl ComboBox {
+    /// Show the drop-down of the `len` rows of `get`, `selected` the chosen one's number, as
+    /// `egui::ComboBox::show_index`; `changed()` where the choice changed in this pass.
+    ///
+    /// It knows its rows, so it has the keys of a `QComboBox` where an atlas is installed.
+    /// Closed, with the focus: Down and Page Down choose the next row, Up and Page Up the one
+    /// before, Home and End the first and the last, a letter the next that starts with it; Space,
+    /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
+    /// Enter, Alt+Down and F4 choose its row, Escape closes the list as it was; Space and Tab do
+    /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row. Without
+    /// rows no list opens.
+    ///
+    /// Where a row has a colour ([`Item::color`]) it is a drop-down of colours
+    /// ([`Self::selected_color`]): each row is a [`color_row`](super::color_row) or a
+    /// [`color_text_row`](super::color_text_row), and the chosen row's colour is shown, or the
+    /// one given to [`Self::selected_color`] where `selected` is no row's number.
+    pub fn show_index<T: Into<Item>>(
+        self,
+        ui: &mut egui::Ui,
+        selected: &mut usize,
+        len: usize,
+        get: impl Fn(usize) -> T,
+    ) -> egui::Response {
+        let items = items(len, get);
+        let text = |row: usize| {
+            items
+                .get(row)
+                .map(|item| item.text.clone())
+                .unwrap_or_default()
+        };
+        let chosen = Cell::new(*selected);
+        let was_open = Cell::new(false);
+        let keys = |ctx: &egui::Context, id: egui::Id| {
+            let popup = popup_id(id);
+            was_open.set(egui::Popup::is_id_open(ctx, popup));
+            let picked = if was_open.get() {
+                hold_focus(ctx, id);
+                let done = open_keys(ctx, popup, &items, Some(chosen.get()));
+                if done.closed {
+                    egui::Popup::close_id(ctx, popup);
+                }
+                done.chosen
+            } else if ctx.memory(|m| m.has_focus(id)) {
+                hold_arrows(ctx, id);
+                closed_keys(ctx, &items, Some(chosen.get()), false)
+            } else {
+                None
+            };
+            picked.map(|row| {
+                chosen.set(row);
+                Shown {
+                    text: text(row).into(),
+                    color: items.get(row).and_then(|item| item.color),
+                }
+            })
+        };
+        let keyed = ThemeAtlas::from_ctx(ui.ctx()).is_some();
+        let mut combo = self.selected_text(text(*selected));
+        if of_colors(&items) {
+            let own = combo.selected_color;
+            let color = items.get(*selected).map_or(own, |item| item.color);
+            combo = combo.selected_color(color);
+        }
+        let mut response = combo
+            .drop_down(ui, keys, |ui| {
+                if let Some(row) = rows(ui, &items, Some(chosen.get()), keyed) {
+                    chosen.set(row);
+                }
+            })
+            .response;
+        if items.is_empty() {
+            close_unseen(ui.ctx(), popup_id(response.id));
+        }
+        if was_open.get() && !egui::ComboBox::is_open(ui.ctx(), response.id) {
+            close(ui.ctx(), response.id);
+        }
+        if chosen.get() != *selected {
+            *selected = chosen.get();
+            response.mark_changed();
+            // a choice in the list comes after the drop-down was drawn
+            ui.ctx().request_repaint();
+        }
+        response
+    }
+}
+
+/// Closes the list `popup` in the pass egui opened it in, and takes back what egui painted of it.
+fn close_unseen(ctx: &egui::Context, popup: egui::Id) {
+    if !egui::Popup::is_id_open(ctx, popup) {
+        return;
+    }
+    egui::Popup::close_id(ctx, popup);
+    let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for at in 0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                drawn.shape = egui::Shape::Noop;
+            });
+        }
+    });
+}
+
+/// Where a key goes among the rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Move {
+    Next,
+    Previous,
+    First,
+    Last,
+    /// The next row that starts with the text, round from the last to the first.
+    Letter(String),
+}
+
+impl Move {
+    /// The row it goes to from the row `at`; `None` where no enabled row lies there.
+    fn to(&self, items: &[Item], at: Option<usize>) -> Option<usize> {
+        let enabled = |(row, item): (usize, &Item)| item.enabled.then_some(row);
+        let mut rows = items.iter().enumerate().filter_map(enabled);
+        let after = |row: &usize| at.is_none_or(|at| *row > at);
+        match self {
+            Self::Next => rows.find(after),
+            Self::Previous => rows.take_while(|row| at.is_some_and(|at| *row < at)).last(),
+            Self::First => rows.next(),
+            Self::Last => rows.next_back(),
+            Self::Letter(letter) => {
+                let letter = letter.to_lowercase();
+                let starts = |row: &usize| {
+                    items
+                        .get(*row)
+                        .is_some_and(|item| item.text.to_lowercase().starts_with(&letter))
+                };
+                let found: Vec<usize> = rows.filter(starts).collect();
+                let next = found.iter().copied().find(after);
+                next.or(found.first().copied())
+            }
+        }
+    }
+}
+
+/// What the keys of a pass did to an open list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Done {
+    pub(super) chosen: Option<usize>,
+    pub(super) closed: bool,
+}
+
+/// Takes the events `take` answers `true` for out of this pass's input.
+fn taken(ctx: &egui::Context, mut take: impl FnMut(&egui::Event) -> bool) {
+    ctx.input_mut(|i| i.events.retain(|event| !take(event)));
+}
+
+/// The text typed by `event`, where it is one a list is searched by.
+fn typed(event: &egui::Event) -> Option<&str> {
+    match event {
+        egui::Event::Text(text) if !text.trim().is_empty() => Some(text),
+        _ => None,
+    }
+}
+
+/// Whether a key of this pass opens a closed drop-down, Alt+Down or F4; the key is used.
+pub(super) fn opening(ctx: &egui::Context) -> bool {
+    let mut opens = false;
+    taken(ctx, |event| {
+        let opening = matches!(event, egui::Event::Key { key: egui::Key::ArrowDown, pressed: true, modifiers, .. } if modifiers.alt)
+            || matches!(event, egui::Event::Key { key: egui::Key::F4, pressed: true, modifiers, .. } if *modifiers == egui::Modifiers::NONE);
+        opens |= opening;
+        opening
+    });
+    opens
+}
+
+/// The row the keys of this pass go to from `at` on a focused, closed drop-down of `items`: Down
+/// and Page Down the next, Up and Page Up the one before, and, where the text is no field
+/// (`editable`), Home the first, End the last and a letter the next that starts with it. Those
+/// keys are used; Alt+Down, which opens the list, is not.
+pub(super) fn closed_keys(
+    ctx: &egui::Context,
+    items: &[Item],
+    at: Option<usize>,
+    editable: bool,
+) -> Option<usize> {
+    let mut row = at;
+    let mut moved = None;
+    taken(ctx, |event| {
+        let step = match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => match key {
+                egui::Key::ArrowDown if modifiers.alt => None,
+                egui::Key::ArrowDown | egui::Key::PageDown => Some(Move::Next),
+                egui::Key::ArrowUp | egui::Key::PageUp => Some(Move::Previous),
+                egui::Key::Home if !editable => Some(Move::First),
+                egui::Key::End if !editable => Some(Move::Last),
+                _ => None,
+            },
+            _ if editable => None,
+            _ => typed(event).map(|text| Move::Letter(text.to_owned())),
+        };
+        let Some(step) = step else {
+            return false;
+        };
+        if let Some(to) = step.to(items, row) {
+            row = Some(to);
+            moved = Some(to);
+        }
+        true
+    });
+    moved
+}
+
+/// What the keys of this pass do to the open list `popup` of `items`, whose chosen row is
+/// `selected`: Up, Down, Home, End and a letter move the highlight; Enter, Alt+Down and F4 choose
+/// its row and close; Escape closes; Space and Tab do nothing. All of them are used.
+pub(super) fn open_keys(
+    ctx: &egui::Context,
+    popup: egui::Id,
+    items: &[Item],
+    selected: Option<usize>,
+) -> Done {
+    let key = current_key(popup);
+    let mut current: Current = ctx
+        .data(|d| d.get_temp(key))
+        .unwrap_or_else(Current::opened);
+    let mut row = current.row.or(selected);
+    let (mut moved, mut done) = (false, Done::default());
+    taken(ctx, |event| {
+        if done.closed {
+            // the list is closed: what follows is not its
+            return false;
+        }
+        let step = match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => {
+                let choose = match key {
+                    egui::Key::Enter | egui::Key::F4 => true,
+                    egui::Key::ArrowDown => modifiers.alt,
+                    _ => false,
+                };
+                if choose {
+                    done = Done {
+                        chosen: row.filter(|row| items.get(*row).is_some_and(|item| item.enabled)),
+                        closed: true,
+                    };
+                    return true;
+                }
+                match key {
+                    egui::Key::ArrowDown => Move::Next,
+                    egui::Key::ArrowUp => Move::Previous,
+                    egui::Key::Home => Move::First,
+                    egui::Key::End => Move::Last,
+                    egui::Key::Escape => {
+                        done.closed = true;
+                        return true;
+                    }
+                    egui::Key::Space | egui::Key::Tab => return true,
+                    _ => return false,
+                }
+            }
+            egui::Event::Text(_) => match typed(event) {
+                Some(text) => Move::Letter(text.to_owned()),
+                None => return true,
+            },
+            _ => return false,
+        };
+        if let Some(to) = step.to(items, row) {
+            row = Some(to);
+            moved = true;
+        }
+        true
+    });
+    if moved {
+        let pointer = ctx.input(|i| i.pointer.latest_pos());
+        current.go(row, pointer, ctx.cumulative_pass_nr());
+        ctx.data_mut(|d| d.insert_temp(key, current));
+    }
+    done
+}
+
+/// Takes what is left of this pass's keys and text away from the field an open list belongs to.
+pub(super) fn grab(ctx: &egui::Context) {
+    taken(ctx, |event| {
+        matches!(
+            event,
+            egui::Event::Key { pressed: true, .. }
+                | egui::Event::Text(_)
+                | egui::Event::Paste(_)
+                | egui::Event::Cut
+                | egui::Event::Copy
+                | egui::Event::Ime(_)
+        )
+    });
+}
+
+/// Keeps the keyboard in the widget `id` while its list is open: Tab and the arrows do not
+/// move the focus, and Escape does not take it.
+pub(super) fn hold_focus(ctx: &egui::Context, id: egui::Id) {
+    let all = egui::EventFilter {
+        tab: true,
+        horizontal_arrows: true,
+        vertical_arrows: true,
+        escape: true,
+    };
+    ctx.memory_mut(|m| {
+        if !m.has_focus(id) {
+            m.request_focus(id);
+        }
+        m.set_focus_lock_filter(id, all);
+    });
+}
+
+/// Keeps Up and Down from moving the focus away from the closed drop-down `id`.
+fn hold_arrows(ctx: &egui::Context, id: egui::Id) {
+    let arrows = egui::EventFilter {
+        vertical_arrows: true,
+        ..Default::default()
+    };
+    ctx.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
+}
+
+/// What the drop-down `id` does as its list closes: the list opened again starts at the chosen
+/// row, and the focus comes back unless another widget took it.
+pub(super) fn close(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|d| d.remove::<Current>(current_key(popup_id(id))));
+    ctx.memory_mut(|m| {
+        if m.focused().is_none() {
+            m.request_focus(id);
+        }
+    });
+}
+
+/// Whether the rows are a colour drop-down's: one of them has a colour.
+fn of_colors(items: &[Item]) -> bool {
+    items.iter().any(|item| item.color.is_some())
+}
+
+/// The rows of an open list, and the one clicked in this pass; `keyed` where the list's keys
+/// move its current row.
+pub(super) fn rows(
+    ui: &mut egui::Ui,
+    items: &[Item],
+    chosen: Option<usize>,
+    keyed: bool,
+) -> Option<usize> {
+    let colors = of_colors(items);
+    let mut clicked = None;
+    for (row, item) in items.iter().enumerate() {
+        let is_chosen = chosen == Some(row);
+        let text = item.text.as_str();
+        let response = ui
+            .add_enabled_ui(item.enabled, |ui| {
+                if colors {
+                    color::draw(ui, keyed, is_chosen, text, item.color)
+                } else {
+                    list_row(ui, keyed, is_chosen, text)
+                }
+            })
+            .inner;
+        if response.clicked() {
+            clicked = Some(row);
+        }
+    }
+    clicked
+}

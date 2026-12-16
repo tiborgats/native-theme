@@ -193,7 +193,7 @@ pub(crate) fn preset_reads(surface: Surface) -> &'static [(&'static str, &'stati
             ("fill", "visuals.window_fill"),
             ("stroke", "visuals.window_stroke"),
         ],
-        Surface::Card => &[
+        Surface::Card | Surface::GroupBox => &[
             (
                 "corner_radius",
                 "visuals.widgets.noninteractive.corner_radius",
@@ -239,9 +239,16 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "Surfaces (window, dialog, popover, card, tooltip, menu, menu bar)",
+        "Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar)",
         &[
-            "window", "dialog", "popover", "card", "tooltip", "menu", "menu_bar",
+            "window",
+            "dialog",
+            "popover",
+            "card",
+            "group_box",
+            "tooltip",
+            "menu",
+            "menu_bar",
         ],
     ),
     (

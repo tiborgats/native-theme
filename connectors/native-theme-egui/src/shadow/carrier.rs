@@ -48,6 +48,8 @@ pub(crate) enum Part {
     StatusBar = 10,
     /// `Surface::CentralPanel`, which no part of the model styles.
     CentralPanel = 11,
+    /// `group_box.container(NONE)`: `Surface::GroupBox`.
+    GroupBox = 12,
 }
 
 impl Part {
@@ -63,6 +65,7 @@ impl Part {
             Surface::Panel(PanelSide::Top) => Self::Toolbar,
             Surface::Panel(PanelSide::Bottom) => Self::StatusBar,
             Surface::CentralPanel => Self::CentralPanel,
+            Surface::GroupBox => Self::GroupBox,
         }
     }
 
@@ -73,7 +76,12 @@ impl Part {
     pub(crate) fn lines_drawn(surface: Surface) -> bool {
         matches!(
             surface,
-            Surface::Window | Surface::Dialog | Surface::Popover | Surface::Tooltip | Surface::Card
+            Surface::Window
+                | Surface::Dialog
+                | Surface::Popover
+                | Surface::Tooltip
+                | Surface::Card
+                | Surface::GroupBox
         )
     }
 }
@@ -129,6 +137,7 @@ impl CarrierSource {
                 (Part::Popover, r.popover.panel.clone()),
                 (Part::Dialog, r.dialog.panel.clone()),
                 (Part::Card, r.card.container(none)),
+                (Part::GroupBox, r.group_box.container(none)),
                 (Part::Sidebar, r.sidebar.container(none)),
                 (Part::Toolbar, r.toolbar.bar(none)),
                 (Part::StatusBar, r.status_bar.bar.clone()),

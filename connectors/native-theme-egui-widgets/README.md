@@ -21,12 +21,18 @@ that no `Style` reaches, this crate draws it:
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
 | `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
+| `combo_box::ComboBox::show_index` | A drop-down that knows its rows, with the platform's keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list |
+| `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
 | `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
+| `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |
 | `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says, gives the focus to its first widget and back once it is gone, and has a default button Enter presses (`Dialog::default_button`) (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once) |
 | `radio_button::RadioButton` | egui's own in the connector's `Role::Radio` scope; the dot grows and fades in as the theme states it (egui changes at once) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
+| `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
+| `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, and its keys (egui's `DragValue` is a number dragged in a button, without arrows) |
+| `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys, a button to today, a field for a typed date and the year's weeks, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
 | `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading (egui pads an entry alike on both sides, opens a submenu at once, and draws a title from the pointer alone) |
 
@@ -87,13 +93,18 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, `checkbox.checked_fill_alpha`, `checkbox.hover_line_over` and `checkbox.indicator(NONE)`'s transition and fades, and the focus line under the label with the fades `checkbox.container` states, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox`'s own; no transition or fades stated: each state at once |
 | `combo_box::ComboBox` | `combo_box.field` left/right padding, stroke width & outer shadows, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box; egui's list height |
+| `combo_box::ComboBox::show_editable` | `input.field`'s frame as `SpinBox`'s, `combo_box.edit_chevron`'s size, pen, colour and fades at `HOVER` and `DISABLED`, `marks.arrow`, `input.step_column`'s distance and width, the same list | no `step_column`: the drop-down's column; no `edit_chevron` colour: the text's |
 | `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
+| `combo_box::ComboBox::selected_color`, `color_row`, `color_text_row` | `combo_box.swatch`: the box's edges in the field and in a row, its corners, the highlight's edges, the text's place and its black or white over a colour, the rows shown; `list.highlight` at `SELECTED`, `HOVER` and `PRESSED`; `list.item_label`'s colour | no `combo_box.swatch`: a square box in the label's room and in the content's room of `combo_box::row` |
 | `dialog::Dialog` | `dialog.panel` (fill, outline, corners, shadows, padding, least and greatest size), `dialog.header_padding` and `dialog.footer_padding` (both stated), `dialog.area_line`, `dialog.title`, `dialog.close_button`, `dialog.window_margin`, `dialog.width_from_content`, `dialog.entrance`, `.entrance_distance`, `.entrance_transition` and `.exit_transition`, `colors.scrim` | `egui::Modal`'s frame, scrim and width; one padding round the whole; no line, no close button; there and gone at once |
 | `dialog::buttons` | `dialog.button_order`, `dialog.button_gap`, `dialog.button_icons` with `button.icon`'s size and colour, `button.body(NONE)`'s least width, the button's look with `DEFAULT` for the default one, `context.direction` | the accepting button left of the rejecting one, egui's gap, no icons |
 | `menu::Item`, `menu::SubMenu` | `menu.item` fill, outline and corners at rest, hovered, pressed, disabled (`OPEN` with `HOVER` while a submenu shows), `menu.item(NONE)` padding and height, `menu.item_label`, `menu.shortcut` and `menu.icon` of the state, `menu.icon_text_gap`, `menu.check_style`, `menu.check_column`, `checkbox.indicator`, `checkbox.checkmark`, `radio.indicator`, `radio.dot` and `marks.check` with the item's state and `CHECKED`; `menu.submenu_arrow` and `marks.arrow`, `menu.submenu_offset`, `timings.menu_hover_open_ms` | egui's padding, height and text colour, no fill, the indicator leading the row, egui's triangle, its 2-point gap, no wait |
 | `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
+| `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`, its colours at `DISABLED` too), `group_box.title` at rest and `DISABLED`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
+| `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron |
+| `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size and colour, else `marks.arrow`; `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height |
 
 ### The theme's marks on egui's own widgets
 
@@ -160,9 +171,11 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
 
 Forwards all `native-theme-egui` features one to one, with the same defaults
 (`material-icons`, `lucide-icons`, `system-icons`, `system-fonts` on;
-`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and one of its own,
+`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and two of its own,
 off by default: `tables`, which adds `table::Table` and re-exports
-`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`.
+`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`,
+and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
+`jiff` 1 (without its default features).
 
 ## Tables
 
@@ -231,6 +244,15 @@ egui_extras' own `TableBuilder::striped`.
   (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
   epaint covers a corner's pixels by the distance of their centre from the edge
   and not by area, up to 15 of 255 from Breeze's pixels.
+- `DatePickerButton` knows no locale: its week starts on Monday, Saturday and
+  Sunday are free, its names are English and its dates ISO 8601 unless the
+  application says otherwise. KDE's calendar was not measured at scales other
+  than 1.
+- `ComboBox` keeps its arrow at the right from right to left, as egui's does
+  (it has no side option), with the theme's paddings on the side they belong to;
+  `show_editable` has its arrow at the left there.
+- `SpinBox` steps once at each press of an arrow: holding one does not repeat,
+  and the wheel does not step it.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour; there are none where the theme states
   `segmented_control.segment_gap`. The segments stand `separator_width` apart

@@ -1,0 +1,180 @@
+//! The single-line text field inside a widget of this crate: egui's `TextEdit` in the theme's
+//! field.
+
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{Direction, ResolvedTheme, WidgetState};
+use native_theme_egui::{
+    Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
+};
+
+use crate::scope;
+
+/// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Field {
+    pub(crate) id: egui::Id,
+    /// Its width with the frame; what its text needs where `None`.
+    pub(crate) width: Option<f32>,
+    pub(crate) enabled: bool,
+    /// The room kept for a column of arrows, from the trailing edge of the frame; the field's
+    /// own padding where less.
+    pub(crate) trailing: f32,
+}
+
+impl Field {
+    /// The field of `text`, as high as `input.field(NONE).min_size[1]`, the text centred in the
+    /// height at the leading side; a line the theme states on some sides only is painted over
+    /// the frame (`connector::paint_edges`), and `over` then draws on the field in its scope,
+    /// given its response and its text's place. With the response, the width at which the longest
+    /// of `also` fits, or the text it shows where there is none.
+    pub(crate) fn show(
+        self,
+        ui: &mut egui::Ui,
+        text: &mut String,
+        also: &[String],
+        over: impl FnOnce(&mut egui::Ui, &egui::Response, egui::Rect),
+    ) -> (egui::Response, f32) {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        scope::open(ui, Role::Input, self.enabled, |ui| {
+            let own = r.and_then(|r| input_frame(ui, self.id, r).ok());
+            let least = r
+                .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
+                .and_then(scope::length)
+                .unwrap_or(ui.spacing().interact_size.y);
+            let mut frame = own.unwrap_or_else(|| stock_frame(ui, self.id));
+            let total = frame.total_margin();
+            // whole pixels as egui's margins are
+            let column = self.trailing.ceil();
+            let side = if rtl {
+                (column - total.left, &mut frame.inner_margin.left)
+            } else {
+                (column - total.right, &mut frame.inner_margin.right)
+            };
+            if side.0 > 0.0 {
+                *side.1 = side.1.saturating_add(egui::Margin::from(side.0).left);
+            }
+            let words = also
+                .is_empty()
+                .then_some(text.as_str())
+                .into_iter()
+                .chain(also.iter().map(String::as_str))
+                .map(|words| {
+                    egui::WidgetText::from(words)
+                        .into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Body,
+                        )
+                        .size()
+                        .x
+                })
+                .fold(0.0, f32::max);
+            let fits = words + frame.total_margin().sum().x;
+            let width = self.width.unwrap_or(fits);
+            let align = if rtl {
+                egui::Align2::RIGHT_CENTER
+            } else {
+                egui::Align2::LEFT_CENTER
+            };
+            let edit = egui::TextEdit::singleline(text)
+                .id(self.id)
+                .desired_width(width)
+                .min_size(egui::vec2(width, least))
+                .align(align)
+                .frame(frame);
+            let out = edit.show(ui);
+            let words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
+            let response = out.response.response;
+            if let Some(r) = r.filter(|_| own.is_some()) {
+                edges(ui, &response, r);
+            }
+            over(ui, &response, words);
+            (response, fits)
+        })
+    }
+}
+
+/// The field `id` of `text`, `width` wide, with nothing at its end.
+#[cfg(feature = "datepicker")]
+pub(crate) fn single_line(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    text: &mut String,
+    width: f32,
+) -> (egui::Response, f32) {
+    let field = Field {
+        id,
+        width: Some(width),
+        enabled: true,
+        trailing: 0.0,
+    };
+    field.show(ui, text, &[], |_, _, _| {})
+}
+
+/// egui's own frame of a field in the state of `id`'s last pass, where the theme's cannot be
+/// drawn.
+fn stock_frame(ui: &egui::Ui, id: egui::Id) -> egui::Frame {
+    let v = ui.visuals();
+    let look = match ui.ctx().read_response(id) {
+        Some(response) => ui.style().interact(&response),
+        None => &v.widgets.inactive,
+    };
+    let line = if ui.memory(|m| m.has_focus(id)) {
+        v.selection.stroke
+    } else {
+        look.bg_stroke
+    };
+    egui::Frame::new()
+        .inner_margin(egui::Margin::from(ui.spacing().button_padding))
+        .fill(v.text_edit_bg_color())
+        .corner_radius(look.corner_radius)
+        .stroke(line)
+}
+
+/// The lines of a field lined on some sides only, in the state `field` is in.
+fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
+    let rest = r.input.field(WidgetState::NONE);
+    let by_side =
+        stroke_width_of(&rest).is_none() && edge_strokes_of(&rest).iter().any(Option::is_some);
+    if !by_side {
+        return;
+    }
+    let state = if !field.enabled() {
+        WidgetState::DISABLED
+    } else if field.has_focus() {
+        WidgetState::FOCUSED
+    } else if field.hovered() {
+        WidgetState::HOVER
+    } else {
+        WidgetState::NONE
+    };
+    paint_edges(ui.painter(), field.rect, &r.input.field(state));
+}
+
+/// Puts the keyboard focus in the field `id` with all of `text` selected.
+pub(crate) fn select_all(ctx: &egui::Context, id: egui::Id, text: &str) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let all = egui::text::CCursorRange::select_all_str(text);
+    state.cursor.set_char_range(Some(all));
+    state.store(ctx, id);
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
+/// Puts the cursor of the field `id` behind all of `text`.
+pub(crate) fn cursor_at_end(ctx: &egui::Context, id: egui::Id, text: &str) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let all = egui::text::CCursorRange::select_all_str(text);
+    let end = egui::text::CCursorRange::one(all.primary);
+    state.cursor.set_char_range(Some(end));
+    state.store(ctx, id);
+}
+
+/// Whether Enter left the field of `response` in this pass; the key is used.
+#[cfg(feature = "datepicker")]
+pub(crate) fn entered(ui: &egui::Ui, response: &egui::Response) -> bool {
+    response.lost_focus()
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+}

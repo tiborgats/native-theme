@@ -1,0 +1,825 @@
+//! E19: the date picker (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K187).
+
+use super::*;
+
+use jiff::civil::{Date, date};
+
+use native_theme_egui::native_theme::{Direction, WidgetState};
+use native_theme_egui::to_color32;
+
+use crate::date_picker::DatePickerButton;
+
+const SCHEMES: [egui::Theme; 2] = [egui::Theme::Light, egui::Theme::Dark];
+
+/// A picker driven pass by pass, today 2026-12-15, a Tuesday.
+struct Picker {
+    ctx: egui::Context,
+    date: Date,
+    out: egui::FullOutput,
+    opener: egui::Rect,
+    changed: bool,
+}
+
+type Change = fn(DatePickerButton<'_>) -> DatePickerButton<'_>;
+
+const TODAY: Date = date(2026, 12, 15);
+
+impl Picker {
+    fn of(ctx: egui::Context, date: Date, change: Change) -> Self {
+        let mut picker = Self {
+            ctx,
+            date,
+            out: egui::FullOutput::default(),
+            opener: egui::Rect::NOTHING,
+            changed: false,
+        };
+        picker.frame(idle(), change);
+        let opener = picker.opener.center();
+        picker.click(opener, change);
+        picker.rest(change);
+        picker
+    }
+
+    fn open(theme: &NtTheme, scheme: egui::Theme, date: Date) -> Self {
+        let ctx = installed_still(theme);
+        ctx.set_theme(scheme);
+        Self::of(ctx, date, |picker| picker)
+    }
+
+    fn frame(&mut self, input: egui::RawInput, change: Change) {
+        let Self { ctx, date, .. } = self;
+        let (out, response) = response(ctx, input, |ui| {
+            ui.add(change(DatePickerButton::new(date).today(TODAY)))
+        });
+        self.out = out;
+        self.opener = response.rect;
+        self.changed |= response.changed();
+    }
+
+    fn rest(&mut self, change: Change) {
+        for _ in 0..3 {
+            self.frame(idle(), change);
+        }
+    }
+
+    fn click(&mut self, at: egui::Pos2, change: Change) {
+        self.frame(moved(at), change);
+        self.frame(pointer(at, true), change);
+        self.frame(pointer(at, false), change);
+    }
+
+    fn press(&mut self, key: egui::Key) {
+        self.frame(pressed(key), |picker| picker);
+        self.rest(|picker| picker);
+    }
+
+    fn click_named(&mut self, name: &str) -> TestResult {
+        let at = self.named(name)?.center();
+        self.click(at, |picker| picker);
+        self.rest(|picker| picker);
+        Ok(())
+    }
+
+    fn type_text(&mut self, text: &str) {
+        let events = vec![egui::Event::Text(text.to_owned())];
+        let typed = egui::RawInput { events, ..idle() };
+        self.frame(typed, |picker| picker);
+    }
+
+    /// The nodes of this pass below the opener, each with its place.
+    fn nodes(&self) -> Vec<(egui::accesskit::Node, egui::Rect)> {
+        let update = self.out.platform_output.accesskit_update.as_ref().unwrap();
+        let below = self.opener.bottom();
+        let place = |node: &egui::accesskit::Node| {
+            let b = node.bounds()?;
+            let min = egui::pos2(b.x0 as f32, b.y0 as f32);
+            Some(egui::Rect::from_min_max(
+                min,
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            ))
+        };
+        update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| Some((node.clone(), place(node)?)))
+            .filter(|(_, rect)| rect.center().y > below)
+            .collect()
+    }
+
+    fn named(&self, name: &str) -> Result<egui::Rect, String> {
+        let nodes = self.nodes();
+        let found = nodes.iter().find(|(node, _)| node.label() == Some(name));
+        found
+            .map(|(_, rect)| *rect)
+            .ok_or_else(|| format!("no {name:?} in {:?}", labels(&nodes)))
+    }
+
+    /// The cell of `date`, and whether it is the chosen one.
+    fn day(&self, date: Date) -> Result<(egui::Rect, bool), String> {
+        use egui::accesskit::{Role as AkRole, Toggled};
+        let words = date.to_string();
+        self.nodes()
+            .iter()
+            .find(|(node, _)| {
+                node.role() == AkRole::Button
+                    && node.label() == Some(words.as_str())
+                    && node.toggled().is_some()
+            })
+            .map(|(node, rect)| (*rect, node.toggled() == Some(Toggled::True)))
+            .ok_or_else(|| format!("no day {words}"))
+    }
+
+    fn chosen(&self) -> Option<String> {
+        self.nodes()
+            .iter()
+            .find(|(node, _)| node.role() == egui::accesskit::Role::Grid)
+            .and_then(|(node, _)| node.label().map(str::to_owned))
+    }
+
+    fn is_open(&self) -> bool {
+        self.chosen().is_some()
+    }
+
+    /// The text whose centre lies in `rect`.
+    fn text_in(&self, rect: egui::Rect) -> Result<egui::epaint::TextShape, String> {
+        flat(&self.out.shapes)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(text) if rect.contains(text.visual_bounding_rect().center()) => {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("no text in {rect:?}"))
+    }
+
+    /// The fills of the rectangles whose centre lies in `rect`.
+    fn lit_in(&self, rect: egui::Rect) -> Vec<(egui::Rect, egui::Color32)> {
+        flat(&self.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if shape.fill != egui::Color32::TRANSPARENT
+                        && rect.contains_rect(shape.rect) =>
+                {
+                    Some((shape.rect, shape.fill))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+fn moved(at: egui::Pos2) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        ..idle()
+    }
+}
+
+fn labels(nodes: &[(egui::accesskit::Node, egui::Rect)]) -> Vec<String> {
+    nodes
+        .iter()
+        .filter_map(|(node, _)| node.label().map(str::to_owned))
+        .collect()
+}
+
+fn colour(text: &egui::epaint::TextShape) -> egui::Color32 {
+    text.galley.job.sections[0].format.color
+}
+
+fn family(text: &egui::epaint::TextShape) -> egui::FontFamily {
+    text.galley.job.sections[0].format.font_id.family.clone()
+}
+
+fn breeze() -> NtTheme {
+    NtTheme::preset(Preset::KdeBreeze)
+}
+
+fn resolved(theme: &NtTheme, scheme: egui::Theme) -> Resolved {
+    theme.resolve(&match scheme {
+        egui::Theme::Light => ThemeContext::light(),
+        egui::Theme::Dark => ThemeContext::dark(),
+    })
+}
+
+#[test]
+fn a_month_starting_on_sunday_and_a_february() -> TestResult {
+    // February 2026 starts on a Sunday, the last column: its first row holds six days of January
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2026, 2, 10));
+    let (first, _) = picker.day(date(2026, 1, 26))?;
+    let (sunday, _) = picker.day(date(2026, 2, 1))?;
+    assert_eq!(first.top(), sunday.top());
+    assert!((sunday.left() - first.left() - 6.0 * first.width()).abs() < 0.1);
+    // a leap February starting on a Tuesday, its 29 days, then March
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2028, 2, 10));
+    for day in [date(2028, 1, 31), date(2028, 2, 29), date(2028, 3, 12)] {
+        picker.day(day)?;
+    }
+    assert!(picker.day(date(2028, 3, 13)).is_err(), "42 days");
+    // June 2026 starts on a Monday, the first column: a whole week of May stands above it
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2026, 6, 10));
+    picker.day(date(2026, 5, 25))?;
+    Ok(())
+}
+
+#[test]
+fn the_keys_move_the_chosen_day() -> TestResult {
+    use egui::Key;
+    for (key, to) in [
+        (Key::ArrowUp, "2026-12-08"),
+        (Key::ArrowDown, "2026-12-22"),
+        (Key::ArrowLeft, "2026-12-14"),
+        (Key::Minus, "2026-12-14"),
+        (Key::ArrowRight, "2026-12-16"),
+        (Key::Plus, "2026-12-16"),
+    ] {
+        let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+        picker.press(key);
+        assert_eq!(picker.chosen().as_deref(), Some(to), "{key:?}");
+        assert_eq!(picker.date, TODAY, "{key:?}: not taken yet");
+        picker.press(Key::Enter);
+        assert!(!picker.is_open(), "{key:?}");
+        assert_eq!(picker.date.to_string(), to);
+        assert!(picker.changed);
+    }
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2020, 2, 2));
+    picker.press(Key::N);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"));
+    picker.press(Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2020, 2, 2), "left as it was");
+    assert!(!picker.changed);
+    Ok(())
+}
+
+/// From right to left the columns run from the right, and Left is still a day back.
+#[test]
+fn right_to_left_mirrors_the_columns_and_not_the_keys() -> TestResult {
+    let atlas = atlas_of(&breeze(), |c| c.with_direction(Direction::Rtl));
+    let mut picker = Picker::of(installed_atlas(&atlas), TODAY, |picker| picker);
+    let (monday, _) = picker.day(date(2026, 12, 14))?;
+    let (tuesday, _) = picker.day(TODAY)?;
+    assert!(tuesday.right() <= monday.left() + 0.1);
+    let back = picker.named("Previous month")?;
+    assert!(back.left() > picker.named("Next month")?.right());
+    picker.press(egui::Key::ArrowLeft);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-14"));
+    Ok(())
+}
+
+#[test]
+fn no_value_where_the_date_does_not_exist() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, Date::MAX);
+    assert!(picker.day(Date::MAX).is_ok());
+    let days = |picker: &Picker| {
+        let nodes = picker.nodes();
+        nodes.iter().filter(|(n, _)| n.toggled().is_some()).count()
+    };
+    assert!(days(&picker) < 42, "cells past the last date are empty");
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.chosen(), Some(Date::MAX.to_string()));
+    let first = Picker::open(&breeze(), egui::Theme::Light, Date::MIN);
+    assert!(first.day(Date::MIN).is_ok());
+}
+
+#[test]
+fn the_cell_does_not_grow_hovered_or_chosen() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let wednesday = date(2026, 12, 16);
+    let (rest, chosen) = picker.day(wednesday)?;
+    assert!(!chosen);
+    picker.frame(moved(rest.center()), |picker| picker);
+    assert_eq!(picker.day(wednesday)?.0, rest);
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.day(wednesday)?, (rest, true));
+    Ok(())
+}
+
+#[test]
+fn the_cell_follows_the_calendars_fields() -> TestResult {
+    let picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let r = light(&breeze());
+    let (cell, _) = picker.day(TODAY)?;
+    assert_eq!(Some(cell.height()), r.calendar.cell_min_height);
+    let (monday, _) = picker.day(date(2026, 12, 14))?;
+    let (sunday, _) = picker.day(date(2026, 12, 20))?;
+    assert!(
+        (monday.width() - sunday.width()).abs() < 0.01,
+        "equal columns"
+    );
+    let taller = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.calendar]\ncell_min_height = 40.0\ncell_extra_width = 60.0\n",
+    );
+    let wide = Picker::open(&taller, egui::Theme::Light, TODAY);
+    let (cell, _) = wide.day(TODAY)?;
+    assert_eq!(cell.height(), 40.0);
+    assert!(cell.width() > 60.0, "{cell:?}");
+    Ok(())
+}
+
+#[test]
+fn the_names_row_is_the_windows_and_bold_over_a_line() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let picker = Picker::open(&theme, scheme, TODAY);
+        let r = resolved(&theme, scheme);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let above = monday.translate(egui::vec2(0.0, -monday.height()));
+        let name = picker.text_in(above)?;
+        assert_eq!(name.galley.text(), "Mo");
+        let window = &r.colors.window;
+        assert_eq!(Some(colour(&name)), window.foreground.map(to_color32));
+        let day = picker.text_in(monday)?;
+        let label = r.list.item_label(WidgetState::NONE);
+        let mut bold = label.clone();
+        bold.weight = 700;
+        let atlas = ThemeAtlas::from_ctx(&picker.ctx).ok_or("no atlas")?;
+        assert_eq!(family(&name), atlas.font_family(&bold));
+        assert_eq!(family(&day), atlas.font_family(&label));
+        let fills = flat(&picker.out.shapes);
+        let row = |fill: Option<egui::Color32>, height: f32, bottom: f32| {
+            fills.iter().any(|shape| {
+                matches!(shape, egui::Shape::Rect(s)
+                    if Some(s.fill) == fill
+                        && (s.rect.height() - height).abs() < 0.01
+                        && (s.rect.bottom() - bottom).abs() < 0.01
+                        && s.rect.left() <= monday.left() + 0.1)
+            })
+        };
+        let ground = window.background.map(to_color32);
+        let view = &r.colors.view;
+        assert!(row(ground, monday.height(), monday.top()), "the ground");
+        let line = view.foreground.map(to_color32);
+        assert!(row(line, 1.0, monday.top()), "the line");
+        let days = view.background.map(to_color32);
+        let bottom = monday.top() + 6.0 * monday.height();
+        assert!(row(days, 6.0 * monday.height(), bottom), "the days' ground");
+    }
+    Ok(())
+}
+
+#[test]
+fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let holiday = r.calendar.holiday.map(to_color32).ok_or("no holiday")?;
+        let label = |q| native_theme_egui::text_color_of(&r.list.item_label(q));
+        let sunday = date(2026, 12, 13);
+        let picker = Picker::open(&theme, scheme, sunday);
+        let at = |day: Date| -> Result<egui::Color32, String> {
+            Ok(colour(&picker.text_in(picker.day(day)?.0)?))
+        };
+        assert_eq!(at(sunday)?, holiday, "the chosen Sunday");
+        assert_eq!(at(date(2026, 12, 20))?, holiday);
+        assert_eq!(
+            Some(at(date(2027, 1, 3))?),
+            label(WidgetState::DISABLED),
+            "another month's Sunday"
+        );
+        let saturday = date(2026, 12, 19);
+        assert_eq!(Some(at(saturday)?), label(WidgetState::NONE));
+        assert_eq!(
+            Some(at(TODAY)?),
+            native_theme_egui::text_color_of(&r.link.label(WidgetState::VISITED)),
+            "today"
+        );
+        // December's first row is 30 November to 6 December
+        let (cell, _) = picker.day(date(2026, 12, 5))?;
+        let name = picker.text_in(cell.translate(egui::vec2(0.0, -cell.height())))?;
+        assert_eq!((name.galley.text(), colour(&name)), ("Sa", holiday));
+    }
+    Ok(())
+}
+
+#[test]
+fn no_holiday_colour_where_unstated() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    assert!(r.calendar.holiday.is_none(), "another theme for this test");
+    let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let of = |day: Date| -> Result<egui::Color32, String> {
+        Ok(colour(&picker.text_in(picker.day(day)?.0)?))
+    };
+    assert_eq!(of(date(2026, 12, 20))?, of(date(2026, 12, 21))?);
+    Ok(())
+}
+
+#[test]
+fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let mut picker = Picker::open(&theme, scheme, TODAY);
+        let (hovered, _) = picker.day(date(2026, 12, 17))?;
+        let (chosen, _) = picker.day(TODAY)?;
+        let unfocused = egui::RawInput {
+            focused: false,
+            ..moved(hovered.center())
+        };
+        picker.frame(unfocused.clone(), |picker| picker);
+        picker.frame(unfocused, |picker| picker);
+        for (cell, q) in [
+            (hovered, WidgetState::HOVER),
+            (chosen, WidgetState::SELECTED),
+        ] {
+            let fill = native_theme_egui::fill_of(&r.list.highlight(q), "list.highlight.fill");
+            let lit = picker.lit_in(cell);
+            assert!(
+                lit.iter().any(|(_, at)| Ok(Some(*at)) == fill),
+                "{q:?}: {lit:?} without {fill:?}"
+            );
+        }
+        let text = picker.text_in(chosen)?;
+        let selected = r.list.item_label(WidgetState::SELECTED);
+        assert_eq!(
+            Some(colour(&text)),
+            native_theme_egui::text_color_of(&selected),
+            "the chosen day's colour wins over today's"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_highlight_lies_two_and_one_inside_the_cell() -> TestResult {
+    let picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let (cell, _) = picker.day(TODAY)?;
+    let margin = light(&breeze()).calendar.highlight_margin;
+    let margin = margin.ok_or("no margin")?;
+    assert_eq!((margin.top, margin.left), (1.0, 2.0));
+    let lit = picker.lit_in(cell);
+    let (lit, _) = lit.first().ok_or("no highlight")?;
+    // on whole pixels, and its fill in by its line
+    assert!(
+        (lit.top() - cell.top() - 1.0).abs() <= 1.0,
+        "{lit:?} {cell:?}"
+    );
+    assert!(
+        (lit.left() - cell.left() - 2.0).abs() <= 1.0,
+        "{lit:?} {cell:?}"
+    );
+    assert!((cell.right() - lit.right() - 2.0).abs() <= 1.0);
+    assert!((cell.bottom() - lit.bottom() - 1.0).abs() <= 1.0);
+    Ok(())
+}
+
+#[test]
+fn the_month_and_year_take_calendar_title() -> TestResult {
+    let theme = breeze();
+    let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let title = light(&theme).calendar.title;
+    for name in ["December", "2026"] {
+        let text = picker.text_in(picker.named(name)?)?;
+        assert_eq!(text.galley.text(), name);
+        let format = &text.galley.job.sections[0].format;
+        assert_eq!(format.font_id.size, title.size_px, "{name}");
+        assert_eq!(format.line_height, Some(title.line_height), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_month_menu_and_the_year_field_set_the_date() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2027, 1, 31));
+    picker.click_named("January")?;
+    picker.click_named("February")?;
+    assert_eq!(picker.chosen().as_deref(), Some("2027-02-28"));
+    assert!(picker.named("June").is_err(), "the menu closed");
+
+    picker.click_named("2027")?;
+    assert!(picker.named("Select a year").is_ok(), "the field is open");
+    picker.type_text("2028");
+    picker.press(egui::Key::Enter);
+    assert_eq!(picker.chosen().as_deref(), Some("2028-02-28"));
+
+    // a year jiff does not hold leaves the field open; Escape leaves it alone
+    picker.click_named("2028")?;
+    picker.type_text("99999");
+    picker.press(egui::Key::Enter);
+    assert!(picker.named("Select a year").is_ok());
+    picker.press(egui::Key::Escape);
+    assert!(picker.named("Select a year").is_err());
+    assert_eq!(picker.chosen().as_deref(), Some("2028-02-28"), "still open");
+
+    // a second press on the button that opened them closes each
+    for name in ["February", "2028"] {
+        let at = picker.named(name)?.center();
+        let before = picker.nodes().len();
+        picker.click(at, |picker| picker);
+        picker.rest(|picker| picker);
+        assert!(picker.nodes().len() > before, "{name} opened");
+        if name == "2028" {
+            picker.click(at, |picker| picker);
+            picker.rest(|picker| picker);
+            assert_eq!(picker.nodes().len(), before, "{name} closed");
+        } else {
+            picker.press(egui::Key::Escape);
+        }
+    }
+    assert!(picker.is_open());
+    Ok(())
+}
+
+#[test]
+fn a_second_press_and_a_press_outside_close_the_calendar() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    let opener = picker.opener.center();
+    picker.click(opener, |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open(), "the opener");
+    picker.click(opener, |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(picker.is_open());
+    picker.click(egui::pos2(900.0, 700.0), |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open(), "outside");
+}
+
+#[test]
+fn the_bottom_row_sets_today_a_typed_date_and_a_week() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2021, 1, 6));
+    // 1 January 2021 is in the 53rd week of 2020
+    let week = picker.named("Select a week: Week 1")?;
+    picker.click(week.center(), |picker| picker);
+    picker.rest(|picker| picker);
+    picker.click_named("Week 53*")?;
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2020-12-30"),
+        "its Wednesday"
+    );
+    let field = picker.named("Date")?;
+    assert_eq!(picker.text_in(field)?.galley.text(), "2020-12-30");
+
+    picker.click(field.center(), |picker| picker);
+    picker.frame(
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+            ..idle()
+        },
+        |picker| picker,
+    );
+    picker.type_text("no date");
+    picker.press(egui::Key::Enter);
+    assert!(
+        picker.is_open(),
+        "a text that does not read changes nothing"
+    );
+    assert_eq!(picker.date, date(2021, 1, 6));
+    for _ in 0.."no date".len() {
+        picker.press(egui::Key::Backspace);
+    }
+    picker.type_text("2022-03-04");
+    picker.press(egui::Key::Enter);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2022, 3, 4));
+    Ok(())
+}
+
+/// Days that cannot be chosen: a press and Enter change nothing on them, and the calendar moves
+/// over them.
+#[test]
+fn days_that_cannot_be_chosen_do_not_stop_the_calendar() -> TestResult {
+    let only: Change = |picker| picker.choosable(|day| day.month() != 1);
+    let ctx = installed_still(&breeze());
+    let mut picker = Picker::of(ctx, TODAY, only);
+    let next = picker.named("Next month")?.center();
+    picker.click(next, only);
+    picker.rest(only);
+    assert_eq!(picker.chosen().as_deref(), Some("2027-01-15"));
+    let (day, _) = picker.day(date(2027, 1, 20))?;
+    picker.click(day.center(), only);
+    picker.rest(only);
+    picker.frame(pressed(egui::Key::Enter), only);
+    picker.rest(only);
+    assert!(picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    let next = picker.named("Next month")?.center();
+    picker.click(next, only);
+    picker.rest(only);
+    let (day, _) = picker.day(date(2027, 2, 2))?;
+    picker.click(day.center(), only);
+    assert_eq!(picker.date, date(2027, 2, 2));
+    Ok(())
+}
+
+/// Two pickers on one page, neither with a salt, open each a calendar of its own.
+#[test]
+fn two_pickers_on_one_page_keep_apart() {
+    let ctx = installed_still(&breeze());
+    let (mut a, mut b) = (date(2001, 1, 1), date(2002, 2, 2));
+    let mut places = [egui::Rect::NOTHING; 2];
+    let mut frame = |input: egui::RawInput| {
+        let out = pass(&ctx, input, |ui| {
+            ui.horizontal(|ui| {
+                places[0] = ui.add(DatePickerButton::new(&mut a).today(TODAY)).rect;
+                places[1] = ui.add(DatePickerButton::new(&mut b).today(TODAY)).rect;
+            });
+        });
+        (out, places)
+    };
+    let (_, [_, second]) = frame(idle());
+    let _ = frame(pointer(second.center(), true));
+    let _ = frame(pointer(second.center(), false));
+    let _ = frame(idle());
+    let _ = frame(pressed(egui::Key::ArrowRight));
+    let (out, _) = frame(idle());
+    let update = out.platform_output.accesskit_update.unwrap();
+    let grids: Vec<_> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Grid)
+        .filter_map(|(_, node)| node.label().map(str::to_owned))
+        .collect();
+    assert_eq!(grids, ["2002-02-03"]);
+}
+
+/// With no atlas the calendar is drawn in egui's own style.
+#[test]
+fn without_an_atlas_the_calendar_still_works() -> TestResult {
+    let mut picker = Picker::of(bare(), TODAY, |picker| picker);
+    let (day, _) = picker.day(date(2026, 12, 24))?;
+    picker.click(day.center(), |picker| picker);
+    assert_eq!(picker.date, date(2026, 12, 24));
+    Ok(())
+}
+
+/// The weeks' list opened with the pointer has the keys: they move its row and not the day behind
+/// it, and Enter goes to its week.
+#[test]
+fn the_weeks_opened_by_the_pointer_have_the_keys() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let week = picker.named("Select a week: Week 51")?;
+    picker.click(week.center(), |picker| picker);
+    picker.rest(|picker| picker);
+    picker.press(egui::Key::ArrowDown);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "the list's");
+    picker.press(egui::Key::Enter);
+    assert!(picker.is_open());
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-22"));
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-23"), "the days'");
+    Ok(())
+}
+
+/// A text half typed in the date's field is dropped as the focus leaves it.
+#[test]
+fn a_half_typed_date_is_dropped() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let field = picker.named("Date")?;
+    picker.click(field.center(), |picker| picker);
+    picker.type_text("9");
+    picker.rest(|picker| picker);
+    assert_ne!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    picker.press(egui::Key::Tab);
+    assert_eq!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
+/// A calendar left open with its page is closed when the page is shown again.
+#[test]
+fn a_calendar_does_not_outlive_its_page() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    for _ in 0..2 {
+        let _ = pass(&picker.ctx, idle(), |ui| {
+            ui.label("Another page");
+        });
+    }
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open());
+}
+
+/// Under a theme that states nothing of a calendar it opens, moves and takes a day.
+#[test]
+fn under_adwaita_the_calendar_works() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).calendar.cell_min_height, None, "the case");
+    for scheme in SCHEMES {
+        let mut picker = Picker::open(&theme, scheme, TODAY);
+        picker.press(egui::Key::ArrowDown);
+        picker.click_named("Next month")?;
+        let (day, _) = picker.day(date(2027, 1, 20))?;
+        assert!(day.is_finite() && day.width() > 0.0 && day.height() > 0.0);
+        picker.click(day.center(), |picker| picker);
+        assert_eq!(picker.date, date(2027, 1, 20));
+    }
+    Ok(())
+}
+
+/// The current day is the one in the zone `TZ` names, which jiff looks up in the system's
+/// database: in Kiritimati (UTC+14) always a later one than in Pago Pago (UTC-11).
+#[cfg(target_os = "linux")]
+#[test]
+fn today_is_the_day_in_the_systems_zone() -> TestResult {
+    const CHILD: &str = "NATIVE_THEME_TEST_TODAY";
+    const NAME: &str = "tests::date_picker::today_is_the_day_in_the_systems_zone";
+    const SAID: &str = "today is ";
+    if std::env::var_os(CHILD).is_some() {
+        let today = crate::date_picker::today().ok_or("no day")?;
+        println!("\n{SAID}{today}");
+        return Ok(());
+    }
+    let day_in = |zone: &str| -> Result<Date, Box<dyn std::error::Error>> {
+        let out = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .env("TZ", zone)
+            .output()?;
+        let out = String::from_utf8(out.stdout)?;
+        let said = out.lines().find_map(|line| line.strip_prefix(SAID));
+        Ok(said.ok_or(out.as_str())?.parse()?)
+    };
+    let (east, west) = (day_in("Pacific/Kiritimati")?, day_in("Pacific/Pago_Pago")?);
+    assert!(east > west, "{east} and {west}");
+    Ok(())
+}
+
+/// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
+/// theme's, round the chosen day and not the month.
+#[test]
+fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
+    use native_theme_egui::native_theme::Stroke;
+    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+            return Err(format!("{preset:?}: the ring is one line").into());
+        };
+        let line = egui::Stroke::new(width, native_theme_egui::focus_ring_color(&r));
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.press(egui::Key::ArrowRight);
+        assert_eq!(picker.chosen(), Some("2026-12-16".to_owned()), "{preset:?}");
+        let (day, _) = picker.day(date(2026, 12, 16))?;
+        let rings: Vec<_> = rects(&picker.out)
+            .into_iter()
+            .filter(|s| {
+                s.stroke == line
+                    && s.stroke_kind == egui::StrokeKind::Outside
+                    && s.rect.center().y > picker.opener.bottom()
+            })
+            .map(|s| s.rect)
+            .collect();
+        if ringed {
+            assert_eq!(rings, [day.expand(r.focus_ring.offset)], "{preset:?}");
+        } else {
+            assert_eq!(rings, [], "{preset:?}");
+        }
+    }
+    Ok(())
+}
+
+/// The navigation's icons by name; a set without them leaves the arrows of the month's buttons
+/// and no year's. The icon themes are fixtures in a child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn arrows_by_name_and_the_fallback_without_them() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    const NAME: &str = "tests::date_picker::arrows_by_name_and_the_fallback_without_them";
+    const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    if in_child() {
+        let has = |name: &str| -> Result<[bool; 3], Box<dyn std::error::Error>> {
+            let name = std::sync::Arc::from(name);
+            let theme = breeze().with_transform(move |r| {
+                r.icons.set = IconSet::Freedesktop;
+                r.icons.theme = Some(std::sync::Arc::clone(&name));
+            });
+            let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+            picker.named("Previous month")?;
+            picker.named("Next month")?;
+            Ok([
+                picker.named("Previous year").is_ok(),
+                picker.named("Next year").is_ok(),
+                picker.named("Select the current day").is_ok(),
+            ])
+        };
+        assert_eq!(has("with-arrows")?, [true; 3]);
+        assert_eq!(has("without-arrows")?, [false; 3]);
+        return Ok(());
+    }
+    run(NAME, Child::kde("with-arrows"), |icons| {
+        let named = [
+            "arrow-left",
+            "arrow-left-double",
+            "arrow-right",
+            "arrow-right-double",
+            "go-jump-today",
+        ]
+        .map(|name| (name, ICON));
+        write_scalable_theme(icons, "with-arrows", &named)?;
+        write_scalable_theme(icons, "without-arrows", &[("other", ICON)])
+    })?;
+    Ok(())
+}

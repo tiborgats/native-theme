@@ -8,6 +8,7 @@
 use egui::emath::TSTransform;
 use native_theme_egui::expander_icon;
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface};
+use native_theme_egui_widgets::group_box::group_box;
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -15,6 +16,14 @@ use crate::demo::{self, Registry};
 
 /// The rows the scroll areas scroll: a datum.
 const SCROLL_ROWS: usize = 100;
+
+/// What the group box's Widget Info says of its title.
+const GROUP_BOX_NOTE: (&str, &str) = (
+    "the title",
+    "drawn by native_theme_egui_widgets::group_box in group_box.title, where \
+     group_box.title_align and group_box.title_padding put it; a theme that states nothing of a \
+     group box shows Ui::group with the title as a label of its own",
+);
 
 /// What an egui `CollapsingHeader`'s Widget Info says of its layout.
 const EXPANDER_NOTE: (&str, &str) = (
@@ -78,7 +87,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     caption(
         reg,
         ui,
-        "Frame in the card surface (Surface::Card, body Role::Card), beside ui.group",
+        "Frame in the card surface (Surface::Card, body Role::Card), beside ui.group and the \
+         group box (Surface::GroupBox)",
     );
     ui.horizontal_top(|ui| {
         demo::framed(
@@ -109,6 +119,15 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             })
             .response
         });
+        let shown = group_box(ui, Some("Group box"), |ui| {
+            demo::base(reg, ui, "group box label", |ui| {
+                ui.label("native-theme-egui-widgets' group_box, its title inside")
+            });
+        });
+        let seams = vec![demo::Seam::Surface(Surface::GroupBox)];
+        // not a container alone: it answers for the title it draws
+        reg.record(&shown.response, demo::info("group_box", seams), false);
+        reg.note_last(GROUP_BOX_NOTE.0, GROUP_BOX_NOTE.1);
     });
 
     caption(reg, ui, "Expanders (Role::Expander)");

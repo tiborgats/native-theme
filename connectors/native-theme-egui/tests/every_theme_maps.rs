@@ -33,6 +33,11 @@ const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "checkbox.indicator(NONE).fill"),
     ("TransparentFill", "checkbox.indicator(DISABLED).fill"),
     ("TransparentFill", "list.highlight(HOVER).fill"),
+    ("TransparentFill", "radio.indicator(NONE).fill"),
+    ("TransparentFill", "radio.indicator(CHECKED).fill"),
+    ("TransparentFill", "radio.indicator(HOVER|CHECKED).fill"),
+    ("TransparentFill", "radio.indicator(DISABLED).fill"),
+    ("TransparentFill", "radio.indicator(DISABLED|CHECKED).fill"),
 ];
 
 /// The notes a bundled preset gives from its own values, and so its reader's: the crate's own
@@ -57,6 +62,8 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("Unmapped", "menu.item(NONE).stroke.width"),
     ("Unmapped", "menu.panel(NONE).stroke.width"),
     ("Unmapped", "popover.panel.stroke.width"),
+    ("Unmapped", "radio.indicator(CHECKED).stroke.width"),
+    ("Unmapped", "radio.indicator(NONE).stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),
     ("Unmapped", "toolbar.button(NONE).stroke.width"),
