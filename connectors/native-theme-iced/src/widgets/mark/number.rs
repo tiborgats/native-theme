@@ -435,7 +435,8 @@ where
             return;
         };
         self.fades.draw(&state.line, shown.field, |x| {
-            (self.style)(theme, field_status(x)).border
+            let own = (self.style)(theme, field_status(x));
+            (own.background, own.border)
         });
         self.input
             .as_widget()
@@ -539,12 +540,14 @@ where
         &r.input.field(WidgetState::NONE),
         "input.field(NONE).fades",
     )?;
-    let lined = fades.lined();
+    let faded = fades.faded();
     let inner = Rc::clone(&style);
     let input = input.input_style(move |theme, status| {
         let own = inner(theme, status);
+        let (background, border) = faded((own.background, own.border));
         text_input::Style {
-            border: lined(own.border),
+            background,
+            border,
             ..own
         }
     });

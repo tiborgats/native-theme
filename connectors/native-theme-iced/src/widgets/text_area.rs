@@ -371,7 +371,7 @@ where
             &r.text_area.field(WidgetState::NONE),
             "text_area.field(NONE).fades",
         )?;
-        let lined = fades.lined();
+        let faded = fades.faded();
         let style = text_editor_from(&source);
         let fill = Rc::clone(&selection);
         // The value colours iced's caret alone, since every byte of the
@@ -386,8 +386,10 @@ where
         let editor = TextEditor::new(content)
             .style(move |theme, status| {
                 let own = style(theme, status);
+                let (background, border) = faded((own.background, own.border));
                 text_editor::Style {
-                    border: lined(own.border),
+                    background,
+                    border,
                     value,
                     selection: fill.get().unwrap_or(own.selection),
                     ..own
@@ -742,7 +744,10 @@ where
         self.fades.draw(
             &state.fades,
             state.shown.unwrap_or(WidgetState::DISABLED),
-            |x| text_editor_from(&self.source)(theme, editor_status(x)).border,
+            |x| {
+                let own = text_editor_from(&self.source)(theme, editor_status(x));
+                (own.background, own.border)
+            },
         );
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,

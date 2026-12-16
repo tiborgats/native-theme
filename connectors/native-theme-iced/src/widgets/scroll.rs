@@ -198,6 +198,28 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 /// [`Unmapped`] where the theme states a value the painter cannot draw, or
 /// a least handle length that is negative or not finite.
 pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollLook> {
+    scroll_look_with(r, view, None)
+}
+
+/// [`scroll_look`] in a view that holds the focus and in one without it,
+/// for an area that shows both ([`ScrollArea::following`]).
+///
+/// # Errors
+///
+/// As [`scroll_look`].
+pub(crate) fn scroll_looks(r: &ResolvedTheme) -> Mapped<[ScrollLook; 2]> {
+    let focused = scroll_look(r, WidgetState::NONE)?;
+    let unfocused = scroll_look_with(r, WidgetState::UNFOCUSED_VIEW, Some(&focused))?;
+    Ok([focused, unfocused])
+}
+
+/// [`scroll_look`], the handles' fades and the looks they mix, which are
+/// the same in either view, those of `other`, `r`'s in the other view.
+fn scroll_look_with(
+    r: &ResolvedTheme,
+    view: WidgetState,
+    other: Option<&ScrollLook>,
+) -> Mapped<ScrollLook> {
     let s = &r.scrollbar;
     let (view, homes) = if view.contains(WidgetState::UNFOCUSED_VIEW) {
         (WidgetState::UNFOCUSED_VIEW, UNFOCUSED_HOMES)
@@ -219,15 +241,10 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
         } else {
             [0.0; 2]
         };
-        Ok(BarLook {
-            track: track_look,
-            thumbs: [
-                thumb(POINTER[0], rest)?,
-                thumb(POINTER[1], groove)?,
-                thumb(POINTER[2], handle)?,
-                thumb(POINTER[3], held)?,
-            ],
-            fades: FadedPart::of(
+        let fades = match other.map(|look| &look.bars) {
+            Some([of, _]) if vertical => of.fades.clone(),
+            Some([_, of]) => of.fades.clone(),
+            None => FadedPart::of(
                 r,
                 &s.thumb(q(WidgetState::NONE)),
                 "scrollbar.thumb(NONE).fades",
@@ -237,6 +254,16 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
                         .map(Look::filled_from_line_middle)
                 },
             )?,
+        };
+        Ok(BarLook {
+            track: track_look,
+            thumbs: [
+                thumb(POINTER[0], rest)?,
+                thumb(POINTER[1], groove)?,
+                thumb(POINTER[2], handle)?,
+                thumb(POINTER[3], held)?,
+            ],
+            fades,
             groove: across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH),
             thumb: across(s.thumb(q(view)).min_size).unwrap_or(ICED_SCROLLER_WIDTH),
             inside,
@@ -328,6 +355,7 @@ where
         look,
         unfocused: None,
         pressed: None,
+        from_right: false,
     }
 }
 
@@ -356,6 +384,7 @@ where
     /// left.
     pub(crate) fn anchored_right(mut self) -> Self {
         self.scrollable = self.scrollable.anchor_right();
+        self.from_right = true;
         self
     }
 }
@@ -374,6 +403,10 @@ where
     /// Set at a press on the bars or their corner, where the area's owner
     /// takes the focus from one.
     pressed: Option<Rc<Cell<bool>>>,
+    /// The content is anchored at its right end: iced's `Scrollable` then
+    /// counts the horizontal offset it is moved to or by from there, the
+    /// translation it reports still from the left.
+    from_right: bool,
 }
 
 impl<'a, Message, Renderer> ScrollArea<'a, Message, Renderer>
@@ -749,7 +782,11 @@ where
             }
         } else {
             AbsoluteOffset {
-                x: Some(offset),
+                x: Some(if self.from_right {
+                    bar.reach - offset
+                } else {
+                    offset
+                }),
                 y: None,
             }
         };
@@ -995,7 +1032,10 @@ where
                             .any(|bar| bar.groove.contains(point))
                     }) =>
             {
-                let by = wheel_offset(*delta, state.shift);
+                let mut by = wheel_offset(*delta, state.shift);
+                if self.from_right {
+                    by.x = -by.x;
+                }
                 if let Some(offset) = self.reach(child, inner, renderer, Some(Move::By(by))) {
                     state.offset = offset;
                 }

@@ -11,7 +11,7 @@ use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState
 use super::button::IconPaint;
 use super::row::RowLook;
 use super::rows::{Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW};
-use super::scroll::{ScrollLook, scroll_look};
+use super::scroll::{ScrollLook, scroll_looks};
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
 
 #[cfg(test)]
@@ -232,10 +232,7 @@ where
             width: look.width.map_or(Length::Shrink, Length::Fixed),
             id: None,
             look: Arc::new(look.view),
-            scroll: [
-                scroll_look(r, WidgetState::NONE)?,
-                scroll_look(r, WidgetState::UNFOCUSED_VIEW)?,
-            ],
+            scroll: scroll_looks(r)?,
         })
     }
 

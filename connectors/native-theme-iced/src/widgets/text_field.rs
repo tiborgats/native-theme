@@ -12,8 +12,8 @@ use iced_core::text::{self, Paragraph as _, paragraph};
 use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell,
-    Size, Theme, Vector, Widget, mouse, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
+    Rectangle, Shell, Size, Theme, Vector, Widget, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
@@ -130,12 +130,15 @@ pub(crate) fn state_mut<T: 'static>(tree: &mut Tree) -> Option<&mut T> {
     }
 }
 
+/// What iced paints of a field's box: its fill and its line.
+pub(crate) type FieldBox = (Background, Border);
+
 /// A field's fades, whose frame iced paints from a style closure: the
-/// closure lays the line the fades give over the style's own
-/// ([`Self::lined`]).
+/// closure answers the fill and the line the fades give in place of the
+/// style's own ([`Self::faded`]).
 pub(crate) struct FieldFades {
     runs: Option<FlagRuns>,
-    line: Rc<Cell<Option<Border>>>,
+    drawn: Rc<Cell<Option<FieldBox>>>,
 }
 
 impl FieldFades {
@@ -151,15 +154,15 @@ impl FieldFades {
     ) -> Mapped<Self> {
         Ok(Self {
             runs: FlagRuns::of(r, part.stated_fades(), home)?,
-            line: Rc::new(Cell::new(None)),
+            drawn: Rc::new(Cell::new(None)),
         })
     }
 
-    /// What a style closure answers for its border in place of `own`: the
-    /// line [`Self::draw`] last gave, where it gave one.
-    pub(crate) fn lined(&self) -> impl Fn(Border) -> Border + use<> {
-        let line = Rc::clone(&self.line);
-        move |own| line.get().unwrap_or(own)
+    /// What a style closure answers for its fill and its line in place of
+    /// `own`: those [`Self::draw`] last gave, where it gave any.
+    pub(crate) fn faded(&self) -> impl Fn(FieldBox) -> FieldBox + use<> {
+        let drawn = Rc::clone(&self.drawn);
+        move |own| drawn.get().unwrap_or(own)
     }
 
     /// The frame at `now` of a field at `state`, its progress in `fades`,
@@ -178,19 +181,22 @@ impl FieldFades {
         }
     }
 
-    /// Gives the closure the line of a field at `state`, `border` giving
-    /// the style's border at any state.
+    /// Gives the closure the fill and the line of a field at `state`,
+    /// `own` giving the style's at any state. A gradient fill, which no
+    /// style function of the crate gives, stays the state's own.
     pub(crate) fn draw(
         &self,
         fades: &Fades,
         state: WidgetState,
-        border: impl Fn(WidgetState) -> Border,
+        own: impl Fn(WidgetState) -> FieldBox,
     ) {
-        self.line.set(self.runs.as_ref().map(|runs| {
-            faded_look(Some(runs), fades, state, |x| {
-                Look::of_style(None, border(x), Arc::from([]))
-            })
-            .border()
+        self.drawn.set(self.runs.as_ref().map(|runs| {
+            let look = faded_look(Some(runs), fades, state, |x| {
+                let (fill, line) = own(x);
+                Look::of_style(Some(fill), line, Arc::from([]))
+            });
+            let fill = look.fill().map(Background::Color);
+            (fill.unwrap_or_else(|| own(state).0), look.border())
         }));
     }
 }
@@ -230,7 +236,7 @@ type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
 /// iced's field showing `value`, and `placeholder` while it is empty, in
 /// `style` with its value and selection transparent, as the field paints
-/// them, and its line by `fades`.
+/// them, and its fill and line by `fades`.
 fn input_of_style<'a, Message, Renderer>(
     placeholder: &str,
     value: &str,
@@ -242,11 +248,13 @@ where
     Renderer: text::Renderer,
 {
     let inner = Rc::clone(style);
-    let lined = fades.lined();
+    let faded = fades.faded();
     TextInput::new(placeholder, value).style(move |theme, status| {
         let own = inner(theme, status);
+        let (background, border) = faded((own.background, own.border));
         text_input::Style {
-            border: lined(own.border),
+            background,
+            border,
             value: Color::TRANSPARENT,
             selection: Color::TRANSPARENT,
             ..own
@@ -725,10 +733,10 @@ where
         }
     }
 
-    /// iced's field, which paints its fill, border (by the line's fades),
-    /// icon and placeholder; then over it the text and the caret, or in a layer clipped to the
-    /// text box the selection and the text in pieces, where and as iced
-    /// would paint them.
+    /// iced's field, which paints its fill and border (by the fades), icon
+    /// and placeholder; then over it the text and the caret, or in a layer
+    /// clipped to the text box the selection and the text in pieces, where
+    /// and as iced would paint them.
     fn draw(
         &self,
         tree: &Tree,
@@ -747,7 +755,8 @@ where
         };
         let shown = state.shown.unwrap_or(WidgetState::DISABLED);
         self.fades.draw(&state.fades, shown, |x| {
-            (self.style)(theme, field_status(x)).border
+            let own = (self.style)(theme, field_status(x));
+            (own.background, own.border)
         });
         Widget::draw(
             &self.input,

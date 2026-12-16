@@ -402,18 +402,29 @@ impl<P: Copy> FlagRuns<P> {
     }
 }
 
+/// What a fade's progress follows: the flags it is on with and without, its
+/// transition and whether it restarts. A theme whose fade at an index
+/// differs in any of them is another one's progress.
+type Course = (WidgetState, WidgetState, Transition, bool);
+
+fn course<P>(fade: &FlagFade<P>) -> Course {
+    (fade.flags, fade.unless, fade.transition, fade.restarts)
+}
+
 /// One fade's progress: 0 off, 1 on, `at` at `mark`, moving towards `on`
 /// after the motion's delay.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Progress {
+    of: Course,
     at: f32,
     on: bool,
     mark: Instant,
 }
 
 impl Progress {
-    fn settled(on: bool, now: Instant) -> Self {
+    fn settled(of: Course, on: bool, now: Instant) -> Self {
         Self {
+            of,
             at: if on { 1.0 } else { 0.0 },
             on,
             mark: now,
@@ -453,14 +464,15 @@ impl Progresses {
         Self(
             runs.fades()
                 .iter()
-                .map(|fade| Progress::settled(fade.is_on(state), now))
+                .map(|fade| Progress::settled(course(fade), fade.is_on(state), now))
                 .collect(),
         )
     }
 
-    /// Each fade turned on or off at `now` by `state` ([`FlagFade::is_on`]);
-    /// the indices of the fades that [`restart`](FlagFade::restarts) and
-    /// went off.
+    /// Each fade turned on or off at `now` by `state` ([`FlagFade::is_on`]),
+    /// one that is not the fade its index had (a changed theme) settled at
+    /// `state`; the indices of the fades that
+    /// [`restart`](FlagFade::restarts) and went off.
     pub(crate) fn update<P: Copy>(
         &mut self,
         runs: &FlagRuns<P>,
@@ -468,18 +480,20 @@ impl Progresses {
         now: Instant,
     ) -> Vec<usize> {
         let mut gone = Vec::new();
+        self.0.truncate(runs.fades().len());
         for (index, (fade, motion)) in runs.each().enumerate() {
             let on = fade.is_on(state);
-            if self.0.len() <= index {
-                self.0.push(Progress::settled(on, now));
-                continue;
-            }
+            let of = course(fade);
             let Some(progress) = self.0.get_mut(index) else {
+                self.0.push(Progress::settled(of, on, now));
                 continue;
             };
-            if progress.on != on {
+            if progress.of != of {
+                *progress = Progress::settled(of, on, now);
+            } else if progress.on != on {
                 let at = progress.at(motion, now);
                 *progress = Progress {
+                    of,
                     at: fade.start(on, at),
                     on,
                     mark: now,
@@ -495,7 +509,7 @@ impl Progresses {
     /// Fade `index` at its end at once: no longer drawn going off.
     pub(crate) fn settle(&mut self, index: usize, now: Instant) {
         if let Some(progress) = self.0.get_mut(index) {
-            *progress = Progress::settled(progress.on, now);
+            *progress = Progress::settled(progress.of, progress.on, now);
         }
     }
 
@@ -648,13 +662,14 @@ pub(crate) fn faded_look(
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FadedPart {
     pub(crate) runs: FlagRuns,
-    looks: Vec<(WidgetState, Look)>,
+    looks: Arc<[(WidgetState, Look)]>,
 }
 
 impl FadedPart {
     /// The part of `rest`, its style at rest: its fades ([`FlagRuns::of`])
-    /// and `look` at each state made of some of `flags`; `None` where the
-    /// theme states no fades for it.
+    /// and `look` at each state made of some of `flags`, but for
+    /// `FOCUS_VISIBLE` without `FOCUSED`, which no fade draws from
+    /// ([`FlagFade::ends`]); `None` where the theme states no fades for it.
     ///
     /// # Errors
     ///
@@ -675,9 +690,15 @@ impl FadedPart {
         }
         let looks = states
             .into_iter()
+            .filter(|state| {
+                state.contains(WidgetState::FOCUSED) || !state.contains(WidgetState::FOCUS_VISIBLE)
+            })
             .map(|state| Ok((state, look(state)?)))
             .collect::<crate::Mapped<Vec<_>>>()?;
-        Ok(Some(Self { runs, looks }))
+        Ok(Some(Self {
+            runs,
+            looks: looks.into(),
+        }))
     }
 
     /// The part's look at `state`, `now` at a state that is not made of its
@@ -1173,6 +1194,49 @@ mod tests {
             0,
             Timing::Linear,
         )
+    }
+
+    /// A theme changed while a fade runs: a fade the new theme states as it
+    /// was runs on; where another stands at its index, that one is at its
+    /// end at the state shown, its own time not read from the old one's
+    /// start; and a fade that is gone and comes back starts settled.
+    #[test]
+    fn a_changed_theme_settles_the_fades_that_differ() {
+        let start = Instant::now();
+        let old = runs_of(&[hover_line()]);
+        let longer = fade(
+            WidgetState::HOVER,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            400,
+            0,
+            Timing::Linear,
+        );
+        let hovered_half_way = || {
+            let mut fades = Fades::default();
+            let _ = fades.frame(&old, WidgetState::NONE, start);
+            let _ = fades.frame(&old, WidgetState::HOVER, start);
+            let _ = fades.frame(&old, WidgetState::HOVER, start + ms(50));
+            fades
+        };
+        let mut fades = hovered_half_way();
+        assert!(
+            fades
+                .frame(&old.clone(), WidgetState::HOVER, start + ms(60))
+                .1
+        );
+
+        let mut fades = hovered_half_way();
+        let new = runs_of(&[longer]);
+        assert!(!fades.frame(&new, WidgetState::HOVER, start + ms(60)).1);
+        assert_eq!(fades.drawn(&new, WidgetState::HOVER), vec![None]);
+        let _ = fades.frame(&new, WidgetState::NONE, start + ms(100));
+        let _ = fades.frame(&new, WidgetState::NONE, start + ms(200));
+        assert_eq!(fades.drawn(&new, WidgetState::NONE), vec![Some(0.75)]);
+
+        let mut fades = hovered_half_way();
+        let _ = fades.frame(&runs_of(&[]), WidgetState::HOVER, start + ms(60));
+        assert!(!fades.frame(&old, WidgetState::HOVER, start + ms(70)).1);
     }
 
     /// Each fade at its end in the first frame, at the state shown.

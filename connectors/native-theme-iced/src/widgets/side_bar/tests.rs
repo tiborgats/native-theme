@@ -10,6 +10,7 @@ use native_theme::{Preset, Stroke, ThemeContext};
 use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, send, send_told};
+use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
 const SIZE: Size = Size::new(400.0, 200.0);

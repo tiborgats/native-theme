@@ -1205,6 +1205,8 @@ pub(crate) fn button_link_from(
 struct InputColors {
     active: (Color, Border, Color),
     border: Outline,
+    hover_fill: Option<Color>,
+    focus_fill: Option<Color>,
     hover_line: Option<Line>,
     focus_line: Option<Line>,
     disabled: (Color, Border, Color),
@@ -1236,6 +1238,8 @@ impl InputColors {
         Self {
             active: (idle, border.over(idle), text),
             border,
+            hover_fill: i.hover_background,
+            focus_fill: i.focus_background,
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
             disabled: (
@@ -1255,32 +1259,32 @@ impl InputColors {
         }
     }
 
-    /// The hovered field: its fill and value at rest, and its stroke where
-    /// the theme states one for the state, else the border as
+    /// The hovered field: its fill where the theme states one for the
+    /// state, else at rest, its value at rest, and its stroke where the
+    /// theme states one for the state, else the border as
     /// [`Outline::in_state`] gives it against `iced`, iced's own field's
     /// border at rest and hovered.
     fn hovered(&self, iced: (Border, Border)) -> (Color, Border, Color) {
-        let (idle, _, text) = self.active;
-        (
-            idle,
-            self.border.in_state(self.hover_line, idle, iced),
-            text,
-        )
+        self.in_state(self.hover_fill, self.hover_line, iced)
     }
 
-    /// The focused field: its fill and value at rest, and its stroke where
-    /// the theme states one for the state, else the border as
-    /// [`Outline::in_state`] gives it against `iced`, iced's own field's
+    /// The focused field, as the hovered one, against iced's own field's
     /// border at rest and focused. The field draws no focus ring:
     /// [`crate::focus_ring()`] paints every ring over the field, an inset
     /// one as the band over its outermost width (spec §2, `FocusIndicator`).
     fn focused(&self, iced: (Border, Border)) -> (Color, Border, Color) {
+        self.in_state(self.focus_fill, self.focus_line, iced)
+    }
+
+    fn in_state(
+        &self,
+        fill: Option<Color>,
+        line: Option<Line>,
+        iced: (Border, Border),
+    ) -> (Color, Border, Color) {
         let (idle, _, text) = self.active;
-        (
-            idle,
-            self.border.in_state(self.focus_line, idle, iced),
-            text,
-        )
+        let fill = fill.unwrap_or(idle);
+        (fill, self.border.in_state(line, fill, iced), text)
     }
 }
 
@@ -1295,6 +1299,10 @@ pub(crate) struct InputSource {
     /// `None` where it does not, iced's own disabled value where iced's own
     /// field changes it, else the value at rest ([`in_state`]).
     pub background: Option<Color>,
+    /// The hovered and the focused fill where a rule states one for the
+    /// state, else the fill at rest.
+    pub hover_background: Option<Color>,
+    pub focus_background: Option<Color>,
     pub disabled_background: Option<Color>,
     pub text: Option<Color>,
     pub disabled_text: Option<Color>,

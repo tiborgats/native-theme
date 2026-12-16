@@ -1144,6 +1144,14 @@ macro_rules! input_source {
         let rest = i.field(WidgetState::NONE);
         Ok::<InputSource, Unmapped>(InputSource {
             background: fill_of(&rest, concat!($home, ".field(NONE).fill"))?,
+            hover_background: state_fill_of(
+                &i.field(WidgetState::HOVER),
+                concat!($home, ".field(HOVER).fill"),
+            )?,
+            focus_background: state_fill_of(
+                &i.field(WidgetState::FOCUSED),
+                concat!($home, ".field(FOCUSED).fill"),
+            )?,
             disabled_background: state_fill_of(
                 &i.field(WidgetState::DISABLED),
                 concat!($home, ".field(DISABLED).fill"),

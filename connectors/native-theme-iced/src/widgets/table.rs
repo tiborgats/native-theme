@@ -25,7 +25,7 @@ use super::row::{RowLook, paint_row};
 use super::rows::{
     FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
 };
-use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
+use super::scroll::{Scroll, ScrollLook, scroll_looks, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -435,8 +435,9 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 /// the columns leave free goes to the `Fill` columns, else to the last.
 /// From right to left the columns are mirrored.
 ///
-/// A press on a cell chooses its row and gives the table the focus; while
-/// it holds the focus the keys move the selection as a [`super::List`]'s.
+/// A press on a cell chooses its row and gives the table the focus; a press
+/// of any mouse button on the headers gives it the focus alone. While it
+/// holds the focus the keys move the selection as a [`super::List`]'s.
 pub struct Table<'a, Message, Renderer> {
     columns: Vec<Column<'a, Message, Renderer>>,
     rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
@@ -487,10 +488,7 @@ where
             height: Length::Shrink,
             id: None,
             look: Arc::new(table_look(r)?),
-            scroll: [
-                scroll_look(r, WidgetState::NONE)?,
-                scroll_look(r, WidgetState::UNFOCUSED_VIEW)?,
-            ],
+            scroll: scroll_looks(r)?,
         })
     }
 
@@ -1031,6 +1029,9 @@ where
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
         let hovered = self.header_at(layout, cursor, scrolled);
+        let on_header = self
+            .strip(layout)
+            .is_some_and(|strip| cursor.is_over(strip));
         let header_press = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -1073,6 +1074,7 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(i) = hovered.filter(|_| !shell.is_event_captured()) {
                     state.pressed = Some(i);
+                    state.focus.focus();
                     shell.capture_event();
                 } else if !over {
                     state.focus.unfocus();
@@ -1080,6 +1082,13 @@ where
                     state.focus.focus();
                     shell.capture_event();
                 }
+            }
+            // A press on the header with any button gives the view the
+            // focus; one of another button goes on to the application.
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                if on_header && !shell.is_event_captured() =>
+            {
+                state.focus.focus();
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })

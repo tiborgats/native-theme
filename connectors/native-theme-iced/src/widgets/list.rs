@@ -10,7 +10,7 @@ use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 use super::button::IconPaint;
 use super::row::RowLook;
 use super::rows::{FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW};
-use super::scroll::{ScrollLook, scroll_look};
+use super::scroll::{ScrollLook, scroll_looks};
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
 
@@ -227,10 +227,7 @@ where
             height: Length::Shrink,
             id: None,
             look: Arc::new(list_look(r)?),
-            scroll: [
-                scroll_look(r, WidgetState::NONE)?,
-                scroll_look(r, WidgetState::UNFOCUSED_VIEW)?,
-            ],
+            scroll: scroll_looks(r)?,
         })
     }
 

@@ -328,6 +328,58 @@ fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
     assert_focus_fades_from_the_hovered_line(field, SIZE, (0, 10), Point::new(80.0, 10.0), ID)
 }
 
+/// Where a theme states a fade of a field's fill, the fill fades as its
+/// line does: half-way 50 ms after the pointer came, whole at 100 ms and
+/// half-way back 50 ms after it left.
+#[test]
+fn a_stated_fill_fade_mixes_the_fill() -> TestResult {
+    use native_theme::{FadeDrawn, FlagFade, Paint, PartStated, Timing, Transition};
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Both,
+        Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fill = |r, g, b| PartPatch::new().fill(Paint::Solid(native_theme::Color::rgb(r, g, b)));
+    let rest = fill(1.0, 1.0, 0.0).fades(Some(Arc::from([fade])));
+    let hovered = || fill(0.0, 0.0, 1.0);
+    let rule = native_theme::InputRule::new;
+    let patch = ThemePatch::new()
+        .input(rule().field(rest.clone()))
+        .input(rule().states(WidgetState::HOVER).field(hovered()))
+        .text_area(rule().field(rest))
+        .text_area(rule().states(WidgetState::HOVER).field(hovered()));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let content = iced_widget::text_editor::Content::with_text("text");
+    let area: El<'_> = Element::new(
+        crate::widgets::TextArea::new(&r, &content)?
+            .on_action(|_| ())
+            .height(Length::Fixed(40.0)),
+    );
+    let (yellow, blue) = ([255, 255, 0], [0, 0, 255]);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+    for (what, element) in [("field", ours(&r, "text", |field| field)?), ("area", area)] {
+        let mut t = Timed::new(element, SIZE)?;
+        let at = (140, 6);
+        assert_eq!(t.at(0, none).px(at), yellow, "{what}");
+        let _ = t.at(100, over);
+        assert_between(t.at(150, over).px(at), yellow, blue, 0.5, what);
+        assert_eq!(t.at(200, over).px(at), blue, "{what}");
+        let _ = t.at(300, none);
+        assert_between(t.at(350, none).px(at), yellow, blue, 0.5, what);
+        assert_eq!(t.at(400, none).px(at), yellow, "{what}");
+    }
+    Ok(())
+}
+
 /// The fields' lines change in one frame where the theme was resolved for
 /// less motion than full, and where a field is disabled under the pointer.
 #[test]

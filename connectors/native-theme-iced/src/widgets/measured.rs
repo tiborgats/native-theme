@@ -15,7 +15,7 @@
 //! within two steps on every channel at some whole ms from 34 before the
 //! reading to 1 after it (Breeze's timer runs apart from the frames).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::RangeInclusive;
 
 use iced_core::time::{Duration, Instant};
@@ -488,6 +488,39 @@ fn assert_explained(of: &[&str], lines: usize) -> TestResult {
     }
     assert!(misses.is_empty(), "{}", misses.join("\n"));
     assert_eq!(read, lines, "lines of {of:?}");
+    Ok(())
+}
+
+/// The file holds the families the tests below replay and no other, each
+/// with the lines they replay and the lines left out: a breadcrumb's and
+/// those in which the check changes.
+#[test]
+fn every_line_of_the_file_is_replayed_or_left_out_by_name() -> TestResult {
+    let all: Value = serde_json::from_str(&std::fs::read_to_string(SERIES)?)?;
+    let mut found: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for value in all.as_array().ok_or("no lines")? {
+        let line = Line::read(value)?;
+        let out = line.checks() || line.family == "at once (nav)";
+        let (replayed, left) = found.entry(line.family).or_default();
+        *if out { left } else { replayed } += 1;
+    }
+    let found: Vec<(&str, (usize, usize))> =
+        found.iter().map(|(of, n)| (of.as_str(), *n)).collect();
+    let want = [
+        ("at once (combo)", (4, 0)),
+        ("at once (disable)", (8, 0)),
+        ("at once (expander)", (18, 0)),
+        ("at once (nav)", (0, 8)),
+        ("button.body", (114, 0)),
+        ("checkbox / radio", (65, 40)),
+        ("input.field / list.container", (101, 0)),
+        ("input.step_arrow / combo_box.edit_chevron", (90, 0)),
+        ("list.header", (36, 0)),
+        ("scrollbar.thumb", (83, 0)),
+        ("slider.thumb", (53, 0)),
+        ("tab.tab", (58, 0)),
+    ];
+    assert_eq!(found, want);
     Ok(())
 }
 

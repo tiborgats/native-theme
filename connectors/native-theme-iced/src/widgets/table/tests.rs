@@ -731,9 +731,72 @@ fn a_fractional_table_shows_no_horizontal_bar() -> TestResult {
     Ok(())
 }
 
+/// A table of kde-breeze from right to left, 400 wide in a narrower view.
+fn wide_rtl() -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    Ok(window)
+}
+
+/// The cells' horizontal scroll in a table's `window`, from the left.
+fn scrolled(window: &Window<'_>) -> Option<f32> {
+    state_of::<State>(&window.tree).map(|state| state.scrolled)
+}
+
+/// From right to left a wide table's horizontal bar answers as it is
+/// drawn: a press on its handle leaves the scroll, the handle dragged to
+/// the left end shows the last column, to the right end the first again,
+/// and the wheel over the bar moves the cells as over them.
+#[test]
+fn a_wide_tables_bar_from_right_to_left_moves_as_drawn() -> TestResult {
+    let mut window = wide_rtl()?;
+    let (table, _, _) = nodes(&window);
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let end = 400.0 - view.width;
+    assert_eq!(scrolled(&window), Some(end), "opens at the right end");
+    // The groove lies between the view and the frame; the handle at its
+    // right end.
+    let y = (view.y + view.height + table.y + table.height) / 2.0;
+    let handle = Point::new(view.x + view.width - 10.0, y);
+    let _ = send(&mut window, press(), at(handle));
+    assert_eq!(scrolled(&window), Some(end), "pressed");
+    let left = Point::new(view.x - 100.0, y);
+    let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+    let _ = send(&mut window, moved(left), at(left));
+    assert_eq!(scrolled(&window), Some(0.0), "dragged to the left end");
+    let right = Point::new(view.x + view.width + 100.0, y);
+    let _ = send(&mut window, moved(right), at(right));
+    assert_eq!(scrolled(&window), Some(end), "and to the right end");
+
+    let wheel = |x| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x, y: 0.0 },
+        })
+    };
+    let over = |point| -> Result<Vec<Option<f32>>, Box<dyn std::error::Error>> {
+        let mut window = wide_rtl()?;
+        Ok([40.0, -15.0]
+            .into_iter()
+            .map(|x| {
+                let _ = send(&mut window, wheel(x), at(point));
+                scrolled(&window)
+            })
+            .collect())
+    };
+    let cells = over(view.center())?;
+    assert_eq!(cells, vec![Some(end - 40.0), Some(end - 25.0)]);
+    assert_eq!(over(Point::new(view.center_x(), y))?, cells);
+    Ok(())
+}
+
 /// From right to left a table wider than its view opens on its first
-/// column, at the right end, its header over it; the wheel moves both
-/// towards the left.
+/// column, at the right end, its header over it.
 #[test]
 fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
     let r = native_theme::Theme::preset(Preset::KdeBreeze)
@@ -777,6 +840,46 @@ fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
         .any(|x| near(px(&window, &shot, x as f32, shown.center_y()), text, 40.0));
     assert!(found, "the header's title and arrow shown at {shown:?}");
     assert!(table.width < 400.0, "wider than its view");
+    Ok(())
+}
+
+/// A press on a table's header with any mouse button gives the table the
+/// focus, at the press, on a section that sorts and on one that does not
+/// (measured on Breeze, Qt 6.12.1: the view's own `StrongFocus` through its
+/// header's `NoFocus`); it sends nothing and
+/// chooses nothing, and Down then moves from the chosen row, or chooses the
+/// first where none is.
+#[test]
+fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
+    let r = kde();
+    let buttons = [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ];
+    for button in buttons {
+        for (selected, next) in [(None, 0), (Some(1), 2)] {
+            for section in [0, 1] {
+                let spec = Spec {
+                    sorts: vec![Some(Sort::Ascending), None],
+                    rows: 4,
+                    selected,
+                    ..Spec::default()
+                };
+                let (mut window, log) = table_of(&r, spec)?;
+                let (_, headers, _) = nodes(&window);
+                let header = headers.get(section).ok_or("no header")?.center();
+                let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+                let _ = send(&mut window, pressed, at(header));
+                let what = format!("{button:?}, section {section}, {selected:?}");
+                assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+                assert!(log.borrow().is_empty(), "{what}");
+                let down = keyboard::Key::Named(key::Named::ArrowDown);
+                let _ = send(&mut window, key_event(down, None, false), at(header));
+                assert_eq!(*log.borrow(), vec![Sent::Row(next)], "{what}");
+            }
+        }
+    }
     Ok(())
 }
 

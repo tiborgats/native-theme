@@ -249,7 +249,7 @@ let controls: Column<'_, Message> = column![
   and, where the application says the header is hovered, under the
   pointer (the renderer's own chevron where the theme states no arrow).
 - `widgets::number_arrows` (feature `iced_aw`) — `iced_aw`'s `NumberInput`
-  in the theme's field, its line fading as `input.field`'s fades state, with
+  in the theme's field, fading as `input.field`'s fades state, with
   `marks.arrow` up and down at its step buttons, in place of its font's
   letters: in `input.step_arrow`'s colour for the button at rest, under the
   pointer, pressed and unable to step, fading as that states, or in the
@@ -328,7 +328,8 @@ let controls: Column<'_, Message> = column![
   where `list.alternate_rows`; `grid` and `stripes` set both. The headers
   stay above the cells, which scroll both ways, and follow their horizontal
   scroll; a click on a header (pressed and released on it) sends
-  `on_sort`. From right to left a table wider than its view opens on its
+  `on_sort`, and a press of any mouse button on one gives the table the
+  focus. From right to left a table wider than its view opens on its
   first column, at the right. Home and End alone leave the row, Control
   with them chooses the first or the last (`QTableView`'s keys). The width
   the columns leave free goes to the `Fill` columns, else to the last, and
