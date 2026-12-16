@@ -634,10 +634,9 @@ impl Button {
                 },
             )
         } else if held {
-            PartFrame::told(
+            PartFrame::answering(
                 (self.id.clone(), "body"),
-                &look.body,
-                super::FrameLook::Pressed,
+                &FrameParts::held(query.state, |s| body_at(r, query.state(s), toolbar)),
                 if toolbar {
                     "toolbar.button"
                 } else {

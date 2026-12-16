@@ -239,6 +239,8 @@ fn with_corners(mut part: PartStyle, corners: [f32; 4]) -> PartStyle {
 /// state takes the app mutably.
 struct Drawn {
     parts: FrameParts,
+    /// The looks while Space holds it down ([`FrameParts::held`]).
+    held: FrameParts,
     /// The line's width at rest: the segment's padding lies inside it.
     line: f32,
     text: Hsla,
@@ -340,6 +342,7 @@ impl RenderOnce for SegmentedControl {
                 };
                 let label = |s: WidgetState| r.segmented_control.label(s);
                 let parts = FrameParts::of(state, part);
+                let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
                 let selected_or = |own: Option<Hsla>, upstream: Hsla| own.unwrap_or(upstream);
                 let text = crate::text_color_of(&label(state)).unwrap_or(
@@ -353,6 +356,7 @@ impl RenderOnce for SegmentedControl {
                     .unwrap_or(selected_or(look.hover_text, t.tab_active_foreground));
                 Drawn {
                     parts,
+                    held,
                     line,
                     text,
                     hover_text,
@@ -384,9 +388,7 @@ impl RenderOnce for SegmentedControl {
                 let id = ("native-segment-frame", ix);
                 let home = "segmented_control.segment";
                 match holds.get(ix) {
-                    Some((_, true)) => {
-                        PartFrame::told(id, &d.parts, super::FrameLook::Pressed, home)
-                    }
+                    Some((_, true)) => PartFrame::answering(id, &d.held, home),
                     _ => PartFrame::answering(id, &d.parts, home),
                 }
             })

@@ -792,6 +792,7 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
             !same(rest, pressed),
             "{what}: kde-breeze no longer tells the pressed fill apart"
         );
+        let line = crate::stroke_color_of(&part(WidgetState::PRESSED)).expect("a pressed line");
         let fill = |cx: &mut VisualTestContext| indicator_quad(cx).background.as_solid();
         for ending in ["release", "escape", "focus"] {
             let on = Rc::new(Cell::new(false));
@@ -820,6 +821,11 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
             assert!(
                 fill(cx).is_some_and(|c| same(c, pressed)),
                 "{what}: Space held draws the pressed fill"
+            );
+            let edge = indicator_quad(cx).border_color;
+            assert!(
+                same(edge, line),
+                "{what}: Space held with the pointer away draws no hover line (item 8a): {edge:?}"
             );
             assert!(!on.get(), "{what}: Space held toggles nothing");
             match ending {

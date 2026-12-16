@@ -968,15 +968,13 @@ impl Drawn {
         // pointer has it.
         let frame = (!parts.disabled)
             .then(|| {
-                let (id, parts) = (
-                    (parts.id.clone(), "indicator"),
-                    FrameParts::of(state, indicator),
-                );
-                if held {
-                    PartFrame::told(id, &parts, super::FrameLook::Pressed, home).ok()
+                let id = (parts.id.clone(), "indicator");
+                let parts = if held {
+                    FrameParts::held(state, indicator)
                 } else {
-                    PartFrame::answering(id, &parts, home).ok()
-                }
+                    FrameParts::of(state, indicator)
+                };
+                PartFrame::answering(id, &parts, home).ok()
             })
             .flatten()
             .map(|frame| frame.sharing(pointer));
