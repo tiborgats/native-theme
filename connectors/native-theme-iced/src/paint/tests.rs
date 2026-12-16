@@ -748,12 +748,127 @@ fn two_looks_mix_their_lines_side_by_side() -> Result<(), Unmapped> {
     Ok(())
 }
 
-/// An indicator's passes end each fill where the line's alignment says, as
-/// its part's edge lies: half-way through a check fade under a line 2 wide
-/// on the edge, the pixel outside the edge is the line and the one inside
-/// it the line with the checked line's colour over it at the layer's alpha
-/// times `(1 - c) c` (K208); under a line inside the edge both are that
-/// mix, and under one outside it both are the line.
+/// `breeze_indicator.tsv` (K211): the pixels Breeze's indicator covers
+/// partly, at rest, hovered, disabled and while the check fades. Laid by the
+/// shares Breeze covers them with (`s` the shape to the line's centre line,
+/// `k` the line), the quads of [`paint_indicator`] give each within 2 steps:
+/// every fill ends half a line in from the indicator's edge, every line lies
+/// inside that edge. How much of such a pixel iced's own rasteriser covers
+/// is its own and not compared.
+#[test]
+fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::indicator_passes;
+    use native_theme::{Preset, Theme as Model, ThemeContext, WidgetState};
+    const VECTORS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../native-theme/tests/vectors/breeze_indicator.tsv"
+    );
+    let state_of = |cell: &str| {
+        cell.split('+').try_fold(WidgetState::NONE, |state, flag| {
+            Ok::<_, String>(
+                state
+                    | match flag {
+                        "none" => WidgetState::NONE,
+                        "checked" => WidgetState::CHECKED,
+                        "partial" => WidgetState::INDETERMINATE,
+                        "hover" => WidgetState::HOVER,
+                        "disabled" => WidgetState::DISABLED,
+                        _ => return Err(format!("no flag {flag}")),
+                    },
+            )
+        })
+    };
+    let [light, dark] = [ThemeContext::light(), ThemeContext::dark()]
+        .map(|context| Model::preset(Preset::KdeBreeze).resolve(&context));
+    let table = std::fs::read_to_string(VECTORS)?;
+    let mut rows = table.lines().filter(|line| !line.starts_with('#'));
+    let columns: Vec<&str> = rows.next().ok_or("no columns")?.split('\t').collect();
+    let mut read = 0;
+    for row in rows {
+        let cells: Vec<&str> = row.split('\t').collect();
+        let cell = |name: &str| {
+            let at = columns.iter().position(|column| *column == name);
+            at.and_then(|at| cells.get(at).copied())
+                .ok_or(format!("no {name}: {row}"))
+        };
+        let color = |name: &str| -> Result<Color, Box<dyn std::error::Error>> {
+            Ok(crate::to_color(ModelColor::from_hex(cell(name)?)?))
+        };
+        let r = match cell("scheme")? {
+            "dark" => &dark,
+            _ => &light,
+        };
+        let radio = cell("control")? == "radio";
+        let part = |state: WidgetState| {
+            if radio {
+                r.radio.indicator(state)
+            } else {
+                r.checkbox.indicator(state)
+            }
+        };
+        let (alpha, over) = if radio {
+            (r.radio.checked_fill_alpha, r.radio.hover_line_over)
+        } else {
+            (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over)
+        };
+        let state = state_of(cell("state")?)?;
+        let fading = match cell("c")? {
+            "none" => None,
+            c => Some((state_of(cell("check")?)?, c.parse()?)),
+        };
+        let rest = part(WidgetState::NONE);
+        let fades = rest.stated_fades().ok_or("no fades")?;
+        let passes = indicator_passes(fades, state, fading, &[], alpha, over);
+        let now = Look::of(&part(state), "indicator", None)?;
+        let side = 16.0;
+        let edge = Rectangle::new(Point::new(4.0, 4.0), Size::new(side, side));
+        let mut recorder = Recorder::default();
+        paint_indicator(&mut recorder, edge, &now, &passes, |state| {
+            Look::of(&part(state), "indicator", None).unwrap_or_else(|_| now.clone())
+        });
+        let (shape, line): (f32, f32) = (cell("s")?.parse()?, cell("k")?.parse()?);
+        let mut shown = color("window")?;
+        let mut lay = |over: Color, share: f32| {
+            let a = over.a * share;
+            let mix = |over: f32, under: f32| over * a + under * (1.0 - a);
+            shown = Color::from_rgb(
+                mix(over.r, shown.r),
+                mix(over.g, shown.g),
+                mix(over.b, shown.b),
+            );
+        };
+        for (quad, background) in &recorder.0 {
+            let Background::Color(fill) = background else {
+                return Err("a gradient".into());
+            };
+            if fill.a > 0.0 {
+                assert_eq!(quad.bounds, grown(edge, [-0.5; 4]), "the fill's: {row}");
+                assert_eq!(quad.border.width, 0.0, "a line with the fill: {row}");
+                lay(*fill, shape);
+            }
+            if quad.border.width > 0.0 {
+                assert_eq!(quad.bounds, edge, "the line's: {row}");
+                assert_eq!(quad.border.width, 1.0, "{row}");
+                lay(quad.border.color, line);
+            }
+        }
+        let want = color("result")?;
+        for (shown, want) in [(shown.r, want.r), (shown.g, want.g), (shown.b, want.b)] {
+            let off = (shown - want).abs() * 255.0;
+            assert!(off <= 2.5, "{off} steps off: {row}");
+        }
+        read += 1;
+    }
+    assert_eq!(read, 130);
+    Ok(())
+}
+
+/// An indicator's line lies inside its edge and each pass's fill ends where
+/// the line's alignment says: half-way through a check fade, under a line 2
+/// wide, a pixel the fill reaches shows the checked line's colour over the
+/// line at the layer's alpha times `(1 - c) c` (K208), and one it does not
+/// reach the line alone: both of the line's pixels are reached where it is
+/// aligned inside, the inner one where it is centred, none where outside.
 #[test]
 fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
     use native_theme::indicator_passes;
@@ -771,11 +886,11 @@ fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
         None,
     );
     let mixed = 1.0 - c * (1.0 - c) * layer;
-    // Each alignment with the x of the line's outer and inner pixel.
-    for (align, outer, inner, tinted) in [
-        (StrokeAlign::Inside, 4, 5, [true, true]),
-        (StrokeAlign::Center, 3, 4, [false, true]),
-        (StrokeAlign::Outside, 2, 3, [false, false]),
+    // Whether the fill reaches the line's outer and its inner pixel.
+    for (align, tinted) in [
+        (StrokeAlign::Inside, [true, true]),
+        (StrokeAlign::Center, [false, true]),
+        (StrokeAlign::Outside, [false, false]),
     ] {
         let look = |line: ModelColor| {
             let mut part = PartStyle::default();
@@ -797,7 +912,7 @@ fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
             }
         });
         let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
-        for (x, tinted) in [outer, inner].into_iter().zip(tinted) {
+        for (x, tinted) in [4, 5].into_iter().zip(tinted) {
             let at = (10 * 20 + x) * 4;
             let red = rgba.get(at).copied().map(f32::from);
             let want = grey.r * 255.0 * if tinted { mixed } else { 1.0 };

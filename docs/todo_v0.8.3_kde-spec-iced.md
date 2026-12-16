@@ -571,8 +571,8 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
 - Check box: 16 px box, its stroke, fill and mark by state, also hovered while checked and mixed (K111); the ring where `checkbox.indicator`
   states a focus, else round the row (§2.3). Indicator and label stand in `checkbox.container`'s padding, at least its least size
   (K183), and its focus line lies under the label by `UnderlineLook`, clipped to the control, fading by its own fades (K205). The
-  indicator's fill and line are the passes of `native_theme::indicator_passes`, each fill to the part's edge, the line laid as its
-  alignment says (K211); its hover line fades in and leaves at once (K186, K196). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
+  indicator's fill and line are the passes of `native_theme::indicator_passes`, the line inside the box whatever its
+  alignment, which says where each fill ends: under kde-breeze at the line's centre line (K211); its hover line fades in and leaves at once (K186, K196). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
   `switch_over` get the focus and the ring without a new signature.
 - The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
   unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application

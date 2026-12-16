@@ -44,7 +44,7 @@ pub(crate) struct Look {
 }
 
 /// Where a look's fill ends under a line of one width all round.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum FillEnd {
     /// Under the whole of an opaque line; at a translucent one's inner
     /// edge, the line drawn in the colour it shows over the fill.
@@ -52,9 +52,9 @@ enum FillEnd {
     /// At a translucent line's middle, the line laid over what is drawn
     /// ([`Look::filled_from_line_middle`]).
     Middle,
-    /// At the part's edge, which a centred or an outer line reaches beyond,
-    /// the line laid over what is drawn ([`Look::filled_to_edge`]).
-    Edge,
+    /// This far in from the part's edge, the line laid over what is drawn
+    /// ([`Look::of_indicator`]).
+    Within(f32),
 }
 
 /// A part's stroke as the painter draws it.
@@ -130,11 +130,24 @@ impl Look {
         self
     }
 
-    /// The look filled to the part's edge and no further under a line that
-    /// reaches beyond it, as the line's alignment says: half-way under a
-    /// centred line, to an outer line's inner edge.
-    fn filled_to_edge(mut self) -> Self {
-        self.fill_end = FillEnd::Edge;
+    /// The look as an indicator's pass draws it
+    /// ([`native_theme::indicator_passes`]): the line inside the part's
+    /// edge whatever its alignment, which says where the fill ends: under
+    /// the whole line at `Inside`, at its centre line at `Center`, at its
+    /// inner edge at `Outside`. A line whose sides differ, which no preset
+    /// gives an indicator, lies on the fill whole.
+    fn of_indicator(mut self) -> Self {
+        let inset = match &mut self.line {
+            Some(Lines::Uniform { width, align, .. }) => {
+                outward(*width, std::mem::replace(align, LineAlign::Inside))
+            }
+            Some(Lines::Sides { align, .. }) => {
+                *align = LineAlign::Inside;
+                0.0
+            }
+            None => 0.0,
+        };
+        self.fill_end = FillEnd::Within(inset);
         self
     }
 
@@ -628,7 +641,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
             // How far in from the edge a fill ends that the line is laid over.
             let laid = match look.fill_end {
                 FillEnd::Middle if !opaque => Some(width / 2.0 - out),
-                FillEnd::Edge if out > 0.0 && fill.is_some() => Some(0.0),
+                FillEnd::Within(inset) if inset > 0.0 && fill.is_some() => Some(inset),
                 _ => None,
             };
             if opaque && inner.is_empty() && laid.is_none() {
@@ -696,9 +709,9 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
 /// `look` giving its look at any of their states and `now` the look of the
 /// state it is in, whose corners and shadows it has: the first pass as a
 /// part of its own ([`paint_part`]), each further one over what is drawn,
-/// its fill and then its line, their alphas times its opacity. Every
-/// pass's fill ends at the part's edge, so that the line's alignment says
-/// how much of the line it lies under.
+/// its fill and then its line, their alphas times its opacity. Every line
+/// lies inside `bounds`, and the line's alignment says where the fills end
+/// ([`Look::of_indicator`]).
 pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -710,16 +723,29 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         Some(IndicatorFill::Looks(states)) => looks(states, &look),
         _ => Vec::new(),
     };
-    let mixed = |pass: &IndicatorPass| now.clone().mixed(&fill(pass), &looks(&pass.line, &look));
+    let mixed = |pass: &IndicatorPass| {
+        now.clone()
+            .mixed(&fill(pass), &looks(&pass.line, &look))
+            .of_indicator()
+    };
     let Some((first, over)) = passes.split_first() else {
-        paint_part(renderer, bounds, now);
+        paint_part(renderer, bounds, &now.clone().of_indicator());
         return;
     };
-    paint_part(renderer, bounds, &mixed(first).filled_to_edge());
+    paint_part(renderer, bounds, &mixed(first));
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = now.radii.map(|r| r.min(half).max(0.0));
     for pass in over {
-        let Look { fill, line, .. } = mixed(pass);
+        let Look {
+            fill,
+            line,
+            fill_end,
+            ..
+        } = mixed(pass);
+        let inset = match fill_end {
+            FillEnd::Within(inset) => inset,
+            FillEnd::Line | FillEnd::Middle => 0.0,
+        };
         let fill = match &pass.fill {
             Some(IndicatorFill::LineColor { states, alpha }) => {
                 // A line whose sides differ has no one colour to lay.
@@ -736,24 +762,22 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         };
         if let Some(fill) = fill {
             let border = Border {
-                radius: radii_grown(radii, 0.0),
+                radius: radii_grown(radii, -inset),
                 ..Border::default()
             };
-            renderer.fill_quad(quad(bounds, border), fill.scale_alpha(pass.opacity));
+            renderer.fill_quad(
+                quad(grown(bounds, [-inset; 4]), border),
+                fill.scale_alpha(pass.opacity),
+            );
         }
         match line {
-            Some(Lines::Uniform {
-                width,
-                color,
-                align,
-            }) => {
-                let out = outward(width, align);
+            Some(Lines::Uniform { width, color, .. }) => {
                 let border = Border {
                     width,
                     color: color.scale_alpha(pass.opacity),
-                    radius: radii_grown(radii, out),
+                    radius: radii_grown(radii, 0.0),
                 };
-                renderer.fill_quad(quad(grown(bounds, [out; 4]), border), Color::TRANSPARENT);
+                renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
             }
             Some(Lines::Sides {
                 widths,

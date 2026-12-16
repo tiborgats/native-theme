@@ -29,6 +29,8 @@ use native_theme::{
 use crate::paint::Look;
 
 /// A look that can stand part of the way between two others.
+// The check's transition (spec I18) draws with it.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) trait Blend: Clone + PartialEq {
     /// The look `t` of the way from `self` to `to`, `t` in `0.0..=1.0` but
     /// for a curve that overshoots (a spring).
@@ -234,6 +236,9 @@ impl Motion {
 
 /// A look on its way from one to another: `left` at position 0, `goes_to`
 /// at position 1, the position at `mark` and the way it moves from there.
+// The panels that appear (spec I15) and the check's transition (I18) are
+// drawn by it.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Fade<T> {
     left: T,
@@ -247,6 +252,7 @@ pub(crate) struct Fade<T> {
     motion: Option<Motion>,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 impl<T: Blend> Fade<T> {
     /// A fade standing at `look`.
     pub(crate) fn new(look: T, now: Instant) -> Self {
@@ -601,7 +607,11 @@ pub(crate) fn frame_parts<P: Copy>(
     }
     for (at, (i, fade)) in gone.iter().enumerate() {
         // Of the parts whose fade went off in this frame, the last.
-        if gone.iter().skip(at + 1).any(|(_, later)| later == fade) {
+        if gone
+            .iter()
+            .skip(at.saturating_add(1))
+            .any(|(_, later)| later == fade)
+        {
             continue;
         }
         for (j, part) in parts.iter_mut().enumerate() {

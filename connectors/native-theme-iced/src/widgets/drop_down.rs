@@ -773,7 +773,12 @@ where
         let pad = self.look.row_padding;
         // The rows draw in the scroll area's content coordinates, the
         // window's moved by its translation.
-        let frame = self.frame.get() + self.scrolled.get();
+        let (frame, scrolled) = (self.frame.get(), self.scrolled.get());
+        let frame = Rectangle {
+            x: frame.x + scrolled.x,
+            y: frame.y + scrolled.y,
+            ..frame
+        };
         for (index, label) in self.labels.iter().enumerate() {
             let row = Rectangle {
                 x: bounds.x,
