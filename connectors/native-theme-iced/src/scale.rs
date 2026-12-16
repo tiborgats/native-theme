@@ -21,15 +21,15 @@ use iced_futures::Subscription;
 const UNSTATED: f32 = 1.0;
 
 thread_local! {
-    /// The scale of the window being drawn, as the innermost
-    /// [`window_scale`] drawing now states it.
+    /// The scale of the window being drawn or taking an event, as the
+    /// innermost [`window_scale`] doing so now states it.
     static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
     /// How far up the scroll areas drawing now move what they draw.
     static SCROLLED: Cell<f32> = const { Cell::new(0.0) };
 }
 
-/// The scale the innermost [`window_scale`] drawing now states, where it is
-/// finite and above 0.
+/// The scale the innermost [`window_scale`] drawing or taking an event now
+/// states, where it is finite and above 0.
 pub(crate) fn stated() -> Option<f32> {
     SCALE
         .with(Cell::get)
@@ -124,10 +124,12 @@ pub fn window_scale_changes() -> Subscription<window::Id> {
 ///
 /// The wrapper is transparent: its tree, layout and events are
 /// `content`'s. It states the scale while it draws `content` and each of
-/// its overlays, nested ones too, and restores the one stated before after
-/// it. Where a press of another button than the left gives a widget the
-/// focus, as one on a [`crate::widgets::Table`]'s header does, it takes the
-/// focus from the widget that held it.
+/// its overlays, nested ones too, and while they take an event, and
+/// restores the one stated before after it. Where a press of another button
+/// than the left gives a widget the focus, as one on a
+/// [`crate::widgets::Table`]'s header does, or the wheel does, as over a
+/// [`crate::widgets::NumberField`], it takes the focus from the widget that
+/// held it.
 pub fn window_scale<'a, Message, Renderer>(
     scale: Option<f32>,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -170,6 +172,41 @@ impl Operation for Leave {
             state.unfocus();
         }
     }
+}
+
+/// Whether `event` may give a widget the focus without the others hearing
+/// of it: a left press and a finger take the focus from every widget they
+/// are not on, as iced's own text input has it; no other button does, nor
+/// the wheel.
+fn focuses_unheard(event: &Event) -> bool {
+    matches!(event, Event::Mouse(
+        mouse::Event::ButtonPressed(button)) if *button != mouse::Button::Left)
+        || matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
+}
+
+/// `update` of widgets that `operate` goes through, by `event`: where it
+/// leaves more than one of them with the focus, the one that held it before
+/// loses it.
+fn one_focus<W>(
+    widgets: &mut W,
+    event: &Event,
+    operate: impl Fn(&mut W, &mut dyn Operation),
+    update: impl FnOnce(&mut W),
+) -> bool {
+    if !focuses_unheard(event) {
+        update(widgets);
+        return false;
+    }
+    let mut before = Focused::default();
+    operate(widgets, &mut before);
+    update(widgets);
+    let mut after = Focused::default();
+    operate(widgets, &mut after);
+    let two = after.0.iter().filter(|held| **held).count() > 1;
+    if two {
+        operate(widgets, &mut Leave(before.0.into_iter()));
+    }
+    two
 }
 
 /// The widget [`window_scale`] returns.
@@ -256,24 +293,26 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        // A left press and a finger take the focus from every widget they
-        // are not on, as iced's own text input has it; no other button does.
-        let other = matches!(event, Event::Mouse(mouse::Event::ButtonPressed(button))
-            if *button != mouse::Button::Left);
-        let mut before = Focused::default();
-        if other {
-            self.operate(tree, layout, renderer, &mut before);
-        }
-        self.content.as_widget_mut().update(
-            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        let scale = self.scale;
+        let mut content = (&mut self.content, tree);
+        let left = one_focus(
+            &mut content,
+            event,
+            |(content, tree), operation| {
+                content
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, operation);
+            },
+            |(content, tree)| {
+                with_scale(scale, || {
+                    content.as_widget_mut().update(
+                        tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+                    );
+                });
+            },
         );
-        if other {
-            let mut after = Focused::default();
-            self.operate(tree, layout, renderer, &mut after);
-            if after.0.iter().filter(|held| **held).count() > 1 {
-                self.operate(tree, layout, renderer, &mut Leave(before.0.into_iter()));
-                shell.request_redraw();
-            }
+        if left {
+            shell.request_redraw();
         }
     }
 
@@ -363,9 +402,26 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        self.content
-            .as_overlay_mut()
-            .update(event, layout, cursor, renderer, clipboard, shell);
+        let scale = self.scale;
+        let left = one_focus(
+            &mut self.content,
+            event,
+            |content, operation| {
+                content
+                    .as_overlay_mut()
+                    .operate(layout, renderer, operation);
+            },
+            |content| {
+                with_scale(scale, || {
+                    content
+                        .as_overlay_mut()
+                        .update(event, layout, cursor, renderer, clipboard, shell);
+                });
+            },
+        );
+        if left {
+            shell.request_redraw();
+        }
     }
 
     fn mouse_interaction(

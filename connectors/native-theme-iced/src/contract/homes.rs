@@ -51,10 +51,11 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// the primary button's hovered and pressed fills and labels, which
 /// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), the 4
 /// of a number input's arrows, `input.step_arrow`'s, which
-/// `widgets::number_arrows` reads since 0.8.3, a progress bar's fill while
-/// its value is unknown, which `widgets::ProgressBar` reads since 0.8.3, and
-/// the group box's 3 and the badge's 3 of each of its 4 kinds, which
-/// `widgets::group_box` and `styles::aw::badge` read since 0.8.3.
+/// `widgets::NumberField` and `widgets::number_arrows` read since 0.8.3, a
+/// progress bar's fill while its value is unknown, which
+/// `widgets::ProgressBar` reads since 0.8.3, and the group box's 3 and the
+/// badge's 3 of each of its 4 kinds, which `widgets::group_box` and
+/// `styles::aw::badge` read since 0.8.3.
 const HOMES_LISTED: usize = 358;
 
 /// The command that rewrites `contract-homes.toml`, which
@@ -1289,11 +1290,11 @@ impl Reading {
             );
         }
         x.accessor(
-            "crate::widgets::number_arrows",
+            "crate::widgets::NumberField, number_arrows (arrows)",
             crate::widgets::StepColors::of(r),
         );
         x.accessor(
-            "crate::widgets::number_arrows (step buttons)",
+            "crate::widgets::NumberField, number_arrows (step buttons)",
             crate::widgets::StepColumn::of(r),
         );
         // What the boxes draw: each part's box and its text colour

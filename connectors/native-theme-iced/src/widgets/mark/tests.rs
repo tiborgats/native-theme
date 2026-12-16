@@ -460,15 +460,16 @@ fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
 #[cfg(feature = "iced_aw")]
 #[test]
 fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
+    use crate::widgets::steps;
     use iced_aw::widget::NumberInput;
 
     let r = kde();
-    let colors = number::StepColors::of(&r);
+    let colors = steps::StepColors::of(&r);
     let enabled = colors.enabled.ok_or("kde-breeze states the field's text")?;
     let disabled = colors
         .disabled
         .ok_or("kde-breeze states the disabled text")?;
-    assert!(number::step_arrows(&r).is_some(), "kde-breeze draws arrows");
+    assert!(steps::step_arrows(&r).is_some(), "kde-breeze draws arrows");
     // At its maximum the input cannot increase: up is disabled.
     let input = NumberInput::new(&10_i32, 0..=10, |_| ()).padding(8.0);
     let element: El<'static> = number_arrows(&r, input)?;
@@ -565,7 +566,7 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     assert_eq!(stepped.published, 1);
 
     // From right to left the column stands at the field's left, the number
-    // at its right.
+    // at the left of the room beside it (K246).
     let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
     let mut window = Window::new(number_arrows(&rtl, input())?, size)?;
@@ -574,11 +575,14 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     let shot = window.shot(1.0);
     let y = field.center_y() as u32;
     let background = window.pixel(&shot, 1.0, field.center_x() as u32, field.y as u32 + 4);
-    let last = (0..(field.x + field.width) as u32 - 3)
-        .rev()
+    let room = up.x + up.width;
+    let first = (room as u32..(field.x + field.width) as u32 - 3)
         .find(|x| window.pixel(&shot, 1.0, *x, y) != background)
         .ok_or("no number")?;
-    assert!(last as f32 > field.center_x(), "the number ends at {last}");
+    assert!(
+        first as f32 <= room + 4.0,
+        "the number starts at {first}, its room at {room}"
+    );
 
     let mut own = kde();
     own.input.step_column = None;

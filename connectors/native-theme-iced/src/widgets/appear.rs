@@ -209,8 +209,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         let _ = super::drop_down::drop_down_look(r);
         let _ = super::text_field::FieldFades::input(r);
         let _ = super::text_field::FieldFades::text_area(r);
-        #[cfg(feature = "iced_aw")]
-        let _ = super::mark::step_arrow_fades(r);
+        let _ = super::steps::step_arrow_fades(r);
         let _ = crate::mapping::switch_slide(r);
         let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
         let _ = Comings::popover(r);

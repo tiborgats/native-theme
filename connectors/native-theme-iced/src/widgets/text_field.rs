@@ -16,7 +16,7 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, input_method, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::baseline::FieldText;
 use super::blink::Blink;
@@ -248,6 +248,9 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
+/// The message of a change of a field's text.
+type OnInput<'a, Message> = Rc<dyn Fn(String) -> Message + 'a>;
+
 /// iced's field showing `value`, and `placeholder` while it is empty, in
 /// `style` with its value, placeholder and selection transparent, as the
 /// field paints them, and its fill and line by `fades`.
@@ -313,11 +316,16 @@ where
     placeholder: String,
     value: Value,
     secure: bool,
+    width: Option<Length>,
+    id: Option<widget::Id>,
+    padding: Option<Padding>,
     font: Option<Renderer::Font>,
     size: Option<Pixels>,
     line_height: text::LineHeight,
     align_x: alignment::Horizontal,
-    enabled: bool,
+    /// [`Self::on_input`]'s; a field without one is disabled.
+    on_input: Option<OnInput<'a, Message>>,
+    on_submit: Option<Message>,
     style: StyleFn<'a>,
     fades: FieldFades,
     look: TextLook,
@@ -350,11 +358,15 @@ where
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
+            width: None,
+            id: None,
+            padding: None,
             font: None,
             size: None,
             line_height: text::LineHeight::default(),
             align_x: alignment::Horizontal::Left,
-            enabled: false,
+            on_input: None,
+            on_submit: None,
             style,
             fades,
             look: text_look(r)?,
@@ -364,32 +376,89 @@ where
         })
     }
 
-    /// This field with `placeholder` in place of its own. iced's field takes
-    /// its placeholder only when it is made, so it is made again: before
-    /// every other setter but [`Self::secure`], [`Self::font`],
-    /// [`Self::size`], [`Self::line_height`] and [`Self::align_x`], which it
-    /// keeps.
+    /// This field with `placeholder` in place of its own.
     pub(crate) fn with_placeholder(mut self, placeholder: &str) -> Self {
+        placeholder.clone_into(&mut self.placeholder);
+        self.remake();
+        self
+    }
+
+    /// This field with its text padded by `padding`, in the size the theme
+    /// `r` states for a field's text and on a line as high as the theme
+    /// states it, or as `input.field`'s least height leaves; the renderer's
+    /// size and iced's line where the theme states no size.
+    pub(crate) fn in_theme_text(self, r: &ResolvedTheme, padding: Padding) -> Self {
+        let field = self.padding(padding);
+        let label = r.input.text(WidgetState::NONE);
+        if !label.stated.contains(TextStated::SIZE_PX) {
+            return field;
+        }
+        let own = crate::stated_line(&label)
+            .unwrap_or(label.size_px * r.typography.line_height_multiplier);
+        let line = match r.input.field(WidgetState::NONE).min_size {
+            [_, Some(min)] => own.max(min - padding.top - padding.bottom),
+            [_, None] => own,
+        };
+        field
+            .size(Pixels(label.size_px))
+            .line_height(text::LineHeight::Absolute(Pixels(line)))
+    }
+
+    /// The field's text.
+    pub(crate) fn value(&self) -> &Value {
+        &self.value
+    }
+
+    /// Shows `value` in place of its own; the caret and the selection, the
+    /// tree's, stay. It is laid out at the next layout.
+    pub(crate) fn set_value(&mut self, value: &str) {
+        self.value = Value::new(value);
+        self.remake();
+    }
+
+    /// iced's field made again with the settings of this one: it takes its
+    /// placeholder and its value only when it is made.
+    fn remake(&mut self) {
         let value = self.value.to_string();
-        let mut input = input_of_style(placeholder, &value, &self.style, &self.fades)
+        let mut input = input_of_style(&self.placeholder, &value, &self.style, &self.fades)
             .secure(self.secure)
             .line_height(self.line_height)
             .align_x(self.align_x);
+        if let Some(width) = self.width {
+            input = input.width(width);
+        }
+        if let Some(id) = &self.id {
+            input = input.id(id.clone());
+        }
+        if let Some(padding) = self.padding {
+            input = input.padding(padding);
+        }
         if let Some(font) = self.font {
             input = input.font(font);
         }
         if let Some(size) = self.size {
             input = input.size(size);
         }
+        if let Some(on_input) = &self.on_input {
+            let on_input = Rc::clone(on_input);
+            input = input.on_input(move |text| on_input(text));
+        }
+        if let Some(on_submit) = &self.on_submit {
+            input = input.on_submit(on_submit.clone());
+        }
         self.input = input;
-        placeholder.clone_into(&mut self.placeholder);
-        self
+    }
+
+    /// The focus rings round this field, for any focus and for one that
+    /// followed a key ([`field_rings`]).
+    pub(crate) fn rings(&self) -> (Option<RingLook>, Option<RingLook>) {
+        (self.ring, self.key_ring)
     }
 
     /// The text's colour at rest, or disabled, as the field's style gives
     /// it.
     pub(crate) fn text_color(&self, theme: &Theme) -> Color {
-        let status = if self.enabled {
+        let status = if self.on_input.is_some() {
             Status::Active
         } else {
             Status::Disabled
@@ -401,15 +470,18 @@ where
     /// disabled (iced's `TextInput::on_input`).
     #[must_use]
     pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
-        self.input = self.input.on_input(on_input);
-        self.enabled = true;
+        let on_input: OnInput<'a, Message> = Rc::new(on_input);
+        let inner = Rc::clone(&on_input);
+        self.input = self.input.on_input(move |text| inner(text));
+        self.on_input = Some(on_input);
         self
     }
 
     /// The message Enter sends while the field holds the focus.
     #[must_use]
     pub fn on_submit(mut self, message: Message) -> Self {
-        self.input = self.input.on_submit(message);
+        self.input = self.input.on_submit(message.clone());
+        self.on_submit = Some(message);
         self
     }
 
@@ -424,21 +496,27 @@ where
     /// The field's width.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
+        let width = width.into();
         self.input = self.input.width(width);
+        self.width = Some(width);
         self
     }
 
     /// The field's id, by which iced's focus and text operations find it.
     #[must_use]
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
-        self.input = self.input.id(id);
+        let id = id.into();
+        self.input = self.input.id(id.clone());
+        self.id = Some(id);
         self
     }
 
     /// The room between the field's edge and its text.
     #[must_use]
     pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        let padding = padding.into();
         self.input = self.input.padding(padding);
+        self.padding = Some(padding);
         self
     }
 
@@ -769,13 +847,14 @@ where
             return;
         };
         let (focused, caret) = state.seen;
-        let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
+        let enabled = self.on_input.is_some();
+        let shown = field_state(enabled, focused, cursor.is_over(layout.bounds()));
         state.shown = Some(shown);
         self.fades.frame(&mut state.fades, shown, *now, shell);
         let index = matches!(caret.state(&value), cursor::State::Index(_));
         if focused
             && state.window
-            && self.enabled
+            && enabled
             && index
             && let Some(next) = self
                 .look
@@ -888,8 +967,10 @@ where
             width: to - from,
             height: bounds.height,
         };
-        let caret_shown =
-            focused && state.window && self.enabled && state.caret_shown(self.look.blink);
+        let caret_shown = focused
+            && state.window
+            && self.on_input.is_some()
+            && state.caret_shown(self.look.blink);
 
         match caret {
             cursor::State::Selection { start, end } if focused => {

@@ -400,7 +400,8 @@ pub(crate) fn key_or_pointer(event: &Event) -> Option<bool> {
 /// Whether `event` can move the keyboard focus, so [`FocusRing`] asks the
 /// field again after it: a mouse button, a key, a touch, or the window
 /// gaining or losing the OS's focus (`window::Event::Focused`, `Unfocused`).
-/// A pointer move, a scroll or any other window event cannot, and asking on
+/// A scroll can where a widget takes it, which [`FocusRing`] sees by itself.
+/// A pointer move or any other window event cannot, and asking on
 /// every one would have iced_aw's `NumberInput` rebuild its step elements on
 /// each (iced_aw 0.14.1 `src/widget/number_input.rs:604-640`): iced hands
 /// `update` a `RedrawRequested` on every frame (iced_winit 0.14.0
@@ -641,10 +642,17 @@ where
         self.content.as_widget_mut().update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
-        if !may_move_focus(event) {
+        // The wheel moves the focus only onto a widget that takes it
+        // ([`crate::widgets::NumberField`]), and as the pointer does.
+        let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
+            && shell.is_event_captured();
+        if !may_move_focus(event) && !wheel {
             return;
         }
         let was = self.shown(tree);
+        if wheel && let Some(focus) = focus_mut(tree) {
+            focus.key_last = false;
+        }
         if let Event::Window(window_event) = event
             && let Some(focus) = focus_mut(tree)
         {

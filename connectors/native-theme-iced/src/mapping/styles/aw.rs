@@ -723,8 +723,8 @@ pub fn color_picker(
 /// own keys (`Status::Focused`). Its arrows and the marks of its two buttons
 /// need `iced_aw`'s font, which the application loads
 /// (`.font(iced_aw::ICED_AW_FONT_BYTES)`). KDE has no clock face: its time
-/// picker is two number fields (K133), which an application builds from
-/// `NumberInput`.
+/// picker is two number fields (K133), which an application builds from two
+/// `widgets::NumberField`s.
 ///
 /// A value the theme leaves unstated is `iced_aw`'s own in the status
 /// (`time_picker::primary`; spec §10, rule 0).
