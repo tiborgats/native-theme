@@ -241,7 +241,7 @@ D37).
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
+| presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's; where the bold face of the UI or the menu font is not found or cannot be read, the breadcrumb's bold last part, the badge and the menu's bold section label are centred by the regular face (K184: the bold face's ascent and descent equal to the regular's at the eleven fonts measured) | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
 | presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
 | presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
 
@@ -262,19 +262,30 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 | widgets/calendar.rs; the connectors' month view | The year selector's frame is not measured | M | KDE opens the year field in `KPopupFrame` (`QFrame::Box \| Raised`); the connectors draw it in `menu.panel`'s frame | connectors | S | NEW | K187: kpopupframe.cpp read, the frame not measured | 0.8.3 |
 | widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
 | style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The baseline rule and the calendar are measured at scale 1 and left to right only | M | K188's formula and K187's sizes and places are not measured at other scales nor right to left (the sources: the same formula in device pixels; `paintEvent` lays the columns from the right; all sizes logical) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
-| the connectors' state changes (`checkbox.indicator`, `radio.indicator`) | Breeze's per-flag precedence of two fades is not drawn | E | Breeze keeps one opacity per flag and shows one by precedence (`breezewidgetstateengine.h` `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so the look differs from Breeze's while two flags change within the same 100 ms | native-theme, connectors | L | NEW | design run 6, R1; K186 | 0.8.3 |
+| the connectors' state changes (`button.body`, `toolbar.button`, `input.field`, `list.container`, `slider.thumb`, `tab`, `combo_box.field`, `checkbox.indicator`, `radio.indicator`; also `scrollbar.thumb`, `list.header`) | Breeze's fades follow state flags and are drawn as one fade to the target look | E | A button's line and fill come at once and only leave in 100 ms; a field and a slider thumb mix from the other flag's look of that moment; a combo box has no fade; the check box's hover line comes back from its hidden progress and its pressed fill is at once: up to 148 colour steps for 100 ms (design run 8's tables) | native-theme, connectors | L | NEW | design run 8: C7, R13; kde-measure/design-run-8/ | 0.8.3 |
+| presets/kde.rs, `calendar`; widgets/calendar.rs | The holiday colour's second condition is taken as met | E | KDE drops the days of rest's #800000 only where Qt's contrast preference is `HighContrast` and the application has chosen no colour scheme of its own (`isDefaultColorSchemeInUse`: `qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty); the model holds no such input (a `Palette` is not a KDE colour scheme), so an application with its own scheme under high contrast gets no holiday colour where KDE keeps #800000 | native-theme | M | NEW | K187; highcontrasthelper.cpp `isHighContrastColorSchemeInUse`, `isDefaultColorSchemeInUse` (kwidgetsaddons v6.33.0) read, not measured | 0.8.3 |
+| egui connector, `native_scroll`; egui's `DragValue` | A stock `ScrollArea` and a stock `DragValue` keep egui's look | F | The design, as L111: a stock `egui::ScrollArea` outside `native_scroll` draws egui's own handle, with no line and no fades; a stock `DragValue` is egui's number widget, not a spin box (design run 9, ruling 12) | egui | - | NEW | design run 9 | - |
+
+## The KDE specification's fades and scroll bar pen (design run 10, 2026-12-16)
+
+Not read from a comment: the limits that design run 10 leaves (kde-more.md K199, K207).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' fades (S §2.5, R13) | A fade started while another runs is not shown up to one frame ahead | F | The design: Qt's shared 16 ms animation timer credits a fade started while another animation of the process runs the time since its last tick, so Breeze shows it 0 to 16 ms ahead (K207); a connector counts each fade from its own state change on its own frame clock | connectors | - | NEW | design run 10, G1 (`kde-measure/run10-pre/` `g1_timer.py`) | - |
+| presets/kde.rs, `scrollbar.thumb`; the connectors' scroll bar | The handle's line fades linearly from the idle look | E | Breeze's pen is the unpremultiplied mix of the idle colour (WindowText at 0.5) and the opaque hover or focus colour, so the opaque end's weight is `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), where the two pens, both at `frame_contrast`, mixed by `o` miss by 6.3 to 8.1 steps as measured (K199). The core's part is built (core C9.5: `ScrollbarWidget::idle_line_weight` 0.5 and `scrollbar_thumb_line_states`); open until each connector draws the handle's line from that helper | connectors | S | NEW | design run 10, "Found outside the groups"; M2 measured it on the pixel the pen covers whole (`kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`: `2 o / (1 + o)` within 1.4 steps, light, dark and the test scheme at scales 1 and 2) | 0.8.3 |
 
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 127 | 77 | 31 | 35 | 11 |
+| E | 128 | 78 | 31 | 36 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 191 | 98 | 48 | 38 | 12 |
+| all | 192 | 99 | 48 | 39 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

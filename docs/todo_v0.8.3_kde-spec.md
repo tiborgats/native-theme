@@ -165,9 +165,10 @@ libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, o
 
 | field | value | row |
 |---|---|---|
-| `motion_tokens.fast` | 100 ms, linear: Breeze's controls | K49 |
+| `motion_tokens.fast` | 100 ms in 10 steps (`Timing::Steps(10)`): Breeze's controls | K49 |
 | `motion_tokens.standard` | 200 ms, ease-in-out quad: Kirigami's popover and dialog | K60, K62 |
-| `transition` of the parts Breeze fades | 100 ms, linear | K50, K52, K53 |
+| `transition` of the parts Breeze fades | 100 ms in 10 steps; a tab's 100 ms, linear; for a part that also states `fades`, what a reader without fades uses | K49, K50, K52, K53, K198 |
+| the new `PartStyle::fades: Option<Arc<[FlagFade]>>` (`PartProp::Fades`, `PartStated::FADES`; stated at the part's base, a rule that requires a state may not state it: a theme file is refused for it and a patch built in code leaves it out; a reader reads it at `NONE` only): `FlagFade<P = PartStated> { flags, unless, properties: P, drawn: FadeDrawn, transition, layered, restarts }`, on while the state holds any of `flags` and none of `unless`; `layered` and `restarts` false where a theme file leaves them out, written only where true; `properties` names none that no reader can mix (cursor, fades, transition, ripple, `min_size`, `max_size`: refused); `FadeDrawn` `Both`, `Leaving`, `Entering` (non-exhaustive); each over 100 ms in 10 steps, the tab's two linear. The new `IconStyle::fades: Option<Arc<[FlagFade<IconStated>]>>` (`IconProp::Fades`, `IconStated::FADES`, the same rules; rendering mode, blend mode, weight and fades refused) | `button.body`: FILL on `PRESSED`, `Leaving`; STROKE on `HOVER`, `PRESSED`, `FOCUS_VISIBLE`, `Leaving`. `toolbar.button`: the same, its line on `HOVER`, `PRESSED` (the flags whose rules give the highlighted line). `input.field`, `text_area.field`, `list.container`: STROKE on `FOCUSED`, `Both`; STROKE on `HOVER` unless `FOCUSED`, `Both`. `slider.thumb`: STROKE on `HOVER`, `Both`; STROKE on `FOCUSED`, `Both`. `scrollbar.thumb`: FILL and STROKE on `HOVER`, `Both`; FILL and STROKE on `UNFOCUSED_VIEW`, `Both`; FILL on `HOVER_WITHIN`, `Both`, layered; its hovered and pressed look without `HOVER_WITHIN`, the layered fade's other end, fills Window overlaid with the View set's DecorationHover at 0.35, #b1d9ef / #2a546b (K199; the View set's measured, `kde-measure/c8b/out_m3_sets.txt`: 549 of 551 readings, the Button and Window sets' 497 and 495). `list.header`: FILL on `HOVER`, `Both`, restarting. `tab.tab`: FILL on `HOVER` unless `SELECTED`, `Both`, restarting; FOCUS on `FOCUS_VISIBLE`, `Both`, restarting. `checkbox.indicator`, `radio.indicator`: STROKE on `HOVER`, `Entering` (the check stays the transition's). `checkbox.container`, `radio.container`: FOCUS on `FOCUSED`, `Both`. `input.step_arrow`: COLOR on `HOVER`, `PRESSED` unless `DISABLED`, `Both`. `combo_box.edit_chevron`: COLOR on `HOVER` unless `DISABLED`, `Both`. `combo_box.field`, `breadcrumb.container`: none, the `transition` 0 ms. Every other preset leaves it unstated | K193 to K200, K203 to K205, K50 |
 | `transition` of menu rows, menu bar titles, list rows, the progress bar's fill, a chosen tab | 0 ms | K51, K55, K57 |
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
@@ -186,14 +187,72 @@ flags changing at once are one change to one target.
 - 0 ms, unstated, or less motion than `Full`: at once.
 - A `Timing` the connector does not know, or one whose parameters draw no curve (a Bézier `x1` or `x2` outside 0..1, a
   spring without positive mass and stiffness or with negative damping, 0 steps, a number that is not finite): no
-  curve is made up. The connector reports it at the transition's home as it reports every value it cannot map; one
+  curve is made up; a theme file is refused for 0 steps (`Timing::Steps(0)`) as for a number that is not finite. The connector reports it at the transition's home as it reports every value it cannot map; one
   that reports by notes changes the look at once.
-- Breeze's own engines keep one opacity per flag and show one of them by precedence (`breezewidgetstateengine.h`
-  `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so this precedence
-  is not drawn. It differs from the rule above only while two flags change within the same 100 ms (limits.md).
 
-**How a stated indicator transition is drawn.** No field of its own; where the indicator states no transition,
-everything below is at once.
+This rule holds for a part whose `fades` are not stated. A part that states them, `fades = "none"` and `fades = []`
+included, is drawn by the next one in its place: the stated bit decides (`PartStyle::stated_fades` is `Some`), not
+whether the list is there.
+
+**How a part's `fades` are drawn** (K193 to K200, K204; replaces the rule above for such a part). A connector reads a
+part's fades at `NONE`, and calls `FlagFade::is_on`, `FlagFade::runs`, `FlagFade::ends`, `FlagFade::start` and
+`fade_states` (for a check box's or radio button's indicator line `indicator_line_states`, for a scroll bar handle's
+line `scrollbar_thumb_line_states`, in its place, below): it derives no state itself.
+
+- Each fade keeps a progress `o`: 1 if on (`is_on(S)`), 0 if off when the widget is first drawn; then towards 1 while
+  on and towards 0 while off, over its `transition` (its delay first), turning round from where it stands. A fade that
+  `restarts` does not turn round: turning on it starts again from 0, turning off from 1 (`FlagFade::start`). Of the
+  parts of one widget drawn from one part style (a header's sections, a bar's tabs) only one is drawn going off by each
+  restarting fade, the same entry of the list: when that fade of another part goes off, the earlier part's progress of
+  it is 0 at once, and its other fades go on as they stand. So a tab's focus line fading out keeps fading while the
+  pointer leaves another tab: Breeze keeps one outgoing tab per animation, its hover data and its focus data apart
+  (breezetabbarengine.h `_hoverData`, `_focusData`, breezetabbardata.cpp `updateState` at breeze v6.8.4). It **runs**
+  (`runs(on, o)`) while `o` is not at its end, and only the way it is drawn: `Both` either way, `Leaving` only while it
+  goes off, `Entering` only while it comes on; the other way is at once. At 0 ms, or under less motion than `Full`, it
+  never runs. The progress runs on the connector's own clock from the moment the state changed. Qt's shared animation
+  timer, which shows a fade started while another animation runs up to one 16 ms tick ahead (K207), is the toolkit's
+  frame clock: no connector reproduces its phase.
+- The part is drawn in the look of its state now, `look(S)`. For each property the drawn value is the weighted sum over
+  the states `fade_states` gives: the **first** fade of the list that is not `layered`, runs and names the property
+  gives `mix(look(A), look(B), curve(o))`, `(A, B) = ends(S)`; then each `layered` fade that runs and names it, in list
+  order, replaces every look `look(X)` so read by `mix(look(A), look(B), curve(o))`, `(A, B) = ends(X)`. A connector
+  selects no fade and forms no weight itself. `fade_states` takes one property bit per call and returns `None` for
+  none or more than one; on `None` a connector draws the part's look at its state, at weight 1, as
+  `indicator_line_states` and `scrollbar_thumb_line_states` fall back. `Both`: A `S - flags`, B `S + flags`; `Leaving`: A `S`, B `S + flags`;
+  `Entering`: A `S - flags`, B `S`. S is first taken with `FOCUSED` where it holds `FOCUS_VISIBLE` (before the part's
+  exclusive groups, which its query applies); taking `FOCUSED` away takes `FOCUS_VISIBLE` with it, and adding
+  `FOCUS_VISIBLE` adds `FOCUSED`, so a keyboard focus fades from the unfocused look.
+- Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB, the new `Color::mix_weighted_srgb` over the
+  states and weights `fade_states` gives (for two, `Color::mix_srgb`), as Breeze's `KColorUtils::mix` and the
+  measurements (`kde-measure/run9/analyse9.py`) mix: never in linear light or another colour space; a number
+  linearly; a line per side, its width a number and its
+  colour a colour; an end with no line or no fill is the other end's at alpha 0, a line at the other end's width. What
+  is neither (a line's alignment or dash, a gradient against a colour, lists of unequal length) is `look(S)`'s at once.
+  `FOCUS`: the indicator of `look(X)` is the part's `focus` there where its trigger shows it at X; an end that shows
+  none is the other end's with every colour's alpha times the weight; two different indicators are `look(S)`'s at once.
+- An icon part's `fades` are drawn the same way, from its own query and `IconStyle::stated_fades`.
+- States. `HOVER_WITHIN` is in the state whenever the pointer is over the part's container, the part included. A
+  slider's thumb and a scroll bar's handle that is held keep `HOVER`, the handle `HOVER_WITHIN` too, until the release,
+  wherever the pointer is (K206). A tab bar's focus is in the state of its selected tab alone.
+- A fade whose `Timing` the connector cannot map follows the rule above for such a curve, fade by fade: no curve is
+  made up, it is reported at the fade's home, and a connector that reports by notes draws that fade's changes at once.
+- Every change no running fade covers is at once (a button's `CHECKED`, its shadow, the box's pressed fill, a
+  change to or from `DISABLED`, K202), and so is every change of a part whose stated fades are none. The check box's
+  and the radio's `CHECKED` change is not such a change: it stays the indicator's `transition`'s, drawn as below.
+
+**How a scroll bar handle's line is drawn** (K199). One field of its own, `idle_line_weight` (§2.6). The handle's line
+is drawn from `scrollbar_thumb_line_states`, which a connector calls in place of `fade_states` for the handle's line:
+`fade_states`' states for the line, where `idle_line_weight` is stated each state with `UNFOCUSED_VIEW` and neither
+`HOVER` nor `PRESSED` weighing that many times its share, and every weight divided by their sum; unstated, the states
+`fade_states` gives. The connector sums the line's looks by these weights as R13 sums any look. Breeze mixes the idle
+colour, WindowText at alpha 0.5, with the opaque hover or focus colour premultiplied and then sets the pen's alpha
+absolutely, so the opaque end weighs `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1, 0.3, 0.5, 0.6), between hover and
+focus `o`; measured on the edge pixel the pen covers whole (design run 10 M2: RMS 0.006 to 0.022, at most 1.4 colour
+steps, where the pens mixed by `o` miss by 6.3 to 8.1). The fill is mixed by R13 as it stands.
+
+**How a stated indicator transition is drawn.** One field of its own, `checked_fill_alpha` (§2.6); where the
+indicator states no transition, everything below is at once. The frame's line is drawn from `indicator_line_states`,
+which a connector calls in place of `fade_states` for the indicator's line.
 
 - **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
   whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
@@ -202,16 +261,21 @@ everything below is at once.
   Qt counts a dash pattern in units of the pen's width, qpen.cpp), so it is whole from `c` = 0.4995, at opacity `c`
   (K178). From unchecked to partially checked the squares appear only at the end (K178).
 - **Removal.** From checked or partially checked to unchecked the mark is gone at once while the fill fades out over
-  the transition; the frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
+  the transition. While the check fade runs at `c`, where `checked_fill_alpha` is stated, the half of the line's width
+  from its centre line inward is the line mixed towards the checked line by `(1 - c) * c * checked_fill_alpha`
+  (`IndicatorLine::inner`; K208: Breeze lays the checked layer over the line up to the pen's centre and the line again
+  over it, both at opacity `c`); a 1 px line at scale 1 shows the mean of its halves. The frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
   the end on checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both
   ways (K179).
-- **The hover line** (K186). The pointer enters: the line fades from the resting line to the hovered line over the
-  transition. The pointer leaves: the resting line in the first frame, no fade. A check change with the pointer on the
-  control (every click): while the check fade runs, the hover line is drawn at opacity `c` over the unchecked line;
-  checking, the unchecked line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the
-  end; unchecking, `mix(unchecked line, hovered line, c)` with `c` falling, then the hovered line whole in the next
-  frame. The radio button the same. A hover fade still running when the check fade starts keeps its own opacity until
-  it ends.
+- **The hover line** (K186, K196). The pointer enters: the line fades from the resting line to the hovered line over the
+  transition. The pointer leaves: the resting line in the first frame, no fade. These two are the indicator's
+  `Entering` fade on `HOVER` (above), so a pointer that comes back finds the line where the hidden progress stands. While the
+  check fade runs, the line under the hover line is the unchecked line, whatever the state now, and the hover line lies
+  over it at the weight of its own fade while that still runs, else at `c`; without the pointer, or disabled, there is
+  none. When the check fade has ended, the line under it is the state's own, so a hover fade still running goes on
+  over the checked line (K186, measured where the three colours differ). So checking by a click shows the unchecked
+  line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the end; unchecking, the
+  same with `c` falling, then the hovered line whole in the next frame. The radio button the same.
 
 **The switch** (K190). `switch.thumb`'s `transition` moves the thumb, nothing else. The track's checked fill reaches
 from the track's leading end to the thumb's far edge, so while the thumb slides the checked fill ends at the thumb's
@@ -250,7 +314,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `MenuWidget::section` | `Option<MenuSection>`, non-exhaustive: `padding: Edges` (inside the item's width; the text and the line stand in it, the text centred), `min_height: f32`, `gap: f32` (from the text's advance to the line) | padding 6, 4, 2, 4; least height 28; gap 6 (K89, measured) | unstated: the separator's side margins, the item's vertical padding and least height, the separator's leading margin as the gap |
 | `MenuWidget::arrow_column` | `Option<[f32; 2]>`: the submenu arrow's column, its distance from the item's trailing edge and its width; the arrow centred in it | `[4, 20]` (K43) | unstated: the arrow is the row's last content |
 | `MenuWidget::label_inset` | `Option<f32>`: the label's distance from the item's leading edge in a menu none of whose items has an icon; `check_column`'s room is added to it | 16 (K41, K89: 35 with the check column) | unstated: the item's leading padding |
-| `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated | unstated: the field's text colour |
+| `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, the View set's DecorationHover with the pointer on it (`_helper->hoverColor`; measured where the View, Button and Window sets and Highlight differ, design run 9 M3 and core C8b), the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated. Fades: COLOR on `HOVER` unless `DISABLED`, `Both`, 100 ms in 10 steps (K203) | unstated: the field's text colour |
 | `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 5 in the default framed view, counted from the viewport: a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
 | `ListWidget::icon_text_gap` | `Option<f32>` | 7 in the default framed view (K154, measured) | unstated: the toolkit's own gap |
 | `ListWidget::icon_size` | `Option<f32>`: a row's leading icon | the small icon size, 16 (K153: the view's `iconSize`, else `PM_SmallIconSize`) | unstated: the toolkit's own |
@@ -263,10 +327,11 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `SidebarWidget::container` | its line; `Focus(None)` | one line, 1 px, on the edge towards the content, in the frame's colour #c6c8c9 / #4c4e51, the same with the focus and under the pointer (K167, measured; `drawFramePrimitive` draws a view that has `_breeze_borders_sides` by `renderFrameWithSides` in `frameOutlineColor(palette)`); no ring (K162, K167) | KPageView's page list in its `FlatList` face, the side bar that is 300 wide (K116) |
 | `SidebarWidget::item`, `item_icon`, `item_gap` | the item's margin (the fill's inset from the row), its padding (from the fill's edge to the content) and corners; the icon's size; the space between rows | margin 1 on every side, padding 2 above and below and 5 at the sides, corners 5; icon 16, the small icon size; gap 0: a row of 26 with an icon, the fill 1 inside it (K167, measured); the text of a row without an icon 6 in, as a framed list's (K150, K153); the radius B11's. The hovered row's line lies inside the fill's edge and moves nothing | unstated: the toolkit's own |
 | `SidebarWidget::icon_inset`, `icon_text_gap`, `icon_room` | `Option<f32>` each, as the list's: the icon's distance from the item's side, counted as the item's padding is; from the icon to the text; what an icon adds to its row's height | 4, 7, 2: the icon 5 from the row's edge, the text 28 (K167, measured) | unstated: the icon at the item's padding, the toolkit's own gap, the larger of line and icon alone |
-| `TabWidget::tab`, focus | `Focus(Some(..))` of kind `Underline`: on a tab the line lies under the selected tab's label; the label's box is its advance by its line height, centred in the label's room, each edge moved outward to a whole pixel; the line `stroke.width` high, its upper edge `offset` below the box, from the box's left edge to `stroke.width` past its right edge | 1 px in the View set's DecorationFocus, #3daee9, offset 2, shown for the keyboard's focus alone: a `QTabBar` takes the focus by Tab only (K164, K168; `drawTabBarTabLabelControl`, `renderFocusLine`; `kde-measure/design-run-3/`: 96 readings of 96) | no ring round a focused tab |
+| `TabWidget::tab`, focus | `Focus(Some(..))` of kind `Underline`: on a tab the line lies under the selected tab's label; the label's box is its advance by its line height, centred in the label's room, each edge moved outward to a whole pixel; the line `stroke.width` thick, its centre line `offset` below the box's lower edge, reaching `stroke.width / 2` beyond the box's left and right edges; each of its four edges, in the window's coordinates, multiplied by the scale and rounded to a whole device pixel, halves up, the rectangle between them filled, then clipped to the widget's rectangle in the window, its edges scaled and rounded the same way (`FocusKind::Underline`; design run 9, ruling 5; measured at scales 1, 1.25, 1.5, 1.75 and 2, `kde-measure/run9/out_m4_check.txt`: rounded in the widget's own coordinates the line is a device row or column off). Drawn on the selected tab alone, which alone carries the bar's focus flags; not on a disabled one; fading in and out over 100 ms, linear, each turn starting again from the far end | 1 px in the View set's DecorationFocus, #3daee9, offset 2, shown for the keyboard's focus alone: a `QTabBar` takes the focus by Tab only (K164, K168, K203; `drawTabBarTabLabelControl`, `renderFocusLine`; `kde-measure/design-run-3/`: 96 readings of 96; scale 2 rows 51 and 52, x 227 to 282) | no ring round a focused tab |
+| `ExpanderWidget::header`, focus | `Focus(Some(..))` of kind `Underline`: on an expander's header the line lies under the title as under a tab's label, the box the title's advance by its line height where the title stands in the header; the line by ruling 5's geometry of design run 9, as a tab's, drawn only where it falls inside the expander's box, so a collapsed expander, whose box ends at the header, shows none at scale 1 and its upper device row at scale 2 (rows 43 and 44, x 47 to 218, row 44 clipped) | 1 px in the View set's DecorationFocus, #3daee9, offset 2 (the first row below a header of the title's line and its padding), shown for the keyboard's focus alone: a `KCollapsibleGroupBox` takes the focus by Tab only (K201; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/design-run-8/` `m4_expander.py`) | no ring round a focused header; a focus a collapsed expander does not show |
 | `ListWidget::header_align` | `Option<TitleAlign>`: a table's column header title in its section, before the sort arrow's room in a sorted column | `Center` (K170, measured: `QTableView`) | unstated: the toolkit's own |
 | `ComboBoxWidget::swatch` | `Option<ColorSwatch>`, non-exhaustive: `field_inset: Edges` (the colour box's edges in the field, inward from the label's room; negative outside it), `row_inset: f32` (from a list row's edge on every side; the row as high as the text's line and twice this), `radius: f32` | field inset 0, but -1 at the trailing side: the box is the label's room and 1 px of the arrow's column; row inset 3, rows of 24; radius 2 (K133, measured: (7, 7, 122, 18) in a box 150 x 32; kcolorcombo.cpp `paintEvent`, `KColorComboDelegate::paint`) | unstated: the box fills the label's room and the row's content room, square |
-| `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
+| `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`). Fades: COLOR on `HOVER`, `PRESSED` unless `DISABLED`, `Both`, 100 ms in 10 steps; at the bound at once (K203) | unstated: the field's text colour |
 | `InputWidget::step_column` | `Option<[f32; 3]>`: the step buttons in one column at the field's trailing end, centred vertically, increment above decrement, each button half the column's height: the column's distance from the field's trailing edge, its width and its height, the arrows centred | `[2, 20, 20]` (K161, measured in a field 32 high: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each, the column y 6 to 26) | unstated: the toolkit's own layout |
 | `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
 | `SpinnerWidget::icon_sizes` | `Option<Arc<[f32]>>`, ascending, with `SpinnerWidget::icon_size(size)`: the largest not above `size` where `size` is from the first to below the last, else `size` | `[16, 22, 32, 48, 64]` (K69: `Kirigami.Icon` rounds down, units.cpp `roundedIconSize`): the room of 36 draws the icon at 32 | unstated: the spinner's size |
@@ -276,7 +341,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::window_margin` | `Option<f32>`: the least distance between the panel and the window's edge; the content scrolls where it does not fit | 8 (K136, K189: `absoluteMaximumWidth`, `absoluteMaximumHeight`) | unstated: no margin of ours, the panel just fits the window |
 | `DialogWidget::width_from_content` | `Option<bool>`: the panel as wide as the widest of its header, content and footer with their paddings, and as high as they need; `panel.min_size` and `max_size` bound it where stated | `Some(true)` (K189: `implicitWidth`) | unstated: the toolkit's own width. The application may set a width |
 | `DialogWidget::exit_transition` | `Option<Transition>`: the entrance run backwards; the scrim fades with it; the dialog gives up its focus when it starts to leave, and the window under it gets the pointer and the focus back only when it is gone | 200 ms, ease-in-out quad (K62, K189) | unstated: gone at once |
-| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit and no `TextProp` of its own; a prop of family, size, weight, style or width clears it | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1) | unstated: the toolkit centres the text its own way |
+| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit; a prop of family, size, weight, style or width clears it; a rule may restate it with `TextProp::CentreBaseline`, after a weight prop, where the weighted face's metrics are measured (a text patch's `centre_baseline`, applied after its other keys); a font-family patch drops a rule's restatement where it replaces the face it belongs to | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1); the breadcrumb's bold `SELECTED` label, the badge's bold label and the menu's bold section label from the bold face's ascent and descent at their size (`OsFont::bold_line_metrics`, of the UI font, the menu's of the menu font where it names a family; where the reader gives none, the regular face's, which equal the bold face's at every font K184 measured), the badge's and the section's line from it too (K184, the bold metrics) | unstated: the toolkit centres the text its own way |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -290,7 +355,11 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
 | `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
+| `OsFont::bold_line_metrics` | `Option<FaceLineMetrics>`: the same of the face the font's bold is drawn in, its family and style at `QFont::Bold` (700) | the KDE reader, with `system-fonts`: the UI font's and the menu font's bold face (§3.3); `None` for every other font and from every other reader | a bold label's line and baseline offset (the breadcrumb's last part, the badge, the menu's section; K184, K188); `None`, the regular face's |
 | `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
+| `CheckboxWidget::container`, `RadioWidget::container`, focus | `Focus(Some(..))` of kind `Underline`: the line under the label's text box by ruling 5's geometry of design run 9, as a tab's, drawn only inside the container's box; fades: FOCUS on `FOCUSED`, `Both`, 100 ms in 10 steps | 1 px in the View set's DecorationFocus, #3daee9, offset 2, at any focus (`FocusTrigger::Always`: a click and Tab alike); the box is 22 high, so the line shows at scale 2 alone (row 43, x 47 to 112, row 44 clipped) and none at scale 1 (K205; `drawCheckBoxLabelControl`, `renderFocusLine`; `kde-measure/c7-open/` `q8_focus.py`). The indicator's own ring stays K139's | no line under a focused control's label |
+| `CheckboxWidget::checked_fill_alpha`, `RadioWidget::checked_fill_alpha` | `Option<f32>`, 0 to 1: the alpha at which the platform lays the checked line's colour over the unchecked fill to make the checked fill, where it paints the checked fill as such a layer; `None` where no source states it. Read for one thing: while the indicator's check transition runs, the layer shows on the inner half of the indicator's line (`indicator_line_states`). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.3, `highlightBackgroundAlpha` (K208; `renderCheckBoxBackground`, `renderRadioButtonBackground`) | unstated: no layer shows on the line while the check fades |
+| `ScrollbarWidget::idle_line_weight` | `Option<f32>`, 0 to 1: the weight of the handle's line in a view without the focus, neither hovered nor pressed, against an opaque line it fades with, where the platform mixes the two colours premultiplied before it sets the line's alpha; `None` where no source states it. Read for one thing: while a fade of the handle's line runs, that line's share in the mix (`scrollbar_thumb_line_states`, §2.5). A theme file's value outside 0 to 1 or not finite is refused, as an opacity is | 0.5, the alpha of `scrollBarHandleColor`'s idle colour, WindowText at 0.5 (K199; `scrollBarHandleColor`, `renderScrollBarHandle`; design run 10 M2, `kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`) | unstated: the idle line weighs its share of the fade, as any look |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -312,6 +381,8 @@ field holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. The corners 5 of a badge of several lines (K123), as the toolkits' badges lay one line; the centred
 `OverlaySheet`'s 0.5 scrim (K63) and its 54 px (K65), as the toolkits' sheet is an edge panel and takes `colors.scrim`.
+The Qt Quick `Button`'s changes at once and qqc2-breeze-style's colour animation (K209: the button is Qt Widgets',
+§3.1); the phase of Qt's animation timer (K207).
 K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
@@ -347,7 +418,8 @@ result. Three rules from the fact file:
 - **A part gets its own value before a shared one changes.** After `window_border` is corrected the
   combo box, the tooltip and the window's frame need lines of their own (KDE B4, B6; B16 for the frame
   alone, as the dialog is Kirigami's, below).
-- **A derived value keeps Qt's 16-bit steps** where the 8-bit sum is off by one (kde.md, section 7).
+- **A derived value keeps Qt's 16-bit steps** where the 8-bit sum is off by one (kde.md, section 7), and an alpha
+  Breeze sets in several steps is set in the same steps (K199).
 
 KDE's segmented control follows kirigami-addons' `SegmentedButton` 1.16.2 whole (C12; K18 to K35): no track,
 the segments' own lines, the chosen segment pale grey in a blue line with normal text.
@@ -426,7 +498,7 @@ function gets its source (C7, checks 2 and 3).
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the card's second shadow K14 | their rows' formulas |
 | the pressed check box and radio button | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp), unchecked as checked; checked or partial, the Highlight at Blend_Value 0.3 laid on it as on the checked fill (kde-more.md K165, measured) |
-| the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered or pressed, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing (kde-more.md K166, measured) |
+| the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered, pressed under the pointer included, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing, and a key press (`PRESSED` without `HOVER`) only the fill (kde-more.md K166, measured; c7-open Q10) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
@@ -520,7 +592,11 @@ where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table that is n
 `!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent), its units
 per em are 0, or neither `hhea` nor OS/2 gives a pair; with embedded bitmaps and without a pair Qt keeps FreeType's
 own metrics, which the reader does not compute. The preset also refuses metrics whose ascent and descent sum to 0 or
-less and takes its own face's.
+less and takes its own face's. The UI font and the menu font also get `bold_line_metrics`, found and read the same way
+for their family and style at `QFont::Bold` (700), as a `QFont` set bold asks fontconfig: a breadcrumb's last part, a
+badge and a menu's section draw them bold (K184). The preset takes them for those labels' baseline offset and for the
+badge's text line and the section's font height; where they are `None` or refused, the regular face's (equal to the
+bold face's at the eleven fonts K184 measured).
 
 ### 3.4 Icons in the user's colours (backlog 493)
 

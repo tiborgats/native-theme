@@ -223,6 +223,13 @@ pub struct CheckboxWidget {
     /// The opacity of the whole disabled check box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The alpha at which the platform lays the checked line's colour over
+    /// the unchecked fill to make the checked fill, where it paints the
+    /// checked fill as such a layer; `None` where no source states it. Read
+    /// for one thing: while the indicator's check transition runs, the layer
+    /// shows on the inner half of the indicator's line
+    /// ([`indicator_line_states`](crate::indicator_line_states)).
+    pub checked_fill_alpha: Option<f32>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -247,7 +254,8 @@ pub struct CheckboxParts {
 }
 
 impl CheckboxWidget {
-    /// A check box of these rule sets and metrics.
+    /// A check box of these rule sets and metrics, its
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -261,6 +269,7 @@ impl CheckboxWidget {
             origin,
             label_gap,
             disabled_opacity,
+            checked_fill_alpha: None,
             indicator,
             checkmark,
             label,
@@ -326,6 +335,13 @@ pub struct RadioWidget {
     /// The opacity of the whole disabled radio button drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The alpha at which the platform lays the checked line's colour over
+    /// the unchecked fill to make the checked fill, where it paints the
+    /// checked fill as such a layer; `None` where no source states it. Read
+    /// for one thing: while the indicator's check transition runs, the layer
+    /// shows on the inner half of the indicator's line
+    /// ([`indicator_line_states`](crate::indicator_line_states)).
+    pub checked_fill_alpha: Option<f32>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
     pub(crate) label: TextRules,
@@ -350,7 +366,8 @@ pub struct RadioParts {
 }
 
 impl RadioWidget {
-    /// A radio button of these rule sets and metrics.
+    /// A radio button of these rule sets and metrics, its
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
@@ -364,6 +381,7 @@ impl RadioWidget {
             origin,
             label_gap,
             disabled_opacity,
+            checked_fill_alpha: None,
             indicator,
             dot,
             label,
@@ -429,6 +447,13 @@ pub struct ScrollbarWidget {
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,
+    /// The weight of the handle's line in a view without the focus, neither
+    /// hovered nor pressed, against an opaque line it fades with, where the
+    /// platform mixes the two colours premultiplied before it sets the
+    /// line's alpha; `None` where no source states it. Read for one thing:
+    /// while a fade of the handle's line runs, the share of that line in the
+    /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
+    pub idle_line_weight: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -444,7 +469,8 @@ pub struct ScrollbarParts {
 }
 
 impl ScrollbarWidget {
-    /// A scroll bar of these rule sets and metrics.
+    /// A scroll bar of these rule sets and metrics, its
+    /// [`idle_line_weight`](Self::idle_line_weight) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         track: PartRules,
@@ -456,6 +482,7 @@ impl ScrollbarWidget {
             origin,
             min_thumb_length,
             overlay_mode,
+            idle_line_weight: None,
             track,
             thumb,
         }

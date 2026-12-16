@@ -340,9 +340,10 @@ pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
 };
 pub use style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, FontWidth,
-    IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, RippleSpec, TextDecoration,
-    TextStated, TextStyle,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
+    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorLine, PartStated,
+    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    indicator_line_states, scrollbar_thumb_line_states,
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{

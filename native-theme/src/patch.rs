@@ -33,11 +33,12 @@ use super::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use super::rules::{
-    ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet, TextProp,
+    BaseOnly, ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet,
+    TextProp,
 };
 use super::style::{
-    FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStyle, PartStyle, RippleSpec,
-    TextDecoration, TextStated, TextStyle,
+    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
+    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
 use super::widgets::{
@@ -286,6 +287,16 @@ macro_rules! widget_patch {
                             &format!("{path}.rules[{index}].{}", stringify!($part)),
                             padding_check!($($mode)?),
                         )?;
+                        if let Some(key) = PartCheck::base_only(&rule.$part)
+                            && !rule.selector.required_states.is_empty()
+                        {
+                            return Err(Error::InvalidTheme {
+                                path: format!("{path}.rules[{index}].{}.{key}", stringify!($part)),
+                                reason: "read at the part's base: a rule that requires a state \
+                                         may not state it"
+                                    .to_owned(),
+                            });
+                        }
                     )*
                 }
                 Ok(())
@@ -294,7 +305,9 @@ macro_rules! widget_patch {
             /// Sets the metrics this patch states, applies each fixed part's
             /// properties onto the part and appends its rules to each ruled
             /// part, in order; a rule that states nothing of a part appends
-            /// nothing to it. A value that is not finite is left out.
+            /// nothing to it. A value that is not finite is left out, and so
+            /// is a property read only at the part's base (`fades`) in a rule
+            /// that requires a state, as a theme file is refused for it.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
                 $(
@@ -309,7 +322,13 @@ macro_rules! widget_patch {
                 )*)?
                 $(
                     widget.$part.append(self.rules.iter().filter_map(|rule| {
-                        let props: Vec<_> = rule.$part.to_props().filter(Finite::all_finite).collect();
+                        let at_base = rule.selector.required_states.is_empty();
+                        let props: Vec<_> = rule
+                            .$part
+                            .to_props()
+                            .filter(Finite::all_finite)
+                            .filter(|prop| at_base || !BaseOnly::base_only(prop))
+                            .collect();
                         (!props.is_empty()).then_some((rule.selector, props))
                     }));
                 )*
@@ -494,6 +513,10 @@ sparse! {
         transition: opt Option<Transition>,
         /// `cursor`.
         cursor: opt Cursor,
+        /// `fades`, the part's fades that follow state flags, read at the
+        /// part's base: a rule that requires a state may not state them.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        fades: opt Option<Arc<[FlagFade]>>,
     }
 }
 
@@ -515,6 +538,7 @@ impl PartPatch {
             self.ripple.clone().map(PartProp::Ripple),
             self.transition.map(PartProp::Transition),
             self.cursor.map(PartProp::Cursor),
+            self.fades.clone().map(PartProp::Fades),
         ]
         .into_iter()
         .flatten()
@@ -530,6 +554,12 @@ impl PartPatch {
 /// or a finite number for a part whose padding may be negative.
 trait PartCheck {
     fn check_part(&self, path: &str, padding: check::Side) -> Result<(), Error>;
+
+    /// The key of a property it states that is read only at the part's base,
+    /// which a rule that requires a state may not state.
+    fn base_only(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The check of a ruled part's padding: `signed` where it may be negative.
@@ -586,7 +616,16 @@ impl PartCheck for PartPatch {
         if let Some(Some(transition)) = &self.transition {
             check::transition(&at("transition"), transition)?;
         }
+        if let Some(Some(fades)) = &self.fades {
+            for (index, fade) in fades.iter().enumerate() {
+                check::fade(&format!("{path}.fades[{index}]"), fade)?;
+            }
+        }
         Ok(())
+    }
+
+    fn base_only(&self) -> Option<&'static str> {
+        self.fades.is_some().then_some("fades")
     }
 }
 
@@ -617,6 +656,9 @@ sparse! {
         decoration: opt TextDecoration,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `centre_baseline`, applied after every other property, so after
+        /// those of the face and the size, which clear it.
+        centre_baseline: opt f32,
     }
 }
 
@@ -635,6 +677,7 @@ impl TextPatch {
             self.optical_size.map(TextProp::OpticalSize),
             self.decoration.map(TextProp::Decoration),
             self.blend_mode.map(TextProp::BlendMode),
+            self.centre_baseline.map(TextProp::CentreBaseline),
         ]
         .into_iter()
         .flatten()
@@ -661,6 +704,9 @@ impl TextPatch {
         if let Some(decoration) = &self.decoration {
             check::decoration(&at("decoration"), decoration)?;
         }
+        if let Some(offset) = &self.centre_baseline {
+            check::finite(&at("centre_baseline"), offset)?;
+        }
         Ok(())
     }
 }
@@ -684,6 +730,10 @@ sparse! {
         stroke_width: opt Option<f32>,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `fades`, the icon's fades that follow state flags, read at the
+        /// icon's base: a rule that requires a state may not state them.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        fades: opt Option<Arc<[FlagFade<IconStated>]>>,
     }
 }
 
@@ -698,6 +748,7 @@ impl IconPatch {
             self.rendering_mode.map(IconProp::RenderingMode),
             self.stroke_width.map(IconProp::StrokeWidth),
             self.blend_mode.map(IconProp::BlendMode),
+            self.fades.clone().map(IconProp::Fades),
         ]
         .into_iter()
         .flatten()
@@ -718,6 +769,11 @@ impl IconPatch {
         if let Some(Some(width)) = &self.stroke_width {
             check::size(&at("stroke_width"), width)?;
         }
+        if let Some(Some(fades)) = &self.fades {
+            for (index, fade) in fades.iter().enumerate() {
+                check::fade(&format!("{path}.fades[{index}]"), fade)?;
+            }
+        }
         Ok(())
     }
 }
@@ -731,6 +787,10 @@ impl PartCheck for TextPatch {
 impl PartCheck for IconPatch {
     fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
         self.check(path)
+    }
+
+    fn base_only(&self) -> Option<&'static str> {
+        self.fades.is_some().then_some("fades")
     }
 }
 
@@ -1088,7 +1148,7 @@ widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
         parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, checked_fill_alpha: f32 => unit }
     }
 }
 
@@ -1096,7 +1156,7 @@ widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
         parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, checked_fill_alpha: f32 => unit }
     }
 }
 
@@ -1137,7 +1197,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt {}
+        opt { idle_line_weight: f32 => unit }
     }
 }
 
@@ -1883,6 +1943,10 @@ impl Finite for PartProp {
                 .as_ref()
                 .is_none_or(|ripple| ripple.color.all_finite()),
             Self::Transition(transition) => transition.all_finite(),
+            Self::Fades(fades) => fades
+                .iter()
+                .flat_map(|fades| fades.iter())
+                .all(|fade| fade.transition.all_finite()),
             Self::Cursor(_) => true,
         }
     }
@@ -1892,9 +1956,10 @@ impl Finite for TextProp {
     fn all_finite(&self) -> bool {
         match self {
             Self::Color(color) => color.all_finite(),
-            Self::SizePx(value) | Self::LineHeight(value) | Self::LetterSpacing(value) => {
-                value.is_finite()
-            }
+            Self::SizePx(value)
+            | Self::LineHeight(value)
+            | Self::LetterSpacing(value)
+            | Self::CentreBaseline(value) => value.is_finite(),
             Self::OpticalSize(size) => size.all_finite(),
             Self::Decoration(decoration) => {
                 decoration.color.all_finite() && decoration.thickness.all_finite()
@@ -1914,6 +1979,10 @@ impl Finite for IconProp {
             Self::Size(value) | Self::Opacity(value) => value.is_finite(),
             Self::Color(color) => color.all_finite(),
             Self::StrokeWidth(width) => width.all_finite(),
+            Self::Fades(fades) => fades
+                .iter()
+                .flat_map(|fades| fades.iter())
+                .all(|fade| fade.transition.all_finite()),
             Self::Weight(_) | Self::RenderingMode(_) | Self::BlendMode(_) => true,
         }
     }
@@ -2114,9 +2183,11 @@ impl Rescale {
     }
 
     /// `rules` with its base and every property rescaled, where this walk
-    /// changes anything of its kind.
-    fn rules<T: Rescaled, M>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
+    /// changes anything of its kind, after the properties that belong to a
+    /// face the walk replaces are taken out.
+    fn rules<T: Rescaled, M: Clone>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
         if T::touched(self) {
+            rules.retain(|base, own, prop| T::kept(self, base, own, prop));
             rules.edit(
                 |base| base.rescale(self),
                 |prop| T::rescale_prop(prop, self),
@@ -2260,6 +2331,12 @@ trait Rescaled {
     fn rescale(&mut self, rescale: &Rescale);
 
     fn rescale_prop(prop: &mut Self::Prop, rescale: &Rescale);
+
+    /// Whether `prop`, a property of a rule of the properties `own` over the
+    /// base `base`, stays after the walk.
+    fn kept(_rescale: &Rescale, _base: &Self, _own: &[Self::Prop], _prop: &Self::Prop) -> bool {
+        true
+    }
 }
 
 impl Rescaled for PartStyle {
@@ -2318,6 +2395,32 @@ impl Rescaled for TextStyle {
         {
             *family = new.clone();
         }
+    }
+
+    /// A rule's baseline offset goes where the walk replaces the face it
+    /// belongs to: the rule's own family, else the base's, else the body's
+    /// (in which a text that states no family is drawn).
+    fn kept(rescale: &Rescale, base: &Self, own: &[TextProp], prop: &TextProp) -> bool {
+        if !matches!(prop, TextProp::CentreBaseline(_)) {
+            return true;
+        }
+        let family = own
+            .iter()
+            .rev()
+            .find_map(|prop| match prop {
+                TextProp::Family(family) => Some(family),
+                _ => None,
+            })
+            .or_else(|| {
+                base.stated
+                    .contains(TextStated::FAMILY)
+                    .then_some(&base.family)
+            });
+        let replaced = match family {
+            Some(family) => rescale.family(family).is_some_and(|new| new != family),
+            None => rescale.ui.as_ref().is_some_and(|(old, new)| old != new),
+        };
+        !replaced
     }
 }
 
@@ -2795,10 +2898,11 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop,
-        MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke,
-        TextDecoration, Timing, Transform, Transition,
+        Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FlagFade, FocusIndicator,
+        GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer,
+        Stroke, TextDecoration, Timing, Transform, Transition,
     };
+    use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
@@ -3148,8 +3252,72 @@ pub(crate) mod check {
                 }
                 Ok(())
             }
+            Timing::Steps(0) => Err(invalid(&timing, "0 steps draw no curve")),
             _ => Ok(()),
         }
+    }
+
+    /// The property bits of a fade: those no reader can mix between two
+    /// looks, which a fade may not name.
+    pub(super) trait FadeProperties: Copy {
+        /// The properties no reader can mix.
+        const UNMIXED: Self;
+        /// Their names, as the error says them.
+        const UNMIXED_NAMES: &'static str;
+        /// Whether no property is named.
+        fn none(self) -> bool;
+        /// Whether a property of `other` is named.
+        fn names_any(self, other: Self) -> bool;
+    }
+
+    impl FadeProperties for PartStated {
+        const UNMIXED: Self = PartStated::CURSOR
+            .union(PartStated::FADES)
+            .union(PartStated::TRANSITION)
+            .union(PartStated::RIPPLE)
+            .union(PartStated::MIN_SIZE)
+            .union(PartStated::MAX_SIZE);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size and max_size are not mixed between two \
+             looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
+
+    impl FadeProperties for IconStated {
+        const UNMIXED: Self = IconStated::RENDERING_MODE
+            .union(IconStated::BLEND_MODE)
+            .union(IconStated::WEIGHT)
+            .union(IconStated::FADES);
+        const UNMIXED_NAMES: &'static str =
+            "rendering_mode, blend_mode, weight and fades are not mixed between two looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
+
+    /// A fade that can come on (a flag outside `unless`), draws a property,
+    /// names none that no reader can mix, and has a valid transition.
+    pub(super) fn fade<P: FadeProperties>(path: &str, fade: &FlagFade<P>) -> Result<(), Error> {
+        if fade.flags.difference(fade.unless).is_empty() {
+            return Err(invalid(
+                &format!("{path}.flags"),
+                "no flag outside `unless`: the fade is never on",
+            ));
+        }
+        if fade.properties.none() {
+            return Err(invalid(&format!("{path}.properties"), "no property"));
+        }
+        if fade.properties.names_any(P::UNMIXED) {
+            return Err(invalid(&format!("{path}.properties"), P::UNMIXED_NAMES));
+        }
+        transition(&format!("{path}.transition"), &fade.transition)
     }
 }
 
