@@ -209,14 +209,13 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
     let mut add = |ui: &mut egui::Ui| ui.add(crate::slider::Slider::new(&mut value, 0.0..=100.0));
     let _ = response(&ctx, idle(), &mut add);
     let (out, slider) = response(&ctx, idle(), &mut add);
+    // where its fill is among the shapes, and the fill with the line over it
     let knob = |out: &egui::FullOutput| {
-        flat(&out.shapes)
-            .into_iter()
-            .enumerate()
-            .find_map(|(at, s)| match s {
-                egui::Shape::Circle(c) if slider.rect.contains(c.center) => Some((at, c)),
-                _ => None,
-            })
+        let within = |c: &egui::epaint::CircleShape| slider.rect.contains(c.center);
+        let at = flat(&out.shapes)
+            .iter()
+            .position(|s| matches!(s, egui::Shape::Circle(c) if within(c)));
+        at.zip(circles(out).into_iter().find(within))
     };
     let (at, disc) = knob(&out).ok_or("no knob")?;
     let outer = disc.radius + disc.stroke.width;

@@ -520,7 +520,7 @@ pub(crate) fn toggle_icon_colour(
     let icon = r.button.icon(ButtonQuery::flat().with_state(state));
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::to_color32(icon.color))
+        .then(|| demo::icon_colour(&icon))
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while

@@ -169,7 +169,8 @@ impl Outline {
     /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
     /// shape of its own, which ends `under_line` of the line's width in from the edge
     /// ([`under_line`]), its corners' radii less by as much. A line narrower than a physical
-    /// pixel is one pixel wide at that share of its alpha.
+    /// pixel is one pixel wide at that share of its alpha. An opaque line in the fill's colour is
+    /// one shape with it.
     pub(crate) fn shapes(
         self,
         painter: &egui::Painter,
@@ -179,6 +180,11 @@ impl Outline {
     ) -> Vec<egui::Shape> {
         let outline = self.snapped(painter);
         let fill = fill.filter(|fill| *fill != egui::Color32::TRANSPARENT);
+        // an opaque line in the fill's own colour: one shape, as the pixels of a round corner
+        // that the fill and the line each cover partly show the ground between them
+        if fill == Some(line.color) && line.color.is_opaque() && !line.is_empty() {
+            return vec![outline.filled(0.0, line.color)];
+        }
         let pixels = line.width * painter.pixels_per_point();
         let drawn = if pixels < 1.0 {
             let width = 1.0 / painter.pixels_per_point();

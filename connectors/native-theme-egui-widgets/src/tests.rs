@@ -1622,7 +1622,7 @@ fn the_switch_rings_its_track() -> TestResult {
     let track_fill = crate::switch::Look::of(&r)
         .ok_or("no look")?
         .unchecked_background;
-    let track = rects(&out)
+    let track = boxes(&out)
         .into_iter()
         .find(|s| s.fill == track_fill)
         .ok_or("no track")?
@@ -4675,6 +4675,8 @@ fn spliced(
         "tooltip.panel.stroke.color" => stroke(&mut r.tooltip.panel),
         "tooltip.text.color" => text(&mut r.tooltip.text),
         "calendar.holiday" => r.calendar.holiday = Some(colour),
+        "calendar.refused_day_fill" => r.calendar.refused_day_fill = Some(colour),
+        "calendar.refused_day_hover_fill" => r.calendar.refused_day_hover_fill = Some(colour),
         "calendar.title.color" => text(&mut r.calendar.title),
         _ => return Err(format!("{home}: no splice for it")),
     }

@@ -113,7 +113,7 @@ fn menu_item_states_take_each_look() -> TestResult {
             let fill = fill_over(&out, item.rect);
             assert_eq!(
                 fill.as_ref().map(|s| s.fill),
-                stated_fill(&part),
+                stated_fill(&part).filter(|fill| *fill != egui::Color32::TRANSPARENT),
                 "{name}: fill"
             );
             if let (Some(fill), Some(width), Some(color)) = (

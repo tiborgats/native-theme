@@ -2108,10 +2108,10 @@ pub(crate) fn tool_icon_color(
     let icon = r.toolbar.button_icon(state);
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::to_color32(icon.color))
+        .then(|| icon_colour(&icon))
 }
 
-/// The colour `toolbar.button_icon(DISABLED).color` of the installed 0.8.0 theme `r` states for
+/// The colour `toolbar.button_icon(DISABLED).color`, at its stated opacity, of the installed 0.8.0 theme `r` states for
 /// a disabled toolbar button's icon, only where a rule states it for `DISABLED` (asked alone,
 /// 0.8.0 spec §2, `from_state`), as [`tool_icon_color`] takes a checked one's: a colour stated at
 /// rest is not the disabled state's. The icon loads in it, and egui fades the disabled button, the
@@ -2123,7 +2123,19 @@ pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Optio
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
     icon.from_state
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::to_color32(icon.color))
+        .then(|| icon_colour(&icon))
+}
+
+/// The colour of `icon` at the opacity its theme states: kde-breeze's disabled icons are their
+/// grey at half of it.
+pub(crate) fn icon_colour(icon: &native_theme::IconStyle) -> egui::Color32 {
+    let colour = native_theme_egui::to_color32(icon.color);
+    let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
+    if stated && icon.opacity.is_finite() {
+        colour.gamma_multiply(icon.opacity.clamp(0.0, 1.0))
+    } else {
+        colour
+    }
 }
 
 /// The one colour an OS icon theme's icon on a disabled toolbar button is drawn in over its own

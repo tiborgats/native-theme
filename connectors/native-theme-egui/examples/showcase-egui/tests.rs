@@ -8333,13 +8333,21 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 })
             };
 
-            // The frame round the table, and the vertical bar inside it.
+            // The frame round the table, its fill ending where the line's align says, and the
+            // vertical bar inside it.
+            let ends = |part: &native_theme::PartStyle| {
+                let [top, right, bottom, left] = native_theme_egui::fill_insets_of(part);
+                (egui::vec2(left, top), egui::vec2(right, bottom))
+            };
+            let (from, to) = ends(&r.list.container(table_query()));
+            let filled = egui::Rect::from_min_max(framed.min + from, framed.max - to);
             let framing = rects(&harness)
                 .iter()
                 .filter(|r| {
-                    near_rect(r.rect, framed)
+                    let less = f32::from(frame.corner_radius.nw) - f32::from(r.corner_radius.nw);
+                    near_rect(r.rect, filled)
                         && r.fill == frame.fill
-                        && r.corner_radius == frame.corner_radius
+                        && (0.0..=from.x.ceil()).contains(&less)
                 })
                 .count();
             if framing != 1 {
@@ -8363,10 +8371,16 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 }
             }
             if bar > 0.0 {
+                let query = native_theme::StyleQuery::new(WidgetState::UNFOCUSED_VIEW)
+                    .orientation(native_theme::Orientation::Vertical);
+                let (from, to) = ends(&r.scrollbar.thumb(query));
                 let thumb = rects(&harness).iter().any(|r| {
                     r.fill.a() > 0
-                        && close(r.rect.right(), inside.right() - scroll.bar_outer_margin)
-                        && close(r.rect.width(), scroll.bar_width)
+                        && close(
+                            r.rect.right(),
+                            inside.right() - scroll.bar_outer_margin - to.x,
+                        )
+                        && close(r.rect.width(), scroll.bar_width - from.x - to.x)
                         && r.rect.bottom() <= inside.bottom() + SLACK
                 });
                 if !thumb {
@@ -9347,6 +9361,25 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
 /// `menu_bar.bar(NONE).fill` is not, the bar is filled in magenta.
 #[test]
 fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<(), String> {
+    on_a_large_stack(menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill)
+}
+
+/// `body` on a thread of 16 MiB, as [`the_least_sizes_are_the_08_themes`]: one that holds several
+/// harnesses overflowed the 2 MiB a test thread gets by default (SIGABRT, 2026-12-16).
+fn on_a_large_stack(body: fn() -> Result<(), String>) -> Result<(), String> {
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(body)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill`]'s body.
+fn menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
     use native_theme::{MenuBarRule, Paint, PartPatch, ThemePatch, WidgetState};
     fn check(harness: &mut Harness<'static, App>, want: egui::Color32) -> Result<(), String> {
@@ -17559,10 +17592,11 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 }
 
 /// The Basic page's Save, a disabled tool button, under kde-breeze, material-3 and windows-11
-/// light, a bundled Material icon: each states `toolbar.button_label(DISABLED).color` and none
-/// `toolbar.button_icon(DISABLED).color`, so the toolbar's Disabled cell letters it in that
+/// light, a bundled Material icon: each states `toolbar.button_label(DISABLED).color`, so the
+/// toolbar's Disabled cell letters it in that
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
-/// loaded in the scope's text colour, is painted from the texture Save's icon loaded in that label takes (a
+/// loaded in the scope's text colour, or in `toolbar.button_icon(DISABLED).color` at its opacity
+/// where that is stated (kde-breeze's, kde-more.md K224), is painted from the texture Save's icon loaded in that colour takes (a
 /// cache hit of the same key in the same context, so an icon loaded in any other colour fails),
 /// not the label at rest.
 #[cfg(feature = "material-icons")]
@@ -17591,16 +17625,14 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
                 "{preset} states no toolbar.button_label(DISABLED).color"
             ));
         }
-        if r.toolbar
-            .button_icon(WidgetState::DISABLED)
-            .from_state
-            .contains(IconStated::COLOR)
-        {
-            return Err(format!(
-                "{preset} states toolbar.button_icon(DISABLED).color"
-            ));
-        }
-        let want = to_color32(label.color);
+        let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+        let own = icon.from_state.contains(IconStated::COLOR);
+        assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
+        let want = if own {
+            to_color32(icon.color).gamma_multiply(icon.opacity)
+        } else {
+            to_color32(label.color)
+        };
         let rest = to_color32(r.toolbar.button_label(WidgetState::NONE).color);
         if want == rest {
             return Err(format!("{preset}: the disabled label is the label at rest"));
@@ -17669,7 +17701,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
         let at_rest = load(&harness.ctx, rest, side(painted_size.x))?;
         assert_eq!(
             texture, in_label,
-            "{preset}: Save's icon is not loaded in toolbar.button_label(DISABLED).color \
+            "{preset}: Save's icon is not loaded in {want:?} \
              (at rest {at_rest:?}, size {size}, painted {painted_size:?})"
         );
     }
@@ -17679,12 +17711,12 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
 /// The Basic page's Save, a disabled tool button, under kde-breeze light with an OS icon theme
 /// whose `document-save` sets its own colour in its stylesheet, as Breeze's does
 /// (`current-color-scheme`, #232629), which a load in a tint keeps (`IconKey::tint`): the theme
-/// states `toolbar.button_label(DISABLED).color` and no `toolbar.button_icon(DISABLED).color`,
-/// so the icon is drawn in that label over its own colour ([`crate::demo::disabled_tool_tint`],
+/// states `toolbar.button_icon(DISABLED).color` at half its alpha (kde-more.md K224),
+/// so the icon is drawn in that over its own colour ([`crate::demo::disabled_tool_tint`],
 /// [`crate::demo::role_image_in`]), as gpui draws it. Its painted texture is the one the icon
-/// coloured in the label takes (a cache hit of the same bytes in the same context), its bytes
-/// hold the label's hex and no `currentColor`, and it is not the texture of the icon loaded in
-/// the label alone, which keeps the stylesheet's colour. The theme is a fixture in a child
+/// so coloured takes (a cache hit of the same bytes in the same context), its bytes
+/// hold that colour's hex and no `currentColor`, and it is not the texture of the icon loaded in
+/// the colour alone, which keeps the stylesheet's. The theme is a fixture in a child
 /// process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
@@ -17731,14 +17763,12 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     if !label.from_state.contains(TextStated::COLOR) {
         return Err("kde-breeze states no toolbar.button_label(DISABLED).color".into());
     }
-    if r.toolbar
-        .button_icon(WidgetState::DISABLED)
-        .from_state
-        .contains(IconStated::COLOR)
-    {
-        return Err("kde-breeze states toolbar.button_icon(DISABLED).color".into());
+    let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+    if !icon.from_state.contains(IconStated::COLOR) {
+        return Err("kde-breeze states no toolbar.button_icon(DISABLED).color".into());
     }
-    let want = to_color32(label.color);
+    let want = to_color32(icon.color).gamma_multiply(icon.opacity);
+    assert_ne!(want, to_color32(label.color));
     assert_eq!(crate::demo::disabled_tool_tint(&r), Some(want));
     let (set, icon_theme) = harness.state().chosen_icons();
     assert_eq!(
@@ -17815,7 +17845,7 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     assert_eq!(
         texture,
         texture_of(coloured)?,
-        "Save's OS icon is not drawn in toolbar.button_label(DISABLED).color over its own"
+        "Save's OS icon is not drawn in toolbar.button_icon(DISABLED).color over its own"
     );
     assert_ne!(
         texture, kept,
@@ -19865,6 +19895,11 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
 /// the unpatched preset lists none.
 #[test]
 fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
+    on_a_large_stack(theme_tab_lists_an_all_gradient_fill_at_its_home)
+}
+
+/// [`the_theme_tab_lists_an_all_gradient_fill_at_its_home`]'s body.
+fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
     use native_theme::{
         Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
         ToolbarRule, WidgetState,
@@ -20095,6 +20130,11 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
 /// third, each state's whole pen, its width too, not the resting one's.
 #[test]
 fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
+    on_a_large_stack(primary_button_takes_each_stated_states_pen)
+}
+
+/// [`the_primary_button_takes_each_stated_states_pen`]'s body.
+fn primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
     };
