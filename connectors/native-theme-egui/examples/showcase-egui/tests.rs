@@ -17663,8 +17663,8 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 /// light, a bundled Material icon: each states `toolbar.button_label(DISABLED).color`, so the
 /// toolbar's Disabled cell letters it in that
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
-/// loaded in the scope's text colour, or in `toolbar.button_icon(DISABLED).color` at its opacity
-/// where that is stated (kde-breeze's, kde-more.md K224), is painted from the texture Save's icon loaded in that colour takes (a
+/// loaded in the scope's text colour, or, where the theme states its greys (kde-breeze, kde-more.md
+/// K224), in `toolbar.button_icon(DISABLED).color` and greyed, drawn at half its strength, is painted from the texture Save's icon loaded in that colour takes (a
 /// cache hit of the same key in the same context, so an icon loaded in any other colour fails),
 /// not the label at rest.
 #[cfg(feature = "material-icons")]
@@ -17672,7 +17672,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
     use native_theme::icons::IconRole;
     use native_theme::{IconStated, TextStated, WidgetState};
-    use native_theme_egui::icons::{IconKey, custom_icon_to_image};
+    use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
     for preset in ["kde-breeze", "material-3", "windows-11"] {
@@ -17696,13 +17696,15 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
         let icon = r.toolbar.button_icon(WidgetState::DISABLED);
         let own = icon.from_state.contains(IconStated::COLOR);
         assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
-        let want = if own {
-            to_color32(icon.color).gamma_multiply(icon.opacity)
+        // kde-breeze's are its greys, drawn at half their strength (K224).
+        let (want, tint) = if own {
+            let tint = egui::Color32::WHITE.gamma_multiply(0.5);
+            (to_color32(icon.color), tint)
         } else {
-            to_color32(label.color)
+            (to_color32(label.color), egui::Color32::WHITE)
         };
         let rest = to_color32(r.toolbar.button_label(WidgetState::NONE).color);
-        if want == rest {
+        if want == rest && !own {
             return Err(format!("{preset}: the disabled label is the label at rest"));
         }
         let size = crate::demo::tool_icon_size(Some(&r)).ok_or("no toolbar icon size")?;
@@ -17713,7 +17715,12 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             if let Some(name) = icon_theme.as_deref() {
                 key = key.icon_theme(name);
             }
-            let image = custom_icon_to_image(ctx, &role, &key).ok_or("the set has no Save icon")?;
+            let image = if own && colour == want {
+                custom_icon_to_gray_image(ctx, &role, &key)
+            } else {
+                custom_icon_to_image(ctx, &role, &key)
+            };
+            let image = image.ok_or("the set has no Save icon")?;
             let hint = egui::SizeHint::Size {
                 width: side,
                 height: side,
@@ -17751,20 +17758,24 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             .shapes
             .iter()
             .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
-                    r.brush.as_ref().map(|b| (b.fill_texture_id, r.rect.size()))
-                }
+                egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => r
+                    .brush
+                    .as_ref()
+                    .map(|b| (b.fill_texture_id, r.rect.size(), r.fill)),
                 _ => None,
             })
             .collect();
         // Loaded at the pixel size egui paints it at (egui-0.37.0 src/widgets/image.rs,
         // Image::paint_at), its aspect not kept.
         let side = |extent: f32| (harness.ctx.pixels_per_point() * extent).round() as u32;
-        let [(texture, painted_size)] = painted[..] else {
+        let [(texture, painted_size, drawn_in)] = painted[..] else {
             return Err(format!(
                 "{preset}: Save's icon is not painted once: {painted:?}"
             ));
         };
+        if own {
+            assert_eq!(drawn_in, tint, "{preset}: not at the stated opacity");
+        }
         let in_label = load(&harness.ctx, want, side(painted_size.x))?;
         let at_rest = load(&harness.ctx, rest, side(painted_size.x))?;
         assert_eq!(
@@ -17778,20 +17789,21 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
 
 /// The Basic page's Save, a disabled tool button, under kde-breeze light with an OS icon theme
 /// whose `document-save` sets its own colour in its stylesheet, as Breeze's does
-/// (`current-color-scheme`, #232629), which a load in a tint keeps (`IconKey::tint`): the theme
-/// states `toolbar.button_icon(DISABLED).color` at half its alpha (kde-more.md K224),
-/// so the icon is drawn in that over its own colour ([`crate::demo::disabled_tool_tint`],
-/// [`crate::demo::role_image_in`]), as gpui draws it. Its painted texture is the one the icon
-/// so coloured takes (a cache hit of the same bytes in the same context), its bytes
-/// hold that colour's hex and no `currentColor`, and it is not the texture of the icon loaded in
-/// the colour alone, which keeps the stylesheet's. The theme is a fixture in a child
-/// process.
+/// (`current-color-scheme`, #232629), which a load in a tint keeps (`IconKey::tint`), beside a
+/// red: the theme states the greys of a disabled icon's colours at half their strength
+/// (kde-more.md K224), and Save's painted texture is the one the icon's greys take
+/// ([`crate::demo::disabled_tool_gray_image`]; a cache hit of the same bytes in the same
+/// context). Under the theme patched to state `toolbar.button_icon(DISABLED).color` and no greys
+/// the icon is drawn in that over its own colours ([`crate::demo::disabled_tool_tint`],
+/// [`crate::demo::role_image_in`]), as gpui draws it: its bytes hold that colour's hex and no
+/// `currentColor`, and it is not the texture of the icon loaded in the colour alone, which keeps
+/// the stylesheet's. The theme is a fixture in a child process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
-fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label() -> std::io::Result<()> {
+fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look() -> std::io::Result<()> {
     const NAME: &str =
-        "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label";
-    const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
+        "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look";
+    const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/><path fill="#d42235" d="M6 6h4v4H6z"/></svg>"##;
     if native_theme_test_fixtures::in_child() {
         return disabled_os_icon_in_the_label().map_err(std::io::Error::other);
     }
@@ -17808,12 +17820,16 @@ fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label() -> s
     )
 }
 
-/// The child's part of [`an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label`].
+/// The child's part of [`an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look`].
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn disabled_os_icon_in_the_label() -> Result<(), String> {
     use native_theme::icons::{IconData, IconRole, IconSet};
-    use native_theme::{IconStated, TextStated, WidgetState};
-    use native_theme_egui::icons::{IconKey, custom_icon_to_image_source, to_image_source};
+    use native_theme::{
+        IconPatch, IconRenderingMode, IconStated, TextStated, ThemePatch, ToolbarRule, WidgetState,
+    };
+    use native_theme_egui::icons::{
+        IconKey, custom_icon_to_gray_image, custom_icon_to_image_source, to_image_source,
+    };
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -17835,9 +17851,6 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     if !icon.from_state.contains(IconStated::COLOR) {
         return Err("kde-breeze states no toolbar.button_icon(DISABLED).color".into());
     }
-    let want = to_color32(icon.color).gamma_multiply(icon.opacity);
-    assert_ne!(want, to_color32(label.color));
-    assert_eq!(crate::demo::disabled_tool_tint(&r), Some(want));
     let (set, icon_theme) = harness.state().chosen_icons();
     assert_eq!(
         (set, icon_theme.as_deref()),
@@ -17847,33 +17860,38 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     let role = IconRole::ActionSave;
     let key = IconKey::role(role, set)
         .size(size)
-        .tint(want)
+        .tint(to_color32(icon.color))
         .icon_theme("styled");
-    let place = place_of(&harness, ID);
-    let painted: Vec<_> = harness
-        .output()
-        .shapes
-        .iter()
-        .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
-                r.brush.as_ref().map(|b| (b.fill_texture_id, r.rect.size()))
-            }
-            _ => None,
-        })
-        .collect();
-    let [(texture, painted_size)] = painted[..] else {
-        return Err(format!("Save's icon is not painted once: {painted:?}"));
-    };
-    // Loaded at the pixel size egui paints it at (egui-0.37.0 src/widgets/image.rs,
+    // The one picture painted at Save, the tint it is painted in, and its side in pixels: it is
+    // loaded at the pixel size egui paints it at (egui-0.37.0 src/widgets/image.rs,
     // Image::paint_at), its aspect not kept.
-    let side = (harness.ctx.pixels_per_point() * painted_size.x).round() as u32;
-    let texture_of = |source: egui::ImageSource<'static>| -> Result<egui::TextureId, String> {
+    let painted = |harness: &Harness<'_, App>| -> Result<_, String> {
+        let place = place_of(harness, ID);
+        let painted: Vec<_> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => r
+                    .brush
+                    .as_ref()
+                    .map(|b| (b.fill_texture_id, r.fill, r.rect.width())),
+                _ => None,
+            })
+            .collect();
+        let [(texture, tint, width)] = painted[..] else {
+            return Err(format!("Save's icon is not painted once: {painted:?}"));
+        };
+        let side = (harness.ctx.pixels_per_point() * width).round() as u32;
+        Ok((texture, tint, side))
+    };
+    let texture_of = |ctx: &egui::Context, source: egui::ImageSource<'_>, side: u32| {
         let hint = egui::SizeHint::Size {
             width: side,
             height: side,
             maintain_aspect_ratio: false,
         };
-        match source.load(&harness.ctx, egui::TextureOptions::default(), hint) {
+        match source.load(ctx, egui::TextureOptions::default(), hint) {
             Ok(egui::load::TexturePoll::Ready { texture }) => Ok(texture.id),
             Ok(egui::load::TexturePoll::Pending { .. }) => {
                 Err("Save's icon is still loading".to_owned())
@@ -17881,6 +17899,39 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
             Err(error) => Err(format!("Save's icon is not loaded: {error}")),
         }
     };
+    let (texture, tint, side) = painted(&harness)?;
+    let grey = custom_icon_to_gray_image(&harness.ctx, &role, &key).ok_or("no greys")?;
+    let grey = grey.source(&harness.ctx).clone();
+    assert_eq!(
+        (texture, tint),
+        (
+            texture_of(&harness.ctx, grey, side)?,
+            egui::Color32::WHITE.gamma_multiply(0.5)
+        ),
+        "Save's OS icon is not the greys of its own colours at half their strength"
+    );
+
+    // A theme that states the colour and no greys: the icon in that one colour.
+    let patch = ThemePatch::new().toolbar(
+        ToolbarRule::new()
+            .states(WidgetState::DISABLED)
+            .button_icon(IconPatch::new().rendering_mode(IconRenderingMode::Monochrome)),
+    );
+    let pair = harness.state().atlas.clone().patched(&patch)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, pair);
+    harness.run_steps(SETTLE);
+    let want = to_color32(icon.color).gamma_multiply(icon.opacity);
+    assert_ne!(want, to_color32(label.color));
+    let shown = harness.state().atlas.shown(&harness.ctx);
+    assert_eq!(
+        shown.and_then(crate::demo::disabled_tool_tint),
+        Some(want),
+        "the patched theme's"
+    );
+    let key = key.tint(want);
+    let (texture, _, side) = painted(&harness)?;
+    let texture_of = |source| texture_of(&harness.ctx, source, side);
     let in_label = custom_icon_to_image_source(&harness.ctx, &role, &key)
         .ok_or("the fixture has no Save icon")?;
     let egui::ImageSource::Bytes { bytes, .. } = &in_label else {

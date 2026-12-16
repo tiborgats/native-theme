@@ -2057,8 +2057,11 @@ pub(crate) const SAVE_DISABLED_LABEL: &str = "egui: the toolbar scope's Disabled
      (demo::disabled_tool_tint, demo::role_image_in)";
 
 /// Save's icon colour, per call.
-pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, the colour the icon loads in, at \
-     the icon's stated opacity, where a rule states it for DISABLED; else the icon loads in the scope's text colour, \
+pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, at the icon's stated opacity; \
+     where the theme states the grayscale rendering mode for the icon, an icon of one colour \
+     loads in this one and the picture is its greys, an icon with colours of its own the greys \
+     of those (demo::disabled_tool_gray_image, icons::custom_icon_to_gray_image); where it \
+     states none, the colour the icon loads in where a rule states it for DISABLED; else the icon loads in the scope's text colour, \
      toolbar.button_label(DISABLED).color where a rule states it, else \
      toolbar.button_label(NONE).color where stated; faded with the button by the scope's \
      disabled_alpha (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \

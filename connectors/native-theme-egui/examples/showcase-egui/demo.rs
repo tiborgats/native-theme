@@ -2200,27 +2200,64 @@ pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Optio
 /// The colour of `icon`, its grey where its theme states `IconRenderingMode::Grayscale`, at the
 /// stated opacity: kde-breeze's disabled icons are their grey at half of it.
 pub(crate) fn icon_colour(icon: &native_theme::IconStyle) -> egui::Color32 {
-    use native_theme::{IconRenderingMode, IconStated};
-    let states = |bit| icon.stated.contains(bit);
-    let greyed = states(IconStated::RENDERING_MODE)
-        && matches!(icon.rendering_mode, IconRenderingMode::Grayscale);
-    let colour = native_theme_egui::to_color32(if greyed {
+    let colour = native_theme_egui::to_color32(if is_greyed(icon) {
         native_theme::icons::gray(icon.color)
     } else {
         icon.color
     });
-    if states(IconStated::OPACITY) && icon.opacity.is_finite() {
+    at_icon_opacity(colour, icon)
+}
+
+/// Whether the theme states that `icon` is drawn in the greys of its colours.
+fn is_greyed(icon: &native_theme::IconStyle) -> bool {
+    use native_theme::{IconRenderingMode, IconStated};
+    icon.stated.contains(IconStated::RENDERING_MODE)
+        && matches!(icon.rendering_mode, IconRenderingMode::Grayscale)
+}
+
+/// `colour` at the opacity the theme states for `icon`, as it is where it states none.
+fn at_icon_opacity(colour: egui::Color32, icon: &native_theme::IconStyle) -> egui::Color32 {
+    let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
+    if stated && icon.opacity.is_finite() {
         colour.gamma_multiply(icon.opacity.clamp(0.0, 1.0))
     } else {
         colour
     }
 }
 
+/// The picture of a disabled toolbar button's icon where the installed 0.8.0 theme `r` draws it
+/// in the greys of its colours (`toolbar.button_icon(DISABLED)`'s `IconRenderingMode::Grayscale`,
+/// as KDE's icon loader does, kde-more.md K224): [`gray_image`] at the stated opacity, an icon of
+/// one colour loaded in the colour the theme states for it. `None` where the theme states no such
+/// mode or the icon has no greys.
+pub(crate) fn disabled_tool_gray_image(
+    ui: &egui::Ui,
+    r: &native_theme::ResolvedTheme,
+    (role, set): (IconRole, IconSet),
+    icon_theme: Option<&str>,
+    size: f32,
+) -> Option<egui::Image<'static>> {
+    let icon = r.toolbar.button_icon(native_theme::WidgetState::DISABLED);
+    if !is_greyed(&icon) {
+        return None;
+    }
+    let mut key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
+    if icon.stated.contains(native_theme::IconStated::COLOR) {
+        key = key.tint(native_theme_egui::to_color32(icon.color));
+    }
+    Some(
+        icons::custom_icon_to_gray_image(ui.ctx(), &role, &key)?
+            .fit_to_exact_size(egui::Vec2::splat(size))
+            .tint(at_icon_opacity(egui::Color32::WHITE, &icon)),
+    )
+}
+
 /// The one colour an OS icon theme's icon on a disabled toolbar button is drawn in over its own
 /// ([`role_image_in`]), as gpui draws an `Icon` in its one colour: [`disabled_tool_icon_color`]
 /// where a rule states it, else `toolbar.button_label(DISABLED).color` where a rule states it for
 /// `DISABLED` (asked alone, 0.8.0 spec §2, `from_state`), the label the toolbar's Disabled cell
-/// letters the button in. `None` where neither, and the icon keeps the colours it loads in.
+/// letters the button in. `None` where neither, and the icon keeps the colours it loads in. An
+/// icon the theme draws in its greys is [`disabled_tool_gray_image`]'s.
 pub(crate) fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<egui::Color32> {
     use native_theme::WidgetState;
     disabled_tool_icon_color(r).or_else(|| {
