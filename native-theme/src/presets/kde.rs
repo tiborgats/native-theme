@@ -2398,6 +2398,14 @@ const TABLE_CELL_PADDING_HORIZONTAL: f32 = 6.0;
 // `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`, `table_dark.txt`)
 const TABLE_ROW_HEIGHT: f32 = 30.0;
 
+/// The width of a hovered, unselected table cell's line: the half of the
+/// 1 px pen that the cell's clip leaves.
+// `list.highlight` in a table: kde-more.md K217: 0.5: the pen is centred on the cell's edge
+// (breezehelper.cpp `Helper::renderViewItemPosition`, `Invalid`, at breeze v6.8.4), and the item is
+// painted clipped to the cell (qcommonstyle.cpp `QCommonStyle::drawControl`, `CE_ItemViewItem`, at
+// qtbase v6.12.1; measured)
+const TABLE_CELL_HOVER_LINE_WIDTH: f32 = 0.5;
+
 /// The width of a column header's line, on its bottom edge alone.
 // `list.header` stroke: kde.md B22: `drawLine(rect.bottomLeft(), rect.bottomRight())`, the
 // section's own last row (breezestyle.cpp `Style::drawHeaderSectionControl` at breeze v6.8.4;
@@ -2519,10 +2527,9 @@ const SLIDER_TRACK_HEIGHT: f32 = 6.0;
 // (breezehelper.cpp:1086-1095, :1211 at breeze v6.8.2)
 const GROOVE_RADIUS: f32 = 3.0;
 
-/// The width of the line round a slider's and a progress bar's groove,
-/// inside its edge.
+/// The width of the line round a slider's and a progress bar's groove.
 // `slider.track`, `slider.active_track`, `progress_bar.track`, `progress_bar.fill` stroke: kde.md
-// D17, B1, B2, B3: a 1 px pen on the rectangle inset by 0.5, so inside it (breezehelper.cpp
+// D17, B1, B2, B3: a 1 px pen on the rectangle inset by 0.5, so inside the box (breezehelper.cpp
 // `Helper::renderSliderGroove`, `Helper::renderProgressBarGroove` at breeze v6.8.4; measured)
 const GROOVE_LINE_WIDTH: f32 = 1.0;
 
@@ -3107,7 +3114,7 @@ const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
 // `background` at kirigami v6.33.0)
 const DIALOG_CORNER_RADIUS: f32 = 5.0;
 
-/// The width of a dialog's line, inside its edge.
+/// The width of a dialog's line.
 // `dialog.panel` stroke: kde-more.md K135: 1 px (Dialog.qml `__borderWidth` at kirigami v6.33.0)
 const DIALOG_BORDER_WIDTH: f32 = 1.0;
 
@@ -3284,7 +3291,7 @@ const SEGMENT_MIN_HEIGHT: f32 = 0.0;
 // `background.corners` at kirigami-addons v1.16.2)
 const SEGMENT_CORNER_RADIUS: f32 = 6.0;
 
-/// The width of a segment's line, inside its edge.
+/// The width of a segment's line.
 // `segmented_control.segment` stroke: kde-more.md K23, K24: 1 px (SegmentedButton.qml
 // `background.border` at kirigami-addons v1.16.2)
 const SEGMENT_BORDER_WIDTH: f32 = 1.0;
@@ -6051,11 +6058,25 @@ fn fill(color: Color) -> PartProp {
     PartProp::Fill(Paint::Solid(color))
 }
 
-/// A part's outline in `color`, inside its edge, at the default border width
-/// (0.7.2: a widget's `border.line_width` is `defaults.border.line_width`
-/// where unstated, `resolve_border_inheritance`).
+/// A part's outline in `color` at the default border width (0.7.2: a
+/// widget's `border.line_width` is `defaults.border.line_width` where
+/// unstated, `resolve_border_inheritance`). Breeze's frame: the brush and the
+/// `PenWidth::Frame` pen on one path, the fill ending at the pen's centre
+/// line (kde-more.md K215).
 fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::uniform(layout.border_width, color))
+    PartProp::Stroke(Stroke::uniform_aligned(
+        layout.border_width,
+        color,
+        StrokeAlign::Center,
+    ))
+}
+
+/// A line `width` wide in `color` round a part that Breeze's Qt Widgets style
+/// does not paint: a Qt Quick rectangle's border, Kirigami's
+/// `ShadowedRectangle`'s or KWin's outline, beside the fill, which ends at the
+/// line's inner edge (kde-more.md K216).
+fn quick_line(width: f32, color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
 }
 
 /// A line `width` wide in `color` along a part's bottom edge alone, inside it.
@@ -6515,14 +6536,11 @@ fn indicator(
     on: &[WidgetState],
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
-    let line = |color| {
-        // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
-        // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
-        // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
-        // v6.8.4)
-        let stroke = Stroke::uniform_aligned(layout.border_width, color, StrokeAlign::Center);
-        PartProp::Stroke(stroke)
-    };
+    // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
+    // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
+    // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
+    // v6.8.4)
+    let line = |color| outline(layout, color);
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5),
         // `unchecked_border_color`, kde.md U27: the Button set's face in a 1 px frame of
@@ -7033,6 +7051,23 @@ fn list(
         )
         .build();
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
+    let hovered_cell = |view: WidgetState| {
+        [WidgetState::HOVER, WidgetState::PRESSED].map(|pointer| {
+            RuleSelector::on(view.union(pointer))
+                .except(WidgetState::SELECTED)
+                .matcher(table.matcher)
+        })
+    };
+    // `list.highlight` in a table, hovered and not selected: kde-more.md K217: half the pen over a
+    // fill that covers the whole cell (breezestyle.cpp `drawPanelItemViewItemPrimitive`,
+    // breezehelper.cpp `renderViewItemPosition` at breeze v6.8.4)
+    let cell_line = |color| {
+        PartProp::Stroke(Stroke::uniform_aligned(
+            TABLE_CELL_HOVER_LINE_WIDTH,
+            color,
+            StrokeAlign::Inside,
+        ))
+    };
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
@@ -7049,6 +7084,17 @@ fn list(
                 PartProp::Corners(Corners::NONE),
                 PartProp::Margin(Edges::ZERO),
             ],
+        )
+        .rules(
+            hovered_cell(WidgetState::NONE),
+            [cell_line(c.list_row_hover_frame)],
+        )
+        .rules(
+            hovered_cell(WidgetState::UNFOCUSED_VIEW),
+            [cell_line(translucent(
+                c.selection_unfocused_background,
+                LIST_HOVER_OUTLINE_ALPHA,
+            ))],
         )
         .build();
     // `list.item_font.color`: platform-facts.md (§2.15), `[Colors:View]` ForegroundNormal.
@@ -7200,7 +7246,8 @@ fn list(
 /// right and `x = width - 1` from right to left, a horizontal bar's top row
 /// in both, docs/evidence/breeze-offscreen/2026-12-01/). `S2`: the
 /// handle's outline, the handle's own colour at alpha frameContrast in every
-/// state, inside the fill's edge: the pen strokes the handle's rectangle
+/// state, inside the handle's box, the fill ending at its centre line
+/// (kde-more.md K215): brush and pen draw one path, the handle's rectangle
 /// inset by half a pen (`Helper::renderScrollBarHandle`,
 /// breezehelper.cpp:1274-1287, `transparentize` :134-139, `strokedRect`
 /// :1747-1757 at breeze f0b1d75; measured, the same evidence, and kde.md U39:
@@ -7249,7 +7296,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, frame_contrast),
-            StrokeAlign::Inside,
+            StrokeAlign::Center,
         ))
     };
     let thumb = across(
@@ -7434,7 +7481,7 @@ fn window(
     // U27, U26: `PenWidth::Frame` 1 (breezemetrics.h:25 at breeze v6.8.2) and the window's radius,
     // 5 (breeze.h:29, breezedecoration.cpp:875 at breeze v6.8.2); the line kde.md B16
     for prop in [
-        outline(layout, line),
+        quick_line(layout.border_width, line),
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
         shadows(layers),
     ] {
@@ -7741,24 +7788,24 @@ fn across(
         )
 }
 
-/// The line round a slider's or a progress bar's groove, inside its edge,
-/// in `color`: `Helper::renderSliderGroove` and
-/// `Helper::renderProgressBarGroove` stroke a `PenWidth::Frame` pen on the
-/// groove's rectangle inset by half a pixel (breezehelper.cpp at breeze
-/// v6.8.4; kde-more.md K130: the groove at rows 7 to 12, nothing outside).
+/// The line round a slider's or a progress bar's groove in `color`, inside
+/// its box, the fill ending at its centre line (kde-more.md K215):
+/// `Helper::renderSliderGroove` and `Helper::renderProgressBarGroove` draw a
+/// brush and a `PenWidth::Frame` pen on the groove's rectangle inset by half
+/// a pixel (breezehelper.cpp at breeze v6.8.4; kde-more.md K130: the groove
+/// at rows 7 to 12, nothing outside).
 fn groove_line(color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(
         GROOVE_LINE_WIDTH,
         color,
-        StrokeAlign::Inside,
+        StrokeAlign::Center,
     ))
 }
 
 /// The slider: a groove of an exact thickness, a pill in its own colour
-/// with a line of WindowText at 0.2 inside its edge (kde.md B1:
-/// breezestyle.cpp:8069, :8091, breezehelper.cpp:1086-1095 at breeze v6.8.2;
-/// [`groove_line`]), filled up to the value in the progress bar's fill with a
-/// line of the accent inside its edge at
+/// with a line of WindowText at 0.2 (kde.md B1: breezestyle.cpp:8069, :8091,
+/// breezehelper.cpp:1086-1095 at breeze v6.8.2; [`groove_line`]), filled up
+/// to the value in the progress bar's fill with a line of the accent at
 /// `frameContrast` (B2: breezestyle.cpp:8093); disabled, one groove in its disabled
 /// colour and no value part (D2, D3: breezestyle.cpp:8069-8072), its line
 /// from the Disabled group's WindowText (D36's `disabled_text`) at 0.2; an
@@ -7809,8 +7856,15 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .build();
-    let handle_outline =
-        |color| PartProp::Stroke(Stroke::uniform(SLIDER_THUMB_BORDER_WIDTH, color));
+    // `slider.thumb` alignment: kde-more.md K215: the brush and the pen on one path
+    // (breezehelper.cpp `Helper::renderSliderHandle` at breeze v6.8.4)
+    let handle_outline = |color| {
+        PartProp::Stroke(Stroke::uniform_aligned(
+            SLIDER_THUMB_BORDER_WIDTH,
+            color,
+            StrokeAlign::Center,
+        ))
+    };
     let thumb = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_PRESSED_HOVER)
         .base([
             fill(c.button_background),
@@ -7931,22 +7985,23 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
 /// accent over the window with a line of the accent at 0.2, a pill
 /// too (B3: breezestyle.cpp:6291, breezehelper.cpp:1211-1217), which moves
 /// to a new value at once (kde-more.md K55). The outline lies inside the
-/// groove's edge, as Breeze draws the groove with one path of a translucent
-/// pen and a brush on the rectangle inset by half a pixel
-/// (`Helper::renderProgressBarGroove`, breezehelper.cpp at breeze v6.8.4).
+/// groove's box, the fill ending at its centre line (K215), as Breeze draws
+/// the groove with one path of a translucent pen and a brush on the rectangle
+/// inset by half a pixel (`Helper::renderProgressBarGroove`,
+/// breezehelper.cpp at breeze v6.8.4).
 /// Busy, Breeze's stripes move one pair in
 /// [`PROGRESS_BUSY_PERIOD_MS`] (K56).
 fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.groove),
-            // `progress_bar.track` stroke alignment: inside: `renderProgressBarGroove` strokes its
-            // pen on the rectangle inset by 0.5 (breezehelper.cpp `Helper::renderProgressBarGroove`
-            // at breeze v6.8.4)
+            // `progress_bar.track` stroke alignment: kde-more.md K215: centred on the fill's edge:
+            // `renderProgressBarGroove` draws its brush and its pen on one rectangle, inset by 0.5
+            // (breezehelper.cpp `Helper::renderProgressBarGroove` at breeze v6.8.4)
             PartProp::Stroke(Stroke::uniform_aligned(
                 PROGRESS_BAR_BORDER_WIDTH,
                 c.list_header_separator,
-                StrokeAlign::Inside,
+                StrokeAlign::Center,
             )),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             // `progress_bar.border.shadow_enabled`: platform-facts.md (§2.10): no shadow
@@ -8405,7 +8460,13 @@ fn tab(
             RuleSelector::on(WidgetState::SELECTED),
             [
                 fill(c.tab_selected_background),
-                PartProp::Stroke(Stroke::uniform(TAB_BORDER_WIDTH, c.tab_frame)),
+                // `tab.tab` selected alignment: kde-more.md K215: the brush and the pen on one path
+                // (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+                PartProp::Stroke(Stroke::uniform_aligned(
+                    TAB_BORDER_WIDTH,
+                    c.tab_frame,
+                    StrokeAlign::Center,
+                )),
                 PartProp::Corners(Corners::uniform(TAB_CORNER_RADIUS)),
                 PartProp::Transition(Some(NO_TRANSITION)),
             ],
@@ -8841,7 +8902,7 @@ fn popover(
     // the Popup's `linearInterpolation(backgroundColor, textColor, frameContrast)`, 1
     // (Popup.qml:50-51 at qqc2-desktop-style v6.31.0)
     for prop in background.map(fill).into_iter().chain([
-        outline(layout, c.popover_border),
+        quick_line(layout.border_width, c.popover_border),
         PartProp::Corners(Corners::uniform(POPOVER_CORNER_RADIUS)),
         PartProp::Padding(Edges::symmetric(
             POPOVER_PADDING_VERTICAL,
@@ -8911,7 +8972,7 @@ fn switch(
     typography: &Typography,
     motion: Motion,
 ) -> SwitchWidget {
-    let track_outline = |color| PartProp::Stroke(Stroke::uniform(SWITCH_TRACK_BORDER_WIDTH, color));
+    let track_outline = |color| quick_line(SWITCH_TRACK_BORDER_WIDTH, color);
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.switch_off),
@@ -8964,8 +9025,7 @@ fn switch(
             ],
         )
         .build();
-    let thumb_outline =
-        PartProp::Stroke(Stroke::uniform(SWITCH_THUMB_BORDER_WIDTH, c.switch_frame));
+    let thumb_outline = quick_line(SWITCH_THUMB_BORDER_WIDTH, c.switch_frame);
     let thumb = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.button_background),
@@ -8994,10 +9054,10 @@ fn switch(
                 RuleSelector::on(WidgetState::HOVER),
                 RuleSelector::on(WidgetState::FOCUS_VISIBLE),
             ],
-            [PartProp::Stroke(Stroke::uniform(
+            [quick_line(
                 SWITCH_THUMB_BORDER_WIDTH,
                 c.button_decoration_hover,
-            ))],
+            )],
         )
         // kde.md D40: disabled, the handle's line from the Disabled group (SwitchIndicator.qml:30,
         // :78 at qqc2-desktop-style v6.31.0).
@@ -9005,10 +9065,7 @@ fn switch(
             RuleSelector::on(WidgetState::DISABLED),
             [
                 fill(c.button_disabled_background),
-                PartProp::Stroke(Stroke::uniform(
-                    SWITCH_THUMB_BORDER_WIDTH,
-                    c.switch_disabled_frame,
-                )),
+                quick_line(SWITCH_THUMB_BORDER_WIDTH, c.switch_disabled_frame),
             ],
         )
         .build();
@@ -9036,7 +9093,7 @@ fn switch(
 /// The dialog: Kirigami's, drawn in the window (`docs/todo_v0.8.3_kde-spec.md`
 /// §3.1): the View set's background where a palette states it, else
 /// Breeze's (kde-more.md K135: `Dialog.qml` `background` at kirigami
-/// v6.33.0), in a card's line, 1 px inside its edge, rounded by
+/// v6.33.0), in a card's line, 1 px, the fill beside it (K216), rounded by
 /// [`DIALOG_CORNER_RADIUS`], with [`DIALOG_PADDING`] round the content and
 /// the header's and the footer's own, their lines in the Window set's
 /// interpolation (K136), its shadow ([`DIALOG_SHADOW`]), centred, with icons
@@ -9064,7 +9121,7 @@ fn dialog(
         .map(fill)
         .into_iter()
         .chain([
-            PartProp::Stroke(Stroke::uniform(DIALOG_BORDER_WIDTH, c.card_border)),
+            quick_line(DIALOG_BORDER_WIDTH, c.card_border),
             PartProp::Corners(Corners::uniform(DIALOG_CORNER_RADIUS)),
             PartProp::Padding(Edges::all(DIALOG_PADDING)),
             shadows(&DIALOG_SHADOW),
@@ -9406,7 +9463,7 @@ fn segmented_control(
             PartProp::Padding(Edges::ZERO),
         ])
         .build();
-    let line = |color: Color| PartProp::Stroke(Stroke::uniform(SEGMENT_BORDER_WIDTH, color));
+    let line = |color: Color| quick_line(SEGMENT_BORDER_WIDTH, color);
     let r = SEGMENT_CORNER_RADIUS;
     let side_corners = |left: bool| {
         PartProp::Corners(Corners {
@@ -9535,7 +9592,7 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
         // `Kirigami.Theme.backgroundColor` (templates/AbstractCard.qml:92-93)
         .base(roles.card.background.or(roles.view.background).map(fill))
         .base([
-            PartProp::Stroke(Stroke::uniform(CARD_BORDER_WIDTH, c.card_border)),
+            quick_line(CARD_BORDER_WIDTH, c.card_border),
             PartProp::Corners(Corners::uniform(CARD_CORNER_RADIUS)),
             PartProp::Padding(Edges::symmetric(
                 CARD_PADDING_VERTICAL,
@@ -9568,11 +9625,12 @@ fn expander(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> ExpanderWidget {
-    // `expander.border.color`, `expander.border.line_width`: kde.md U1, U27: the default line,
-    // drawn only where `frame_enabled`, which Breeze's is not (kcollapsiblegroupbox.cpp:153-182 at
-    // kwidgetsaddons v6.30.0)
+    // `expander.border.line_width`: kde.md U27: the default width
+    let line = |color| PartProp::Stroke(Stroke::uniform(layout.border_width, color));
+    // `expander.border.color`: kde.md U1: the default line, drawn only where `frame_enabled`,
+    // which Breeze's is not (kcollapsiblegroupbox.cpp:153-182 at kwidgetsaddons v6.30.0)
     let container = RuleBuilder::new(PartStyle::default())
-        .base(roles.window.border.map(|border| outline(layout, border)))
+        .base(roles.window.border.map(line))
         // `expander.border.corner_radius`: platform-facts.md (§2.27), `Frame_FrameRadius` 5
         .base([
             corners(layout),
@@ -9769,7 +9827,7 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
                     // its fifth over the window (controls/InlineMessage.qml at kirigami v6.33.0)
                     [
                         fill(status_fill(c, kind)),
-                        outline(layout, status_color(c, kind)),
+                        quick_line(layout.border_width, status_color(c, kind)),
                     ],
                 )
             },
@@ -9799,13 +9857,15 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
 /// controls/private/DefaultChipBackground.qml, controls/Chip.qml at kirigami v6.33.0). The fills
 /// and lines are translucent, as the source draws them over what lies behind.
 fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> TagWidget {
+    // `tag.container` stroke: kde-more.md K122, K216: 1 px, the fill beside it
+    // (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
+    let line = |color| quick_line(layout.border_width, color);
     let highlight = |[fill_alpha, line_alpha]: [f32; 2]| {
         // `tag.container` in a checked or pressed tag: kde-more.md K122: Highlight at the state's
-        // fill and line alphas, the line 1 px (controls/private/DefaultChipBackground.qml at
-        // kirigami v6.33.0)
+        // fill and line alphas (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
         [
             fill(translucent(c.selection_background, fill_alpha)),
-            outline(layout, translucent(c.selection_background, line_alpha)),
+            line(translucent(c.selection_background, line_alpha)),
         ]
     };
     let container = RuleBuilder::new(PartStyle::default())
@@ -9814,7 +9874,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
         // at kirigami v6.33.0)
         .base([
             fill(c.window_background),
-            outline(layout, c.popover_border),
+            line(c.popover_border),
             corners(layout),
             PartProp::Padding(TAG_PADDING),
         ])
@@ -9822,7 +9882,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
             RuleSelector::on(WidgetState::HOVER),
             // `tag.container` hovered: kde-more.md K122: the line in DecorationHover, the fill
             // unchanged (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
-            [outline(layout, c.window_decoration_hover)],
+            [line(c.window_decoration_hover)],
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
@@ -9874,7 +9934,7 @@ fn badge(
                     // kind (controls/Badge.qml at kirigami v6.33.0)
                     [
                         fill(status_fill(c, kind)),
-                        outline(layout, status_color(c, kind)),
+                        quick_line(layout.border_width, status_color(c, kind)),
                     ],
                 )
             },

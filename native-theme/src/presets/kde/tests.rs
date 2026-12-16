@@ -1503,13 +1503,13 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
         let hovered = theme.toolbar.button(WidgetState::HOVER);
         assert_eq!(
             hovered.stroke.prevailing(),
-            Stroke::uniform(1.0, theme.colors.selection.background).prevailing(),
+            pen_line(1.0, theme.colors.selection.background).prevailing(),
             "{scheme:?}"
         );
         let rest = theme.toolbar.button(WidgetState::NONE);
         assert_eq!(
             rest.stroke.prevailing(),
-            Stroke::uniform(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
+            pen_line(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
             "{scheme:?}"
         );
     }
@@ -2069,6 +2069,11 @@ fn solid(paint: &Paint) -> Option<Color> {
     }
 }
 
+/// Breeze's line in `color`, centred on the edge of its fill (kde-more.md K215).
+fn pen_line(width: f32, color: Color) -> Stroke {
+    Stroke::uniform_aligned(width, color, StrokeAlign::Center)
+}
+
 /// The colour of a uniform outline.
 fn outline_color(stroke: &Stroke) -> Option<Color> {
     match stroke {
@@ -2372,7 +2377,7 @@ fn a_system_without_the_window_s_colours_keeps_the_plain_handle() -> TestResult 
     }
     assert_eq!(
         theme.scrollbar.thumb(WidgetState::NONE).stroke,
-        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Inside)
+        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Center)
     );
     assert!(plain.stated.contains(PartStated::FILL));
     let dead: Vec<_> = theme
@@ -2553,7 +2558,7 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Inside,
+            StrokeAlign::Center,
         )
     };
     for (state, measured, stroke) in [
@@ -2608,7 +2613,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Inside,
+            StrokeAlign::Center,
         )
     };
     for (state, fill, measured, stroke) in [
@@ -2791,7 +2796,7 @@ fn pressed_and_selected_fills_win_over_hover() {
             Some(pressed.stroke.clone()),
             hover_width
                 .zip(solid(&pressed.fill))
-                .map(|(width, focus)| Stroke::uniform(width, focus)),
+                .map(|(width, focus)| pen_line(width, focus)),
             "{scheme:?}"
         );
         assert!(
@@ -3094,8 +3099,9 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
 }
 
 /// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px inside
-/// the handle's edge, on its rectangle inset by half a pen (kde.md U39: the
-/// handle at columns 7..14, nothing outside), in the handle's own colour at
+/// the handle's box, on its rectangle inset by half a pen (kde.md U39: the
+/// handle at columns 7..14, nothing outside), the fill ending at the pen's
+/// centre line (kde-more.md K215), in the handle's own colour at
 /// alpha frameContrast (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
 /// `scrollBarHandleColor`, :277-303 at breeze f0b1d75): WindowText,
 /// #23262933 / #fcfcfc33, in a view without the focus, with the pointer on
@@ -3106,7 +3112,7 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     let [light, dark] = both_schemes();
     for (theme, text) in [(light, 0x2326_2933), (dark, 0xfcfc_fc33)] {
         let scheme = theme.context.scheme;
-        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Inside);
+        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Center);
         let stroke = |state| theme.scrollbar.thumb(state).stroke;
         assert_eq!(stroke(WidgetState::NONE), pen(0x3dae_e933), "{scheme:?}");
         for state in [WidgetState::UNFOCUSED_VIEW, BAR_HOVER_UNFOCUSED] {
@@ -3156,12 +3162,12 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
 
 /// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
 /// f0b1d75), and the outline of every slider and progress bar groove, and of
-/// the value part in it, lies inside the groove: `renderSliderGroove` and
-/// `renderProgressBarGroove` stroke a 1 px pen on the rectangle inset by 0.5
-/// (breezehelper.cpp at breeze v6.8.4; kde-more.md K130: the groove at rows 7
-/// to 12, nothing outside them).
+/// the value part in it, is centred on the edge of its fill:
+/// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and a 1 px
+/// pen on the rectangle inset by 0.5 (breezehelper.cpp at breeze v6.8.4;
+/// kde-more.md K130, K215: the groove at rows 7 to 12, nothing outside them).
 #[test]
-fn the_handle_is_a_pill_and_the_groove_s_outlines_lie_inside() {
+fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
     for theme in both_schemes() {
         for state in [
             WidgetState::NONE,
@@ -3200,7 +3206,7 @@ fn the_handle_is_a_pill_and_the_groove_s_outlines_lie_inside() {
                     stroke,
                     Stroke::Uniform {
                         width: 1.0,
-                        align: StrokeAlign::Inside,
+                        align: StrokeAlign::Center,
                         ..
                     }
                 ),
@@ -5010,7 +5016,7 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
             );
             assert_eq!(
                 row.stroke,
-                Stroke::uniform(1.0, c.selection_background),
+                pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
             assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
@@ -5552,12 +5558,13 @@ fn a_tag_s_states_are_kirigami_s_chip() {
         assert!(tag.is_native());
         let rest = tag.container(WidgetState::NONE);
         assert_eq!(rest.fill, Paint::Solid(c.window_background));
-        assert_eq!(rest.stroke, Stroke::uniform(1.0, c.popover_border));
+        let line = |color| Stroke::uniform_aligned(1.0, color, StrokeAlign::Outside);
+        assert_eq!(rest.stroke, line(c.popover_border));
         assert_eq!(rest.corners, Corners::uniform(5.0));
         assert_eq!(rest.padding, Edges::new(4.0, 7.0, 4.0, 7.0));
         let hovered = tag.container(WidgetState::HOVER);
         assert_eq!(hovered.fill, rest.fill);
-        assert_eq!(hovered.stroke, Stroke::uniform(1.0, c.decoration_hover));
+        assert_eq!(hovered.stroke, line(c.decoration_hover));
         let colours = |state: WidgetState| {
             let part = tag.container(state);
             let fill = match part.fill {
@@ -6171,7 +6178,7 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
             assert_eq!(hovered.stroke, flat.stroke, "{state:?}");
             assert_eq!(
                 hovered.stroke,
-                Stroke::uniform(1.0, c.selection_background),
+                pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
             assert_eq!(hovered.corners, flat.corners, "{state:?}");
@@ -8015,12 +8022,264 @@ fn an_indicator_s_fill_ends_at_its_line_s_centre_line() -> TestResult {
     Ok(())
 }
 
-/// Where the line of a uniform `stroke` lies; `None` of any other.
+/// How far the fill runs under a uniform `stroke`; `None` of any other.
 fn uniform_align(stroke: &Stroke) -> Option<StrokeAlign> {
     match stroke {
         Stroke::Uniform { align, .. } => Some(*align),
         _ => None,
     }
+}
+
+/// The alignment of a `stroke` that is drawn, uniform or per side.
+#[cfg(feature = "serde")]
+fn stroke_align(stroke: &Stroke) -> Option<StrokeAlign> {
+    match stroke {
+        Stroke::None => None,
+        Stroke::Uniform { align, .. } => Some(*align),
+        Stroke::Complex(sides) => Some(sides.align),
+    }
+}
+
+/// The alignment of every stroke `rules` states, the base's first, but of the rules whose matcher
+/// `skipped` names.
+#[cfg(feature = "serde")]
+fn rule_aligns<M>(
+    rules: &RuleSet<PartStyle, PartProp, M>,
+    skipped: impl Fn(&M) -> bool,
+) -> Vec<StrokeAlign> {
+    let stated = rules
+        .entries()
+        .filter(|(selector, _)| !skipped(&selector.matcher))
+        .flat_map(|(_, props)| props)
+        .filter_map(|prop| match prop {
+            PartProp::Stroke(stroke) => Some(stroke),
+            _ => None,
+        });
+    std::iter::once(&rules.base().stroke)
+        .chain(stated)
+        .filter_map(stroke_align)
+        .collect()
+}
+
+/// Core C12.2 (design run 13, Q1, Q2; kde-more.md K215, K216, K218): where each part's fill ends
+/// under its line, by the painter that draws the part: `Center` for every frame Breeze paints as
+/// one path with a brush and a pen, `Outside` for Qt Quick's rectangles, Kirigami's
+/// `ShadowedRectangle` and KWin's outline, `Inside` for a line on one edge of a filled bar. Every
+/// stroke a part's base and rules state, light, dark and under a scheme whose every role is stated;
+/// a table's cell apart ([`a_table_cell_s_hover_line_is_half_the_pen`]).
+#[cfg(feature = "serde")]
+#[test]
+fn every_fill_ends_where_its_painter_ends_it() {
+    fn all<M>(rules: &RuleSet<PartStyle, PartProp, M>) -> Vec<StrokeAlign> {
+        rule_aligns(rules, |_| false)
+    }
+    let one = |style: &PartStyle| stroke_align(&style.stroke).into_iter().collect::<Vec<_>>();
+    let [light, dark] = both_schemes();
+    for theme in [light, dark, light_with(unlike_breeze_system())] {
+        let t = &theme;
+        let center = [
+            ("button.body", all(&t.button.body)),
+            ("toolbar.button", all(&t.toolbar.button)),
+            ("combo_box.field", all(&t.combo_box.field)),
+            ("input.field", all(&t.input.field)),
+            ("text_area.field", all(&t.text_area.field)),
+            ("list.container", all(&t.list.container)),
+            ("group_box.container", all(&t.group_box.container)),
+            (
+                "list.highlight",
+                rule_aligns(&t.list.highlight, |matcher| {
+                    matcher.variant == Some(ListVariant::Table)
+                }),
+            ),
+            ("sidebar.item", all(&t.sidebar.item)),
+            ("scrollbar.thumb", all(&t.scrollbar.thumb)),
+            ("slider.track", all(&t.slider.track)),
+            ("slider.active_track", all(&t.slider.active_track)),
+            ("slider.thumb", all(&t.slider.thumb)),
+            ("progress_bar.track", all(&t.progress_bar.track)),
+            ("progress_bar.fill", all(&t.progress_bar.fill)),
+            ("menu.panel", all(&t.menu.panel)),
+            ("menu.item", all(&t.menu.item)),
+            ("tooltip.panel", one(&t.tooltip.panel)),
+            ("combo_box.list", all(&t.combo_box.list)),
+            ("combo_box.item", all(&t.combo_box.item)),
+            ("checkbox.indicator", all(&t.checkbox.indicator)),
+            ("radio.indicator", all(&t.radio.indicator)),
+            ("breadcrumb.container", all(&t.breadcrumb.container)),
+            ("breadcrumb.item", all(&t.breadcrumb.item)),
+            ("tab.tab", all(&t.tab.tab)),
+        ];
+        let outside = [
+            ("tag.container", all(&t.tag.container)),
+            ("badge.container", all(&t.badge.container)),
+            ("switch.track", all(&t.switch.track)),
+            ("switch.thumb", all(&t.switch.thumb)),
+            (
+                "segmented_control.segment",
+                all(&t.segmented_control.segment),
+            ),
+            ("card.container", all(&t.card.container)),
+            ("popover.panel", one(&t.popover.panel)),
+            ("dialog.panel", one(&t.dialog.panel)),
+            ("message.container", all(&t.message.container)),
+            (
+                "window.frame",
+                one(&t.window.frame(crate::WindowState::default())),
+            ),
+        ];
+        let inside = [
+            ("scrollbar.track", all(&t.scrollbar.track)),
+            ("list.header", all(&t.list.header)),
+            ("sidebar.container", all(&t.sidebar.container)),
+            ("toolbar.bar", all(&t.toolbar.bar)),
+            ("status_bar.bar", one(&t.status_bar.bar)),
+        ];
+        let wrong: Vec<_> = center
+            .iter()
+            .map(|part| (StrokeAlign::Center, part))
+            .chain(outside.iter().map(|part| (StrokeAlign::Outside, part)))
+            .chain(inside.iter().map(|part| (StrokeAlign::Inside, part)))
+            .filter(|(align, (_, stated))| {
+                stated.is_empty() || stated.iter().any(|stated| stated != align)
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{:?}: {wrong:?}", t.context.scheme);
+    }
+}
+
+/// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
+/// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
+/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell keeps the
+/// row's line, the colour of its fill. No rule is dead.
+#[test]
+fn a_table_cell_s_hover_line_is_half_the_pen() {
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let (unfocused, selected) = (WidgetState::UNFOCUSED_VIEW, WidgetState::SELECTED);
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let cell = |state| {
+            theme
+                .list
+                .highlight(ListQuery::from(ListVariant::Table).state(state))
+        };
+        let row = |state| theme.list.highlight(ListQuery::new(state));
+        for state in [hover, pressed, unfocused | hover, unfocused | pressed] {
+            assert_eq!(
+                Some(cell(state).stroke),
+                outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
+                    0.5,
+                    line,
+                    StrokeAlign::Inside
+                )),
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [
+            selected,
+            selected | hover,
+            selected | pressed,
+            selected | unfocused,
+            selected | unfocused | hover,
+        ] {
+            assert_eq!(
+                cell(state).stroke,
+                row(state).stroke,
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [hover, pressed, unfocused | hover, selected | hover] {
+            assert_eq!(cell(state).corners, Corners::NONE, "{scheme:?} {state:?}");
+            assert_eq!(cell(state).margin, Edges::ZERO, "{scheme:?} {state:?}");
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{dead:?}");
+    }
+}
+
+/// The share of a pixel under a 1 px line that the part's fill covers, by where the fill ends.
+fn fill_share(align: StrokeAlign) -> f32 {
+    match align {
+        StrokeAlign::Inside => 1.0,
+        StrokeAlign::Center => 0.5,
+        StrokeAlign::Outside => 0.0,
+    }
+}
+
+/// A pixel of `ground` under `line`, `share` of it covered by `fill`.
+fn edge(ground: Color, fill: Color, line: Color, share: f32) -> Color {
+    line.composite_over(fill.with_alpha(fill.a * share).composite_over(ground))
+}
+
+/// Core C12.4 (design run 13; kde-more.md K167, K172, K217): a translucent line over its fill, the
+/// fill ending where the part's alignment says, gives the measured edge pixels, each within one
+/// step: the scroll bar's handle at rest in a view without the focus, its 1 px line at scale 1 and
+/// the outer and the inner device pixel of it at scale 2; a hovered side bar row with and without
+/// the focus; a hovered table cell, half the pen at scale 1 and the whole pen at scale 2 over the
+/// whole fill.
+#[test]
+fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let looks = |part: &PartStyle| -> Result<(Color, Color, StrokeAlign), &'static str> {
+        Ok((
+            solid(&part.fill).ok_or("no solid fill")?,
+            outline_color(&part.stroke).ok_or("no uniform line")?,
+            uniform_align(&part.stroke).ok_or("no uniform line")?,
+        ))
+    };
+    for (theme, handle, focused, not_focused) in both_schemes()
+        .into_iter()
+        .zip([
+            ([0xb8baba, 0xc6c8c9, 0xa9acac], 0x5ebbec, 0xcce5f7),
+            ([0x5b5d60, 0x4c4e50, 0x6a6c6e], 0x3694c5, 0x1a3a4b),
+        ])
+        .map(|(theme, (handle, focused, not_focused))| (theme, handle, focused, not_focused))
+    {
+        let scheme = theme.context.scheme;
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let (fill, line, align) = looks(&theme.scrollbar.thumb(unfocused))?;
+        for (share, measured) in [fill_share(align), 0.0, 1.0].into_iter().zip(handle) {
+            let pixel = edge(window, fill, line, share);
+            assert!(
+                near_pixel(pixel, measured),
+                "{scheme:?} {share}: {:?} against {measured:06x}",
+                pixel.to_srgb8()
+            );
+        }
+        let base = theme.colors.view.background.ok_or("no view")?;
+        for (state, measured) in [
+            (WidgetState::HOVER, focused),
+            (WidgetState::HOVER | unfocused, not_focused),
+        ] {
+            let (fill, line, align) = looks(&theme.sidebar.item(state))?;
+            let pixel = edge(base, fill, line, fill_share(align));
+            assert!(
+                near_pixel(pixel, measured),
+                "{scheme:?} {state:?}: {:?} against {measured:06x}",
+                pixel.to_srgb8()
+            );
+        }
+    }
+    let [light, _] = both_schemes();
+    let base = light.colors.view.background.ok_or("no view")?;
+    let cell = light
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    let (fill, line, align) = looks(&cell)?;
+    let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
+    for (covered, measured) in [(width, 0x8fd0f2), (1.0, 0x58b9ec)] {
+        let pen = line.with_alpha(line.a * covered);
+        let pixel = edge(base, fill, pen, fill_share(align));
+        assert!(
+            near_pixel(pixel, measured),
+            "{covered}: {:?} against {measured:06x}",
+            pixel.to_srgb8()
+        );
+    }
+    Ok(())
 }
 
 /// A pixel of `window` after `passes`, its share covered by the indicator's shape `shape`, the

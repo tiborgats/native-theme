@@ -170,7 +170,7 @@ pub enum Stroke {
         width: f32,
         /// The colour.
         color: Color,
-        /// Where it lies relative to the part's edge.
+        /// How far the fill runs under it ([`StrokeAlign`]).
         align: StrokeAlign,
     },
     /// A width and paint per side.
@@ -178,7 +178,7 @@ pub enum Stroke {
 }
 
 impl Stroke {
-    /// One width and colour on every side, inside the edge.
+    /// One width and colour on every side, the fill under the whole of it.
     #[must_use]
     pub const fn uniform(width: f32, color: Color) -> Self {
         Self::Uniform {
@@ -188,7 +188,8 @@ impl Stroke {
         }
     }
 
-    /// One width and colour on every side, aligned as given.
+    /// One width and colour on every side, the fill ending where `align`
+    /// says.
     #[must_use]
     pub const fn uniform_aligned(width: f32, color: Color, align: StrokeAlign) -> Self {
         Self::Uniform {
@@ -198,7 +199,7 @@ impl Stroke {
         }
     }
 
-    /// A width and paint per side.
+    /// A width and paint per side, the fill ending where `align` says.
     #[must_use]
     pub fn sides(
         top: StrokeSide,
@@ -272,7 +273,7 @@ pub struct ComplexStroke {
     pub bottom: StrokeSide,
     /// The left side.
     pub left: StrokeSide,
-    /// Where the stroke lies relative to the part's edge.
+    /// How far the fill runs under it ([`StrokeAlign`]).
     pub align: StrokeAlign,
 }
 
@@ -290,7 +291,21 @@ pub struct StrokeSide {
     pub paint: Paint,
 }
 
-/// Where a stroke lies relative to the part's edge.
+/// How far a part's fill runs under its stroke.
+///
+/// The stroke lies at one place whatever its alignment: a band of its width
+/// along the inside of the part's outline (its box rounded by its corners).
+/// It never reaches outside the box, no alignment moves layout, and the
+/// part's padding starts at the band's inner edge. The alignment names the
+/// stroke's place against the edge of the fill; the stroke is painted over
+/// the fill.
+///
+/// Under an opaque stroke the three paint the same picture on every pixel
+/// the stroke covers whole. They differ where a translucent stroke shows
+/// what is under it, and on the pixels a stroke covers partly, the rim of a
+/// round corner: there [`Inside`](Self::Inside) shows the fill through the
+/// rest of the pixel, [`Center`](Self::Center) and
+/// [`Outside`](Self::Outside) what lies behind the part.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -299,12 +314,17 @@ pub struct StrokeSide {
     serde(rename_all = "snake_case")
 )]
 pub enum StrokeAlign {
-    /// Inside the edge.
+    /// The stroke lies inside the fill: the fill covers the whole outline,
+    /// under the whole stroke (CSS `background-clip: border-box`).
     #[default]
     Inside,
-    /// Centred on the edge.
+    /// The stroke is centred on the fill's edge: the fill ends at the
+    /// stroke's centre line, half the width inside the outline, its corners'
+    /// radii less by that half (one path painted with a brush and a pen, as
+    /// Qt's painter does).
     Center,
-    /// Outside the edge.
+    /// The stroke lies round the fill: the fill ends at the stroke's inner
+    /// edge (CSS `background-clip: padding-box`).
     Outside,
 }
 
