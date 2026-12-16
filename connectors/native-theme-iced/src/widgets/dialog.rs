@@ -9,15 +9,15 @@ use iced_core::renderer::{self, Quad};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, Widget, alignment, keyboard, mouse, overlay, svg, text, touch,
+    Vector, Widget, input_method, keyboard, mouse, overlay, svg, text, touch,
 };
-use iced_widget::{Row, Space};
+use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke, WidgetState};
 
 use super::appear::{Appear, Comings};
 use super::boxes::close_icon_button;
-use super::button::{Button, ButtonKind};
+use super::button::{Button, ButtonKind, Icon};
 use super::one_line::OneLine;
 use super::scroll::{Scroll, scroll};
 use super::text_field::state_of;
@@ -27,11 +27,13 @@ use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped, to_color};
 
 mod focus;
+mod footer;
 mod inside;
 #[cfg(test)]
 mod tests;
 
 use focus::{Covered, Owed};
+use footer::Footer;
 use inside::{Measured, Within};
 
 /// What a [`Dialog`] draws and how it lays out, read once from the theme.
@@ -213,10 +215,10 @@ pub struct Dialog<'a, Message, Renderer> {
     parts: [Element<'a, Message, Theme, Renderer>; 5],
     /// The width the content takes where nothing bounds it.
     natural: Rc<Cell<f32>>,
-    /// The title still without its text, and the close button without its
-    /// message.
+    /// The title still without its text.
     heading: OneLine<'a, iced_core::Font>,
-    close: Option<Button<'a, Message, Renderer>>,
+    /// The theme of the close button still to be made, where it states one.
+    close: Option<Box<ResolvedTheme>>,
     has_title: bool,
     has_close: bool,
     has_footer: bool,
@@ -248,6 +250,15 @@ where
             width: Rc::clone(&natural),
         });
         let body = scroll(r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?;
+        let close = if r.dialog.close_button == Some(true) {
+            // The look alone, for what cannot be drawn: the icons are loaded
+            // once the dialog is there.
+            let none = Icon::in_text_color(svg::Handle::from_memory(Vec::new()));
+            Button::<Message, Renderer>::icon_only(r, ButtonKind::Toolbar, none)?;
+            Some(Box::new(r.clone()))
+        } else {
+            None
+        };
         Ok(Self {
             look: dialog_look(r)?,
             parts: [
@@ -259,11 +270,7 @@ where
             ],
             natural,
             heading: OneLine::new(r, &r.dialog.title, ""),
-            close: if r.dialog.close_button == Some(true) {
-                close_icon_button(r, ButtonKind::Toolbar)?.map(Button::tab_stop)
-            } else {
-                None
-            },
+            close,
             has_title: false,
             has_close: false,
             has_footer: false,
@@ -285,7 +292,10 @@ where
 
     /// The buttons under the content, from the leading one to the trailing
     /// one, `dialog.button_gap` apart at the panel's trailing end: under a
-    /// right-to-left theme at its left, the first one rightmost.
+    /// right-to-left theme at its left, the first one rightmost. Those that
+    /// do not fit beside the others go to a further row, as far below as the
+    /// buttons are apart. A space that fills parts the buttons before it
+    /// from those after it and does not widen the panel.
     /// [`crate::dialog_button_order`] says which of them is the first.
     #[must_use]
     pub fn footer<E>(mut self, buttons: impl IntoIterator<Item = E>) -> Self
@@ -293,10 +303,10 @@ where
         E: Into<Element<'a, Message, Theme, Renderer>>,
     {
         let [_, _, _, slot, _] = &mut self.parts;
-        *slot = Row::with_children(buttons.into_iter().map(Into::into))
-            .spacing(self.look.button_gap)
-            .align_y(alignment::Vertical::Center)
-            .into();
+        *slot = Element::new(Footer::new(
+            buttons.into_iter().map(Into::into),
+            self.look.button_gap,
+        ));
         self.has_footer = true;
         self
     }
@@ -346,7 +356,8 @@ struct State {
     pressed_outside: bool,
     /// Whether the dialog has given its answer to this view.
     answered: bool,
-    /// Whether a press was an open list's, not the dialog's.
+    /// Whether the press that comes next to the dialog was an open list's
+    /// ([`Within`]).
     taken: Rc<Cell<bool>>,
 }
 
@@ -428,6 +439,23 @@ where
         (1.0 - self.opacity(state)) * self.look.rise
     }
 
+    /// The close button of a dialog that is there, made at its first layout
+    /// after the view: its icons are read from files in each view. `tree` is
+    /// its own.
+    fn make_close(&mut self, tree: &mut Tree) {
+        let [_, _, _, _, slot] = &mut self.parts;
+        if let (Some(message), Some(r)) = (&self.on_dismiss, self.close.take())
+            // What the theme states that cannot be drawn is `new`'s error.
+            && let Ok(Some(close)) = close_icon_button(&r, ButtonKind::Toolbar)
+        {
+            *slot = (close.tab_stop())
+                .on_press_maybe(Some(message.clone()))
+                .into();
+            self.has_close = true;
+        }
+        tree.diff(&*slot);
+    }
+
     /// The panel in the middle of `room`: as large as its parts need within
     /// its sizes and the room, then each part in it.
     fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
@@ -473,7 +501,9 @@ where
 
         let width = if look.from_content {
             let title = title.as_widget_mut().layout(title_tree, renderer, &whole);
-            let footer = (footer.as_widget_mut()).layout(footer_tree, renderer, &whole);
+            let natural =
+                layout::Limits::with_compression(Size::ZERO, Size::INFINITE, Size::new(true, true));
+            let footer = (footer.as_widget_mut()).layout(footer_tree, renderer, &natural);
             let (title, footer) = (title.size(), footer.size());
             let room = within(most.width - around.x(), most.height);
             let _ = body.as_widget_mut().layout(body_tree, renderer, &room);
@@ -618,7 +648,11 @@ where
                 }
             }
         }
-        tree.diff_children(&self.parts);
+        // The close button's keeps what it holds until `make_close`.
+        let [parts @ .., _] = &self.parts;
+        for (tree, part) in tree.children.iter_mut().zip(parts) {
+            tree.diff(part);
+        }
     }
 
     fn size(&self) -> Size<Length> {
@@ -631,9 +665,10 @@ where
         base.as_widget().size_hint()
     }
 
-    /// The base, and over it the panel while the dialog is there. The focus
-    /// goes from one to the other here, as this follows every view and the
-    /// frame the dialog is gone with.
+    /// The base, and over it the panel while the dialog is there, then as
+    /// large as the room, the window's, whatever the base takes of it. The
+    /// focus goes from one to the other here, as this follows every view and
+    /// the frame the dialog is gone with.
     fn layout(
         &mut self,
         tree: &mut Tree,
@@ -647,31 +682,48 @@ where
         let [base, ..] = &mut self.parts;
         let base = base.as_widget_mut();
         let base_node = base.layout(base_tree, renderer, limits);
-        let size = base_node.size();
+        let size = if shown {
+            let (own, room) = (base_node.size(), limits.max());
+            let whole = |own: f32, room: f32| if room.is_finite() { room } else { own };
+            Size::new(whole(own.width, room.width), whole(own.height, room.height))
+        } else {
+            base_node.size()
+        };
         let covers = std::mem::replace(&mut state.covers, shown);
-        if covers != shown {
+        if covers || shown {
             let at = Layout::new(&base_node);
             let stops = focus::stops(|op| base.operate(base_tree, at, renderer, op));
-            let to = if shown {
-                state.owed = Owed::of(&stops);
-                None
+            let is_held = focus::is_held(&stops);
+            if shown {
+                // A control that had the focus as the dialog came, or that
+                // another dialog under this one gave it back to since.
+                if !covers || is_held {
+                    state.owed = Owed::of(&stops);
+                }
+                if is_held {
+                    focus::focus(None, |op| base.operate(base_tree, at, renderer, op));
+                }
             } else {
-                (state.owed.take()).and_then(|owed| owed.place(&stops))
-            };
-            if shown || !focus::is_held(&stops) {
-                focus::focus(to, |op| base.operate(base_tree, at, renderer, op));
+                let to = (state.owed.take()).and_then(|owed| owed.place(&stops));
+                if !is_held {
+                    focus::focus(to, |op| base.operate(base_tree, at, renderer, op));
+                }
             }
         }
         let was_open = std::mem::replace(&mut state.open, self.open);
         if self.open && !was_open {
             state.key_down = false;
             state.pressed_outside = false;
+            state.taken.set(false);
         }
         if !shown {
             for (tree, part) in trees.iter_mut().zip(self.parts.iter().skip(1)) {
                 *tree = Tree::new(part);
             }
             return layout::Node::with_children(size, vec![base_node]);
+        }
+        if let Some(tree) = trees.last_mut() {
+            self.make_close(tree);
         }
         let panel = self.panel(trees, renderer, size);
         if was_open && !self.open {
@@ -735,6 +787,12 @@ where
             return;
         };
         (state.appear).update(self.open, &self.look.comings, event, shell);
+        let is_press = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        let is_taken = is_press && state.taken.take();
         let shift = self.shift(state);
         let mut layouts = layout.children();
         let Some(at) = layouts.next() else {
@@ -750,12 +808,14 @@ where
         };
 
         // The base still has its frames, and learns of the keys and buttons
-        // let go that went down before the dialog.
+        // let go that went down before the dialog, and of the end of a text
+        // an input method was composing in it.
         let is_window = matches!(event, Event::Window(_));
         if is_window
             || matches!(
                 event,
-                Event::Keyboard(keyboard::Event::ModifiersChanged(_))
+                Event::InputMethod(input_method::Event::Closed)
+                    | Event::Keyboard(keyboard::Event::ModifiersChanged(_))
                     | Event::Mouse(mouse::Event::ButtonReleased(_))
                     | Event::Touch(touch::Event::FingerLifted { .. })
                     | Event::Touch(touch::Event::FingerLost { .. })
@@ -790,10 +850,8 @@ where
 
         let is_outside = (cursor.position()).is_some_and(|point| !panel.bounds().contains(point));
         match event {
-            Event::Mouse(mouse::Event::ButtonPressed(_))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let taken = state.taken.take() || shell.is_event_captured();
-                state.pressed_outside = is_outside && !taken;
+            _ if is_press => {
+                state.pressed_outside = is_outside && !is_taken && !shell.is_event_captured();
                 shell.capture_event();
             }
             Event::Mouse(mouse::Event::ButtonReleased(_))
@@ -875,7 +933,6 @@ where
                 let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
                     let quad = Quad {
                         bounds,
-                        snap: false,
                         ..Quad::default()
                     };
                     renderer.fill_quad(quad, ink(color));
@@ -973,12 +1030,7 @@ where
     Message: Clone + 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
 {
-    fn from(mut dialog: Dialog<'a, Message, Renderer>) -> Self {
-        if let (Some(message), Some(close)) = (&dialog.on_dismiss, dialog.close.take()) {
-            let [_, _, _, _, slot] = &mut dialog.parts;
-            *slot = close.on_press_maybe(Some(message.clone())).into();
-            dialog.has_close = true;
-        }
+    fn from(dialog: Dialog<'a, Message, Renderer>) -> Self {
         Element::new(dialog)
     }
 }

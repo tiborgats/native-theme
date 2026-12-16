@@ -1,21 +1,25 @@
 //! The keyboard focus of a dialog and of what it covers, by iced's own
 //! operations: each control says by `Operation::focusable` whether it holds
-//! the focus, and a push button of this crate what it is
-//! ([`PushButton`]).
+//! the focus, a push button of this crate what it is ([`PushButton`]) and a
+//! field of it where its caret is ([`CaretPlace`]).
 
 use std::any::Any;
 
 use iced_core::widget::Id;
 use iced_core::widget::operation::{Focusable, Operation, Scrollable, TextInput};
 use iced_core::{Rectangle, Vector};
+use iced_widget::text_input::cursor;
 
 use crate::widgets::button::PushButton;
+use crate::widgets::text_field::CaretPlace;
 
 /// A control that takes the focus, in the order Tab meets them.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stop {
     id: Option<Id>,
     focused: bool,
+    /// A field's caret or selection.
+    caret: Option<cursor::State>,
 }
 
 /// The controls `run` takes an operation to.
@@ -30,10 +34,17 @@ pub(super) fn is_held(stops: &[Stop]) -> bool {
     stops.iter().any(|stop| stop.focused)
 }
 
+/// Where the focus goes: a control's place, and a field's caret.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Place {
+    at: usize,
+    caret: Option<cursor::State>,
+}
+
 /// Gives the focus to the control at `to` of those `run` takes an operation
 /// to, none where `None`, and takes it from the others.
-pub(super) fn focus(to: Option<usize>, run: impl FnOnce(&mut dyn Operation)) {
-    run(&mut FocusAt { to, at: 0 });
+pub(super) fn focus(to: Option<Place>, run: impl FnOnce(&mut dyn Operation)) {
+    run(&mut FocusAt { to, met: 0 });
 }
 
 /// Clicks the push button that accepts: whether there is one.
@@ -49,6 +60,9 @@ pub(super) struct Owed {
     id: Option<Id>,
     /// Its place among the controls the dialog covers.
     at: usize,
+    /// Whether the application put the focus there while the dialog left: a
+    /// field then has its caret at the end, as where iced focuses it.
+    is_named: bool,
 }
 
 impl Owed {
@@ -61,17 +75,23 @@ impl Owed {
             .map(|(at, stop)| Self {
                 id: stop.id.clone(),
                 at,
+                is_named: false,
             })
     }
 
-    /// Where it is among `stops` now: the one of its id, else the one in
-    /// its place, or the last where there are fewer.
-    pub(super) fn place(&self, stops: &[Stop]) -> Option<usize> {
+    /// Where it is among `stops` now, a field with the caret it still has:
+    /// the one of its id, else the one in its place, or the last where there
+    /// are fewer.
+    pub(super) fn place(&self, stops: &[Stop]) -> Option<Place> {
         let named = self
             .id
             .as_ref()
             .and_then(|id| stops.iter().position(|stop| stop.id.as_ref() == Some(id)));
-        named.or_else(|| Some(self.at.min(stops.len().checked_sub(1)?)))
+        let at = named.or_else(|| Some(self.at.min(stops.len().checked_sub(1)?)))?;
+        let caret = (stops.get(at))
+            .filter(|stop| !self.is_named && self.is(stop.id.as_ref(), at))
+            .and_then(|stop| stop.caret);
+        Some(Place { at, caret })
     }
 
     fn is(&self, id: Option<&Id>, at: usize) -> bool {
@@ -94,14 +114,24 @@ impl Operation for Stops {
         self.0.push(Stop {
             id: id.cloned(),
             focused: state.is_focused(),
+            caret: None,
         });
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(place) = state.downcast_ref::<CaretPlace>()
+            && let Some(stop) = self.0.last_mut()
+        {
+            stop.caret = Some(place.now);
+        }
     }
 }
 
 /// See [`focus`].
 struct FocusAt {
-    to: Option<usize>,
-    at: usize,
+    to: Option<Place>,
+    /// How many controls it met.
+    met: usize,
 }
 
 impl Operation for FocusAt {
@@ -110,12 +140,21 @@ impl Operation for FocusAt {
     }
 
     fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
-        if self.to == Some(self.at) {
+        if self.to.is_some_and(|to| to.at == self.met) {
             state.focus();
         } else if state.is_focused() {
             state.unfocus();
         }
-        self.at = self.at.saturating_add(1);
+        self.met = self.met.saturating_add(1);
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(place) = state.downcast_mut::<CaretPlace>()
+            && let Some(to) = self.to
+            && self.met.checked_sub(1) == Some(to.at)
+        {
+            place.set = to.caret;
+        }
     }
 }
 
@@ -231,6 +270,7 @@ impl Operation for Covered<'_> {
             *owed = Some(Owed {
                 id: id.cloned(),
                 at,
+                is_named: true,
             });
         } else if was && !promise.0 {
             *owed = None;
@@ -246,8 +286,10 @@ impl Operation for Covered<'_> {
     }
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
-        // A push button's word is about the focus that would follow.
-        if !state.is::<PushButton>() {
+        // A push button's word is about the focus that would follow, a
+        // field's of its caret about the one before it.
+        let is_kept = state.is::<PushButton>() || self.owed.is_none() && state.is::<CaretPlace>();
+        if !is_kept {
             self.operation.custom(id, bounds, state);
         }
     }

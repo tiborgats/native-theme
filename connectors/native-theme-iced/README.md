@@ -466,7 +466,9 @@ let controls: Column<'_, Message> = column![
   `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
   a press, a key, the wheel or when the window loses the focus. It fades in
-  over the panel's transition and out over `tooltip.exit_transition`.
+  over the panel's transition and out over `tooltip.exit_transition`. One
+  stands at a time: of two controls with a tooltip, one inside the other, the
+  inner one shows its own while the pointer is on it.
   `Tooltip::gap` is its distance from the control, which no theme states.
 - `widgets::Dialog` — a dialog over the window it belongs to, put at the root
   of the view: the window dimmed by `colors.scrim`, over it `dialog.panel` in
@@ -478,7 +480,8 @@ let controls: Column<'_, Message> = column![
   It comes in by `dialog.entrance` and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
   window behind takes no input and Tab stays in the dialog; the control that
-  had the focus gets it back. Enter that no control takes presses the button
+  had the focus gets it back, a `TextField` with its caret or selection.
+  Buttons that do not fit beside the others go to a further row. Enter that no control takes presses the button
   of `ButtonKind::Default`; Escape, a press and release outside the panel and
   the close button beside the title (`dialog.close_button`) send
   `Dialog::on_dismiss`'s message. `dialog_button_order` gives the buttons'
@@ -954,6 +957,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   states the size it starts from. After the last control in a dialog Tab
   leaves none focused, as iced's `focus_next` does at the end of a window,
   and the next Tab starts anew inside the dialog.
+- **The caret after a dialog:** iced's focus puts a text input's caret at the
+  text's end, and no operation of iced's reads where it was. So iced's own
+  `text_input` that gets the focus back has its caret there; a
+  `widgets::TextField` has it where it was.
 - **Fading panels:** iced 0.14 has no opacity for a group of widgets, so a
   popover's, a drop-down list's and a dialog's fade reaches what this crate
   draws in it (the panel, its line and shadow, the crate's widgets and their

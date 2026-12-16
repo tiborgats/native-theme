@@ -389,6 +389,57 @@ fn the_tooltip_fades_out_and_a_moved_one_does_not() -> TestResult {
     Ok(())
 }
 
+/// Of two controls with a tooltip, one inside the other, the one under the
+/// pointer shows its own: the inner one's on the inner one, the outer one's
+/// on the rest of it. Never two at once, whether the next comes while the
+/// last lingers, while it fades or after the window's end.
+#[test]
+fn the_inner_of_two_tooltips_shows_alone() -> TestResult {
+    const WIDE: Size = Size::new(200.0, 60.0);
+    let r = dark();
+    let inner = Space::new().width(CONTROL.width).height(CONTROL.height);
+    let inner = Tooltip::new(&r, inner, "In", Position::Bottom)?.id("tip");
+    let outer = container(inner).width(WIDE.width).height(WIDE.height);
+    let outer = Tooltip::new(&r, outer, "The outer one's", Position::Bottom)?.id("tip");
+    let view = container(outer).padding(iced_core::Padding {
+        top: CORNER.y,
+        left: CORNER.x,
+        ..iced_core::Padding::ZERO
+    });
+    let mut clock = Clock::new(view.into())?;
+    let beside = mouse::Cursor::Available(Point::new(
+        CORNER.x + WIDE.width - 10.0,
+        CORNER.y + WIDE.height - 10.0,
+    ));
+    // Below the one's lower edge or the other's.
+    let of_inner = CORNER.y + CONTROL.height;
+    let of_outer = CORNER.y + WIDE.height;
+    for (from, until, cursor, shown) in [
+        // After the whole delay.
+        (0, 700, on(0), None),
+        (700, 1_500, on(0), Some(of_inner)),
+        // Within the window, while the inner one's lingers.
+        (1_500, 1_520, beside, Some(of_inner)),
+        (1_520, 4_000, beside, Some(of_outer)),
+        // After it: the outer one's lingers, fades and is gone as the inner
+        // one's comes.
+        (4_000, 4_700, on(0), Some(of_outer)),
+        (4_700, 5_500, on(0), Some(of_inner)),
+        // Away from both and back on the outer one.
+        (5_500, 6_400, AWAY, Some(of_inner)),
+        (6_400, 8_000, AWAY, None),
+        (8_000, 8_700, beside, None),
+        (8_700, 9_000, beside, Some(of_outer)),
+    ] {
+        for ms in (from..until).step_by(10) {
+            clock.at(ms, cursor);
+            let tops: Vec<_> = clock.panels().iter().map(|panel| panel.y).collect();
+            assert_eq!(tops, Vec::from_iter(shown), "{ms} ms");
+        }
+    }
+    Ok(())
+}
+
 /// A press, a key, the wheel and the window's loss of the focus (K98) hide
 /// the tooltip, which fades, and reach the window; it stays away while the pointer rests on the control, and
 /// comes again once the pointer has left and come back.

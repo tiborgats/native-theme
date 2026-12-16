@@ -1518,14 +1518,17 @@ fn off_the_corners(a: &[u8], b: &[u8], scale: f32) -> u8 {
 /// A translucent outline over a translucent fill gives the same pixels on
 /// tiny-skia and on wgpu, off the rounded corners ([`off_the_corners`]);
 /// iced's own container, its fill under its border on tiny-skia and ended
-/// at the border on wgpu, does not. Needs a wgpu adapter: where none is
-/// found it says so and compares nothing.
+/// at the border on wgpu, does not. Needs a GPU adapter: without one it
+/// fails, unless `NT_NO_GPU=1` says the machine has none (CI's step), where
+/// it is skipped.
 #[test]
 fn translucent_outline_same_on_both_renderers() {
-    let Some(mut wgpu) = renderer_of("wgpu") else {
-        println!("no wgpu adapter: nothing compared");
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
         return;
-    };
+    }
+    let mut wgpu = renderer_of("wgpu")
+        .unwrap_or_else(|| panic!("wgpu needs a GPU adapter; NT_NO_GPU=1 skips this test"));
     let mut skia = renderer_of("tiny-skia").unwrap_or_else(|| panic!("no tiny-skia renderer"));
     let fill = ModelColor::new(0.2, 0.4, 0.8, 0.5);
     let line = ModelColor::new(0.0, 0.0, 0.0, 0.4);

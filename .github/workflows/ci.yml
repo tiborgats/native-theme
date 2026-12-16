@@ -322,7 +322,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The runner has no GPU adapter: NT_NO_GPU=1 skips the tests that need
+      # one, the gpui connector's that read a frame back from its headless
+      # renderer and the iced connector's that compares wgpu's pixels with
+      # tiny-skia's, and says why; without it a missing adapter fails them, as
+      # on a developer's machine and in scripts/check_release.sh, which never
+      # sets it.
       - run: cargo test -p ${{ matrix.package }}
+        env:
+          NT_NO_GPU: ${{ (matrix.package == 'native-theme-gpui' || matrix.package == 'native-theme-iced') && '1' || '' }}
       # The connector's other two supported configurations, gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the iced connector's other configurations
@@ -331,6 +339,8 @@ jobs:
           cargo test -p native-theme-iced --no-default-features
           cargo test -p native-theme-iced --features iced_aw,watch,native
           cargo test -p native-theme-iced --features iced_aw --example showcase-iced
+        env:
+          NT_NO_GPU: "1"
       # The showcase requires iced_aw: the runs above without it leave its
       # tests out unasked, so the one with it is held to listing them; where
       # it lists none, cargo's own output says why.

@@ -560,6 +560,16 @@ impl<P: text::Paragraph> State<P> {
     }
 }
 
+/// What a field hands an operation after its focus (`Operation::custom`):
+/// iced's focus moves the caret to the text's end, and no operation of
+/// iced's reads where it was ([`super::Dialog`]).
+pub(crate) struct CaretPlace {
+    /// The caret or the selection, inside the field's value.
+    pub(crate) now: cursor::State,
+    /// Set by the operation to the one the field takes.
+    pub(crate) set: Option<cursor::State>,
+}
+
 /// The focus and cursor of iced's field in its tree, the first child of
 /// the field's.
 pub(crate) fn input_of<P: text::Paragraph + 'static>(
@@ -682,6 +692,18 @@ where
             return;
         };
         Widget::operate(&mut self.input, child, layout, renderer, operation);
+        if let Some(input) = state_mut::<text_input::State<Renderer::Paragraph>>(child) {
+            let mut place = CaretPlace {
+                now: input.cursor().state(&self.value),
+                set: None,
+            };
+            operation.custom(None, layout.bounds(), &mut place);
+            match place.set {
+                Some(cursor::State::Index(at)) => input.move_cursor_to(at),
+                Some(cursor::State::Selection { start, end }) => input.select_range(start, end),
+                None => {}
+            }
+        }
         let input = input_of::<Renderer::Paragraph>(tree);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             state.observe(input, false);
