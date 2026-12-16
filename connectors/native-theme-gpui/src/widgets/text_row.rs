@@ -246,7 +246,8 @@ impl Element for Line {
             let LineLayout {
                 ascent, descent, ..
             } = *line.unwrapped_layout;
-            bounds.top() + (high - ascent - descent) / 2.0 + ascent
+            let [top, high, ascent, descent] = [bounds.top(), high, ascent, descent].map(f32::from);
+            px(top + (high - ascent - descent) / 2.0 + ascent)
         });
         self.baseline.set(baseline);
     }

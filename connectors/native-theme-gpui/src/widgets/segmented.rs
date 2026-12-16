@@ -91,7 +91,7 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// chooses the focused segment on its release, as a QQC2 `AbstractButton`
 /// acts on the platform's press keys (Space and Select; gpui names no
 /// Select), and Enter and Return go on to the dialog
-/// ([`super::checkbox::space_only`]); the arrow keys are not taken. A
+/// (`super::checkbox::space_only`); the arrow keys are not taken. A
 /// disabled segment, or every segment of a disabled control, is no Tab stop.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
@@ -120,7 +120,7 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// **Track.** The track is drawn only where `track(NONE)` states it: its
 /// fill, its line and its corners (gpui-component's `radius_lg` where
 /// unstated); its padding is each side it states, an unstated left or right
-/// [`SEGMENTED_TRACK_PADDING`] and an unstated top or bottom none.
+/// [`SEGMENTED_TRACK_PADDING`](crate::SEGMENTED_TRACK_PADDING) and an unstated top or bottom none.
 ///
 /// **Focus.** A theme whose `segment(FOCUS_VISIBLE)` states its own line and
 /// no ring (KDE, K33) draws none; one that states a ring gets the

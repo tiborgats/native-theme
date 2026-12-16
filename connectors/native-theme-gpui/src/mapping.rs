@@ -147,7 +147,7 @@ fn fill_color_of(part: &PartStyle) -> Option<Color> {
 /// A part's stroke colour, where stated as one stroke of one colour, in any
 /// alignment; stated as none, transparent, no line (0.8.0 spec §10, rule 2), as
 /// [`fill_color_of`] reads a fill stated as none: a builder draws it at the
-/// width [`stroke_width`] gives none, 0, and a colour token, which has no
+/// width [`stroke_width_of`] gives none, 0, and a colour token, which has no
 /// width to say "none" by, is transparent.
 ///
 /// gpui paints a quad's border over its background, inside its bounds, so

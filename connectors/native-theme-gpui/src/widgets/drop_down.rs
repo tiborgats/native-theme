@@ -96,7 +96,7 @@ impl DropDownLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::Unmapped), naming the home, where the label
+    /// [`Unmapped`], naming the home, where the label
     /// leaves its colour unstated at `state`, or its family, size, weight or
     /// slant unstated at rest, or where `combo_box.field` states in one of
     /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
@@ -1425,7 +1425,7 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   End move the current row, Enter chooses it, Escape closes the list.
 ///
 /// Without an installed theme, or where [`DropDownLook::of`] gives
-/// [`Unmapped`](crate::Unmapped), the trigger is drawn in
+/// [`Unmapped`], the trigger is drawn in
 /// gpui-component's colours and the panel in its popover's look.
 #[derive(IntoElement)]
 pub struct DropDown<D: SearchableListDelegate> {

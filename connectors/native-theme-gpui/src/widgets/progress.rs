@@ -147,7 +147,7 @@ struct ProgressBarReads {
 /// else on gpui-component's eased transition (progress/progress.rs:116-123).
 /// A [`loading`](Self::loading) bar is indeterminate: where the theme
 /// states `indeterminate_stripes`, the stripes fill the bar and move
-/// ([`Stripes`], K56); else its fill sweeps across the track on
+/// (`Stripes`, K56); else its fill sweeps across the track on
 /// gpui-component's motion.
 ///
 /// The fill runs from the start edge of the layout direction

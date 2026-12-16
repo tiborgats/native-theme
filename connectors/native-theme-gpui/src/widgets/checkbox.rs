@@ -1526,7 +1526,7 @@ fn indicator_and_label(
             Some(motion) => {
                 let (share, _) =
                     crossed((id.clone(), "dot-size"), parts.checked, motion, window, cx);
-                (dot * share, share.clamp(0., 1.))
+                (px(f32::from(dot) * share), share.clamp(0., 1.))
             }
             None => (dot, opacity),
         });
@@ -1658,7 +1658,7 @@ fn indicator_and_label(
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
-/// to the dialog as on the platform ([`space_only`]), a pointer press does
+/// to the dialog as on the platform (`space_only`), a pointer press does
 /// not move focus, a disabled one is inert, and it reports itself as a
 /// checkbox with its toggled state.
 ///
