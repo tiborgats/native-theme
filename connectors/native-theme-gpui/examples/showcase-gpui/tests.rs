@@ -14063,8 +14063,9 @@ fn the_indent_guides_are_painted_in_their_claims(cx: &mut TestAppContext) {
     );
 }
 
-/// A press on the code editor's scroll bar scrolls it and gives it the
-/// keyboard focus, its text cursor where it was.
+/// A press on the code editor's scroll bar, the connector's, scrolls it and
+/// gives it the keyboard focus, its text cursor where it was.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_press_on_the_editors_bar_focuses_it(cx: &mut TestAppContext) {
     use gpui::Focusable as _;
