@@ -18,7 +18,7 @@ use native_theme_egui::egui::util::id_type_map::RawKey;
 /// | [`RadioButton`](crate::radio_button::RadioButton) | `indicator`, `dot` (when checked), `label` |
 /// | [`CheckBox`](crate::check_box::CheckBox) | `indicator`, `mark` (when checked or half checked: the theme's mark's square, else egui's mark's), `label` |
 /// | [`ProgressBar`](crate::progress_bar::ProgressBar) | `fill` |
-/// | [`SegmentedControl`](crate::segmented_control::SegmentedControl) | `segment_<n>` from 0, `divider_<n>` between segment `n` and the next in its row |
+/// | [`SegmentedControl`](crate::segmented_control::SegmentedControl) | `segment_<n>` from 0, `divider_<n>` between segment `n` and the next in its row (none where the theme states `segmented_control.segment_gap`) |
 /// | [`Expander`](crate::expander::Expander) | `header`, `arrow`, `title`, `body` (when open), `frame` (when `frame_enabled` draws one) |
 /// | [`ComboBox`](crate::combo_box::ComboBox) | `text`, `arrow` |
 ///

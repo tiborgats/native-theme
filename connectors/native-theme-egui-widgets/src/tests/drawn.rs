@@ -1196,6 +1196,31 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
     Ok(())
 }
 
+/// Where the theme states the space between two segments (`segmented_control.segment_gap`;
+/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded and none painted,
+/// even one that would be wide and filled.
+#[test]
+fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let wide = "[widgets.segmented_control]\nseparator_width = 2.0\n\
+                [[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
+    for patch in ["", wide] {
+        let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 1, ["Day", "Week"]));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, r) = response(&ctx, at(1.0), add);
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        assert_eq!(parts.get("divider_0"), None, "{patch}");
+        assert!(parts.get("segment_1").is_some(), "{patch}: {parts:?}");
+        let painted = out.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Rect(s) => s.fill == magenta,
+            _ => false,
+        });
+        assert!(!painted, "{patch}: a divider painted");
+    }
+    Ok(())
+}
+
 /// Segment corners the theme states as radii that differ corner by corner, which egui cannot
 /// draw as one radius, are reported at their home (spec §10, rule 4), and the segments are
 /// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted.

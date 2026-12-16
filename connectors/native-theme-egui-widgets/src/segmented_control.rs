@@ -22,7 +22,8 @@ use crate::{keys, look, motion, reads};
 /// * Wherever no segment covers the frame's inside (each `separator_width` gap
 ///   between two segments of a row, and, wrapped, the gaps between and beside
 ///   rows), the control paints a line in `segmented_control.separator(NONE).fill`,
-///   else in the border's colour: the one thing it paints itself.
+///   else in the border's colour: the one thing it paints itself. Where the theme
+///   states `segmented_control.segment_gap`, there is no such line.
 /// * A segment paints no stroke and, at rest, no fill, so a translucent track
 ///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
 ///   fill over the track where a rule for `HOVER` states it, and selected the
@@ -106,6 +107,9 @@ pub(crate) struct Look {
     /// The dividers' colour, `segmented_control.separator(NONE).fill` of a 0.8.0 theme; `None`,
     /// the outline's.
     pub(crate) separator: Option<egui::Color32>,
+    /// Whether there are dividers: none where the theme states the space between two segments
+    /// (`segmented_control.segment_gap`), which then meet in their own lines.
+    pub(crate) divided: bool,
     /// `segmented_control.track(NONE)`'s padding round the segments, inside the outline, top,
     /// right, bottom, left, each side where stated; none on a side it leaves unstated, as egui's
     /// own row of buttons has none.
@@ -149,6 +153,7 @@ impl Look {
                 "segmented_control.separator(NONE).fill",
                 unmapped,
             ),
+            divided: sc.segment_gap.is_none(),
             track_padding: {
                 let [top, right, bottom, left] = padding_of(&sc.track(WidgetState::NONE));
                 Padding {
@@ -242,7 +247,9 @@ impl egui::Widget for SegmentedControl<'_> {
                             edge.bottom() - f32::from(p.bottom),
                         ),
                     );
-                    outline.paint_lines(ui.painter(), inside, &rects);
+                    if look.divided {
+                        outline.paint_lines(ui.painter(), inside, &rects);
+                    }
                     // egui's way with a guess that layout proves wrong, as its `Grid` does it:
                     // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
                     // `egui/src/context.rs:1980-1992`), and repaint (`egui/src/grid.rs:290-294`),
@@ -256,34 +263,38 @@ impl egui::Widget for SegmentedControl<'_> {
                     (changed, rects)
                 };
                 if wrap {
-                    ui.horizontal_wrapped(contents).map_changed()
+                    ui.horizontal_wrapped(contents).map_changed(look.divided)
                 } else {
-                    ui.horizontal(contents).map_changed()
+                    ui.horizontal(contents).map_changed(look.divided)
                 }
             })
             .inner
         } else {
             ui.horizontal(|ui| row(ui, selected, segments, None))
-                .map_changed()
+                .map_changed(true)
         }
     }
 }
 
 /// The response of a row whose `inner` says whether a click moved the selection, marked
-/// changed when it did, with the row's segments as its `Parts`, and a divider between each
-/// two neighbours in one row.
+/// changed when it did, with the row's segments as its `Parts`, and where it is `divided` a
+/// divider between each two neighbours in one row.
 trait MapChanged {
-    fn map_changed(self) -> egui::Response;
+    fn map_changed(self, divided: bool) -> egui::Response;
 }
 
 impl MapChanged for egui::InnerResponse<(bool, Vec<egui::Rect>)> {
-    fn map_changed(mut self) -> egui::Response {
+    fn map_changed(mut self, divided: bool) -> egui::Response {
         let (changed, segments) = self.inner;
         if changed {
             self.response.mark_changed();
         }
         let mut parts = Parts::default();
-        let dividers = dividers(&segments);
+        let dividers = if divided {
+            dividers(&segments)
+        } else {
+            Vec::new()
+        };
         for (i, segment) in segments.iter().enumerate() {
             parts.push(format!("segment_{i}"), *segment);
             if let Some((_, divider)) = dividers.iter().find(|(after, _)| *after == i) {

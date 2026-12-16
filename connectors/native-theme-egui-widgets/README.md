@@ -229,7 +229,8 @@ egui_extras' own `TableBuilder::striped`.
 - `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
   its cells out left to right whatever the `Ui`'s layout.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
-  else the control's border colour.
+  else the control's border colour; there are none where the theme states
+  `segmented_control.segment_gap`.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).

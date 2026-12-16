@@ -3189,7 +3189,7 @@ fn a_wrapped_controls_uncovered_inside_is_the_line_colour() -> TestResult {
 #[test]
 fn segments_of_two_heights_share_a_row() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::Material3);
     let [_, height] = light(&theme)
         .segmented_control
         .segment(WidgetState::NONE)
