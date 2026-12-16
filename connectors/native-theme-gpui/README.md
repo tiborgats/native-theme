@@ -873,8 +873,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   buttons, combo boxes and text fields), and reports the part `Unmapped`
   where they do not.
   Every other painter fills a part under the whole of its line: every widget
-  gpui-component draws, and in `widgets` the check box's and the radio's box,
-  the switch, the slider, the progress bar, the selected tab and the segments'
+  gpui-component draws, and in `widgets` a disabled check box's and radio's
+  box, the switch, the slider, the progress bar, the selected tab and the segments'
   common frame, each a quad with its border. Under an opaque line that shows
   on the pixels the line covers partly, the rim of a round corner, where
   Breeze shows what lies behind the part (kde-more.md K215): a button up to 20
@@ -888,7 +888,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **A radio's ring:** GPUI anti-aliases its 1 px line in its own way: at scale
   1 a pixel of an unchecked radio is up to 3 steps of 255 off Breeze's in the
   light scheme and 4 in the dark. A path of two discs, the other way GPUI has,
-  is further off.
+  is further off. A checked one's line is laid twice, as Breeze lays it
+  (kde-more.md K211), and GPUI's difference with it: up to 21 and 24 steps on
+  the eight pixels where the ring leaves its box's edge, at most 9 elsewhere. A
+  disabled check box's or radio's line is laid once, not twice.
 - **No font at all:** GPUI panics where neither a text's family nor one of its
   own fallback families is installed (`TextSystem::resolve_font`, on both
   engines), and it has no form that reports it instead.

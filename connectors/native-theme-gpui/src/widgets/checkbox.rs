@@ -892,7 +892,7 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row), &hold)
 }
 
-use super::frame::{FramePointer, Motion, pointer_area};
+use super::frame::{FramePointer, Motion, Passes, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -924,6 +924,12 @@ struct Drawn {
     /// circle), and how long it changes: the indicator's `transition`
     /// checked, then unchecked; `None` where the frame is not mapped.
     off_line: Option<(PartFrame, Option<Motion>, Option<Motion>)>,
+    /// The passes an enabled box is painted in, settled, where the theme
+    /// states the indicator's fades; else the frame's looks are drawn.
+    passes: Option<Passes>,
+    /// The state of a control that is on, `CHECKED` or `INDETERMINATE`, as
+    /// the indicator is read at it; of one that is off, `CHECKED`.
+    on_state: native_theme::WidgetState,
 }
 
 impl Drawn {
@@ -1011,7 +1017,14 @@ impl Drawn {
                 let motion = |s: WidgetState| Motion::of(indicator(s).transition).flatten();
                 (off, motion(at | on_state), motion(at))
             });
+        let pressed = if held {
+            WidgetState::PRESSED
+        } else {
+            WidgetState::NONE
+        };
         Self {
+            passes: Passes::of(r, round, state | pressed),
+            on_state,
             frame,
             mark,
             mark_motion,
@@ -1202,7 +1215,11 @@ pub(super) fn indicator_alone(
     };
     let frame = (!disabled)
         .then(|| PartFrame::new(&part, home).ok())
-        .flatten();
+        .flatten()
+        .map(|frame| match Passes::of(r, round, at) {
+            Some(passes) => frame.in_passes(passes),
+            None => frame,
+        });
     let indicator = match frame {
         Some(frame) => frame
             .relative()
@@ -1297,8 +1314,9 @@ fn indicator_and_label(
     // While the check changes, the box's line is the unchecked one, so it
     // turns to it at once on unchecking and to the checked one only at the
     // end on checking, as Breeze's does, while the fill fades
-    // (`kde-measure/keys-and-marks`, 2026-12-15).
-    let held_line = drawn.off_line.and_then(|(off, checking, unchecking)| {
+    // (`kde-measure/keys-and-marks`, 2026-12-15); where the theme states
+    // the box's fades, its passes say both ([`Passes`]).
+    let changing = drawn.off_line.and_then(|(off, checking, unchecking)| {
         let goal = if on { 1.0_f32 } else { 0.0 };
         let now = gpui_base::transition(
             (id.clone(), "check-line"),
@@ -1307,8 +1325,14 @@ fn indicator_and_label(
             window,
             cx,
         );
-        (now != goal).then_some(off)
+        (now != goal).then_some((off, now))
     });
+    // The state it changes to or from, kept for a box no longer on.
+    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
+    if on {
+        turned.update(cx, |turned, _| *turned = drawn.on_state);
+    }
+    let flag = *turned.read(cx);
     let observer = parts.observer.as_ref();
     // An indeterminate checkbox's mark is gpui-component's dash in place of
     // its check (gpui-component 0.10.0 checkbox.rs:368-371).
@@ -1393,9 +1417,12 @@ fn indicator_and_label(
     // their fades as the theme states them (K52, K111), the pointer the
     // whole row's ([`Drawn::frame`]).
     if let Some(frame) = drawn.frame {
-        let frame = match held_line {
-            Some(off) => frame.line_of(off),
-            None => frame,
+        let frame = match (drawn.passes, changing) {
+            (Some(passes), changing) => {
+                frame.in_passes(passes.changing(changing.map(|(_, c)| (flag, c))))
+            }
+            (None, Some((off, _))) => frame.line_of(off),
+            (None, None) => frame,
         };
         let indicator = frame
             .relative()

@@ -13,6 +13,7 @@
 
 mod mesh;
 mod motion;
+mod passes;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -20,7 +21,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Corners, DispatchPhase, Div, Edges, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels,
     StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
@@ -29,6 +30,7 @@ use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, Widg
 use mesh::{DeviceBox, MeshLayer};
 pub(crate) use motion::Motion;
 use motion::mix;
+pub(crate) use passes::Passes;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 
@@ -131,6 +133,9 @@ pub struct PartFrame {
     /// The looks whose line is drawn in place of the frame's own
     /// ([`PartFrame::line_of`]).
     held_line: Option<Looks>,
+    /// An indicator's passes, whose fills and lines are painted in place of
+    /// the looks' ([`PartFrame::in_passes`]).
+    passes: Option<Passes>,
 }
 
 /// The pointer an answering [`PartFrame`] follows, shared with an element
@@ -302,6 +307,15 @@ impl PartFrame {
         self
     }
 
+    /// Paints the fills and the lines of `passes`, an indicator's, with the
+    /// pointer as this frame has it, in place of its looks' own, which
+    /// change at once.
+    #[must_use]
+    pub(crate) fn in_passes(mut self, passes: Passes) -> Self {
+        self.passes = Some(passes);
+        self
+    }
+
     fn with(looks: Looks) -> Self {
         Self {
             looks,
@@ -312,6 +326,7 @@ impl PartFrame {
             pressed: None,
             shared: None,
             held_line: None,
+            passes: None,
         }
     }
 
@@ -349,6 +364,8 @@ impl ParentElement for PartFrame {
 struct Memory {
     pressed: Rc<Cell<bool>>,
     colours: TransitionState<Look>,
+    /// How far an indicator's fades are on ([`Passes`]).
+    clocks: passes::Clocks,
     /// The theme the colours were last drawn under
     /// ([`crate::NativeTheme::shown`]).
     theme: Option<(u64, bool)>,
@@ -361,8 +378,9 @@ pub struct Laid {
     shown: Option<f32>,
 }
 
-/// An answering [`PartFrame`]'s colours on their way to the look it shows.
-pub struct Colours(Option<TransitionState<Look>>);
+/// An answering [`PartFrame`]'s colours on their way to the look it shows,
+/// and its passes' clocks.
+pub struct Colours(Option<(TransitionState<Look>, passes::Clocks)>);
 
 impl Element for PartFrame {
     type RequestLayoutState = Laid;
@@ -419,6 +437,7 @@ impl Element for PartFrame {
                     // A new theme is drawn at once, its colours not faded to.
                     if memory.theme != theme {
                         memory.colours = TransitionState::default();
+                        memory.clocks = passes::Clocks::default();
                         memory.theme = theme;
                     }
                     (memory.clone(), memory)
@@ -437,7 +456,7 @@ impl Element for PartFrame {
                     self.hitbox = Some(hitbox);
                     self.pressed = Some(memory.pressed);
                 }
-                Some(memory.colours)
+                Some((memory.colours, memory.clocks))
             }
             _ => None,
         };
@@ -469,8 +488,8 @@ impl Element for PartFrame {
                     FrameLook::Hovered => hovered,
                     FrameLook::Pressed => pressed,
                 });
-                match colours.0.as_ref() {
-                    Some(colours) => {
+                match colours.0.as_ref().filter(|_| self.passes.is_none()) {
+                    Some((colours, _)) => {
                         let policy = Motion::policy(target.motion);
                         colours.sample(target, policy, window, cx).value
                     }
@@ -495,7 +514,23 @@ impl Element for PartFrame {
             look.sides = line.sides;
             look.align = line.align;
         }
-        look.paint(bounds, laid.shown, window);
+        let looks = match &self.passes {
+            Some(passes) => {
+                let pointed = self.hitbox.as_ref().is_some_and(|h| h.is_hovered(window));
+                let pointer = match picked {
+                    FrameLook::Rest => WidgetState::NONE,
+                    FrameLook::Hovered => WidgetState::HOVER,
+                    FrameLook::Pressed if pointed => WidgetState::HOVER | WidgetState::PRESSED,
+                    FrameLook::Pressed => WidgetState::PRESSED,
+                };
+                let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
+                passes.looks(&look, pointer, clocks, window, cx)
+            }
+            None => vec![look],
+        };
+        for look in looks {
+            look.paint(bounds, laid.shown, window);
+        }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
             listen(hitbox, pressed, picked, window);
         }
@@ -556,6 +591,10 @@ struct Look {
     shadows: Vec<ShadowLayer>,
     opacity: f32,
     motion: Option<Motion>,
+    /// Whether a fill that ends within a device pixel is drawn as a path
+    /// that ends there, not as a whole pixel's share of it: on a ring 1 px
+    /// wide that share shows outside the line.
+    fine: bool,
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
@@ -595,6 +634,7 @@ impl Look {
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::drawn(part.transition),
+            fine: false,
             home,
         })
     }
@@ -804,6 +844,15 @@ impl Look {
         let edge = snapped(bounds, scale);
         let ends = self.fill_ends(scale);
         let inward = |device: f32| (device > 0.0).then_some(-device / scale);
+        let [end, ..] = ends;
+        if self.fine && end.fract() > 0.0 && ends.iter().all(|other| *other == end) {
+            let by = [inward(end); 4];
+            let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
+            if let Some(path) = shape.path() {
+                window.paint_path(path, faded(fill));
+                return;
+            }
+        }
         let whole = ends.map(|end| inward(end.ceil()));
         let body = moved(edge, whole);
         if body.size.width > Pixels::ZERO && body.size.height > Pixels::ZERO {
@@ -1025,6 +1074,29 @@ impl RoundBox {
             self.radii = self.radii.map(|radius| radius * factor);
         }
         self
+    }
+
+    /// The box as a path, its corners quarter circles; `None` where gpui
+    /// builds none.
+    fn path(&self) -> Option<gpui::Path> {
+        let [tl, tr, br, bl] = self.radii;
+        let (l, t, r, b) = (self.left, self.top, self.right, self.bottom);
+        let at = |x: f32, y: f32| point(px(x), px(y));
+        let mut path = PathBuilder::fill();
+        path.move_to(at(l + tl, t));
+        for (from, radius, to) in [
+            (at(r - tr, t), tr, at(r, t + tr)),
+            (at(r, b - br), br, at(r - br, b)),
+            (at(l + bl, b), bl, at(l, b - bl)),
+            (at(l, t + tl), tl, at(l + tl, t)),
+        ] {
+            path.line_to(from);
+            if radius > 0.0 {
+                path.arc_to(at(radius, radius), px(0.0), false, true, to);
+            }
+        }
+        path.close();
+        path.build().ok()
     }
 
     /// The box in device pixels of `scale`, moved by `-origin` device

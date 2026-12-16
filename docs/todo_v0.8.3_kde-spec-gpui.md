@@ -1083,7 +1083,9 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    **Result (2026-12-16, both engines, scale 1; no picture of Breeze's at scale 2 was read):** unchecked, the quad is
    at most 3 steps of 255 off in the light scheme and 4 in the dark, two discs 6, the fill and the line as two quads 5
    and 8: the quad stays, `[toolkit]`. Checked it is 37 and 40 off, as the line is laid once where Breeze lays it twice
-   (K211): the connector's, ended by drawing `indicator_passes`, and measured again then.
+   (K211): the connector's, ended by drawing `indicator_passes`. **Measured again with them:** unchecked 3 and 4,
+   checked 21 and 24, on both engines; the fill ends at the line's middle as a path, since a whole pixel's share of it
+   shows outside the ring (5 steps in the dark scheme). A disabled one is still laid once.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
    since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
