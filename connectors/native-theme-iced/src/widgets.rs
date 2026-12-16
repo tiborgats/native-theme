@@ -31,7 +31,6 @@ mod mark;
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
-mod one_line;
 mod popover;
 mod progress_bar;
 mod row;
@@ -44,6 +43,7 @@ mod tab_bar;
 mod table;
 mod text_area;
 mod text_field;
+mod text_line;
 mod tooltip;
 
 pub use crate::paint::part_box;
@@ -110,6 +110,7 @@ pub(crate) use text_field::tests::{El, Timed, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
+pub use text_line::TextLine;
 pub use tooltip::Tooltip;
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:

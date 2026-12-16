@@ -18,8 +18,9 @@ use iced_widget::tooltip::Position;
 use native_theme::{ResolvedTheme, TooltipCharTime};
 
 use super::appear::{Appear, Comings, overlay_index};
-use super::drop_down::{moved, text_size};
+use super::drop_down::moved;
 use super::text_field::{state_mut, state_of};
+use super::text_line::{TextLine, TextLines};
 use crate::Mapped;
 use crate::mapping::padding_inside;
 use crate::opacity::{ink, with_opacity};
@@ -246,7 +247,8 @@ impl State {
 /// A widget with a text in the theme's tooltip beside it while the pointer
 /// rests on it: `tooltip.panel`'s box with its shadow, the text in
 /// `tooltip.text`'s font, size, line and colour inside the panel's padding
-/// and line, on as many lines as `tooltip.panel`'s greatest width needs.
+/// and line, on as many lines as `tooltip.panel`'s greatest width needs, each
+/// on the pixel row the platform puts it on, as a [`super::TextLine`].
 ///
 /// The theme's times rule it (`timings.tooltip_*`). It shows once the
 /// pointer has rested on the control for `tooltip_show_ms`, or for
@@ -299,19 +301,7 @@ where
         let t = &r.tooltip;
         let tip = tip.into();
         let (is_empty, times) = (tip.is_empty(), Times::of(r, &tip));
-        let mut written = iced_core::widget::Text::new(tip)
-            .shaping(text::Shaping::Advanced)
-            .line_height(match crate::stated_line(&t.text) {
-                Some(line) => text::LineHeight::Absolute(line.into()),
-                None => text::LineHeight::Relative(r.typography.line_height_multiplier),
-            });
-        if let Some(size) = text_size(&t.text) {
-            written = written.size(size);
-        }
-        #[cfg(feature = "system-fonts")]
-        if let Ok(font) = crate::font(&t.text) {
-            written = written.font(font);
-        }
+        let written = Element::from(TextLines(TextLine::new(r, &t.text, tip)));
         let mut padded =
             container(written).padding(padding_inside(&t.panel, iced_core::Padding::ZERO));
         if let Some(width) = t.panel.max_size[0] {

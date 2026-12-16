@@ -12,7 +12,7 @@ pub(crate) mod tests;
 
 /// A part of a pixel no place is told apart by: what adding and halving
 /// `f32`s leaves of a whole number is well below it.
-const NOISE: f32 = 1.0 / 1024.0;
+pub(crate) const NOISE: f32 = 1.0 / 1024.0;
 
 /// How far below a middle a text's baseline lies.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,13 +55,24 @@ impl Baseline {
 ///
 /// [`scroll`]: super::scroll()
 pub(crate) fn line_top(baseline: Option<Baseline>, middle: f32, line: f32) -> f32 {
+    paragraph_top(baseline, middle, line, 0.0)
+}
+
+/// The top of a paragraph that puts one of its lines, `line` high and
+/// `above` below that top, where [`line_top`] puts a line alone: the
+/// renderers round the baseline's place in the whole paragraph by itself.
+///
+/// Qt lays the lines of a text one whole line under the other (kde-more.md
+/// K174) and rounds each one's baseline by itself (K188): each follows the
+/// rule of a line alone in a box as high as the line.
+pub(crate) fn paragraph_top(baseline: Option<Baseline>, middle: f32, line: f32, above: f32) -> f32 {
     let (Some(baseline), Some(scale)) = (baseline, scale::stated()) else {
-        return middle - line / 2.0;
+        return middle - line / 2.0 - above;
     };
     let scrolled = scale::scrolled();
     let row = (scale * (middle - scrolled + baseline.in_box) + 0.5).floor();
-    let in_line = (scale * (line / 2.0 + baseline.in_line)).round();
-    (row - in_line + 0.5) / scale + scrolled
+    let in_paragraph = (scale * (above + line / 2.0 + baseline.in_line)).round();
+    (row - in_paragraph + 0.5) / scale + scrolled
 }
 
 /// Where a field puts its text and its placeholder

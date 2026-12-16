@@ -446,8 +446,9 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    /// The tab bar of the theme `r` showing `labels`, the one at
-    /// `selected` open; `on_select` makes the message that chooses a tab.
+    /// The tab bar of the theme `r` showing `labels`, each a
+    /// [`super::TextLine`] or any element, the one at `selected` open;
+    /// `on_select` makes the message that chooses a tab.
     ///
     /// # Errors
     ///

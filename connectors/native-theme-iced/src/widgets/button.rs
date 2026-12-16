@@ -555,7 +555,8 @@ where
     Message: Clone + 'a,
     Renderer: svg::Renderer + 'a,
 {
-    /// A `kind` button of the theme `r` showing `label`, disabled until
+    /// A `kind` button of the theme `r` showing `label`, a
+    /// [`super::TextLine`] or any element, disabled until
     /// [`Self::on_press_maybe`] gives it a message.
     ///
     /// # Errors

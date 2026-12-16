@@ -620,6 +620,11 @@ fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
 /// The window drawn as its last frame left it, its overlay under `cursor`,
 /// at scale 1 over white.
 pub(crate) fn drawn(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    drawn_at(window, cursor, 1.0)
+}
+
+/// [`drawn`] at `scale`.
+pub(crate) fn drawn_at(window: &mut Window<'_>, cursor: mouse::Cursor, scale: f32) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     window.renderer.reset(viewport);
     let style = renderer::Style {
@@ -650,8 +655,11 @@ pub(crate) fn drawn(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
                 .draw(renderer, &Theme::Light, &style, Layout::new(&node), cursor);
         });
     }
-    let physical = Size::new(window.size.width as u32, window.size.height as u32);
-    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+    let physical = Size::new(
+        (window.size.width * scale).round() as u32,
+        (window.size.height * scale).round() as u32,
+    );
+    window.renderer.screenshot(physical, scale, Color::WHITE)
 }
 
 /// kde-breeze's list: 30 px rows (an 18 px line box, Qt's whole pixels,

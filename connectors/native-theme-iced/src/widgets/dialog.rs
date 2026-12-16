@@ -18,13 +18,13 @@ use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke,
 use super::appear::{Appear, Comings};
 use super::boxes::close_icon_button;
 use super::button::{Button, ButtonKind, Icon};
-use super::one_line::OneLine;
 use super::scroll::{Scroll, scroll};
 use super::text_field::state_of;
+use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::{Look, paint_part};
-use crate::{Mapped, Unmapped, to_color};
+use crate::{Mapped, Unmapped, text_color_of, to_color};
 
 mod focus;
 mod footer;
@@ -216,7 +216,7 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The width the content takes where nothing bounds it.
     natural: Rc<Cell<f32>>,
     /// The title still without its text.
-    heading: OneLine<'a, iced_core::Font>,
+    heading: TextLine<'a>,
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
@@ -269,7 +269,8 @@ where
                 Space::new().into(),
             ],
             natural,
-            heading: OneLine::new(r, &r.dialog.title, ""),
+            heading: TextLine::new(r, &r.dialog.title, "")
+                .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
             has_close: false,

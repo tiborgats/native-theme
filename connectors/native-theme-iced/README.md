@@ -402,6 +402,12 @@ let controls: Column<'_, Message> = column![
   the background, and the focus ring of the field's own part. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
+- `widgets::TextLine` — one line of text in a text style of the theme: the
+  label of a button, a tab, a segment, a row or a table's header, in the
+  text colour round it unless `color` sets one, ending in "…" where it lacks
+  room. Under `widgets::window_scale` its baseline stands on the pixel row
+  the platform rounds it to (the style's `centre_baseline`), where iced's
+  `text` stands one row higher at some sizes.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
   (Tab and a press; Space holds it pressed and clicks at the key's release,
@@ -1160,15 +1166,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the same at rest, under the pointer and held.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
-  own widgets (`text`, so a button's, a tab's, a list row's and a tooltip's
-  label, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel higher
-  than Breeze's at some sizes (kde-breeze at scale 1: at 9 and 13.5 pt, not
-  at 7 and 10). The texts the connector's widgets lay themselves stand on
-  Breeze's row under `window_scale`: `TextField`'s and `ComboBox`'s text and
-  placeholder by `input.text_box_height`, `DropDown`'s label and the rows of
-  both lists, a menu's rows and headings, a dialog's and a group box's
-  title and a progress bar's text by their style's `centre_baseline`; in
-  `widgets::scroll` too at every place they are scrolled to, in iced's own
+  own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel
+  higher than Breeze's at some sizes (kde-breeze at scale 1: at 9 and
+  13.5 pt, not at 7 and 10). The connector's stand on Breeze's row under
+  `window_scale`: `TextLine`, the label an application gives a button, a
+  tab, a segment, a row or a header, and each line of a `Tooltip`;
+  `TextField`'s and `ComboBox`'s text and placeholder by
+  `input.text_box_height`; `DropDown`'s label and the rows of both lists, a
+  menu's rows and headings, a dialog's and a group box's title and a
+  progress bar's text by their style's `centre_baseline`. They do so in
+  `widgets::scroll` too at every place they are scrolled to; in iced's own
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.

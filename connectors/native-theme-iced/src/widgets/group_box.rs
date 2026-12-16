@@ -11,10 +11,10 @@ use native_theme::{Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, WidgetS
 #[cfg(feature = "iced_aw")]
 use native_theme::{PartStated, TextStated};
 
-use super::one_line::OneLine;
+use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::paint::part_box;
-use crate::{Mapped, Unmapped};
+use crate::{Mapped, Unmapped, text_color_of};
 
 /// `content` in the theme's group box as it looks in `state`
 /// (`WidgetState::NONE`, or `DISABLED` where its controls are):
@@ -62,7 +62,12 @@ where
 {
     let g = &r.group_box;
     let part = g.container(state);
-    let label = title.map(|title| OneLine::new(r, &g.title(state), title).into());
+    let style = g.title(state);
+    let label = title.map(|title| {
+        TextLine::new(r, &style, title)
+            .color_maybe(text_color_of(&style))
+            .into()
+    });
     #[cfg(feature = "iced_aw")]
     if is_unstated(g) {
         let label = label.unwrap_or_else(|| iced_widget::text("").into());

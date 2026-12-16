@@ -3,15 +3,15 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
 use iced_core::{Length, Padding, Pixels, Rectangle, Size, text};
 use native_theme::{
-    ComboBoxRule, FontSize, InputPatch, InputRule, OsFont, Preset, ResolvedTheme, SystemOverrides,
-    TextPatch, ThemeContext, ThemePatch, WidgetPatchMap,
+    ButtonRule, ComboBoxRule, FontSize, InputPatch, InputRule, OsFont, Preset, ResolvedTheme,
+    SystemOverrides, TabRule, TextPatch, ThemeContext, ThemePatch, TooltipPatch, WidgetPatchMap,
 };
 
 use super::*;
 use crate::scale::{with_scale, with_scrolled};
 use crate::widgets::drop_down::tests::{SIZE, field, frame, framed, list, press};
-use crate::widgets::one_line::tests::title;
 use crate::widgets::text_field::tests::{El, TestResult, Window};
+use crate::widgets::text_line::tests::title;
 use crate::widgets::{ComboBox, DropDown, Scroll, TextField, scroll, window_scale};
 
 /// iced's own face, which iced_test brings (`iced_graphics`'
@@ -19,7 +19,7 @@ use crate::widgets::{ComboBox, DropDown, Scroll, TextField, scroll, window_scale
 pub(crate) const FIRA: Font = Font::with_name("Fira Sans");
 
 /// The scales a window is drawn at here.
-const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+pub(crate) const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
 
 /// What Qt takes of [`FIRA`] at a size (kde-more.md K173, K240).
 pub(crate) struct Metrics {
@@ -55,18 +55,24 @@ impl Metrics {
     }
 }
 
-/// kde-breeze with a field's and a combo box's texts in [`FIRA`]'s metrics
-/// at `size`.
+/// kde-breeze with the texts of a field, a combo box, a button, a tab and a
+/// tooltip in [`FIRA`]'s metrics at `size`.
 pub(crate) fn theme(size: f32) -> ResolvedTheme {
     let face = Metrics::of(size);
     let label = face.text(size, face.centre);
     let patch = ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().input(InputPatch::new().text_box_height(face.text_box)))
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(face.text_box))
+                .tooltip(TooltipPatch::new().text(label.clone())),
+        )
         .input(
             InputRule::new()
                 .text(face.text(size, face.ascent - face.text_box / 2.0))
                 .placeholder(TextPatch::new().centre_baseline(face.centre)),
         )
+        .button(ButtonRule::new().label(label.clone()))
+        .tab(TabRule::new().label(label.clone()))
         .combo_box(ComboBoxRule::new().label(label.clone()).item_label(label));
     native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
