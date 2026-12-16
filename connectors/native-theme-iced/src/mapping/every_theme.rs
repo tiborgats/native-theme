@@ -228,6 +228,14 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
             crate::widgets::Button::<(), ()>::icon_only(r, kind, icon).map(drop),
         );
     }
+    let labels: Vec<El<'_>> = vec![
+        iced_widget::Space::new().into(),
+        iced_widget::Space::new().into(),
+    ];
+    check(
+        "widgets::Segmented::new",
+        crate::widgets::Segmented::<(), ()>::new(r, labels, 0, |_| ()).map(drop),
+    );
     check(
         "widgets::Slider::new",
         crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),

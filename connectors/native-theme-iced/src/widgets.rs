@@ -23,6 +23,7 @@ mod mark;
 pub mod menu;
 mod row;
 mod scroll;
+mod segmented;
 mod slider;
 mod text_area;
 mod text_field;
@@ -51,6 +52,12 @@ pub use mark::{Turn, expander_arrow, mark};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+pub use segmented::Segmented;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use segmented::{
+    POSITIONS as SEGMENT_POSITIONS, STATES as SEGMENT_STATES, segmented_look,
+    state_of_index as segment_state,
+};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};

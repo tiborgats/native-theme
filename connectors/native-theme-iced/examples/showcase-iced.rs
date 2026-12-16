@@ -9522,7 +9522,44 @@ const RADIO_ON: &[&str] = &[
     "crate::widgets::Radio (on, pressed",
     "crate::widgets::Radio (ring)",
 ];
-const SEGMENT: &[&str] = &["styles::segment.", "styles::segmented_control."];
+/// The rows of the Basic segmented control, `widgets::Segmented`: today's
+/// styles where the theme states no `segment_gap`, else the segments'
+/// own parts, enabled, at each position the page draws, and the ring.
+const SEGMENT: &[&str] = &[
+    "styles::segment.",
+    "styles::segmented_control.",
+    "crate::widgets::Segmented (First, rest",
+    "crate::widgets::Segmented (First, hovered",
+    "crate::widgets::Segmented (First, pressed",
+    "crate::widgets::Segmented (Middle, selected, rest",
+    "crate::widgets::Segmented (Middle, selected, hovered",
+    "crate::widgets::Segmented (Middle, selected, pressed",
+    "crate::widgets::Segmented (Last, rest",
+    "crate::widgets::Segmented (Last, hovered",
+    "crate::widgets::Segmented (Last, pressed",
+    "crate::widgets::Segmented (ring)",
+];
+/// [`SEGMENT`] of the unselected first and last segments.
+const SEGMENT_ENDS: &[&str] = &[
+    "styles::segment.",
+    "styles::segmented_control.",
+    "crate::widgets::Segmented (First, rest",
+    "crate::widgets::Segmented (First, hovered",
+    "crate::widgets::Segmented (First, pressed",
+    "crate::widgets::Segmented (Last, rest",
+    "crate::widgets::Segmented (Last, hovered",
+    "crate::widgets::Segmented (Last, pressed",
+    "crate::widgets::Segmented (ring)",
+];
+/// [`SEGMENT`] of the selected middle segment.
+const SEGMENT_MIDDLE: &[&str] = &[
+    "styles::segment.",
+    "styles::segmented_control.",
+    "crate::widgets::Segmented (Middle, selected, rest",
+    "crate::widgets::Segmented (Middle, selected, hovered",
+    "crate::widgets::Segmented (Middle, selected, pressed",
+    "crate::widgets::Segmented (ring)",
+];
 const PALETTE: &[&str] = &["palette.", "extended."];
 #[cfg(feature = "iced_aw")]
 const AW_TAB_BAR: &[&str] = &[
@@ -9786,10 +9823,10 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             Drawing::only(&["styles::segment_separator."], &[], &[]).not(&["true"])
         }
         _ if under("basic.segmented.week") => {
-            Drawing::only(SEGMENT, &[], &["(false, ", "Disabled"]).not(&["true"])
+            Drawing::only(SEGMENT_MIDDLE, &[], &["(false, ", "Disabled"]).not(&["true"])
         }
         _ if under("basic.segmented.day") || under("basic.segmented.month") => {
-            Drawing::only(SEGMENT, &[], &["(true, ", "Disabled"]).not(&["true"])
+            Drawing::only(SEGMENT_ENDS, &[], &["(true, ", "Disabled"]).not(&["true"])
         }
         _ if under("basic.segmented") => Drawing::enabled(SEGMENT).not(&["true"]),
         // The list's scroll bar is vertical, and its rows overflow it; it
@@ -13188,8 +13225,16 @@ fn segmented_route(home: &str) -> Option<String> {
         | "segmented_control.segment(NONE).padding.right"
         | "segmented_control.segment(NONE).padding.bottom"
         | "segmented_control.segment(NONE).padding.left" => {
-            "Button::padding of each segment, the side of segmented_control.segment(NONE).padding, \
-             iced's own (button::DEFAULT_PADDING) where unstated"
+            "widgets::Segmented: each segment's padding, the side of \
+             segmented_control.segment(NONE).padding, plus its line where the theme states a \
+             segment_gap; iced's own (button::DEFAULT_PADDING) where unstated"
+        }
+        "segmented_control.segment_gap" => {
+            "widgets::Segmented: the space between neighbours, -1 a shared line; where \
+             unstated, the track, its padding and the separators"
+        }
+        "segmented_control.segment_at_least_square" => {
+            "widgets::Segmented: each segment at least as wide as high where Some(true)"
         }
         _ => return None,
     };
@@ -15512,12 +15557,60 @@ fn basic_segmented_width(state: &State) -> f32 {
     let sc = Segmented::of(r);
     let label = r.segmented_control.label(WidgetState::NONE);
     let font = measured_font(&label);
+    let gaps = BASIC_SEGMENTS.len().saturating_sub(1) as f32;
+    if let Some(gap) = r.segmented_control.segment_gap {
+        return gapped_segments_width(state) + gap * gaps;
+    }
     let segments: f32 = BASIC_SEGMENTS
         .iter()
         .map(|text| state.label_widths.width(text, font, label.size_px) + sc.padding.x())
         .sum();
-    let lines = BASIC_SEGMENTS.len().saturating_sub(1) as f32 * sc.separator_width;
-    segments + lines + sc.frame().x()
+    segments + gaps * sc.separator_width + sc.frame().x()
+}
+
+/// The Basic segments' widths together where the installed 0.8.0 theme
+/// states a `segment_gap`, as `native_theme_iced::widgets::Segmented` lays
+/// them out: each label inside the segment's stated padding plus its line
+/// (iced's own button padding where unstated), at least
+/// `segmented_control.segment(NONE).min_size[0]`; as wide as all the
+/// segments are high where `segment_at_least_square` is `Some(true)`,
+/// their height the label's line box ([`line_box`]) inside the padding, at
+/// least `min_size[1]`.
+fn gapped_segments_width(state: &State) -> f32 {
+    let r = state.shown();
+    let sc = &r.segmented_control;
+    let segment = sc.segment(WidgetState::NONE);
+    let line = native_theme_iced::stroke_width_of(&segment).unwrap_or(Padding::ZERO.top);
+    let own = stated_sides(&segment, button::DEFAULT_PADDING);
+    let side = |stated: bool, v: f32| if stated { v + line } else { v };
+    let p = &segment.stated;
+    let pad = Padding {
+        top: side(p.contains(PartStated::PADDING_TOP), own.top),
+        right: side(p.contains(PartStated::PADDING_RIGHT), own.right),
+        bottom: side(p.contains(PartStated::PADDING_BOTTOM), own.bottom),
+        left: side(p.contains(PartStated::PADDING_LEFT), own.left),
+    };
+    let floor = |v: f32, min: Option<f32>| min.map_or(v, |min| v.max(min));
+    let label = sc.label(WidgetState::NONE);
+    let font = measured_font(&label);
+    let height = floor(
+        line_box(&r.typography, &label) + pad.y(),
+        segment.min_size[1],
+    );
+    BASIC_SEGMENTS
+        .iter()
+        .map(|text| {
+            let width = floor(
+                state.label_widths.width(text, font, label.size_px) + pad.x(),
+                segment.min_size[0],
+            );
+            if sc.segment_at_least_square == Some(true) {
+                width.max(height)
+            } else {
+                width
+            }
+        })
+        .sum()
 }
 
 /// The widest fixed-width control the installed 0.8.0 theme `r` states on
@@ -16845,10 +16938,24 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         None => iced::Size::ZERO,
     };
     // Between each two segments a `segment_separator` line
-    // `segmented_control.separator_width` wide, where the theme states one:
-    // the row's children are then a segment at every even index.
+    // `segmented_control.separator_width` wide, where the theme states one
+    // and no `segment_gap`: the row's children are then a segment at every
+    // even index.
     let separated = sc.separator_width > 0.0;
     let at = move |i: usize| if separated { i.saturating_mul(2) } else { i };
+    // The connector's control, where it maps the theme; else the control
+    // of iced's own widgets the connector's styles draw (`today`).
+    let own = native_theme_iced::widgets::Segmented::new(
+        next,
+        BASIC_SEGMENTS
+            .iter()
+            .map(|label| text(*label).text(&seg_label, &next.typography).into())
+            .collect(),
+        state.basic_segment,
+        Message::BasicSegmentSelected,
+    );
+    let drawn_by_own = own.is_ok();
+    let gapped = next.segmented_control.segment_gap.is_some();
     let mut segments: Vec<Element<'_, Message>> = Vec::new();
     for (i, label) in BASIC_SEGMENTS.iter().enumerate() {
         if i > 0 && separated {
@@ -16881,22 +16988,45 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             .into(),
         );
     }
+    // The connector's control lays each segment out as its own child; the
+    // row of iced's own widgets inside its container, a separator between.
     let segment_at = move |i: usize| {
-        move |layout: iced::advanced::Layout<'_>| node_at(layout, &[0, at(i)]).map(|n| n.bounds())
+        move |layout: iced::advanced::Layout<'_>| {
+            if drawn_by_own {
+                node_at(layout, &[i]).map(|n| n.bounds())
+            } else {
+                node_at(layout, &[0, at(i)]).map(|n| n.bounds())
+            }
+        }
     };
     // A divider: the separator after a segment,
-    // `segmented_control.separator_width` wide.
-    let divider = |before: usize| {
+    // `segmented_control.separator_width` wide; none where the theme
+    // states a `segment_gap`, whose segments draw their own lines.
+    let divider = move |before: usize| {
         move |layout: iced::advanced::Layout<'_>| {
-            node_at(layout, &[0, at(before)]).map(|segment| {
-                let s = segment.bounds();
-                iced::Rectangle {
-                    x: s.x + s.width,
-                    width: sc.separator_width,
-                    ..s
-                }
+            if gapped && drawn_by_own {
+                return None;
+            }
+            segment_at(before)(layout).map(|s| iced::Rectangle {
+                x: s.x + s.width,
+                width: sc.separator_width,
+                ..s
             })
         }
+    };
+    let control: Element<'_, Message> = match own {
+        Ok(own) => own.into(),
+        // `Shrink` over the separators' `Fill`, which a row would
+        // otherwise take for its own height: the separators then span the
+        // segments' height. The track's padding and the outline round them
+        // ([`Segmented::frame`]).
+        Err(_) => container(row(segments).height(Length::Shrink))
+            .padding(sc.frame())
+            .themed_style(
+                native_theme_iced::styles::segmented_control(next, false),
+                |frame, style| frame.style(style),
+            )
+            .into(),
     };
     let segmented = group(
         "basic.segmented.heading",
@@ -16908,25 +17038,13 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             // platforms' segmented controls do; the page's column count gives
             // the control a column it overruns by at most the section gap
             // less `layout.widget_gap` ([`basic_column_count`], M9-166).
-            tagged(
-                "basic.segmented.control",
-                // `Shrink` over the separators' `Fill`, which a row would
-                // otherwise take for its own height: the separators then
-                // span the segments' height. The track's padding and the
-                // outline round them ([`Segmented::frame`]).
-                container(row(segments).height(Length::Shrink))
-                    .padding(sc.frame())
-                    .themed_style(
-                        native_theme_iced::styles::segmented_control(next, false),
-                        |frame, style| frame.style(style),
-                    ),
-            )
-            .loose()
-            .part("basic.segmented.day", segment_at(0))
-            .part("basic.segmented.week", segment_at(1))
-            .part("basic.segmented.month", segment_at(2))
-            .part("basic.segmented.divider_1", divider(0))
-            .part("basic.segmented.divider_2", divider(1)),
+            tagged("basic.segmented.control", control)
+                .loose()
+                .part("basic.segmented.day", segment_at(0))
+                .part("basic.segmented.week", segment_at(1))
+                .part("basic.segmented.month", segment_at(2))
+                .part("basic.segmented.divider_1", divider(0))
+                .part("basic.segmented.divider_2", divider(1)),
         ),
     );
 
@@ -36088,12 +36206,28 @@ mod tests {
     fn segmented_height(r: &native_theme::ResolvedTheme) -> f32 {
         let sc = Segmented::of(r);
         let label = r.segmented_control.label(WidgetState::NONE);
-        let content = line_box(&r.typography, &label) + sc.padding.y();
+        // Where the theme states a `segment_gap`, each segment draws its
+        // own line, inside which its stated padding lies, and no track
+        // frames them (K28: kde-breeze's 18 px line + 2 x (5 + 1) = 30).
+        let gapped = r.segmented_control.segment_gap.is_some();
+        let segment_part = r.segmented_control.segment(WidgetState::NONE);
+        let line = match native_theme_iced::stroke_width_of(&segment_part) {
+            Some(width) if gapped => width,
+            _ => Padding::ZERO.top,
+        };
+        let [top, _, bottom, _] = native_theme_iced::padding_of(&segment_part);
+        let pad = top.map_or(sc.padding.top, |side| side + line)
+            + bottom.map_or(sc.padding.bottom, |side| side + line);
+        let content = line_box(&r.typography, &label) + pad;
         let segment = match sc.min_height {
             Some(min) => min.max(content),
             None => content,
         };
-        segment + sc.frame().y()
+        if gapped {
+            segment
+        } else {
+            segment + sc.frame().y()
+        }
     }
 
     /// adwaita's segmented control is drawn 34 px tall, its 28 px segments
@@ -36188,7 +36322,12 @@ mod tests {
         .map_err(|error| format!("the patch: {error:?}"))?;
         let mut state = page_state("kde-breeze", Tab::Basic);
         state.basic_details_open = true;
-        splice_next(&mut state, |r| r.apply_patch(&patch));
+        // No `segment_gap`, so the control is the track round the segments
+        // and the separators between them.
+        splice_next(&mut state, |r| {
+            r.apply_patch(&patch);
+            r.segmented_control.segment_gap = None;
+        });
         let r = state.shown().clone();
         let (segmented, header, laid) = recording(|| {
             let mut ui = interface(&state);

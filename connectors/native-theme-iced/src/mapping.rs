@@ -1872,6 +1872,13 @@ impl RingHomes {
         inner_stroke: "expander.header(FOCUSED).focus.inner_stroke",
         corners: "expander.header(FOCUSED).focus.corners",
     };
+    /// The segmented control's segment's own, `segmented_control.segment`.
+    pub const SEGMENT: Self = Self {
+        kind: "segmented_control.segment(FOCUSED).focus.kind",
+        stroke: "segmented_control.segment(FOCUSED).focus.stroke",
+        inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke",
+        corners: "segmented_control.segment(FOCUSED).focus.corners",
+    };
 }
 
 /// The focus indicator the connector draws round the part `part`, read at

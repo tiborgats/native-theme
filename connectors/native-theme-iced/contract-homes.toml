@@ -1722,6 +1722,7 @@ moves = [
   { row = "crate::widgets::Checkbox (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Radio (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Segmented (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
 ]
@@ -2420,6 +2421,10 @@ moves = [
 [homes."segmented_control.label(NONE).color"]
 leaves = ["segmented_control.font.color"]
 moves = [
+  { row = "crate::widgets::Segmented (First, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segment.text_color", statuses = ["(false, Active)", "(false, Disabled)", "(false, Hovered)", "(false, Pressed)"] },
   { row = "styles::segmented_control.text_color", statuses = ["false", "true"] },
 ]
@@ -2427,23 +2432,151 @@ moves = [
 [homes."segmented_control.label(SELECTED).color"]
 leaves = ["segmented_control.active_text_color"]
 moves = [
+  { row = "crate::widgets::Segmented (First, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segment.text_color", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
 ]
 
 [homes."segmented_control.segment(HOVER).fill"]
 leaves = ["segmented_control.hover_background"]
 moves = [
+  { row = "crate::widgets::Segmented (First, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segment.background", statuses = ["(false, Hovered)"] },
 ]
 
 [homes."segmented_control.segment(PRESSED).fill"]
 moves = [
+  { row = "crate::widgets::Segmented (First, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segment.background", statuses = ["(false, Pressed)"] },
 ]
 
 [homes."segmented_control.segment(SELECTED).fill"]
 leaves = ["segmented_control.active_background"]
 moves = [
+  { row = "crate::widgets::Segmented (First, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (First, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Last, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Middle, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, disabled, selected)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, hovered, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, pressed, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Segmented (Single, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segment.background", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::segment.text_color", statuses = ["(true, Disabled)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -3761,6 +3894,213 @@ homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indi
 homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color"]
 
 [rows."crate::widgets::Radio (ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Segmented (First, disabled, selected)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, hovered)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (First, hovered, focused by key)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (First, hovered, focused)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (First, pressed)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (First, pressed, focused by key)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (First, pressed, focused)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (First, rest)"]
+homes = ["segmented_control.label(NONE).color"]
+
+[rows."crate::widgets::Segmented (First, selected, hovered)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, hovered, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, hovered, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, pressed)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, pressed, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, pressed, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, rest)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, rest, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (First, selected, rest, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, disabled, selected)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, hovered)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Last, hovered, focused by key)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Last, hovered, focused)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Last, pressed)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Last, pressed, focused by key)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Last, pressed, focused)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Last, rest)"]
+homes = ["segmented_control.label(NONE).color"]
+
+[rows."crate::widgets::Segmented (Last, selected, hovered)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, hovered, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, hovered, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, pressed)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, pressed, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, pressed, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, rest)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, rest, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Last, selected, rest, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, disabled, selected)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, hovered)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Middle, hovered, focused by key)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Middle, hovered, focused)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Middle, pressed)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, pressed, focused by key)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, pressed, focused)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, rest)"]
+homes = ["segmented_control.label(NONE).color"]
+
+[rows."crate::widgets::Segmented (Middle, selected, hovered)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, hovered, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, hovered, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, pressed)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, pressed, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, pressed, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, rest)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, rest, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Middle, selected, rest, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, disabled, selected)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, hovered)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Single, hovered, focused by key)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Single, hovered, focused)"]
+homes = ["segmented_control.segment(HOVER).fill"]
+
+[rows."crate::widgets::Segmented (Single, pressed)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Single, pressed, focused by key)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Single, pressed, focused)"]
+homes = ["segmented_control.segment(PRESSED).fill"]
+
+[rows."crate::widgets::Segmented (Single, rest)"]
+homes = ["segmented_control.label(NONE).color"]
+
+[rows."crate::widgets::Segmented (Single, selected, hovered)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, hovered, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, hovered, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(HOVER).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, pressed)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, pressed, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, pressed, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(PRESSED).fill", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, rest)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, rest, focused by key)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (Single, selected, rest, focused)"]
+homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(SELECTED).fill"]
+
+[rows."crate::widgets::Segmented (ring)"]
 homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::Slider (Horizontal, disabled, filled part)"]

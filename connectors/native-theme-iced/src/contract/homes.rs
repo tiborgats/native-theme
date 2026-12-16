@@ -918,6 +918,31 @@ impl Reading {
                 }
             }
         }
+        // What the segmented control draws on its own where the theme
+        // states a gap: each segment's part and label colour, by position
+        // and state; and its rings, by position.
+        let segmented = crate::widgets::segmented_look(r);
+        x.accessor(
+            "crate::widgets::Segmented (ring)",
+            segmented.as_ref().map(|look| look.rings),
+        );
+        for (p, position) in crate::widgets::SEGMENT_POSITIONS.iter().enumerate() {
+            for i in 0..crate::widgets::SEGMENT_STATES {
+                let Some((_, name)) = crate::widgets::segment_state(i) else {
+                    continue;
+                };
+                x.accessor(
+                    &format!("crate::widgets::Segmented ({position:?}, {name})"),
+                    segmented.as_ref().map(|look| {
+                        look.own
+                            .as_ref()
+                            .and_then(|own| own.states.get(p))
+                            .and_then(|states| states.get(i))
+                            .cloned()
+                    }),
+                );
+            }
+        }
         // What the slider draws, along each orientation, by the pointer's
         // state and the focus's, and disabled: the groove, the filled part,
         // the handle and the marks; and its focus ring. The part comes

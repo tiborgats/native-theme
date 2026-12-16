@@ -1844,6 +1844,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_1"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.day"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
@@ -1865,6 +1866,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_2"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.week"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the

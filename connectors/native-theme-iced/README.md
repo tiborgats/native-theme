@@ -220,6 +220,17 @@ let controls: Column<'_, Message> = column![
   Enter is left to the application; a click on a mixed box asks `true`),
   and draw the focus ring round the indicator where its part
   states one, else round the whole control.
+- `widgets::Segmented` — the segmented control: one segment chosen, each
+  enabled segment a Tab stop of its own (a click, Space and Select choose
+  it, at the key's release; Enter, Return and the arrow keys are left to
+  the application), laid from the right where the theme's direction is
+  right to left. Where the theme states `segmented_control.segment_gap`,
+  each segment draws `segmented_control.segment` at its position and
+  state, the neighbours the gap apart (KDE's -1: one shared line), the
+  highlighted ones over the others, at least as wide as high where
+  `segment_at_least_square` says so; else it is the control
+  `segmented_control`, `segment` and `segment_separator` style. Only this
+  widget draws a segment's own line, its shadow and its focused look.
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
   points, sharp at every scale; the expander's disclosure arrow, turned by

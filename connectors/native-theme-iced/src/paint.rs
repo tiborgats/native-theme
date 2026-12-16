@@ -213,6 +213,11 @@ impl Look {
         }
     }
 
+    /// The corners' radii, top left, top right, bottom right, bottom left.
+    pub(crate) fn radii(&self) -> [f32; 4] {
+        self.radii
+    }
+
     /// The top left corner's radius.
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;
