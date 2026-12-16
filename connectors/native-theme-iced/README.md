@@ -278,6 +278,13 @@ let controls: Column<'_, Message> = column![
   under the pointer. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.
+- `widgets::DropDown::swatches` — a colour combo box: each option with a
+  colour is a box of it, in the field and in its row, where and as round as
+  `combo_box.swatch` states. Its rows then take a list's highlight at rest,
+  under the pointer, chosen and both. `swatch_texts` marks the options whose
+  text stands over their box (a "Custom…" row: the text and the colour dialog
+  are the application's), in black or white by the box's colour, and
+  `swatch_shown` gives the field a colour that is in no row.
 - `widgets::group_box` — content under a title in `group_box.container`'s
   box, the title on one line inside the line, at the side
   `group_box.title_align` names (mirrored from right to left) and

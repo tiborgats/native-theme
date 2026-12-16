@@ -408,6 +408,12 @@ pub struct ComboBox<'a, T, M, R>;   // the same, with a text field to filter by:
   elsewhere, where it covers no frame. With `combo_box.max_rows` it scrolls after that many rows. Where `combo_box.list` is
   stated it is as wide as the field, a long label cut with an ellipsis; else it is as wide as its widest row asks, at least as the field, at most the window.
   It opens directly below the field or above it.
+- **A colour combo box** (`DropDown::swatches`, K133, K213, K214): where `combo_box.swatch` is stated and an option has a colour,
+  the box in the field and in the row as it states, every row `list.highlight(q)` with `swatch.highlight_margin` for its margin, under
+  the box, q the current row, the row under the pointer or both, a held button adding PRESSED; at most `swatch.max_rows` rows; a row's
+  text in `list.item_label(q)` at `row_inset + text_inset` from the row's left and top in both directions, over its box in
+  `swatch.text_on(colour)` (`swatch_texts`); `swatch_shown` is the field's colour while no option is selected. Unstated: the box in the
+  text's room, the rows as below.
 - **Rows** have the list's look: `list.highlight(HOVER)` and `list.item_label` (K132), the text at `combo_box.row_padding` from the row's
   outer edge (6 above and below, 3 at the sides, so 30 high), without a margin; where that is unstated, `list.row`'s own. The pointer moves the current row, so there is one
   highlight. Where the theme states no `combo_box.list` they stay `menu.item` and `menu.item_label`.

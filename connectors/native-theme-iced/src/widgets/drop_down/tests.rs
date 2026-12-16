@@ -5,7 +5,7 @@ use iced::advanced::renderer::Headless as _;
 use iced_core::keyboard::key;
 use iced_core::text::{Paragraph as _, Renderer as _};
 use iced_core::{Renderer as _, clipboard};
-use native_theme::{ComboBoxRule, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
+use native_theme::{ComboBoxRule, Direction, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde};
@@ -297,6 +297,11 @@ fn state<'t>(
 
 /// The window drawn with its open list over it, at scale 1 over white.
 pub(crate) fn shot(window: &mut Window<'_>) -> Vec<u8> {
+    shot_at(window, mouse::Cursor::Unavailable)
+}
+
+/// [`shot`], the list under `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     window.renderer.reset(viewport);
     let style = renderer::Style {
@@ -322,13 +327,9 @@ pub(crate) fn shot(window: &mut Window<'_>) -> Vec<u8> {
             .as_overlay_mut()
             .layout(&window.renderer, window.size);
         window.renderer.with_layer(viewport, |renderer| {
-            overlay.as_overlay().draw(
-                renderer,
-                &Theme::Light,
-                &style,
-                Layout::new(&node),
-                mouse::Cursor::Unavailable,
-            );
+            overlay
+                .as_overlay()
+                .draw(renderer, &Theme::Light, &style, Layout::new(&node), cursor);
         });
     }
     let physical = Size::new(window.size.width as u32, window.size.height as u32);
@@ -375,7 +376,7 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
 #[test]
 fn the_swatch_takes_k133s_rectangles() -> TestResult {
     let look = drop_down_look(&kde())?;
-    let swatch = look.swatch.ok_or("kde-breeze states no swatch")?;
+    let swatch = look.swatch.ok_or("kde-breeze states no swatch")?.swatch;
     assert_eq!(swatch.radius, 2.0);
     assert_eq!(
         swatch_box(
@@ -448,6 +449,229 @@ fn a_colour_combo_box_shows_its_colours() -> TestResult {
     let second = area.y + row;
     assert!(near(px(&pixels, area.x + 4.0, second + 4.0), green, 1.0));
     assert!(!near(px(&pixels, area.x + 1.5, second + 12.0), green, 60.0));
+    Ok(())
+}
+
+/// A colour list's options, "Custom" first: `custom`'s colour, then 26
+/// listed ones.
+fn colour_options() -> Vec<String> {
+    std::iter::once("Custom".to_owned())
+        .chain((1..27).map(|n| format!("#{n}")))
+        .collect()
+}
+
+/// A colour combo box of [`colour_options`] with the second row selected,
+/// the custom row showing `custom`, opened by a press.
+fn open_colours<'a>(
+    r: &'a ResolvedTheme,
+    all: &'a [String],
+    picked: &'a Picked,
+    custom: Option<Color>,
+) -> Result<Window<'a>, Box<dyn std::error::Error>> {
+    let ours = drop_down(r, all, all.get(1), picked)?
+        .swatches(move |name| match name.as_str() {
+            "Custom" => custom,
+            _ => Some(Color::from_rgb8(0, 160, 0)),
+        })
+        .swatch_texts(|name| name == "Custom")
+        .width(Length::Fixed(200.0));
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    Ok(window)
+}
+
+/// The look of the pixel 2 px below the top of row `row`'s highlight in the
+/// open list `area`, between the line and the colour's box.
+fn ring(pixels: &[u8], area: Rectangle, row: f32) -> Option<[u8; 3]> {
+    px(pixels, area.center_x(), area.y + 24.0 * row + 2.0)
+}
+
+/// A colour combo box's rows are a list's (K213): no highlight at rest, the
+/// current row, the row the pointer is on after a key moved the current one
+/// away, and both, a held button adding nothing, each drawn 1 and 2 inside
+/// the row under the colour's box.
+#[test]
+fn colour_rows_take_the_list_s_four_looks() -> TestResult {
+    for (context, hovered) in [
+        (ThemeContext::light(), [0xbc, 0xdf, 0xf1]),
+        (ThemeContext::dark(), [0x26, 0x4a, 0x5e]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let all = colour_options();
+        let picked = Picked::default();
+        let mut window = open_colours(&r, &all, &picked, None)?;
+        let (_, area) = list(&mut window).ok_or("no list")?;
+        let selected = Color::from_rgb8(0x3d, 0xae, 0xe9);
+        let both = Color::from_rgb8(0x44, 0xbf, 0xff);
+        let [red, green, blue] = hovered;
+        let hovered = Color::from_rgb8(red, green, blue);
+
+        let pixels = shot(&mut window);
+        let rest = ring(&pixels, area, 3.0);
+        assert!(near(ring(&pixels, area, 1.0), selected, 1.0), "current");
+        for x in [area.x + 1.0, area.x + area.width - 2.0] {
+            let edge = px(&pixels, x, area.y + 24.0 + 12.0);
+            assert_eq!(edge, rest, "the highlight is 2 inside at the sides");
+        }
+        assert!(
+            near(
+                px(&pixels, area.x + 2.0, area.y + 24.0 + 12.0),
+                selected,
+                1.0
+            ),
+            "its line 2 in from the row's left"
+        );
+
+        let third = Point::new(area.center_x(), area.y + 24.0 * 3.0 + 12.0);
+        let cursor = mouse::Cursor::Available(third);
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: third });
+        let _ = send(&mut window, moved, cursor);
+        let pixels = shot_at(&mut window, cursor);
+        assert!(
+            near(ring(&pixels, area, 3.0), both, 1.0),
+            "current and pointed"
+        );
+        assert_eq!(
+            ring(&pixels, area, 1.0),
+            rest,
+            "the first is no longer current"
+        );
+
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let _ = send(&mut window, down, cursor);
+        let pixels = shot_at(&mut window, cursor);
+        assert!(near(ring(&pixels, area, 3.0), both, 1.0), "held");
+
+        let mut window = open_colours(&r, &all, &picked, None)?;
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: third });
+        let _ = send(&mut window, moved, cursor);
+        assert!(named(&mut window, key::Named::ArrowDown));
+        let pixels = shot_at(&mut window, cursor);
+        assert!(
+            near(ring(&pixels, area, 4.0), selected, 1.0),
+            "current by key"
+        );
+        assert!(
+            near(ring(&pixels, area, 3.0), hovered, 1.0),
+            "pointed alone: {:?}",
+            ring(&pixels, area, 3.0)
+        );
+    }
+    Ok(())
+}
+
+/// A colour combo box's list shows 13 rows of 24 before it scrolls (K213),
+/// where a text's shows 10.
+#[test]
+fn a_colour_list_shows_thirteen_rows() -> TestResult {
+    let r = kde();
+    let all = colour_options();
+    assert_eq!(all.len(), 27);
+    let picked = Picked::default();
+    let mut window = open_colours(&r, &all, &picked, None)?;
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    assert_eq!(area.height, 312.0);
+    Ok(())
+}
+
+/// The custom row's text stands 4 in from the row's left and top in both
+/// reading directions (K214), in the list's label colour while it has no
+/// colour, over its box in black above the value 128 and in white at it.
+#[test]
+fn the_custom_row_s_text_is_the_list_s_or_over_its_box() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let all = colour_options();
+        let picked = Picked::default();
+        let text = text_color_of(&r.list.item_label(WidgetState::NONE)).ok_or("no label")?;
+        let (white, black) = (Color::WHITE, Color::BLACK);
+        for (custom, ink) in [
+            (None, text),
+            (Some(Color::from_rgb8(128, 10, 10)), white),
+            (Some(Color::from_rgb8(129, 10, 10)), black),
+        ] {
+            let mut window = open_colours(&r, &all, &picked, custom)?;
+            let (_, area) = list(&mut window).ok_or("no list")?;
+            let pixels = shot(&mut window);
+            let under = px(&pixels, area.x + 160.0, area.y + 12.0);
+            if let Some(colour) = custom {
+                assert!(near(under, colour, 1.0), "the box");
+            }
+            let [red, green, blue] = under.ok_or("no row")?;
+            let ground = Color::from_rgb8(red, green, blue);
+            // The box, its corners apart, left of the scroll bar.
+            let inked: Vec<(u32, u32)> = (4..20)
+                .flat_map(|y| (4..170).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let got = px(&pixels, area.x + x as f32, area.y + y as f32);
+                    !near(got, ground, 2.0)
+                })
+                .collect();
+            let left = inked.iter().map(|&(x, _)| x).min().ok_or("no ink")?;
+            let right = inked.iter().map(|&(x, _)| x).max().ok_or("no ink")?;
+            assert!((4..8).contains(&left), "{direction:?}: ink from {left}");
+            assert!(
+                (right as f32) < area.width / 2.0,
+                "{direction:?} {custom:?}: ink to {right} of {}",
+                area.width
+            );
+            assert!(
+                inked.iter().any(|&(x, y)| near(
+                    px(&pixels, area.x + x as f32, area.y + y as f32),
+                    ink,
+                    40.0
+                )),
+                "{direction:?} {custom:?}: no ink of {ink:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The field shows a colour that is in no row while no option is selected.
+#[test]
+fn the_field_shows_a_colour_of_no_row() -> TestResult {
+    let r = kde();
+    let all = colour_options();
+    let picked = Picked::default();
+    let blue = Color::from_rgb8(0, 0, 200);
+    let ours = drop_down(&r, &all, None, &picked)?
+        .swatches(|_| Some(Color::BLACK))
+        .swatch_shown(Some(blue));
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let pixels = shot(&mut window);
+    assert!(near(px(&pixels, at.x + 20.0, at.center_y()), blue, 1.0));
+    Ok(())
+}
+
+/// Where the theme states no swatch, a colour combo box's rows are another
+/// drop-down's, as many and as high.
+#[test]
+fn colour_rows_of_a_theme_without_a_swatch_are_its_own() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let all = colour_options();
+    let picked = Picked::default();
+    let mut coloured = open_colours(&r, &all, &picked, None)?;
+    let mut plain = Window::new(
+        framed(
+            drop_down(&r, &all, all.get(1), &picked)?.width(Length::Fixed(200.0)),
+            None,
+        ),
+        SIZE,
+    )?;
+    let at = field(&plain).ok_or("no field")?;
+    let _ = press(&mut plain, at.center());
+    assert_eq!(list(&mut coloured), list(&mut plain));
+    let (_, area) = list(&mut plain).ok_or("no list")?;
+    let (ours, theirs) = (shot(&mut coloured), shot(&mut plain));
+    // The custom row, a text in both.
+    for x in 0..area.width as u32 {
+        let at = (area.x + x as f32, area.y + 12.0);
+        assert_eq!(px(&ours, at.0, at.1), px(&theirs, at.0, at.1), "{x}");
+    }
     Ok(())
 }
 

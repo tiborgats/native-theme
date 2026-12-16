@@ -153,9 +153,102 @@ pub(crate) struct DropDownLook {
     pub(crate) edit_arrow: [MarkPaint; 3],
     /// That arrow's fades, where the theme states them.
     pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
-    /// A colour's box in the field and in a row (`combo_box.swatch`),
-    /// where the theme states it.
-    pub(crate) swatch: Option<ColorSwatch>,
+    /// A colour's box in the field and in a row (`combo_box.swatch`) and
+    /// the rows of a colour combo box's list, where the theme states it.
+    pub(crate) swatch: Option<SwatchLook>,
+}
+
+/// `combo_box.swatch` and what it makes of a colour combo box's rows: the
+/// list's own, an item view's ([`ColorSwatch::highlight_margin`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SwatchLook {
+    pub(crate) swatch: ColorSwatch,
+    /// `list.highlight(q)`, `highlight_margin` inside the row, and
+    /// `list.item_label(q)`'s colour, by the current row or another and the
+    /// pointer on the row ([`POINTER`], the pressed one under it too).
+    pub(crate) rows: [[RowLook; 3]; 2],
+}
+
+impl SwatchLook {
+    /// `combo_box.swatch` of `r` and its rows; `None` where the theme states
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where a distance of it is no number or a size
+    /// below 0, or where the theme states a row the painter cannot draw.
+    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
+        let Some(swatch) = r.combo_box.swatch else {
+            return Ok(None);
+        };
+        let finite = |edges: Edges| {
+            [edges.top, edges.right, edges.bottom, edges.left]
+                .iter()
+                .all(|side| side.is_finite())
+        };
+        let sized = |value: f32| value.is_finite() && value >= 0.0;
+        if !finite(swatch.field_inset)
+            || !finite(swatch.highlight_margin)
+            || !sized(swatch.row_inset)
+            || !sized(swatch.radius)
+            || !sized(swatch.text_inset)
+        {
+            return Err(crate::Unmapped("combo_box.swatch"));
+        }
+        let row = |flags: WidgetState| {
+            let mut part = r.list.highlight(flags);
+            part.margin = swatch.highlight_margin;
+            part.stated |= PartStated::MARGIN_TOP
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_BOTTOM
+                | PartStated::MARGIN_LEFT;
+            RowLook::of(&part, "list.highlight", Some(&r.list.item_label(flags)))
+        };
+        let rows = |current: WidgetState| -> Mapped<[RowLook; 3]> {
+            Ok([
+                row(current)?,
+                row(current | WidgetState::HOVER)?,
+                row(current | WidgetState::HOVER | WidgetState::PRESSED)?,
+            ])
+        };
+        Ok(Some(Self {
+            swatch,
+            rows: [rows(WidgetState::NONE)?, rows(WidgetState::SELECTED)?],
+        }))
+    }
+
+    /// The room between a row's edge and its text, alone or over its box:
+    /// from the row's left in both reading directions, as a `KColorCombo`
+    /// draws it.
+    fn text_padding(&self) -> Padding {
+        Padding::new(self.swatch.row_inset + self.swatch.text_inset)
+    }
+}
+
+/// What a colour combo box's options show: each one's colour, as a box, and
+/// whether its text stands over the box. Empty for another combo box.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Swatches<'b> {
+    pub(crate) colours: &'b [Option<Color>],
+    pub(crate) texted: &'b [bool],
+}
+
+impl Swatches<'_> {
+    /// Option `index`'s colour.
+    fn colour(&self, index: usize) -> Option<Color> {
+        self.colours.get(index).copied().flatten()
+    }
+
+    /// Whether option `index`'s text is drawn: over its box, or in its
+    /// place where it has no colour.
+    fn is_texted(&self, index: usize) -> bool {
+        self.colour(index).is_none() || self.texted.get(index).is_some_and(|texted| *texted)
+    }
+
+    /// Whether any option is shown as a colour.
+    fn any(&self) -> bool {
+        self.colours.iter().any(Option::is_some)
+    }
 }
 
 /// The box a colour fills inside `room`, each side moved inward by
@@ -251,24 +344,8 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
-    let swatch = match c.swatch {
-        Some(swatch) => {
-            let i = swatch.field_inset;
-            let sized = |value: f32| value.is_finite() && value >= 0.0;
-            if ![i.top, i.right, i.bottom, i.left]
-                .iter()
-                .all(|side| side.is_finite())
-                || !sized(swatch.row_inset)
-                || !sized(swatch.radius)
-            {
-                return Err(crate::Unmapped("combo_box.swatch"));
-            }
-            Some(swatch)
-        }
-        None => None,
-    };
     Ok(DropDownLook {
-        swatch,
+        swatch: SwatchLook::of(r)?,
         states: [
             by_pointer(WidgetState::NONE)?,
             by_pointer(WidgetState::OPEN)?,
@@ -580,6 +657,8 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The current row: the chosen one when the list opens, then the row
     /// the pointer was last on, moved by keys.
     pub(crate) current: Cell<Option<usize>>,
+    /// The row the pointer was over at the last draw.
+    pointed: Cell<Option<usize>>,
     /// The row the left button went down on.
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
@@ -603,6 +682,7 @@ impl<P: text::Paragraph> ListState<P> {
             widest: 0.0,
             measured: Vec::new(),
             current: Cell::new(None),
+            pointed: Cell::new(None),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
             reveal: false,
@@ -658,10 +738,13 @@ impl<P: text::Paragraph> ListState<P> {
 struct Rows<'b, Renderer: text::Renderer> {
     labels: &'b mut Vec<Label<Renderer::Paragraph>>,
     texts: &'b [String],
-    /// Each row's colour, where it is shown as a box.
-    swatches: &'b [Option<Color>],
-    swatch: Option<ColorSwatch>,
+    /// What the rows of a colour combo box show.
+    swatches: Swatches<'b>,
+    /// A colour combo box's rows, where the theme states them.
+    colour_rows: Option<&'b SwatchLook>,
     current: &'b Cell<Option<usize>>,
+    /// The row the pointer was over at the last draw.
+    pointed: &'b Cell<Option<usize>>,
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
@@ -682,6 +765,36 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         let index = ((point.y - bounds.y) / self.height).floor();
         (index >= 0.0 && index < self.texts.len() as f32).then_some(index as usize)
     }
+
+    /// The look of row `index`, the pointer over it or not.
+    fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
+        let current = self.current.get() == Some(index);
+        let pressed = self.pressed.get() == Some(index);
+        match self.colour_rows {
+            Some(colours) => {
+                let pointer = match (under, pressed) {
+                    (false, _) => 0,
+                    (true, false) => 1,
+                    (true, true) => 2,
+                };
+                colours
+                    .rows
+                    .get(usize::from(current))
+                    .and_then(|row| row.get(pointer))
+            }
+            None => self.look.rows.get(match (current, pressed) {
+                (false, _) => 0,
+                (true, false) => 1,
+                (true, true) => 2,
+            }),
+        }
+    }
+}
+
+/// The room between a row's edge and its text: a colour combo box's own
+/// where the theme states it, else the list's.
+fn text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>) -> Padding {
+    colour_rows.map_or(look.row_padding, SwatchLook::text_padding)
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Rows<'_, Renderer>
@@ -700,7 +813,7 @@ where
     ) -> layout::Node {
         let height = self.height * self.texts.len() as f32;
         let size = limits.resolve(Length::Fill, Length::Shrink, Size::new(0.0, height));
-        let pad = self.look.row_padding;
+        let pad = text_padding(self.look, self.colour_rows);
         let room = (size.width - pad.left - pad.right).max(0.0);
         self.labels.resize_with(self.texts.len(), Label::default);
         for (label, content) in self.labels.iter_mut().zip(self.texts) {
@@ -724,6 +837,9 @@ where
         let under = cursor
             .position_over(*viewport)
             .and_then(|point| self.row_at(bounds, point));
+        if self.colour_rows.is_some() && under != self.pointed.get() {
+            shell.request_redraw();
+        }
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
@@ -764,13 +880,15 @@ where
         _theme: &Theme,
         style: &renderer::Style,
         layout: Layout<'_>,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        let current = self.current.get();
-        let pressed = self.pressed.get();
-        let pad = self.look.row_padding;
+        let under = cursor
+            .position_over(*viewport)
+            .and_then(|point| self.row_at(bounds, point));
+        self.pointed.set(under);
+        let pad = text_padding(self.look, self.colour_rows);
         // The rows draw in the scroll area's content coordinates, the
         // window's moved by its translation.
         let (frame, scrolled) = (self.frame.get(), self.scrolled.get());
@@ -789,12 +907,7 @@ where
             if row.intersection(viewport).is_none() {
                 continue;
             }
-            let state = match (current == Some(index), pressed == Some(index)) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            };
-            let Some(look) = self.look.rows.get(state) else {
+            let Some(look) = self.look(index, under == Some(index)) else {
                 continue;
             };
             paint_row(
@@ -805,15 +918,22 @@ where
                 self.look.inner_radius,
                 look,
             );
-            if let Some(colour) = self.swatches.get(index).copied().flatten() {
-                let (inset, radius) = match self.swatch {
-                    Some(swatch) => (Edges::all(swatch.row_inset), swatch.radius),
+            let mut color = look.text().unwrap_or(style.text_color);
+            if let Some(colour) = self.swatches.colour(index) {
+                let (inset, radius) = match self.colour_rows {
+                    Some(SwatchLook { swatch, .. }) => {
+                        color = to_color(swatch.text_on(native_theme::Color::new(
+                            colour.r, colour.g, colour.b, colour.a,
+                        )));
+                        (Edges::all(swatch.row_inset), swatch.radius)
+                    }
                     None => (Edges::new(pad.top, pad.right, pad.bottom, pad.left), 0.0),
                 };
                 fill_swatch(renderer, row, inset, radius, colour);
+            }
+            if !self.swatches.is_texted(index) {
                 continue;
             }
-            let color = look.text().unwrap_or(style.text_color);
             let room = Rectangle {
                 x: row.x + pad.left,
                 y: row.y,
@@ -962,6 +1082,10 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     on_close: Option<&'b Message>,
     /// A row's height.
     height: f32,
+    /// How many rows the list shows before it scrolls.
+    max_rows: Option<u32>,
+    /// The room between a row's edge and its text.
+    text_padding: Padding,
     /// The widest row's text.
     widest: f32,
     keys: ListKeys,
@@ -975,6 +1099,7 @@ where
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
     /// of `options` (a row with a colour of `swatches` shown as its box),
+    /// the theme's colour combo box's rows where one has a colour,
     /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
     /// `look` with text `size` large in `font`. Texts that changed while
     /// the list is open are measured again and the current row kept among
@@ -986,7 +1111,7 @@ where
         field: Rectangle,
         options: &'b [T],
         texts: &'b [String],
-        swatches: &'b [Option<Color>],
+        swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
         size: f32,
@@ -1002,6 +1127,7 @@ where
             labels,
             widest,
             current,
+            pointed,
             pressed,
             chosen,
             reveal,
@@ -1012,17 +1138,20 @@ where
         let chosen: &'b Cell<Option<usize>> = chosen;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
-        let height = match look.swatch {
-            Some(swatch) if swatches.iter().any(Option::is_some) => {
-                look.row_line(size) + 2.0 * swatch.row_inset
-            }
-            _ => look.row_height(size),
+        let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
+        let (height, max_rows) = match colour_rows {
+            Some(SwatchLook { swatch, .. }) => (
+                look.row_line(size) + 2.0 * swatch.row_inset,
+                Some(swatch.max_rows).filter(|rows| *rows > 0),
+            ),
+            None => (look.row_height(size), look.list.max_rows),
         };
         let rows = Rows {
             labels,
             texts,
             swatches,
-            swatch: look.swatch,
+            colour_rows,
+            pointed,
             current,
             pressed,
             chosen,
@@ -1058,6 +1187,8 @@ where
             on_select,
             on_close,
             height,
+            max_rows,
+            text_padding: text_padding(&look.list, colour_rows),
             widest: *widest,
             keys,
         }
@@ -1175,7 +1306,7 @@ where
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         let pad = self.look.padding;
-        let row_pad = self.look.row_padding;
+        let row_pad = self.text_padding;
         let [top, right, bottom, left] = self.look.room;
         let room = Rectangle {
             x: self.field.x + left,
@@ -1188,7 +1319,7 @@ where
         } else {
             (self.widest + row_pad.left + row_pad.right + pad.left + pad.right).max(room.width)
         };
-        let rows = match self.look.max_rows {
+        let rows = match self.max_rows {
             Some(max) => self.texts.len().min(max as usize),
             None => self.texts.len(),
         };
@@ -1426,6 +1557,10 @@ where
     on_close: Option<Message>,
     /// Each option's colour, where the drop-down is a colour combo box.
     swatches: Vec<Option<Color>>,
+    /// Whether each option's text stands over its colour.
+    texted: Vec<bool>,
+    /// The colour the field shows while no option is selected.
+    color: Option<Color>,
     look: DropDownLook,
 }
 
@@ -1467,6 +1602,8 @@ where
             on_open: None,
             on_close: None,
             swatches: Vec::new(),
+            texted: Vec::new(),
+            color: None,
             look,
         })
     }
@@ -1477,11 +1614,39 @@ where
     /// The box is `combo_box.swatch`'s: in the field the label's room moved
     /// in by `field_inset`, in a row `row_inset` from the row's edge on
     /// every side, the row as high as the text's line and twice that, the
-    /// corners `radius`. Where the theme states no swatch, the box fills
-    /// the label's room and the row's content room, square.
+    /// corners `radius`.
+    ///
+    /// Its rows, a text's too, are then a list's: `list.highlight` under the
+    /// box, `highlight_margin` inside the row, for the current row, the row
+    /// under the pointer and both, with `list.item_label`'s colour; an
+    /// option with no colour shows its text `row_inset` and `text_inset`
+    /// from the row's left and top, in both reading directions; the list
+    /// shows `max_rows` rows.
+    ///
+    /// Where the theme states no swatch, the box fills the label's room and
+    /// the row's content room, square, and the rows are another drop-down's.
     #[must_use]
     pub fn swatches(mut self, colour: impl Fn(&T) -> Option<Color>) -> Self {
         self.swatches = self.options.iter().map(colour).collect();
+        self
+    }
+
+    /// The options whose text their rows show over the colour's box as well:
+    /// a "Custom…" row, which opens the application's own colour dialog and
+    /// then has the colour chosen there. The text is black or white as
+    /// `combo_box.swatch`'s `text_on` gives it for the colour, the row's own
+    /// where the theme states no swatch.
+    #[must_use]
+    pub fn swatch_texts(mut self, over: impl Fn(&T) -> bool) -> Self {
+        self.texted = self.options.iter().map(over).collect();
+        self
+    }
+
+    /// The colour the field of a colour combo box shows while no option is
+    /// selected: one that is in no row.
+    #[must_use]
+    pub fn swatch_shown(mut self, color: Option<Color>) -> Self {
+        self.color = color;
         self
     }
 
@@ -1846,17 +2011,18 @@ where
             width: (column.x - bounds.x - pad.left).max(0.0),
             height: bounds.height,
         };
-        let colour = self
-            .selected
-            .and_then(|i| self.swatches.get(i).copied().flatten());
+        let colour = match self.selected {
+            Some(i) => self.swatches.get(i).copied().flatten(),
+            None => self.color,
+        };
         if let Some(colour) = colour {
             let label_room = Rectangle {
                 y: bounds.y + pad.top,
                 height: (bounds.height - pad.top - pad.bottom).max(0.0),
                 ..room
             };
-            let (inset, radius) = match self.look.swatch {
-                Some(swatch) => (swatch.field_inset, swatch.radius),
+            let (inset, radius) = match &self.look.swatch {
+                Some(SwatchLook { swatch, .. }) => (swatch.field_inset, swatch.radius),
                 None => (Edges::ZERO, 0.0),
             };
             fill_swatch(renderer, label_room, inset, radius, colour);
@@ -1923,7 +2089,10 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
-            &self.swatches,
+            Swatches {
+                colours: &self.swatches,
+                texted: &self.texted,
+            },
             &*self.on_select,
             self.on_close.as_ref(),
             size,

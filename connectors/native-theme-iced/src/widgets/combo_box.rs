@@ -14,8 +14,8 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::drop_down::{
-    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved, row_for_key,
-    text_size,
+    DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, moved,
+    row_for_key, text_size,
 };
 use super::mark::faded_paint;
 use super::text_field::{TextField, input_of, state_mut, state_of};
@@ -561,7 +561,7 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
-            &[],
+            Swatches::default(),
             &*self.on_select,
             None,
             size,

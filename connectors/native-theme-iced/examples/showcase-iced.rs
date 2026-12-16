@@ -2010,6 +2010,10 @@ struct State {
     selected_fruit: Option<Fruit>,
     toggler_enabled: bool,
     pick_list_selected: Option<String>,
+    /// The colour combo box's row, and the colour its custom row has once
+    /// chosen.
+    colour_selected: ColourRow,
+    colour_custom: Option<Color>,
     /// The Selection page's combo box's rows and text ([`ComboRows`]).
     combo_rows: ComboRows<String>,
     combo_selected: Option<String>,
@@ -2331,6 +2335,8 @@ impl State {
             selected_fruit: Some(Fruit::Apple),
             toggler_enabled: false,
             pick_list_selected: Some("Rust".to_string()),
+            colour_selected: ColourRow::Listed(Color::from_rgb8(0, 0, 255)),
+            colour_custom: None,
             combo_rows: ComboRows::new(languages),
             combo_selected: None,
             slider_value: 65.0,
@@ -3075,6 +3081,7 @@ enum Message {
     FruitSelected(Fruit),
     TogglerToggled(bool),
     PickListSelected(String),
+    ColourSelected(ColourRow),
     ComboBoxSelected(String),
     ComboBoxInput(String),
 
@@ -3447,6 +3454,14 @@ fn update_inner(state: &mut State, message: Message) {
         Message::FruitSelected(fruit) => state.selected_fruit = Some(fruit),
         Message::TogglerToggled(v) => state.toggler_enabled = v,
         Message::PickListSelected(v) => state.pick_list_selected = Some(v),
+        Message::ColourSelected(row) => {
+            // Where an application opens its colour dialog, the showcase
+            // takes the installed theme's accent.
+            if row == ColourRow::Custom {
+                state.colour_custom = Some(iced_colour(state.shown().colors.accent.fill));
+            }
+            state.colour_selected = row;
+        }
         Message::ComboBoxSelected(v) => {
             state.combo_rows.take();
             state.combo_selected = Some(v);
@@ -14124,6 +14139,7 @@ enum UnlistedKey {
     Switch,
     IcedToggler,
     PickList,
+    ColourComboBox,
     ComboBox,
     Slider,
     SteppedSlider,
@@ -14183,6 +14199,7 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::Switch => switch_info(state),
         UnlistedKey::IcedToggler => iced_toggler_info(state),
         UnlistedKey::PickList => pick_list_info(state),
+        UnlistedKey::ColourComboBox => colour_combo_box_info(state),
         UnlistedKey::ComboBox => combo_box_info(state),
         UnlistedKey::Slider => slider_info(state),
         UnlistedKey::SteppedSlider => stepped_slider_info(state),
@@ -19266,6 +19283,118 @@ fn pick_list_info(state: &State) -> String {
     )
 }
 
+/// A row of the Selection page's colour combo box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ColourRow {
+    /// "Custom…": the colour the application's own dialog chose, none yet.
+    Custom,
+    Listed(Color),
+}
+
+impl std::fmt::Display for ColourRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Custom => f.write_str("Custom…"),
+            Self::Listed(color) => f.write_str(&color_to_hex(*color)),
+        }
+    }
+}
+
+/// The colour combo box's rows, the showcase's own.
+const COLOUR_ROWS: [ColourRow; 8] = [
+    ColourRow::Custom,
+    ColourRow::Listed(Color::from_rgb8(0, 0, 0)),
+    ColourRow::Listed(Color::from_rgb8(255, 255, 255)),
+    ColourRow::Listed(Color::from_rgb8(255, 0, 0)),
+    ColourRow::Listed(Color::from_rgb8(0, 255, 0)),
+    ColourRow::Listed(Color::from_rgb8(0, 0, 255)),
+    ColourRow::Listed(Color::from_rgb8(255, 255, 0)),
+    ColourRow::Listed(Color::from_rgb8(255, 0, 255)),
+];
+
+/// The Widget Info of the Selection page's colour combo box.
+fn colour_combo_box_info(state: &State) -> String {
+    let next = state.shown();
+    let none = WidgetState::NONE;
+    let field = next.combo_box.field(none);
+    let source = |row: &str, home: &str| format!("crate::widgets::DropDown ({row}), {home}");
+    let mut colours = Vec::new();
+    if let Some(fill) = drawn_fill(&field) {
+        colours.push(Paint::leaf(
+            "field",
+            source("field", "combo_box.field(NONE).fill"),
+            fill,
+        ));
+    }
+    colours.push(toggle_edge(
+        "field line",
+        "DropDown",
+        "field",
+        "combo_box.field(NONE).stroke",
+        &field,
+        &stroke_zero(&field, "combo_box.field(NONE)"),
+    ));
+    let (rows, rows_home) = match next.combo_box.swatch {
+        Some(swatch) => {
+            let highlighted = [
+                ("row under the pointer", WidgetState::HOVER, "HOVER"),
+                ("chosen row", WidgetState::SELECTED, "SELECTED"),
+                (
+                    "chosen row under the pointer",
+                    WidgetState::SELECTED | WidgetState::HOVER,
+                    "SELECTED|HOVER",
+                ),
+            ];
+            for (role, flags, name) in highlighted {
+                if let Some(fill) = drawn_fill(&next.list.highlight(flags)) {
+                    colours.push(Paint::leaf(
+                        role,
+                        source("row", &format!("list.highlight({name}).fill")),
+                        fill,
+                    ));
+                }
+            }
+            (
+                format!("{} shown, combo_box.swatch.max_rows", swatch.max_rows),
+                "a list's: list.highlight, combo_box.swatch.highlight_margin inside the row",
+            )
+        }
+        None => (
+            "the drop-down's, combo_box.max_rows".to_owned(),
+            "another drop-down's: combo_box.swatch unstated",
+        ),
+    };
+    widget_tooltip(
+        "Colour combo box (DropDown::swatches)",
+        &colours,
+        &[
+            (
+                "box in the field",
+                "the label's room moved in by combo_box.swatch.field_inset, its corners \
+                 combo_box.swatch.radius; the whole room, square, where unstated",
+            ),
+            (
+                "box in a row",
+                "combo_box.swatch.row_inset from the row's edge; the row's content room \
+                 where unstated",
+            ),
+            ("rows", rows.as_str()),
+            ("row highlight", rows_home),
+            (
+                "Custom… row",
+                "its text in list.item_label's colour until it has a colour, then black \
+                 or white over its box (ColorSwatch::text_on); row_inset and text_inset \
+                 from the row's left in both reading directions",
+            ),
+        ],
+        &[(
+            "colour dialog",
+            "the application's own: iced draws none, and the showcase's Custom… row takes \
+             colors.accent.fill",
+        )],
+    )
+}
+
 /// Why a menu's frame is 0 wide where it is ([`stroke_zero`]): its border
 /// is `menu.panel(NONE)`'s stroke where that states one, else
 /// `popover.panel`'s, as `native_theme_iced::styles::menu` and
@@ -19813,6 +19942,35 @@ fn view_selection(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
+    let colours: Element<'_, Message> = match native_theme_iced::widgets::DropDown::new(
+        next,
+        &COLOUR_ROWS,
+        Some(&state.colour_selected),
+        Message::ColourSelected,
+    ) {
+        Ok(ours) => ours
+            .swatches(|row| match row {
+                ColourRow::Custom => state.colour_custom,
+                ColourRow::Listed(color) => Some(*color),
+            })
+            .swatch_texts(|row| *row == ColourRow::Custom)
+            .themed_font(&combo_label, |ours, font| ours.font(font))
+            .into(),
+        Err(unmapped) => text(format!("The colour combo box is not drawn: {unmapped}"))
+            .body(next)
+            .into(),
+    };
+    let colour_combo = hoverable(
+        UnlistedKey::ColourComboBox,
+        column![
+            title("Colour combo box"),
+            colours,
+            caption(format!("Selected: {}", state.colour_selected)),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
     let combos = hoverable(
         UnlistedKey::ComboBox,
         column![
@@ -19842,9 +20000,17 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 .spacing(gap.section)
                 .width(Fill),
             rule::vertical(thickness).style(native_theme_iced::styles::rule(next)),
-            column![radios, divider(), pickers, divider(), combos]
-                .spacing(gap.section)
-                .width(Fill),
+            column![
+                radios,
+                divider(),
+                pickers,
+                divider(),
+                colour_combo,
+                divider(),
+                combos
+            ]
+            .spacing(gap.section)
+            .width(Fill),
         ]
         .spacing(gap.section),
     ]
