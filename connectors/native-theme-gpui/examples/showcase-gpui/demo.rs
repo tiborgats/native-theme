@@ -3033,6 +3033,7 @@ pub(crate) const TAB_PADDING: Rems = rems(0.75);
 /// window's device pixel as gpui lays it out. The Basic page's column count
 /// holds it
 /// (M9-166): the segments stay on one row.
+#[cfg(feature = "widgets")]
 pub(crate) fn segmented_width(
     window: &Window,
     t: &gpui_component::theme::Theme,
@@ -3064,44 +3065,13 @@ pub(crate) fn segmented_width(
             SEGMENT_LABEL_SIZE.to_pixels(window.rem_size()),
         ),
     };
-    // gpui snaps each length a style states to the device pixel, a midpoint
-    // toward zero (gpui 0.3.0 src/taffy.rs, `to_taffy`; src/util.rs,
-    // `round_to_device_pixel`): a rem's fraction of a pixel is laid out so.
-    let scale = window.scale_factor();
-    let snapped = |v: f32| {
-        let device = v * scale;
-        (device.abs() - 0.5).ceil().copysign(device) / scale
-    };
+    let snapped = |v: f32| device_snapped(window, v);
     let [_, right, _, left] = look.padding;
     let side = |stated: Option<f32>| {
         snapped(stated.unwrap_or(f32::from(SEGMENT_PADDING.to_pixels(t.font_size))))
     };
     let padding = side(left) + side(right);
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "shape_line's panic is a debug_assert! on a newline (gpui-pre 0.3.12 \
-                  src/text_system.rs:679-682): the one non-test caller passes BASIC_SEGMENTS \
-                  (pages/basic.rs), constants without one, and the showcase tests call it in \
-                  debug builds, where a newline would fire the assert; its one run is the \
-                  label's whole length, so no run splits a character or passes the text"
-    )]
-    let shaped = |label: &str| {
-        let run = gpui::TextRun {
-            len: label.len(),
-            font: font.clone(),
-            color: Hsla::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        f32::from(
-            window
-                .text_system()
-                .shape_line(SharedString::from(label.to_owned()), size, &[run], None)
-                .width
-                .ceil(),
-        )
-    };
+    let shaped = |label: &str| label_width(window, &font, size, label);
     let count = labels.len();
     // Each segment's own line at rest, at its position, lies outside its
     // padding, on both sides.
@@ -3133,6 +3103,78 @@ pub(crate) fn segmented_width(
     let edges: f32 = look.frame_width().iter().map(|width| width + width).sum();
     let [_, track_right, _, track_left] = look.drawn_track_padding(t.font_size);
     segments + lines + gaps + edges + snapped(track_left) + snapped(track_right)
+}
+
+/// gpui-component's gap between the segments of a segmented `TabBar` at the
+/// default Size (gpui-component 1.0.0 tab/tab_bar.rs, `TabBar::render`).
+#[cfg(not(feature = "widgets"))]
+const UPSTREAM_SEGMENT_GAP: gpui::Rems = gpui::rems(0.125);
+
+/// The width [`segmented`] lays its control over `labels` out at without the
+/// connector's widgets: upstream's segmented `TabBar` at the default Size,
+/// which states its own values whatever the theme says (gpui-component
+/// 1.0.0 tab/tab_bar.rs, `TabBar::render`; tab/tab.rs, `RenderOnce for
+/// Tab`): each label shaped in `t`'s font at `text_sm`, its width rounded
+/// up, inside [`SEGMENT_PADDING`] on each side, [`UPSTREAM_SEGMENT_GAP`]
+/// between neighbours, and [`SEGMENTED_TRACK_PADDING`] at both ends, each
+/// snapped to the window's device pixel as gpui lays it out. The Basic
+/// page's column count holds it (M9-166).
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn segmented_width(
+    window: &Window,
+    t: &gpui_component::theme::Theme,
+    _r: &native_theme::ResolvedTheme,
+    labels: &[&str],
+) -> f32 {
+    let rem = window.rem_size();
+    let font = gpui::font(t.font_family.clone());
+    let size = SEGMENT_LABEL_SIZE.to_pixels(rem);
+    let snapped = |v: Rems| device_snapped(window, f32::from(v.to_pixels(rem)));
+    let padding = snapped(SEGMENT_PADDING) + snapped(SEGMENT_PADDING);
+    let segments: f32 = labels
+        .iter()
+        .map(|label| label_width(window, &font, size, label) + padding)
+        .sum();
+    let gaps = labels.len().saturating_sub(1) as f32 * snapped(UPSTREAM_SEGMENT_GAP);
+    segments + gaps + snapped(SEGMENTED_TRACK_PADDING) + snapped(SEGMENTED_TRACK_PADDING)
+}
+
+/// `v` logical pixels as gpui lays a stated length out: snapped to the
+/// window's device pixel, a midpoint toward zero (gpui 0.3.0 src/taffy.rs,
+/// `to_taffy`; src/util.rs, `round_to_device_pixel`).
+fn device_snapped(window: &Window, v: f32) -> f32 {
+    let scale = window.scale_factor();
+    let device = v * scale;
+    (device.abs() - 0.5).ceil().copysign(device) / scale
+}
+
+/// The width of `label` shaped by gpui's text system in `font` at `size`,
+/// rounded up, as gpui's text element rounds a line's width up (gpui-pre
+/// 0.3.12 `src/elements/text.rs:772`).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "shape_line's panic is a debug_assert! on a newline (gpui-pre 0.3.12 \
+              src/text_system.rs:679-682): the one non-test caller passes BASIC_SEGMENTS \
+              (pages/basic.rs), constants without one, and the showcase tests call it in \
+              debug builds, where a newline would fire the assert; its one run is the \
+              label's whole length, so no run splits a character or passes the text"
+)]
+fn label_width(window: &Window, font: &gpui::Font, size: Pixels, label: &str) -> f32 {
+    let run = gpui::TextRun {
+        len: label.len(),
+        font: font.clone(),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    f32::from(
+        window
+            .text_system()
+            .shape_line(SharedString::from(label.to_owned()), size, &[run], None)
+            .width
+            .ceil(),
+    )
 }
 
 /// A segmented control over `labels`, `selected` the one shown; a click
@@ -9913,10 +9955,7 @@ pub(crate) struct ExpanderSpec {
     pub items: [(&'static str, &'static str, &'static str); 2],
     pub open: [bool; 2],
     pub width: Pixels,
-    #[cfg_attr(
-        not(feature = "widgets"),
-        allow(dead_code, reason = "gpui-component's Accordion takes no gap")
-    )]
+    #[cfg(feature = "widgets")]
     pub gap: Option<Pixels>,
 }
 

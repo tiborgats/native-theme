@@ -342,8 +342,8 @@ pub(crate) const WIDGET_ICON_ROW: [IconName; 4] = [
 #[cfg(feature = "svg-rasterize")]
 pub(crate) const WIDGET_ICON_ROW_SIZES: [f32; 3] = [16.0, 22.0, 32.0];
 
-/// The row of [`WIDGET_ICON_ROW`] drawn by the connector's
-/// `WidgetIcons::icon` at each of [`WIDGET_ICON_ROW_SIZES`], each icon
+/// The row of the alerts' icons drawn by the connector's
+/// `WidgetIcons::icon` at each of its sizes, each icon
 /// tagged `icons-widget-icon-{name}-{size}`. `None` in a build without the
 /// widget icons (feature `svg-rasterize`).
 #[cfg(not(feature = "svg-rasterize"))]

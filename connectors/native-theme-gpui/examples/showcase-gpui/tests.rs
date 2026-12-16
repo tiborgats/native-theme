@@ -16,7 +16,10 @@ use gpui_component::{Colorize as _, IconName, Root, WindowExt as _, theme::Theme
 use native_theme_gpui::ActiveNativeTheme;
 use std::{rc::Rc, time::Duration};
 
-#[cfg(all(feature = "widgets", feature = "lucide-icons"))]
+#[cfg(all(
+    feature = "lucide-icons",
+    any(feature = "widgets", feature = "svg-rasterize")
+))]
 use crate::BUTTONS_LOADING_NO_ICON;
 use crate::app::{
     AppColorMode, OpenCommandPalette, OpenPreferences, Quit, ReloadTheme, SetColorMode, SetPreset,
@@ -30,19 +33,21 @@ use crate::info::{
 };
 use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
+#[cfg(feature = "widgets")]
+use crate::{BASIC_INPUT_DISABLED, CHROME_SPLITTER_LINE};
 use crate::{
-    BASIC_INPUT_DISABLED, BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS,
-    BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
+    BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_PRIMARY,
+    BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
     CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
     CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
     CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
     CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SEPARATOR,
-    CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS,
-    CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES,
-    CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION,
-    DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT,
-    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
-    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
+    CHROME_SIDE_PANEL_TOGGLE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS, CHROME_TITLE_BAR,
+    CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD,
+    CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT,
+    DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
+    FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL,
+    FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
     INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
     INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
     INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
@@ -3455,6 +3460,7 @@ fn toggling_the_side_panel_mid_drag_is_safe(cx: &mut TestAppContext) {
 /// panel keeps that strip clear, so its content ends where the line starts,
 /// and the line reaches no further into the content panel than the handle's
 /// own line does.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_splitter_line_keeps_off_both_panels(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -4016,6 +4022,7 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
 /// `link.label(NONE).decoration` none, no underline is painted inside the
 /// resting theme-drawn Link and its info gives none; under kde-breeze one
 /// is, and its info gives its thickness.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -4202,18 +4209,37 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "material-3"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let stated = read(&mut cx, &showcase, |_, cx| {
-            crate::support::value(cx, |r| native_theme_gpui::widgets::ExpanderLook::of(r).ok())
-        })
-        .flatten()
-        .map(|look| (look.header_height, look.arrow_size));
-        assert!(
-            matches!(stated, Some((Some(_), Some(_)))),
-            "{preset}: the theme no longer states the expander's header height and arrow size: {stated:?}"
-        );
-        let Some((Some(header), Some(arrow))) = stated else {
-            continue;
-        };
+        #[cfg(feature = "widgets")]
+        {
+            let stated = read(&mut cx, &showcase, |_, cx| {
+                crate::support::value(cx, |r| native_theme_gpui::widgets::ExpanderLook::of(r).ok())
+            })
+            .flatten()
+            .map(|look| (look.header_height, look.arrow_size));
+            assert!(
+                matches!(stated, Some((Some(_), Some(_)))),
+                "{preset}: the theme no longer states the expander's header height and arrow size: {stated:?}"
+            );
+            let Some((Some(header), Some(arrow))) = stated else {
+                continue;
+            };
+            for (row, icon) in [
+                ("basic-expander-header-0", "basic-expander-arrow-0"),
+                ("basic-expander-header-1", "basic-expander-arrow-1"),
+            ] {
+                let height = bounds_of(&mut cx, row).size.height;
+                assert!(
+                    height >= px(header),
+                    "{preset}: {row} is {height:?}, under expander.header(NONE).min_size[1]"
+                );
+                let arrow_box = bounds_of(&mut cx, icon).size;
+                assert_eq!(
+                    (arrow_box.width, arrow_box.height),
+                    (px(arrow), px(arrow)),
+                    "{preset}: {icon} is not expander.arrow(NONE).size"
+                );
+            }
+        }
         let (card_left, card_line) = read(&mut cx, &showcase, |_, cx| {
             crate::support::value(cx, |r| {
                 let container = r.card.container(native_theme::WidgetState::NONE);
@@ -4225,22 +4251,6 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
             })
         })
         .unwrap_or_default();
-        for (row, icon) in [
-            ("basic-expander-header-0", "basic-expander-arrow-0"),
-            ("basic-expander-header-1", "basic-expander-arrow-1"),
-        ] {
-            let height = bounds_of(&mut cx, row).size.height;
-            assert!(
-                height >= px(header),
-                "{preset}: {row} is {height:?}, under expander.header(NONE).min_size[1]"
-            );
-            let arrow_box = bounds_of(&mut cx, icon).size;
-            assert_eq!(
-                (arrow_box.width, arrow_box.height),
-                (px(arrow), px(arrow)),
-                "{preset}: {icon} is not expander.arrow(NONE).size"
-            );
-        }
         let margin = layout_metric(
             &mut cx,
             &showcase,
@@ -5227,11 +5237,15 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
                     );
                 }
                 // The menu Button shows the icon set's ChevronDown, which a
-                // build with no icon set does not have.
-                None if !cfg!(any(
-                    feature = "material-icons",
-                    feature = "lucide-icons",
-                    feature = "system-icons"
+                // build with no icon set does not have, and is listed by the
+                // connector's `widgets::TabBar` alone.
+                None if !cfg!(all(
+                    feature = "widgets",
+                    any(
+                        feature = "material-icons",
+                        feature = "lucide-icons",
+                        feature = "system-icons"
+                    )
                 )) => {}
                 None => {
                     // Where the layout put it, its recorded bounds
@@ -7358,9 +7372,15 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Buttons);
     let mut texts = Vec::new();
+    // The connector's Button names native-theme's variant, upstream's its own.
+    let danger = if cfg!(feature = "widgets") {
+        "Button · Destructive"
+    } else {
+        "Button · Danger"
+    };
     for (selector, title) in [
         (BUTTONS_PRIMARY, "Button · Primary"),
-        (BUTTONS_DANGER, "Button · Destructive"),
+        (BUTTONS_DANGER, danger),
     ] {
         let at = bounds_of(&mut cx, selector).center();
         hover(&mut cx, at);
@@ -7383,7 +7403,7 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
 
 /// Take the native theme out, so the showcase draws gpui-component's own
 /// controls under its gpui-component theme, and draw the frame that follows.
-#[cfg(feature = "widgets")]
+#[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
 fn without_native_theme(cx: &mut VisualTestContext) {
     cx.update(|_window, cx| {
         if cx.has_global::<native_theme_gpui::NativeTheme>() {
@@ -8627,39 +8647,51 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
         "the side panel is not filled with sidebar.container(NONE).fill"
     );
     let drop_down = next_fill(|r| r.combo_box.field(native_theme::WidgetState::NONE));
-    let text_area = next_fill(|r| r.text_area.field(native_theme::WidgetState::NONE));
     assert!(
-        drop_down.is_some() && text_area.is_some(),
-        "no 0.8.0 theme is installed, or it states no fill for the drop-down or the text area"
+        drop_down.is_some(),
+        "no 0.8.0 theme is installed, or it states no fill for the drop-down"
     );
     assert_eq!(
         painted_fill(&mut cx, "basic-select"),
         drop_down,
         "the drop-down is not filled with combo_box.field(NONE).fill"
     );
-    assert_eq!(
-        painted_fill(&mut cx, "basic-textarea"),
-        text_area,
-        "the text area is not filled with text_area.field(NONE).fill"
-    );
+    // The text area's frame is `widgets::TextField`'s.
+    #[cfg(feature = "widgets")]
+    {
+        let text_area = next_fill(|r| r.text_area.field(native_theme::WidgetState::NONE));
+        assert!(
+            text_area.is_some(),
+            "no 0.8.0 theme is installed, or it states no fill for the text area"
+        );
+        assert_eq!(
+            painted_fill(&mut cx, "basic-textarea"),
+            text_area,
+            "the text area is not filled with text_area.field(NONE).fill"
+        );
+    }
 
-    let divider = next_fill(|r| r.splitter.handle(native_theme::WidgetState::NONE));
-    let width = next.as_ref().map(|r| r.splitter.divider_width);
-    assert!(
-        divider.is_some() && width.is_some_and(|w| w > 1.),
-        "no 0.8.0 theme is installed, or it states no splitter fill, or no splitter wider than upstream's 1px line"
-    );
-    let line = bounds_of(&mut cx, CHROME_SPLITTER_LINE);
-    assert_eq!(
-        Some(line.size.width.as_f32()),
-        width,
-        "the splitter line is not splitter.divider_width wide"
-    );
-    assert_eq!(
-        painted_fill(&mut cx, CHROME_SPLITTER_LINE),
-        divider,
-        "the splitter line is not splitter.handle(NONE).fill"
-    );
+    // The themed splitter line is the connector's `widgets` one.
+    #[cfg(feature = "widgets")]
+    {
+        let divider = next_fill(|r| r.splitter.handle(native_theme::WidgetState::NONE));
+        let width = next.as_ref().map(|r| r.splitter.divider_width);
+        assert!(
+            divider.is_some() && width.is_some_and(|w| w > 1.),
+            "no 0.8.0 theme is installed, or it states no splitter fill, or no splitter wider than upstream's 1px line"
+        );
+        let line = bounds_of(&mut cx, CHROME_SPLITTER_LINE);
+        assert_eq!(
+            Some(line.size.width.as_f32()),
+            width,
+            "the splitter line is not splitter.divider_width wide"
+        );
+        assert_eq!(
+            painted_fill(&mut cx, CHROME_SPLITTER_LINE),
+            divider,
+            "the splitter line is not splitter.handle(NONE).fill"
+        );
+    }
 
     let title = bounds_of(&mut cx, "menu-title-View");
     hover(&mut cx, title.center());
@@ -8742,6 +8774,7 @@ fn two_checkboxes_in_different_states_show_different_infos(cx: &mut TestAppConte
 
 /// The claim of `info` that `Theme::input_background()` stands behind: the
 /// one cited in theme/mod.rs, where that accessor is.
+#[cfg(feature = "widgets")]
 fn input_fill(info: &Option<WidgetInfo>) -> Option<gpui::Hsla> {
     info.as_ref()?
         .colors
@@ -8757,6 +8790,7 @@ fn input_fill(info: &Option<WidgetInfo>) -> Option<gpui::Hsla> {
 /// its info shows no swatch for the fill upstream no longer paints, but the
 /// builder's geometry line. The Basic page's disabled field is filled with
 /// `input.field(DISABLED).fill`.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -12657,6 +12691,7 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
 }
 
 /// The underlines painted inside the field `field`, from left to right.
+#[cfg(feature = "widgets")]
 fn underlines_in(cx: &mut VisualTestContext, field: Bounds<Pixels>) -> Vec<gpui::Underline> {
     cx.update(|window, _| {
         let field = field.scale(window.scale_factor());
@@ -12675,6 +12710,7 @@ fn underlines_in(cx: &mut VisualTestContext, field: Bounds<Pixels>) -> Vec<gpui:
 /// caret inside Teh, not at its end, where upstream would hide the
 /// underline, Learn Spelling learns it, and one underline is left, the same,
 /// under recieve as the redrawn frame lays it out.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_spelling_input_underlines_its_two_misspellings(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -14386,6 +14422,7 @@ fn painted_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gp
 /// `input.field(HOVER).stroke.color`, at rest by
 /// `input.field(NONE).stroke.color` (DIFFS H5), under a preset that states
 /// the hover edge.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_hovered_field_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
@@ -16023,6 +16060,7 @@ fn the_text_areas_routes_name_its_surface() {
 /// stroke, and under the pointer by `text_area.field(HOVER).stroke.color`,
 /// under a preset that strokes the text area's field and states its hover
 /// edge.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_inputs_pages_textarea_takes_the_hover_edge(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
@@ -16098,6 +16136,7 @@ fn an_unstroked_textarea_draws_no_edge(cx: &mut TestAppContext) {
 /// claim of upstream's `input` token, which the field's own edge no longer
 /// shows. Under adwaita, whose stroke is 0 wide, they claim neither edge
 /// and say so.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
@@ -16170,6 +16209,7 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
 /// `colors.window.foreground` by a theme patch, a colour of the same theme
 /// that differs from the field's edge colour, both text areas are edged in
 /// it at rest, and their infos claim it.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_text_area_is_framed_by_its_own_edge_colour(cx: &mut TestAppContext) {
     use crate::info::{stroke_color_of, stroke_width_of};
@@ -16255,6 +16295,7 @@ fn install_patched_breeze(
 /// `input.field(HOVER).stroke.color` to `colors.window.foreground`, colours
 /// of the same theme that differ from the field's, the field is filled with
 /// the one, edged in the other under the pointer, and its info claims both.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_fields_surface_takes_the_patched_fill_and_hover_edge(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_width_of};
@@ -16319,6 +16360,7 @@ fn a_fields_surface_takes_the_patched_fill_and_hover_edge(cx: &mut TestAppContex
 /// The number field the showcase draws reads the installed 0.8.0 theme:
 /// with `input.field(NONE).fill` patched to `colors.window.border`, its
 /// frame is filled with it and its info claims it.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_number_frame_takes_the_patched_fill(cx: &mut TestAppContext) {
     use native_theme::{InputRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -16664,6 +16706,7 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
 /// focused number field keeps its edge at rest, not upstream's `ring`: the
 /// frame draws the focused part as the theme resolves it, and the theme's
 /// focus ring marks the focus (`widgets::TextField`).
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
@@ -16749,6 +16792,7 @@ fn the_unstated_homes_fall_back_to_upstream_and_say_where(cx: &mut TestAppContex
 /// claims no edge and says so (M9-055): under adwaita light
 /// `input.field(NONE)`'s stroke is 0 wide, so the surface strokes nothing,
 /// at rest or under the pointer, and its surface line names no frame.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstroked_inputs_info_claims_no_edge(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -16820,6 +16864,7 @@ fn the_form_fields_take_the_input_fill(cx: &mut TestAppContext) {
 /// `input.field(NONE).stroke.color`, as the showcase's own, and not
 /// upstream's `input` token, which the field's own edge no longer shows
 /// (M9-055); the Inputs page's field and the Layout page's Form field alike.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_refined_inputs_info_claims_its_surfaces_edge(cx: &mut TestAppContext) {
     use crate::info::{stroke_color_of, stroke_width_of};
@@ -18288,6 +18333,7 @@ fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
 /// its value padded by `geometry::input`; its steps lettered with
 /// `marks.arrow`. The fill painted inside it is the fill claimed, and the
 /// edge painted round it once it is focused the focused edge claimed.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
@@ -18721,6 +18767,7 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
 /// 0-width branches on its installed 0.8.0 theme with the frame's stroke
 /// patched to 0 wide and the thickness set to 0: no frame edge, no grid
 /// line.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
     use crate::info::data::{native_table_frame, native_table_header, native_table_row};
@@ -28534,6 +28581,7 @@ fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
 /// faded with the field by `input.disabled_opacity` -- under the first
 /// preset of the 0.8.0 model whose light field is stroked and faded, chosen
 /// at test time.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
     let preset = every_next_variant()
@@ -31311,7 +31359,15 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
     let drawn = read(&mut cx, &showcase, |this, cx| {
         this.info_ui.read(cx).layout_drawn()
     });
-    for (listed, side, frame, name) in [
+    // The page tabs' menu shows the set's ChevronDown on the connector's
+    // `widgets::TabBar` alone (`demo::tab_bar`).
+    let page_tabs_menu = cfg!(feature = "widgets").then_some((
+        "chrome.page_tabs.menu.icon",
+        small,
+        CHROME_PAGE_TABS,
+        "raster-ChevronDown",
+    ));
+    let icons = [
         (
             "chrome.toolbar.preferences.icon",
             toolbar,
@@ -31324,13 +31380,8 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
             CHROME_SIDE_PANEL_TOGGLE,
             "raster-PanelLeft",
         ),
-        (
-            "chrome.page_tabs.menu.icon",
-            small,
-            CHROME_PAGE_TABS,
-            "raster-ChevronDown",
-        ),
-    ] {
+    ];
+    for (listed, side, frame, name) in icons.into_iter().chain(page_tabs_menu) {
         let icon = drawn.get(listed).copied();
         assert_eq!(
             icon.map(|b| (b.size.width, b.size.height)),
@@ -31771,8 +31822,8 @@ fn the_column_count_holds_the_segmented_control(cx: &mut TestAppContext) {
 /// label's shaped width rounded up, as gpui's text element rounds a line's
 /// width up (gpui-pre 0.3.12 `src/elements/text.rs:772`), with its padding,
 /// the lines between the segments and the frame's two edges (round 2-3
-/// review, item 15(3)).
-#[cfg(feature = "widgets")]
+/// review, item 15(3)); without the `widgets` feature, upstream's segmented
+/// `TabBar`'s.
 #[gpui::test]
 fn the_segmented_width_is_the_drawn_controls(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);

@@ -368,7 +368,7 @@ pub(crate) const CONTENT_PANEL: &str = "content-panel";
 
 /// The debug selector of the line the side panel's resize handle paints:
 /// the connector's `widgets::splitter_handle` tags its line so.
-#[cfg(test)]
+#[cfg(all(test, feature = "widgets"))]
 pub(crate) const CHROME_SPLITTER_LINE: &str = "native-splitter-line";
 
 /// The debug selector of the box a capture lays over the whole window so

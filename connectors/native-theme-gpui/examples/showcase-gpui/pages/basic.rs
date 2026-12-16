@@ -863,6 +863,7 @@ impl Showcase {
                         ],
                         open: self.basic_expanded,
                         width: wide,
+                        #[cfg(feature = "widgets")]
                         gap: widget_gap,
                     },
                     on_expander,
