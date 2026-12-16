@@ -3,13 +3,14 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::color::Color;
 use crate::geometry::Edges;
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A colour shown as a box in a combo box (a colour combo box): in the
-/// field and in a row of its list.
+/// field and in a row of its list, with what else that list has of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -27,16 +28,65 @@ pub struct ColorSwatch {
     pub row_inset: f32,
     /// The box's corner radius, in logical pixels.
     pub radius: f32,
+    /// The distance of a row's highlight from the row's edges, in logical
+    /// pixels. Where a swatch is stated, every row of the colour combo box's
+    /// list, a colour's and a text's, is an item view's row: its highlight is
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight) and its text
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label), queried as
+    /// a list's row in a view with the focus (`SELECTED` the current row,
+    /// `HOVER` the pointer's, `PRESSED` with it while a button is held
+    /// there), the highlight this far inside the row in place of the list
+    /// highlight's margin, under the box.
+    pub highlight_margin: Edges,
+    /// A row's text, alone or over its box, starts this far inside the box's
+    /// room at the leading side and at the top, in logical pixels; it is not
+    /// centred.
+    pub text_inset: f32,
+    /// A text over a colour's box is black where the greatest of the
+    /// colour's red, green and blue (gamma-encoded) is above this, white
+    /// otherwise; in `0.0..=1.0`. [`text_on`](Self::text_on) reads it.
+    pub dark_text_above: f32,
+    /// How many rows the colour combo box's list shows before it scrolls, at
+    /// least one, in place of [`ComboBoxWidget::max_rows`].
+    pub max_rows: u32,
 }
 
 impl ColorSwatch {
-    /// A swatch of these insets and radius.
+    /// A swatch of these insets and radius, its list's highlight
+    /// `highlight_margin` inside a row, a row's text `text_inset` inside the
+    /// box's room and black over a colour above `dark_text_above`, the list
+    /// `max_rows` rows high.
     #[must_use]
-    pub fn new(field_inset: Edges, row_inset: f32, radius: f32) -> Self {
+    pub fn new(
+        field_inset: Edges,
+        row_inset: f32,
+        radius: f32,
+        highlight_margin: Edges,
+        text_inset: f32,
+        dark_text_above: f32,
+        max_rows: u32,
+    ) -> Self {
         Self {
             field_inset,
             row_inset,
             radius,
+            highlight_margin,
+            text_inset,
+            dark_text_above,
+            max_rows,
+        }
+    }
+
+    /// The colour of a text over a box of `color`: opaque black where the
+    /// greatest of `color`'s red, green and blue is above
+    /// [`dark_text_above`](Self::dark_text_above), else opaque white; the
+    /// alpha of `color` is not read.
+    #[must_use]
+    pub fn text_on(&self, color: Color) -> Color {
+        if color.r.max(color.g).max(color.b) > self.dark_text_above {
+            Color::BLACK
+        } else {
+            Color::WHITE
         }
     }
 }
@@ -59,12 +109,20 @@ pub struct ComboBoxWidget {
     /// its text, in logical pixels; such a row has no margin. `None` where no
     /// source states it (the list row's own padding).
     pub row_padding: Option<Edges>,
-    /// How many rows the open list shows before it scrolls, at least one;
-    /// `None` where no source states it.
+    /// How many rows the open list shows before it scrolls, at least one; a
+    /// colour combo box's list shows [`ColorSwatch::max_rows`] where
+    /// [`swatch`](Self::swatch) is stated. `None` where no source states it.
     pub max_rows: Option<u32>,
-    /// The box a colour combo box shows its colour in; `None` where no
-    /// source states it (the box fills the label's room and the row's
-    /// content room, square).
+    /// The box a colour combo box shows its colour in, and its list's rows:
+    /// where it is stated, every row of that list, a colour's and a text's,
+    /// is an item view's row, its highlight
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight) at
+    /// [`ColorSwatch::highlight_margin`] and its text
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label), not
+    /// [`item`](Self::item) and [`item_label`](Self::item_label). `None`
+    /// where no source states it (the box fills the label's room and the
+    /// row's content room, square; the rows, their text and the row limit
+    /// are the combo box's own, a text over a box in the row's text colour).
     pub swatch: Option<ColorSwatch>,
     /// How the open list vanishes: its opacity from 1 to 0 over this
     /// transition; `None` where no source states it (it is gone at once).
@@ -172,6 +230,9 @@ impl ComboBoxWidget {
     /// A row of the open list's style for `query`, as a menu's item: its
     /// fill, line and corners in each state, the pointer's row queried with
     /// `HOVER`, the current row, which the keyboard moves, with `SELECTED`.
+    /// A text list draws one highlighted row, the current one, which the
+    /// pointer moves; the pointer's row that a key left is not drawn. Not a
+    /// colour combo box's rows where [`swatch`](Self::swatch) is stated.
     /// Its padding is [`row_padding`](Self::row_padding). Where it states
     /// nothing, as where no source states it, a row looks as the list's own
     /// row, [`ListWidget::row`](crate::ListWidget::row) and
@@ -182,8 +243,9 @@ impl ComboBoxWidget {
     }
 
     /// The text style for `query` of a row of the open list, queried as
-    /// [`item`](Self::item) is. Where it states nothing, as where no source
-    /// states it, a row's text looks as the list's own,
+    /// [`item`](Self::item) is; not a colour combo box's rows where
+    /// [`swatch`](Self::swatch) is stated. Where it states nothing, as where
+    /// no source states it, a row's text looks as the list's own,
     /// [`ListWidget::item_label`](crate::ListWidget::item_label).
     #[must_use]
     pub fn item_label(&self, query: impl Into<StyleQuery>) -> TextStyle {

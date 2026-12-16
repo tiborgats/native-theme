@@ -10,14 +10,14 @@ pub(super) type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// One row of a table, each cell by its column name.
 #[derive(Debug)]
-pub(super) struct Row<'a> {
+pub(crate) struct Row<'a> {
     line: &'a str,
     cells: HashMap<&'a str, &'a str>,
 }
 
 impl<'a> Row<'a> {
     /// The cell of `column`.
-    pub(super) fn get(&self, column: &str) -> Result<&'a str, String> {
+    pub(crate) fn get(&self, column: &str) -> Result<&'a str, String> {
         self.cells
             .get(column)
             .copied()
@@ -27,7 +27,7 @@ impl<'a> Row<'a> {
 
 /// A table's rows: the `#` header lines skipped, then the column names, then
 /// one row per line; every row has a cell per column, and there is a row.
-pub(super) fn rows(table: &str) -> Result<Vec<Row<'_>>, String> {
+pub(crate) fn rows(table: &str) -> Result<Vec<Row<'_>>, String> {
     let mut lines = table.lines().skip_while(|line| line.starts_with("# "));
     let columns: Vec<&str> = lines
         .next()
@@ -61,7 +61,7 @@ pub(super) fn rows(table: &str) -> Result<Vec<Row<'_>>, String> {
 /// An input colour as the kernels take it: `#rrggbb` or `#rrggbbaa`
 /// (straight alpha, each byte over 255), or `srgb(r, g, b, a)` with the
 /// reference's singles, which may carry an exponent (`-5.19812102e-06`).
-pub(super) fn color(cell: &str) -> Result<[f32; 4], String> {
+pub(crate) fn color(cell: &str) -> Result<[f32; 4], String> {
     match cell.strip_prefix('#') {
         Some(hex) => {
             let byte = |i: usize| {
@@ -112,7 +112,7 @@ fn srgb<T: std::str::FromStr>(cell: &str) -> Result<Vec<T>, String> {
 }
 
 /// A number cell.
-pub(super) fn number(cell: &str) -> Result<f32, String> {
+pub(crate) fn number(cell: &str) -> Result<f32, String> {
     cell.parse().map_err(|_| format!("no number `{cell}`"))
 }
 

@@ -199,9 +199,10 @@ impl RippleSpec {
 ///   state now; then each layered fade that runs and names it, in list
 ///   order, replaces every look `look(X)` so read by `mix(look(A), look(B),
 ///   curve(o))`, `(A, B) = ends(X)`. A connector selects no fade and forms
-///   no weight itself. A check box's or radio button's indicator line is
-///   drawn from [`indicator_line_states`] and a scroll bar handle's line
-///   from [`scrollbar_thumb_line_states`], in place of [`fade_states`].
+///   no weight itself. A check box's or radio button's indicator, its fill
+///   and its line, is drawn from [`indicator_passes`] and a scroll bar
+///   handle's line from [`scrollbar_thumb_line_states`], in place of
+///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
@@ -221,11 +222,11 @@ impl RippleSpec {
 ///
 /// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs),
 /// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`] (for a
-/// check box's or radio button's indicator line [`indicator_line_states`],
-/// for a scroll bar handle's line [`scrollbar_thumb_line_states`], in its
-/// place), sums colours with [`Color::mix_weighted_srgb`], and derives no
-/// state of its own: they read `FOCUS_VISIBLE` as `FOCUSED` too, as rule
-/// evaluation does.
+/// check box's or radio button's indicator, its fill and its line,
+/// [`indicator_passes`], for a scroll bar handle's line
+/// [`scrollbar_thumb_line_states`], in its place), sums colours with
+/// [`Color::mix_weighted_srgb`], and derives no state of its own: they read
+/// `FOCUS_VISIBLE` as `FOCUSED` too, as rule evaluation does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -388,11 +389,11 @@ impl<P> FlagFade<P> {
 /// state through the part's query and sums by weight: a colour with
 /// [`Color::mix_weighted_srgb`] (premultiplied, in gamma-encoded sRGB), a
 /// number as it is. On `None` the connector draws the part's look at
-/// `state`, at weight 1, as [`indicator_line_states`] and
+/// `state`, at weight 1, as [`indicator_passes`] and
 /// [`scrollbar_thumb_line_states`] fall back.
 ///
-/// For a check box's or radio button's indicator line a connector calls
-/// [`indicator_line_states`], for a scroll bar handle's line
+/// For the fill and the line of a check box's or radio button's indicator a
+/// connector calls [`indicator_passes`], for a scroll bar handle's line
 /// [`scrollbar_thumb_line_states`], in place of this function.
 #[must_use]
 pub fn fade_states<P>(
@@ -440,99 +441,206 @@ where
     Some(states)
 }
 
-/// The states whose stroke looks draw a check box's or radio button's
-/// indicator line in one frame ([`indicator_line_states`]), each with its
-/// weight; the weights of each list sum to 1.
+/// One pass of the painting of a check box's or radio button's indicator
+/// ([`indicator_passes`]): the fill, then the line over it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct IndicatorLine {
-    /// The line: the sum of [`PartStated::STROKE`]'s looks at these states,
-    /// each by its weight, its colour by [`Color::mix_weighted_srgb`] and
-    /// its width as a number.
+pub struct IndicatorPass {
+    /// What the pass lays first; `None` where it lays its line alone.
+    pub fill: Option<IndicatorFill>,
+    /// The line the pass lays over its fill: the sum of
+    /// [`PartStated::STROKE`]'s looks at these states, each by its weight,
+    /// its colour by [`Color::mix_weighted_srgb`] and its width as a number.
+    /// It lies where the part's own line lies: the lines of all passes lie
+    /// on one path.
     pub line: Vec<(WidgetState, f32)>,
-    /// Where `Some`, the half of the line's width from its centre line
-    /// inward is drawn in the sum of the stroke looks at these states
-    /// instead; `None` where the whole width is [`line`](Self::line)'s. A
-    /// 1 px line at scale 1 shows the mean of its halves.
-    pub inner: Option<Vec<(WidgetState, f32)>>,
+    /// The number the alpha of the pass's fill and the alpha of its line are
+    /// each multiplied by; 1 in the first pass.
+    pub opacity: f32,
 }
 
-/// The states whose stroke looks draw the line of a check box's or radio
-/// button's indicator with `fades` at `state` (spec §2.5, R13, "How a stated
-/// indicator transition is drawn"); a connector calls it in place of
-/// [`fade_states`] for the indicator's line and forms no weight of that line
-/// itself.
+/// The fill of one pass of an indicator's painting ([`IndicatorPass`]).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum IndicatorFill {
+    /// The indicator's fill: the sum of [`PartStated::FILL`]'s looks at
+    /// these states, each by its weight, mixed as [`FlagFade`] says.
+    Looks(Vec<(WidgetState, f32)>),
+    /// The line's colour laid as a fill: the sum of the colours of
+    /// [`PartStated::STROKE`]'s looks at `states`, each by its weight, by
+    /// [`Color::mix_weighted_srgb`], its alpha times `alpha`, in the
+    /// indicator's shape up to the line's centre line and no further out.
+    LineColor {
+        /// The states whose line colours are summed, with their weights.
+        states: Vec<(WidgetState, f32)>,
+        /// The alpha the colour is laid at, before the pass's opacity.
+        alpha: f32,
+    },
+}
+
+/// The passes that paint the fill and the line of a check box's or radio
+/// button's indicator with `fades` at `state`, in order (spec §2.5, R13,
+/// "How a stated indicator transition is drawn"); a connector calls it in
+/// place of [`fade_states`] for the indicator's fill and line, at rest as in
+/// a fade, and forms no weight of them itself.
+///
+/// For each pass the connector lays the fill and then the line, each over
+/// what is drawn so far by source-over in gamma-encoded sRGB, the alpha of
+/// each colour times the pass's [`opacity`](IndicatorPass::opacity). The two
+/// are laid one after the other, not as one group at that opacity. A line
+/// laid again shows on the pixels it covers partly, the corners of a box and
+/// the ring of a radio button: no pass may be left out as a repetition. The
+/// check mark or the dot is drawn over the last pass.
 ///
 /// `check` is `Some((flag, c))` exactly while the indicator's check
 /// transition runs between the state without `flag` (`CHECKED` or
 /// `INDETERMINATE`) and the state with it, `c` the transition's curve of its
-/// progress towards on (0 unchecked, 1 on), the value the fill and the mark
-/// are drawn with; `None` otherwise, and between checked and partially
-/// checked, which change at once. `fades` and `drawn` as [`fade_states`]
-/// takes them; `checked_fill_alpha` the widget's own
+/// progress towards on (0 unchecked, 1 on), the value the mark or the dot is
+/// drawn with; `None` otherwise, and between checked and partially checked,
+/// which change at once. `fades` and `drawn` as [`fade_states`] takes them;
+/// `checked_fill_alpha` and `hover_line_over` the widget's own
 /// ([`CheckboxWidget::checked_fill_alpha`](crate::CheckboxWidget::checked_fill_alpha),
-/// [`RadioWidget::checked_fill_alpha`](crate::RadioWidget::checked_fill_alpha)).
+/// [`CheckboxWidget::hover_line_over`](crate::CheckboxWidget::hover_line_over),
+/// [`RadioWidget::checked_fill_alpha`](crate::RadioWidget::checked_fill_alpha),
+/// [`RadioWidget::hover_line_over`](crate::RadioWidget::hover_line_over)).
+///
+/// The weights of every list sum to 1; states that become equal are one
+/// entry, their weights added. `off(X)` is the state `X` without `CHECKED`
+/// and `INDETERMINATE`; a state is *hovered* that holds `HOVER` and not
+/// `DISABLED`.
 ///
 /// 1. `now` is `state` with `FOCUSED` where it holds `FOCUS_VISIBLE`; `L`
-///    is [`fade_states`] of [`PartStated::STROKE`] at `now`.
-/// 2. Where `check` is `None` or `c` is not finite, the line is `L` and
-///    `inner` is `None`.
-/// 3. Else, `c` clamped to `0.0..=1.0`, `off(X)` the state `X` without
-///    `CHECKED` and `INDETERMINATE`, and a state "hovered" that holds
-///    `HOVER` and not `DISABLED`: where `now` is hovered and `L` is the
-///    single state `now` (no fade runs for the line), the line is
-///    `[(off(now - HOVER), 1 - c), (now, c)]`; else `L`. Then every state of
-///    the line that is not hovered is replaced by its `off`: under the hover
-///    line lies the unchecked line while the check fades.
-/// 4. Where `checked_fill_alpha` is `Some(α)`, `0 < α <= 1`, and `0 < c <
-///    1`: with `t = (1 - c) * c * α`, `inner` is the line with every `(X,
-///    w)` whose `X` is not hovered split into `(X, w * (1 - t))` and `(X |
-///    flag, w * t)`; else `None`.
+///    and `G` are [`fade_states`] of [`PartStated::STROKE`] and of
+///    [`PartStated::FILL`] at `now`.
+/// 2. The line `N`. Settled, where `check` is `None` or `c` is not finite,
+///    it is `L`. In the transition, `c` clamped to `0.0..=1.0`: where `now`
+///    is hovered and `L` is the single state `now` (no fade runs for the
+///    line), `[(off(now - HOVER), 1 - c), (now, c)]`, else `L`; then every
+///    state of it that is not hovered is replaced by its `off`, as under the
+///    hover line lies the unchecked line while the check fades.
+/// 3. The layer's opacity `a`: 0 unless `checked_fill_alpha` is `Some(α)`,
+///    `0 < α <= 1`; then `c` in the transition, and settled 1 where `now`
+///    holds `CHECKED` or `INDETERMINATE`, else 0.
+/// 4. The hover line. Where `hover_line_over` is `Some(true)`, `h` is the
+///    summed weight of the hovered states of `N`, `over` those states, their
+///    weights divided by `h`, and `under` is `N` with every hovered state
+///    `X` replaced by `X - HOVER`, in the transition by `off(X - HOVER)`.
+///    Else `h` is 0 and `under` is `N`.
+/// 5. The first fill: settled, `G`. In the transition, with such an `α`, `G`
+///    with every `X` replaced by `off(X)`; without one, every `(X, w)` of
+///    `G` as `(off(X), w * (1 - c))` and `(off(X) | flag, w * c)`.
+/// 6. The passes: the first fill ([`IndicatorFill::Looks`]) and `under`, at
+///    opacity 1. Where `a > 0`, `under` again at opacity `a`, in the
+///    transition over an [`IndicatorFill::LineColor`] of `alpha` `α` whose
+///    `states` are `under` with every `X` replaced by `off(X - HOVER) |
+///    flag`; settled it has no fill, as the first is the checked one. Where
+///    `h > 0`, `over` without a fill, at opacity `h`.
 #[must_use]
-pub fn indicator_line_states(
+pub fn indicator_passes(
     fades: &[FlagFade],
     state: WidgetState,
     check: Option<(WidgetState, f32)>,
     drawn: &[Option<f32>],
     checked_fill_alpha: Option<f32>,
-) -> IndicatorLine {
-    let now = focus_implied(state);
-    let faded =
-        fade_states(fades, now, PartStated::STROKE, drawn).unwrap_or_else(|| vec![(now, 1.0)]);
-    let Some((flag, c)) = check.filter(|(_, c)| c.is_finite()) else {
-        return IndicatorLine {
-            line: faded,
-            inner: None,
-        };
-    };
-    let c = c.clamp(0.0, 1.0);
-    let off = |x: WidgetState| x.difference(WidgetState::CHECKED | WidgetState::INDETERMINATE);
+    hover_line_over: Option<bool>,
+) -> Vec<IndicatorPass> {
+    const ON: WidgetState = WidgetState::CHECKED.union(WidgetState::INDETERMINATE);
+    let off = |x: WidgetState| x.difference(ON);
     let hovered =
         |x: WidgetState| x.contains(WidgetState::HOVER) && !x.contains(WidgetState::DISABLED);
-    let alone = matches!(faded.as_slice(), [(x, _)] if *x == now);
-    let line: Vec<_> = if hovered(now) && alone {
-        vec![(off(now.difference(WidgetState::HOVER)), 1.0 - c), (now, c)]
+    let now = focus_implied(state);
+    let faded =
+        |property| fade_states(fades, now, property, drawn).unwrap_or_else(|| vec![(now, 1.0)]);
+    let check = check
+        .filter(|(_, c)| c.is_finite())
+        .map(|(flag, c)| (flag, c.clamp(0.0, 1.0)));
+    let alpha = checked_fill_alpha.filter(|&alpha| alpha > 0.0 && alpha <= 1.0);
+
+    let line = match (check, faded(PartStated::STROKE)) {
+        (None, line) => merged(line),
+        (Some((_, c)), line) => {
+            let alone = matches!(line.as_slice(), [(x, _)] if *x == now);
+            let line = if hovered(now) && alone {
+                vec![(now.difference(WidgetState::HOVER), 1.0 - c), (now, c)]
+            } else {
+                line
+            };
+            merged(
+                line.into_iter()
+                    .map(|(x, w)| if hovered(x) { (x, w) } else { (off(x), w) }),
+            )
+        }
+    };
+    let (under, over, hover) = if hover_line_over == Some(true) {
+        let over: Vec<_> = line.iter().copied().filter(|&(x, _)| hovered(x)).collect();
+        let hover: f32 = over.iter().map(|(_, w)| w).sum();
+        let under = merged(line.into_iter().map(|(x, w)| {
+            let without = x.difference(WidgetState::HOVER);
+            match (hovered(x), check) {
+                (false, _) => (x, w),
+                (true, None) => (without, w),
+                (true, Some(_)) => (off(without), w),
+            }
+        }));
+        (under, over, hover)
     } else {
-        faded
-    }
-    .into_iter()
-    .map(|(x, w)| if hovered(x) { (x, w) } else { (off(x), w) })
-    .collect();
-    let inner = checked_fill_alpha
-        .filter(|&alpha| alpha > 0.0 && alpha <= 1.0 && c > 0.0 && c < 1.0)
-        .map(|alpha| {
-            let t = (1.0 - c) * c * alpha;
-            line.iter()
-                .flat_map(|&(x, w)| {
-                    if hovered(x) {
-                        vec![(x, w)]
-                    } else {
-                        vec![(x, w * (1.0 - t)), (x | flag, w * t)]
-                    }
-                })
-                .collect()
+        (line, Vec::new(), 0.0)
+    };
+    let fill = faded(PartStated::FILL);
+    let fill = match (check, alpha) {
+        (None, _) => merged(fill),
+        (Some(_), Some(_)) => merged(fill.into_iter().map(|(x, w)| (off(x), w))),
+        (Some((flag, c)), None) => merged(
+            fill.into_iter()
+                .flat_map(|(x, w)| [(off(x), w * (1.0 - c)), (off(x) | flag, w * c)]),
+        ),
+    };
+    let layer = match (alpha, check) {
+        (None, _) => None,
+        (Some(_), None) => now.intersects(ON).then_some((None, 1.0)),
+        (Some(alpha), Some((flag, c))) => (c > 0.0).then(|| {
+            let states = merged(
+                under
+                    .iter()
+                    .map(|&(x, w)| (off(x.difference(WidgetState::HOVER)) | flag, w)),
+            );
+            (Some(IndicatorFill::LineColor { states, alpha }), c)
+        }),
+    };
+
+    let mut passes = vec![IndicatorPass {
+        fill: Some(IndicatorFill::Looks(fill)),
+        line: under.clone(),
+        opacity: 1.0,
+    }];
+    if let Some((fill, opacity)) = layer {
+        passes.push(IndicatorPass {
+            fill,
+            line: under,
+            opacity,
         });
-    IndicatorLine { line, inner }
+    }
+    if hover > 0.0 {
+        passes.push(IndicatorPass {
+            fill: None,
+            line: over.into_iter().map(|(x, w)| (x, w / hover)).collect(),
+            opacity: hover,
+        });
+    }
+    passes
+}
+
+/// `states` with the equal ones one entry, their weights added, each where
+/// it stood first.
+fn merged(states: impl IntoIterator<Item = (WidgetState, f32)>) -> Vec<(WidgetState, f32)> {
+    let mut merged: Vec<(WidgetState, f32)> = Vec::new();
+    for (state, weight) in states {
+        match merged.iter_mut().find(|(x, _)| *x == state) {
+            Some((_, sum)) => *sum += weight,
+            None => merged.push((state, weight)),
+        }
+    }
+    merged
 }
 
 /// The states whose stroke looks draw a scroll bar handle's line with `fades`
@@ -1576,111 +1684,341 @@ mod tests {
         (states.iter().map(|(_, w)| w).sum::<f32>() - 1.0).abs() < 1e-6
     }
 
-    /// Core C9.2 (design run 10, G2 and G3): `indicator_line_states` is `fade_states` without a
-    /// check transition, `c` not finite counting as none; no layer without an alpha, at `c` 0 or
-    /// 1, or at an alpha outside `0 < α <= 1`; a disabled state under the pointer draws no hover
-    /// line; unchecking from partial mixes towards the state with `INDETERMINATE`; the weights of
-    /// each list sum to 1.
+    /// A pass of the fill at `fill` and the line at `line`.
+    fn looks(
+        fill: &[(WidgetState, f32)],
+        line: &[(WidgetState, f32)],
+        opacity: f32,
+    ) -> IndicatorPass {
+        IndicatorPass {
+            fill: Some(IndicatorFill::Looks(fill.to_vec())),
+            line: line.to_vec(),
+            opacity,
+        }
+    }
+
+    /// A pass of the line's colour at `states`, laid at 0.3, and the line at `line`.
+    fn layer(
+        states: &[(WidgetState, f32)],
+        line: &[(WidgetState, f32)],
+        opacity: f32,
+    ) -> IndicatorPass {
+        IndicatorPass {
+            fill: Some(IndicatorFill::LineColor {
+                states: states.to_vec(),
+                alpha: 0.3,
+            }),
+            line: line.to_vec(),
+            opacity,
+        }
+    }
+
+    /// A pass of the line at `line` alone.
+    fn stroke(line: &[(WidgetState, f32)], opacity: f32) -> IndicatorPass {
+        IndicatorPass {
+            fill: None,
+            line: line.to_vec(),
+            opacity,
+        }
+    }
+
+    /// Whether `got` is `want`, every number within 1e-6.
+    fn same_passes(got: &[IndicatorPass], want: &[IndicatorPass]) -> bool {
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        let same = |a: &[(WidgetState, f32)], b: &[(WidgetState, f32)]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.0 == b.0 && near(a.1, b.1))
+        };
+        got.len() == want.len()
+            && got.iter().zip(want).all(|(got, want)| {
+                let fill = match (&got.fill, &want.fill) {
+                    (None, None) => true,
+                    (Some(IndicatorFill::Looks(a)), Some(IndicatorFill::Looks(b))) => same(a, b),
+                    (
+                        Some(IndicatorFill::LineColor { states: a, alpha }),
+                        Some(IndicatorFill::LineColor {
+                            states: b,
+                            alpha: want,
+                        }),
+                    ) => same(a, b) && near(*alpha, *want),
+                    _ => false,
+                };
+                fill && same(&got.line, &want.line) && near(got.opacity, want.opacity)
+            })
+    }
+
+    /// Core C10.2 (design run 11b, ruling Qa; kde-more.md K211): the passes settled, in the hover
+    /// fade and in the check transition, where the platform lays the checked line's colour over the
+    /// unchecked fill and strokes the hover line over the line.
     #[test]
-    fn indicator_line_states_compose_the_check_and_the_hover_line() {
-        let (hover, checked, partial) = (
-            WidgetState::HOVER,
-            WidgetState::CHECKED,
-            WidgetState::INDETERMINATE,
+    fn indicator_passes_are_breeze_s_calls_in_order() {
+        const N: WidgetState = WidgetState::NONE;
+        const H: WidgetState = WidgetState::HOVER;
+        const C: WidgetState = WidgetState::CHECKED;
+        const P: WidgetState = WidgetState::INDETERMINATE;
+        const D: WidgetState = WidgetState::DISABLED;
+        const CH: WidgetState = C.union(H);
+        let fades = [fade_of(H, N, FadeDrawn::Entering)];
+        let one = |x: WidgetState| [(x, 1.0)];
+        type Case = (
+            WidgetState,
+            Option<(WidgetState, f32)>,
+            Option<f32>,
+            Vec<IndicatorPass>,
         );
-        let fades = [fade_of(hover, WidgetState::NONE, FadeDrawn::Entering)];
-        let tabbed = WidgetState::FOCUS_VISIBLE | hover | checked;
-        for state in [WidgetState::NONE, hover, checked | hover, tabbed] {
-            for drawn in [&[][..], &[Some(0.4)][..]] {
-                let faded = fade_states(&fades, state, PartStated::STROKE, drawn);
-                for check in [
-                    None,
-                    Some((checked, f32::NAN)),
-                    Some((checked, f32::INFINITY)),
+        let cases: Vec<Case> = vec![
+            // settled
+            (N, None, None, vec![looks(&one(N), &one(N), 1.0)]),
+            (
+                C,
+                None,
+                None,
+                vec![looks(&one(C), &one(C), 1.0), stroke(&one(C), 1.0)],
+            ),
+            (
+                P,
+                None,
+                None,
+                vec![looks(&one(P), &one(P), 1.0), stroke(&one(P), 1.0)],
+            ),
+            (
+                CH,
+                None,
+                None,
+                vec![
+                    looks(&one(CH), &one(C), 1.0),
+                    stroke(&one(C), 1.0),
+                    stroke(&one(CH), 1.0),
+                ],
+            ),
+            (
+                H,
+                None,
+                None,
+                vec![looks(&one(H), &one(N), 1.0), stroke(&one(H), 1.0)],
+            ),
+            // the hover fade
+            (
+                CH,
+                None,
+                Some(0.4),
+                vec![
+                    looks(&one(CH), &one(C), 1.0),
+                    stroke(&one(C), 1.0),
+                    stroke(&one(CH), 0.4),
+                ],
+            ),
+            (H, None, Some(0.0), vec![looks(&one(H), &one(N), 1.0)]),
+            // the check transition, checking and unchecking
+            (
+                C,
+                Some((C, 0.3)),
+                None,
+                vec![looks(&one(N), &one(N), 1.0), layer(&one(C), &one(N), 0.3)],
+            ),
+            (
+                N,
+                Some((C, 0.7)),
+                None,
+                vec![looks(&one(N), &one(N), 1.0), layer(&one(C), &one(N), 0.7)],
+            ),
+            (
+                P,
+                Some((P, 0.3)),
+                None,
+                vec![looks(&one(N), &one(N), 1.0), layer(&one(P), &one(N), 0.3)],
+            ),
+            (
+                N,
+                Some((P, 0.7)),
+                None,
+                vec![looks(&one(N), &one(N), 1.0), layer(&one(P), &one(N), 0.7)],
+            ),
+            // the same under the pointer, the hover line at the check's progress, or at its own
+            // fade's while that runs
+            (
+                CH,
+                Some((C, 0.3)),
+                None,
+                vec![
+                    looks(&one(H), &one(N), 1.0),
+                    layer(&one(C), &one(N), 0.3),
+                    stroke(&one(CH), 0.3),
+                ],
+            ),
+            (
+                H,
+                Some((C, 0.7)),
+                None,
+                vec![
+                    looks(&one(H), &one(N), 1.0),
+                    layer(&one(C), &one(N), 0.7),
+                    stroke(&one(H), 0.7),
+                ],
+            ),
+            (
+                CH,
+                Some((C, 0.8)),
+                Some(0.25),
+                vec![
+                    looks(&one(H), &one(N), 1.0),
+                    layer(&one(C), &one(N), 0.8),
+                    stroke(&one(CH), 0.25),
+                ],
+            ),
+            // both ends of the transition, and beyond them
+            (C, Some((C, 0.0)), None, vec![looks(&one(N), &one(N), 1.0)]),
+            (C, Some((C, -0.5)), None, vec![looks(&one(N), &one(N), 1.0)]),
+            (CH, Some((C, 0.0)), None, vec![looks(&one(H), &one(N), 1.0)]),
+            (
+                C,
+                Some((C, 1.5)),
+                None,
+                vec![looks(&one(N), &one(N), 1.0), layer(&one(C), &one(N), 1.0)],
+            ),
+            // a progress that is not finite is no transition
+            (
+                C,
+                Some((C, f32::NAN)),
+                None,
+                vec![looks(&one(C), &one(C), 1.0), stroke(&one(C), 1.0)],
+            ),
+            (
+                CH,
+                Some((C, f32::INFINITY)),
+                None,
+                vec![
+                    looks(&one(CH), &one(C), 1.0),
+                    stroke(&one(C), 1.0),
+                    stroke(&one(CH), 1.0),
+                ],
+            ),
+            // disabled under the pointer: no hover line
+            (
+                D | CH,
+                None,
+                None,
+                vec![
+                    looks(&one(D | CH), &one(D | CH), 1.0),
+                    stroke(&one(D | CH), 1.0),
+                ],
+            ),
+            (
+                D | CH,
+                Some((C, 0.5)),
+                None,
+                vec![
+                    looks(&one(D | H), &one(D | H), 1.0),
+                    layer(&one(D | C), &one(D | H), 0.5),
+                ],
+            ),
+        ];
+        for (state, check, hover, want) in cases {
+            let got = indicator_passes(&fades, state, check, &[hover], Some(0.3), Some(true));
+            assert!(
+                same_passes(&got, &want),
+                "{state:?} {check:?} {hover:?}: {got:?} against {want:?}"
+            );
+        }
+        // `FOCUS_VISIBLE` read as `FOCUSED` too
+        let focused = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+        let got = indicator_passes(
+            &fades,
+            WidgetState::FOCUS_VISIBLE | CH,
+            Some((C, 0.5)),
+            &[],
+            Some(0.3),
+            Some(true),
+        );
+        let want = [
+            looks(&one(focused | H), &one(focused), 1.0),
+            layer(&one(focused | C), &one(focused), 0.5),
+            stroke(&one(focused | CH), 0.5),
+        ];
+        assert!(same_passes(&got, &want), "{got:?}");
+    }
+
+    /// Core C10.2: without a `checked_fill_alpha` above 0 and up to 1 there is no layer, and in
+    /// the transition the fill is the two fills mixed by the check's progress; where
+    /// `hover_line_over` is not `Some(true)` the line is recoloured, in the line of every pass.
+    #[test]
+    fn indicator_passes_without_the_stated_facts_mix_the_looks() {
+        const N: WidgetState = WidgetState::NONE;
+        const H: WidgetState = WidgetState::HOVER;
+        const C: WidgetState = WidgetState::CHECKED;
+        const CH: WidgetState = C.union(H);
+        let fades = [fade_of(H, N, FadeDrawn::Entering)];
+        let one = |x: WidgetState| [(x, 1.0)];
+        for alpha in [None, Some(0.0), Some(1.5), Some(-0.3), Some(f32::NAN)] {
+            let got = indicator_passes(&fades, C, None, &[], alpha, Some(true));
+            let want = [looks(&one(C), &one(C), 1.0)];
+            assert!(same_passes(&got, &want), "{alpha:?}: {got:?}");
+            for state in [C, N] {
+                let got = indicator_passes(&fades, state, Some((C, 0.3)), &[], alpha, Some(true));
+                let want = [looks(&[(N, 0.7), (C, 0.3)], &one(N), 1.0)];
+                assert!(same_passes(&got, &want), "{alpha:?}: {got:?}");
+            }
+        }
+        for over in [None, Some(false)] {
+            let passes = |check, drawn: &[Option<f32>]| {
+                indicator_passes(&fades, CH, check, drawn, Some(0.3), over)
+            };
+            let got = passes(None, &[]);
+            let want = [looks(&one(CH), &one(CH), 1.0), stroke(&one(CH), 1.0)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            let got = passes(None, &[Some(0.4)]);
+            let line = [(C, 0.6), (CH, 0.4)];
+            let want = [looks(&one(CH), &line, 1.0), stroke(&line, 1.0)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            let got = passes(Some((C, 0.3)), &[]);
+            let line = [(N, 0.7), (CH, 0.3)];
+            let want = [looks(&one(H), &line, 1.0), layer(&one(C), &line, 0.3)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+        }
+    }
+
+    /// Core C10.2: the weights of every list sum to 1, the fill faded too, at rest and in the
+    /// transition, with the facts stated and without; equal states are one entry.
+    #[test]
+    fn indicator_passes_weights_sum_to_one() {
+        let (hover, checked) = (WidgetState::HOVER, WidgetState::CHECKED);
+        let pressed = WidgetState::PRESSED;
+        let mut press = fade_of(pressed, WidgetState::NONE, FadeDrawn::Leaving);
+        press.properties = PartStated::FILL | PartStated::STROKE;
+        let fades = [
+            fade_of(hover, WidgetState::NONE, FadeDrawn::Both).layered(),
+            press,
+        ];
+        for state in [WidgetState::NONE, hover, checked | hover] {
+            for check in [None, Some((checked, 0.35))] {
+                for drawn in [
+                    vec![],
+                    vec![Some(0.6)],
+                    vec![Some(0.6), Some(0.2)],
+                    vec![None, Some(0.2)],
                 ] {
-                    let lines = indicator_line_states(&fades, state, check, drawn, Some(0.3));
-                    assert_eq!(Some(lines.line), faded, "{state:?} {check:?}");
-                    assert_eq!(lines.inner, None);
+                    for alpha in [None, Some(0.3)] {
+                        for over in [None, Some(true)] {
+                            let passes =
+                                indicator_passes(&fades, state, check, &drawn, alpha, over);
+                            for pass in &passes {
+                                let fill = match &pass.fill {
+                                    None => None,
+                                    Some(IndicatorFill::Looks(states)) => Some(states),
+                                    Some(IndicatorFill::LineColor { states, .. }) => Some(states),
+                                };
+                                for list in fill.into_iter().chain([&pass.line]) {
+                                    assert!(sums_to_one(list), "{state:?} {check:?}: {passes:?}");
+                                    let distinct = list.iter().enumerate().all(|(i, (x, _))| {
+                                        list.iter().skip(i + 1).all(|(y, _)| x != y)
+                                    });
+                                    assert!(distinct, "{state:?} {check:?}: {passes:?}");
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        for (c, alpha) in [
-            (0.5, None),
-            (0.0, Some(0.3)),
-            (1.0, Some(0.3)),
-            (-0.5, Some(0.3)),
-            (1.5, Some(0.3)),
-            (0.5, Some(0.0)),
-            (0.5, Some(1.5)),
-            (0.5, Some(f32::NAN)),
-        ] {
-            let lines = indicator_line_states(&[], checked, Some((checked, c)), &[], alpha);
-            assert_eq!(lines.inner, None, "{c} {alpha:?}");
-            assert_eq!(lines.line, vec![(WidgetState::NONE, 1.0)], "{c} {alpha:?}");
-        }
-        // Under the pointer, no fade running: the hover line at the check's weight over the
-        // unchecked line; its own fade running, at that fade's weight.
-        let lines = indicator_line_states(&fades, checked | hover, Some((checked, 0.3)), &[], None);
-        assert_eq!(
-            lines.line,
-            vec![(WidgetState::NONE, 0.7), (checked | hover, 0.3)]
-        );
-        let lines = indicator_line_states(
-            &fades,
-            checked | hover,
-            Some((checked, 0.8)),
-            &[Some(0.25)],
-            Some(0.5),
-        );
-        assert_eq!(
-            lines.line,
-            vec![(WidgetState::NONE, 0.75), (checked | hover, 0.25)]
-        );
-        let t = (1.0_f32 - 0.8) * 0.8 * 0.5;
-        assert_eq!(
-            lines.inner,
-            Some(vec![
-                (WidgetState::NONE, 0.75 * (1.0 - t)),
-                (checked, 0.75 * t),
-                (checked | hover, 0.25)
-            ])
-        );
-        // Disabled under the pointer: no hover line, the line the unchecked one.
-        let disabled = WidgetState::DISABLED | hover | checked;
-        let lines = indicator_line_states(&fades, disabled, Some((checked, 0.5)), &[], Some(0.3));
-        assert_eq!(lines.line, vec![(WidgetState::DISABLED | hover, 1.0)]);
-        // Unchecking from partial: the layer of the partially checked line.
-        let lines = indicator_line_states(
-            &fades,
-            WidgetState::NONE,
-            Some((partial, 0.4)),
-            &[],
-            Some(0.3),
-        );
-        let t = (1.0_f32 - 0.4) * 0.4 * 0.3;
-        assert_eq!(lines.line, vec![(WidgetState::NONE, 1.0)]);
-        assert_eq!(
-            lines.inner,
-            Some(vec![(WidgetState::NONE, 1.0 - t), (partial, t)])
-        );
-        for lines in [
-            indicator_line_states(&fades, tabbed, Some((checked, 0.35)), &[], Some(0.3)),
-            indicator_line_states(
-                &fades,
-                tabbed,
-                Some((checked, 0.35)),
-                &[Some(0.6)],
-                Some(1.0),
-            ),
-            indicator_line_states(&fades, partial, Some((partial, 0.9)), &[], Some(0.3)),
-        ] {
-            assert!(sums_to_one(&lines.line), "{lines:?}");
-            assert!(lines.inner.as_deref().is_some_and(sums_to_one), "{lines:?}");
-        }
-        // `FOCUS_VISIBLE` read as `FOCUSED` too.
-        let lines = indicator_line_states(&fades, tabbed, Some((checked, 0.5)), &[], None);
-        let focused = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
-        assert_eq!(lines.line, vec![(focused, 0.5), (tabbed | focused, 0.5)]);
     }
 
     /// Core C9.5 (design run 10, "Found outside the groups"; kde-more.md K199): without a weight,
