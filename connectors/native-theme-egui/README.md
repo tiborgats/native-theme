@@ -296,7 +296,10 @@ the theme states one on, over a box the application frames itself. A text
 field's line on some sides only is such a stroke: `input_frame` and
 `text_area_frame` then give a frame with no stroke, its margin holding each
 side's line, and the
-application paints the lines of the field's state over it. A side panel's
+application paints the lines of the field's state over it. A line lies inside
+its box whatever its `StrokeAlign`, which says where the fill ends under it:
+`fill_insets_of` gives how far in, side by side, for a box the application
+fills itself. A side panel's
 width is the application's in egui (`Panel::default_size`); open it at the
 theme's where it states one:
 
@@ -622,7 +625,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   with `paint_edges`. A
   translucent `Inside` or `Center` stroke is composited over the fill
   (`stroke_color_over` does the same for a stroke the application hands a
-  widget).
+  widget). The switch, the sliders, the indicators, a busy bar's bands and a
+  table's frame and rows, which
+  `native-theme-egui-widgets` paints itself, have their fill end where the
+  stroke's `StrokeAlign` says, under the line as stated.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a

@@ -1028,6 +1028,89 @@ fn a_box_a_64th_of_a_pixel_off_the_grid_needs_nothing_more() -> Result<(), Strin
     Ok(())
 }
 
+/// What a box draws over its edge's pixels: the fill by its share of them, under the line, a
+/// line narrower than a pixel by its alpha times its share.
+#[test]
+fn an_edge_pixel_is_covered_by_what_is_drawn_there() {
+    let half = egui::Color32::from_rgba_unmultiplied(0, 0, 0, 128);
+    let none = egui::Stroke::NONE;
+    let line = |width| egui::Stroke::new(width, half);
+    let a = 128.0 / 255.0;
+    for (what, got, want) in [
+        ("a fill alone", edge_cover(half, 0.0, none, 1.0), a),
+        (
+            "a line over the whole fill",
+            edge_cover(half, 0.0, line(1.0), 1.0),
+            1.0 - (1.0 - a) * (1.0 - a),
+        ),
+        (
+            "a line over half the fill",
+            edge_cover(half, 0.5, line(1.0), 1.0),
+            1.0 - (1.0 - a / 2.0) * (1.0 - a),
+        ),
+        (
+            "at two pixels per point its outer pixel lies beside the fill",
+            edge_cover(half, 0.5, line(1.0), 2.0),
+            a,
+        ),
+        (
+            "a line beside the fill",
+            edge_cover(half, 1.0, line(1.0), 1.0),
+            a,
+        ),
+        (
+            "half a pixel of a line over the whole fill",
+            edge_cover(half, 0.0, line(0.5), 1.0),
+            1.0 - (1.0 - a) * (1.0 - a / 2.0),
+        ),
+        (
+            "nothing",
+            edge_cover(egui::Color32::TRANSPARENT, 0.0, none, 1.0),
+            0.0,
+        ),
+    ] {
+        assert!((got - want).abs() < 1e-5, "{what}: {got}, not {want}");
+    }
+}
+
+/// A carried frame's fill under lines side by side ends in from each lined side by the
+/// alignment's share of that line, the corners' radii less by the wider of their two sides.
+#[test]
+fn a_carried_frames_fill_ends_under_its_sides() {
+    use native_theme::{Color, Paint, Stroke, StrokeAlign, StrokeSide};
+    let side = |width| StrokeSide {
+        width,
+        paint: Paint::Solid(Color::BLACK),
+    };
+    let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0));
+    let frame = egui::epaint::RectShape::filled(rect, 6, egui::Color32::WHITE);
+    for (align, share) in [
+        (StrokeAlign::Inside, 0.0),
+        (StrokeAlign::Center, 0.5),
+        (StrokeAlign::Outside, 1.0),
+    ] {
+        let mut part = kde().menu.panel(WidgetState::NONE);
+        part.stroke = Stroke::sides(
+            side(4.0),
+            StrokeSide::default(),
+            StrokeSide::default(),
+            side(2.0),
+            align,
+        );
+        part.stated |= PartStated::STROKE;
+        let drawn = carrier::within_sides(&frame, rect, &part);
+        let (top, left) = (4.0 * share, 2.0 * share);
+        let want = egui::Rect::from_min_max(rect.min + egui::vec2(left, top), rect.max);
+        assert_eq!(drawn.rect, want, "{align:?}");
+        let radius = drawn.corner_radius;
+        assert_eq!(
+            [radius.nw, radius.ne, radius.se, radius.sw].map(f32::from),
+            [6.0 - top, 6.0 - top, 6.0, 6.0 - left],
+            "{align:?}"
+        );
+    }
+}
+
 /// Under a clip without bounds, a box past any screen with K1's layers takes no more than the
 /// cache holds: it is drawn within the bound or not at all.
 #[test]

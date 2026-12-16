@@ -242,7 +242,7 @@ fn a_hovered_checked_items_box_is_the_hovered_checked_indicator() {
         .unwrap();
     let want_line = native_theme_egui::stroke_color_of(&part).unwrap();
     let side = part.min_size[0].unwrap();
-    let found = rects(&out).into_iter().any(|s| {
+    let found = boxes(&out).into_iter().any(|s| {
         s.fill == want_fill && s.stroke.color == want_line && (s.rect.width() - side).abs() < 0.5
     });
     assert!(found, "no box in {want_fill:?} lined {want_line:?}");
@@ -733,7 +733,7 @@ fn shown_in(direction: Direction) -> (Resolved, Shown) {
         .unwrap()
         .unwrap();
     let side = part.min_size[0].unwrap();
-    let indicator = rects(&out)
+    let indicator = boxes(&out)
         .into_iter()
         .find(|s| s.fill == fill && (s.rect.width() - side).abs() < 0.5)
         .map(|s| s.rect)

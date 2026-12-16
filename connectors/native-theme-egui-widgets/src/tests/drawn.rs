@@ -68,9 +68,13 @@ fn a_switch_track_stated_as_none_has_no_outline_and_no_fill() -> TestResult {
     assert_eq!(look.unchecked_background, egui::Color32::TRANSPARENT);
     let (parts, shapes) = drawn_switch(&patched_installed(Preset::Material3, none)?);
     let track = parts.get("track").ok_or("no track")?;
-    let rect = painted_rect(&shapes, track).ok_or("no track painted")?;
-    assert_eq!(rect.fill, egui::Color32::TRANSPARENT);
-    assert_eq!(rect.stroke, egui::Stroke::NONE);
+    let painted = painted_rect(&shapes, track);
+    assert!(
+        painted
+            .as_ref()
+            .is_none_or(|r| r.fill.a() == 0 && r.stroke.is_empty()),
+        "{painted:?}"
+    );
     Ok(())
 }
 
@@ -659,13 +663,7 @@ fn a_checked_switch_reads_its_checked_disabled_and_outlined_thumb() -> TestResul
     let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut true));
     let _ = response(&ctx, at(1.0), add);
     let (out, _) = response(&ctx, at(1.0), add);
-    let thumb = flat(&out.shapes)
-        .into_iter()
-        .find_map(|s| match s {
-            egui::Shape::Circle(c) => Some(c),
-            _ => None,
-        })
-        .ok_or("no thumb drawn")?;
+    let thumb = circles(&out).into_iter().next().ok_or("no thumb drawn")?;
     assert_eq!(
         thumb.stroke,
         egui::Stroke::new(2.0, egui::Color32::from_rgb(0, 255, 0))

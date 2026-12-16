@@ -19,6 +19,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 
+use crate::indicator::{Outline, under_line};
 use crate::{layers, marks, motion, reads, scope};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -160,17 +161,21 @@ fn show_themed<R>(
         (frame.fill, frame.stroke)
     };
     ((painted.fill, painted.stroke), _) = motion::shown(&ctx, (id, None), r, parts, state, look);
-    // the frame's line takes its room in the frame but is drawn once, after the table and the
-    // corners laid over it ([`corners`]), so a translucent line is not drawn twice
-    let frame = painted.stroke(egui::Stroke::new(
-        painted.stroke.width,
-        egui::Color32::TRANSPARENT,
-    ));
+    // the frame's fill and line take their room in the frame but are drawn here: the fill under
+    // the table, in a slot, as far under the line as the theme says; the line once, after the
+    // table and the corners laid over it ([`corners`]), so a translucent one is not drawn twice
+    let frame = painted
+        .fill(egui::Color32::TRANSPARENT)
+        .stroke(egui::Stroke::new(
+            painted.stroke.width,
+            egui::Color32::TRANSPARENT,
+        ));
     let header_before = ctx
         .data(|d| d.get_temp::<Option<egui::Rect>>(id.with("header")))
         .flatten();
     let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
     let slot = layers::Slot::take(ui);
+    let ground = ui.painter().add(egui::Shape::Noop);
     let shown = frame.show(ui, |ui| {
         let own = ui.visuals().clone();
         let table = &mut ui.visuals_mut().table;
@@ -276,8 +281,13 @@ fn show_themed<R>(
     });
     let (out, selected, header, table) = shown.inner;
     let rect = shown.response.rect;
-    let drawn = layers::Drawn::framed(rect, &painted);
+    let end = under_line(&part);
+    let drawn = layers::Drawn::framed(rect, &painted).filled_to(end);
     slot.fill(ui, &part, drawn);
+    let edge = Outline::Box(rect, painted.corner_radius);
+    let hidden = egui::Stroke::new(painted.stroke.width, egui::Color32::TRANSPARENT);
+    let fill = edge.shapes(ui.painter(), Some(painted.fill), hidden, end);
+    ui.painter().set(ground, egui::Shape::Vec(fill));
     corners(ui, rect, &painted, backdrop, (&part, drawn));
     ctx.data_mut(|d| {
         d.insert_temp(id, rect);
@@ -388,9 +398,7 @@ fn corners(
         squares.push(egui::Rect::from_two_pos(corner, centre));
     }
     layers::paint_outer_in(ui, part, drawn, &squares);
-    if frame.stroke.width > 0.0 {
-        painter.rect_stroke(rect, radius, frame.stroke, egui::StrokeKind::Inside);
-    }
+    Outline::Box(rect, radius).paint(painter, None, frame.stroke, under_line(part));
 }
 
 /// The query of a table's part in `state`, of an `alternate` row or not.
@@ -932,20 +940,15 @@ impl Look {
         let lit = inset(rect, &highlight);
         let corners =
             reads::radius_of(&highlight).map_or(square, |radius| to_corner_radius(square, radius));
-        if let Some(fill) = fill {
-            shapes.push(egui::Shape::rect_filled(lit, corners, fill));
-        }
-        if let (Some(width), Some(colour)) = (
+        let line = match (
             reads::stroke_width_of(&highlight),
             reads::stroke_color_of(&highlight),
         ) {
-            shapes.push(egui::Shape::Rect(egui::epaint::RectShape::stroke(
-                lit,
-                corners,
-                egui::Stroke::new(width, colour),
-                egui::StrokeKind::Inside,
-            )));
-        }
+            (Some(width), Some(colour)) => egui::Stroke::new(width, colour),
+            _ => egui::Stroke::NONE,
+        };
+        let lit = Outline::Box(lit, corners);
+        shapes.extend(lit.shapes(&self.measure, fill, line, under_line(&highlight)));
         shapes
     }
 }

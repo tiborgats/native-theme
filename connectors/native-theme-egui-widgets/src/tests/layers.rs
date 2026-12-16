@@ -221,7 +221,6 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
     let (at, disc) = knob(&out).ok_or("no knob")?;
     let outer = disc.radius + disc.stroke.width;
     let box_ = egui::Rect::from_center_size(disc.center, egui::Vec2::splat(outer + outer));
-    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
     let feather = ctx.tessellation_options(|o| {
         if o.feathering {
             o.feathering_size_in_pixels
@@ -229,11 +228,8 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
             0.0
         }
     });
-    let stroke = if disc.stroke.width > 0.0 {
-        alpha(disc.stroke.color)
-    } else {
-        0.0
-    };
+    let ppp = ctx.pixels_per_point();
+    let fill_end = crate::indicator::under_line(&rest) * disc.stroke.width;
     let want = native_theme_egui::shadow_shape(
         box_,
         [f32::from(u8::MAX); 4],
@@ -242,7 +238,7 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
         native_theme_egui::Under {
             pixels_per_point: ctx.pixels_per_point(),
             feather,
-            cover: 1.0 - (1.0 - alpha(disc.fill)) * (1.0 - stroke),
+            cover: native_theme_egui::edge_cover(disc.fill, fill_end, disc.stroke, ppp),
             clip: ctx.content_rect(),
         },
     );

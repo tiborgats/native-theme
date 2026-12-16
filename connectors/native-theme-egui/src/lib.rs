@@ -119,7 +119,7 @@ pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
 pub use popups::{draw_layer_at, register_popup};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
-pub use shadow::{Under, corners_of, shadow_shape};
+pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};

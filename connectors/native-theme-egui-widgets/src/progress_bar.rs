@@ -10,6 +10,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
+use crate::indicator::{Outline, inset_box, under_line};
 use crate::parts::Parts;
 use crate::{reads, scope};
 
@@ -262,15 +263,17 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
             &mut Vec::new(),
         )
         .unwrap_or(ui.visuals().extreme_bg_color);
-        painter.rect_filled(rect, track_radius, ground);
-        if let Some((line, color)) = bar.outline {
-            painter.rect_stroke(
-                rect,
-                track_radius,
-                egui::Stroke::new(line, color),
-                egui::StrokeKind::Inside,
-            );
-        } else if sided(&track) {
+        let outline = match bar.outline {
+            Some((line, color)) => egui::Stroke::new(line, color),
+            None => egui::Stroke::NONE,
+        };
+        Outline::Box(rect, track_radius.into()).paint(
+            painter,
+            Some(ground),
+            outline,
+            under_line(&track),
+        );
+        if bar.outline.is_none() && sided(&track) {
             native_theme_egui::paint_edges(painter, rect, &track);
         }
         let radius = reads::radius(&fill, Some(rect.width()), Some(rect.height()))
@@ -283,26 +286,32 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
             ui.ctx()
                 .request_repaint_after_secs(next_step(time, period, n) as f32);
         }
-        let start = look.start(time, moving);
-        let pairs = rect.width() / (look.width + look.width);
-        let uv = egui::Rect::from_min_max(egui::pos2(start, 0.0), egui::pos2(start + pairs, 1.0));
-        let texture = bands(ui.ctx(), &look);
-        painter.add(
-            egui::epaint::RectShape::filled(rect, radius, egui::Color32::WHITE)
-                .with_texture(texture, uv),
-        );
         let line = reads::stroke_width_of(&fill)
             .and_then(scope::length)
             .filter(|w| *w > 0.0)
             .zip(reads::stroke_color_of(&fill));
-        if let Some((line, color)) = line {
-            painter.rect_stroke(
-                rect,
-                radius,
-                egui::Stroke::new(line, color),
-                egui::StrokeKind::Inside,
-            );
+        let line = match line {
+            Some((line, color)) => egui::Stroke::new(line, color),
+            None => egui::Stroke::NONE,
+        };
+        // the bands end under the line as a fill does, each staying where it is on the bar
+        let inset = under_line(&fill) * line.width;
+        let pair = look.width + look.width;
+        let (left, pairs) = (inset / pair, rect.width() / pair);
+        let start = look.start(time, moving);
+        let uv = egui::Rect::from_min_max(
+            egui::pos2(start + left, 0.0),
+            egui::pos2(start + pairs - left, 1.0),
+        );
+        let texture = bands(ui.ctx(), &look);
+        let (place, corners) = inset_box(rect, radius.into(), inset);
+        let mut stripes = egui::epaint::RectShape::filled(place, corners, egui::Color32::WHITE)
+            .with_texture(texture, uv);
+        if inset > 0.0 {
+            stripes = stripes.with_round_to_pixels(false);
         }
+        painter.add(stripes);
+        Outline::Box(rect, radius.into()).paint(painter, None, line, under_line(&fill));
         response
     })
 }

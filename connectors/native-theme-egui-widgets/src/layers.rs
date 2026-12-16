@@ -5,7 +5,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{PartStated, PartStyle, ShadowLayer};
-use native_theme_egui::{Under, shadow_shape};
+use native_theme_egui::{Under, edge_cover, shadow_shape};
 
 /// The box a widget draws: its rectangle and corners, the fill and stroke it draws over its own
 /// edge, whether the tessellator puts its edges on whole pixels (a rectangle drawn with its
@@ -17,6 +17,9 @@ pub(crate) struct Drawn {
     corners: egui::CornerRadius,
     fill: egui::Color32,
     stroke: egui::Stroke,
+    /// How far in from the edge the fill ends, in points: at the stroke's inner edge, as egui's
+    /// tessellator ends one, unless [`Self::filled_to`] says otherwise.
+    fill_end: f32,
     snapped: bool,
     opacity: Option<f32>,
 }
@@ -30,6 +33,7 @@ impl Drawn {
             corners: visuals.corner_radius,
             fill: visuals.weak_bg_fill,
             stroke: visuals.bg_stroke,
+            fill_end: visuals.bg_stroke.width,
             snapped: true,
             opacity: None,
         }
@@ -46,6 +50,7 @@ impl Drawn {
             corners,
             fill,
             stroke: egui::Stroke::NONE,
+            fill_end: 0.0,
             snapped: true,
             opacity: None,
         }
@@ -59,6 +64,7 @@ impl Drawn {
             corners: frame.corner_radius,
             fill: frame.fill,
             stroke: frame.stroke,
+            fill_end: frame.stroke.width,
             snapped: true,
             opacity: None,
         }
@@ -72,8 +78,18 @@ impl Drawn {
             corners: egui::CornerRadius::same(u8::MAX),
             fill,
             stroke,
+            fill_end: stroke.width,
             snapped: false,
             opacity: None,
+        }
+    }
+
+    /// The box with its fill ending `under_line` of its line's width in from its edge
+    /// ([`crate::indicator::under_line`]), where this crate paints the two.
+    pub(crate) fn filled_to(self, under_line: f32) -> Self {
+        Self {
+            fill_end: under_line * self.stroke.width,
+            ..self
         }
     }
 
@@ -172,8 +188,7 @@ fn layers_of(part: &PartStyle) -> Option<&[ShadowLayer]> {
 }
 
 /// What a widget's layers are drawn with ([`Under`]): `ui`'s pixels per point, the context's
-/// soft edge, and what the widget draws over its own edge, its fill's alpha and, under a stroke,
-/// `1 − (1 − f)(1 − s)`.
+/// soft edge, and what the widget draws over its own edge ([`edge_cover`]).
 fn under(ui: &egui::Ui, drawn: Drawn) -> Under {
     let feather = ui.ctx().tessellation_options(|o| {
         if o.feathering {
@@ -182,17 +197,11 @@ fn under(ui: &egui::Ui, drawn: Drawn) -> Under {
             0.0
         }
     });
-    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
-    let fill = alpha(drawn.fill);
-    let stroke = if drawn.stroke.width > 0.0 {
-        alpha(drawn.stroke.color)
-    } else {
-        0.0
-    };
+    let pixels_per_point = ui.pixels_per_point();
     Under {
-        pixels_per_point: ui.pixels_per_point(),
+        pixels_per_point,
         feather,
-        cover: 1.0 - (1.0 - fill) * (1.0 - stroke),
+        cover: edge_cover(drawn.fill, drawn.fill_end, drawn.stroke, pixels_per_point),
         clip: ui.clip_rect(),
     }
 }

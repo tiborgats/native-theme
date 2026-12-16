@@ -410,7 +410,10 @@ would lose the line it draws today. *Built:*
 
 - `pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4]` (top, right, bottom, left) and
   `pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle)`, which fills one thin rectangle per stated
-  side, inside, across or outside the edge as the stroke says.
+  side, inside the box whatever its `align`, which says where the fill ends (`pub fn fill_insets_of(part: &PartStyle) -> [f32; 4]`).
+  A connector draws the fill first, on the box inset by 0, half or the whole line's width with its corners' radii less by the
+  same, then the line over it; where a toolkit's own widget draws the part, the contract's border colour, and the limit is
+  recorded (design run 13, 2026-12-16).
 - `panel_edge` reads the one side stated. egui paints a panel's line on the edge that faces the content, which is the side
   B19 states for a bar at the bottom and S2 for a side bar.
 - A field and any other box of ours draws its sides with `paint_edges`. Frames egui draws get theirs in E10.

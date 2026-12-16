@@ -348,7 +348,13 @@ pub(crate) fn draw_carried(
         let under = Under {
             pixels_per_point,
             feather,
-            cover: cover_of(frame),
+            // egui's tessellator ends a frame's fill at its stroke's inner edge
+            cover: super::edge_cover(
+                frame.fill,
+                frame.stroke.width,
+                frame.stroke,
+                pixels_per_point,
+            ),
             clip: clipped.clip_rect.intersect(screen),
         };
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, (fade, rounded), under));
@@ -398,17 +404,32 @@ fn fade_of(
     close.then_some(fade)
 }
 
-/// What the frame draws over its own edge: its fill's alpha, under a stroke `1 − (1 − f)(1 − s)`
-/// ([`Under::cover`]).
-fn cover_of(frame: &egui::epaint::RectShape) -> f32 {
-    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
-    let fill = alpha(frame.fill);
-    let stroke = if frame.stroke.width > 0.0 {
-        alpha(frame.stroke.color)
-    } else {
-        0.0
-    };
-    1.0 - (1.0 - fill) * (1.0 - stroke)
+/// `frame` on `rect`, its box as drawn, with its fill ending under the lines of `part`, which
+/// are drawn side by side over it, where their stroke says ([`crate::fill_insets_of`]), each
+/// corner's radius less by the wider of the two sides it joins.
+pub(super) fn within_sides(
+    frame: &egui::epaint::RectShape,
+    rect: egui::Rect,
+    part: &PartStyle,
+) -> egui::epaint::RectShape {
+    let insets = crate::mapping::fill_insets_of(part);
+    let mut frame = frame.clone();
+    if insets == [0.0; 4] {
+        return frame;
+    }
+    let [top, right, bottom, left] = insets;
+    // in from the rectangle as the tessellator would have rounded it
+    frame.round_to_pixels = Some(false);
+    frame.rect = rect;
+    frame.rect.min += egui::vec2(left, top);
+    frame.rect.max -= egui::vec2(right, bottom);
+    let less = |radius: u8, a: f32, b: f32| (f32::from(radius) - a.max(b)).max(0.0).round() as u8;
+    let radius = &mut frame.corner_radius;
+    radius.nw = less(radius.nw, top, left);
+    radius.ne = less(radius.ne, top, right);
+    radius.sw = less(radius.sw, bottom, left);
+    radius.se = less(radius.se, bottom, right);
+    frame
 }
 
 /// The shapes of a carried frame: the part's outer layers in the carrier's place (the carrier
@@ -443,7 +464,10 @@ fn drawn(
         ))),
         None => shapes.push(egui::Shape::Rect(carried.clone())),
     }
-    shapes.push(egui::Shape::Rect(frame.clone()));
+    shapes.push(egui::Shape::Rect(match &entry.sides {
+        Some(part) => within_sides(frame, rect, part),
+        None => frame.clone(),
+    }));
     if let Some(layers) = &entry.layers {
         shapes.push(faded(super::shadow_shape(
             rect, corners, layers, true, under,

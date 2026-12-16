@@ -3035,9 +3035,10 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
 }
 
 /// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
-/// 1 and 2 px wide, inside the edge, centred on it or outside it, is one rectangle of the
-/// line's colour along that side, in that band on whole pixels, and nothing is painted on the
-/// other three; `edge_strokes_of` gives that side alone.
+/// 1 and 2 px wide, is one rectangle of the line's colour along the inside of that side, on
+/// whole pixels, whatever the stroke's alignment, and nothing is painted on the other three;
+/// `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
+/// line's outer edge, its centre line or its inner edge, as the alignment says.
 #[test]
 fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{InputRule, WidgetPatchMap};
@@ -3068,28 +3069,21 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                     let expected = (i == side).then(|| egui::Stroke::new(width, colour));
                     assert_eq!(*stroke, expected, "{at}: side {i}");
                 }
-                let (beyond, within) = match align {
-                    StrokeAlign::Inside => (0.0, width),
-                    StrokeAlign::Center => (0.5 * width, 0.5 * width),
-                    _ => (width, 0.0),
+                let end = match align {
+                    StrokeAlign::Inside => 0.0,
+                    StrokeAlign::Center => 0.5 * width,
+                    _ => width,
                 };
+                for (i, inset) in super::fill_insets_of(&part).into_iter().enumerate() {
+                    let expected = if i == side { end } else { 0.0 };
+                    assert_eq!(inset, expected, "{at}: side {i}");
+                }
                 let (x, y) = (field.x_range(), field.y_range());
                 let band = match side {
-                    0 => {
-                        egui::Rect::from_x_y_ranges(x, field.top() - beyond..=field.top() + within)
-                    }
-                    1 => egui::Rect::from_x_y_ranges(
-                        field.right() - within..=field.right() + beyond,
-                        y,
-                    ),
-                    2 => egui::Rect::from_x_y_ranges(
-                        x,
-                        field.bottom() - within..=field.bottom() + beyond,
-                    ),
-                    _ => egui::Rect::from_x_y_ranges(
-                        field.left() - beyond..=field.left() + within,
-                        y,
-                    ),
+                    0 => egui::Rect::from_x_y_ranges(x, field.top()..=field.top() + width),
+                    1 => egui::Rect::from_x_y_ranges(field.right() - width..=field.right(), y),
+                    2 => egui::Rect::from_x_y_ranges(x, field.bottom() - width..=field.bottom()),
+                    _ => egui::Rect::from_x_y_ranges(field.left()..=field.left() + width, y),
                 };
                 let ctx = egui::Context::default();
                 let out = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
@@ -3105,8 +3099,6 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                     .collect();
                 assert_eq!(painted.len(), 1, "{at}: {painted:?}");
                 let rect = painted.first().ok_or("nothing painted")?;
-                // on whole pixels at the context's one pixel per point
-                let band = egui::emath::GuiRounding::round_to_pixels(band, 1.0);
                 assert_eq!(rect.rect, band, "{at}");
                 assert_eq!(rect.fill, colour, "{at}");
                 assert_eq!(rect.stroke, egui::Stroke::NONE, "{at}");
@@ -3330,9 +3322,10 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
-/// `paint_edges` at 1 pixel per point keeps a line thinner than a pixel that rounding would
-/// empty: each side of a 0.4 px line inside a box on the grid is one physical pixel wide, on
-/// the edge's inner side. Test data, no platform's value.
+/// `paint_edges` at 1 pixel per point draws a line narrower than a pixel one physical pixel
+/// wide at its share of the alpha: each side of a 0.4 px line of a box on the grid lies along
+/// the edge's inner side, the left and right ones between the others. Test data, no platform's
+/// value.
 #[test]
 fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{InputRule, WidgetPatchMap};
@@ -3357,17 +3350,19 @@ fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::er
         .shapes
         .iter()
         .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(rect) => Some(rect.rect),
+            egui::Shape::Rect(rect) => Some(rect),
             _ => None,
         })
+        .inspect(|shape| assert_eq!(shape.fill, super::to_color32(LINE).gamma_multiply(0.4)))
+        .map(|shape| shape.rect)
         .map(|b| [b.min.x, b.min.y, b.max.x, b.max.y])
         .collect();
     painted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let mut want = vec![
         [10.0, 20.0, 110.0, 21.0],
         [10.0, 49.0, 110.0, 50.0],
-        [10.0, 20.0, 11.0, 50.0],
-        [109.0, 20.0, 110.0, 50.0],
+        [10.0, 21.0, 11.0, 49.0],
+        [109.0, 21.0, 110.0, 49.0],
     ];
     want.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     assert_eq!(painted, want);

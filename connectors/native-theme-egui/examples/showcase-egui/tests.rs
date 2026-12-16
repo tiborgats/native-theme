@@ -7595,7 +7595,11 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             line_in.min + egui::vec2(pl, pt),
             line_in.max - egui::vec2(pr, pb),
         );
-        let selected = lit(&table_lit, selected).intersect(table_in);
+        // and laid on whole pixels, as the tessellator would
+        let selected = egui::emath::GuiRounding::round_to_pixels(
+            lit(&table_lit, selected).intersect(table_in),
+            harness.ctx.pixels_per_point(),
+        );
         // the highlight, over the row's own fill where the theme states one
         assert_eq!(
             corners_of(&harness, selected, drawn_fill(&table_lit)),
@@ -7632,9 +7636,12 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             "{preset}: the frame's two lower corners after the rows"
         );
         if let Some(width) = stroke_width_of(&l.container(table_rest)) {
+            let width = drawn_width(&harness, width);
+            let ppp = harness.ctx.pixels_per_point();
+            let edge = egui::emath::GuiRounding::round_to_pixels(frame, ppp);
             assert!(
                 after.iter().any(|s| matches!(s, egui::Shape::Rect(r)
-                    if r.stroke.width == width && r.fill.a() == 0 && near_rect(r.rect, frame))),
+                    if r.stroke.width == width && r.fill.a() == 0 && near_rect(r.rect, edge))),
                 "{preset}: the frame's line once more over the corners"
             );
         }
@@ -8031,10 +8038,16 @@ fn the_data_tables_first_column_keeps_its_widest_text() -> Result<(), String> {
     Ok(())
 }
 
+/// How wide the widgets crate draws a line `width` points wide: no narrower than a pixel.
+fn drawn_width(harness: &Harness<'_, App>, width: f32) -> f32 {
+    width.max(1.0 / harness.ctx.pixels_per_point())
+}
+
 /// The frame `table::Table` draws round the table the page records as `kind`, its first title
 /// recorded as `title`, in light: the smallest rectangle round that title stroked as wide as
 /// the frame's line, in any state's colour, and not filled, as the line is drawn after the
-/// table; where the frame has no line, the smallest round it filled in its fill.
+/// table, a line narrower than a pixel one pixel wide; where the frame has no line, the
+/// smallest round it filled in its fill.
 fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, String> {
     let title = if kind == "theme map" {
         "theme map header"
@@ -8063,7 +8076,7 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
                     && if frame.stroke.is_empty() {
                         s.fill == frame.fill
                     } else {
-                        s.stroke.width == frame.stroke.width
+                        s.stroke.width == drawn_width(harness, frame.stroke.width)
                             && s.stroke.color.a() > 0
                             && s.fill.a() == 0
                     } =>
@@ -8292,7 +8305,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                     .filter(|r| {
                         // in the focused view's colour while the window has the focus
                         near_rect(r.rect, framed)
-                            && r.stroke.width == frame.stroke.width
+                            && r.stroke.width == drawn_width(&harness, frame.stroke.width)
                             && r.stroke.color.a() > 0
                             && r.fill.a() == 0
                             && r.corner_radius == frame.corner_radius

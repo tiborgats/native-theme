@@ -7,6 +7,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, register_focus_shape};
 
+use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, reads, scope};
 
@@ -670,16 +671,27 @@ fn switch_ui(
     let half = 0.5 * g.track.y.max(diameter);
     let ends = (track.left() + half)..=(track.right() - half);
     let centre = egui::pos2(egui::lerp(ends, position), track.center().y);
-    // Faded as one: the track over the ground; its outline, drawn inside it, and the thumb and
-    // its outline over the track.
+    // Where the track's and the thumb's fills end under their outlines, which lie inside them.
+    let track_end = resolved
+        .map(|r| under_line(&r.switch.track(state)))
+        .unwrap_or_default();
+    let thumb_end = part.as_ref().map(under_line).unwrap_or_default();
+    // Faded as one: the track over the ground, the thumb over the track, each outline over as
+    // much of its own fill as lies under it.
     let on_ground = ground.map(|ground| ground.blend(fill));
     let faded = |under: Option<egui::Color32>, colour: egui::Color32| match under {
         Some(under) => as_one(under, colour),
         None => colour,
     };
-    let edge = edge.map(|(colour, width)| egui::Stroke::new(width, faded(on_ground, colour)));
-    let thumb_edge =
-        thumb_edge.map(|(colour, width)| egui::Stroke::new(width, faded(on_ground, colour)));
+    let under = |ground: Option<egui::Color32>, fill: egui::Color32, end: f32| {
+        ground.map(|ground| ground.blend(fill.gamma_multiply(1.0 - end)))
+    };
+    let edge = edge.map(|(colour, width)| {
+        egui::Stroke::new(width, faded(under(*ground, fill, track_end), colour))
+    });
+    let thumb_edge = thumb_edge.map(|(colour, width)| {
+        egui::Stroke::new(width, faded(under(on_ground, thumb, thumb_end), colour))
+    });
     let (fill, thumb) = (faded(*ground, fill), faded(on_ground, thumb));
     let painter = ui.painter();
     // While the thumb travels, the unchecked fill and over it the checked one from the track's
@@ -701,42 +713,34 @@ fn switch_ui(
                 .unwrap_or(sw.checked_background),
         ],
     };
+    let edge = edge.unwrap_or(egui::Stroke::NONE);
+    let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
     let fill = if position > 0.0 && position < 1.0 {
         let under = ground.map(|ground| ground.blend(off));
-        painter.rect_filled(track, radius, faded(*ground, off));
+        let off = Some(faded(*ground, off));
+        Outline::Box(track, radius).paint(painter, off, hidden, track_end);
         let mut reached = track;
-        reached.set_right((centre.x + 0.5 * diameter).min(track.right()));
-        painter.rect_filled(reached, radius, faded(under, on));
-        egui::Color32::TRANSPARENT
+        // the checked fill ends at the thumb's far edge, not as far within it as under a line
+        let far = centre.x + 0.5 * diameter + track_end * edge.width;
+        reached.set_right(far.min(track.right()));
+        let on = Some(faded(under, on));
+        Outline::Box(reached, radius).paint(painter, on, hidden, track_end);
+        None
     } else {
-        fill
+        Some(fill)
     };
-    painter.rect(
-        track,
-        radius,
-        fill,
-        edge.unwrap_or(egui::Stroke::NONE),
-        egui::StrokeKind::Inside,
-    );
-    // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so the
-    // thumb's outline is drawn inside its diameter. An outline as wide as the thumb's radius
-    // fills it, and epaint draws no circle whose radius is not above 0
-    // (`tessellator.rs:1494-1496`), so that thumb is a disc in the outline's colour.
+    Outline::Box(track, radius).paint(painter, fill, edge, track_end);
     let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
-    let inner = 0.5 * diameter - stroke.width;
     // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
     // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
     let knob = egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter));
-    let drawn = layers::Drawn::round(knob, thumb, stroke).faded(ground.map(|_| alpha));
+    let drawn = layers::Drawn::round(knob, thumb, stroke)
+        .filled_to(thumb_end)
+        .faded(ground.map(|_| alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    let painter = ui.painter();
-    if inner > 0.0 {
-        painter.circle(centre, inner, thumb, stroke);
-    } else {
-        painter.circle_filled(centre, 0.5 * diameter, stroke.color);
-    }
+    Outline::Circle(centre, 0.5 * diameter).paint(ui.painter(), Some(thumb), stroke, thumb_end);
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
     }

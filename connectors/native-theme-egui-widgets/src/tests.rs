@@ -32,6 +32,7 @@ mod button;
 mod combo_list;
 mod dialog;
 mod drawn;
+mod edges;
 mod focus_line;
 mod indicator;
 mod keys;
@@ -345,14 +346,45 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// [`rects`], a fill and the line drawn over it as one rectangle, the line's with that fill.
+fn boxes(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
+    let mut boxes: Vec<egui::epaint::RectShape> = Vec::new();
+    for mut shape in rects(out) {
+        let under = boxes.pop_if(|under| {
+            under.stroke.width == 0.0
+                && shape.fill == egui::Color32::TRANSPARENT
+                && shape.stroke.width > 0.0
+                && shape.rect.contains_rect(under.rect)
+                && (shape.rect.center() - under.rect.center()).length() < 0.01
+        });
+        if let Some(under) = under {
+            shape.fill = under.fill;
+        }
+        boxes.push(shape);
+    }
+    boxes
+}
+
+/// The circles drawn, a fill and the line drawn over it as one circle, the line's with that
+/// fill.
 fn circles(out: &egui::FullOutput) -> Vec<egui::epaint::CircleShape> {
-    flat(&out.shapes)
-        .into_iter()
-        .filter_map(|s| match s {
-            egui::Shape::Circle(c) => Some(c),
-            _ => None,
-        })
-        .collect()
+    let mut circles: Vec<egui::epaint::CircleShape> = Vec::new();
+    for shape in flat(&out.shapes) {
+        let egui::Shape::Circle(mut circle) = shape else {
+            continue;
+        };
+        let under = circles.pop_if(|under| {
+            under.stroke.width == 0.0
+                && circle.fill == egui::Color32::TRANSPARENT
+                && circle.stroke.width > 0.0
+                && circle.center == under.center
+        });
+        if let Some(under) = under {
+            circle.fill = under.fill;
+        }
+        circles.push(circle);
+    }
+    circles
 }
 
 fn node(out: &egui::FullOutput, id: egui::Id) -> egui::accesskit::Node {
@@ -683,7 +715,7 @@ fn the_switch_draws_the_stated_outlines() {
                         .map(|(colour, width)| (width, colour))
                 };
                 // The track, painted after the layout's frame of the same size.
-                let track = rects(&out)
+                let track = boxes(&out)
                     .into_iter()
                     .rev()
                     .find(|r| r.rect.size() == g.track)
@@ -3460,12 +3492,8 @@ fn layers_for(
             0.0
         }
     });
-    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
-    let stroke = if drawn.stroke.width > 0.0 {
-        alpha(drawn.stroke.color)
-    } else {
-        0.0
-    };
+    // egui's tessellator ends a frame's fill at its stroke's inner edge
+    let (fill, line) = (drawn.fill, drawn.stroke);
     let r = drawn.corner_radius;
     native_theme_egui::shadow_shape(
         drawn.rect.round_to_pixels(ppp),
@@ -3475,7 +3503,7 @@ fn layers_for(
         native_theme_egui::Under {
             pixels_per_point: ppp,
             feather,
-            cover: 1.0 - (1.0 - alpha(drawn.fill)) * (1.0 - stroke),
+            cover: native_theme_egui::edge_cover(fill, line.width, line, ppp),
             clip: ctx.content_rect(),
         },
     )

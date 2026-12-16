@@ -27,8 +27,9 @@ pub(crate) struct Indicator {
 }
 
 /// Where the fill of `part` ends under its line, as a share of the line's width from its outer
-/// edge: 0 under a line inside the part's edge, half under one centred on it, 1 under one
-/// outside it, and where the part states no line of this version's, as egui ends it.
+/// edge, the part's, which the line lies inside at every alignment: 0 under a line inside the
+/// fill, half under one centred on the fill's edge, 1 under one outside it, and where the part
+/// states no line of this version's, as egui ends it.
 pub(crate) fn under_line(part: &PartStyle) -> f32 {
     let align = match part.stroke.prevailing() {
         Stroke::Uniform { align, .. } => align,
@@ -103,16 +104,13 @@ impl Indicator {
     }
 
     /// Paints the fill and the line, pass by pass, in `outline`: `look` the fill and the line of
-    /// the indicator at a state. Every line lies inside the outline's edge, as egui's own does,
-    /// and every fill ends where the part's stroke says it lies (`StrokeAlign`): under the whole
-    /// line, at its centre line, or at its inner edge.
+    /// the indicator at a state ([`Outline::paint`]).
     pub(crate) fn paint(
         &self,
         painter: &egui::Painter,
         outline: Outline,
         look: impl Fn(WidgetState) -> (egui::Color32, egui::Stroke),
     ) {
-        let outline = outline.snapped(painter);
         let line_at = |states: &[(WidgetState, f32)]| {
             let line = FlagFades::<PartStated>::mix_lines(states, |state| Some(look(state).1));
             line.unwrap_or(egui::Stroke::NONE)
@@ -128,19 +126,15 @@ impl Indicator {
                 }
                 _ => None,
             };
-            if let Some(fill) = fill {
-                let fill = fill.gamma_multiply(pass.opacity);
-                painter.add(outline.filled(self.under_line * line.width, fill));
-            }
+            let fill = fill.map(|fill| fill.gamma_multiply(pass.opacity));
             let line = egui::Stroke::new(line.width, line.color.gamma_multiply(pass.opacity));
-            if line.width > 0.0 {
-                painter.add(outline.lined(line));
-            }
+            outline.paint(painter, fill, line, self.under_line);
         }
     }
 }
 
-/// The edge of an indicator.
+/// The edge of a part this crate paints itself: an indicator, a switch's track or thumb, a
+/// slider's handle, a busy bar, a table's frame or the highlight of its row.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Outline {
     Box(egui::Rect, egui::CornerRadius),
@@ -162,18 +156,47 @@ impl Outline {
         }
     }
 
+    /// Paints `fill` and over it `line` ([`Self::shapes`]).
+    pub(crate) fn paint(
+        self,
+        painter: &egui::Painter,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+        under_line: f32,
+    ) {
+        painter.extend(self.shapes(painter, fill, line, under_line));
+    }
+
+    /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
+    /// shape of its own, which ends `under_line` of the line's width in from the edge
+    /// ([`under_line`]), its corners' radii less by as much. A line narrower than a physical
+    /// pixel is one pixel wide at that share of its alpha.
+    pub(crate) fn shapes(
+        self,
+        painter: &egui::Painter,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+        under_line: f32,
+    ) -> Vec<egui::Shape> {
+        let outline = self.snapped(painter);
+        let fill = fill.filter(|fill| *fill != egui::Color32::TRANSPARENT);
+        let pixels = line.width * painter.pixels_per_point();
+        let drawn = if pixels < 1.0 {
+            let width = 1.0 / painter.pixels_per_point();
+            egui::Stroke::new(width, line.color.gamma_multiply(pixels))
+        } else {
+            line
+        };
+        let fill = fill.map(|fill| outline.filled(under_line * line.width, fill));
+        let line = (!line.is_empty()).then(|| outline.lined(drawn));
+        fill.into_iter().chain(line).collect()
+    }
+
     /// This shape `inset` from its edge, filled.
     pub(crate) fn filled(self, inset: f32, fill: egui::Color32) -> egui::Shape {
         match self {
             Self::Box(rect, corners) => {
-                let corner = |radius: u8| (f32::from(radius) - inset).max(0.0).round() as u8;
-                let corners = egui::CornerRadius {
-                    nw: corner(corners.nw),
-                    ne: corner(corners.ne),
-                    sw: corner(corners.sw),
-                    se: corner(corners.se),
-                };
-                let rect = rect.shrink(inset);
+                let (rect, corners) = inset_box(rect, corners, inset);
                 egui::epaint::RectShape::filled(rect, corners, fill)
                     .with_round_to_pixels(false)
                     .into()
@@ -190,12 +213,30 @@ impl Outline {
             Self::Box(rect, corners) => {
                 egui::Shape::rect_stroke(rect, corners, line, egui::StrokeKind::Inside)
             }
-            // epaint strokes a circle outside its radius
-            Self::Circle(centre, radius) => {
-                egui::Shape::circle_stroke(centre, (radius - line.width).max(0.0), line)
+            // epaint strokes a circle outside its radius, and draws none whose radius is not above
+            // 0 (`tessellator.rs`, `tessellate_circle`): a line as wide as the radius fills it
+            Self::Circle(centre, radius) if radius > line.width => {
+                egui::Shape::circle_stroke(centre, radius - line.width, line)
             }
+            Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
         }
     }
+}
+
+/// `rect` and its `corners` `inset` from the edge, egui's radii whole points.
+pub(crate) fn inset_box(
+    rect: egui::Rect,
+    corners: egui::CornerRadius,
+    inset: f32,
+) -> (egui::Rect, egui::CornerRadius) {
+    let corner = |radius: u8| (f32::from(radius) - inset).max(0.0).round() as u8;
+    let corners = egui::CornerRadius {
+        nw: corner(corners.nw),
+        ne: corner(corners.ne),
+        sw: corner(corners.sw),
+        se: corner(corners.se),
+    };
+    (rect.shrink(inset), corners)
 }
 
 /// The fill and the line the theme states of `part`, `own`'s where it states none; those of a

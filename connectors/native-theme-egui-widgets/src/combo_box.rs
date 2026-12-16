@@ -5,7 +5,7 @@ use native_theme_egui::native_theme::{
     PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
-use native_theme_egui::{padding_of, register_popup, stroke_width_of};
+use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
@@ -574,9 +574,11 @@ impl RowLook {
         .flatten()
         .collect();
         let first = |bit: PartStated| parts.iter().find(|(p, _)| p.stated.contains(bit)).copied();
+        let fill = first(PartStated::FILL).and_then(|(p, home)| reads::fill(p, home, unmapped));
         Self {
-            fill: first(PartStated::FILL).and_then(|(p, home)| reads::fill(p, home, unmapped)),
-            line: first(PartStated::STROKE).and_then(|(p, _)| reads::stroke_color_of(p)),
+            fill,
+            line: first(PartStated::STROKE)
+                .and_then(|(p, _)| Some(stroke_color_over(p, reads::stroke_color_of(p)?, fill))),
             width: first(PartStated::STROKE)
                 .and_then(|(p, _)| reads::stroke_width_of(p))
                 .and_then(scope::length),

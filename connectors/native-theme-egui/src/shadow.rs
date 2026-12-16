@@ -107,8 +107,8 @@ pub struct Under {
     /// The width of epaint's soft edge in physical pixels
     /// (`TessellationOptions::feathering_size_in_pixels`); 0 where it is off.
     pub feather: f32,
-    /// The alpha of what the part draws over its own edge: the fill's, under a stroke
-    /// `1 − (1 − f)(1 − s)`, 0 with neither.
+    /// The alpha of what the part draws over its own edge's pixels ([`edge_cover`]), 0 where it
+    /// draws nothing there.
     pub cover: f32,
     /// Where, in points, the shadows can be seen: the painter's clip rectangle in a widget
     /// (`Ui::clip_rect`), the shape's own (`ClippedShape::clip_rect`) in the plugin;
@@ -135,6 +135,24 @@ pub fn shadow_shape(
         Some(mesh) if !mesh.is_empty() => egui::Shape::Mesh(mesh),
         _ => egui::Shape::Noop,
     }
+}
+
+/// The alpha of what a box draws over the pixels of its own edge ([`Under::cover`]): its `fill`
+/// by the share of such a pixel it reaches, ending `fill_end` points in from the edge, under its
+/// `line`, which lies inside the box along the edge, `1 − (1 − f)(1 − s)`. A line narrower than
+/// a pixel counts by its alpha times its share of the pixel.
+#[must_use]
+pub fn edge_cover(
+    fill: egui::Color32,
+    fill_end: f32,
+    line: egui::Stroke,
+    pixels_per_point: f32,
+) -> f32 {
+    let alpha = |color: egui::Color32| f32::from(color.a()) / f32::from(u8::MAX);
+    let pixels = |points: f32| (points * pixels_per_point).clamp(0.0, 1.0);
+    let fill = alpha(fill) * (1.0 - pixels(fill_end));
+    let line = alpha(line.color) * pixels(line.width);
+    1.0 - (1.0 - fill) * (1.0 - line)
 }
 
 /// A part's corners' radii as [`shadow_shape`] takes them, where stated: square corners 0, a pill

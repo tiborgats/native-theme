@@ -204,8 +204,8 @@ pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Colo
 /// colour, in any alignment; `None` where it is not stated, or stated in a
 /// form egui cannot draw (a per-side stroke [`Stroke::prevailing`] does not
 /// reduce; one it reduces gives its prevailing colour). This is the theme's colour;
-/// where a translucent stroke lies inside or across the box's edge, the
-/// connector hands egui it composited over the fill under it.
+/// where the box's fill runs under a translucent stroke, whole or to its
+/// centre line, the connector hands egui it composited over that fill.
 #[must_use]
 pub fn stroke_color_of(part: &PartStyle) -> Option<Color32> {
     reads::stroke(part).map(to_color32)
@@ -222,10 +222,10 @@ pub fn state_stroke_color_of(part: &PartStyle) -> Option<Color32> {
 /// `color`, a part's stroke colour as [`stroke_color_of`] or
 /// [`state_stroke_color_of`] reads it, as the connector hands it to egui on
 /// a box egui paints `fill` under: egui ends the fill at the stroke's inner
-/// edge, so a translucent stroke the theme lays inside the box is
-/// composited over the fill, and one centred on its edge over the fill at
-/// half its alpha; one that is opaque, lies outside the box, or lies over
-/// no fill (`None`) is as stated.
+/// edge, so a translucent stroke the theme lays inside the fill is
+/// composited over the fill, and one centred on the fill's edge over the
+/// fill at half its alpha; one that is opaque, lies outside the fill, or
+/// lies over no fill (`None`) is as stated.
 #[must_use]
 pub fn stroke_color_over(part: &PartStyle, color: Color32, fill: Option<Color32>) -> Color32 {
     let (_, align) = build::edge(part);
@@ -280,19 +280,40 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 }
 
 /// Paints `part`'s stroke on `rect` side by side ([`edge_strokes_of`]): one filled rectangle
-/// per side the theme states a line on, as wide as that side's stroke, inside the edge, centred
-/// on it or outside it as the stroke lies; the sides the theme states none on get nothing. The
-/// top and bottom lines run the whole length of the box with their neighbours' widths beyond
-/// its corners where those lie outside, the left and right ones between them, so no two
+/// per side the theme states a line on, as wide as that side's stroke, along the inside of the
+/// box's edge whatever the stroke's alignment, which says how far the box's fill runs under it
+/// ([`fill_insets_of`]); the sides the theme states none on get nothing. The top and bottom
+/// lines run the whole length of the box, the left and right ones between them, so no two
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
-/// into its neighbour's, and two that meet share their edge; a line thinner than a pixel that
-/// rounding would empty keeps one physical pixel. The sides are straight: a box's
+/// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
+/// one physical pixel wide at that share of its alpha. The sides are straight: a box's
 /// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
 /// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
 /// application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
     painter.extend(edge_shapes(rect, part, painter.pixels_per_point()));
+}
+
+/// How far in from the edge of `part`'s box its fill ends under its stroke, top, right, bottom,
+/// left: nothing on a side with no line and under a line `Inside` the fill, half the line's
+/// width where it is centred on the fill's edge, its whole width where it lies `Outside` the
+/// fill (`StrokeAlign`). The line itself lies inside the box at every alignment
+/// ([`paint_edges`]); a fill is painted first, its corners' radii less by as much.
+#[must_use]
+pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
+    use crate::style::line::LineAlign;
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => LineAlign::of(*align),
+        Stroke::Complex(sides) => LineAlign::of(sides.align),
+        _ => None,
+    };
+    edge_strokes_of(part).map(|stroke| {
+        align
+            .zip(stroke)
+            .map(|(align, line)| align.share_beside() * line.width)
+            .unwrap_or_default()
+    })
 }
 
 /// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
@@ -302,55 +323,39 @@ pub(crate) fn edge_shapes(
     part: &PartStyle,
     pixels_per_point: f32,
 ) -> Vec<egui::Shape> {
-    use crate::style::line::LineAlign;
     use egui::emath::GuiRounding as _;
-    let align = match &part.stroke {
-        Stroke::Uniform { align, .. } => LineAlign::of(*align),
-        Stroke::Complex(sides) => LineAlign::of(sides.align),
-        _ => None,
-    };
-    let Some(align) = align else {
-        return Vec::new();
-    };
-    let strokes = edge_strokes_of(part);
-    // How far each side's band reaches beyond the edge and how far within it; a side with no
-    // line has no band.
-    let [(out_t, in_t), (out_r, in_r), (out_b, in_b), (out_l, in_l)] = strokes.map(|stroke| {
-        let Some(egui::Stroke { width: w, .. }) = stroke else {
-            return (0.0, 0.0);
-        };
-        match align {
-            LineAlign::Inside => (0.0, w),
-            LineAlign::Center => (0.5 * w, 0.5 * w),
-            LineAlign::Outside => (w, 0.0),
-        }
+    let pixel = 1.0 / pixels_per_point;
+    let strokes = edge_strokes_of(part).map(|stroke| {
+        stroke.map(|line| {
+            let share = line.width * pixels_per_point;
+            if share < 1.0 {
+                egui::Stroke::new(pixel, line.color.gamma_multiply(share))
+            } else {
+                line
+            }
+        })
     });
+    // a side with no line has no band
+    let [in_t, in_r, in_b, in_l] =
+        strokes.map(|stroke| stroke.map(|line| line.width).unwrap_or_default());
     let [top, right, bottom, left] = strokes;
-    let (x0, x1) = (rect.min.x - out_l, rect.max.x + out_r);
-    let (y0, y1) = (rect.min.y + in_t, rect.max.y - in_b);
+    let (x, y0, y1) = (rect.x_range(), rect.min.y + in_t, rect.max.y - in_b);
     let sides = [
-        (
-            top,
-            egui::Rect::from_x_y_ranges(x0..=x1, rect.min.y - out_t..=y0),
-        ),
-        (
-            bottom,
-            egui::Rect::from_x_y_ranges(x0..=x1, y1..=rect.max.y + out_b),
-        ),
+        (top, egui::Rect::from_x_y_ranges(x, rect.min.y..=y0)),
+        (bottom, egui::Rect::from_x_y_ranges(x, y1..=rect.max.y)),
         (
             left,
-            egui::Rect::from_x_y_ranges(rect.min.x - out_l..=rect.min.x + in_l, y0..=y1),
+            egui::Rect::from_x_y_ranges(rect.min.x..=rect.min.x + in_l, y0..=y1),
         ),
         (
             right,
-            egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x + out_r, y0..=y1),
+            egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x, y0..=y1),
         ),
     ];
-    let pixel = 1.0 / pixels_per_point;
     let mut shapes = Vec::new();
     for (across_x, (stroke, band)) in [false, false, true, true].into_iter().zip(sides) {
         let mut drawn = band.round_to_pixels(pixels_per_point);
-        // a line thinner than a pixel that rounding has emptied keeps one physical pixel, on
+        // a line of one pixel that the rounding of its two edges has emptied keeps it, on
         // the side of the pixel edge where most of it lay
         if band.is_positive() {
             let (lo, hi, centre) = if across_x {

@@ -136,6 +136,47 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
+/// The fills of the frame and of a selected row's highlight, shapes of their own, end under
+/// their lines where the alignment says, the lines inside the box at each.
+#[test]
+fn the_frame_and_a_row_are_filled_as_far_as_their_align_says() -> TestResult {
+    for (align, end) in [("inside", 0.0), ("center", 0.5), ("outside", 1.0)] {
+        let stroke =
+            format!("stroke = {{ width = 2.0, color = \"#00ff0080\", align = \"{align}\" }}");
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!(
+                "[[widgets.list.rules]]\nstates = []\ncontainer.fill = \"#ff00ff\"\n\
+                 container.{stroke}\n\n[[widgets.list.rules]]\nstates = [\"selected\"]\n\
+                 highlight.fill = \"#0000ff\"\nhighlight.{stroke}\n"
+            ),
+        );
+        let ctx = installed_still(&theme);
+        let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
+        let drawn = rects(&out);
+        let inset = end + end;
+        for fill in [
+            egui::Color32::from_rgb(0xff, 0, 0xff),
+            egui::Color32::from_rgb(0, 0, 0xff),
+        ] {
+            let filled = drawn
+                .iter()
+                .find(|s| s.fill == fill)
+                .ok_or(format!("{align}: {fill:?}"))?;
+            let own = filled.rect.expand(inset);
+            let lined = drawn.iter().filter(|s| {
+                s.stroke.width == 2.0
+                    && s.stroke.color.a() > 0
+                    && s.fill.a() == 0
+                    && (s.rect.min - own.min).length() < 0.01
+                    && (s.rect.max - own.max).length() < 0.01
+            });
+            assert_eq!(lined.count(), 1, "{align}: {fill:?} in {own:?}");
+        }
+    }
+    Ok(())
+}
+
 /// K194: the frame's line takes the focused colour over 100 ms and leaves it the same.
 #[test]
 fn a_tables_line_fades_with_its_focus() -> TestResult {
@@ -740,7 +781,7 @@ fn the_four_corners_at_rest_and_half_scrolled() -> TestResult {
                 matches!(s, egui::Shape::Rect(r)
                     if r.stroke.width > 0.0
                         && r.stroke.color != egui::Color32::TRANSPARENT
-                        && r.rect == frame)
+                        && r.rect == egui::emath::GuiRounding::round_to_pixels(frame, 1.0))
             })
             .count();
         assert_eq!(line, 1, "offset {offset}: the frame's line once");

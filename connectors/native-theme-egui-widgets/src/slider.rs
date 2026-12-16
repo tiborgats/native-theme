@@ -10,6 +10,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
+use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{layers, motion, reads, scope};
 
@@ -1224,15 +1225,22 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         }
         None => (thumb, outline(state)),
     };
+    // Where the knob's fill ends under its outline, which lies inside it: at the inner edge of
+    // egui's own.
+    let end = match part.as_ref().filter(|_| g.outline.is_some()) {
+        Some(part) => under_line(part),
+        None => 1.0,
+    };
     // Faded as one: the knob and its outline over the ground, where most of the knob lies
-    // (the class doc); a stated outline from its own colour, egui's from the `Disabled`
-    // cell's.
+    // (the class doc), the outline over as much of the fill as lies under it; a stated outline
+    // from its own colour, egui's from the `Disabled` cell's.
     let thumb = match fade {
         Some(f) => {
+            let under = f.ground.blend(thumb.gamma_multiply(1.0 - end));
             if g.outline.is_none() {
-                outline.color = f.over(f.ground, f.before.fg_stroke.color);
+                outline.color = f.over(under, f.before.fg_stroke.color);
             } else if !outline.is_empty() {
-                outline.color = f.over(f.ground, outline.color);
+                outline.color = f.over(under, outline.color);
             }
             f.over(f.ground, thumb)
         }
@@ -1245,18 +1253,12 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         thumb,
         outline,
     )
+    .filled_to(end)
     .faded(fade.map(|f| f.alpha));
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so the
-    // disc is the knob less its outline.
-    ui.painter().add(egui::epaint::CircleShape {
-        center: knob.centre,
-        radius: (knob.radius - outline.width).max(0.0),
-        fill: thumb,
-        stroke: outline,
-    });
+    Outline::Circle(knob.centre, knob.radius).paint(ui.painter(), Some(thumb), outline, end);
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
     }

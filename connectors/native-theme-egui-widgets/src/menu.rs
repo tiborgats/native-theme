@@ -17,8 +17,9 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
     ResolvedTheme, TextStated, WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup};
+use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
+use crate::indicator::{Outline, under_line};
 use crate::{look, marks, reads, scope};
 
 /// What a checkable item is.
@@ -773,14 +774,14 @@ impl Indicator {
                 let radius = reads::radius_of(&part)
                     .map(|v| to_corner_radius(own.corner_radius, v))
                     .unwrap_or(own.corner_radius);
-                painter.rect(rect, radius, fill, stroke, egui::StrokeKind::Inside);
+                Outline::Box(rect, radius).paint(painter, Some(fill), stroke, under_line(&part));
                 if on {
                     self.mark(ui, r, rect);
                 }
             }
             Check::Radio(_) => {
-                let radius = 0.5 * rect.width() - 0.5 * stroke.width;
-                painter.circle(rect.center(), radius, fill, stroke);
+                let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
+                circle.paint(painter, Some(fill), stroke, under_line(&part));
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
@@ -863,12 +864,14 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         [top, Some(right), bottom, Some(left)],
     );
     let mut frame = egui::Frame::new().inner_margin(margin);
-    if let Some(fill) = reads::fill(&part, "menu.item.fill", &mut unmapped) {
+    let fill = reads::fill(&part, "menu.item.fill", &mut unmapped);
+    if let Some(fill) = fill {
         frame = frame.fill(fill);
     }
     // the line inside the paddings, as egui's `ButtonStyle` lays one: a line that comes with a
     // hover moves nothing (`Frame::apply_stroke_and_expansion_without_layout_shift`)
     if let Some((width, color)) = reads::stroke_width_of(&part).zip(reads::stroke_color_of(&part)) {
+        let color = stroke_color_over(&part, color, fill);
         frame = frame
             .apply_stroke_and_expansion_without_layout_shift(egui::Stroke::new(width, color), 0.0);
     }
