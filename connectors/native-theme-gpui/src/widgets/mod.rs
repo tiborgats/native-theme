@@ -1165,8 +1165,8 @@ mod overlay;
 
 pub(crate) use overlay::OverlayHost;
 pub use overlay::{
-    Dialog, DialogButton, DialogLook, Sheet, Toast, close_dialog, close_sheet, has_overlay_host,
-    open_dialog, open_sheet, show_toast,
+    Dialog, DialogButton, DialogLook, Sheet, Shown, Toast, close_dialog, close_sheet,
+    has_overlay_host, open_dialog, open_sheet, show_toast,
 };
 
 // Page buttons and the date field (0.8.3 spec, the gpui part, G12, 2990).

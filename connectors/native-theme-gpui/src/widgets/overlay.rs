@@ -11,10 +11,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Context, Edges, Empty, Entity, FocusHandle, Hsla,
+    Anchor, AnyElement, App, Context, Decorations, Edges, Empty, Entity, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce,
-    ScrollHandle, SharedString, Size, StatefulInteractiveElement as _, Styled as _, Window, div,
-    point, prelude::FluentBuilder as _, px,
+    ScrollHandle, SharedString, Size, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, WindowControlArea, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::actions::Confirm;
 use gpui_base::motion::Presence;
@@ -23,7 +23,7 @@ use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
 use gpui_component::dialog::{
     ANIMATION_DURATION, Dialog as UpstreamDialog, DialogAction, DialogClose, DialogFooter,
 };
-use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
+use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_paddings};
 use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
@@ -167,12 +167,17 @@ impl Dialog {
         let (on_accept, on_reject) = (decide(&accept), decide(&reject));
         let footer = (accept.is_some() || reject.is_some()).then(|| {
             DialogFooter::new()
-                .children(
-                    reject.map(|b| DialogClose::new().trigger(move |close| close.label(b.label))),
-                )
+                .children(reject.map(|b| {
+                    DialogClose::new().trigger(move |close| {
+                        close
+                            .label(b.label)
+                            .debug_selector(|| "native-dialog-reject".into())
+                    })
+                }))
                 .children(accept.map(|b| {
                     DialogAction::new().child(
                         UpstreamButton::new("native-dialog-accept")
+                            .debug_selector(|| "native-dialog-accept".into())
                             .primary()
                             .label(b.label),
                     )
@@ -428,6 +433,8 @@ struct OpenDialog {
     focus: FocusHandle,
     /// What had the focus before it opened.
     before: Option<FocusHandle>,
+    /// The overlay of ours that held `before`.
+    opener: Option<u64>,
     leaving: bool,
     body: ScrollHandle,
     /// Whether a press outside the panel is held.
@@ -443,15 +450,20 @@ pub(crate) struct OverlayHost {
     sheet: Option<sheet::OpenSheet>,
     toasts: toast::Toasts,
     next: u64,
+    /// What the focus goes back to as soon as [`give_back`] has run.
+    owed: Option<FocusHandle>,
+    _focus_lost: Subscription,
 }
 
 impl OverlayHost {
-    pub(crate) fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             dialogs: Vec::new(),
             sheet: None,
             toasts: toast::Toasts::new(cx),
             next: 0,
+            owed: None,
+            _focus_lost: cx.on_focus_lost(window, Self::keep_focus),
         }
     }
 
@@ -461,25 +473,73 @@ impl OverlayHost {
         self.next
     }
 
+    /// What an overlay opened now gives the focus back to, and the overlay
+    /// of ours that holds it: what has the focus, else what a dialog that is
+    /// leaving or an overlay just gone would have given it to.
+    fn asker(&self, window: &Window, cx: &App) -> (Option<FocusHandle>, Option<u64>) {
+        if let Some(focused) = window.focused(cx) {
+            let dialogs = self.dialogs.iter().rev().map(|d| (d.id, &d.focus));
+            let sheet = self.sheet.iter().map(sheet::OpenSheet::held);
+            let holder = dialogs
+                .chain(sheet)
+                .find(|(_, holds)| holds.contains(&focused, window))
+                .map(|(id, _)| id);
+            return (Some(focused), holder);
+        }
+        match self.dialogs.iter().rev().find(|d| d.leaving) {
+            Some(leaving) => (leaving.before.clone(), leaving.opener),
+            None => (self.owed.clone(), None),
+        }
+    }
+
     /// Takes the dialog `id` off and gives what the focus goes back to.
-    fn remove(&mut self, id: u64, window: &Window) -> Option<FocusHandle> {
+    fn remove(&mut self, id: u64) -> Option<FocusHandle> {
         let at = self.dialogs.iter().position(|d| d.id == id)?;
         let gone = self.dialogs.remove(at);
-        // A dialog opened from this one, and open still, goes back to what
-        // this one would have.
-        for dialog in &mut self.dialogs {
-            let within = dialog
-                .before
-                .as_ref()
-                .is_some_and(|f| gone.focus.contains(f, window));
-            if within {
-                dialog.before.clone_from(&gone.before);
-            }
+        self.hand_on(id, &gone.before, gone.opener);
+        gone.before
+    }
+
+    /// The overlay `id` is gone, and would have given the focus to `before`
+    /// in the overlay `opener`: a dialog opened from it, and open still,
+    /// gives it there in its place.
+    fn hand_on(&mut self, id: u64, before: &Option<FocusHandle>, opener: Option<u64>) {
+        for dialog in self.dialogs.iter_mut().filter(|d| d.opener == Some(id)) {
+            dialog.before.clone_from(before);
+            dialog.opener = opener;
         }
-        gone.before.or_else(|| {
-            let under = self.dialogs.iter().rev().find(|d| !d.leaving)?;
-            Some(under.focus.clone())
-        })
+    }
+
+    /// The focus of the topmost overlay of ours that is open.
+    fn top(&self) -> Option<&FocusHandle> {
+        let dialog = self.dialogs.iter().rev().find(|d| !d.leaving);
+        dialog
+            .map(|d| &d.focus)
+            .or_else(|| self.sheet.as_ref().map(|sheet| sheet.held().1))
+    }
+
+    /// Keeps the focus in the topmost overlay where what had it in there is
+    /// drawn no more, as gpui-component's `Root` does for its own: on the
+    /// nearest of its ancestors that is, the overlay itself at the last, so
+    /// Escape and Tab still reach it.
+    fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(top) = self.top().cloned() else {
+            return;
+        };
+        let target = window
+            .focus_lost_restore_target(cx)
+            .filter(|target| top.contains(target, window));
+        if let Some(target) = target {
+            target.focus(window, cx);
+            // A listener after this one may have moved it, and gpui draws no
+            // frame for a focus moved here.
+            window.defer(cx, move |window, cx| {
+                if !top.contains_focused(window, cx) {
+                    target.focus(window, cx);
+                }
+                window.refresh();
+            });
+        }
     }
 }
 
@@ -533,14 +593,50 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool {
     host(window, cx).is_some()
 }
 
+/// Whose overlay [`open_dialog`], [`open_sheet`] and [`show_toast`] showed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "an overlay is not shown in a window without a `Root`"]
+pub enum Shown {
+    /// The theme's own.
+    Ours,
+    /// gpui-component's, with the same title, body and buttons.
+    Component,
+    /// None: the window has no `gpui_base::Root` to show one in.
+    Nowhere,
+}
+
 /// Gives the focus back to `before` once what had it is gone, unless
-/// something took it meanwhile.
-fn give_back(before: Option<FocusHandle>, window: &mut Window, cx: &mut App) {
+/// something took it meanwhile; where `before` is gone too, to the topmost
+/// overlay still open.
+fn give_back(
+    host: &Entity<OverlayHost>,
+    before: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    host.update(cx, |host, _| host.owed = before);
+    let host = host.clone();
     window.defer(cx, move |window, cx| {
-        if let (None, Some(before)) = (window.focused(cx), before) {
-            before.focus(window, cx);
+        let (owed, top) = host.update(cx, |host, _| (host.owed.take(), host.top().cloned()));
+        if window.focused(cx).is_some() {
+            return;
+        }
+        let drawn = owed.as_ref().filter(|f| f.is_rendered(window)).cloned();
+        if let Some(target) = drawn.or(top).or(owed) {
+            target.focus(window, cx);
         }
     });
+}
+
+/// How high the strip at the window's top is that the application's own
+/// title bar takes, gpui-component's `TitleBar`; none where the system draws
+/// the bar. macOS and Windows do not tell, so it is kept free there. As
+/// under gpui-component's overlays the strip closes nothing and moves the
+/// window.
+fn own_bar(window: &Window) -> Pixels {
+    let own = cfg!(any(target_os = "macos", target_os = "windows"))
+        || matches!(window.window_decorations(), Decorations::Client { .. });
+    if own { TITLE_BAR_HEIGHT } else { px(0.0) }
 }
 
 /// Opens a dialog over the window: `f` is given an empty [`Dialog`] and
@@ -554,19 +650,18 @@ fn give_back(before: Option<FocusHandle>, window: &mut Window, cx: &mut App) {
 /// gpui-component. The dialog takes the focus and keeps it within, and gives
 /// it back when it is gone. It stands over every dialog of gpui-component's
 /// in the window, one opened after it too, so from a dialog of ours open
-/// another of ours.
+/// another of ours. The answer tells whose dialog opened, if any did.
 pub fn open_dialog(
     window: &mut Window,
     cx: &mut App,
     f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
-) {
+) -> Shown {
     let build: Build = Rc::new(f);
     let drawn = ThemeSource::of(cx).is_some_and(|t| t.look(DialogLook::of).is_some());
     let Some(host) = host(window, cx).filter(|_| drawn) else {
-        open_upstream(build, window, cx);
-        return;
+        return open_upstream(build, window, cx);
     };
-    let before = window.focused(cx);
+    let (before, opener) = host.read(cx).asker(window, cx);
     let focus = cx.focus_handle();
     host.update(cx, |host, cx| {
         let id = host.number();
@@ -582,6 +677,7 @@ pub fn open_dialog(
             build,
             focus: focus.clone(),
             before,
+            opener,
             leaving: false,
             body: ScrollHandle::new(),
             pressed: Rc::default(),
@@ -590,15 +686,18 @@ pub fn open_dialog(
         cx.notify();
     });
     focus.focus(window, cx);
+    Shown::Ours
 }
 
 /// `build`'s dialog as gpui-component's.
-fn open_upstream(build: Build, window: &mut Window, cx: &mut App) {
-    if upstream_takes(window) {
-        window.open_dialog(cx, move |dialog, window, cx| {
-            build(Dialog::default(), window, cx).upstream(dialog)
-        });
+fn open_upstream(build: Build, window: &mut Window, cx: &mut App) -> Shown {
+    if !upstream_takes(window) {
+        return Shown::Nowhere;
     }
+    window.open_dialog(cx, move |dialog, window, cx| {
+        build(Dialog::default(), window, cx).upstream(dialog)
+    });
+    Shown::Component
 }
 
 /// Closes the topmost open dialog of [`open_dialog`]'s, which leaves as the
@@ -725,13 +824,14 @@ impl DialogLayer {
         let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(DialogLook::of)) else {
             // The theme changed to one that cannot draw it, or is gone:
             // gpui-component's dialog takes its place.
-            let before = self.host.update(cx, |host, _| host.remove(id, window));
+            let before = self.host.update(cx, |host, _| host.remove(id));
             if !open.leaving {
                 window.defer(cx, move |window, cx| {
                     if let Some(before) = before {
                         before.focus(window, cx);
                     }
-                    open_upstream(open.build, window, cx);
+                    // The window has a `Root`, as it has a host.
+                    let _: Shown = open_upstream(open.build, window, cx);
                 });
             }
             return None;
@@ -741,8 +841,8 @@ impl DialogLayer {
             .transition(look.transition(open.leaving))
             .sample(window, cx);
         if !visible.should_render() {
-            let before = self.host.update(cx, |host, _| host.remove(id, window));
-            give_back(before, window, cx);
+            let before = self.host.update(cx, |host, _| host.remove(id));
+            give_back(&self.host, before, window, cx);
             return None;
         }
         let opacity = visible.progress.clamp(0.0, 1.0);
@@ -834,7 +934,8 @@ impl DialogLayer {
                         }
                     })
                     .on_mouse_up_out(MouseButton::Left, move |_, _, _| elsewhere.set(false))
-            });
+            })
+            .children(bar_strip(window));
 
         // The acts close the dialog themselves, so base is told not to.
         let base = gpui_base::Dialog::new(cx)
@@ -901,6 +1002,22 @@ impl DialogLayer {
             }
         })
     }
+}
+
+/// What lies over the application's own title bar ([`own_bar`]) in a scrim,
+/// where the window has one.
+fn bar_strip(window: &Window) -> Option<impl IntoElement + use<>> {
+    let height = own_bar(window);
+    (height > px(0.0)).then(|| {
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(height)
+            .occlude()
+            .window_control_area(WindowControlArea::Drag)
+    })
 }
 
 /// The window's room inside its `edge`, the shadow it draws itself.
@@ -1032,7 +1149,7 @@ impl Panel<'_> {
                 .flex_none()
                 .flex()
                 .flex_row_dir(cx)
-                .justify_end()
+                .justify_flex_end()
                 .items_center()
                 .gap(px(look.button_gap))
                 .children(one)

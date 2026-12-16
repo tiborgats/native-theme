@@ -657,9 +657,10 @@ Ends 2229, 2990, 3290 (dialog), 3387 (dialog, sheet), 5182, L20, L168 (dialog).
 Built, `widgets/overlay.rs`:
 
 ```rust
-pub fn open_dialog(window: &mut Window, cx: &mut App, f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static);
+pub fn open_dialog(window: &mut Window, cx: &mut App, f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static) -> Shown;
 pub fn close_dialog(window: &mut Window, cx: &mut App);
-pub fn open_sheet(placement: Placement, …);  pub fn show_toast(toast: Toast, …);   // base's Placement
+pub fn open_sheet(placement: Placement, …) -> Shown;  pub fn show_toast(toast: Toast, …) -> Shown;   // base's Placement
+pub enum Shown { Ours, Component, Nowhere }   // must_use; Nowhere in a window without a `Root`
 pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
 ```
 
@@ -702,7 +703,11 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   `Fade`, as the model states no scale to start from (README *Limits*).
 - **Dismissing** (K189): Escape and a pointer release outside the panel close a dialog that can be closed
   (`closePolicy: CloseOnEscape | CloseOnReleaseOutside`). If base's `Dialog` closes on the press and offers no other
-  way, README *Limits* names it, `[toolkit]`.
+  way, README *Limits* names it, `[toolkit]`. In a window that draws its own title bar that strip closes neither a
+  dialog nor a sheet, as under component's; a press outside an open list in either closes the list alone.
+- **Focus:** an overlay gives it back to what had it, or, where that is gone, to the topmost overlay still open; one
+  opened while another leaves gives it to what the first would have. Where the focused control in an overlay is drawn
+  no more, its nearest ancestor there takes it.
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's

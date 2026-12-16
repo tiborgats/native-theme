@@ -8652,7 +8652,16 @@ fn show_message(
             Severity::Warning => native_theme::StatusKind::Warning,
             Severity::Error => native_theme::StatusKind::Error,
         });
-    widgets::show_toast(toast, window, cx);
+    tell_unshown(widgets::show_toast(toast, window, cx));
+}
+
+/// Says on the error output that an overlay was not shown, where it was
+/// not.
+#[cfg(feature = "widgets")]
+pub(crate) fn tell_unshown(shown: widgets::Shown) {
+    if shown == widgets::Shown::Nowhere {
+        eprintln!("showcase: the window has no Root, so an overlay is not shown");
+    }
 }
 
 /// Shows `message` under `title` as a message of `severity` that goes by

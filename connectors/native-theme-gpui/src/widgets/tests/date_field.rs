@@ -677,6 +677,8 @@ fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
     assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
     press(cx, "left");
     assert_eq!(field.at(cx), Some(date(2020, 11, 15)));
+    press(cx, "right");
+    assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
 /// The closed field's keys (kde-more.md K187, KDateComboBox).
@@ -958,6 +960,19 @@ mod by_name {
             let today = cx.update(|_, cx| field.state.read(cx).calendar().read(cx).today());
             assert_eq!(field.at(cx), Some(today));
             assert!(field.is_open(cx), "today is gone to, not taken");
+            // Right to left the buttons are mirrored: the outer left one
+            // goes to the next year.
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+            redraw(cx);
+            let lefts = [
+                "native-year-on",
+                "native-month-on",
+                "native-month-back",
+                "native-year-back",
+            ]
+            .map(|button| bounds(cx, button).left());
+            assert!(lefts.is_sorted(), "{lefts:?}");
+            cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
         }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());
         for gone in ["native-year-back", "native-year-on", "native-today"] {

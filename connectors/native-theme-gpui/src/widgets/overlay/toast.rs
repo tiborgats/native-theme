@@ -12,16 +12,16 @@ use gpui::{
 use gpui_base::ToastTransitionStatus;
 use gpui_base::motion::Presence;
 use gpui_base::{
-    LogicalStyledExt as _, POPUP_PRIORITY, ToastManager, ToastMotion, ToastOptions, ToastStack,
-    ToastStackState,
+    LayoutDirection, LogicalStyledExt as _, POPUP_PRIORITY, ToastManager, ToastMotion,
+    ToastOptions, ToastStack, ToastStackState, logical_anchor,
 };
-use gpui_component::notification::{Notification, NotificationType};
+use gpui_component::notification::{Notification, NotificationDelivery, NotificationType};
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, StatusKind};
 
 use super::super::button::{BUTTON_ICON_SIZE, bands_inside};
 use super::super::{ButtonIcon, LabelFont, PartFrame, ThemeSource};
-use super::{OverlayHost, close_button, host, upstream_takes};
+use super::{OverlayHost, Shown, close_button, host, upstream_takes};
 use crate::Mapped;
 
 /// How long a toast stays, how it comes and goes and how often its time is
@@ -132,15 +132,24 @@ fn look(r: &ResolvedTheme) -> Mapped<Look> {
 /// time standing still while the pointer is on the stack.
 ///
 /// Where ours cannot be drawn, gpui-component's is shown, as
-/// [`open_dialog`](super::open_dialog) says.
-pub fn show_toast(toast: Toast, window: &mut Window, cx: &mut App) {
+/// [`open_dialog`](super::open_dialog) says. Where `Theme::notification`
+/// asks for the system's notification centre, gpui-component posts it
+/// there, and ours is shown only where it asks for one in the window too.
+/// The answer tells whose was shown.
+pub fn show_toast(toast: Toast, window: &mut Window, cx: &mut App) -> Shown {
+    if !upstream_takes(window) {
+        return Shown::Nowhere;
+    }
     let drawn = ThemeSource::of(cx).is_some_and(|t| t.look(look).is_some());
-    let Some(host) = host(window, cx).filter(|_| drawn) else {
-        if upstream_takes(window) {
-            window.push_notification(toast.upstream(), cx);
-        }
-        return;
+    let delivery = cx.theme().notification.delivery;
+    let ours = host(window, cx).filter(|_| drawn && delivery.includes_in_app());
+    let Some(host) = ours else {
+        window.push_notification(toast.upstream(), cx);
+        return Shown::Component;
     };
+    if delivery.includes_system() {
+        window.push_notification(toast.clone().upstream().system(), cx);
+    }
     let now = cx.background_executor().now();
     host.update(cx, |host, cx| {
         let id = host.number();
@@ -161,6 +170,7 @@ pub fn show_toast(toast: Toast, window: &mut Window, cx: &mut App) {
         }
         cx.notify();
     });
+    Shown::Ours
 }
 
 /// Moves the toasts' time on; whether any is left.
@@ -177,6 +187,9 @@ fn advance(host: &mut OverlayHost, cx: &mut Context<OverlayHost>) -> bool {
     let left = !toasts.shown.is_empty();
     if !left {
         toasts.clock = None;
+        // The pointer on the last toast would else hold the time of those
+        // shown later, wherever it is by then.
+        toasts.stack = ToastStackState::default();
     }
     left
 }
@@ -202,13 +215,16 @@ pub(super) fn drawn(
         host.toasts = Toasts::new(cx);
         window.defer(cx, move |window, cx| {
             for toast in toasts {
-                window.push_notification(toast.upstream(), cx);
+                let note = toast.upstream().delivery(NotificationDelivery::InApp);
+                window.push_notification(note, cx);
             }
         });
         return None;
     };
     let settings = cx.theme().notification.clone();
-    let (place, margins, width) = (settings.placement, settings.margins, settings.width);
+    let (margins, width) = (settings.margins, settings.width);
+    // Given for a window read left to right, as gpui-component's.
+    let place = logical_anchor(settings.placement, LayoutDirection::global(cx));
     let shown: Vec<(u64, Toast, ToastTransitionStatus)> = host
         .toasts
         .shown
@@ -359,6 +375,7 @@ fn card(
                 .min_w_0()
                 .child(
                     div()
+                        .debug_selector(move || format!("native-toast-{id}"))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(toast.title),
                 )

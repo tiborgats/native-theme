@@ -19,7 +19,7 @@ use super::overlay::{press, settle, shown};
 use super::*;
 use crate::widgets::{
     DateField, DateFieldState, DialogButton, DropDown, DropDownState, EditableDropDown, Pagination,
-    open_dialog,
+    Shown, open_dialog, open_sheet,
 };
 
 const CHOSEN: Date = date(2020, 12, 16);
@@ -397,7 +397,7 @@ fn the_enter_that_opens_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
                 let opens = move |_: &[&'static str], window: &mut Window, cx: &mut App| {
                     let count = count.clone();
                     if ours {
-                        open_dialog(window, cx, move |dialog, _, _| {
+                        let shown = open_dialog(window, cx, move |dialog, _, _| {
                             let count = count.clone();
                             let ok = DialogButton::new("OK").on_click(move |_, _| {
                                 count.set(count.get() + 1);
@@ -405,6 +405,7 @@ fn the_enter_that_opens_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
                             });
                             dialog.title("Title").buttons(ok, DialogButton::new("No"))
                         });
+                        assert_eq!(shown, Shown::Ours);
                     } else {
                         window.open_dialog(cx, move |dialog, _, _| {
                             let count = count.clone();
@@ -452,7 +453,7 @@ fn check_dialog(cx: &mut TestAppContext, ours: bool) {
     let (which, count, inner) = (open.clone(), accepted.clone(), controls.clone());
     cx.update(|window, cx| {
         if ours {
-            open_dialog(window, cx, move |dialog, _, _| {
+            let shown = open_dialog(window, cx, move |dialog, _, _| {
                 let count = count.clone();
                 let ok = DialogButton::new("OK").on_click(move |_, _| {
                     count.set(count.get() + 1);
@@ -463,6 +464,7 @@ fn check_dialog(cx: &mut TestAppContext, ours: bool) {
                     .child(div().pt(px(330.)).child(inner.drawn(which.get())))
                     .buttons(ok, DialogButton::new("Cancel"))
             });
+            assert_eq!(shown, Shown::Ours);
         } else {
             window.open_dialog(cx, move |dialog, _, _| {
                 let count = count.clone();
@@ -527,6 +529,48 @@ fn check_dialog(cx: &mut TestAppContext, ours: bool) {
     press(cx, "enter");
     assert_ne!(controls.page.get(), 10, "a page of the gap's is chosen");
     assert_eq!(accepted.get(), 1);
+}
+
+/// A press outside a sheet with an open list in it closes the list alone,
+/// as in a dialog; the next one closes the sheet, and so does Escape after
+/// a press of the other button.
+#[gpui::test]
+fn a_press_outside_a_sheet_closes_its_open_list_alone(cx: &mut TestAppContext) {
+    let (mut cx, controls) = rooted(cx, None);
+    let cx = &mut cx;
+    let out = gpui::point(px(100.), px(700.));
+    let none = Modifiers::default();
+    for by_key in [false, true] {
+        let inner = controls.clone();
+        let opened = cx.update(|window, cx| {
+            open_sheet(
+                gpui_base::Placement::Right,
+                window,
+                cx,
+                move |sheet, _, _| sheet.child(inner.drawn(Which::List)),
+            )
+        });
+        assert_eq!(opened, Shown::Ours);
+        settle(cx);
+        click(cx, "dd");
+        assert!(controls.list_open(cx));
+        if by_key {
+            cx.simulate_mouse_down(out, gpui::MouseButton::Right, none);
+            cx.simulate_mouse_up(out, gpui::MouseButton::Right, none);
+        } else {
+            cx.simulate_click(out, none);
+        }
+        settle(cx);
+        assert!(!controls.list_open(cx), "the list is closed");
+        assert!(shown(cx, "native-sheet"), "and not the sheet");
+        if by_key {
+            press(cx, "escape");
+        } else {
+            cx.simulate_click(out, none);
+            settle(cx);
+        }
+        assert!(!shown(cx, "native-sheet"), "then the sheet");
+    }
 }
 
 #[gpui::test]
