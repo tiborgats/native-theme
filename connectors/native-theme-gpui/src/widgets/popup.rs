@@ -21,12 +21,13 @@ use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 use super::button::bands_inside;
 use super::frame::Motion;
 use super::{LabelFont, PartFrame, ThemeSource, scroll_area};
-use crate::{Mapped, Unmapped};
+use crate::Mapped;
 
 /// What closing a popup does.
 pub(super) type Close = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// What a choice of a [`ChoiceMenu`]'s row does.
+/// What a choice of a [`ChoiceMenu`]'s row does, given what its name stands
+/// for.
 pub(super) type Choose = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// Where a [`Popup`] opens.
@@ -62,8 +63,8 @@ impl PanelLook {
         let part = r.menu.panel(WidgetState::NONE);
         PartFrame::new(&part, "menu.panel")?;
         Ok(Self {
-            enter: Motion::of(part.transition).ok_or(Unmapped("menu.panel.transition"))?,
-            leave: Motion::of(r.menu.exit_transition).ok_or(Unmapped("menu.exit_transition"))?,
+            enter: Motion::drawn(part.transition),
+            leave: Motion::drawn(r.menu.exit_transition),
             part,
         })
     }
@@ -132,7 +133,9 @@ impl Popup {
                     if name == "escape" {
                         cx.stop_propagation();
                         escape(window, cx);
-                    } else if super::keys::stays(name) && !event.keystroke.modifiers.modified() {
+                    } else if super::keys::stays(name, window)
+                        && !event.keystroke.modifiers.modified()
+                    {
                         cx.stop_propagation();
                     }
                 })
@@ -218,6 +221,8 @@ impl RowLook {
 /// moves, the pointer's.
 pub(super) struct ChoiceMenu {
     names: Vec<SharedString>,
+    /// What the first name stands for, the others for what follows it.
+    first: usize,
     open: bool,
     current: Option<usize>,
     focus: FocusHandle,
@@ -234,6 +239,7 @@ impl ChoiceMenu {
     pub(super) fn new(cx: &App) -> Self {
         Self {
             names: Vec::new(),
+            first: 0,
             open: false,
             current: None,
             focus: cx.focus_handle(),
@@ -249,10 +255,12 @@ impl ChoiceMenu {
         self.open
     }
 
-    /// Opens it over `names`, the row `current` the current one.
+    /// Opens it over `names`, the first of which stands for `first`, the row
+    /// `current` the current one.
     pub(super) fn open(
         &mut self,
         names: Vec<SharedString>,
+        first: usize,
         current: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -261,6 +269,7 @@ impl ChoiceMenu {
             self.before = window.focused(cx);
         }
         self.names = names;
+        self.first = first;
         self.current = current;
         self.open = true;
         self.popover = Some(GlobalState::register_deferred_popover(cx));
@@ -333,7 +342,7 @@ pub(super) fn choice_menu(
         .map(|l| inset(&l.part))
         .unwrap_or_default();
     let m = menu.read(cx);
-    let (open, names, current) = (m.open, m.names.clone(), m.current);
+    let (open, names, first, current) = (m.open, m.names.clone(), m.first, m.current);
     let (control, focus, scroll) = (m.control.get(), m.focus.clone(), m.scroll.clone());
     let kept_height = m.row_height.clone();
     let rem = window.rem_size();
@@ -372,7 +381,7 @@ pub(super) fn choice_menu(
                 let menu = rows.clone();
                 Rc::new(move |row, window, cx| {
                     menu.update(cx, |menu, cx| menu.close(window, cx));
-                    choose(row, window, cx);
+                    choose(first.saturating_add(row), window, cx);
                 })
             };
             let list: Vec<_> = names

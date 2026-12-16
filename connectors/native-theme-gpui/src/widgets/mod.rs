@@ -1174,7 +1174,7 @@ mod date_field;
 mod pagination;
 mod popup;
 
-pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale};
+pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale, DateWords};
 pub use pagination::Pagination;
 
 into_element!(Pagination);
@@ -1188,6 +1188,43 @@ into_element!(CodeEditor);
 
 // The keys of the controls above, kept from what lies round them.
 mod keys;
+
+/// The transitions of `r` whose parameters draw no curve (a Bézier that is
+/// no function of time, a spring without a stiffness, no steps), by their
+/// homes, of those the widgets play themselves: a popup's, a dialog's, a
+/// check box's, a radio's, a switch's and a progress bar's. Such a part
+/// keeps its look and changes at once; empty where every one is played.
+#[must_use]
+pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    const CHECKED: WidgetState = WidgetState::CHECKED;
+    const NONE: WidgetState = WidgetState::NONE;
+    [
+        ("menu.panel(NONE).transition", r.menu.panel(NONE).transition),
+        ("menu.exit_transition", r.menu.exit_transition),
+        ("dialog.entrance_transition", r.dialog.entrance_transition),
+        ("dialog.exit_transition", r.dialog.exit_transition),
+        (
+            "checkbox.indicator(CHECKED).transition",
+            r.checkbox.indicator(CHECKED).transition,
+        ),
+        (
+            "radio.dot(CHECKED).transition",
+            r.radio.dot(CHECKED).transition,
+        ),
+        (
+            "switch.thumb(CHECKED).transition",
+            r.switch.thumb(CHECKED).transition,
+        ),
+        (
+            "progress_bar.fill(NONE).transition",
+            r.progress_bar.fill(NONE).transition,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, transition)| frame::Motion::of(*transition).is_none())
+    .map(|(home, _)| Unmapped(home))
+    .collect()
+}
 
 impl LabelFont {
     /// The room the widest of `texts` takes at `weight`: an element that

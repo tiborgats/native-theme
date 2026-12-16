@@ -86,7 +86,7 @@ impl Controls {
 
     /// The date the open calendar is at.
     fn at(&self, cx: &mut VisualTestContext) -> Option<Date> {
-        cx.update(|_, cx| self.date.read(cx).calendar().read(cx).date().start())
+        cx.update(|_, cx| Some(self.date.read(cx).shown()))
     }
 
     /// No outer action has run since the last call.
@@ -333,7 +333,7 @@ fn a_date_field_in_a_list_hears_its_keys(cx: &mut TestAppContext) {
     press(cx, "enter");
     controls.kept("enter");
     assert_eq!(controls.date(cx), Some(date(2020, 12, 23)));
-    assert!(!shown(cx, "native-calendar"));
+    assert!(!shown(cx, "date-calendar"));
 }
 
 /// The calendar's month menu, a menu inside a popup: its keys are its own,
@@ -359,18 +359,87 @@ fn the_month_menu_keeps_every_key(cx: &mut TestAppContext) {
     ] {
         press(cx, key);
         controls.kept(key);
-        assert!(shown(cx, "native-months"), "{key} leaves it open");
+        assert!(shown(cx, "date-months"), "{key} leaves it open");
         assert!(focused(cx) == inside, "{key} leaves the focus in it");
     }
     press(cx, "escape");
     controls.kept("escape");
-    assert!(!shown(cx, "native-months"));
-    assert!(shown(cx, "native-calendar"), "the calendar stays");
+    assert!(!shown(cx, "date-months"));
+    assert!(shown(cx, "date-calendar"), "the calendar stays");
     click(cx, "native-month");
     press(cx, "up");
     press(cx, "enter");
     controls.kept("enter");
     assert_eq!(controls.at(cx), Some(date(2020, 11, 16)));
+}
+
+/// Enter on a list's row whose `on_change` opens a dialog, ours or
+/// gpui-component's, is the list's alone: the dialog's default button does
+/// not take it.
+#[gpui::test]
+fn the_enter_that_opens_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
+    for ours in [true, false] {
+        let applied = cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::apply(&kde(), cx)
+        });
+        assert_eq!(applied, Ok(()), "the theme maps");
+        let accepted = Rc::new(Cell::new(0));
+        let count = accepted.clone();
+        let handle = cx.add_window(|window, cx| {
+            let build: Build = Box::new(move |window, cx| {
+                let list = window.use_keyed_state("list", cx, |window, cx| {
+                    let rows = SearchableVec::new(vec!["Adwaita", "Breeze"]);
+                    let chosen = [IndexPath::default()].into_iter().collect();
+                    DropDownState::new(rows, chosen, window, cx)
+                });
+                let count = count.clone();
+                let opens = move |_: &[&'static str], window: &mut Window, cx: &mut App| {
+                    let count = count.clone();
+                    if ours {
+                        open_dialog(window, cx, move |dialog, _, _| {
+                            let count = count.clone();
+                            let ok = DialogButton::new("OK").on_click(move |_, _| {
+                                count.set(count.get() + 1);
+                                true
+                            });
+                            dialog.title("Title").buttons(ok, DialogButton::new("No"))
+                        });
+                    } else {
+                        window.open_dialog(cx, move |dialog, _, _| {
+                            let count = count.clone();
+                            dialog.title("Title").on_ok(move |_, _, _| {
+                                count.set(count.get() + 1);
+                                true
+                            })
+                        });
+                    }
+                };
+                DropDown::new(&list)
+                    .id("dd")
+                    .on_change(opens)
+                    .into_any_element()
+            });
+            let page = cx.new(|_| Harness { build });
+            gpui_component::Root::new(page, window, cx)
+        });
+        let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+        cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+        redraw(cx);
+        click(cx, "dd");
+        press(cx, "down");
+        press(cx, "enter");
+        let takes = cx.update(|window, _| {
+            window
+                .context_stack()
+                .iter()
+                .any(|context| context.contains("Dialog"))
+        });
+        assert!(takes, "the dialog has the focus (ours: {ours})");
+        assert_eq!(accepted.get(), 0, "ours: {ours}");
+        press(cx, "enter");
+        assert_eq!(accepted.get(), 1, "the next Enter is the dialog's");
+    }
 }
 
 /// In a dialog of ours and in gpui-component's, under `Root`: Escape on an
@@ -437,15 +506,15 @@ fn check_dialog(cx: &mut TestAppContext, ours: bool) {
     press(cx, "up");
     press(cx, "enter");
     assert_eq!(controls.at(cx), Some(date(2020, 11, 16)));
-    assert!(shown(cx, "native-calendar"));
+    assert!(shown(cx, "date-calendar"));
     press(cx, "escape");
-    assert!(!shown(cx, "native-calendar"), "Escape closes the calendar");
+    assert!(!shown(cx, "date-calendar"), "Escape closes the calendar");
     assert!(shown(cx, "date"), "and not the dialog");
     press(cx, "space");
     press(cx, "down");
     press(cx, "enter");
     assert_eq!(controls.date(cx), Some(date(2020, 12, 23)));
-    assert!(!shown(cx, "native-calendar"), "Enter takes the day");
+    assert!(!shown(cx, "date-calendar"), "Enter takes the day");
     assert_eq!(accepted.get(), 1, "and is the calendar's alone");
 
     open.set(Which::Pages);

@@ -1,7 +1,7 @@
 //! The page buttons (0.8.3 spec, the gpui part, G12, 2990): the theme's flat
 //! buttons, what each asks for, and the menu of a gap.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use native_theme::{ButtonQuery, ButtonVariant};
@@ -136,6 +136,95 @@ fn a_gap_lists_its_pages(cx: &mut TestAppContext) {
     press(cx, "escape");
     assert!(!shown(cx, "pages-after-pages"));
     assert_eq!(asked.borrow().len(), 1);
+}
+
+/// A second press on a gap's button closes its menu, a third opens it
+/// again.
+#[gpui::test]
+fn a_second_press_on_a_gap_closes_its_menu(cx: &mut TestAppContext) {
+    let (cx, asked) = window(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
+    let more = bounds(cx, "pages-after").center();
+    for open in [true, false, true, false] {
+        cx.simulate_click(more, Modifiers::default());
+        settle(cx);
+        assert_eq!(shown(cx, "pages-after-pages"), open);
+    }
+    assert!(asked.borrow().is_empty());
+}
+
+/// A window with the page `page` holds, of as many as `total` holds.
+fn changing(
+    cx: &mut TestAppContext,
+    (page, total): (usize, usize),
+) -> (&mut VisualTestContext, Rc<Cell<(usize, usize)>>, Asked) {
+    let (at, asked) = (Rc::new(Cell::new((page, total))), Asked::default());
+    let (now, seen) = (at.clone(), asked.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let (seen, (page, total)) = (seen.clone(), now.get());
+            Pagination::new("pages")
+                .current_page(page)
+                .total_pages(total)
+                .visible_pages(7)
+                .on_change(move |page, _, _| seen.borrow_mut().push(page))
+                .into_any_element()
+        }),
+    );
+    (cx, at, asked)
+}
+
+/// Draws the window of [`changing`] anew at `state`, its fades ended.
+fn turn_to(cx: &mut VisualTestContext, at: &Cell<(usize, usize)>, state: (usize, usize)) {
+    at.set(state);
+    cx.update(|window, _| window.refresh());
+    settle(cx);
+}
+
+/// An open gap's rows ask for the pages they name, though the current page
+/// changed under the menu.
+#[gpui::test]
+fn an_open_gaps_rows_ask_for_the_pages_they_name(cx: &mut TestAppContext) {
+    let (cx, at, asked) = changing(cx, (5, 20));
+    let more = bounds(cx, "pages-after").center();
+    cx.simulate_click(more, Modifiers::default());
+    settle(cx);
+    turn_to(cx, &at, (9, 20));
+    assert!(shown(cx, "pages-9"), "the pages are drawn anew");
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(*asked.borrow(), [8], "the first row reads 8");
+}
+
+/// No pages are one page, and a page past either end is the one at that
+/// end.
+#[gpui::test]
+fn the_current_page_is_held_within_the_pages(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let checked = fill_of(
+        &r.button
+            .body(ButtonQuery::from(ButtonVariant::Flat).state(WidgetState::CHECKED)),
+    );
+    let (cx, at, asked) = changing(cx, (0, 0));
+    for (state, current, none) in [
+        ((0, 0), None, "pages-next"),
+        ((7, 0), None, "pages-previous"),
+        ((0, 3), Some("pages-1"), "pages-previous"),
+        ((9, 3), Some("pages-3"), "pages-next"),
+    ] {
+        turn_to(cx, &at, state);
+        if let Some(current) = current {
+            let one = bounds(cx, current);
+            assert_eq!(seen_on(cx, one), checked, "{state:?}: {current}");
+        } else {
+            assert!(!shown(cx, "pages-1"), "one page has no button of its own");
+        }
+        let turn = bounds(cx, none).center();
+        cx.simulate_click(turn, Modifiers::default());
+        assert!(asked.borrow().is_empty(), "{state:?}: {none} goes nowhere");
+    }
+    assert!(shown(cx, "pages-2"));
 }
 
 /// At the first page there is no page before it.

@@ -305,9 +305,11 @@ impl DialogLook {
     /// [`Unmapped`], naming the home, where the title's or the body's text
     /// leaves its family, size, weight or slant unstated, where the panel
     /// states what a [`PartFrame`] cannot draw, where a length is not a
-    /// finite, non-negative number, where a transition's parameters draw no
-    /// curve, and where the theme states an entrance or a place this version
-    /// does not know. [`open_dialog`] opens gpui-component's dialog then.
+    /// finite, non-negative number, and where the theme states an entrance
+    /// or a place this version does not know. [`open_dialog`] opens
+    /// gpui-component's dialog then. A transition whose parameters draw no
+    /// curve is none of them: the dialog then comes or goes at once
+    /// ([`transitions_unmapped`](super::transitions_unmapped)).
     pub fn of(r: &ResolvedTheme) -> Mapped<Self> {
         let d = &r.dialog;
         PartFrame::new(&d.panel, "dialog.panel")?;
@@ -332,11 +334,8 @@ impl DialogLook {
             ),
             Some(_) => return Err(Unmapped("dialog.entrance")),
         };
-        let enter = d
-            .entrance_transition
-            .map(|t| Motion::of(Some(t)).ok_or(Unmapped("dialog.entrance_transition")))
-            .transpose()?;
-        let leave = Motion::of(d.exit_transition).ok_or(Unmapped("dialog.exit_transition"))?;
+        let enter = d.entrance_transition.map(|t| Motion::drawn(Some(t)));
+        let leave = Motion::drawn(d.exit_transition);
         let centred = match d.placement {
             None => false,
             Some(DialogPlacement::Centered) => true,

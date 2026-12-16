@@ -730,8 +730,9 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   - *Grid,* 7 x 7: the weekday names bold in `colors.window.foreground` on `colors.window.background`, over a 1 px
     line in `colors.view.foreground` in the row's last pixel row; the days on `colors.view.background`, centred, in
     `list.item_label(NONE)`; other months' days in `list.item_label(DISABLED)`'s colour; today bold in
-    `link.label(VISITED)`'s colour; the chosen and the hovered day `list.highlight(SELECTED)` and `(HOVER)` with
-    `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not. Sundays and the
+    `link.label(VISITED)`'s colour; the chosen day `list.highlight(SELECTED)` with `list.item_label(SELECTED)`, the
+    hovered day `list.highlight(HOVER)` with its text's own colour, both asked without `UNFOCUSED_VIEW` whether the
+    grid has the focus or not. Sundays and the
     names of free days take `calendar.holiday` (the shown month's Sundays only, the chosen one too); the text's
     colour goes today, chosen, Sunday, the later winning. The highlight lies `calendar.highlight_margin` inside the
     cell; rows are `calendar.cell_min_height` high; a column is at least the widest bold name plus
@@ -742,7 +743,7 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
     January, `*` where the week belongs to another ISO year).
   - *Keys,* the grid focused: Up, Down a week; Left, Right, Minus, Plus a day; N today; Return, Enter accept.
   - *Locale:* the application's (first weekday, day and month names, free days, the date's format and reading, the
-    week's label); defaults Monday, English, Saturday and Sunday, ISO 8601, "Week {n}".
+    week's label, the controls' names for a screen reader); defaults Monday, English, Saturday and Sunday, ISO 8601, "Week {n}".
   - Unstated `calendar` fields: no holiday colour, the body text for month and year, the list row's height,
     `list.highlight`'s margin. Not measured: right to left, scale 2.
 
@@ -766,7 +767,7 @@ one without them; the space between body and buttons, 8 under kde-breeze and und
 distance and opacity after half the time, and the end state in the first frame with a time of 0. **A window opened
 before the first `apply`, and one without a theme: dialog, sheet and toast appear as component's, and `close_dialog`
 closes the dialog.** Under kde-breeze a panel as wide as a fixed 300 px body with its paddings and lines, centred,
-and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 448 and a tenth down. Leaving: 100 ms after
+and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 372 and a tenth down. Leaving: 100 ms after
 `close_dialog` opacity 0.5, 18 px low, the scrim at half its alpha, a click on a button under it not delivered; at
 200 ms gone and the earlier focus back. Escape and a release outside close it. `overlay` is K63's colour under
 kde-breeze and the default theme's `overlay` of its scheme under a preset whose scrim is `None`. The calendar: the

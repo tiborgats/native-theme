@@ -187,27 +187,30 @@ fn gap(
     if state.is_disabled() && menu.read(cx).is_open() {
         menu.update(cx, |menu, cx| menu.close(window, cx));
     }
-    let (first, asked) = (pages.start, state.clone());
+    let asked = state.clone();
     let list = choice_menu(
         &menu,
         (id.clone(), "pages").into(),
         false,
         Some(px(MENU_HEIGHT)),
-        Rc::new(move |row, window, cx| {
-            asked.request_page(first.saturating_add(row), window, cx);
-        }),
+        Rc::new(move |page, window, cx| asked.request_page(page, window, cx)),
         window,
         cx,
     );
-    let control = menu.read(cx).control.clone();
+    let (control, open) = (menu.read(cx).control.clone(), menu.read(cx).is_open());
     let button = Button::new(id)
         .variant(ButtonVariant::Flat)
         .icon(IconName::Ellipsis)
         .accessibility_label(label)
         .disabled(state.is_disabled())
-        .on_click(move |_, window, cx| {
-            let names = pages.clone().map(|p| format!("{p}").into()).collect();
-            menu.update(cx, |menu, cx| menu.open(names, None, window, cx));
+        // The press that closes the open menu is no press to open it.
+        .when(!open, |button| {
+            button.on_click(move |_, window, cx| {
+                let names = pages.clone().map(|p| format!("{p}").into()).collect();
+                menu.update(cx, |menu, cx| {
+                    menu.open(names, pages.start, None, window, cx);
+                });
+            })
         });
     div()
         .flex_none()
