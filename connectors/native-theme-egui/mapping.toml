@@ -4930,6 +4930,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar"
 
+["progress_bar.indeterminate_stripes.disabled_color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; a disabled busy bar's second bands (K223: the colour of its first ones); unstated, the enabled bar's"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar"
+
 ["progress_bar.indeterminate_stripes.width"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; one band's width (K56: 14), in physical pixels times the scale in the texture"
@@ -5457,6 +5463,12 @@ sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "spinner" 
 leaf    = "spinner.diameter"
 verdict = "derived"
 sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinner.diameter is at least spinner.min_diameter, §6.7" }]
+
+["spinner.disabled_color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no disabled colour; the spinner in a disabled Ui, its opacity the colour's own (K244); unstated, egui fades it as all there"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui fades its own with the disabled Ui"
 
 ["spinner.fade"]
 verdict  = "unmappable"

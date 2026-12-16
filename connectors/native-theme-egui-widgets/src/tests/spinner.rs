@@ -301,6 +301,58 @@ fn the_spinner_fades_in_and_out() -> TestResult {
     Ok(())
 }
 
+/// K244: in a disabled `Ui` the spinner is in `spinner.disabled_color`, its opacity the colour's
+/// alone, whatever egui's fade there; where the theme states none egui fades it as before.
+#[test]
+fn a_disabled_spinner_takes_its_own_colour() -> TestResult {
+    let kde = arc_theme(Preset::KdeBreeze);
+    let r = light(&kde);
+    let stated = r.spinner.disabled_color.ok_or("no disabled colour")?;
+    let opaque = native_theme_egui::to_color32(stated.with_alpha(1.0));
+    let bare = kde
+        .clone()
+        .with_transform(|r| r.spinner.disabled_color = None);
+    let own = crate::spinner::Look::of(&r).fill_color;
+    for (theme, alpha, want) in [
+        (&kde, 1.0, opaque.gamma_multiply(stated.a)),
+        (&kde, 0.5, opaque.gamma_multiply(stated.a)),
+        (&bare, 0.5, own.gamma_multiply(0.5)),
+    ] {
+        let ctx = installed_still(theme);
+        let (out, _) = response(&ctx, at(1.0), |ui| {
+            ui.visuals_mut().disabled_alpha = alpha;
+            ui.add_enabled(false, Spinner::new())
+        });
+        let drawn = arcs(&out);
+        let [(_, drawn)] = drawn.as_slice() else {
+            return Err(format!("{drawn:?}").into());
+        };
+        for (a, b) in drawn.to_array().into_iter().zip(want.to_array()) {
+            assert!(a.abs_diff(b) <= 1, "{alpha}: {drawn:?}, not {want:?}");
+        }
+        let (out, _) = response(&ctx, at(1.1), |ui| ui.add(Spinner::new()));
+        assert_eq!(arcs(&out).first().map(|arc| arc.1), Some(own), "enabled");
+    }
+    Ok(())
+}
+
+/// An enabled and a disabled spinner side by side each keep their picture.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_disabled_spinner_keeps_a_picture_of_its_own() {
+    let ctx = installed_still(&indicator_theme(Preset::KdeBreeze, IconSet::Material));
+    ctx.add_image_loader(std::sync::Arc::new(Blank));
+    let draw = || {
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.add(Spinner::new());
+            ui.add_enabled(false, Spinner::new());
+        });
+        crate::spinner::kept_picture(&ctx)
+    };
+    let (first, second) = (draw(), draw());
+    assert!(first.upgrade().is_some() && std::sync::Weak::ptr_eq(&first, &second));
+}
+
 /// A spinner a widget is added above in every pass stands whole once it has come: egui's own id
 /// for it is another in each pass, its place among the spinners of its `Ui` the same.
 #[test]
