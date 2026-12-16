@@ -77,7 +77,8 @@ const RINGS_FROM: f64 = 2.0;
 /// measured there within 1.44e-5 of the reference either side of it).
 const FINE: f64 = 0.025;
 
-/// The most the cache holds, in bytes, besides what this pass and the last one used, and the most
+/// The most the cache holds, in bytes, besides what each live viewport used in its this pass and
+/// its last one, and the most
 /// one mesh may take: every kde-breeze part's mesh under the boxes of the tests' `kde_parts` at
 /// 2 pixels per point took 16.4 MB together (measured 2026-12-16; K6's window frame 4.0 MB, the
 /// largest), kept twice, as computed and on its whole pixels.
@@ -1863,25 +1864,41 @@ fn table(r: f64, sigma: f64) -> Arc<Table> {
     }
 }
 
-/// A new pass begins: what was used in the pass before it stays kept through this one. The
-/// install plugin calls it as each pass begins.
-pub(crate) fn next_pass() {
+/// A pass of `viewport` begins: what was used in that viewport's pass before it stays kept
+/// through this one, and so does what every other viewport of `live` used in its last two
+/// passes. A viewport neither `viewport` nor in `live` is closed, and what it used is no longer
+/// kept for it. The install plugin calls it as each pass begins: egui runs the passes of all
+/// viewports on one thread, each at its own pace, so one that repaints often must not drop the
+/// shadows of one that waits.
+pub(crate) fn next_pass(viewport: egui::ViewportId, live: &[egui::ViewportId]) {
     CACHE.with(|cache| {
         if let Ok(mut cache) = cache.try_borrow_mut() {
             cache.pass = cache.pass.wrapping_add(1);
+            let pass = cache.pass;
+            let before = cache
+                .viewports
+                .get(&viewport)
+                .map_or(pass, |&(this, _)| this);
+            cache.viewports.insert(viewport, (pass, before));
+            cache
+                .viewports
+                .retain(|id, _| *id == viewport || live.contains(id));
         }
     });
 }
 
 /// The meshes and tables computed so far, at most [`CACHE_BOUND`] bytes of them: the least
 /// recently used dropped first, but never the one used last nor, once the plugin counts passes,
-/// one used in this pass or the one before, so that every shadow of a pass is kept for the next.
+/// one used in a live viewport's this pass or the one before, so that every shadow of a pass is
+/// kept for that viewport's next.
 #[derive(Default)]
 struct Cache {
     entries: HashMap<Vec<u64>, Entry>,
     clock: u64,
-    /// The passes [`next_pass`] counted.
+    /// The passes [`next_pass`] counted, of all viewports.
     pass: u64,
+    /// Each live viewport's last pass and the one before it, as [`Cache::pass`] counted them.
+    viewports: HashMap<egui::ViewportId, (u64, u64)>,
 }
 
 /// One key's result, the bytes it takes and when it was last used: at which use and in which
@@ -1923,8 +1940,9 @@ impl Cache {
                 pass,
             },
         );
+        let floor = self.viewports.values().map(|&(_, before)| before).min();
         while self.bytes() > CACHE_BOUND {
-            let recent = |entry: &Entry| pass > 0 && entry.pass.saturating_add(1) >= pass;
+            let recent = |entry: &Entry| floor.is_some_and(|floor| entry.pass >= floor);
             let oldest = self
                 .entries
                 .iter()

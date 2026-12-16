@@ -483,7 +483,7 @@ fn two_shadows_drawn_in_turn_compute_once_each() -> Result<(), String> {
     ];
     emptied();
     for _ in 0..4 {
-        next_pass();
+        next_pass(egui::ViewportId::ROOT, &[]);
         for (part, size) in &parts {
             let layers = part.shadows.clone().ok_or("the part states no shadows")?;
             let corners = corners_of(part).ok_or("the part states no corners")?;
@@ -512,7 +512,7 @@ fn an_entry_unused_for_two_passes_is_dropped() -> Result<(), String> {
     let (mut put, mut drawn, mut last_mesh) = (0_usize, 0_usize, None);
     let mut width = 800.0;
     while put <= CACHE_BOUND && drawn < 100 {
-        next_pass();
+        next_pass(egui::ViewportId::ROOT, &[]);
         let egui::Shape::Mesh(mesh) =
             shadow_shape(at(width), corners, &layers, false, under_all(2.0))
         else {
@@ -535,7 +535,7 @@ fn an_entry_unused_for_two_passes_is_dropped() -> Result<(), String> {
     })?;
     assert!(meshes < 2 * drawn, "nothing was dropped");
     // the last two passes' meshes are kept
-    next_pass();
+    next_pass(egui::ViewportId::ROOT, &[]);
     let last = at(width - 1.0);
     let egui::Shape::Mesh(again) = shadow_shape(last, corners, &layers, false, under_all(2.0))
     else {
@@ -546,6 +546,75 @@ fn an_entry_unused_for_two_passes_is_dropped() -> Result<(), String> {
         Arc::ptr_eq(&kept, &again),
         "the last pass's mesh was dropped"
     );
+    Ok(())
+}
+
+/// K6's frame at two pixels per point under `width` × 600 points.
+fn k6_at(width: f32) -> Result<Arc<Mesh>, String> {
+    let part = kde().window.frame(WindowState::default());
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(width, 600.0));
+    match shadow_shape(rect, corners, &layers, false, under_all(2.0)) {
+        egui::Shape::Mesh(mesh) => Ok(mesh),
+        _ => Err(format!("no mesh under {width}")),
+    }
+}
+
+/// A pass that draws more than the cache's bound keeps all of it for the next pass: K6's frame
+/// at two pixels per point under five widths in one pass, then again in the next, each mesh
+/// computed once.
+#[test]
+fn a_pass_over_the_bound_is_kept_for_the_next() -> Result<(), String> {
+    let widths = [800.0, 801.0, 802.0, 803.0, 804.0];
+    emptied();
+    next_pass(egui::ViewportId::ROOT, &[]);
+    let first = widths
+        .iter()
+        .map(|w| k6_at(*w))
+        .collect::<Result<Vec<_>, _>>()?;
+    let held = in_cache(Cache::bytes)?;
+    assert!(held > CACHE_BOUND, "the pass held only {held} bytes");
+    next_pass(egui::ViewportId::ROOT, &[]);
+    for (width, kept) in widths.iter().zip(&first) {
+        let again = k6_at(*width)?;
+        assert!(Arc::ptr_eq(kept, &again), "{width}: computed again");
+    }
+    Ok(())
+}
+
+/// A viewport that waits keeps its shadows while another repaints: B draws three widths of K6's
+/// frame, the root viewport then draws a new width in each of four passes, over the bound; B's
+/// next pass computes none of its three again. Once B is closed, what it used is no longer kept
+/// for it.
+#[test]
+fn a_waiting_viewport_keeps_its_shadows() -> Result<(), String> {
+    let (root, b) = (egui::ViewportId::ROOT, egui::ViewportId::from_hash_of("b"));
+    let live = [root, b];
+    emptied();
+    next_pass(root, &live);
+    let _ = k6_at(700.0)?;
+    next_pass(b, &live);
+    let widths = [900.0, 901.0, 902.0];
+    let first = widths
+        .iter()
+        .map(|w| k6_at(*w))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut put = in_cache(Cache::bytes)?;
+    for width in [800.0, 801.0, 802.0, 803.0] {
+        next_pass(root, &live);
+        let _ = k6_at(width)?;
+        put = put.max(in_cache(Cache::bytes)?);
+    }
+    assert!(put > CACHE_BOUND, "the passes held only {put} bytes");
+    next_pass(b, &live);
+    for (width, kept) in widths.iter().zip(&first) {
+        let again = k6_at(*width)?;
+        assert!(Arc::ptr_eq(kept, &again), "B's {width}: computed again");
+    }
+    next_pass(root, &[root]);
+    let viewports = in_cache(|cache| cache.viewports.keys().copied().collect::<Vec<_>>())?;
+    assert_eq!(viewports, vec![root], "B closed");
     Ok(())
 }
 
@@ -792,7 +861,45 @@ fn a_cache_miss_is_timed() -> Result<(), String> {
             );
         }
     }
+    let (layers, corners, size) = pill();
+    for cuts in [Cuts::Direct, Cuts::Tabulated] {
+        let _ = pill_miss(&layers, corners, size, cuts)?;
+        let (ms, vertices) = pill_miss(&layers, corners, size, cuts)?;
+        println!(
+            "E10 measure: a pill of radius {} under {} x {}, cuts {cuts:?}: {ms:.2} ms, {vertices} vertices",
+            corners[0], size.x, size.y
+        );
+    }
     Ok(())
+}
+
+/// A pill 320 points high, radius 160, under one layer of blur 4 (sigma 2): the corner whose
+/// table is the largest the cache holds (2048 places a side).
+fn pill() -> (Vec<ShadowLayer>, [f32; 4], egui::Vec2) {
+    let layer = ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        blur: 4.0,
+        spread: 0.0,
+        color: native_theme::Color::new(0.0, 0.0, 0.0, 0.5),
+        inset: false,
+    };
+    (vec![layer], [160.0; 4], egui::vec2(480.0, 320.0))
+}
+
+/// One mesh of the pill's layers at one pixel per point, computed afresh: its time in ms and its
+/// vertices.
+fn pill_miss(
+    layers: &[ShadowLayer],
+    corners: [f32; 4],
+    size: egui::Vec2,
+    cuts: Cuts,
+) -> Result<(f64, usize), String> {
+    let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), size);
+    emptied();
+    let start = Instant::now();
+    let mesh = placed(rect, corners, layers, false, under_all(1.0), cuts).ok_or("no mesh")?;
+    Ok((start.elapsed().as_secs_f64() * 1000.0, mesh.vertices.len()))
 }
 
 /// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2

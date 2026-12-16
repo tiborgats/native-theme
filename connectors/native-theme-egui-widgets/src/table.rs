@@ -146,19 +146,48 @@ fn show_themed<R>(
     let header_before = ctx
         .data(|d| d.get_temp::<Option<egui::Rect>>(id.with("header")))
         .flatten();
+    let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
     let slot = layers::Slot::take(ui);
     let shown = frame.show(ui, |ui| {
         let own = ui.visuals().clone();
         let table = &mut ui.visuals_mut().table;
         table.outer_stroke = egui::Stroke::NONE;
         table.corner_radius = to_corner_radius(egui::CornerRadius::ZERO, inner);
+        // the header's last cell meets the frame's top right corner only where nothing lies
+        // between them, as the vertical bar does where it takes room: where the header the last
+        // pass drew ended short of its table, neither the header's fill nor a section is
+        // rounded there
+        if header_before
+            .zip(table_before)
+            .is_some_and(|(header, table)| header.right() < table.right() - 0.5)
+        {
+            table.corner_radius.ne = 0;
+        }
         table.stripe_fill = Some(egui::Color32::TRANSPARENT);
         table.hovered_row_fill = Some(egui::Color32::TRANSPARENT);
         table.selected_row_fill = Some(egui::Color32::TRANSPARENT);
+        // the header's share of a column line is the line between two titles where the theme
+        // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
+        // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
+        let column = table.column_stroke;
+        if scope::length(r.separator.thickness).is_some()
+            && reads::fill_of(
+                &r.list.header_separator(query(WidgetState::NONE, false)),
+                "list.header_separator(NONE).fill",
+            )
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            table.column_stroke.color = egui::Color32::TRANSPARENT;
+        }
         // egui_extras draws the resize lines after the body from these two of the table's `Ui`
         // (`Ui::resize_line_stroke`): the splitter's, given back to the cells by `body` and
         // `title`
+        // read in a child laid in no room of the table's, so the table starts at the frame's
+        // inside and not one `item_spacing` below the scope's empty response
         let splitter = ui
+            .new_child(egui::UiBuilder::new())
             .native_scope(Role::Splitter, RoleVariant::Normal, |ui| {
                 let w = &ui.visuals().widgets;
                 [w.hovered.fg_stroke, w.active.fg_stroke]
@@ -168,6 +197,7 @@ fn show_themed<R>(
         widgets.hovered.fg_stroke = splitter[0];
         widgets.active.fg_stroke = splitter[1];
         let strip = ui.painter().add(egui::Shape::Noop);
+        let header = header_height(ui, r);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -180,7 +210,8 @@ fn show_themed<R>(
             title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, atlas, r)),
             row_height: row_height(ui, r),
-            header_height: header_height(ui, r),
+            header_height: header.0,
+            header_overrun: header.1,
             caller: (own.widgets.hovered.fg_stroke, own.widgets.active.fg_stroke),
             own_fills: (own.table_hovered_row_fill(), own.table_selected_row_fill()),
             stripe: own.table_stripe_fill(),
@@ -190,6 +221,7 @@ fn show_themed<R>(
             selected: Cell::new(false),
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
+            column,
         };
         let out = add(TableBuilder::new(ui), &look);
         // the line under the header lies in a gap the header's cells do not fill
@@ -217,9 +249,9 @@ fn show_themed<R>(
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
         look.finish_rows(r, ui.min_rect());
-        (out, look.selected.get(), look.header.get())
+        (out, look.selected.get(), look.header.get(), ui.min_rect())
     });
-    let (out, selected, header) = shown.inner;
+    let (out, selected, header, table) = shown.inner;
     let rect = shown.response.rect;
     let drawn = layers::Drawn::framed(rect, &painted);
     slot.fill(ui, &part, drawn);
@@ -228,8 +260,9 @@ fn show_themed<R>(
         d.insert_temp(id, rect);
         d.insert_temp(id.with("selected"), selected);
         d.insert_temp(id.with("header"), header);
+        d.insert_temp(id.with("table"), table);
     });
-    if selected != selected_before || header != header_before {
+    if selected != selected_before || header != header_before || Some(table) != table_before {
         ctx.request_repaint();
     }
     out
@@ -367,15 +400,17 @@ fn grown(r: &ResolvedTheme, stated: f32, line: f32, padding: f32, rule: f32) -> 
 /// The inner height of a row of `part` lettered `label`, under it a line `rule` wide, in the
 /// table's scope `ui`: the part's stated least height grown to hold its line ([`grown`]), less
 /// the cell margin above and below and the line; else the label's line box with the part's
-/// padding (the margin's where unstated), less the margin; egui's own row, `interact_size.y`,
-/// where that is not finite.
+/// padding (the margin's where unstated), less the margin, the line below it (kde-breeze's
+/// header: 6 + 18 + 5, its line 1, kde.md B22); egui's own row, `interact_size.y`,
+/// where that is not finite. With it, how much it falls short of 0, which the row is taller than
+/// stated by (0 where it does not).
 fn inner_height(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     part: &PartStyle,
     label: &TextStyle,
     rule: f32,
-) -> f32 {
+) -> (f32, f32) {
     let m = ui.visuals().table.cell_margin;
     let (top, bottom) = (f32::from(m.top), f32::from(m.bottom));
     let line = line_box(r, label);
@@ -385,19 +420,22 @@ fn inner_height(
         Some(stated) => grown(r, stated, line, padding, rule) - top - bottom - rule,
         None => line + padding - top - bottom,
     };
-    scope::length(height).unwrap_or(ui.spacing().interact_size.y)
+    match scope::length(height) {
+        Some(inner) => (inner, (inner - height).max(0.0)),
+        None => (ui.spacing().interact_size.y, 0.0),
+    }
 }
 
 /// [`Look::row_height`] in the table's scope `ui`.
 fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
     let q = query(WidgetState::NONE, false);
     let rule = ui.visuals().table.row_stroke.width;
-    inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), rule)
+    inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), rule).0
 }
 
-/// [`Look::header_height`] in the table's scope `ui`: a stated height holds the line under the
-/// header, a padding does not.
-fn header_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
+/// [`Look::header_height`] and [`Look::header_overrun`] in the table's scope `ui`: a stated
+/// height holds the line under the header, a padding does not.
+fn header_height(ui: &egui::Ui, r: &ResolvedTheme) -> (f32, f32) {
     let q = query(WidgetState::NONE, false);
     let rule = ui.visuals().table.header_stroke.width;
     inner_height(ui, r, &r.list.header(q), &r.list.header_label(q), rule)
@@ -464,6 +502,7 @@ pub struct Look {
     themed: Option<Themed>,
     row_height: f32,
     header_height: f32,
+    header_overrun: f32,
     /// The scope's `widgets.hovered.fg_stroke` and `widgets.active.fg_stroke`, which the
     /// splitter's replace in the table's `Ui`.
     caller: (egui::Stroke, egui::Stroke),
@@ -476,6 +515,9 @@ pub struct Look {
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
     lines: RefCell<Vec<(egui::Rect, egui::Color32)>>,
+    /// The scope's line between two columns, which `body` gives the rows back where the
+    /// header's share is the line between two titles.
+    column: egui::Stroke,
     /// The table `Ui`'s painter, which lays out a title to measure it.
     measure: egui::Painter,
     /// The font of a label in the table's `Ui`: a title's without an atlas.
@@ -526,6 +568,7 @@ impl Look {
             themed: None,
             row_height: own,
             header_height: own,
+            header_overrun: 0.0,
             caller: (v.widgets.hovered.fg_stroke, v.widgets.active.fg_stroke),
             own_fills: (v.table_hovered_row_fill(), v.table_selected_row_fill()),
             stripe: v.table_stripe_fill(),
@@ -535,6 +578,7 @@ impl Look {
             selected: Cell::new(false),
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
+            column: v.table.column_stroke,
         }
     }
 
@@ -561,6 +605,16 @@ impl Look {
     #[must_use]
     pub fn header_height(&self) -> f32 {
         self.header_height
+    }
+
+    /// How much taller than the theme states the header is drawn: where `list.header`'s stated
+    /// height is less than the cell margin above and below and the line under the header, or
+    /// its line box with its padding less than that margin, egui_extras' one margin for every
+    /// cell (egui_extras-0.38.0 `src/table.rs`, `new_table_ui`) makes it taller by the
+    /// difference, [`Look::header_height`] then 0. Otherwise, and without an atlas, 0.
+    #[must_use]
+    pub fn header_overrun(&self) -> f32 {
+        self.header_overrun
     }
 
     /// The inner width [`Look::title`] takes for `text` in its column, for `Column::at_least`:
@@ -761,12 +815,14 @@ impl Look {
         }
     }
 
-    /// The body's [`Rows`], called once, before the first row: gives the cells the scope's
-    /// hovered and active strokes back, and in a view without the focus letters a selected row
+    /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
+    /// between two columns and the cells the scope's hovered and active strokes back, and in a
+    /// view without the focus letters a selected row
     /// in `list.item_label(SELECTED | UNFOCUSED_VIEW)`'s colour.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
         let ui = body.ui_mut();
+        ui.visuals_mut().table.column_stroke = self.column;
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
         let r = self.themed.as_ref().and_then(Themed::theme);

@@ -134,6 +134,89 @@ fn the_rows_and_the_header_are_the_stated_heights() -> TestResult {
     Ok(())
 }
 
+/// The header starts at the frame's inside, its line and its padding below where the table is
+/// added, and nothing lies between them.
+#[test]
+fn the_header_starts_at_the_frames_inside() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let part = r.list.container(q(S::NONE, false));
+    let line = native_theme_egui::stroke_width_of(&part).ok_or("kde-breeze's frame line")?;
+    let [top, ..] = native_theme_egui::padding_of(&part);
+    let top = top.ok_or("kde-breeze's frame padding")?;
+    let mut at = None;
+    let mut d = Drawn::default();
+    for _ in 0..2 {
+        d = Drawn::default();
+        let _ = pass(&ctx, idle(), |ui| {
+            at = Some(ui.cursor().top());
+            table(Table::new(ui), None, None, &mut d);
+        });
+    }
+    let at = at.ok_or("a pass")?;
+    let title = d.titles.first().ok_or("a title")?.rect;
+    assert_eq!(title.top(), at + line + top);
+    Ok(())
+}
+
+/// A header stated shorter than the cell margin above and below and its line is drawn that
+/// much taller, its inner height 0, and `Look::header_overrun` says by how much; kde-breeze's
+/// own header overruns nothing.
+#[test]
+fn a_header_shorter_than_the_margin_says_its_overrun() -> TestResult {
+    let overrun = |theme: &NtTheme| -> Result<(f32, f32, f32, egui::Rect), String> {
+        let ctx = installed(theme);
+        let mut got = None;
+        let mut d = Drawn::default();
+        for _ in 0..3 {
+            d = Drawn::default();
+            let _ = pass(&ctx, idle(), |ui| {
+                let mut look_of = None;
+                Table::new(ui).show(|builder, look| {
+                    look_of = Some((look.header_height(), look.header_overrun()));
+                    builder
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |mut header| {
+                            d.titles.push(look.title(&mut header, "Name", None));
+                        })
+                        .body(|_| {});
+                });
+                got = look_of;
+            });
+        }
+        let (height, over) = got.ok_or("no look")?;
+        let mut rule = 0.0;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                rule = ui.visuals().table.header_stroke.width;
+            });
+        });
+        let title = d.titles.first().ok_or("a title")?.rect;
+        Ok((height, over, rule, title))
+    };
+    let (_, none, _, _) = overrun(&NtTheme::preset(Preset::KdeBreeze))?;
+    assert_eq!(none, 0.0, "kde-breeze's header");
+    let stated = 1.0;
+    let patch = native_theme_egui::native_theme::ThemePatch::new().list(
+        native_theme_egui::native_theme::ListRule::new()
+            .variant(native_theme_egui::native_theme::ListVariant::Table)
+            .header(
+                native_theme_egui::native_theme::PartPatch::new().min_size([None, Some(stated)]),
+            ),
+    );
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+    let (height, over, rule, title) = overrun(&theme)?;
+    assert_eq!(height, 0.0, "the inner height");
+    assert!(over > 0.0, "an overrun");
+    assert!(
+        (title.height() + rule - stated - over).abs() < 1e-3,
+        "a title {} tall with its line {rule}, not the stated {stated} and the overrun {over}",
+        title.height()
+    );
+    Ok(())
+}
+
 /// Each row state draws `list.highlight` of that state under the row, square and whole across
 /// both cells (K152: the table's highlight covers the cell): a hovered row, a pressed one, a
 /// selected one in a focused view and in a view without the focus.
@@ -281,7 +364,8 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
 
 /// A hovered title's section takes `list.header(HOVER)`'s fill, and the line between the two
 /// titles stands on the last `separator.thickness` before the second one's cell, in
-/// `list.header_separator`'s fill; none before the first.
+/// `list.header_separator`'s fill; none before the first; egui_extras' column line in that gap
+/// is the rows' alone, so no pixel of the header takes both.
 #[test]
 fn a_title_is_its_sections_state_and_its_line() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -317,6 +401,24 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
             size.left() - width..=size.left(),
             size.y_range()
         )]
+    );
+    // the column line egui_extras draws in that gap: the rows' share alone
+    let column: Vec<f32> = flat(&out.shapes)
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::LineSegment {
+                points: [a, b],
+                stroke,
+            } if a.x == b.x && a.x < size.left() && a.x > size.left() - width - 0.5 => {
+                (stroke.color.a() > 0).then_some(a.y.min(b.y))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !column.is_empty() && column.iter().all(|top| *top >= size.bottom()),
+        "the column line over the rows alone: its tops {column:?}, the header's bottom {}",
+        size.bottom()
     );
     Ok(())
 }
@@ -536,7 +638,7 @@ fn a_translucent_frame_line_is_drawn_once() -> TestResult {
 }
 
 /// A title's hovered, pressed and selected section lies over the header's fill egui_extras
-/// paints in its cell.
+/// paints in its cell; at rest in a table with no selected row it has none.
 #[test]
 fn a_titles_section_lies_over_the_header_fill() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -567,23 +669,30 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
         let over = at(&|r| r.fill == fill && r.rect == name)?;
         Some((under, over))
     };
+    let hovered = section(S::HOVER).ok_or("a hovered section's fill")?;
+    let pressed = section(S::HOVER.union(S::PRESSED)).ok_or("a pressed section's fill")?;
+    let selected = section(S::SELECTED).ok_or("a selected section's fill")?;
+    let (out, _) = drawn_at(&ctx, idle(), true, None);
+    assert!(
+        rects(&out)
+            .iter()
+            .all(|s| s.rect != name || ![hovered, pressed, selected].contains(&s.fill)),
+        "at rest with no row selected: no section"
+    );
     let hover = egui::RawInput {
         events: vec![egui::Event::PointerMoved(name.center())],
         focused: true,
         ..Default::default()
     };
     let (out, _) = drawn_at(&ctx, hover, true, None);
-    let hovered = section(S::HOVER).ok_or("a hovered section's fill")?;
     let (under, over) = order(&out, hovered).ok_or("hovered: both fills")?;
     assert!(over > under, "hovered: the section over the header");
     let (out, _) = drawn_at(&ctx, pointer(name.center(), true), true, None);
-    let pressed = section(S::HOVER.union(S::PRESSED)).ok_or("a pressed section's fill")?;
     let (under, over) = order(&out, pressed).ok_or("pressed: both fills")?;
     assert!(over > under, "pressed: the section over the header");
     let _ = pass(&ctx, pointer(name.center(), false), |_| {});
     let ctx = installed(&theme);
     let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
-    let selected = section(S::SELECTED).ok_or("a selected section's fill")?;
     let (under, over) = order(&out, selected).ok_or("selected: both fills")?;
     assert!(over > under, "selected: the section over the header");
     Ok(())

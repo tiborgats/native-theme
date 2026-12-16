@@ -776,6 +776,83 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
     r.focus_ring.offset
 }
 
+/// A part's focus line under its label (`FocusKind::Underline`), as [`focus_underline_of`]
+/// reads it: the line's colour, its thickness and how far its centre line lies below the
+/// label's box, in logical pixels, and whether it is shown only for a focus that followed a key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusUnderline {
+    /// The line's colour, `focus.stroke`'s.
+    pub color: Color32,
+    /// The line's thickness, `focus.stroke`'s width.
+    pub width: f32,
+    /// How far the line's centre lies below the label's box, `focus.offset`.
+    pub offset: f32,
+    /// `focus.trigger == Some(KeyboardOnly)`: shown only for a focus that followed a key
+    /// ([`crate::focus_by_key`]); else, `Always`, for any focus.
+    pub keyboard_only: bool,
+}
+
+/// The focus line `part` states (`part.focus`), where it is a `FocusKind::Underline` with one
+/// stroke and a stated trigger; `None` otherwise: no indicator, another kind, a stroke per side or
+/// none, or no trigger (egui's own rule then, and egui draws no line under a label). Query
+/// `part` in the focused state the widget is in.
+#[must_use]
+pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
+    let focus = part.focus.as_deref()?;
+    if focus.kind != native_theme::FocusKind::Underline {
+        return None;
+    }
+    let Stroke::Uniform { color, width, .. } = focus.stroke else {
+        return None;
+    };
+    let keyboard_only = match focus.trigger? {
+        native_theme::FocusTrigger::KeyboardOnly => true,
+        native_theme::FocusTrigger::Always => false,
+        _ => return None,
+    };
+    Some(FocusUnderline {
+        color: to_color32(color),
+        width,
+        offset: focus.offset,
+        keyboard_only,
+    })
+}
+
+/// The rectangle a focus line fills, in logical pixels, under the label's box `text_box`
+/// (`FocusKind::Underline`; the 0.8.3 design run 9, ruling 5, from Breeze's `renderFocusLine`):
+/// `line.width` thick, its centre line `line.offset` below the box's lower edge, reaching
+/// `line.width / 2` beyond the box's left and right edges; each of its four edges at
+/// `pixels_per_point` rounded to a whole physical pixel, halves up, then clipped to `widget`'s
+/// box rounded the same way. `None` where nothing of it is left, or a value is not finite or the
+/// scale not positive.
+#[must_use]
+pub fn focus_underline_rect(
+    text_box: egui::Rect,
+    line: &FocusUnderline,
+    widget: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<egui::Rect> {
+    let ppp = pixels_per_point;
+    if !(ppp.is_finite() && ppp > 0.0 && line.width.is_finite() && line.offset.is_finite()) {
+        return None;
+    }
+    let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+    let snapped = |r: egui::Rect| {
+        egui::Rect::from_min_max(
+            egui::pos2(device(r.min.x), device(r.min.y)),
+            egui::pos2(device(r.max.x), device(r.max.y)),
+        )
+    };
+    let half = 0.5 * line.width;
+    let centre = text_box.bottom() + line.offset;
+    let fill = egui::Rect::from_min_max(
+        egui::pos2(text_box.left() - half, centre - half),
+        egui::pos2(text_box.right() + half, centre + half),
+    );
+    let cut = snapped(fill).intersect(snapped(widget));
+    (cut.is_finite() && cut.is_positive()).then_some(cut)
+}
+
 // ---------------------------------------------------------------------------
 // Typography
 // ---------------------------------------------------------------------------
