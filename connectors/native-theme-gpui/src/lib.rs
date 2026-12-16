@@ -705,6 +705,8 @@ pub(crate) fn apply_inner(
     }
     install_observer_once(cx);
     gpui_base::Root::register_plugin::<FocusBand>(cx, |_, _| FocusBand::default());
+    #[cfg(feature = "widgets")]
+    gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
     // D37: paint now. A change from a timer, portal signal or menu action must
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
@@ -940,6 +942,8 @@ fn install_observer_once(cx: &mut App) {
 
 /// Makes gpui-component's own focus band follow the theme's rule for when the ring shows,
 /// in every window under gpui-base's `Root`: a plugin of `Root`, which [`apply`] registers.
+/// It also sets the body's weight and slant on the root surface ([`root_text`]), so a
+/// text in the window that sets none takes them.
 ///
 /// Where the theme says the platform shows its ring for keyboard focus only
 /// (`focus_ring.trigger`), `apply` leaves the band off: while it is on,
@@ -1006,6 +1010,24 @@ impl gpui_base::RootPlugin for FocusBand {
         // `src/app.rs:2555-2557`), so none is made where the value stands.
         if GpuiTheme::global(cx).focus_ring != want {
             GpuiTheme::global_mut(cx).focus_ring = want;
+        }
+    }
+
+    // gpui-base `src/root.rs`, `RootPlugin::style`: the root surface takes
+    // the plugins' styles first and the `Root`'s own refinement after them.
+    fn style(
+        &self,
+        surface: &mut gpui::Stateful<gpui::Div>,
+        _window: &mut gpui::Window,
+        cx: &mut App,
+    ) {
+        use gpui::{Refineable as _, Styled as _};
+        let text = cx
+            .native_theme()
+            .and_then(|nt| nt.source(nt.is_dark(cx)))
+            .and_then(|installed| installed.root_text.clone());
+        if let Some(text) = text {
+            surface.style().refine(&text);
         }
     }
 }

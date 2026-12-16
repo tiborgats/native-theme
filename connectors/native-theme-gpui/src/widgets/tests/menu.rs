@@ -1263,19 +1263,6 @@ fn bar_stage(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<MenuBar
     (cx, bar, anchor)
 }
 
-#[gpui::test]
-fn every_menu_key_is_bound(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        for (tab, want) in [(true, 12), (false, 10)] {
-            let bound = crate::widgets::menu::key_bindings("Test", tab, cx);
-            assert!(
-                matches!(&bound, Ok(keys) if keys.len() == want),
-                "{bound:?}"
-            );
-        }
-    });
-}
-
 /// A menu under gpui-component's `Root`, where its `List` and `DataTable`
 /// bind their keys, and which of their actions ran.
 struct Rooted {
@@ -1404,6 +1391,7 @@ fn a_menu_in_a_list_under_root_keeps_its_keys(cx: &mut TestAppContext) {
         ("pageup", 0),
         ("right", 0),
         ("left", 0),
+        ("space", 0),
     ] {
         activate_key(cx, key);
         redraw(cx);
@@ -1426,6 +1414,36 @@ fn a_menu_in_a_list_under_root_keeps_its_keys(cx: &mut TestAppContext) {
     assert_eq!(closed.get(), 1, "Escape closes the menu");
     assert!(cx.update(|window, _| anchor.is_focused(window)));
     assert_eq!(*outer.borrow(), Vec::<&str>::new(), "an outer action ran");
+}
+
+/// A menu laid in place keeps its arrows and leaves Escape and Tab to what
+/// lies round it.
+#[gpui::test]
+fn an_inline_menu_leaves_escape_and_tab(cx: &mut TestAppContext) {
+    let (mut cx, page) = rooted(cx);
+    let cx = &mut cx;
+    let (slot, outer) = page.read_with(cx, |p, _| (p.slot.clone(), p.outer.clone()));
+    let menu = cx.update(|window, cx| {
+        let menu = Menu::inline(cx, |b| {
+            b.item(MenuItem::new("Open")).item(MenuItem::new("Last"))
+        });
+        menu.read(cx).focus_handle(cx).focus(window, cx);
+        *slot.borrow_mut() = Some(menu.clone());
+        window.refresh();
+        menu
+    });
+    redraw(cx);
+    activate_key(cx, "down");
+    activate_key(cx, "down");
+    assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(1));
+    assert!(outer.borrow().is_empty(), "an arrow went on");
+    activate_key(cx, "escape");
+    assert_eq!(*outer.borrow(), ["Cancel"]);
+    activate_key(cx, "tab");
+    assert!(
+        cx.update(|window, cx| !menu.read(cx).focus_handle(cx).is_focused(window)),
+        "Tab stays in the menu"
+    );
 }
 
 /// The same inside gpui-component's `Dialog`, which binds Escape and Enter:

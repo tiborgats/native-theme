@@ -24,16 +24,29 @@ use super::*;
 mod scene_read;
 use scene_read::scene_quads;
 
+mod button;
+mod code_editor;
+mod diff_rem;
+mod drop_down;
 mod expander;
+mod input_token;
+mod keys;
 mod line_height;
+mod link;
 mod lists;
 mod menu;
+mod overlay;
+mod pagination;
+
+mod date_field;
 mod part_frame;
 mod progress;
+mod root_text;
 mod scroll_bars;
 mod segmented;
 mod sliders;
 mod splitter;
+mod tab_underline;
 mod tables;
 mod text_fields;
 mod toggles;
@@ -3375,6 +3388,26 @@ fn a11y_node(
     node
 }
 
+/// The `aria` part of each node of the window's accessibility tree, as a
+/// screen reader gets it (`Window::debug_a11y_tree_json`); none where the
+/// window built no tree.
+fn a11y_tree(cx: &mut VisualTestContext) -> Vec<serde_json::Value> {
+    cx.simulate_accessibility_activation();
+    redraw(cx);
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|tree| {
+            let nodes = tree.get("nodes")?.as_object()?;
+            Some(
+                nodes
+                    .values()
+                    .filter_map(|n| n.get("aria").cloned())
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// The names a probe's three controls announce: the first labelled and
 /// named apart, the second labelled only, the third named only.
 fn three_names() -> Vec<Option<String>> {
@@ -4912,8 +4945,9 @@ fn keyboard_tab_window(
 /// [`keyboard_tab_window`] under kde-breeze with `edit` applied to the
 /// resolved theme ([`window_with_resolved`]), and then the tab's own focus
 /// stated as the global ring: kde-breeze states the tab's Underline
-/// (kde-more.md K164), which the tab bar does not draw (the tabs' unit), and
-/// these tests read the ring the tab draws round itself.
+/// (kde-more.md K164), which the tab bar draws under the label
+/// (`tests::tab_underline`), and these tests read the ring the tab draws
+/// round itself.
 fn edited_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
@@ -5097,7 +5131,11 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
-    assert_eq!(*activated.borrow(), [2], "the click activated tab 2");
+    assert_eq!(
+        *activated.borrow(),
+        [1, 2],
+        "Right selected tab 1 (QTabBar makes the next tab current), the click tab 2"
+    );
     let painted = shadows_over(cx, bar);
     assert!(
         painted.is_empty(),
@@ -7240,22 +7278,20 @@ fn window_with_preset_resolved<'a>(
 /// `switch.label_gap` and `switch.label(NONE).size_px`, each unlike
 /// gpui-component's own (`gap_2`, `text_sm`): the row spaces the track and
 /// the label by the stated gap, and the label is one line of the stated
-/// size: the line the label states, else `typography.line_height_multiplier`
-/// times the size.
+/// size, as tall as the line `switch.label(NONE).line_height` states.
 #[gpui::test]
 fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     use native_theme::{
         Preset, SwitchPatch, SwitchRule, TextPatch, ThemeContext, ThemePatch, WidgetPatchMap,
     };
-    let (gap, size) = (13.0, 23.0);
+    let (gap, size, line) = (13.0, 23.0, 29.0);
     let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_ne!(r.switch.label_gap, Some(gap));
     r.apply_patch(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().switch(SwitchPatch::new().label_gap(gap)))
-            .switch(SwitchRule::new().label(TextPatch::new().size_px(size))),
+            .switch(SwitchRule::new().label(TextPatch::new().size_px(size).line_height(line))),
     );
-    let line = r.typography.line_height_multiplier;
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -7275,15 +7311,11 @@ fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
             window.scale_factor(),
         )
     });
-    // The layout rounds each box to whole device pixels; the line the
-    // label states where it states one (kde-breeze's 18, K173), else the
-    // multiple of the size.
-    let one =
-        crate::stated_line(&r.switch.label(native_theme::WidgetState::NONE)).unwrap_or(size * line);
+    // The layout rounds each box to whole device pixels.
     assert_eq!(
         label.size.height,
-        px((one * scale).round() / scale),
-        "one line of the label"
+        px((line * scale).round() / scale),
+        "one line, the stated line"
     );
     assert_ne!(px(size), sm, "unlike text_sm");
     assert_ne!(px(gap), default_gap, "unlike gap_2");

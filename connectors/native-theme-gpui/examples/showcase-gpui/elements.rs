@@ -324,6 +324,22 @@ pub fn label_of(button_id: &str) -> Option<&'static str> {
         .map(|(_, element)| *element)
 }
 
+/// What records the label of the theme-drawn Button `button_id` as its
+/// element of the list ([`LABELS`]), or `None` where its label is none.
+#[cfg(feature = "widgets")]
+pub fn label_observer(ui: &Entity<InfoRegistry>, button_id: &str) -> Option<PartBounds> {
+    let id = label_of(button_id)?;
+    let ui = ui.clone();
+    Some(std::rc::Rc::new(
+        move |part, bounds, window: &mut Window, cx: &mut App| {
+            if part == Part::Label {
+                let presence = begin_record(&ui, id.into(), window, cx);
+                ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+            }
+        },
+    ))
+}
+
 /// The icon-only Buttons whose icons are elements of the list, as (Button
 /// id, icon's element id).
 const ICONS: &[(&str, &str)] = &[

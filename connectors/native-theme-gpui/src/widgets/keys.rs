@@ -1,0 +1,104 @@
+//! The keys a control answers in its own `on_key_down`, kept from the
+//! bindings of what lies round it.
+//!
+//! gpui runs the bindings that match a key before any key listener, so a
+//! control in a `List`, a `DataTable` or a dialog, or under `Root`, which
+//! bind the arrows, Escape, Enter and Tab, would never hear them. A binding
+//! to `NoAction` in the control's own, inner context takes the outer ones
+//! out (gpui `keymap.rs`, `Keymap::resolve_bindings_for_input`), and the key
+//! reaches the control's listener. Deeper bindings, such as those of a text
+//! field in the control, still run before it.
+
+use std::rc::Rc;
+
+use gpui::{App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction};
+
+/// A closed drop-down's trigger.
+pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
+/// That of a multiple choice, which has no value to step from.
+pub(super) const MULTIPLE: &str = "NativeOpens";
+/// A closed date field.
+pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
+/// An editable drop-down's field and arrow.
+pub(super) const EDITABLE: &str = "NativeEditable";
+/// An open calendar or another popup with more than one place for the focus.
+pub(super) const POPUP: &str = "NativePopup";
+/// An open list or menu, whose rows are one place for the focus.
+pub(super) const LIST: &str = "NativePopup NativePopupList";
+/// A menu laid in place, which leaves Tab and Escape to what lies round it.
+pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
+/// An editor's search panel.
+pub(super) const SEARCH: &str = "NativeSearchPanel";
+
+/// The keys of each name in the contexts.
+const CLAIMED: [(&str, &[&str]); 8] = [
+    ("NativeOpens", &["space", "alt-down", "f4"]),
+    ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
+    ("NativeJumps", &["alt-up", "home", "end"]),
+    ("NativeEditable", &["alt-down", "f4", "pageup", "pagedown"]),
+    (
+        "NativePopup",
+        &[
+            "escape", "enter", "space", "up", "down", "left", "right", "home", "end", "pageup",
+            "pagedown",
+        ],
+    ),
+    ("NativePopupList", &["tab", "shift-tab"]),
+    (
+        "NativeInlineMenu",
+        &[
+            "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+        ],
+    ),
+    ("NativeSearchPanel", &["escape"]),
+];
+
+struct Claimed;
+
+impl Global for Claimed {}
+
+fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
+    CLAIMED
+        .iter()
+        .flat_map(|(context, keys)| keys.iter().map(move |key| (context, key)))
+        .map(|(context, key)| {
+            let context = KeyBindingContextPredicate::Identifier((*context).into());
+            let action = Box::new(NoAction);
+            KeyBinding::load(key, action, Some(Rc::new(context)), false, None, cx)
+        })
+        .collect()
+}
+
+/// Binds the keys of every context, once for the application. A control
+/// with one of the contexts calls it as it is drawn.
+pub(super) fn claim(cx: &mut App) {
+    if cx.has_global::<Claimed>() {
+        return;
+    }
+    cx.set_global(Claimed);
+    // Every key parses: `tests::every_claimed_key_is_bound`.
+    if let Ok(bindings) = bindings(cx) {
+        cx.bind_keys(bindings);
+    }
+}
+
+/// Whether an open popup keeps `key` though nothing in it took it: on the
+/// desktop it is a window of its own that has the keyboard, so no key goes
+/// on to what lies under it.
+pub(super) fn stays(key: &str) -> bool {
+    CLAIMED
+        .iter()
+        .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
+        let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
+        let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
+        assert!(matches!(bound, Ok(n) if n == keys));
+    }
+}

@@ -105,11 +105,11 @@ fn geometry_fns(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 51
+/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 53
 /// `builders!` entries and the nine `pub fn`s that return a
 /// [`super::Mapped`]. A count below it is a reader that lost some, and a
 /// test that would no longer call them.
-const GEOMETRY_FNS: usize = 60;
+const GEOMETRY_FNS: usize = 62;
 
 /// Every `crate::` function of `r` that can report an [`Unmapped`] source,
 /// called on `r` (and `geometry::title_bar_inactive` on `inactive`, the same
@@ -129,6 +129,7 @@ fn failures(
         super::is_dark_resolved(r)
     );
     succeeds!(run, label, "root::font_weight", super::font_weight(r));
+    succeeds!(run, label, "root::root_text", super::root_text(r));
     succeeds!(
         run,
         label,
@@ -212,6 +213,8 @@ fn failures(
             input,
             text_area,
             editor,
+            inline_code,
+            input_token,
             menu_item,
             list_item,
             tooltip,
@@ -220,6 +223,7 @@ fn failures(
             status_bar,
             dialog,
             dialog_entrance,
+            dialog_placement,
             input_group_button,
             dialog_footer,
             dialog_title,

@@ -85,8 +85,8 @@ pub(crate) fn hsla_to_hex(c: Hsla) -> String {
 /// reference to all assign helper functions, replacing 10-15 parameter
 /// signatures.
 ///
-/// Most fields are direct reads from the resolved theme's per-widget structs.
-/// Some (e.g. `muted`) are derived from defaults via blending.
+/// Most fields are direct reads from the resolved theme's per-widget structs;
+/// `muted` is gpui-component's own.
 struct ResolvedColors {
     bg: Hsla,
     // The item highlight gpui-component calls `accent` (menu, list, completion
@@ -96,9 +96,9 @@ struct ResolvedColors {
     menu_hover_fg: Hsla,
     sidebar_selection_bg: Hsla,
     sidebar_selection_fg: Hsla,
-    // Issue 2: `muted` is the muted *background* slot (derived from surface),
-    // and `SliceColors::muted_fg` is the muted *foreground* (d.muted IS the
-    // muted foreground).
+    // The fill gpui-component paints a code block, a key cap, a token chip
+    // and its other quiet surfaces in; `SliceColors::muted_fg` is the muted
+    // *foreground*. See `WidgetColors::muted`.
     muted: Hsla,
     // The slice's colours that the derivations below blend over `bg`, as
     // `SliceColors` holds them.
@@ -148,6 +148,16 @@ struct ResolvedColors {
 /// `next` module.
 pub(crate) struct WidgetColors {
     pub(crate) bg: Hsla,
+    /// gpui-component's own `muted` (gpui-component 1.0.0
+    /// `theme/theme_color.rs`, `ThemeColor::light` and `ThemeColor::dark`,
+    /// from `theme/default-theme.json`'s `muted.background`), what
+    /// `theme/schema.rs` `ThemeColor::apply_config` gives a theme that leaves
+    /// it out (`apply_background_color!(muted)`, no fallback): the model
+    /// states no colour for any of its readers (a code block, a key cap, a
+    /// chat bubble, a diff's cells; KDE draws code with no fill, and has no
+    /// key cap, K124). The token chip, the one reader with a model part, is
+    /// [`crate::geometry::input_token`]'s.
+    pub(crate) muted: Hsla,
     pub(crate) menu_hover_bg: Hsla,
     pub(crate) menu_hover_fg: Hsla,
     pub(crate) sidebar_selection_bg: Hsla,
@@ -184,10 +194,10 @@ pub(crate) struct WidgetColors {
 /// The colours of the first slice of the 0.8.0 work (the globals and
 /// `button`, `checkbox`, `list`, `scrollbar` and `tooltip`) that the
 /// `ThemeColor` fields [`assign_slice`] writes are made of: read from the
-/// 0.8.0 model by the connector's `next` module.
+/// 0.8.0 model by the connector's `next` module. No field is the accent's.
+/// The series colours are gpui-component's own ([`assign_charts`]).
 pub(crate) struct SliceColors {
     pub(crate) fg: Hsla,
-    pub(crate) accent: Hsla,
     pub(crate) border: Hsla,
     pub(crate) muted_fg: Hsla,
     pub(crate) primary: Hsla,
@@ -227,19 +237,38 @@ pub(crate) struct SliceColors {
     pub(crate) button_active_bg: Option<Hsla>,
     pub(crate) list_hover_bg: Hsla,
     pub(crate) list_selection_bg: Hsla,
-    /// The shadow colour the overlay takes its hue from.
-    pub(crate) shadow: Hsla,
+    /// The primary button's hovered and pressed fills where a rule states
+    /// them for that state (`button.body(HOVER; variant=Primary).fill`,
+    /// `button.body(PRESSED; variant=Primary).fill`, 0.8.0 spec §2,
+    /// `from_state`); `None` leaves gpui-component's own, [`hover_color`] and
+    /// [`active_color`] of the primary fill.
+    pub(crate) primary_hover: Option<Hsla>,
+    pub(crate) primary_pressed: Option<Hsla>,
+    /// gpui-component's own magenta and cyan (gpui-component 1.0.0
+    /// `theme/theme_color.rs`, `ThemeColor::light` and `ThemeColor::dark`),
+    /// what `theme/schema.rs` `ThemeColor::apply_config` gives every theme
+    /// (`apply_color!(magenta)`, `apply_color!(cyan)`, no fallback): the
+    /// model states neither hue.
+    pub(crate) magenta: Hsla,
+    pub(crate) cyan: Hsla,
+    /// The scrim behind a modal: `colors.scrim` where the theme states it,
+    /// else gpui-component's own `overlay` (gpui-component 1.0.0
+    /// `theme/default-theme.json`'s `overlay`, which `theme/schema.rs`
+    /// `ThemeColor::apply_config` gives a theme that leaves it out:
+    /// `apply_background_color!(overlay)`, no fallback).
+    pub(crate) overlay: Hsla,
 }
 
 impl SliceColors {
-    /// The five colours the six base hues take.
+    /// The six colours the six base hues take.
     fn base_hues(&self) -> BaseHues {
         BaseHues {
-            accent: self.accent,
             danger: self.danger,
             success: self.success,
             warning: self.warning,
             info: self.info,
+            magenta: self.magenta,
+            cyan: self.cyan,
         }
     }
 }
@@ -258,11 +287,6 @@ pub(crate) fn theme_color_of(
     reduce_transparency: bool,
 ) -> ThemeColor {
     let bg = w.bg;
-    let fg = slice.fg;
-
-    // The muted *background* slot (Skeleton, Switch bg) uses a derived bg.
-    // Muted background: 10% foreground overlaid on background.
-    let muted_bg = bg.blend(fg.opacity(0.1));
 
     let c = ResolvedColors {
         bg,
@@ -270,7 +294,7 @@ pub(crate) fn theme_color_of(
         menu_hover_fg: w.menu_hover_fg,
         sidebar_selection_bg: w.sidebar_selection_bg,
         sidebar_selection_fg: w.sidebar_selection_fg,
-        muted: muted_bg,
+        muted: w.muted,
         border: slice.border,
         primary: slice.primary,
         secondary: slice.secondary,
@@ -308,11 +332,11 @@ pub(crate) fn theme_color_of(
 
     assign_slice(&mut tc, slice, is_dark, reduce_transparency);
     assign_core(&mut tc, &c);
-    assign_hovers(&mut tc, c.bg);
+    assign_hovers(&mut tc, slice, c.bg, is_dark);
     assign_list_table(&mut tc, &c);
     assign_tab_sidebar(&mut tc, &c);
     assign_misc(&mut tc, &c, is_dark);
-    assign_base_lights(&mut tc, c.bg, is_dark);
+    assign_base_lights(&mut tc, c.bg);
 
     tc
 }
@@ -327,8 +351,8 @@ fn assign_slice(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool, reduce_tran
     assign_status(tc, c, is_dark);
     assign_buttons(tc);
     assign_list_table_slice(tc, c);
-    assign_charts(tc, c);
-    assign_misc_slice(tc, c, is_dark, reduce_transparency);
+    assign_charts(tc, is_dark);
+    assign_misc_slice(tc, c, reduce_transparency);
     assign_base_hues(tc, &c.base_hues());
 }
 
@@ -374,19 +398,28 @@ fn assign_primary(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 }
 
 /// The hover fills derived over the window's own fill `bg`, of the fields
-/// [`assign_slice`] wrote, and the button fields that copy them.
-fn assign_hovers(tc: &mut ThemeColor, bg: Hsla) {
+/// [`assign_slice`] wrote, the warning's pressed fill, and the button fields
+/// that copy them; the primary button's hovered and pressed fills are the
+/// theme's where it states them ([`SliceColors::primary_hover`]).
+fn assign_hovers(tc: &mut ThemeColor, c: &SliceColors, bg: Hsla, is_dark: bool) {
     tc.primary_hover = hover_color(tc.primary, bg);
     tc.danger_hover = hover_color(tc.danger, bg);
     tc.success_hover = hover_color(tc.success, bg);
     tc.warning_hover = hover_color(tc.warning, bg);
     tc.info_hover = hover_color(tc.info, bg);
+    // gpui-component lays the warning's pressed fill over the window
+    // (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`,
+    // the fallback of `warning_active`), unlike the other four: the same
+    // colour while the warning's fill is opaque.
+    tc.warning_active = bg.blend(active_color(tc.warning, is_dark));
 
-    tc.button_primary_hover = tc.primary_hover;
+    tc.button_primary_hover = c.primary_hover.unwrap_or(tc.primary_hover);
+    tc.button_primary_active = c.primary_pressed.unwrap_or(tc.primary_active);
     tc.button_danger_hover = tc.danger_hover;
     tc.button_info_hover = tc.info_hover;
     tc.button_success_hover = tc.success_hover;
     tc.button_warning_hover = tc.warning_hover;
+    tc.button_warning_active = tc.warning_active;
 }
 
 fn assign_secondary(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
@@ -417,7 +450,6 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 
     tc.warning = c.warning;
     tc.warning_foreground = c.warning_fg;
-    tc.warning_active = active_color(c.warning, is_dark);
 
     tc.info = c.info;
     tc.info_foreground = c.info_fg;
@@ -434,8 +466,8 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
 /// The push button's hovered and pressed slots, `button_hover`,
 /// `button_active` and their `button_secondary_*` pair, are the connector's
-/// `crate::button_states`'s, and the status buttons' hovers
-/// [`assign_hovers`]'s.
+/// `crate::button_states`'s, and the primary and status buttons' hovers and
+/// the primary's and the warning's pressed fills [`assign_hovers`]'s.
 fn assign_buttons(tc: &mut ThemeColor) {
     // Ordinary push button = secondary; native themes do not distinguish a
     // "default" from a "secondary" button, so both groups take the same values.
@@ -445,7 +477,6 @@ fn assign_buttons(tc: &mut ThemeColor) {
     tc.button_secondary_foreground = tc.secondary_foreground;
 
     tc.button_primary = tc.primary;
-    tc.button_primary_active = tc.primary_active;
     tc.button_primary_foreground = tc.primary_foreground;
 
     tc.button_danger = tc.danger;
@@ -461,7 +492,6 @@ fn assign_buttons(tc: &mut ThemeColor) {
     tc.button_success_foreground = tc.success_foreground;
 
     tc.button_warning = tc.warning;
-    tc.button_warning_active = tc.warning_active;
     tc.button_warning_foreground = tc.warning_foreground;
 }
 
@@ -500,7 +530,11 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
 }
 
 fn assign_list_table(tc: &mut ThemeColor, c: &ResolvedColors) {
-    // List active border: 60% primary over background.
+    // A selected row's line: the model states none (kde-breeze none), so
+    // gpui-component's own for a theme that leaves it out (gpui-component
+    // 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`, the fallbacks of
+    // `list_active_border` and of `table_active_border`, which is
+    // `list_active_border`).
     tc.list_active_border = c.bg.blend(c.primary.opacity(0.6));
     tc.table_active_border = tc.list_active_border;
     // The grid of a chart (`chart/mod.rs:504`, `chart/bar_chart.rs:916`,
@@ -543,44 +577,39 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.window_border = c.window_border;
 }
 
-fn assign_charts(tc: &mut ThemeColor, c: &SliceColors) {
-    // Distribute 5 chart colors evenly around the hue wheel (~72 degrees apart).
-    // Preserves accent's lightness for palette coherence.
-    // Chart colors: ensure minimum 0.3 saturation for visibility.
-    // Desaturated themes (e.g. Nord, Solarized) need this floor to
-    // produce distinguishable chart colors (Issue 16).
-    let s = c.accent.s.max(0.3);
-    tc.chart_1 = c.accent;
-    // `rem_euclid(1.0)` wraps hue into 0.0..1.0 without the sign-dependent semantics
-    // of `%` on floats, keeping the output in the canonical HSL hue range.
-    tc.chart_2 = Hsla {
-        h: (c.accent.h + 0.2).rem_euclid(1.0),
-        s,
-        ..c.accent
+/// The five series colours, which the model does not state: gpui-component's
+/// own for a theme that leaves them out, taken from its `Theme::apply_config`
+/// run on a config of the mode with no colour, which derives them from its
+/// own base blue (gpui-component 1.0.0 `theme/schema.rs`,
+/// `ThemeColor::apply_config`, the fallbacks of `chart_1` to `chart_5`). The
+/// config `to_theme` stores leaves them out too
+/// (`config::theme_color_to_config_colors`), so a rebuild from it, which
+/// takes the base blue from upstream's defaults as well, gives the same.
+///
+/// The connector derives nothing of its own here (GD7): the model has no
+/// chart colour to read, and a formula of ours would be one more value no
+/// source gives. The blue `apply_config` reads is upstream's constant for
+/// the mode, not the theme's `blue` (which `copy_base_palette` restores
+/// after a rebuild), since `ThemeConfigColors` keeps the base palette
+/// private; so the series look as gpui-component's own theme draws them.
+fn assign_charts(tc: &mut ThemeColor, is_dark: bool) {
+    let mut config = gpui_component::theme::ThemeConfig::default();
+    config.mode = if is_dark {
+        gpui_component::theme::ThemeMode::Dark
+    } else {
+        gpui_component::theme::ThemeMode::Light
     };
-    tc.chart_3 = Hsla {
-        h: (c.accent.h + 0.4).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
-    tc.chart_4 = Hsla {
-        h: (c.accent.h + 0.6).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
-    tc.chart_5 = Hsla {
-        h: (c.accent.h + 0.8).rem_euclid(1.0),
-        s,
-        ..c.accent
-    };
+    let mut upstream = Theme::from(&ThemeColor::default());
+    upstream.apply_config(&std::rc::Rc::new(config));
+    let u = &upstream.colors;
+    tc.chart_1 = u.chart_1;
+    tc.chart_2 = u.chart_2;
+    tc.chart_3 = u.chart_3;
+    tc.chart_4 = u.chart_4;
+    tc.chart_5 = u.chart_5;
 }
 
-fn assign_misc_slice(
-    tc: &mut ThemeColor,
-    c: &SliceColors,
-    is_dark: bool,
-    reduce_transparency: bool,
-) {
+fn assign_misc_slice(tc: &mut ThemeColor, c: &SliceColors, reduce_transparency: bool) {
     tc.group_box_foreground = c.fg;
     tc.description_list_label_foreground = c.muted_fg;
 
@@ -591,16 +620,10 @@ fn assign_misc_slice(
     // scrim would hide the whole window. Transparent black is upstream's own
     // colour for no overlay (dialog/dialog.rs:375-377); the backdrop still
     // takes the clicks, whatever its colour.
-    let shadow = c.shadow;
     tc.overlay = if reduce_transparency {
         Hsla::transparent_black()
     } else {
-        Hsla {
-            h: shadow.h,
-            s: shadow.s,
-            l: shadow.l,
-            a: if is_dark { 0.5 } else { 0.4 },
-        }
+        c.overlay
     };
 
     // Issue 68: use resolved scrollbar track color instead of plain bg
@@ -610,9 +633,11 @@ fn assign_misc_slice(
 
     tc.skeleton = c.secondary;
 
-    // Drag border: 65% primary overlay for visible drag indicator.
+    // The model states no colour for a drag's line or its drop target, so
+    // both are gpui-component's own for a theme that leaves them out
+    // (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`,
+    // the fallbacks of `drag_border` and `drop_target.background`).
     tc.drag_border = c.primary.opacity(0.65);
-    // Drop target: 20% primary overlay for subtle target highlight.
     tc.drop_target = c.primary.opacity(0.2);
 }
 
@@ -622,12 +647,13 @@ fn assign_misc(tc: &mut ThemeColor, c: &ResolvedColors, is_dark: bool) {
 
     tc.accordion = c.bg;
 
-    // Group box: the push button's rest fill over `bg` at
-    // [`group_box_opacity`].
+    // The group box's fill and a description list's label cell: the model
+    // states neither, so gpui-component's own for a theme that leaves them
+    // out (gpui-component 1.0.0 `theme/schema.rs`,
+    // `ThemeColor::apply_config`, the fallbacks of `group_box.background`, at
+    // [`group_box_opacity`], and of `description_list.label.background`).
     tc.group_box = c.bg.blend(c.secondary.opacity(group_box_opacity(is_dark)));
 
-    // Description list label: subtle 20% border tint over background (the
-    // border at 0.2 over `bg`).
     tc.description_list_label = c.bg.blend(c.border.opacity(0.2));
 
     // Per-widget resolved slider colors (Issue 20: via ResolvedColors cache)
@@ -654,13 +680,15 @@ fn assign_misc(tc: &mut ThemeColor, c: &ResolvedColors, is_dark: bool) {
     tc.status_bar_border = c.status_bar_border;
 }
 
-/// The five native colours the six base hues (`red` … `cyan`) take.
+/// The colours the six base hues (`red` … `cyan`) take: four native, two
+/// gpui-component's own.
 struct BaseHues {
-    accent: Hsla,
     danger: Hsla,
     success: Hsla,
     warning: Hsla,
     info: Hsla,
+    magenta: Hsla,
+    cyan: Hsla,
 }
 
 /// Copy the 12 base-palette fields of `from` onto the styled theme `to`,
@@ -707,42 +735,26 @@ pub(crate) fn copy_base_palette(from: &ThemeColor, to: &mut Theme) -> bool {
     changed
 }
 
-/// The six base hues: four status colours, and two fixed hues.
+/// The six base hues: four status colours, and gpui-component's own magenta
+/// and cyan ([`SliceColors::magenta`]).
 fn assign_base_hues(tc: &mut ThemeColor, c: &BaseHues) {
     tc.red = c.danger;
     tc.green = c.success;
     tc.blue = c.info;
     tc.yellow = c.warning;
-    // Magenta: fixed hue, but saturation and lightness from accent.
-    // Cap saturation at 0.85 to prevent oversaturation in generated hues.
-    tc.magenta = Hsla {
-        h: 0.833,
-        s: c.accent.s.min(0.85),
-        l: c.accent.l,
-        a: 1.0,
-    };
-    // Cyan: fixed hue, but saturation and lightness from info.
-    // Same 0.85 saturation cap as magenta.
-    tc.cyan = Hsla {
-        h: 0.5,
-        s: c.info.s.min(0.85),
-        l: c.info.l,
-        a: 1.0,
-    };
+    tc.magenta = c.magenta;
+    tc.cyan = c.cyan;
 }
 
 /// The six `_light` variants of the base hues [`assign_base_hues`] wrote,
-/// over the window's own fill `bg`.
-fn assign_base_lights(tc: &mut ThemeColor, bg: Hsla, is_dark: bool) {
-    // Issue 3: _light variants use mode-aware derivation. On dark themes,
-    // blending toward a dark bg *darkens* the color (wrong); instead we
-    // increase lightness for a visible tinted background.
-    tc.red_light = light_variant(bg, tc.red, is_dark);
-    tc.green_light = light_variant(bg, tc.green, is_dark);
-    tc.blue_light = light_variant(bg, tc.blue, is_dark);
-    tc.yellow_light = light_variant(bg, tc.yellow, is_dark);
-    tc.magenta_light = light_variant(bg, tc.magenta, is_dark);
-    tc.cyan_light = light_variant(bg, tc.cyan, is_dark);
+/// over the window's own fill `bg`, by [`light_variant`].
+fn assign_base_lights(tc: &mut ThemeColor, bg: Hsla) {
+    tc.red_light = light_variant(bg, tc.red);
+    tc.green_light = light_variant(bg, tc.green);
+    tc.blue_light = light_variant(bg, tc.blue);
+    tc.yellow_light = light_variant(bg, tc.yellow);
+    tc.magenta_light = light_variant(bg, tc.magenta);
+    tc.cyan_light = light_variant(bg, tc.cyan);
 }
 
 /// One channel of [`hsla_to_hex`]: `v` clamped to `0.0..=1.0`, times 255,
@@ -835,8 +847,9 @@ pub(crate) fn ring_colour(ring: Hsla, band: bool) -> Hsla {
 }
 
 /// The opacity the group box lays the push button's rest fill over the
-/// window at: lower in dark mode (0.3) to preserve background contrast;
-/// light mode uses 0.4. Diverges from upstream's uniform 0.5.
+/// window at, 0.3 in a dark theme and 0.4 in a light one: gpui-component's
+/// own (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`,
+/// the fallback of `group_box.background`).
 pub(crate) fn group_box_opacity(is_dark: bool) -> f32 {
     if is_dark { 0.3 } else { 0.4 }
 }
@@ -1353,80 +1366,268 @@ mod tests {
         Ok(())
     }
 
+    /// GD7: the model states no chart colour, so every theme's five series
+    /// colours are exactly what gpui-component's `Theme::apply_config` gives
+    /// the config `to_theme` stores, which leaves them out, both as installed
+    /// and after a rebuild from that config.
     #[test]
-    fn chart_colors_have_hue_separation() -> Mapped<()> {
-        let r = mocha();
-        let tc = colours(&r)?;
+    fn the_chart_colours_are_gpui_components_own() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let theme = crate::to_theme(&r)?;
+            let stored = if r.is_dark() {
+                theme.dark_theme.clone()
+            } else {
+                theme.light_theme.clone()
+            };
+            let c = &stored.colors;
+            assert!(
+                [&c.chart_1, &c.chart_2, &c.chart_3, &c.chart_4, &c.chart_5]
+                    .iter()
+                    .all(|v| v.is_none()),
+                "{name}: the stored config states a chart colour"
+            );
+            let mut upstream = gpui_component::theme::Theme::from(&ThemeColor::default());
+            upstream.apply_config(&stored);
+            let mut again = theme.clone();
+            again.apply_config(&stored);
+            let charts = |t: &ThemeColor| [t.chart_1, t.chart_2, t.chart_3, t.chart_4, t.chart_5];
+            assert_eq!(
+                charts(&theme.colors),
+                charts(&upstream.colors),
+                "{name}: installed"
+            );
+            assert_eq!(
+                charts(&again.colors),
+                charts(&upstream.colors),
+                "{name}: after the stored config"
+            );
+            let tokens = |t: &gpui_component::theme::Theme| {
+                [
+                    t.tokens.chart_1,
+                    t.tokens.chart_2,
+                    t.tokens.chart_3,
+                    t.tokens.chart_4,
+                    t.tokens.chart_5,
+                ]
+            };
+            assert_eq!(tokens(&theme), tokens(&upstream), "{name}: the tokens");
+        }
+        Ok(())
+    }
 
-        let hues = [
-            tc.chart_1.h,
-            tc.chart_2.h,
-            tc.chart_3.h,
-            tc.chart_4.h,
-            tc.chart_5.h,
-        ];
-        // All 5 hues should be distinct
-        for i in 0..5 {
-            for j in (i + 1)..5 {
+    /// gpui-component's own theme of `r`'s scheme.
+    fn upstream_of(r: &ResolvedTheme) -> std::sync::Arc<ThemeColor> {
+        if r.is_dark() {
+            ThemeColor::dark()
+        } else {
+            ThemeColor::light()
+        }
+    }
+
+    /// `c`'s four channels as bytes.
+    fn bytes(c: Hsla) -> [u8; 4] {
+        let c: gpui::Rgba = c.into();
+        [c.r, c.g, c.b, c.a].map(channel_byte)
+    }
+
+    /// Whether `a` and `b` differ by at most one step in any channel.
+    fn within_a_step(a: Hsla, b: Hsla) -> bool {
+        bytes(a)
+            .into_iter()
+            .zip(bytes(b))
+            .all(|(x, y)| x.abs_diff(y) <= 1)
+    }
+
+    /// The model states no magenta and no cyan: both are gpui-component's
+    /// own, for every theme.
+    #[test]
+    fn magenta_and_cyan_are_gpui_components_own() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            let own = upstream_of(&r);
+            assert_eq!(tc.magenta, own.magenta, "{name}: magenta");
+            assert_eq!(tc.cyan, own.cyan, "{name}: cyan");
+        }
+        Ok(())
+    }
+
+    /// The model states no colour for any reader of `muted`: it is
+    /// gpui-component's own, for every theme, and stays so when the stored
+    /// config is applied again, as a mode switch applies it.
+    #[test]
+    fn muted_is_gpui_components_own() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let theme = crate::to_theme(&r)?;
+            let own = upstream_of(&r).muted;
+            assert_eq!(theme.colors.muted, own, "{name}: muted");
+            let stored = if r.is_dark() {
+                theme.dark_theme.clone()
+            } else {
+                theme.light_theme.clone()
+            };
+            let mut again = theme.clone();
+            again.apply_config(&stored);
+            assert_eq!(
+                bytes(again.colors.muted),
+                bytes(own),
+                "{name}: muted after the stored config"
+            );
+        }
+        Ok(())
+    }
+
+    /// The overlay is the theme's scrim where it states one (kde-breeze:
+    /// K63's), else gpui-component's own overlay of the scheme.
+    #[test]
+    fn the_overlay_is_the_scrim_else_gpui_components_own() -> Mapped<()> {
+        let (mut stated, mut unstated) = (0, 0);
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            match r.colors.scrim {
+                Some(scrim) => {
+                    stated += 1;
+                    assert_eq!(tc.overlay, hsla(scrim), "{name}");
+                }
+                None => {
+                    unstated += 1;
+                    assert_eq!(tc.overlay, upstream_of(&r).overlay, "{name}");
+                }
+            }
+        }
+        assert!(
+            resolved(Preset::KdeBreeze, false).colors.scrim.is_some(),
+            "kde-breeze no longer states its scrim"
+        );
+        assert!(
+            stated > 0 && unstated > 0,
+            "no longer discriminates: {stated} themes state a scrim, {unstated} none"
+        );
+        Ok(())
+    }
+
+    /// The one gate: every colour the connector derives for a value the theme
+    /// leaves unstated is what gpui-component's own `Theme::apply_config`
+    /// gives the config `to_theme` stores with that key left out, one step
+    /// per channel allowed (the config carries 8-bit colours).
+    #[test]
+    fn the_derived_colours_are_what_gpui_component_gives() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let theme = crate::to_theme(&r)?;
+            let tc = &theme.colors;
+            let stored = if r.is_dark() {
+                &theme.dark_theme
+            } else {
+                &theme.light_theme
+            };
+            let mut config = (**stored).clone();
+            let c = &mut config.colors;
+            c.primary_hover = None;
+            c.primary_active = None;
+            c.danger_hover = None;
+            c.danger_active = None;
+            c.success_hover = None;
+            c.success_active = None;
+            c.warning_hover = None;
+            c.warning_active = None;
+            c.info_hover = None;
+            c.info_active = None;
+            c.list_active_border = None;
+            c.table_active_border = None;
+            c.drag_border = None;
+            c.drop_target = None;
+            c.group_box = None;
+            c.description_list_label = None;
+            let scrim_unstated = r.colors.scrim.is_none();
+            if scrim_unstated {
+                c.overlay = None;
+            }
+            let mut upstream = theme.clone();
+            upstream.apply_config(&std::rc::Rc::new(config));
+            let u = &upstream.colors;
+            let mut pairs = vec![
+                ("primary_hover", tc.primary_hover, u.primary_hover),
+                ("primary_active", tc.primary_active, u.primary_active),
+                ("danger_hover", tc.danger_hover, u.danger_hover),
+                ("danger_active", tc.danger_active, u.danger_active),
+                ("success_hover", tc.success_hover, u.success_hover),
+                ("success_active", tc.success_active, u.success_active),
+                ("warning_hover", tc.warning_hover, u.warning_hover),
+                ("warning_active", tc.warning_active, u.warning_active),
+                ("info_hover", tc.info_hover, u.info_hover),
+                ("info_active", tc.info_active, u.info_active),
+                (
+                    "list_active_border",
+                    tc.list_active_border,
+                    u.list_active_border,
+                ),
+                (
+                    "table_active_border",
+                    tc.table_active_border,
+                    u.table_active_border,
+                ),
+                ("drag_border", tc.drag_border, u.drag_border),
+                ("drop_target", tc.drop_target, u.drop_target),
+                ("group_box", tc.group_box, u.group_box),
+                (
+                    "description_list_label",
+                    tc.description_list_label,
+                    u.description_list_label,
+                ),
+            ];
+            if scrim_unstated {
+                pairs.push(("overlay", tc.overlay, u.overlay));
+            }
+            for (field, ours, theirs) in pairs {
                 assert!(
-                    (hues[i] - hues[j]).abs() > 0.05,
-                    "chart_{} (h={:.3}) and chart_{} (h={:.3}) should have distinct hues",
-                    i + 1,
-                    hues[i],
-                    j + 1,
-                    hues[j]
+                    within_a_step(ours, theirs),
+                    "{name}: {field} {} against gpui-component's {}",
+                    hsla_to_hex(ours),
+                    hsla_to_hex(theirs)
                 );
             }
         }
-        // chart_1 should be the accent color itself
-        let accent = hsla(r.colors.accent.fill);
-        assert!(
-            (tc.chart_1.h - accent.h).abs() < 0.001,
-            "chart_1 hue should match accent hue"
-        );
         Ok(())
     }
 
+    /// The primary button's hovered and pressed fills are the theme's where a
+    /// rule states them for that state; kde-breeze states neither, and gets
+    /// gpui-component's own.
     #[test]
-    fn magenta_uses_theme_saturation() -> Mapped<()> {
-        let r = mocha();
+    fn the_primary_buttons_states_are_read_where_stated() -> Mapped<()> {
+        use native_theme::{ButtonRule, ButtonVariant, Color, PartPatch, ThemePatch};
+        let hover = Color::rgb(0.1, 0.6, 0.2);
+        let pressed = Color::rgb(0.6, 0.1, 0.2);
+        let rule = |state, fill: Color| {
+            ButtonRule::new()
+                .variant(ButtonVariant::Primary)
+                .states(state)
+                .body(PartPatch::new().fill(native_theme::Paint::Solid(fill)))
+        };
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(
+                ThemePatch::new()
+                    .button(rule(WidgetState::HOVER, hover))
+                    .button(rule(WidgetState::PRESSED, pressed)),
+            )
+            .resolve(&ThemeContext::light());
         let tc = colours(&r)?;
+        assert_eq!(tc.button_primary_hover, hsla(hover));
+        assert_eq!(tc.button_primary_active, hsla(pressed));
 
-        let accent = hsla(r.colors.accent.fill);
-        let expected_s = accent.s.min(0.85);
-        assert!(
-            (tc.magenta.s - expected_s).abs() < 0.001,
-            "magenta saturation {:.3} should be min(accent.s, 0.85) = {:.3}",
-            tc.magenta.s,
-            expected_s
-        );
-        assert!(
-            (tc.magenta.l - accent.l).abs() < 0.001,
-            "magenta lightness {:.3} should match accent lightness {:.3}",
-            tc.magenta.l,
-            accent.l
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn overlay_uses_shadow_color() -> Mapped<()> {
-        let r = mocha();
-        let tc = colours(&r)?;
-
-        let shadow = hsla(r.colors.shadow);
-        assert!(
-            (tc.overlay.h - shadow.h).abs() < 0.001,
-            "overlay hue {:.3} should match shadow hue {:.3}",
-            tc.overlay.h,
-            shadow.h
-        );
-        assert!(
-            (tc.overlay.s - shadow.s).abs() < 0.001,
-            "overlay saturation {:.3} should match shadow saturation {:.3}",
-            tc.overlay.s,
-            shadow.s
-        );
+        for dark in [false, true] {
+            let r = resolved(Preset::KdeBreeze, dark);
+            let tc = colours(&r)?;
+            assert_eq!(
+                tc.button_primary_hover,
+                hover_color(tc.primary, tc.background),
+                "dark={dark}"
+            );
+            assert_eq!(
+                tc.button_primary_active,
+                active_color(tc.primary, dark),
+                "dark={dark}"
+            );
+        }
         Ok(())
     }
 
@@ -1632,24 +1833,6 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn coverage_chart_fields_mapped() -> Mapped<()> {
-        let tc = colours(&mocha())?;
-        let d = ThemeColor::default();
-        let mapped = [
-            tc.chart_1 != d.chart_1,
-            tc.chart_2 != d.chart_2,
-            tc.chart_3 != d.chart_3,
-            tc.chart_4 != d.chart_4,
-            tc.chart_5 != d.chart_5,
-        ]
-        .iter()
-        .filter(|&&b| b)
-        .count();
-        assert_eq!(mapped, 5, "doc says 5 chart fields mapped; got {mapped}");
-        Ok(())
-    }
-
     // Issue 2: muted_fg should differ from muted background
     #[test]
     fn muted_fg_differs_from_muted_bg() -> Mapped<()> {
@@ -1661,21 +1844,54 @@ mod tests {
         Ok(())
     }
 
-    // Issue 3: _light color variants should be lighter than base on dark themes
+    /// In both schemes each of the six `_light` fields is [`light_variant`]
+    /// of its base over the window's fill.
     #[test]
-    fn light_variants_lighter_on_dark_theme() -> Mapped<()> {
-        let tc = colours(&mocha())?;
-        assert!(
-            tc.red_light.l > tc.red.l,
-            "red_light (l={:.3}) should be lighter than red (l={:.3}) on dark theme",
-            tc.red_light.l,
-            tc.red.l
-        );
-        assert!(
-            tc.green_light.l > tc.green.l,
-            "green_light should be lighter than green on dark theme"
-        );
+    fn the_light_variants_are_one_formula_in_both_schemes() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            let bg = tc.background;
+            for (field, light, base) in [
+                ("red", tc.red_light, tc.red),
+                ("green", tc.green_light, tc.green),
+                ("blue", tc.blue_light, tc.blue),
+                ("yellow", tc.yellow_light, tc.yellow),
+                ("magenta", tc.magenta_light, tc.magenta),
+                ("cyan", tc.cyan_light, tc.cyan),
+            ] {
+                assert_eq!(light, light_variant(bg, base), "{name}: {field}_light");
+            }
+        }
         Ok(())
+    }
+
+    /// [`light_variant`] is gpui-component's own: a config that states only
+    /// the window's fill gets, from `Theme::apply_config`, each `_light` of
+    /// its own base hue by the same formula, in both schemes.
+    #[test]
+    fn light_variant_is_gpui_components_formula() {
+        use gpui_component::{ThemeConfig, ThemeMode};
+        for (mode, fill) in [(ThemeMode::Light, "#eff0f1"), (ThemeMode::Dark, "#202326")] {
+            let mut config = ThemeConfig::default();
+            config.mode = mode;
+            config.colors.background = Some(fill.into());
+            let mut theme = gpui_component::Theme::default();
+            theme.apply_config(&std::rc::Rc::new(config));
+            let c = &theme.colors;
+            for (field, light, base) in [
+                ("red", c.red_light, c.red),
+                ("green", c.green_light, c.green),
+                ("blue", c.blue_light, c.blue),
+                ("yellow", c.yellow_light, c.yellow),
+                ("magenta", c.magenta_light, c.magenta),
+                ("cyan", c.cyan_light, c.cyan),
+            ] {
+                assert!(
+                    within_a_step(light, light_variant(c.background, base)),
+                    "{mode:?}: {field}_light"
+                );
+            }
+        }
     }
 
     // Issue 7: list_active should not have alpha forced to 0.2

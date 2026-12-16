@@ -4,6 +4,8 @@ use gpui::Hsla;
 use gpui_component::{Colorize as _, Size, theme::Theme};
 use native_theme::{ButtonQuery, PartStated, PartStyle, ResolvedTheme as NtTheme, WidgetState};
 use native_theme_gpui::geometry::button_disabled;
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets::ButtonLook;
 use native_theme_gpui::{
     self, Unmapped, fill_of, padding_of, state_fill_of, state_text_color_of, text_color_of,
 };
@@ -1454,7 +1456,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/mapping.rs:935",
+                    "native-theme-gpui/mapping.rs:949",
                 )),
                 _ => None,
             };
@@ -2107,4 +2109,415 @@ pub fn toolbar_item(
             "action",
             "none: the section shows the Toolbar, so its Buttons run nothing",
         )
+}
+
+/// What a theme-drawn `widgets::Button` is drawn as.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NativeButton {
+    /// Its query: its variant, and CHECKED, DEFAULT and DISABLED as set.
+    pub query: ButtonQuery,
+    /// A toolbar's button (`Button::toolbar`).
+    pub toolbar: bool,
+    /// Whether it shows an icon tinted in its icon colour, or its spinner;
+    /// an icon drawn as an image, in its own colours, is not one.
+    pub icon: bool,
+    /// Whether it is loading (`Button::loading`).
+    pub loading: bool,
+}
+
+/// The states a showcase button's query sets, as a home names them.
+#[cfg(feature = "widgets")]
+fn query_state_text(state: WidgetState) -> String {
+    let named: Vec<&str> = [
+        (WidgetState::CHECKED, "CHECKED"),
+        (WidgetState::DEFAULT, "DEFAULT"),
+        (WidgetState::DISABLED, "DISABLED"),
+    ]
+    .into_iter()
+    .filter(|(bit, _)| state.contains(*bit))
+    .map(|(_, name)| name)
+    .collect();
+    if named.is_empty() {
+        "NONE".to_owned()
+    } else {
+        named.join("|")
+    }
+}
+
+/// The `drawn by` line of a theme-drawn `widgets::Button`.
+#[cfg(feature = "widgets")]
+const NATIVE_BUTTON_DRAWN_BY: &str = "native_theme_gpui::widgets::Button on gpui-base's Button, which brings the activation, the focus and the role and draws nothing: a click, Enter and Space press it, a disabled or loading one is inert; its body, label and icon at rest, under the pointer and pressed as the theme states them at its query, and while a focus by key lasts with FOCUS_VISIBLE added where its ring shows (native-theme-gpui/widgets/button.rs, Button)";
+
+/// How a theme-drawn `widgets::Button` at `query` (a toolbar's, `toolbar`)
+/// is sized under `r`: its resting body's padding and least size where
+/// stated, the resting framed button's line inside the edge added to a
+/// stated side; gpui-component's medium height, `h_8`, where it states no
+/// top or bottom side and no least height, and a labelled button's unstated
+/// side `px_2p5` (native-theme-gpui/widgets/button.rs, Button::built).
+#[cfg(feature = "widgets")]
+fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String {
+    let resting = query
+        .state(query.state & (WidgetState::CHECKED | WidgetState::DEFAULT | WidgetState::DISABLED));
+    let (rest, framed, home) = if toolbar {
+        (
+            r.toolbar.button(resting.state),
+            r.toolbar.button(WidgetState::NONE),
+            "toolbar.button",
+        )
+    } else {
+        (
+            r.button.body(resting),
+            r.button.body(ButtonQuery::default()),
+            "button.body",
+        )
+    };
+    let at = query_state_text(resting.state);
+    let [top, right, bottom, left] = padding_of(&rest);
+    let side = |name: &str, v: Option<f32>| match v {
+        Some(v) => format!("{name} {}px", px_text(v)),
+        None => format!("{name} unstated"),
+    };
+    let padding = [
+        side("top", top),
+        side("right", right),
+        side("bottom", bottom),
+        side("left", left),
+    ]
+    .join(", ");
+    let line = match stroke_width_of(&framed) {
+        Some(width) if width > 0.0 => format!(
+            "the resting framed button's line, {home}(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            px_text(width)
+        ),
+        _ => format!("no line added: {home}(NONE) draws none"),
+    };
+    let height = match rest.min_size[1] {
+        Some(h) => format!("at least {}px, {home}({at}).min_size[1]", px_text(h)),
+        None if top.is_some() || bottom.is_some() => {
+            "its content and its padding: the theme states a top or bottom side".to_owned()
+        }
+        None => format!(
+            "2rem, gpui-component's medium button's h_8: the theme states no {home}({at}).min_size[1] and no top or bottom padding"
+        ),
+    };
+    let across = if left.is_some() && right.is_some() {
+        String::new()
+    } else {
+        "; a labelled button's unstated side 0.625rem, gpui-component's px_2p5, an icon-only one's none".to_owned()
+    };
+    format!(
+        "padding {padding}, {home}({at}).padding; {line}; height {height}{across} (native-theme-gpui/widgets/button.rs, Button::built)"
+    )
+}
+
+/// A theme-drawn `widgets::Button` under the installed 0.8.0 theme `r`, as
+/// `button` says it is drawn, `look` its look (`ButtonLook::of` at its
+/// query): its body, label and icon colours at rest and, where it answers
+/// the pointer, hovered and pressed; its font, its fade and its ring.
+#[cfg(feature = "widgets")]
+pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook) -> WidgetInfo {
+    let NativeButton {
+        query,
+        toolbar,
+        icon,
+        loading,
+    } = button;
+    let disabled = query.state.contains(WidgetState::DISABLED);
+    let inert = disabled || loading;
+    let variant = format!("{:?}", query.variant.variant);
+    let states: String = [
+        (query.state.contains(WidgetState::CHECKED), ", checked"),
+        (query.state.contains(WidgetState::DEFAULT), ", default"),
+        (disabled, ", disabled"),
+        (loading, ", loading"),
+    ]
+    .into_iter()
+    .filter_map(|(set, name)| set.then_some(name))
+    .collect();
+    let info = WidgetInfo::new("Button")
+        .variant(format!(
+            "{}{states}",
+            if toolbar { "Toolbar" } else { variant.as_str() }
+        ))
+        .config("drawn by", NATIVE_BUTTON_DRAWN_BY)
+        .config(
+            "query",
+            if toolbar {
+                format!(
+                    "toolbar.button, toolbar.button_label and toolbar.button_icon at {}",
+                    query_state_text(query.state)
+                )
+            } else {
+                format!(
+                    "button.body, button.label and button.icon at {}, variant {variant}",
+                    query_state_text(query.state)
+                )
+            },
+        );
+    let edge = |part: &PartStyle| stroke_width_of(part);
+    let info = if toolbar {
+        info.colors(stated_claim(
+            "fill",
+            "toolbar.button",
+            drawn_fill(&look.body.rest),
+            "native-theme-gpui/widgets/button.rs:246",
+        ))
+        .colors(edge_claim(
+            "border",
+            "toolbar.button",
+            stroke_color_of(&look.body.rest),
+            edge(&look.body.rest),
+            "native-theme-gpui/widgets/button.rs:246",
+        ))
+        .colors(stated_claim(
+            "text",
+            "toolbar.button_label",
+            Some(look.label.rest),
+            "native-theme-gpui/widgets/button.rs:255",
+        ))
+        .colors(icon.then_some(()).and_then(|()| {
+            stated_claim(
+                "icon",
+                "toolbar.button_icon",
+                Some(look.icon.rest),
+                "native-theme-gpui/widgets/button.rs:264",
+            )
+        }))
+    } else {
+        info.colors(stated_claim(
+            "fill",
+            "button.body",
+            drawn_fill(&look.body.rest),
+            "native-theme-gpui/widgets/button.rs:248",
+        ))
+        .colors(edge_claim(
+            "border",
+            "button.body",
+            stroke_color_of(&look.body.rest),
+            edge(&look.body.rest),
+            "native-theme-gpui/widgets/button.rs:248",
+        ))
+        .colors(stated_claim(
+            "text",
+            "button.label",
+            Some(look.label.rest),
+            "native-theme-gpui/widgets/button.rs:257",
+        ))
+        .colors(icon.then_some(()).and_then(|()| {
+            stated_claim(
+                "icon",
+                "button.icon",
+                Some(look.icon.rest),
+                "native-theme-gpui/widgets/button.rs:266",
+            )
+        }))
+    };
+    let info = match (inert, toolbar) {
+        (true, _) => info.config(
+            "pointer",
+            "none: an inert button keeps its look at rest under the pointer and pressed (native-theme-gpui/widgets/button.rs, PartFrame::new)",
+        ),
+        (false, true) => info
+            .colors(stated_claim(
+                "hovered fill",
+                "toolbar.button",
+                drawn_fill(&look.body.hovered),
+                "native-theme-gpui/widgets/button.rs:246",
+            ))
+            .colors(edge_claim(
+                "hovered border",
+                "toolbar.button",
+                stroke_color_of(&look.body.hovered),
+                edge(&look.body.hovered),
+                "native-theme-gpui/widgets/button.rs:246",
+            ))
+            .colors(stated_claim(
+                "pressed fill",
+                "toolbar.button",
+                drawn_fill(&look.body.pressed),
+                "native-theme-gpui/widgets/button.rs:246",
+            ))
+            .colors(edge_claim(
+                "pressed border",
+                "toolbar.button",
+                stroke_color_of(&look.body.pressed),
+                edge(&look.body.pressed),
+                "native-theme-gpui/widgets/button.rs:246",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "toolbar.button_label",
+                Some(look.label.hovered),
+                "native-theme-gpui/widgets/button.rs:255",
+            ))
+            .colors(stated_claim(
+                "pressed text",
+                "toolbar.button_label",
+                Some(look.label.pressed),
+                "native-theme-gpui/widgets/button.rs:255",
+            ))
+            .colors(icon.then_some(()).and_then(|()| {
+                stated_claim(
+                    "hovered icon",
+                    "toolbar.button_icon",
+                    Some(look.icon.hovered),
+                    "native-theme-gpui/widgets/button.rs:264",
+                )
+            }))
+            .colors(icon.then_some(()).and_then(|()| {
+                stated_claim(
+                    "pressed icon",
+                    "toolbar.button_icon",
+                    Some(look.icon.pressed),
+                    "native-theme-gpui/widgets/button.rs:264",
+                )
+            })),
+        (false, false) => info
+            .colors(stated_claim(
+                "hovered fill",
+                "button.body",
+                drawn_fill(&look.body.hovered),
+                "native-theme-gpui/widgets/button.rs:248",
+            ))
+            .colors(edge_claim(
+                "hovered border",
+                "button.body",
+                stroke_color_of(&look.body.hovered),
+                edge(&look.body.hovered),
+                "native-theme-gpui/widgets/button.rs:248",
+            ))
+            .colors(stated_claim(
+                "pressed fill",
+                "button.body",
+                drawn_fill(&look.body.pressed),
+                "native-theme-gpui/widgets/button.rs:248",
+            ))
+            .colors(edge_claim(
+                "pressed border",
+                "button.body",
+                stroke_color_of(&look.body.pressed),
+                edge(&look.body.pressed),
+                "native-theme-gpui/widgets/button.rs:248",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "button.label",
+                Some(look.label.hovered),
+                "native-theme-gpui/widgets/button.rs:257",
+            ))
+            .colors(stated_claim(
+                "pressed text",
+                "button.label",
+                Some(look.label.pressed),
+                "native-theme-gpui/widgets/button.rs:257",
+            ))
+            .colors(icon.then_some(()).and_then(|()| {
+                stated_claim(
+                    "hovered icon",
+                    "button.icon",
+                    Some(look.icon.hovered),
+                    "native-theme-gpui/widgets/button.rs:266",
+                )
+            }))
+            .colors(icon.then_some(()).and_then(|()| {
+                stated_claim(
+                    "pressed icon",
+                    "button.icon",
+                    Some(look.icon.pressed),
+                    "native-theme-gpui/widgets/button.rs:266",
+                )
+            })),
+    };
+    let info = info.config("size", native_button_size(r, query, toolbar));
+    let label = if toolbar {
+        r.toolbar.button_label(query.state)
+    } else {
+        r.button.label(query)
+    };
+    let info = info.config(
+        "font",
+        format!(
+            "{} (native-theme-gpui/widgets/mod.rs, LabelFont::of)",
+            super::drawn_font(&label, super::LINE_AT_THE_MULTIPLIER)
+        ),
+    );
+    let info = if !icon {
+        info
+    } else {
+        info.config(
+            "icon size",
+            match look.icon_size {
+                Some(size) => format!(
+                    "{}px, {}.size, the label {}px after it (button.icon_text_gap)",
+                    px_text(size.as_f32()),
+                    if toolbar {
+                        "toolbar.button_icon"
+                    } else {
+                        "button.icon"
+                    },
+                    px_text(look.gap.as_f32())
+                ),
+                None => format!(
+                    "1rem, gpui-component's medium icon: the theme states no size (native-theme-gpui/widgets/button.rs, BUTTON_ICON_SIZE); the label {}px after it (button.icon_text_gap)",
+                    px_text(look.gap.as_f32())
+                ),
+            },
+        )
+    };
+    let info = match (disabled, loading, look.disabled_opacity) {
+        (true, _, Some(opacity)) => info.config(
+            "disabled",
+            format!(
+                "the whole button at {}, button.disabled_opacity, over the colours above (native-theme-gpui/widgets/button.rs, Button)",
+                percent_text(opacity)
+            ),
+        ),
+        (true, _, None) => info.config(
+            "disabled",
+            "by the colours the theme states at DISABLED alone: it states no button.disabled_opacity",
+        ),
+        (false, true, _) => info.config(
+            "loading",
+            format!(
+                "the theme's spinner in the icon's place, the whole button at {}, gpui-component's own fade of a loading button (native-theme-gpui/widgets/button.rs, LOADING_OPACITY)",
+                percent_text(native_theme_gpui::widgets::LOADING_OPACITY)
+            ),
+        ),
+        (false, false, _) => info,
+    };
+    if disabled {
+        return info.config(
+            "focus ring",
+            "none: a disabled button takes no focus (native-theme-gpui/widgets/button.rs, Button)",
+        );
+    }
+    let focused = query.state(query.state | WidgetState::FOCUSED);
+    if toolbar {
+        if r.toolbar.button_takes_focus == Some(false) {
+            return info.config(
+                "focus ring",
+                "none: the theme says a toolbar's button takes no focus, toolbar.button_takes_focus, so it is no Tab stop and a press leaves the focus where it is (native-theme-gpui/widgets/button.rs, Button)",
+            );
+        }
+        super::inputs::focus_ring(
+            info,
+            r,
+            super::inputs::RingControl::Button,
+            "button",
+            &r.toolbar.button(focused.state),
+            "button",
+            native_theme_gpui::widgets::RingHomes::TOOLBAR_BUTTON,
+        )
+    } else {
+        super::inputs::focus_ring(
+            info,
+            r,
+            super::inputs::RingControl::Button,
+            "button",
+            &r.button.body(focused),
+            "button",
+            native_theme_gpui::widgets::RingHomes::BUTTON,
+        )
+    }
 }

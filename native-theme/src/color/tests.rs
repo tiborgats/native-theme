@@ -289,6 +289,51 @@ fn mix_srgb_is_premultiplied_color_mix() {
 }
 
 #[test]
+fn mix_weighted_srgb_sums_premultiplied() {
+    let half_red = Color::new(1.0, 0.0, 0.0, 0.5);
+    let blue = Color::new(0.0, 0.0, 1.0, 1.0);
+    // Two looks: `mix_srgb`.
+    for t in [0.0, 0.25, 0.5, 0.8, 1.0] {
+        assert_eq!(
+            Color::mix_weighted_srgb(&[(half_red, 1.0 - t), (blue, t)]),
+            half_red.mix_srgb(blue, t),
+            "{t}"
+        );
+    }
+    // Three looks: premultiplied (0.25, 0, 0) + (0, 0, 0.25) + (0.125, 0.125, 0.125), α 0.75.
+    let gray = Color::new(0.5, 0.5, 0.5, 1.0);
+    assert_close(
+        channels(Color::mix_weighted_srgb(&[
+            (half_red, 0.5),
+            (blue, 0.25),
+            (gray, 0.25),
+        ])),
+        [
+            (0.25 + 0.125) / 0.75,
+            0.125 / 0.75,
+            (0.25 + 0.125) / 0.75,
+            0.75,
+        ],
+    );
+    // A weight of zero or not finite adds nothing; nothing to sum is transparent.
+    assert_eq!(
+        Color::mix_weighted_srgb(&[(blue, 1.0), (Color::new(f32::NAN, 0.0, 0.0, 1.0), 0.0)]),
+        blue
+    );
+    assert_eq!(
+        Color::mix_weighted_srgb(&[(blue, 1.0), (half_red, f32::NAN)]),
+        blue
+    );
+    assert_eq!(Color::mix_weighted_srgb(&[]), Color::TRANSPARENT);
+    assert_eq!(
+        Color::mix_weighted_srgb(&[(Color::new(1.0, 1.0, 1.0, 0.0), 1.0)]),
+        Color::TRANSPARENT
+    );
+    // Weights above 1 in sum: the alpha at most 1.
+    assert_eq!(Color::mix_weighted_srgb(&[(blue, 1.0), (blue, 1.0)]), blue);
+}
+
+#[test]
 fn luminance_and_contrast() {
     assert_eq!(Color::BLACK.contrast_ratio(Color::WHITE), 21.0);
     assert_eq!(Color::WHITE.contrast_ratio(Color::BLACK), 21.0);

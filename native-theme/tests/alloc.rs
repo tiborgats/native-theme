@@ -355,8 +355,12 @@ fn queries_and_clones_allocate_nothing_and_the_theme_fits_its_budget() {
         let selected = theme.list.item_label(ListQuery::new(WidgetState::SELECTED));
         dhat::assert!(selected.stated.contains(TextStated::COLOR));
         dhat::assert_eq!(selected.color, theme.colors.selection.foreground);
+        // A held handle keeps `HOVER_WITHIN` (S §2.5, the states).
         dhat::assert!(
-            theme.scrollbar.thumb(WidgetState::PRESSED).fill
+            theme
+                .scrollbar
+                .thumb(WidgetState::PRESSED.union(WidgetState::HOVER_WITHIN))
+                .fill
                 != theme.scrollbar.thumb(WidgetState::NONE).fill
         );
         dhat::assert_eq!(

@@ -12,7 +12,6 @@ use gpui_component::{
     attachment::AttachmentStatus,
     carousel::CarouselState,
     color_picker::ColorPickerState,
-    combobox::{ComboboxEvent, ComboboxState},
     command::CommandState,
     diff::{DiffFile, DiffState},
     grid_layout::{GridArea, GridLayoutState},
@@ -23,7 +22,7 @@ use gpui_component::{
     list::ListState,
     message_scroller::MessageScrollerState,
     resizable_panel,
-    select::{SearchableVec, SelectEvent, SelectState},
+    searchable_list::{SearchableListDelegate, SearchableListItem, SearchableVec},
     setting::SettingsState,
     slider::{SliderEvent, SliderState},
     speech::SpeechState,
@@ -299,13 +298,83 @@ const QUIT_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
 /// (`cli::color_mode`).
 pub(crate) use native_theme_showcase_support::cli::ColorModeChoice as AppColorMode;
 
+/// A drop-down's state: the connector's `widgets::DropDownState` where the
+/// theme-drawn widgets are built, gpui-component's `SelectState` otherwise.
+#[cfg(feature = "widgets")]
+pub(crate) type ChoiceState<D> = native_theme_gpui::widgets::DropDownState<D>;
+/// A drop-down's state: the connector's `widgets::DropDownState` where the
+/// theme-drawn widgets are built, gpui-component's `SelectState` otherwise.
+#[cfg(not(feature = "widgets"))]
+pub(crate) type ChoiceState<D> = gpui_component::select::SelectState<D>;
+
+/// The preset switch's state: the connector's `widgets::DropDownState`
+/// where the theme-drawn widgets are built, gpui-component's
+/// `ComboboxState` otherwise.
+#[cfg(feature = "widgets")]
+pub(crate) type PresetState = native_theme_gpui::widgets::DropDownState<PresetDelegate>;
+/// The preset switch's state: the connector's `widgets::DropDownState`
+/// where the theme-drawn widgets are built, gpui-component's
+/// `ComboboxState` otherwise.
+#[cfg(not(feature = "widgets"))]
+pub(crate) type PresetState = gpui_component::combobox::ComboboxState<PresetDelegate>;
+
+/// The value of a row of `D`.
+type RowValue<D> = <<D as SearchableListDelegate>::Item as SearchableListItem>::Value;
+
+/// A drop-down's state over `delegate`, the row at `selected` chosen.
+fn choice_state<D: SearchableListDelegate>(
+    delegate: D,
+    selected: Option<usize>,
+    window: &mut Window,
+    cx: &mut Context<Showcase>,
+) -> Entity<ChoiceState<D>> {
+    let at = selected.map(|row| gpui_component::IndexPath::default().row(row));
+    #[cfg(feature = "widgets")]
+    let state = cx.new(|cx| ChoiceState::new(delegate, at.into_iter().collect(), window, cx));
+    #[cfg(not(feature = "widgets"))]
+    let state = cx.new(|cx| ChoiceState::new(delegate, at, window, cx));
+    state
+}
+
+/// Runs `f` with the value of each row chosen in `state`.
+fn on_choice<D: SearchableListDelegate>(
+    state: &Entity<ChoiceState<D>>,
+    window: &mut Window,
+    cx: &mut Context<Showcase>,
+    f: impl Fn(&mut Showcase, &RowValue<D>, &mut Window, &mut Context<Showcase>) + 'static,
+) {
+    #[cfg(feature = "widgets")]
+    cx.subscribe_in(
+        state,
+        window,
+        move |this, _, event: &native_theme_gpui::widgets::DropDownEvent<D>, window, cx| {
+            let native_theme_gpui::widgets::DropDownEvent::Change(values) = event;
+            if let Some(value) = values.first() {
+                f(this, value, window, cx);
+            }
+        },
+    )
+    .detach();
+    #[cfg(not(feature = "widgets"))]
+    cx.subscribe_in(
+        state,
+        window,
+        move |this, _, event: &gpui_component::select::SelectEvent<D>, window, cx| {
+            if let gpui_component::select::SelectEvent::Confirm(Some(value)) = event {
+                f(this, value, window, cx);
+            }
+        },
+    )
+    .detach();
+}
+
 // ---------------------------------------------------------------------------
 // Main view
 // ---------------------------------------------------------------------------
 
 pub(crate) struct Showcase {
     /// The theme settings' preset switch (unstated-sizes spec §3.3).
-    pub(crate) preset_combobox: Entity<ComboboxState<PresetDelegate>>,
+    pub(crate) preset_combobox: Entity<PresetState>,
     /// The key of the installed theme: `default`, the desktop's own, or a
     /// preset's. Set once a theme installs, so a theme that fails to load
     /// leaves the one still installed named.
@@ -331,7 +400,7 @@ pub(crate) struct Showcase {
     /// `None`, the theme's own colours.
     pub(crate) palette: Option<&'static str>,
     /// The theme settings' palette Select.
-    pub(crate) palette_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) palette_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
     /// Re-installs the theme when the Preferences sheet changes a
     /// preference (`demo::PreferenceOverrides`), so the theme is resolved
     /// again for the context they make.
@@ -466,7 +535,7 @@ pub(crate) struct Showcase {
     pub(crate) basic_text_state: Entity<InputState>,
     pub(crate) basic_disabled_state: Entity<InputState>,
     /// The Basic page's drop-down, Apple chosen.
-    pub(crate) basic_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) basic_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
     pub(crate) basic_slider_state: Entity<SliderState>,
     pub(crate) basic_radio: Option<usize>,
     /// Whether the Basic page's edit-mode switch, the checked tool button, is
@@ -496,10 +565,24 @@ pub(crate) struct Showcase {
     pub(crate) textarea_demo: Entity<TextareaState>,
     /// The Inputs page's `Select`: the same trigger as a Combobox, with the
     /// platform's font colour carried as well.
-    pub(crate) select_demo: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) select_demo: Entity<ChoiceState<SearchableVec<SharedString>>>,
     /// The Inputs page's searchable `Select`, which highlights the part of
     /// each row that matches what is typed.
-    pub(crate) highlight_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) highlight_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
+    /// The Inputs page's editable combo box: its rows and its text.
+    #[cfg(feature = "widgets")]
+    pub(crate) editable_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
+    #[cfg(feature = "widgets")]
+    pub(crate) editable_input: Entity<InputState>,
+    /// The Inputs page's disabled drop-down.
+    #[cfg(feature = "widgets")]
+    pub(crate) disabled_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
+    /// The Inputs page's colour field.
+    #[cfg(feature = "widgets")]
+    pub(crate) color_field_state: Entity<native_theme_gpui::widgets::ColorFieldState>,
+    /// The Inputs page's date field.
+    #[cfg(feature = "widgets")]
+    pub(crate) date_field_state: Entity<native_theme_gpui::widgets::DateFieldState>,
     pub(crate) input_group_state: Entity<InputState>,
     pub(crate) input_group_button_state: Entity<InputState>,
     pub(crate) input_group_textarea_state: Entity<TextareaState>,
@@ -598,11 +681,11 @@ pub(crate) struct Showcase {
 
     /// The theme settings' colour-mode Select (unstated-sizes spec §3.3): a row per
     /// `AppColorMode::ALL`, reading its `short_label`.
-    pub(crate) color_mode_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) color_mode_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
 
     /// The theme settings' icon-theme Select, its rows rebuilt on every
     /// theme install (`Showcase::show_icon_choice`).
-    pub(crate) icon_theme_select: Entity<SelectState<SearchableVec<SharedString>>>,
+    pub(crate) icon_theme_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
     /// The chosen icon theme's name as the Icons page gives it: its
     /// `IconSet`'s name, or "gpui-builtin" for gpui-component's own icons.
     pub(crate) icon_theme_name: String,
@@ -1470,39 +1553,29 @@ impl Showcase {
 
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let color_mode = AppColorMode::System;
-        let color_mode_select = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(
-                    AppColorMode::ALL
-                        .map(|m| SharedString::from(m.short_label()))
-                        .to_vec(),
-                ),
+        let color_mode_select = choice_state(
+            SearchableVec::new(
                 AppColorMode::ALL
-                    .iter()
-                    .position(|&m| m == color_mode)
-                    .map(|ix| gpui_component::IndexPath::default().row(ix)),
-                window,
-                cx,
-            )
-        });
-        cx.subscribe_in(
+                    .map(|m| SharedString::from(m.short_label()))
+                    .to_vec(),
+            ),
+            AppColorMode::ALL.iter().position(|&m| m == color_mode),
+            window,
+            cx,
+        );
+        on_choice(
             &color_mode_select,
             window,
-            |_this: &mut Self,
-             _entity,
-             event: &SelectEvent<SearchableVec<SharedString>>,
-             window,
-             cx| {
-                if let SelectEvent::Confirm(Some(value)) = event
-                    && let Some(mode) = AppColorMode::ALL
-                        .into_iter()
-                        .find(|mode| mode.short_label() == value.as_ref())
+            cx,
+            |_this, value: &SharedString, window, cx| {
+                if let Some(mode) = AppColorMode::ALL
+                    .into_iter()
+                    .find(|mode| mode.short_label() == value.as_ref())
                 {
                     window.dispatch_action(Box::new(SetColorMode(mode)), cx);
                 }
             },
-        )
-        .detach();
+        );
 
         let basic_hint_state = cx.new(|cx| {
             let mut state = InputState::new(window, cx);
@@ -1512,18 +1585,16 @@ impl Showcase {
         let basic_text_state = cx.new(|cx| InputState::new(window, cx).default_value("Text"));
         let basic_disabled_state =
             cx.new(|cx| InputState::new(window, cx).default_value("Disabled"));
-        let basic_select = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(vec![
-                    SharedString::from("Apple"),
-                    SharedString::from("Banana"),
-                    SharedString::from("Cherry"),
-                ]),
-                Some(gpui_component::IndexPath::default().row(0)),
-                window,
-                cx,
-            )
-        });
+        let basic_select = choice_state(
+            SearchableVec::new(vec![
+                SharedString::from("Apple"),
+                SharedString::from("Banana"),
+                SharedString::from("Cherry"),
+            ]),
+            Some(0),
+            window,
+            cx,
+        );
         let basic_slider_state = cx.new(|_cx| SliderState::new().default_value(BASIC_SLIDER));
         let basic_textarea = cx.new(|cx| {
             let mut state = TextareaState::new(window, cx)
@@ -1566,20 +1637,28 @@ impl Showcase {
 
         let textarea_demo = cx.new(|cx| TextareaState::new(window, cx));
 
-        let select_demo = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(vec![
-                    SharedString::from("Adwaita"),
-                    SharedString::from("Breeze"),
-                    SharedString::from("Yaru"),
-                ]),
-                None,
-                window,
-                cx,
-            )
-        });
+        let select_demo = choice_state(
+            SearchableVec::new(vec![
+                SharedString::from("Adwaita"),
+                SharedString::from("Breeze"),
+                SharedString::from("Yaru"),
+            ]),
+            None,
+            window,
+            cx,
+        );
+        // The connector's drop-down is made searchable on its element
+        // (demo::highlighted_select), gpui-component's Select on its state.
+        #[cfg(feature = "widgets")]
+        let highlight_select = choice_state(
+            SearchableVec::new(demo::HIGHLIGHT_SELECT_ROWS.map(SharedString::from).to_vec()),
+            None,
+            window,
+            cx,
+        );
+        #[cfg(not(feature = "widgets"))]
         let highlight_select = cx.new(|cx| {
-            SelectState::new(
+            ChoiceState::new(
                 SearchableVec::new(demo::HIGHLIGHT_SELECT_ROWS.map(SharedString::from).to_vec()),
                 None,
                 window,
@@ -1587,6 +1666,36 @@ impl Showcase {
             )
             .searchable(true)
         });
+        #[cfg(feature = "widgets")]
+        let editable_input =
+            cx.new(|cx| InputState::new(window, cx).default_value(demo::HIGHLIGHT_SELECT_ROWS[1]));
+        #[cfg(feature = "widgets")]
+        let editable_select = choice_state(
+            SearchableVec::new(demo::HIGHLIGHT_SELECT_ROWS.map(SharedString::from).to_vec()),
+            Some(1),
+            window,
+            cx,
+        );
+        #[cfg(feature = "widgets")]
+        let disabled_select = choice_state(
+            SearchableVec::new(demo::HIGHLIGHT_SELECT_ROWS.map(SharedString::from).to_vec()),
+            Some(1),
+            window,
+            cx,
+        );
+        #[cfg(feature = "widgets")]
+        let color_field_state = cx.new(|cx| {
+            native_theme_gpui::widgets::ColorFieldState::colors(
+                demo::color_field_choices(),
+                None,
+                window,
+                cx,
+            )
+        });
+
+        #[cfg(feature = "widgets")]
+        let date_field_state =
+            cx.new(|cx| native_theme_gpui::widgets::DateFieldState::new(window, cx));
 
         let palette_state = cx.new(|cx| CommandState::new(window, cx));
 
@@ -1677,23 +1786,34 @@ impl Showcase {
             Ok(system) => system.preset_id().as_str().to_string(),
             Err(_) => Preset::detect().as_str().to_string(),
         };
+        // The connector's drop-down is made searchable on its element
+        // (demo::preset_combobox), gpui-component's Combobox on its state.
         let preset_combobox = cx.new(|cx| {
-            ComboboxState::new(
+            let state = PresetState::new(
                 PresetDelegate::new(&initial_default_preset),
                 vec![gpui_component::IndexPath::default().row(0)],
                 window,
                 cx,
-            )
-            .searchable(true)
+            );
+            #[cfg(not(feature = "widgets"))]
+            let state = state.searchable(true);
+            state
         });
 
-        // `Change`, not `Confirm`: the Combobox confirms whenever its popup
-        // closes, chosen or not (combobox.rs, ComboboxState::toggle_menu).
+        // `Change`, not `Confirm`: gpui-component's Combobox confirms
+        // whenever its popup closes, chosen or not (combobox.rs,
+        // ComboboxState::toggle_menu); the connector's drop-down emits
+        // `Change` alone.
+        #[cfg(feature = "widgets")]
+        type PresetEvent = native_theme_gpui::widgets::DropDownEvent<PresetDelegate>;
+        #[cfg(not(feature = "widgets"))]
+        type PresetEvent = gpui_component::combobox::ComboboxEvent<PresetDelegate>;
         cx.subscribe_in(
             &preset_combobox,
             window,
-            |this: &mut Self, _entity, event: &ComboboxEvent<PresetDelegate>, window, cx| {
-                if let ComboboxEvent::Change(values) = event
+            |this: &mut Self, _entity, event: &PresetEvent, window, cx| {
+                #[allow(irrefutable_let_patterns)]
+                if let PresetEvent::Change(values) = event
                     && let Some(name) = values.first()
                 {
                     this.apply_theme_by_name(name, window, cx);
@@ -1703,29 +1823,21 @@ impl Showcase {
         )
         .detach();
 
-        let palette_select = cx.new(|cx| {
-            SelectState::new(
-                SearchableVec::new(crate::support::palette_rows()),
-                Some(gpui_component::IndexPath::default().row(0)),
-                window,
-                cx,
-            )
-        });
-        cx.subscribe_in(
+        let palette_select = choice_state(
+            SearchableVec::new(crate::support::palette_rows()),
+            Some(0),
+            window,
+            cx,
+        );
+        on_choice(
             &palette_select,
             window,
-            |this: &mut Self,
-             _entity,
-             event: &SelectEvent<SearchableVec<SharedString>>,
-             window,
-             cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    this.choose_palette(value.as_ref(), window, cx);
-                    cx.notify();
-                }
+            cx,
+            |this, value: &SharedString, window, cx| {
+                this.choose_palette(value.as_ref(), window, cx);
+                cx.notify();
             },
-        )
-        .detach();
+        );
         let _preferences = cx.observe_global_in::<demo::PreferenceOverrides>(
             window,
             |this: &mut Self, window, cx| {
@@ -1738,23 +1850,15 @@ impl Showcase {
         // Its rows and the row chosen are the installed theme's, which
         // `show_icon_choice` sets once the theme is installed.
         let installed_themes = list_freedesktop_themes();
-        let icon_theme_select =
-            cx.new(|cx| SelectState::new(SearchableVec::new(Vec::new()), None, window, cx));
-
-        cx.subscribe_in(
+        let icon_theme_select = choice_state(SearchableVec::new(Vec::new()), None, window, cx);
+        on_choice(
             &icon_theme_select,
             window,
-            |this: &mut Self,
-             _entity,
-             event: &SelectEvent<SearchableVec<SharedString>>,
-             window,
-             cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    this.select_icon_set(value.as_ref(), window, cx);
-                }
+            cx,
+            |this, value: &SharedString, window, cx| {
+                this.select_icon_set(value.as_ref(), window, cx);
             },
-        )
-        .detach();
+        );
 
         // OTP input state (6 digits)
         let otp_state = cx.new(|cx| OtpState::new(6, window, cx));
@@ -2065,6 +2169,16 @@ impl Showcase {
             textarea_demo,
             select_demo,
             highlight_select,
+            #[cfg(feature = "widgets")]
+            editable_select,
+            #[cfg(feature = "widgets")]
+            editable_input,
+            #[cfg(feature = "widgets")]
+            disabled_select,
+            #[cfg(feature = "widgets")]
+            color_field_state,
+            #[cfg(feature = "widgets")]
+            date_field_state,
             input_group_state,
             input_group_button_state,
             input_group_textarea_state,
@@ -2541,7 +2655,7 @@ impl Showcase {
     /// to load.
     fn show_installed_theme(&self, window: &mut Window, cx: &mut Context<Self>) {
         let key = SharedString::from(self.current_theme_name.clone());
-        if self.preset_combobox.read(cx).selected_value().as_ref() == Some(&key) {
+        if self.preset_combobox.read(cx).selected_values().first() == Some(&key) {
             return;
         }
         self.preset_combobox.update(cx, |combobox, cx| {

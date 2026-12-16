@@ -6,15 +6,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, ElementId, Entity, HighlightStyle, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, Refineable as _, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
-    px, relative,
+    AnyElement, App, Context, ElementId, Entity, Focusable as _, HighlightStyle, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
-use gpui_base::{LayoutDirection, Placement};
+use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size};
+use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::{
@@ -23,8 +23,9 @@ use super::{
 };
 
 /// A text field of gpui-component drawn by the installed theme: a single
-/// line ([`TextField::input`]), several ([`TextField::area`]) or a number
-/// with its step buttons ([`TextField::number`]).
+/// line ([`TextField::input`]), several ([`TextField::area`]), a number
+/// with its step buttons ([`TextField::number`]) or a time
+/// ([`TextField::time`]).
 ///
 /// * **Frame:** `input.field` (a text area's `text_area.field`) at rest,
 ///   focused or disabled, each with its hovered and pressed look, through
@@ -63,12 +64,15 @@ use super::{
 ///   height where the step is shorter. The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
+/// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
+///   too, the part being edited filled and lettered as selected text.
 ///
 /// Without an installed theme, or where the field's part has a value the
 /// frame cannot draw, the field is component's own.
 pub struct TextField {
     field: Field,
     own: Own,
+    trailing: Option<AnyElement>,
 }
 
 /// What the application set on a field beside component's own element.
@@ -88,6 +92,7 @@ enum Field {
     Input(Entity<InputState>, Input),
     Area(Entity<TextareaState>, Textarea),
     Number(Entity<InputState>, Option<SharedString>),
+    Time(Entity<TimeFieldState>),
 }
 
 impl TextField {
@@ -112,6 +117,12 @@ impl TextField {
         Self::of(Field::Number(state.clone(), None))
     }
 
+    /// A time, edited part by part, over `state`, which holds its precision
+    /// and its hour cycle.
+    pub fn time(state: &Entity<TimeFieldState>) -> Self {
+        Self::of(Field::Time(state.clone()))
+    }
+
     /// The name a screen reader gives a number field, which draws no text
     /// of its own to be named by; a single-line field or a text area takes
     /// its name from the `Input` or `Textarea` handed in.
@@ -127,6 +138,7 @@ impl TextField {
         Self {
             field,
             own: Own::default(),
+            trailing: None,
         }
     }
 
@@ -140,6 +152,14 @@ impl TextField {
         f: impl Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder + 'static,
     ) -> Self {
         self.own.menu = Some(Rc::new(f));
+        self
+    }
+
+    /// `element` inside the frame after the text, faded with the field
+    /// alone; dropped where the field is component's own
+    /// ([`Self::frames`]).
+    pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
+        self.trailing = Some(element.into_any_element());
         self
     }
 
@@ -569,22 +589,37 @@ impl Steps {
 
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { field, own } = self;
+        let Self {
+            field,
+            own,
+            trailing,
+        } = self;
         let disabled = own.disabled;
         match field {
+            Field::Time(state) => time_field(&state, disabled, window, cx),
             Field::Input(state, input) => {
                 let input = input
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
+                let rtl = LayoutDirection::global(cx).is_rtl();
                 layered(&state, Kind::Line, own, window, cx, |letters| {
-                    input
+                    let input = input
                         .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
                         .when_some(letters.and_then(|l| l.text), |input, colour| {
                             input.text_color(colour)
-                        })
-                        .into_any_element()
+                        });
+                    match trailing.filter(|_| letters.is_some()) {
+                        Some(trailing) => div()
+                            .flex()
+                            .when(rtl, |row| row.flex_row_reverse())
+                            .w_full()
+                            .child(div().flex_1().min_w_0().child(input))
+                            .child(trailing)
+                            .into_any_element(),
+                        None => input.into_any_element(),
+                    }
                 })
             }
             Field::Area(state, area) => {
@@ -997,6 +1032,102 @@ fn layered<S: FieldState>(
         .child(editor)
         .child(div().flex_1().min_w_0().child(field))
         .children(menu);
+    finished(framed, r, kind, off, ring, window)
+}
+
+/// gpui-base's time field over `state` in `input.field`'s frame, ringed as
+/// a text field; gpui-component's own where the frame cannot be drawn.
+fn time_field(
+    state: &Entity<TimeFieldState>,
+    disabled: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let kind = Kind::Line;
+    let id = ElementId::from(("native-time-field", state.entity_id()));
+    let focused = !disabled && state.read(cx).focus_handle(cx).is_focused(window);
+    let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let upstream = |state| {
+        gpui_component::time_field::TimeField::new(state)
+            .disabled(disabled)
+            .into_any_element()
+    };
+    let Some(theme) = ThemeSource::of(cx) else {
+        return upstream(state);
+    };
+    let ThemeSource::Next(r) = theme;
+    let at = if disabled {
+        WidgetState::DISABLED
+    } else {
+        seen.map_or(WidgetState::NONE, focus_state)
+    };
+    let parts = FrameParts::of(at, |s| kind.part(r, s));
+    let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home()).ok();
+    let (Some(frame), Ok(refinement)) =
+        (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
+    else {
+        return upstream(state);
+    };
+    let ring = seen.and_then(|by_key| {
+        theme.ring(
+            by_key,
+            OwnTrigger::AnyFocus,
+            move |r, s| kind.part(r, s),
+            kind.rings(),
+        )
+    });
+    let chosen = crate::hsla(r.colors.text_selection.background);
+    let chosen_text = crate::hsla(r.colors.text_selection.foreground);
+    let mut field = gpui_base::TimeField::new(id.clone(), state)
+        .disabled(disabled)
+        .font_features(tabular_figures())
+        .render_segment(move |segment, state, _, _| {
+            segment
+                .when(state.segment() == TimeSegment::Period, |segment| {
+                    segment.ml_1()
+                })
+                .when(state.is_selected(), |segment| {
+                    segment.bg(chosen).text_color(chosen_text)
+                })
+                .into_any_element()
+        });
+    field.style().refine(&refinement);
+    let text = crate::text_color_of(&kind.text(r, at));
+    let field = field
+        .flex()
+        .w_full()
+        .items_center()
+        .border_color(gpui::transparent_black())
+        .when_some(text, |field, colour| field.text_color(colour));
+    let framed = frame
+        .relative()
+        .flex()
+        .child(div().flex_1().min_w_0().child(field));
+    finished(framed, r, kind, disabled, ring, window)
+}
+
+/// Digits of equal width (OpenType `tnum`), as gpui-component sets its time
+/// field (`time/time_field.rs`): a digit changed moves no other.
+fn tabular_figures() -> gpui::FontFeatures {
+    #[cfg(feature = "gpui-fast")]
+    {
+        gpui::FontFeatures::new(gpui::FontFeatureTag::new(*b"tnum").map(|tag| (tag, 1)))
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+    }
+}
+
+/// A field in its frame with the ring round it, or, disabled, faded.
+fn finished(
+    framed: PartFrame,
+    r: &ResolvedTheme,
+    kind: Kind,
+    off: bool,
+    ring: Option<FocusRing>,
+    window: &mut Window,
+) -> AnyElement {
     // A disabled field faded once, as a whole: an element opacity reaches
     // every quad, glyph and path painted inside it (gpui `window.rs`,
     // `with_element_opacity`), component's prefix, suffix and buttons too.

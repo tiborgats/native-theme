@@ -2,6 +2,8 @@
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
 use gpui_component::{IconName, Placement, WindowExt, h_flex};
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets::{open_dialog as open_dialog_with, open_sheet as open_sheet_with};
 
 use crate::app::Showcase;
 use crate::demo::{self, Overlay, SheetSide};
@@ -20,6 +22,37 @@ const MENU_ROWS: [(&str, IconName, &str); 3] = [
     ("overlays-menu-row-copy", IconName::Copy, "Copy"),
     ("overlays-menu-row-delete", IconName::Delete, "Delete"),
 ];
+
+/// Without `widgets` the page's Dialog is gpui-component's.
+#[cfg(not(feature = "widgets"))]
+fn open_dialog_with(
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(
+        gpui_component::dialog::Dialog,
+        &mut Window,
+        &mut gpui::App,
+    ) -> gpui_component::dialog::Dialog
+    + 'static,
+) {
+    window.open_dialog(cx, f);
+}
+
+/// Without `widgets` the page's Sheets are gpui-component's.
+#[cfg(not(feature = "widgets"))]
+fn open_sheet_with(
+    placement: Placement,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(
+        gpui_component::sheet::Sheet,
+        &mut Window,
+        &mut gpui::App,
+    ) -> gpui_component::sheet::Sheet
+    + 'static,
+) {
+    window.open_sheet_at(placement, cx, f);
+}
 
 impl Showcase {
     // -----------------------------------------------------------------------
@@ -47,7 +80,7 @@ impl Showcase {
                 this.sample_icon(IconName::CircleX),
                 this.dialog_icons.clone(),
             );
-            window.open_dialog(cx, move |dialog, _window, cx| {
+            open_dialog_with(window, cx, move |dialog, _window, cx| {
                 let icon = icons
                     .get()
                     .map_or_else(|| opened.clone(), |icons| icons.dialog.clone());
@@ -85,7 +118,7 @@ impl Showcase {
         });
         let open_sheet_right = cx.listener(|this, _ev, window, cx| {
             let ui = this.info_ui.clone();
-            window.open_sheet(cx, move |sheet, _window, cx| {
+            open_sheet_with(Placement::Right, window, cx, move |sheet, _window, cx| {
                 demo::sheet(
                     &ui,
                     cx,
@@ -98,7 +131,7 @@ impl Showcase {
         });
         let open_sheet_bottom = cx.listener(|this, _ev, window, cx| {
             let ui = this.info_ui.clone();
-            window.open_sheet_at(Placement::Bottom, cx, move |sheet, _window, cx| {
+            open_sheet_with(Placement::Bottom, window, cx, move |sheet, _window, cx| {
                 demo::sheet(
                     &ui,
                     cx,

@@ -3,6 +3,8 @@
 
 use gpui_component::theme::Theme;
 
+#[cfg(feature = "widgets")]
+use super::stated_claim;
 use super::{
     WidgetInfo,
     chrome::{GhostContent, ghost_colours},
@@ -212,6 +214,57 @@ pub fn link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
     };
     link_states(info, "link.label(HOVER).color", "link.label(PRESSED).color")
         .not_themeable("disabled", "gpui-component's own look, which the showcase shows on no Link: Link::disabled fades the whole Link to 50% and gives it the not-allowed cursor, with no hover or press style and no click (gpui-component/link.rs, RenderOnce for Link); geometry::link reads no link.label(DISABLED) for it")
+}
+
+/// The connector's theme-drawn `widgets::Link` under a 0.8.0 theme, `look`
+/// its look.
+#[cfg(feature = "widgets")]
+pub fn native_link(
+    r: &native_theme::ResolvedTheme,
+    look: &native_theme_gpui::widgets::LinkLook,
+) -> WidgetInfo {
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
+    let underline = |text: &native_theme_gpui::widgets::LinkText| {
+        if text.underline > gpui::px(0.) {
+            format!(
+                "{}px, in the text's colour unless the decoration states one",
+                px_text(text.underline.as_f32())
+            )
+        } else {
+            "none: the decoration is none".to_owned()
+        }
+    };
+    WidgetInfo::new("Link")
+        .config("drawn by", "native_theme_gpui::widgets::Link on gpui-base's Link, which brings the focus, the role and the activation and draws nothing; a Tab stop that Enter and a click activate, ringed by the theme's focus ring (link.container(FOCUSED).focus where stated, else focus_ring) while a focus that followed a key lasts (native-theme-gpui/widgets/link.rs, Link)")
+        .colors(stated_claim(
+            "text",
+            "link.label(NONE).color",
+            text_color_of(&r.link.label(WidgetState::NONE)),
+            "native-theme-gpui/widgets/link.rs:86",
+        ))
+        .colors(stated_claim(
+            "hover text",
+            "link.label(HOVER).color",
+            text_color_of(&r.link.label(WidgetState::HOVER)),
+            "native-theme-gpui/widgets/link.rs:91",
+        ))
+        .colors(stated_claim(
+            "pressed text",
+            "link.label(PRESSED).color",
+            text_color_of(&r.link.label(WidgetState::PRESSED)),
+            "native-theme-gpui/widgets/link.rs:96",
+        ))
+        .colors(stated_claim(
+            "disabled text",
+            "link.label(DISABLED).color",
+            text_color_of(&r.link.label(WidgetState::DISABLED)),
+            "native-theme-gpui/widgets/link.rs:101",
+        ))
+        .config("underline at rest", underline(&look.rest))
+        .config("underline hovered", underline(&look.hovered))
+        .config("underline pressed", underline(&look.pressed))
+        .config("underline disabled", underline(&look.disabled))
 }
 
 /// A Link's colours, every one from the one `link` token; the resting
@@ -431,7 +484,22 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
         .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
         .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
-        .instance("search", "Ctrl+F (Cmd+F on macOS) opens the search panel over the text, the editor being searchable (gpui-base/input/base/state.rs, Search key bindings and EditorState::new; gpui-component/input/search.rs, SearchPanel)")
+        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer)"))
+        .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
+}
+
+/// The search panel `widgets::CodeEditor` opens over the editor.
+#[cfg(feature = "widgets")]
+pub fn drawn_search(info: WidgetInfo) -> WidgetInfo {
+    info.instance("search", "Ctrl+F (Cmd+F on macOS) opens the connector's search panel over the text, Ctrl+H (Cmd+Shift+F) with its replacing row, before gpui-component's own panel would open (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("search panel drawn by", "native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("between the search panel's parts", "layout.widget_gap (native-theme-gpui/widgets/code_editor.rs, drawn)")
+        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
+}
+
+/// The search panel gpui-component opens over the editor.
+pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+    info.instance("search","Ctrl+F (Cmd+F on macOS) opens the search panel over the text, the editor being searchable (gpui-base/input/base/state.rs, Search key bindings and EditorState::new; gpui-component/input/search.rs, SearchPanel)")
         .color(claim(
             "whole-word toggle's icon at rest, foreground at 90%",
             "foreground",
@@ -457,12 +525,12 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             "gpui-component/button/button.rs:1430",
         ))
         .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
-        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer), and the icons of the search panel it opens (input/search.rs, SearchPanel)"))
-        .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
+        .not_themeable("search panel's icons", super::own_icons("the icons of the search panel it opens (input/search.rs, SearchPanel)"))
 }
 
-/// The Markdown `TextView`.
-pub fn markdown(t: &Theme) -> WidgetInfo {
+/// The Markdown `TextView`; `inline_code` where its inline code is refined
+/// by `geometry::inline_code`.
+pub fn markdown(t: &Theme, inline_code: bool) -> WidgetInfo {
     WidgetInfo::new("TextView")
         .variant("markdown")
         .color(claim(
@@ -491,12 +559,21 @@ pub fn markdown(t: &Theme) -> WidgetInfo {
             t.muted,
             "gpui-component/text/mod.rs:56",
         ))
-        .color(claim(
-            "inline code bg",
-            "accent",
-            t.accent,
-            "gpui-component/text/mod.rs:63",
-        ))
+        .color(if inline_code {
+            claim(
+                "inline code bg",
+                "muted",
+                t.muted,
+                "native-theme-gpui/mapping/builders.rs:1108",
+            )
+        } else {
+            claim(
+                "inline code bg",
+                "accent",
+                t.accent,
+                "gpui-component/text/mod.rs:63",
+            )
+        })
         .color(claim(
             "table border",
             "border",

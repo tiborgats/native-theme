@@ -215,18 +215,16 @@ fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
 }
 
 /// The focused title row draws the ring the theme states for it, and none
-/// under kde-breeze, which states none, reported at its home. The ring is
-/// stated for any focus, so the test needs no key to move it.
+/// under kde-breeze, whose indicator is the line under the title
+/// (K201), drawn, so nothing is reported. The ring is stated for any focus,
+/// so the test needs no key to move it.
 #[gpui::test]
 fn the_focused_title_draws_its_own_ring(cx: &mut TestAppContext) {
     use native_theme::{
         ExpanderRule, FocusIndicator, FocusKind, FocusTrigger, PartPatch, Stroke, ThemePatch,
     };
     let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    assert_eq!(
-        ExpanderLook::ring_unmapped(&breeze),
-        Some(Unmapped("expander.header(FOCUSED).focus"))
-    );
+    assert_eq!(ExpanderLook::ring_unmapped(&breeze), None);
     let ring = std::sync::Arc::new(FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(2.0, OUTER),
@@ -260,5 +258,95 @@ fn the_focused_title_draws_its_own_ring(cx: &mut TestAppContext) {
                 "the ring {ring:?} lies round the first row {row:?}"
             );
         }
+    }
+}
+
+/// K201: under kde-breeze, light and dark, a title row focused without a key
+/// draws no line, keyboard only; focused after a key it draws the line
+/// `expander.header(FOCUS_VISIBLE).focus` states under its title (design run
+/// 9 ruling 5): the title's box each edge moved out to a whole logical
+/// pixel, the line `stroke.width` thick, its centre `offset` below the box,
+/// reaching half the width past it on either side, each edge times the scale
+/// rounded to a whole device pixel, halves up, and clipped to the item's box
+/// so rounded.
+#[gpui::test]
+fn a_keyboard_focused_title_draws_the_line_under_it(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    use crate::widgets::expander::EXPANDER_FOCUS_UNDERLINE_SELECTOR;
+    use gpui::ScaledPixels;
+    use native_theme::{FocusKind, Stroke};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let header = r.expander.header(WidgetState::FOCUS_VISIBLE);
+        let indicator =
+            crate::widgets::part_focus(&r, &header, crate::widgets::RingHomes::EXPANDER)
+                .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset));
+        let Some((FocusKind::Underline, Stroke::Uniform { width, color, .. }, offset)) = indicator
+        else {
+            panic!("kde-breeze states the title's underline (K201): {indicator:?}");
+        };
+        let color = crate::hsla(color);
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+        redraw(cx);
+        focus_next(cx);
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(EXPANDER_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "{:?}: no line without a key",
+            ctx.scheme
+        );
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        // The harness binds no Tab: the key is pressed, and the focus moved
+        // as the key would move it.
+        cx.simulate_keystrokes("tab");
+        focus_next(cx);
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+            "{:?}: the line in place of a ring",
+            ctx.scheme
+        );
+        let title = bounds(cx, EXPANDER_FOCUS_UNDERLINE_SELECTOR);
+        let row = laid_at(&laid, Part::ExpanderHeader(0));
+        assert!(row.contains(&title.center()), "the first item's title");
+        let item = laid_at(&laid, Part::ExpanderItem(0));
+        let (scale, quads) = cx.update(|window, _| (window.scale_factor(), scene_quads(window)));
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let centre = f32::from(title.bottom()).ceil() + offset;
+        let want = Bounds::from_corners(
+            point(
+                ScaledPixels(
+                    device(f32::from(title.left()).floor() - width / 2.)
+                        .max(device(f32::from(item.left()))),
+                ),
+                ScaledPixels(device(centre - width / 2.).max(device(f32::from(item.top())))),
+            ),
+            point(
+                ScaledPixels(
+                    device(f32::from(title.right()).ceil() + width / 2.)
+                        .min(device(f32::from(item.right()))),
+                ),
+                ScaledPixels(device(centre + width / 2.).min(device(f32::from(item.bottom())))),
+            ),
+        );
+        assert!(
+            want.size.width.0 > 0. && want.size.height.0 > 0.,
+            "the clip leaves the line: {want:?}"
+        );
+        let item = item.scale(scale);
+        let lines: Vec<_> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(color) && q.bounds.intersects(&item))
+            .map(|q| q.bounds)
+            .collect();
+        assert_eq!(
+            lines,
+            [want],
+            "{:?}: one line, placed as the model says",
+            ctx.scheme
+        );
     }
 }

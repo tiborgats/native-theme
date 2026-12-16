@@ -422,3 +422,112 @@ fn a_click_on_the_shared_column_chooses_one_segment(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(*chosen.log.borrow(), [1]);
 }
+
+/// The fill of the largest quad painted inside the element `selector`, a
+/// segment's frame; `None` where it is transparent or nothing is painted.
+fn frame_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<Hsla> {
+    let b = bounds(cx, selector);
+    quads_in(cx, b)
+        .into_iter()
+        .map(|(_, q)| q)
+        .max_by(|a, b| {
+            let area = |q: &gpui::Quad| q.bounds.size.width.0 * q.bounds.size.height.0;
+            area(a).total_cmp(&area(b))
+        })
+        .and_then(|q| q.background.as_solid())
+        .filter(|c| c.a > 0.0)
+}
+
+/// A key pressed (`down`) or released on the focused element, and the
+/// frame drawn after it.
+fn key(cx: &mut VisualTestContext, name: &str, down: bool) {
+    let keystroke = cx
+        .update(|_, cx| gpui::Keystroke::parse_with_os(name, cx.platform_info().os))
+        .expect("the key parses");
+    if down {
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        });
+    } else {
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    }
+    redraw(cx);
+}
+
+/// All-lanes items 1 and 8 (kirigami-addons' segments are QQC2
+/// `AbstractButton`s, which press on Space's press and act at its release,
+/// measured 2026-12-16): a focused segment held down by Space draws
+/// `segmented_control.segment(PRESSED)`'s fill and is chosen at the release
+/// alone; Escape while Space is held, or the focus leaving, lifts it to its
+/// rest fill without choosing it.
+#[gpui::test]
+fn space_held_presses_the_segment_and_chooses_at_the_release(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let at = |s: WidgetState| {
+        r.segmented_control
+            .segment(StyleQuery::new(s).position(GroupPosition::First))
+    };
+    let visible =
+        |part: native_theme::PartStyle| crate::fill_color(&part).filter(|c: &Hsla| c.a > 0.0);
+    let (rest, pressed) = (
+        visible(at(WidgetState::NONE)),
+        visible(at(WidgetState::PRESSED)),
+    );
+    assert!(
+        pressed.is_some() && rest != pressed,
+        "kde-breeze no longer tells the pressed segment apart: {rest:?} {pressed:?}"
+    );
+    let same_fill = |a: Option<Hsla>, b: Option<Hsla>| match (a, b) {
+        (Some(a), Some(b)) => {
+            let bits = |c: Hsla| {
+                let c = c.to_rgb();
+                [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+            };
+            bits(a) == bits(b)
+        }
+        (a, b) => a.is_none() && b.is_none(),
+    };
+    for ending in ["release", "escape", "focus"] {
+        let (cx, chosen) = control_window(cx, ThemeContext::light(), 2, None);
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        focus_next(cx);
+        settle(cx);
+        key(cx, "space", true);
+        settle(cx);
+        let held = frame_fill(cx, "seg-0");
+        assert!(
+            same_fill(held, pressed),
+            "Space held draws the pressed fill: {held:?}"
+        );
+        assert!(chosen.log.borrow().is_empty(), "Space held chooses nothing");
+        match ending {
+            "escape" => {
+                key(cx, "escape", true);
+                key(cx, "space", false);
+                key(cx, "escape", false);
+            }
+            "focus" => {
+                focus_next(cx);
+                redraw(cx);
+                key(cx, "space", false);
+            }
+            _ => key(cx, "space", false),
+        }
+        settle(cx);
+        let want: &[usize] = if ending == "release" { &[0] } else { &[] };
+        assert_eq!(
+            *chosen.log.borrow(),
+            want,
+            "after {ending}, chosen by the release alone"
+        );
+        if ending != "release" {
+            let lifted = frame_fill(cx, "seg-0");
+            assert!(
+                same_fill(lifted, rest),
+                "after {ending}, lifted to the rest fill: {lifted:?}"
+            );
+        }
+    }
+}

@@ -77,6 +77,20 @@ impl FrameParts {
             pressed: part(state | WidgetState::PRESSED),
         }
     }
+
+    /// The looks of a part a key holds down, for an answering frame: at
+    /// `state` with PRESSED and without HOVER while the pointer is away, as
+    /// a key press sets no hover (Breeze draws its hover line on the
+    /// pointer alone: `kde-measure/c7-open/` Q10), and with HOVER added
+    /// while the pointer is over it.
+    pub(crate) fn held(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        let pressed = state | WidgetState::PRESSED;
+        Self {
+            rest: part(pressed),
+            hovered: part(pressed | WidgetState::HOVER),
+            pressed: part(pressed | WidgetState::HOVER),
+        }
+    }
 }
 
 /// Which of the three looks a [`PartFrame`] shows in this frame.

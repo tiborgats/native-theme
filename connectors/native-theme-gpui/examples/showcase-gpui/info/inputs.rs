@@ -6,15 +6,15 @@ use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
 use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
-#[cfg(feature = "widgets")]
-use native_theme_gpui::text_color_of;
+#[cfg(not(feature = "widgets"))]
+use native_theme_gpui::state_fill_of;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
-use native_theme_gpui::{fill_of, state_fill_of};
+use native_theme_gpui::{fill_of, radius_of, text_color_of};
 
 #[cfg(feature = "widgets")]
 use super::{
@@ -1074,9 +1074,17 @@ fn switch_label_font_text(font: Option<&SwitchLabelFont>) -> String {
         || "the window's slant (none stated at switch.label(NONE).style)".to_owned(),
         |style| format!("switch.label(NONE).style {style:?}"),
     );
+    let line = font.line.map_or_else(
+        || {
+            format!(
+                "typography.line_height_multiplier {} times the size (none stated at switch.label(NONE).line_height)",
+                font.line_height
+            )
+        },
+        |line| format!("switch.label(NONE).line_height {}", length_text(line)),
+    );
     format!(
-        "{family}, {size}, {weight}, {style}, one line typography.line_height_multiplier {} tall (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::of; gpui-component/switch.rs, Switch::render)",
-        font.line_height
+        "{family}, {size}, {weight}, {style}, one line tall, {line} (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::of; gpui-component/switch.rs, Switch::render)"
     )
 }
 
@@ -1385,7 +1393,7 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
 /// `own_part` (`widgets::part_focus`), and none where it states the part has
 /// none.
 #[cfg(feature = "widgets")]
-fn focus_ring(
+pub(crate) fn focus_ring(
     info: WidgetInfo,
     r: &NtTheme,
     control: RingControl,
@@ -1502,11 +1510,12 @@ fn focus_ring(
 /// (native-theme-gpui/widgets/mod.rs, `OwnTrigger`).
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RingControl {
+pub(crate) enum RingControl {
     Checkbox,
     Radio,
     Switch,
     Slider,
+    Button,
     Field,
 }
 
@@ -1519,6 +1528,7 @@ impl RingControl {
             Self::Radio => "radio",
             Self::Switch => "switch",
             Self::Slider => "slider",
+            Self::Button => "button",
             Self::Field => "field",
         }
     }
@@ -2618,9 +2628,230 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
         .instance("groups", "2")
 }
 
+/// `info` with the colours of the closed field a `widgets::DropDown` and a
+/// `widgets::DateField` draw under `r`: its frame, label and arrow.
+#[cfg(feature = "widgets")]
+fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE));
+    info.colors(stated_claim(
+        "fill",
+        "combo_box.field(NONE).fill",
+        fill_of(
+            &r.combo_box.field(WidgetState::NONE),
+            "combo_box.field(NONE).fill",
+        ),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "combo_box.field(NONE).stroke.color",
+        stroke_color_of(&r.combo_box.field(WidgetState::NONE)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "hovered edge",
+        "combo_box.field(HOVER).stroke.color",
+        state_stroke_color_of(&r.combo_box.field(WidgetState::HOVER)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "open edge",
+        "combo_box.field(OPEN).stroke.color",
+        state_stroke_color_of(&r.combo_box.field(WidgetState::OPEN)),
+        width,
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "text",
+        "combo_box.label(NONE).color",
+        text_color_of(&r.combo_box.label(WidgetState::NONE)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "arrow",
+        "combo_box.chevron(NONE).color",
+        icon_color_of(&r.combo_box.chevron(WidgetState::NONE)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "focused arrow",
+        "combo_box.chevron(FOCUSED).color",
+        state_icon_color_of(&r.combo_box.chevron(WidgetState::FOCUSED)),
+        "showcase",
+    ))
+}
+
+/// What `widgets::DropDown` draws under `r` (`demo::select` and the theme
+/// settings' drop-downs): the field, its label and arrow, the open list's
+/// panel and rows; the home `DropDownLook::of` names where the trigger is
+/// drawn in gpui-component's look instead.
+#[cfg(feature = "widgets")]
+pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
+    native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE)?;
+    let home = if r.combo_box.list(WidgetState::NONE).stated.is_empty() {
+        "popover.panel"
+    } else {
+        "combo_box.list"
+    };
+    let info = drop_down_field(WidgetInfo::new("DropDown"), r)
+        .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed)")
+        .config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"))
+        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+    // The rows are drawn from `combo_box.item` where the theme states
+    // anything on it in a row's states, else as a list's rows
+    // (native-theme-gpui/widgets/drop_down.rs, DropRow).
+    let own_rows = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    ]
+    .into_iter()
+    .any(|s| !r.combo_box.item(s).stated.is_empty());
+    let info = if home == "combo_box.list" {
+        info.colors(stated_claim(
+            "list fill",
+            "combo_box.list(NONE).fill",
+            fill_of(
+                &r.combo_box.list(WidgetState::NONE),
+                "combo_box.list(NONE).fill",
+            ),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "list fill",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+    };
+    let info = if own_rows {
+        let info = info.colors(stated_claim(
+            "current row",
+            "combo_box.item(SELECTED).fill",
+            fill_of(
+                &r.combo_box.item(WidgetState::SELECTED),
+                "combo_box.item(SELECTED).fill",
+            ),
+            "showcase",
+        ));
+        if r.combo_box.item_label(WidgetState::NONE).stated.is_empty() {
+            info.colors(stated_claim(
+                "row text",
+                "list.item_label(NONE).color",
+                text_color_of(&r.list.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+        } else {
+            info.colors(stated_claim(
+                "row text",
+                "combo_box.item_label(NONE).color",
+                text_color_of(&r.combo_box.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+        }
+    } else {
+        info.config("rows", "the theme states nothing on combo_box.item, so the rows are a list's, widgets::ListRow (native-theme-gpui/widgets/drop_down.rs, DropRow)")
+    };
+    Ok(no_edge(
+        info,
+        &r.combo_box.field(WidgetState::NONE),
+        "combo_box.field",
+    ))
+}
+
+/// `info` of the connector's drop-down built searchable, with
+/// `highlight_matches(true)`: the match on `native`'s
+/// `colors.find_highlight`, or unmarked.
+#[cfg(feature = "widgets")]
+pub fn drop_down_match(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = info
+        .variant("searchable, highlight_matches(true)")
+        .instance("highlight", "typed into its search field, the query filters the rows, and each case-insensitive match in a row's text is set on a fill, the letters keeping the row's own colour (native-theme-gpui/widgets/drop_down.rs, match_highlighted)");
+    match native.filter(|r| r.colors.find_highlight.is_some()) {
+        Some(r) => info.colors(stated_claim(
+            "match fill",
+            "colors.find_highlight",
+            r.colors.find_highlight.map(stated),
+            "showcase",
+        )),
+        None => info.not_themeable(
+            "match fill",
+            "none: no native theme is installed, or it states no colors.find_highlight, so a match is not marked (native-theme-gpui/widgets/drop_down.rs, match_highlighted)",
+        ),
+    }
+}
+
+/// What `widgets::ColorField` draws under `native`: a drop-down whose rows
+/// and field show a colour (KDE's `KColorCombo`).
+#[cfg(feature = "widgets")]
+pub fn color_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = select(t, native)
+        .variant("ColorField")
+        .config("drawn by", "native_theme_gpui::widgets::ColorField, a DropDown over ColorChoice rows: the field shows the chosen colour as a box inset by combo_box.swatch.field_inset, each row its colour as a box the line high, rounded at combo_box.swatch.radius, the row inset by combo_box.swatch.row_inset on every side (native-theme-gpui/widgets/drop_down.rs, colour_box)")
+        .instance("colours", "sample data of this showcase: gpui's named red, yellow, green, blue, black and white (demo::color_field_choices)");
+    match native.and_then(|r| r.combo_box.swatch.as_ref()) {
+        Some(_) => info,
+        None => info.not_themeable("swatch", "none stated: the theme states no combo_box.swatch, so the box fills its room with no inset and no rounding"),
+    }
+}
+
+/// What `widgets::EditableDropDown` draws under `native`: an editable combo
+/// box, the field gpui-component's `Input` in the theme's input frame with
+/// the drop-down's arrow column and open list.
+#[cfg(feature = "widgets")]
+pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("EditableDropDown")
+        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide at the line's inner edge, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
+        .config("keys", "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)")
+        .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
+    // The arrow takes `combo_box.edit_chevron`'s colour, else the field's
+    // text colour (native-theme-gpui/widgets/drop_down.rs, edit_arrow).
+    let own =
+        native.filter(|r| icon_color_of(&r.combo_box.edit_chevron(WidgetState::NONE)).is_some());
+    let text = native.filter(|r| text_color_of(&r.input.text(WidgetState::NONE)).is_some());
+    match (own, text) {
+        (Some(r), _) => info.colors(stated_claim(
+            "arrow",
+            "combo_box.edit_chevron(NONE).color",
+            icon_color_of(&r.combo_box.edit_chevron(WidgetState::NONE)),
+            "showcase",
+        )),
+        (None, Some(r)) => info.colors(stated_claim(
+            "arrow, the text's",
+            "input.text(NONE).color",
+            text_color_of(&r.input.text(WidgetState::NONE)),
+            "showcase",
+        )),
+        (None, None) => info.not_themeable(
+            "arrow",
+            "gpui-component's muted_foreground: no native theme is installed, or it states neither combo_box.edit_chevron's colour nor input.text's (native-theme-gpui/widgets/drop_down.rs, edit_arrow)",
+        ),
+    }
+}
+
 /// A `Select`. Its geometry line is recorded where `demo::select` applies
 /// the builder.
 pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    // The connector's drop-down draws gpui-component's look where the theme
+    // does not state its own (native-theme-gpui/widgets/drop_down.rs,
+    // fallback).
+    #[cfg(feature = "widgets")]
+    let (info, native) = match native.map(drop_down) {
+        Some(Ok(info)) => return info,
+        Some(Err(unmapped)) => (
+            unstated_combo_fill(WidgetInfo::new("Select"), t, false, unmapped.home()),
+            None::<&NtTheme>,
+        ),
+        None => (
+            upstream_combo_fill(WidgetInfo::new("Select"), t, false),
+            None,
+        ),
+    };
+    #[cfg(not(feature = "widgets"))]
     let info = combo_fill(WidgetInfo::new("Select"), t, native, false);
     // The trigger sets text_color(foreground) and then refines its style
     // (gpui-component/select.rs, SelectState::render), so geometry::select's
@@ -2656,6 +2887,7 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
 /// `info` of a `Select` built searchable, with `highlight_matches(true)`:
 /// the colour its rows draw a match in, where it comes from, and, where
 /// `native` (a native theme is installed), the limit of that colour.
+#[cfg(not(feature = "widgets"))]
 pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo {
     let info = info
         .variant("searchable, highlight_matches(true)")
@@ -2683,6 +2915,7 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
 /// trigger with over upstream's (`demo::combo_fill`); upstream's
 /// `input_background()` and `input` otherwise, the edge read by a
 /// `Combobox` where `combobox`, by a `Select` where not.
+#[cfg(not(feature = "widgets"))]
 pub fn combo_fill(
     info: WidgetInfo,
     t: &Theme,
@@ -2743,24 +2976,32 @@ pub fn combo_fill(
     }
 }
 
-/// [`combo_fill`] where an installed 0.8.0 theme leaves `home` without a
-/// value gpui can take, which the trigger's surface needs
-/// (`demo::combo_look`): the trigger keeps upstream's fill and edge, and
-/// says at which home.
+/// A drop-down whose installed 0.8.0 theme leaves `home` without a value
+/// gpui can take, which the trigger's own look needs (`demo::combo_look`
+/// without the theme-drawn widgets, `widgets::DropDownLook::of` with
+/// them): the trigger keeps upstream's fill and edge, and says at which
+/// home.
 pub(crate) fn unstated_combo_fill(
     info: WidgetInfo,
     t: &Theme,
     combobox: bool,
     home: &str,
 ) -> WidgetInfo {
+    #[cfg(feature = "widgets")]
+    let drawn = "which widgets::DropDown needs to draw the trigger in the theme's look; it draws upstream's";
+    #[cfg(not(feature = "widgets"))]
+    let drawn =
+        "which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's";
     upstream_combo_fill(info, t, combobox).config(
         "surface",
-        format!("none: the theme states no value gpui can take at {home}, which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's"),
+        format!("none: the theme states no value gpui can take at {home}, {drawn}"),
     )
 }
 
-/// [`combo_fill`] where the trigger keeps upstream's fill and edge.
-fn upstream_combo_fill(info: WidgetInfo, t: &Theme, combobox: bool) -> WidgetInfo {
+/// A drop-down trigger that keeps upstream's fill and edge: `combo_fill`'s
+/// without a theme that states its look, and the connector's drop-down's
+/// where it draws gpui-component's look.
+pub(crate) fn upstream_combo_fill(info: WidgetInfo, t: &Theme, combobox: bool) -> WidgetInfo {
     info.color(input_background(t))
             .color(if combobox {
                 claim(
@@ -3111,6 +3352,113 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
 }
 
+/// What `widgets::DateField` draws under `native`: its closed field, and the
+/// calendar it opens, put together from `calendar` and the parts of a list,
+/// a tool button, a field and a menu.
+#[cfg(feature = "widgets")]
+pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let drawn = native
+        .filter(|r| native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE).is_ok());
+    let info = match drawn {
+        Some(r) => drop_down_field(WidgetInfo::new("DateField"), r),
+        None => select(t, native).variant("DateField"),
+    };
+    let info = info
+        .config("drawn by", "native_theme_gpui::widgets::DateField over a DateFieldState: the closed field a DropDown's, the calendar ours over gpui-base's CalendarState in menu.panel's frame, appearing and leaving as a menu does (native-theme-gpui/widgets/date_field.rs, DateField; native-theme-gpui/widgets/popup.rs, Popup)")
+        .config("keys", "closed, Up and Down a day on and back, Page Up and Page Down a month, Space, Alt+Down and F4 open; in the grid the arrows a day and a week, N today, Enter takes the date; Escape closes and keeps the date there was (native-theme-gpui/widgets/date_field.rs, DateFieldState::field_key, DateFieldState::grid_key)")
+        .instance("locale", "this showcase's: DateLocale's default, the week from Monday, English names, ISO 8601 dates and weeks; an application gives its own");
+    let Some(r) = native else {
+        return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
+    };
+    let info = info
+        .colors(stated_claim(
+            "days' ground",
+            "colors.view.background",
+            r.colors.view.background.map(stated),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "weekday names",
+            "colors.window.foreground",
+            r.colors.window.foreground.map(stated),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "day",
+            "list.item_label(NONE).color",
+            text_color_of(&r.list.item_label(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "chosen day",
+            "list.item_label(SELECTED).color",
+            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "chosen day's highlight",
+            "list.highlight(SELECTED).fill",
+            fill_of(
+                &r.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's day",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today, in bold",
+            "link.label(VISITED).color",
+            text_color_of(&r.link.label(WidgetState::VISITED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "Sundays and free days' names",
+            "calendar.holiday",
+            r.calendar.holiday.map(stated),
+            "showcase",
+        ));
+    let metric = |v: Option<f32>, home: &str, own: &str| match v {
+        Some(v) => format!("{home}, {}px", px_text(v)),
+        None => format!("{own}: {home} is not stated"),
+    };
+    let info = info
+        .config("row height", metric(r.calendar.cell_min_height, "calendar.cell_min_height", "a list row's"))
+        .config("column width", format!("the seventh part of the calendar's, at least the widest weekday name in bold and {}", metric(r.calendar.cell_extra_width, "calendar.cell_extra_width", "nothing more")))
+        .config("highlight's inset", match &r.calendar.highlight_margin {
+            Some(m) => format!("calendar.highlight_margin, {}px above, {}px right, {}px below, {}px left", px_text(m.top), px_text(m.right), px_text(m.bottom), px_text(m.left)),
+            None => "list.highlight's margin: calendar.highlight_margin is not stated".to_owned(),
+        });
+    if r.calendar.holiday.is_some() {
+        info
+    } else {
+        info.not_themeable(
+            "free days",
+            "lettered as the other days: the theme states no calendar.holiday",
+        )
+    }
+}
+
+/// The time field `widgets::TextField::time` draws under `r`:
+/// [`framed_field`]'s frame, letters and ring round gpui-base's `TimeField`.
+#[cfg(feature = "widgets")]
+pub fn framed_time(r: &NtTheme) -> WidgetInfo {
+    framed_field(WidgetInfo::new("TimeField"), r, false)
+        .color(claim(
+            "edited part",
+            "colors.text_selection.background",
+            stated(r.colors.text_selection.background),
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::TextField::time: gpui-base's TimeField in input.field's frame, the part being edited filled and lettered as selected text (native-theme-gpui/widgets/text_field.rs, time_field)")
+        .not_themeable("figures", "tabular figures, a font feature the field sets itself, as gpui-component's does (native-theme-gpui/widgets/text_field.rs, tabular_figures)")
+        .instance("value", "none until one is typed: TimeFieldState::new holds no time (gpui-base/time_field.rs, TimeFieldState::new)")
+}
+
 /// The Inputs page's `TimeField` (GPUI Kit 0.7 spec §8.3), enabled and empty: a field of
 /// hour, minute and period segments over the state `Showcase::new` builds.
 pub fn time_field(t: &Theme) -> WidgetInfo {
@@ -3195,6 +3543,78 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "gpui-component/input/token.rs:94",
         ))
         .config("token radius", format!("radius: {}px", t.radius.as_f32()))
+        .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
+        .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
+}
+
+/// [`with_token`] under a 0.8.0 theme: an unselected chip refined with
+/// `geometry::input_token` (`demo::text_field`), so its fill, line, corners
+/// and text are `tag.container(NONE)`'s and `tag.label(NONE)`'s where
+/// stated, and upstream's where not; a selected chip keeps upstream's.
+pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
+    let chip = r.tag.container(WidgetState::NONE);
+    let radius = match radius_of(&chip) {
+        Some(radius) => format!("tag.container(NONE).corners: {}px", px_text(radius)),
+        None => format!("radius: {}px", t.radius.as_f32()),
+    };
+    info.variant("with an inline token")
+        .colors(
+            stated_claim(
+                "token bg",
+                "tag.container(NONE).fill",
+                fill_of(
+                    &r.tag.container(WidgetState::NONE),
+                    "tag.container(NONE).fill",
+                ),
+                "showcase",
+            )
+            .or_own(claim(
+                "token bg",
+                "muted",
+                t.muted,
+                "gpui-component/input/token.rs:91",
+            )),
+        )
+        .color(
+            edge_claim(
+                "token border",
+                "tag.container(NONE).stroke.color",
+                stroke_color_of(&r.tag.container(WidgetState::NONE)),
+                stroke_width_of(&chip),
+                "showcase",
+            )
+            .unwrap_or_else(|| {
+                claim(
+                    "token border",
+                    "border",
+                    t.border,
+                    "gpui-component/input/token.rs:91",
+                )
+            }),
+        )
+        .color(claim(
+            "token bg, selected",
+            "selection",
+            t.selection,
+            "gpui-component/input/token.rs:88",
+        ))
+        .color(
+            stated_claim(
+                "token text",
+                "tag.label(NONE).color",
+                text_color_of(&r.tag.label(WidgetState::NONE)),
+                "showcase",
+            )
+            .unwrap_or_else(|| {
+                claim(
+                    "token text",
+                    "foreground",
+                    t.foreground,
+                    "gpui-component/input/token.rs:94",
+                )
+            }),
+        )
+        .config("token radius", radius)
         .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }

@@ -722,6 +722,15 @@ pub struct OsFont {
     /// `None` from every other reader and where the face cannot be read. The
     /// KDE preset lays a line of text by them; where `None`, by its own face's.
     pub line_metrics: Option<FaceLineMetrics>,
+    /// The line metrics of the face the font's bold is drawn in, its family
+    /// and style at `QFont::Bold`, 700: the KDE reader reports them for the
+    /// UI and the menu font with `system-fonts`, found and read as
+    /// `line_metrics` are; `None` from every other reader, for every other
+    /// font and where the face cannot be read. The KDE preset centres a bold
+    /// label of that font by them (a breadcrumb's last part, a badge, a
+    /// menu's section) and lays a badge's and a menu section's line by them;
+    /// where `None`, by the regular face's.
+    pub bold_line_metrics: Option<FaceLineMetrics>,
 }
 
 impl OsFont {
@@ -741,6 +750,7 @@ impl OsFont {
             style,
             width,
             line_metrics: None,
+            bold_line_metrics: None,
         }
     }
 

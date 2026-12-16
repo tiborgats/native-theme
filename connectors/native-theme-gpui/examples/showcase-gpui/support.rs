@@ -441,7 +441,7 @@ pub(crate) fn geometry<F: FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRe
 /// `native_theme_gpui::apply` ran, or where the theme states no such
 /// colour (`pick` gives `None`).
 #[cfg_attr(
-    not(all(test, feature = "gpui-fast")),
+    not(all(test, feature = "gpui-fast", not(feature = "widgets"))),
     expect(
         dead_code,
         reason = "the page groups call it as they move to the 0.8.0 model"

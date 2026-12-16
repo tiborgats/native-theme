@@ -315,10 +315,12 @@ impl TabLook {
     /// against the tab's edge and inside it, in the tab's own corners: so
     /// stated `corners` are not drawn, nor an `offset` other than minus the
     /// stroke's width, the one that puts the stroke's band against the edge
-    /// inside the tab (0.8.0 spec §2, `FocusIndicator`). Empty where the ring is
-    /// drawn as stated, or none is drawn
-    /// ([`part_ring_unmapped`](super::part_ring_unmapped) names a ring no
-    /// theme-drawn control draws).
+    /// inside the tab (0.8.0 spec §2, `FocusIndicator`). An indicator the tab
+    /// cannot draw at all is named at its home: a fill, a ring's stroke
+    /// stated per side, concentric corners. An underline (kde-breeze's,
+    /// kde-more.md K164) is drawn under the focused tab's label, and only a
+    /// stroke stated per side is named. Empty where the indicator is drawn as
+    /// stated, or none is drawn.
     #[must_use]
     pub fn ring_unmapped(
         r: &native_theme::ResolvedTheme,
@@ -327,8 +329,16 @@ impl TabLook {
         let Some((f, homes)) = super::part_focus(r, part, super::RingHomes::TAB) else {
             return Vec::new();
         };
-        let Ok(Some(ring)) = super::FocusRing::indicator(f, &homes) else {
-            return Vec::new();
+        if f.kind == native_theme::FocusKind::Underline {
+            return match f.stroke {
+                native_theme::Stroke::None | native_theme::Stroke::Uniform { .. } => Vec::new(),
+                _ => vec![Unmapped(homes.stroke)],
+            };
+        }
+        let ring = match super::FocusRing::indicator(f, &homes) {
+            Ok(Some(ring)) => ring,
+            Ok(None) => return Vec::new(),
+            Err(unmapped) => return vec![unmapped],
         };
         let mut unmapped = Vec::new();
         if ring.offset != -ring.width {
@@ -490,9 +500,11 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
 /// it, as gpui-base's `Tab` does (gpui-base 0.12.0 `src/tabs.rs:196-207`); a
-/// right or a middle press moves no focus. The arrow keys, Home and End move
-/// the focus from the focused tab to the next, previous, first and last
-/// enabled tab. The tab that has it shows the theme's focus ring
+/// right or a middle press moves no focus. Left and Right select the next
+/// tab, through [`on_click`](Self::on_click) where one is set, and move the
+/// focus onto it, stopping at the ends, as QTabBar makes the next tab
+/// current; Home and End move the focus to the first and last enabled tab,
+/// as gpui-base's `Tabs` does. The tab that has it shows the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
@@ -722,6 +734,20 @@ impl RenderOnce for TabBar {
             tab_ring(native_theme::WidgetState::NONE),
             tab_ring(native_theme::WidgetState::SELECTED),
         );
+        // Where the tab's indicator is an underline, the line under the
+        // focused tab's label in place of the ring: `tab.tab` at the focused
+        // state, selected or not (kde-breeze states it on a selected tab
+        // alone, K164).
+        let underline = |at| {
+            let ThemeSource::Next(r) = theme;
+            super::underline::Underline::shown(r, by_key, at, super::RingHomes::TAB, |r, s| {
+                r.tab.tab(s)
+            })
+        };
+        let (idle_underline, selected_underline) = (
+            underline(native_theme::WidgetState::NONE),
+            underline(native_theme::WidgetState::SELECTED),
+        );
         // An unselected tab's fill, at rest and under the pointer, and its
         // fade between them (K57): `tab.tab`'s fill and transition alone, as
         // an unselected tab draws no line; the hovered fill lies over the
@@ -764,7 +790,15 @@ impl RenderOnce for TabBar {
                 look.border_width
             };
             let recorded = selected_bounds.clone();
+            let line = if is_selected {
+                selected_underline
+            } else {
+                idle_underline
+            }
+            .filter(|_| focused == Some(ix));
+            let label_box = super::underline::TextBox::default();
             BaseTab::new(ix)
+                .relative()
                 .selected(is_selected)
                 .set_position(ix.saturating_add(1), total)
                 .accessibility_label(tab.label.clone())
@@ -823,7 +857,20 @@ impl RenderOnce for TabBar {
                         .border_color(transparent_black())
                     }
                 })
-                .child(font.text().child(tab.label))
+                .child(font.text().child(tab.label).when(line.is_some(), |label| {
+                    label.relative().child(super::underline::text_box(
+                        label_box.clone(),
+                        TAB_FOCUS_UNDERLINE_SELECTOR,
+                    ))
+                }))
+                .when_some(line, |tab, line| {
+                    // The tab's border, as `edged` sets it and a selected
+                    // tab that curves out clears its bottom.
+                    let [top, right, edge, left] =
+                        look.border_sides.unwrap_or([look.border_width; 4]);
+                    let under = if curves_out { px(0.) } else { edge };
+                    tab.child(line.painter(label_box, [top, right, under, left]))
+                })
                 .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
                     tab.relative().child(indicator(line, &look, bottom))
                 })
@@ -963,9 +1010,11 @@ impl RenderOnce for TabBar {
             .track_scroll(&scroll)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
+        let arrows = arrows_select(probes, rtl, self.on_click, scroll, view);
         div()
             .id(self.id)
             .flex_row_dir(cx)
+            .capture_key_down(arrows)
             .items_end()
             .bg(look.bar)
             .refine_style(&self.style)
@@ -976,5 +1025,64 @@ impl RenderOnce for TabBar {
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
             .into_any_element()
+    }
+}
+
+/// The debug selector of the box laid over a focused tab's label, the
+/// label's own, whose line the tab paints under it
+/// ([`Underline`](super::underline::Underline), native-theme
+/// `FocusKind::Underline`: kde-breeze's, kde-more.md K164).
+pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underline";
+
+/// What Left and Right do while a tab of the bar has the focus, before
+/// gpui-base's `Tabs` takes them: they make the next tab, the one to the
+/// right of the focused one (to the left, right to left), the selected one,
+/// by the application's `on_click` where it gives one, and gpui-base then
+/// moves the focus onto it; at either end they do nothing, and the focus
+/// does not wrap round, which gpui-base's `Tabs` would do. So QTabBar does:
+/// its `keyPressEvent` takes Left and Right alone, mirrored right to left,
+/// and makes the next tab current, stopping at the ends (qtbase v6.12.1
+/// `qtabbar.cpp`, `QTabBar::keyPressEvent`,
+/// `QTabBarPrivate::setCurrentNextEnabledIndex`). `probes` are the tabs'
+/// focus probes, in order.
+fn arrows_select(
+    probes: Vec<gpui::FocusHandle>,
+    rtl: bool,
+    on_click: Option<TabClick>,
+    scroll: ScrollHandle,
+    view: gpui::EntityId,
+) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        if event.keystroke.modifiers.modified() {
+            return;
+        }
+        let next = match event.keystroke.key.as_str() {
+            "left" => rtl,
+            "right" => !rtl,
+            _ => return,
+        };
+        // The focused tab is the one whose probe alone is within the focus.
+        let mut within = (0..probes.len()).filter(|&ix| {
+            probes
+                .get(ix)
+                .is_some_and(|probe| probe.within_focused(window, cx))
+        });
+        let (Some(focused), None) = (within.next(), within.next()) else {
+            return;
+        };
+        let target = if next {
+            focused.checked_add(1).filter(|&ix| ix < probes.len())
+        } else {
+            focused.checked_sub(1)
+        };
+        let Some(target) = target else {
+            cx.stop_propagation();
+            return;
+        };
+        scroll.scroll_to_item(target);
+        cx.notify(view);
+        if let Some(on_click) = &on_click {
+            on_click(&target, window, cx);
+        }
     }
 }

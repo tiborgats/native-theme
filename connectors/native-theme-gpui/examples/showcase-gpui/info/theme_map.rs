@@ -17,11 +17,17 @@ use native_theme_gpui::state_fill_of;
 use super::{ColorClaim, WidgetInfo, as_rgba, claim, percent_text, px_text};
 use crate::demo::ThemeToken;
 
+/// Where the five series colours come from in the model: nowhere.
+const CHART_MODEL: &str = "none: no platform states a chart's series colours";
+
+/// Where the connector takes the five series colours from.
+const CHART_SOURCE: &str = "gpui-component's own, what Theme::apply_config gives a theme config that leaves the five chart keys out: its base blue lightened and darkened by 0.2 and 0.4 (gpui-component/theme/schema.rs, ThemeColor::apply_config); the connector takes them from it (native-theme-gpui/colors.rs, assign_charts) and leaves the keys out of the config it stores";
+
 /// `hover_color`, which makes the field from the model's colour.
 fn hover(info: WidgetInfo) -> WidgetInfo {
     info.config(
         "hover_color",
-        "the colour faded to 90% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/derive.rs, hover_color)",
+        "the colour faded to 90% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/derive.rs, hover_color): gpui-component's own for a theme that states no hover (gpui-component/theme/schema.rs, ThemeColor::apply_config, hover_opacity)",
     )
 }
 
@@ -38,7 +44,7 @@ fn status_text(info: WidgetInfo) -> WidgetInfo {
 fn active(info: WidgetInfo) -> WidgetInfo {
     info.config(
         "active_color",
-        "the colour's lightness × 0.9 in light mode and × 0.8 in dark, or × 1.1 and × 1.2 where it is below 0.15 (native-theme-gpui/derive.rs, active_color)",
+        "the colour's lightness × 0.9 in light mode and × 0.8 in dark (native-theme-gpui/derive.rs, active_color): gpui-component's own for a theme that states no pressed fill (gpui-component/theme/schema.rs, ThemeColor::apply_config, active_darken)",
     )
 }
 
@@ -46,7 +52,7 @@ fn active(info: WidgetInfo) -> WidgetInfo {
 fn light(info: WidgetInfo) -> WidgetInfo {
     info.config(
         "light_variant",
-        "in dark mode the colour's lightness raised by 0.15, to at most 0.95; in light mode the colour faded to 80% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/derive.rs, light_variant)",
+        "the colour faded to 80% of its alpha and blended over window.frame(normal).fill, in either mode (native-theme-gpui/derive.rs, light_variant): gpui-component's own (gpui-component/theme/schema.rs, ThemeColor::apply_config, the _light fallbacks)",
     )
 }
 
@@ -54,7 +60,7 @@ fn light(info: WidgetInfo) -> WidgetInfo {
 fn list_active_border(info: WidgetInfo) -> WidgetInfo {
     info.config(
         "derived",
-        "button.body(NONE; variant=Primary).fill faded to 60% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_list_table)",
+        "button.body(NONE; variant=Primary).fill faded to 60% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_list_table): gpui-component's own, as the model states no selected row's line (gpui-component/theme/schema.rs, ThemeColor::apply_config, list_active_border)",
     )
 }
 
@@ -76,7 +82,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "background",
                 t.background,
-                "native-theme-gpui/colors.rs:345",
+                "native-theme-gpui/colors.rs:369",
             ),
             |i| i.config("model", "window.frame(normal).fill"),
         ),
@@ -85,7 +91,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "foreground",
                 t.foreground,
-                "native-theme-gpui/colors.rs:338",
+                "native-theme-gpui/colors.rs:362",
             ),
             |i| i.config("model", "colors.window.foreground"),
         ),
@@ -94,7 +100,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "accent",
                 t.accent,
-                "native-theme-gpui/colors.rs:352",
+                "native-theme-gpui/colors.rs:376",
             ),
             |i| {
                 i.config("model", "menu.item(HOVER).fill").config("derived", "none: the model field as it is. gpui-component's accent is its item highlight, not the platform's accent colour, so it takes the menu's hover (native-theme-gpui/colors.rs, assign_core)")
@@ -105,7 +111,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "accent_foreground",
                 t.accent_foreground,
-                "native-theme-gpui/colors.rs:353",
+                "native-theme-gpui/colors.rs:377",
             ),
             |i| i.config("model", "menu.item_label(HOVER).color"),
         ),
@@ -114,14 +120,14 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "border",
                 t.border,
-                "native-theme-gpui/colors.rs:339",
+                "native-theme-gpui/colors.rs:363",
             ),
             |i| i.config("model", "colors.window.border"),
         ),
         ThemeToken::Muted => (
-            claim("value", "muted", t.muted, "native-theme-gpui/colors.rs:354"),
+            claim("value", "muted", t.muted, "native-theme-gpui/colors.rs:378"),
             |i| {
-                i.config("model", "colors.window.foreground, window.frame(normal).fill").config("derived", "colors.window.foreground faded to 10% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, theme_color_of)")
+                i.config("model", "none: no platform states a fill for a code block, a key cap or a chat bubble").config("source", "gpui-component's own (gpui-component/theme/default-theme.json, muted.background), what ThemeColor::apply_config gives a theme without the key (gpui-component/theme/schema.rs); an unselected InputToken takes tag.container(NONE)'s fill instead (geometry::input_token)")
             },
         ),
         ThemeToken::MutedForeground => (
@@ -129,16 +135,16 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/colors.rs:340",
+                "native-theme-gpui/colors.rs:364",
             ),
             |i| i.config("model", "colors.window.foreground_muted"),
         ),
         ThemeToken::Input => (
-            claim("value", "input", t.input, "native-theme-gpui/colors.rs:355"),
+            claim("value", "input", t.input, "native-theme-gpui/colors.rs:379"),
             |i| i.config("model", "input.field(NONE).stroke.color"),
         ),
         ThemeToken::Ring => (
-            claim("value", "ring", t.ring, "native-theme-gpui/colors.rs:341"),
+            claim("value", "ring", t.ring, "native-theme-gpui/colors.rs:365"),
             |i| {
                 i.config("model", "colors.focus_ring, focus_ring.stroke.width, focus_ring.trigger").config("derived", "the colour as stated where gpui-component's band is on for any focus; made opaque where the theme says keyboard only or its ring width is not above 0: there ring colours a focused control's border or line and a Tab's keyboard ring, and the band after a key press takes it with its alpha set to 0.5 (native-theme-gpui/colors.rs, ring_colour). gpui-component's own Button, Toggle, Checkbox, Radio and Switch draw their focus look, band or line, only while the last input was the keyboard, so after a key press and until the next pointer move or press, whatever the band's flag (gpui-component/styled.rs, is_focus_visible)")
             },
@@ -148,7 +154,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "selection",
                 t.selection,
-                "native-theme-gpui/colors.rs:356",
+                "native-theme-gpui/colors.rs:380",
             ),
             |i| {
                 i.config("model", "colors.text_selection.background").not_themeable(
@@ -158,11 +164,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
             },
         ),
         ThemeToken::Caret => (
-            claim("value", "caret", t.caret, "native-theme-gpui/colors.rs:650"),
+            claim("value", "caret", t.caret, "native-theme-gpui/colors.rs:676"),
             |i| i.config("model", "colors.caret"),
         ),
         ThemeToken::Link => (
-            claim("value", "link", t.link, "native-theme-gpui/colors.rs:357"),
+            claim("value", "link", t.link, "native-theme-gpui/colors.rs:381"),
             |i| i.config("model", "link.label(NONE).color"),
         ),
         ThemeToken::LinkHover => (
@@ -170,7 +176,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "link_hover",
                 t.link_hover,
-                "native-theme-gpui/colors.rs:364",
+                "native-theme-gpui/colors.rs:388",
             ),
             |i| i.config("model", "link.label(HOVER).color"),
         ),
@@ -179,7 +185,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "link_active",
                 t.link_active,
-                "native-theme-gpui/colors.rs:365",
+                "native-theme-gpui/colors.rs:389",
             ),
             |i| i.config("model", "link.label(PRESSED).color"),
         ),
@@ -188,10 +194,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "overlay",
                 t.overlay,
-                "native-theme-gpui/colors.rs:595",
+                "native-theme-gpui/colors.rs:623",
             ),
             |i| {
-                i.config("model", "colors.shadow").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:373-375), so no scrim is drawn; else colors.shadow's hue, saturation and lightness at an alpha of 0.5 in dark mode and 0.4 in light (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "colors.scrim").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:373-375), so no scrim is drawn; else colors.scrim where the theme states it (kde-breeze: kde-more.md K63), and gpui-component's own overlay where not (gpui-component/theme/default-theme.json, overlay; native-theme-gpui/colors.rs, assign_misc_slice)")
             },
         ),
         ThemeToken::Primary => (
@@ -199,7 +205,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "primary",
                 t.primary,
-                "native-theme-gpui/colors.rs:369",
+                "native-theme-gpui/colors.rs:393",
             ),
             |i| i.config("model", "button.body(NONE; variant=Primary).fill"),
         ),
@@ -208,7 +214,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "primary_foreground",
                 t.primary_foreground,
-                "native-theme-gpui/colors.rs:370",
+                "native-theme-gpui/colors.rs:394",
             ),
             |i| i.config("model", "button.label(NONE; variant=Primary).color"),
         ),
@@ -217,7 +223,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "primary_hover",
                 t.primary_hover,
-                "native-theme-gpui/colors.rs:379",
+                "native-theme-gpui/colors.rs:405",
             ),
             |i| {
                 hover(i.config(
@@ -231,7 +237,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "primary_active",
                 t.primary_active,
-                "native-theme-gpui/colors.rs:371",
+                "native-theme-gpui/colors.rs:395",
             ),
             |i| active(i.config("model", "button.body(NONE; variant=Primary).fill")),
         ),
@@ -240,7 +246,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary",
                 t.secondary,
-                "native-theme-gpui/colors.rs:393",
+                "native-theme-gpui/colors.rs:426",
             ),
             |i| i.config("model", "button.body(NONE).fill"),
         ),
@@ -249,7 +255,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "native-theme-gpui/colors.rs:394",
+                "native-theme-gpui/colors.rs:427",
             ),
             |i| i.config("model", "button.label(NONE).color"),
         ),
@@ -258,7 +264,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/mapping.rs:934",
+                "native-theme-gpui/mapping.rs:948",
             ),
             |i| {
                 i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -269,7 +275,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/mapping.rs:935",
+                "native-theme-gpui/mapping.rs:949",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -280,7 +286,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button",
                 t.button,
-                "native-theme-gpui/colors.rs:442",
+                "native-theme-gpui/colors.rs:474",
             ),
             |i| {
                 i.config("model", "button.body(NONE).fill").config(
@@ -294,7 +300,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/mapping.rs:981",
+                "native-theme-gpui/mapping.rs:995",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "the push button's own hovered fill, painted in place of the rest fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -305,7 +311,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/mapping.rs:982",
+                "native-theme-gpui/mapping.rs:996",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "the push button's own pressed fill, painted in place of the rest fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -317,7 +323,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                     "value",
                     "button_foreground",
                     t.button_foreground,
-                    "native-theme-gpui/colors.rs:443",
+                    "native-theme-gpui/colors.rs:475",
                 ),
                 |i| {
                     i.config("model", "button.label(NONE).color").config("copied", "secondary_foreground's value (native-theme-gpui/colors.rs, assign_buttons)")
@@ -329,7 +335,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary",
                 t.button_secondary,
-                "native-theme-gpui/colors.rs:444",
+                "native-theme-gpui/colors.rs:476",
             ),
             |i| {
                 i.config("model", "button.body(NONE).fill").config(
@@ -343,7 +349,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_hover",
                 t.button_secondary_hover,
-                "native-theme-gpui/mapping.rs:983",
+                "native-theme-gpui/mapping.rs:997",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "button_hover's value, the push button's own hovered fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -354,7 +360,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_active",
                 t.button_secondary_active,
-                "native-theme-gpui/mapping.rs:984",
+                "native-theme-gpui/mapping.rs:998",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button_active's value, the push button's own pressed fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -366,7 +372,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                     "value",
                     "button_secondary_foreground",
                     t.button_secondary_foreground,
-                    "native-theme-gpui/colors.rs:445",
+                    "native-theme-gpui/colors.rs:477",
                 ),
                 |i| {
                     i.config("model", "button.label(NONE).color").config("copied", "secondary_foreground's value (native-theme-gpui/colors.rs, assign_buttons)")
@@ -378,7 +384,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_primary",
                 t.button_primary,
-                "native-theme-gpui/colors.rs:447",
+                "native-theme-gpui/colors.rs:479",
             ),
             |i| {
                 i.config("model", "button.body(NONE; variant=Primary).fill")
@@ -393,43 +399,41 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_primary_hover",
                 t.button_primary_hover,
-                "native-theme-gpui/colors.rs:385",
+                "native-theme-gpui/colors.rs:416",
             ),
             |i| {
                 hover(
                     i.config(
                         "model",
-                        "button.body(NONE; variant=Primary).fill, window.frame(normal).fill",
+                        "button.body(HOVER; variant=Primary).fill where a rule states it, else button.body(NONE; variant=Primary).fill, window.frame(normal).fill",
                     )
                     .config(
                         "copied",
-                        "primary_hover's value (native-theme-gpui/colors.rs, assign_buttons)",
+                        "where no rule states it, primary_hover's value (native-theme-gpui/colors.rs, assign_hovers)",
                     ),
                 )
             },
         ),
-        ThemeToken::ButtonPrimaryActive => {
-            (
-                claim(
-                    "value",
-                    "button_primary_active",
-                    t.button_primary_active,
-                    "native-theme-gpui/colors.rs:448",
-                ),
-                |i| {
-                    active(i.config("model", "button.body(NONE; variant=Primary).fill").config(
+        ThemeToken::ButtonPrimaryActive => (
+            claim(
+                "value",
+                "button_primary_active",
+                t.button_primary_active,
+                "native-theme-gpui/colors.rs:417",
+            ),
+            |i| {
+                active(i.config("model", "button.body(PRESSED; variant=Primary).fill where a rule states it, else button.body(NONE; variant=Primary).fill").config(
                     "copied",
-                    "primary_active's value (native-theme-gpui/colors.rs, assign_buttons)",
+                    "where no rule states it, primary_active's value (native-theme-gpui/colors.rs, assign_hovers)",
                 ))
-                },
-            )
-        }
+            },
+        ),
         ThemeToken::ButtonPrimaryForeground => (
             claim(
                 "value",
                 "button_primary_foreground",
                 t.button_primary_foreground,
-                "native-theme-gpui/colors.rs:449",
+                "native-theme-gpui/colors.rs:480",
             ),
             |i| {
                 i.config("model", "button.label(NONE; variant=Primary).color")
@@ -444,7 +448,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_danger",
                 t.button_danger,
-                "native-theme-gpui/colors.rs:451",
+                "native-theme-gpui/colors.rs:482",
             ),
             |i| {
                 i.config("model", "colors.error.fill").config(
@@ -459,7 +463,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                     "value",
                     "button_danger_hover",
                     t.button_danger_hover,
-                    "native-theme-gpui/colors.rs:386",
+                    "native-theme-gpui/colors.rs:418",
                 ),
                 |i| {
                     hover(i.config("model", "colors.error.fill, window.frame(normal).fill").config("copied", "danger_hover's value (native-theme-gpui/colors.rs, assign_buttons)"))
@@ -471,7 +475,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_danger_active",
                 t.button_danger_active,
-                "native-theme-gpui/colors.rs:452",
+                "native-theme-gpui/colors.rs:483",
             ),
             |i| {
                 active(i.config("model", "colors.error.fill").config(
@@ -485,7 +489,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_danger_foreground",
                 t.button_danger_foreground,
-                "native-theme-gpui/colors.rs:453",
+                "native-theme-gpui/colors.rs:484",
             ),
             |i| {
                 status_text(i.config("model", "colors.error.foreground").config(
@@ -499,7 +503,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_info",
                 t.button_info,
-                "native-theme-gpui/colors.rs:455",
+                "native-theme-gpui/colors.rs:486",
             ),
             |i| {
                 i.config("model", "colors.info.fill").config(
@@ -513,7 +517,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_info_hover",
                 t.button_info_hover,
-                "native-theme-gpui/colors.rs:387",
+                "native-theme-gpui/colors.rs:419",
             ),
             |i| {
                 hover(
@@ -530,7 +534,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_info_active",
                 t.button_info_active,
-                "native-theme-gpui/colors.rs:456",
+                "native-theme-gpui/colors.rs:487",
             ),
             |i| {
                 active(i.config("model", "colors.info.fill").config(
@@ -544,7 +548,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_info_foreground",
                 t.button_info_foreground,
-                "native-theme-gpui/colors.rs:457",
+                "native-theme-gpui/colors.rs:488",
             ),
             |i| {
                 status_text(i.config("model", "colors.info.foreground").config(
@@ -558,7 +562,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_success",
                 t.button_success,
-                "native-theme-gpui/colors.rs:459",
+                "native-theme-gpui/colors.rs:490",
             ),
             |i| {
                 i.config("model", "colors.success.fill").config(
@@ -573,7 +577,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                     "value",
                     "button_success_hover",
                     t.button_success_hover,
-                    "native-theme-gpui/colors.rs:388",
+                    "native-theme-gpui/colors.rs:420",
                 ),
                 |i| {
                     hover(i.config("model", "colors.success.fill, window.frame(normal).fill").config("copied", "success_hover's value (native-theme-gpui/colors.rs, assign_buttons)"))
@@ -585,7 +589,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_success_active",
                 t.button_success_active,
-                "native-theme-gpui/colors.rs:460",
+                "native-theme-gpui/colors.rs:491",
             ),
             |i| {
                 active(i.config("model", "colors.success.fill").config(
@@ -599,7 +603,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_success_foreground",
                 t.button_success_foreground,
-                "native-theme-gpui/colors.rs:461",
+                "native-theme-gpui/colors.rs:492",
             ),
             |i| {
                 status_text(i.config("model", "colors.success.foreground").config(
@@ -613,7 +617,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_warning",
                 t.button_warning,
-                "native-theme-gpui/colors.rs:463",
+                "native-theme-gpui/colors.rs:494",
             ),
             |i| {
                 i.config("model", "colors.warning.fill").config(
@@ -628,33 +632,35 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                     "value",
                     "button_warning_hover",
                     t.button_warning_hover,
-                    "native-theme-gpui/colors.rs:389",
+                    "native-theme-gpui/colors.rs:421",
                 ),
                 |i| {
                     hover(i.config("model", "colors.warning.fill, window.frame(normal).fill").config("copied", "warning_hover's value (native-theme-gpui/colors.rs, assign_buttons)"))
                 },
             )
         }
-        ThemeToken::ButtonWarningActive => (
-            claim(
-                "value",
-                "button_warning_active",
-                t.button_warning_active,
-                "native-theme-gpui/colors.rs:464",
-            ),
-            |i| {
-                active(i.config("model", "colors.warning.fill").config(
+        ThemeToken::ButtonWarningActive => {
+            (
+                claim(
+                    "value",
+                    "button_warning_active",
+                    t.button_warning_active,
+                    "native-theme-gpui/colors.rs:422",
+                ),
+                |i| {
+                    active(i.config("model", "colors.warning.fill, window.frame(normal).fill").config(
                     "copied",
-                    "warning_active's value (native-theme-gpui/colors.rs, assign_buttons)",
+                    "warning_active's value (native-theme-gpui/colors.rs, assign_hovers)",
                 ))
-            },
-        ),
+                },
+            )
+        }
         ThemeToken::ButtonWarningForeground => (
             claim(
                 "value",
                 "button_warning_foreground",
                 t.button_warning_foreground,
-                "native-theme-gpui/colors.rs:465",
+                "native-theme-gpui/colors.rs:495",
             ),
             |i| {
                 status_text(i.config("model", "colors.warning.foreground").config(
@@ -668,7 +674,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "danger",
                 t.danger,
-                "native-theme-gpui/colors.rs:410",
+                "native-theme-gpui/colors.rs:443",
             ),
             |i| i.config("model", "colors.error.fill"),
         ),
@@ -677,7 +683,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "danger_foreground",
                 t.danger_foreground,
-                "native-theme-gpui/colors.rs:411",
+                "native-theme-gpui/colors.rs:444",
             ),
             |i| status_text(i.config("model", "colors.error.foreground")),
         ),
@@ -686,7 +692,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "danger_hover",
                 t.danger_hover,
-                "native-theme-gpui/colors.rs:380",
+                "native-theme-gpui/colors.rs:406",
             ),
             |i| hover(i.config("model", "colors.error.fill, window.frame(normal).fill")),
         ),
@@ -695,12 +701,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "danger_active",
                 t.danger_active,
-                "native-theme-gpui/colors.rs:412",
+                "native-theme-gpui/colors.rs:445",
             ),
             |i| active(i.config("model", "colors.error.fill")),
         ),
         ThemeToken::Red => (
-            claim("value", "red", t.red, "native-theme-gpui/colors.rs:712"),
+            claim("value", "red", t.red, "native-theme-gpui/colors.rs:741"),
             |i| i.config("model", "colors.error.fill"),
         ),
         ThemeToken::RedLight => (
@@ -708,7 +714,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "red_light",
                 t.red_light,
-                "native-theme-gpui/colors.rs:740",
+                "native-theme-gpui/colors.rs:752",
             ),
             |i| light(i.config("model", "colors.error.fill, window.frame(normal).fill")),
         ),
@@ -717,7 +723,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "success",
                 t.success,
-                "native-theme-gpui/colors.rs:414",
+                "native-theme-gpui/colors.rs:447",
             ),
             |i| i.config("model", "colors.success.fill"),
         ),
@@ -726,7 +732,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "success_foreground",
                 t.success_foreground,
-                "native-theme-gpui/colors.rs:415",
+                "native-theme-gpui/colors.rs:448",
             ),
             |i| status_text(i.config("model", "colors.success.foreground")),
         ),
@@ -735,7 +741,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "success_hover",
                 t.success_hover,
-                "native-theme-gpui/colors.rs:381",
+                "native-theme-gpui/colors.rs:407",
             ),
             |i| hover(i.config("model", "colors.success.fill, window.frame(normal).fill")),
         ),
@@ -744,12 +750,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "success_active",
                 t.success_active,
-                "native-theme-gpui/colors.rs:416",
+                "native-theme-gpui/colors.rs:449",
             ),
             |i| active(i.config("model", "colors.success.fill")),
         ),
         ThemeToken::Green => (
-            claim("value", "green", t.green, "native-theme-gpui/colors.rs:713"),
+            claim("value", "green", t.green, "native-theme-gpui/colors.rs:742"),
             |i| i.config("model", "colors.success.fill"),
         ),
         ThemeToken::GreenLight => (
@@ -757,7 +763,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "green_light",
                 t.green_light,
-                "native-theme-gpui/colors.rs:741",
+                "native-theme-gpui/colors.rs:753",
             ),
             |i| light(i.config("model", "colors.success.fill, window.frame(normal).fill")),
         ),
@@ -766,7 +772,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "warning",
                 t.warning,
-                "native-theme-gpui/colors.rs:418",
+                "native-theme-gpui/colors.rs:451",
             ),
             |i| i.config("model", "colors.warning.fill"),
         ),
@@ -775,7 +781,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "warning_foreground",
                 t.warning_foreground,
-                "native-theme-gpui/colors.rs:419",
+                "native-theme-gpui/colors.rs:452",
             ),
             |i| status_text(i.config("model", "colors.warning.foreground")),
         ),
@@ -784,7 +790,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "warning_hover",
                 t.warning_hover,
-                "native-theme-gpui/colors.rs:382",
+                "native-theme-gpui/colors.rs:408",
             ),
             |i| hover(i.config("model", "colors.warning.fill, window.frame(normal).fill")),
         ),
@@ -793,16 +799,21 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "warning_active",
                 t.warning_active,
-                "native-theme-gpui/colors.rs:420",
+                "native-theme-gpui/colors.rs:414",
             ),
-            |i| active(i.config("model", "colors.warning.fill")),
+            |i| {
+                active(i.config("model", "colors.warning.fill, window.frame(normal).fill").config(
+                    "over",
+                    "laid over window.frame(normal).fill, as gpui-component lays its own (gpui-component/theme/schema.rs, ThemeColor::apply_config, warning_active)",
+                ))
+            },
         ),
         ThemeToken::Yellow => (
             claim(
                 "value",
                 "yellow",
                 t.yellow,
-                "native-theme-gpui/colors.rs:715",
+                "native-theme-gpui/colors.rs:744",
             ),
             |i| i.config("model", "colors.warning.fill"),
         ),
@@ -811,12 +822,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "yellow_light",
                 t.yellow_light,
-                "native-theme-gpui/colors.rs:743",
+                "native-theme-gpui/colors.rs:755",
             ),
             |i| light(i.config("model", "colors.warning.fill, window.frame(normal).fill")),
         ),
         ThemeToken::Info => (
-            claim("value", "info", t.info, "native-theme-gpui/colors.rs:422"),
+            claim("value", "info", t.info, "native-theme-gpui/colors.rs:454"),
             |i| i.config("model", "colors.info.fill"),
         ),
         ThemeToken::InfoForeground => (
@@ -824,7 +835,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "info_foreground",
                 t.info_foreground,
-                "native-theme-gpui/colors.rs:423",
+                "native-theme-gpui/colors.rs:455",
             ),
             |i| status_text(i.config("model", "colors.info.foreground")),
         ),
@@ -833,7 +844,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "info_hover",
                 t.info_hover,
-                "native-theme-gpui/colors.rs:383",
+                "native-theme-gpui/colors.rs:409",
             ),
             |i| hover(i.config("model", "colors.info.fill, window.frame(normal).fill")),
         ),
@@ -842,12 +853,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "info_active",
                 t.info_active,
-                "native-theme-gpui/colors.rs:424",
+                "native-theme-gpui/colors.rs:456",
             ),
             |i| active(i.config("model", "colors.info.fill")),
         ),
         ThemeToken::Blue => (
-            claim("value", "blue", t.blue, "native-theme-gpui/colors.rs:714"),
+            claim("value", "blue", t.blue, "native-theme-gpui/colors.rs:743"),
             |i| i.config("model", "colors.info.fill"),
         ),
         ThemeToken::BlueLight => (
@@ -855,7 +866,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "blue_light",
                 t.blue_light,
-                "native-theme-gpui/colors.rs:742",
+                "native-theme-gpui/colors.rs:754",
             ),
             |i| light(i.config("model", "colors.info.fill, window.frame(normal).fill")),
         ),
@@ -864,7 +875,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list",
                 t.colors.list,
-                "native-theme-gpui/colors.rs:469",
+                "native-theme-gpui/colors.rs:499",
             ),
             |i| i.config("model", "list.container(NONE).fill"),
         ),
@@ -873,7 +884,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_active",
                 t.list_active,
-                "native-theme-gpui/colors.rs:471",
+                "native-theme-gpui/colors.rs:501",
             ),
             |i| i.config("model", "list.highlight(SELECTED).fill"),
         ),
@@ -882,7 +893,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_active_border",
                 t.list_active_border,
-                "native-theme-gpui/colors.rs:504",
+                "native-theme-gpui/colors.rs:538",
             ),
             |i| {
                 list_active_border(i.config(
@@ -896,7 +907,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_even",
                 t.list_even,
-                "native-theme-gpui/colors.rs:472",
+                "native-theme-gpui/colors.rs:502",
             ),
             |i| i.config("model", "list.row(NONE; alternate=true).fill"),
         ),
@@ -905,7 +916,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_head",
                 t.list_head,
-                "native-theme-gpui/colors.rs:478",
+                "native-theme-gpui/colors.rs:508",
             ),
             |i| i.config("model", "list.header(NONE).fill"),
         ),
@@ -914,7 +925,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_hover",
                 t.list_hover,
-                "native-theme-gpui/colors.rs:470",
+                "native-theme-gpui/colors.rs:500",
             ),
             |i| {
                 i.config("model", "list.highlight(HOVER).fill, else menu.item(HOVER).fill").config("derived", "list.highlight(HOVER).fill where the theme states it; where it does not, gpui-component's own hovered row, its accent at 60% of its alpha, the accent the connector writes being menu.item(HOVER).fill (native-theme-gpui native-theme-gpui/mapping.rs, list_row_hover)")
@@ -925,14 +936,14 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "list_highlight_foreground",
                 t.list_highlight_foreground,
-                "native-theme-gpui/colors.rs:484",
+                "native-theme-gpui/colors.rs:514",
             ),
             |i| {
                 i.config("model", "colors.window.foreground").config("derived", "the model states no colour for the part of a row that matches a search, so the row's resting text colour, foreground's value (native-theme-gpui/colors.rs, assign_list_table)")
             },
         ),
         ThemeToken::Table => (
-            claim("value", "table", t.table, "native-theme-gpui/colors.rs:486"),
+            claim("value", "table", t.table, "native-theme-gpui/colors.rs:516"),
             |i| i.config("model", "list.container(NONE).fill"),
         ),
         ThemeToken::TableActive => (
@@ -940,7 +951,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_active",
                 t.table_active,
-                "native-theme-gpui/colors.rs:488",
+                "native-theme-gpui/colors.rs:518",
             ),
             |i| {
                 i.config("model", "list.highlight(SELECTED).fill").config(
@@ -954,7 +965,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_active_border",
                 t.table_active_border,
-                "native-theme-gpui/colors.rs:505",
+                "native-theme-gpui/colors.rs:539",
             ),
             |i| {
                 list_active_border(i.config("model", "button.body(NONE; variant=Primary).fill, window.frame(normal).fill").config("copied", "list_active_border's value (native-theme-gpui/colors.rs, assign_list_table)"))
@@ -965,7 +976,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_even",
                 t.table_even,
-                "native-theme-gpui/colors.rs:489",
+                "native-theme-gpui/colors.rs:519",
             ),
             |i| {
                 i.config("model", "list.row(NONE; alternate=true).fill")
@@ -980,7 +991,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_head",
                 t.table_head,
-                "native-theme-gpui/colors.rs:490",
+                "native-theme-gpui/colors.rs:520",
             ),
             |i| i.config("model", "list.header(NONE).fill"),
         ),
@@ -989,7 +1000,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_head_foreground",
                 t.table_head_foreground,
-                "native-theme-gpui/colors.rs:494",
+                "native-theme-gpui/colors.rs:524",
             ),
             |i| i.config("model", "list.header_label(NONE).color"),
         ),
@@ -998,7 +1009,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_foot",
                 t.table_foot,
-                "native-theme-gpui/colors.rs:516",
+                "native-theme-gpui/colors.rs:550",
             ),
             |i| {
                 i.config("model", "window.frame(normal).fill").config("derived", "the model states no footer colour of any kind, so the window's own background (native-theme-gpui/colors.rs, assign_list_table)")
@@ -1009,7 +1020,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_foot_foreground",
                 t.table_foot_foreground,
-                "native-theme-gpui/colors.rs:499",
+                "native-theme-gpui/colors.rs:529",
             ),
             |i| {
                 i.config("model", "colors.window.foreground_muted").config("derived", "the model states no footer colour of any kind, so the muted text colour (native-theme-gpui/colors.rs, assign_list_table)")
@@ -1020,7 +1031,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_hover",
                 t.table_hover,
-                "native-theme-gpui/colors.rs:487",
+                "native-theme-gpui/colors.rs:517",
             ),
             |i| {
                 i.config(
@@ -1038,12 +1049,12 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "table_row_border",
                 t.table_row_border,
-                "native-theme-gpui/colors.rs:497",
+                "native-theme-gpui/colors.rs:527",
             ),
             |i| i.config("model", "list.grid_color"),
         ),
         ThemeToken::Tab => (
-            claim("value", "tab", t.tab, "native-theme-gpui/colors.rs:521"),
+            claim("value", "tab", t.tab, "native-theme-gpui/colors.rs:555"),
             |i| i.config("model", "tab.tab(NONE).fill"),
         ),
         ThemeToken::TabActive => (
@@ -1051,7 +1062,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "tab_active",
                 t.tab_active,
-                "native-theme-gpui/colors.rs:522",
+                "native-theme-gpui/colors.rs:556",
             ),
             |i| i.config("model", "tab.tab(SELECTED).fill"),
         ),
@@ -1060,7 +1071,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "tab_active_foreground",
                 t.tab_active_foreground,
-                "native-theme-gpui/colors.rs:523",
+                "native-theme-gpui/colors.rs:557",
             ),
             |i| i.config("model", "tab.label(SELECTED).color"),
         ),
@@ -1069,7 +1080,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "tab_bar",
                 t.tab_bar,
-                "native-theme-gpui/colors.rs:524",
+                "native-theme-gpui/colors.rs:558",
             ),
             |i| i.config("model", "tab.bar(NONE).fill"),
         ),
@@ -1078,7 +1089,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "tab_bar_segmented",
                 t.tab_bar_segmented,
-                "native-theme-gpui/colors.rs:531",
+                "native-theme-gpui/colors.rs:565",
             ),
             |i| i.config("model", "segmented_control.track(NONE).fill"),
         ),
@@ -1087,7 +1098,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "tab_foreground",
                 t.tab_foreground,
-                "native-theme-gpui/colors.rs:532",
+                "native-theme-gpui/colors.rs:566",
             ),
             |i| i.config("model", "tab.label(NONE).color"),
         ),
@@ -1096,7 +1107,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar",
                 t.sidebar,
-                "native-theme-gpui/colors.rs:534",
+                "native-theme-gpui/colors.rs:568",
             ),
             |i| i.config("model", "sidebar.container(NONE).fill"),
         ),
@@ -1105,7 +1116,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_foreground",
                 t.sidebar_foreground,
-                "native-theme-gpui/colors.rs:535",
+                "native-theme-gpui/colors.rs:569",
             ),
             |i| i.config("model", "sidebar.item_label(NONE).color"),
         ),
@@ -1114,7 +1125,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_accent",
                 t.sidebar_accent,
-                "native-theme-gpui/colors.rs:536",
+                "native-theme-gpui/colors.rs:570",
             ),
             |i| i.config("model", "sidebar.item(SELECTED).fill"),
         ),
@@ -1123,7 +1134,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_accent_foreground",
                 t.sidebar_accent_foreground,
-                "native-theme-gpui/colors.rs:537",
+                "native-theme-gpui/colors.rs:571",
             ),
             |i| i.config("model", "sidebar.item_label(SELECTED).color"),
         ),
@@ -1132,7 +1143,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_border",
                 t.sidebar_border,
-                "native-theme-gpui/colors.rs:538",
+                "native-theme-gpui/colors.rs:572",
             ),
             |i| i.config("model", "sidebar.container(NONE).stroke.color"),
         ),
@@ -1141,7 +1152,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_primary",
                 t.sidebar_primary,
-                "native-theme-gpui/colors.rs:372",
+                "native-theme-gpui/colors.rs:396",
             ),
             |i| i.config("model", "button.body(NONE; variant=Primary).fill"),
         ),
@@ -1150,7 +1161,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "sidebar_primary_foreground",
                 t.sidebar_primary_foreground,
-                "native-theme-gpui/colors.rs:373",
+                "native-theme-gpui/colors.rs:397",
             ),
             |i| i.config("model", "button.label(NONE; variant=Primary).color"),
         ),
@@ -1159,7 +1170,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "scrollbar",
                 t.scrollbar,
-                "native-theme-gpui/colors.rs:607",
+                "native-theme-gpui/colors.rs:630",
             ),
             |i| i.config("model", "scrollbar.track(NONE).fill"),
         ),
@@ -1168,7 +1179,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "scrollbar_thumb",
                 t.scrollbar_thumb,
-                "native-theme-gpui/colors.rs:608",
+                "native-theme-gpui/colors.rs:631",
             ),
             |i| {
                 i.config("model", "scrollbar.thumb(UNFOCUSED_VIEW).fill").config("derived", "scrollbar.thumb(UNFOCUSED_VIEW).fill where the theme states it; where it does not, gpui-component's own scrollbar_thumb (native-theme-gpui native-theme-gpui/mapping.rs, thumb_at_rest)")
@@ -1179,7 +1190,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "scrollbar_thumb_hover",
                 t.scrollbar_thumb_hover,
-                "native-theme-gpui/colors.rs:609",
+                "native-theme-gpui/colors.rs:632",
             ),
             |i| i.config("model", "scrollbar.thumb(HOVER).fill"),
         ),
@@ -1188,7 +1199,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "accordion",
                 t.accordion,
-                "native-theme-gpui/colors.rs:623",
+                "native-theme-gpui/colors.rs:648",
             ),
             |i| i.config("model", "window.frame(normal).fill"),
         ),
@@ -1197,10 +1208,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "group_box",
                 t.group_box,
-                "native-theme-gpui/colors.rs:627",
+                "native-theme-gpui/colors.rs:655",
             ),
             |i| {
-                i.config("model", "button.body(NONE).fill, window.frame(normal).fill").config("derived", "button.body(NONE).fill faded to 40% of its alpha in light mode and to 30% in dark, blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "button.body(NONE).fill, window.frame(normal).fill").config("derived", "button.body(NONE).fill faded to 40% of its alpha in light mode and to 30% in dark, blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_misc): gpui-component's own, as the model states no group box fill (gpui-component/theme/schema.rs, ThemeColor::apply_config, group_box.background)")
             },
         ),
         ThemeToken::GroupBoxForeground => (
@@ -1208,7 +1219,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "group_box_foreground",
                 t.group_box_foreground,
-                "native-theme-gpui/colors.rs:584",
+                "native-theme-gpui/colors.rs:613",
             ),
             |i| i.config("model", "colors.window.foreground"),
         ),
@@ -1217,19 +1228,23 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_1",
                 t.chart_1,
-                "native-theme-gpui/colors.rs:553",
+                "native-theme-gpui/colors.rs:605",
             ),
-            |i| i.config("model", "colors.accent.fill"),
+            |i| {
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
+            },
         ),
         ThemeToken::Chart2 => (
             claim(
                 "value",
                 "chart_2",
                 t.chart_2,
-                "native-theme-gpui/colors.rs:556",
+                "native-theme-gpui/colors.rs:606",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.2 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart3 => (
@@ -1237,10 +1252,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_3",
                 t.chart_3,
-                "native-theme-gpui/colors.rs:561",
+                "native-theme-gpui/colors.rs:607",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.4 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart4 => (
@@ -1248,10 +1264,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_4",
                 t.chart_4,
-                "native-theme-gpui/colors.rs:566",
+                "native-theme-gpui/colors.rs:608",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.6 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::Chart5 => (
@@ -1259,10 +1276,11 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_5",
                 t.chart_5,
-                "native-theme-gpui/colors.rs:571",
+                "native-theme-gpui/colors.rs:609",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "colors.accent.fill's hue turned 0.8 of the way round the wheel, its saturation raised to at least 0.3, its lightness and alpha kept (native-theme-gpui/colors.rs, assign_charts)")
+                i.config("model", CHART_MODEL)
+                    .config("source", CHART_SOURCE)
             },
         ),
         ThemeToken::ChartBullish => (
@@ -1270,7 +1288,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_bullish",
                 t.chart_bullish,
-                "native-theme-gpui/colors.rs:426",
+                "native-theme-gpui/colors.rs:458",
             ),
             |i| i.config("model", "colors.success.fill"),
         ),
@@ -1279,7 +1297,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_bearish",
                 t.chart_bearish,
-                "native-theme-gpui/colors.rs:427",
+                "native-theme-gpui/colors.rs:459",
             ),
             |i| i.config("model", "colors.error.fill"),
         ),
@@ -1288,7 +1306,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "chart_grid",
                 t.chart_grid,
-                "native-theme-gpui/colors.rs:511",
+                "native-theme-gpui/colors.rs:545",
             ),
             |i| i.config("model", "separator.color"),
         ),
@@ -1297,10 +1315,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "description_list_label",
                 t.description_list_label,
-                "native-theme-gpui/colors.rs:631",
+                "native-theme-gpui/colors.rs:657",
             ),
             |i| {
-                i.config("model", "colors.window.border, window.frame(normal).fill").config("derived", "colors.window.border faded to 20% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "colors.window.border, window.frame(normal).fill").config("derived", "colors.window.border faded to 20% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, assign_misc): gpui-component's own, as the model states no label cell fill (gpui-component/theme/schema.rs, ThemeColor::apply_config, description_list.label.background)")
             },
         ),
         ThemeToken::DescriptionListLabelForeground => (
@@ -1308,7 +1326,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "description_list_label_foreground",
                 t.description_list_label_foreground,
-                "native-theme-gpui/colors.rs:585",
+                "native-theme-gpui/colors.rs:614",
             ),
             |i| i.config("model", "colors.window.foreground_muted"),
         ),
@@ -1317,10 +1335,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "drag_border",
                 t.drag_border,
-                "native-theme-gpui/colors.rs:614",
+                "native-theme-gpui/colors.rs:640",
             ),
             |i| {
-                i.config("model", "button.body(NONE; variant=Primary).fill").config("derived", "button.body(NONE; variant=Primary).fill faded to 65% of its alpha, so translucent (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "button.body(NONE; variant=Primary).fill").config("derived", "button.body(NONE; variant=Primary).fill faded to 65% of its alpha, so translucent (native-theme-gpui/colors.rs, assign_misc_slice): gpui-component's own, as the model states no drag line (gpui-component/theme/schema.rs, ThemeColor::apply_config, drag_border)")
             },
         ),
         ThemeToken::DropTarget => (
@@ -1328,10 +1346,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "drop_target",
                 t.drop_target,
-                "native-theme-gpui/colors.rs:616",
+                "native-theme-gpui/colors.rs:641",
             ),
             |i| {
-                i.config("model", "button.body(NONE; variant=Primary).fill").config("derived", "button.body(NONE; variant=Primary).fill faded to 20% of its alpha, so translucent (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "button.body(NONE; variant=Primary).fill").config("derived", "button.body(NONE; variant=Primary).fill faded to 20% of its alpha, so translucent (native-theme-gpui/colors.rs, assign_misc_slice): gpui-component's own, as the model states no drop target (gpui-component/theme/schema.rs, ThemeColor::apply_config, drop_target.background)")
             },
         ),
         ThemeToken::Popover => (
@@ -1339,7 +1357,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "popover",
                 t.popover,
-                "native-theme-gpui/colors.rs:620",
+                "native-theme-gpui/colors.rs:645",
             ),
             |i| i.config("model", "popover.panel.fill"),
         ),
@@ -1348,7 +1366,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/colors.rs:621",
+                "native-theme-gpui/colors.rs:646",
             ),
             |i| i.config("model", "popover.text.color"),
         ),
@@ -1357,7 +1375,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "progress_bar",
                 t.progress_bar,
-                "native-theme-gpui/colors.rs:647",
+                "native-theme-gpui/colors.rs:673",
             ),
             |i| i.config("model", "progress_bar.fill(NONE).fill"),
         ),
@@ -1366,7 +1384,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "skeleton",
                 t.skeleton,
-                "native-theme-gpui/colors.rs:611",
+                "native-theme-gpui/colors.rs:634",
             ),
             |i| i.config("model", "button.body(NONE).fill"),
         ),
@@ -1375,7 +1393,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "slider_bar",
                 t.slider_bar,
-                "native-theme-gpui/colors.rs:634",
+                "native-theme-gpui/colors.rs:660",
             ),
             |i| i.config("model", "slider.active_track(NONE).fill"),
         ),
@@ -1384,7 +1402,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "slider_thumb",
                 t.slider_thumb,
-                "native-theme-gpui/colors.rs:635",
+                "native-theme-gpui/colors.rs:661",
             ),
             |i| i.config("model", "slider.thumb(NONE).fill"),
         ),
@@ -1393,7 +1411,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "switch",
                 t.switch,
-                "native-theme-gpui/colors.rs:638",
+                "native-theme-gpui/colors.rs:664",
             ),
             |i| {
                 i.config("model", "switch.track(NONE).fill").config("derived", "none: the model field as it is. ThemeColor has no field for a checked switch, so the connector maps switch.track(CHECKED).fill nowhere (native-theme-gpui/colors.rs, assign_misc)")
@@ -1404,7 +1422,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "switch_thumb",
                 t.switch_thumb,
-                "native-theme-gpui/colors.rs:644",
+                "native-theme-gpui/colors.rs:670",
             ),
             |i| i.config("model", "switch.thumb(CHECKED).fill"),
         ),
@@ -1413,7 +1431,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "status_bar",
                 t.status_bar,
-                "native-theme-gpui/colors.rs:653",
+                "native-theme-gpui/colors.rs:679",
             ),
             |i| i.config("model", "status_bar.bar.fill"),
         ),
@@ -1422,7 +1440,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "status_bar_border",
                 t.status_bar_border,
-                "native-theme-gpui/colors.rs:654",
+                "native-theme-gpui/colors.rs:680",
             ),
             |i| i.config("model", "status_bar.bar.stroke.color"),
         ),
@@ -1431,7 +1449,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "title_bar",
                 t.title_bar,
-                "native-theme-gpui/colors.rs:541",
+                "native-theme-gpui/colors.rs:575",
             ),
             |i| i.config("model", "window.title_bar(normal).fill"),
         ),
@@ -1440,7 +1458,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "title_bar_border",
                 t.title_bar_border,
-                "native-theme-gpui/colors.rs:542",
+                "native-theme-gpui/colors.rs:576",
             ),
             |i| i.config("model", "window.frame(normal).stroke.color"),
         ),
@@ -1449,7 +1467,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "window_border",
                 t.window_border,
-                "native-theme-gpui/colors.rs:543",
+                "native-theme-gpui/colors.rs:577",
             ),
             |i| i.config("model", "window.frame(normal).stroke.color"),
         ),
@@ -1458,10 +1476,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "magenta",
                 t.magenta,
-                "native-theme-gpui/colors.rs:718",
+                "native-theme-gpui/colors.rs:745",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "hue 0.833, a literal, with colors.accent.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_hues)")
+                i.config("model", "none: the model states no magenta").config("source", "gpui-component's own, which ThemeColor::apply_config gives every theme (gpui-component/theme/theme_color.rs, ThemeColor::light and ThemeColor::dark; gpui-component/theme/schema.rs, apply_color!(magenta))")
             },
         ),
         ThemeToken::MagentaLight => (
@@ -1469,16 +1487,16 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "magenta_light",
                 t.magenta_light,
-                "native-theme-gpui/colors.rs:744",
+                "native-theme-gpui/colors.rs:756",
             ),
             |i| {
-                light(i.config("model", "colors.accent.fill, window.frame(normal).fill").config("derived", "magenta as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
+                light(i.config("model", "window.frame(normal).fill").config("derived", "magenta as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
             },
         ),
         ThemeToken::Cyan => (
-            claim("value", "cyan", t.cyan, "native-theme-gpui/colors.rs:726"),
+            claim("value", "cyan", t.cyan, "native-theme-gpui/colors.rs:746"),
             |i| {
-                i.config("model", "colors.info.fill").config("derived", "hue 0.5, a literal, with colors.info.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_hues)")
+                i.config("model", "none: the model states no cyan").config("source", "gpui-component's own, which ThemeColor::apply_config gives every theme (gpui-component/theme/theme_color.rs, ThemeColor::light and ThemeColor::dark; gpui-component/theme/schema.rs, apply_color!(cyan))")
             },
         ),
         ThemeToken::CyanLight => (
@@ -1486,10 +1504,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "cyan_light",
                 t.cyan_light,
-                "native-theme-gpui/colors.rs:745",
+                "native-theme-gpui/colors.rs:757",
             ),
             |i| {
-                light(i.config("model", "colors.info.fill, window.frame(normal).fill").config("derived", "cyan as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
+                light(i.config("model", "window.frame(normal).fill").config("derived", "cyan as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
             },
         ),
     };

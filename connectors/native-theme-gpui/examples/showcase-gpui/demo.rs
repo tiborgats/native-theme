@@ -2,6 +2,8 @@
 
 use std::{cell::RefCell, num::NonZeroU32, ops::Range, rc::Rc, time::Duration};
 
+#[cfg(not(feature = "widgets"))]
+use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
 use gpui::DefiniteLength;
 use gpui::{
     Action, AnyElement, App, Axis, ClickEvent, ClipboardItem, Context, Div, ElementId, Entity,
@@ -43,13 +45,11 @@ use gpui_component::{
     checkbox::Checkbox,
     clipboard::Clipboard,
     color_picker::{ColorPicker, ColorPickerState, ColorSelect},
-    combobox::{Combobox, ComboboxState},
     command::{Command, CommandGroup, CommandItem, CommandState},
     date_picker::{DatePicker, DatePickerState},
     description_list::DescriptionList,
     dialog::{
-        AlertDialog, Dialog, DialogButtonProps, DialogClose, DialogDescription, DialogEntrance,
-        DialogFooter, DialogTitle,
+        AlertDialog, Dialog, DialogButtonProps, DialogDescription, DialogEntrance, DialogTitle,
     },
     diff::{
         Diff, DiffDecoration, DiffHoverHighlight, DiffLinePosition, DiffLineRange, DiffSide,
@@ -79,14 +79,13 @@ use gpui_component::{
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     message::{Message, MessageAlignment, MessageContent},
     message_scroller::{MessageScroller, MessageScrollerState},
-    notification::Notification,
     pagination::Pagination,
     plot::shape::SankeyLink,
     popover::Popover,
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
-    select::{SearchableVec, Select, SelectState},
+    select::SearchableVec,
     separator::Separator,
     setting::{
         NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, SettingSection,
@@ -113,7 +112,12 @@ use gpui_component::{
     v_flex,
 };
 #[cfg(not(feature = "widgets"))]
-use gpui_component::{ThemeStyled as _, menu::ContextMenuExt as _};
+use gpui_component::{
+    ThemeStyled as _,
+    dialog::{DialogClose, DialogFooter},
+    menu::ContextMenuExt as _,
+    notification::Notification,
+};
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
 use native_theme::icons::IconSet;
@@ -124,14 +128,14 @@ use native_theme_gpui::widgets;
 use native_theme_gpui::widgets::ContextMenuExt as _;
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 
-use crate::app::{Quit, ShowPage};
+use crate::app::{ChoiceState, Quit, ShowPage};
 use crate::elements::{self, ListedExt as _};
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
-    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, PresetDelegate,
-    STEPPER_STEPS, SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, drawn_fill,
+    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
+    SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, drawn_fill,
     drawn_state_fill, geometry, ghost_variant, inactive, metric, refined, requested_preferences,
     resolved, toolbar_variant, value, with_gap, with_padding,
 };
@@ -140,9 +144,9 @@ use crate::{
     CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
     INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP, OVERLAY_ABOUT_LINK,
     OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
-    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST,
-    PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION,
+    PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT,
+    STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -1635,22 +1639,60 @@ pub(crate) fn status_bar(
 pub(crate) fn preset_combobox(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<ComboboxState<PresetDelegate>>,
+    state: &Entity<crate::app::PresetState>,
 ) -> Stateful<Div> {
+    #[cfg_attr(feature = "widgets", allow(unused_mut))]
     let mut combobox_info = info::preset_combobox(cx.theme(), resolved(cx));
-    let combobox = native_info(
-        Combobox::new(state)
+    #[cfg(feature = "widgets")]
+    let combobox = div().child(
+        native_theme_gpui::widgets::DropDown::new(state)
             .placeholder("Pick a preset…")
-            .search_placeholder("Filter by name or key…"),
-        cx,
-        native_theme_gpui::geometry::combobox,
-        "combobox",
-        &mut combobox_info,
+            .search_placeholder("Filter by name or key…")
+            .searchable(true)
+            .w_full(),
     );
-    let combobox = refined(combobox, combo_fill(cx).as_ref()).w_full();
-    combo_surface(cx, combobox)
+    #[cfg(not(feature = "widgets"))]
+    let combobox = {
+        let combobox = native_info(
+            gpui_component::combobox::Combobox::new(state)
+                .placeholder("Pick a preset…")
+                .search_placeholder("Filter by name or key…"),
+            cx,
+            native_theme_gpui::geometry::combobox,
+            "combobox",
+            &mut combobox_info,
+        );
+        combo_surface(cx, refined(combobox, combo_fill(cx).as_ref()).w_full())
+    };
+    combobox
         .w_full()
         .info(ui, "chrome-settings-preset", combobox_info)
+}
+
+/// The connector's drop-down over `state`, as wide as its room, standing in
+/// for gpui-component's Select where the theme-drawn widgets are built.
+#[cfg(feature = "widgets")]
+fn drop_down(state: &Entity<ChoiceState<SearchableVec<SharedString>>>) -> Div {
+    div().child(native_theme_gpui::widgets::DropDown::new(state).w_full())
+}
+
+/// gpui-component's Select over `state`, refined by
+/// `native_theme_gpui::geometry::select` with its geometry line in `info`,
+/// as wide as its room, over its surface ([`combo_surface`]).
+#[cfg(not(feature = "widgets"))]
+fn drop_down_refined(
+    cx: &App,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    info: &mut WidgetInfo,
+) -> Div {
+    let select = native_info(
+        gpui_component::select::Select::new(state),
+        cx,
+        native_theme_gpui::geometry::select,
+        "select",
+        info,
+    );
+    combo_surface(cx, refined(select, combo_fill(cx).as_ref()).w_full())
 }
 
 /// The colour-mode `Select` over `state`, refined by
@@ -1659,18 +1701,15 @@ pub(crate) fn preset_combobox(
 pub(crate) fn color_mode_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
 ) -> Stateful<Div> {
+    #[cfg_attr(feature = "widgets", allow(unused_mut))]
     let mut select_info = info::color_mode_select(cx.theme(), resolved(cx));
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    combo_surface(cx, select)
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    select
         .w_full()
         .info(ui, "chrome-settings-color-mode", select_info)
 }
@@ -1685,25 +1724,20 @@ pub(crate) fn color_mode_select(
 pub(crate) fn icon_set_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     unavailable: Option<String>,
 ) -> Stateful<Div> {
     let mut select_info = info::icon_set_select(cx.theme(), resolved(cx));
     if let Some(reason) = &unavailable {
         select_info = select_info.instance("system", reason.clone());
     }
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    let select =
-        combo_surface(cx, select)
-            .w_full()
-            .info(ui, "chrome-settings-icon-theme", select_info);
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    let select = select
+        .w_full()
+        .info(ui, "chrome-settings-icon-theme", select_info);
     match unavailable {
         Some(reason) => settings_tooltip(cx, select, reason.into()),
         None => select,
@@ -1748,25 +1782,20 @@ pub(crate) const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 
 pub(crate) fn palette_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
 ) -> Stateful<Div> {
     let mut select_info = info::palette_select(cx.theme(), resolved(cx));
     if let Some(palette) = crate::support::palette_set_aside(cx) {
         select_info =
             select_info.instance("set aside", crate::support::palette_set_aside_text(palette));
     }
-    let select = native_info(
-        Select::new(state),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
-    );
-    let select = refined(select, combo_fill(cx).as_ref()).w_full();
-    let select =
-        combo_surface(cx, select)
-            .w_full()
-            .info(ui, "chrome-settings-palette", select_info);
+    #[cfg(feature = "widgets")]
+    let select = drop_down(state);
+    #[cfg(not(feature = "widgets"))]
+    let select = drop_down_refined(cx, state, &mut select_info);
+    let select = select
+        .w_full()
+        .info(ui, "chrome-settings-palette", select_info);
     settings_tooltip(cx, select, PALETTE_TOOLTIP.into())
 }
 
@@ -1814,6 +1843,64 @@ pub(crate) fn toolbar_button(
     } = spec;
     let (tip, styled) = action_tooltip(cx, tooltip, action);
     let delay = tooltip_delay(cx);
+    // Under a native theme, the theme-drawn toolbar Button, under the
+    // tooltip the showcase builds on the element around it.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default(),
+            toolbar: true,
+            icon: chrome_glyph(&drawn, &icon).is_some() && !drawn.is_raster(),
+            loading: false,
+        };
+        let size = widgets::ButtonLook::of(r, drawn_as.query, true)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let glyph = chrome_glyph(&drawn, &icon).map(|glyph| {
+            listed_icon(
+                ui,
+                glyph_at(glyph, size.map(Size::Size)),
+                elements::icon_of(id),
+            )
+        });
+        let dispatched = action.boxed_clone();
+        let button = widgets::Button::new(id)
+            .toolbar()
+            .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
+                None => button.label(tooltip),
+            })
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            });
+        let mut button_info = info::action_tooltip(
+            theme_drawn_button_info(r, drawn_as),
+            cx.theme(),
+            styled,
+            delay,
+        )
+        .instance(
+            "icon",
+            info::chrome_icon_note(
+                &drawn,
+                set,
+                "the button shows the tooltip's text as its label instead",
+            ),
+        )
+        .instance("action", about);
+        if styled {
+            button_info = button_info.geometry("tooltip");
+        }
+        return button
+            .info(
+                ui,
+                SharedString::from(format!("chrome-button-{id}")),
+                button_info,
+            )
+            .tooltip(tip)
+            .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::toolbar_button(
         cx.theme(),
@@ -2118,6 +2205,83 @@ pub(crate) fn panel_toggle(
 ) -> Stateful<Div> {
     let (tip, styled) = action_tooltip(cx, spec.tooltip, spec.action);
     let delay = tooltip_delay(cx);
+    // Under a native theme, the theme-drawn flat Button, toggled while its
+    // panel is open, under the tooltip the showcase builds around it.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let PanelToggle {
+            button_id: id,
+            icon,
+            drawn,
+            set,
+            tooltip,
+            action,
+            open,
+            about,
+            state,
+        } = spec;
+        let query = native_theme::ButtonQuery::flat().state(if open {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        });
+        let glyph = chrome_glyph(&drawn, &icon);
+        let drawn_as = info::buttons::NativeButton {
+            query,
+            toolbar: false,
+            icon: glyph.is_some() && !drawn.is_raster(),
+            loading: false,
+        };
+        let size = widgets::ButtonLook::of(r, query, false)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let glyph = glyph.map(|glyph| {
+            listed_icon(
+                ui,
+                glyph_at(glyph, size.map(Size::Size)),
+                elements::icon_of(id),
+            )
+        });
+        let dispatched = action.boxed_clone();
+        let button = widgets::Button::new(id)
+            .variant(native_theme::ButtonVariant::Flat)
+            .toggled(open)
+            .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(tooltip),
+                None => button.label(tooltip),
+            })
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            });
+        let mut button_info = info::action_tooltip(
+            theme_drawn_button_info(r, drawn_as),
+            cx.theme(),
+            styled,
+            delay,
+        )
+        .instance(
+            "icon",
+            info::chrome_icon_note(
+                &drawn,
+                set,
+                "the button shows the tooltip's text as its label instead",
+            ),
+        )
+        .instance("action", about)
+        .instance("state", state);
+        if styled {
+            button_info = button_info.geometry("tooltip");
+        }
+        return button
+            .info(
+                ui,
+                SharedString::from(format!("chrome-button-{id}")),
+                button_info,
+            )
+            .tooltip(tip)
+            .when_some(delay, |button, delay| button.tooltip_show_delay(delay));
+    }
     // Open, the toggle is checked (0.8.0 spec §10, rule 0a): the flat button's
     // checked colours where a rule states them, else gpui-component's own
     // selected ghost's ([`checked_toggle`]).
@@ -3312,6 +3476,24 @@ fn themed_entrance(cx: &App) -> Option<native_theme_gpui::Mapped<Option<DialogEn
     value(cx, native_theme_gpui::geometry::dialog_entrance)
 }
 
+/// Whether the theme centres its dialogs, as
+/// `native_theme_gpui::geometry::dialog_placement` gives it, recorded in
+/// `info` where it states a place; `false` where it states none, and the
+/// dialog keeps upstream's.
+fn placed(cx: &App, info: &mut WidgetInfo) -> bool {
+    match value(cx, native_theme_gpui::geometry::dialog_placement) {
+        Some(Ok(Some(centred))) => {
+            *info = std::mem::take(info).geometry("dialog_placement");
+            centred
+        }
+        Some(Err(unstated)) => {
+            *info = std::mem::take(info).unmapped("dialog_placement", unstated);
+            false
+        }
+        Some(Ok(None)) | None => false,
+    }
+}
+
 /// How the dialog enters where `entrance` is what [`themed_entrance`]
 /// reads: without motion where the theme states `DialogEntrance::None`,
 /// upstream's default where it states none gpui can take.
@@ -3369,6 +3551,11 @@ fn dialog_frame(
             dialog
         }
         Some(Ok(None)) | None => dialog,
+    };
+    let dialog = if placed(cx, info) {
+        dialog.centered()
+    } else {
+        dialog
     };
     match value(cx, native_theme_gpui::geometry::dialog_max_width) {
         Some(Ok(Some(width))) => {
@@ -4130,6 +4317,24 @@ impl ButtonKind {
             _ => button,
         }
     }
+    /// native-theme's variant of this kind, which the theme-drawn
+    /// `widgets::Button` draws; `None` for a kind only gpui-component has.
+    /// `Bordered` stands for the platform's standard button on
+    /// gpui-component's, so it is the Standard one.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn native(self) -> Option<native_theme::ButtonVariant> {
+        use native_theme::ButtonVariant;
+        match self {
+            Self::Default | Self::Bordered => Some(ButtonVariant::Standard),
+            Self::Primary => Some(ButtonVariant::Primary),
+            Self::Secondary => Some(ButtonVariant::Secondary),
+            Self::Danger => Some(ButtonVariant::Destructive),
+            Self::Ghost => Some(ButtonVariant::Flat),
+            Self::Link => Some(ButtonVariant::Link),
+            Self::DefaultOutline => Some(ButtonVariant::Outlined),
+            Self::Success | Self::Warning | Self::Info | Self::Text | Self::PrimaryOutline => None,
+        }
+    }
     /// The kind a Button asked for as `self` is built as under the installed
     /// theme: [`Self::built_with`] whether it states a hover border.
     pub(crate) fn built(self, cx: &App) -> Self {
@@ -4178,26 +4383,40 @@ pub(crate) struct DemoButton {
     pub icon: Option<SampleIcon>,
 }
 
-/// A Button refined by `geometry::button`.
+/// An application's Button: under a native theme the theme-drawn
+/// `widgets::Button` where native-theme has the variant, else
+/// gpui-component's, refined by `geometry::button`.
 pub(crate) fn button(ui: &Entity<InfoRegistry>, cx: &App, spec: DemoButton) -> Stateful<Div> {
-    button_turning(ui, cx, spec, None)
+    button_turning(ui, cx, spec, None, true, None)
 }
 
-/// A loading Button refined by `geometry::button`, without an icon of its
-/// own, given `spinner`, of the chosen icon theme, as its loading icon:
-/// since gpui-component 0.10.0 a loading Button without an icon shows its
-/// spinner where an icon would sit (button/button.rs:843-852). Where the
-/// chosen icon theme has none, it is given none, as a loading Button with
-/// an icon is given none, and the spinner turns its own default; so it is
-/// where the widget icons serve the chosen set's Loader, which that default
-/// then is ([`spinner_default`]).
+/// gpui-component's Button refined by `geometry::button` and, for the
+/// connector's variants, built with `variants::*`, under any theme.
+pub(crate) fn component_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    spec: DemoButton,
+) -> Stateful<Div> {
+    button_turning(ui, cx, spec, None, false, None)
+}
+
+/// A loading [`button`], its theme-drawn spinner drawing `icons`'
+/// indicator. gpui-component's, where it has no icon of its own, is given
+/// `spinner`, of the chosen icon theme, as its loading icon: since
+/// gpui-component 0.10.0 a loading Button without an icon shows its spinner
+/// where an icon would sit (button/button.rs:843-852). Where the chosen icon
+/// theme has none, it is given none, as a loading Button with an icon is
+/// given none, and the spinner turns its own default; so it is where the
+/// widget icons serve the chosen set's Loader, which that default then is
+/// ([`spinner_default`]).
 pub(crate) fn loading_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     spec: DemoButton,
-    spinner: SampleIcon,
+    spinner: Option<SampleIcon>,
+    icons: &SpinnerIcons,
 ) -> Stateful<Div> {
-    button_turning(ui, cx, spec, Some(spinner))
+    button_turning(ui, cx, spec, spinner, true, Some(icons))
 }
 
 /// What the Spinner's own default icon, gpui-component's Loader, is in this
@@ -4259,13 +4478,38 @@ pub(crate) fn spinner_note(icon: &SampleIcon, default: SpinnerDefault) -> String
     }
 }
 
-/// [`button`], and where `spinner` is given, a loading Button without an
-/// icon given it as its loading icon ([`loading_button`]).
+/// What a theme-drawn loading Button's spinner draws, at `place`: the
+/// indicator of the page's icon set, `icons`, where it has one, else an arc
+/// (`widgets::Spinner`); the system's set where `icons` is not given.
+#[cfg(feature = "widgets")]
+fn button_spinner_note(icons: Option<&SpinnerIcons>, place: &str) -> String {
+    let drawn = match icons {
+        Some(icons) if icons.indicator => format!(
+            "the {} icon set's own loading indicator, the page's",
+            icons.set.map_or("none", |set| set.name())
+        ),
+        Some(icons) => format!(
+            "an arc in spinner.color, spinner.stroke_width wide, as the page's icon set, {}, has no loading indicator",
+            icons.set.map_or("none", |set| set.name())
+        ),
+        None => "the system icon set's own loading indicator, or an arc in spinner.color where it has none".to_owned(),
+    };
+    format!(
+        "{place} while the Button loads, the theme's spinner at the icon's size, native_theme_gpui::widgets::Spinner: {drawn} (native-theme-gpui/widgets/button.rs, Button)"
+    )
+}
+
+/// [`button`], gpui-component's alone where not `native`
+/// ([`component_button`]), and where `spinner` is given, a loading Button
+/// without an icon given it as its loading icon ([`loading_button`]); a
+/// theme-drawn loading Button's spinner draws `icons`' indicator.
 fn button_turning(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     spec: DemoButton,
     spinner: Option<SampleIcon>,
+    native: bool,
+    icons: Option<&SpinnerIcons>,
 ) -> Stateful<Div> {
     let DemoButton {
         id,
@@ -4279,6 +4523,53 @@ fn button_turning(
     // `Button::icon` and `loading_icon` take an `Icon` (`ButtonIcon`) alone
     // (button/button.rs, button/button_icon.rs).
     let icon = icon.as_ref().map(SampleIcon::svg_only);
+    // Under a native theme, the connector's theme-drawn Button for every
+    // variant native-theme has: its states' looks and its ring are the
+    // theme's there, and a loading one turns the theme's spinner.
+    #[cfg(feature = "widgets")]
+    if let (Some(r), Some(variant)) = (resolved(cx).filter(|_| native), asked.native()) {
+        let disabled = state == ButtonState::Disabled;
+        let loading = state == ButtonState::Loading;
+        let drawn = icon.as_ref().and_then(SampleIcon::icon);
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::from(variant).state(if disabled {
+                WidgetState::DISABLED
+            } else {
+                WidgetState::NONE
+            }),
+            toolbar: false,
+            icon: drawn.is_some() || loading,
+            loading,
+        };
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .disabled(disabled)
+            .loading(loading)
+            .when_some(drawn, |button, icon| button.icon(icon))
+            .when_some(icons.filter(|_| loading), |button, icons| {
+                button.spinner_icons(icons.set, icons.theme.clone())
+            });
+        let place = if icon.is_some() {
+            "in place of the button's icon"
+        } else {
+            "where an icon would sit"
+        };
+        let spinner = button_spinner_note(icons, place);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            let info = match &icon {
+                Some(icon) => info.instance("icon", icon.note("the Button shows its label alone")),
+                None => info,
+            };
+            if loading {
+                info.instance("spinner", spinner)
+            } else {
+                info
+            }
+        });
+    }
+    #[cfg(not(feature = "widgets"))]
+    let _ = (native, icons);
     let spinner = spinner.as_ref().map(SampleIcon::svg_only);
     // Where the widget icons draw the chosen set's Loader, the Spinner's own
     // default is already that set's, so no loading icon is given: every
@@ -4405,6 +4696,59 @@ fn button_turning(
             .flex_none()
             .id(SharedString::from(format!("{id}-surface"))),
         None => button,
+    }
+}
+
+/// The theme-drawn `button` reporting itself as `id`, under the installed
+/// 0.8.0 theme `r`, drawn as `drawn_as` says: its info
+/// `info::buttons::native_button`'s, given `notes`; where the theme leaves
+/// a home its look needs without a value gpui can take, the widget draws
+/// gpui-component's own in its place (`widgets::ButtonLook::of`), which its
+/// info names. Its label, where an element of the list, is recorded as one.
+#[cfg(feature = "widgets")]
+pub(crate) fn theme_drawn_button(
+    ui: &Entity<InfoRegistry>,
+    r: &native_theme::ResolvedTheme,
+    id: &'static str,
+    button: widgets::Button,
+    drawn_as: info::buttons::NativeButton,
+    notes: impl FnOnce(WidgetInfo) -> WidgetInfo,
+) -> Stateful<Div> {
+    let button_info = theme_drawn_button_info(r, drawn_as);
+    button
+        .when_some(elements::label_observer(ui, id), |button, observer| {
+            button.on_part_bounds(observer)
+        })
+        .info(ui, id, notes(button_info))
+        .debug_selector(move || id.into())
+}
+
+/// The info of a theme-drawn Button under `r`, drawn as `drawn_as` says:
+/// `info::buttons::native_button`'s, or where the theme leaves a home its
+/// look needs without a value gpui can take, gpui-component's own in its
+/// place, named.
+#[cfg(feature = "widgets")]
+fn theme_drawn_button_info(
+    r: &native_theme::ResolvedTheme,
+    drawn_as: info::buttons::NativeButton,
+) -> WidgetInfo {
+    match widgets::ButtonLook::of(r, drawn_as.query, drawn_as.toolbar) {
+        Ok(look) => info::buttons::native_button(r, drawn_as, &look),
+        Err(unmapped) => {
+            let info = info::inputs::drawn_by_upstream(
+                WidgetInfo::new("Button"),
+                "Button",
+                unmapped.home(),
+            );
+            if drawn_as.toolbar {
+                info.variant("Ghost").config(
+                    "variant",
+                    "Ghost: a toolbar's button falls back on gpui-component's ghost button (native-theme-gpui/widgets/button.rs, Button::fallback)",
+                )
+            } else {
+                info
+            }
+        }
     }
 }
 
@@ -4979,8 +5323,23 @@ fn text_field(
     let input = match sample {
         FieldSample::Plain => input,
         FieldSample::Token => {
-            input_info = info::inputs::with_token(input_info, cx.theme());
-            input.token(|ctx, _, _| InputToken::new(ctx))
+            // Where the builder gives `Unmapped`, the chip is upstream's and
+            // the info names the home.
+            let token_style =
+                info::built(cx, native_theme_gpui::geometry::input_token, "input_token");
+            input_info = match resolved(cx).filter(|_| token_style.applies()) {
+                Some(r) => info::inputs::with_native_token(input_info, cx.theme(), r),
+                None => info::inputs::with_token(input_info, cx.theme()),
+            };
+            token_style.record(&mut input_info);
+            input.token(|ctx, _, cx| {
+                let token = InputToken::new(ctx);
+                // A selected chip keeps upstream's selection.
+                match geometry(cx, native_theme_gpui::geometry::input_token) {
+                    Some(Ok(style)) if !ctx.is_selected() => token.refine_style(&style),
+                    _ => token,
+                }
+            })
         }
         FieldSample::List(list) => {
             input_info = info::inputs::with_list(input_info, cx.theme());
@@ -5375,10 +5734,7 @@ pub(crate) fn input_groups(
         move |_, window, cx| {
             let value = copied.read(cx).value();
             cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
-            window.push_notification(
-                Notification::success(value).title("Copied").autohide(true),
-                cx,
-            );
+            show_message(Severity::Success, "Copied", value, window, cx);
         }
     });
     with_gap(v_flex(), gap)
@@ -5885,7 +6241,7 @@ pub(crate) fn select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
 ) -> Stateful<Div> {
@@ -5905,7 +6261,7 @@ pub(crate) fn highlighted_select(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
 ) -> Stateful<Div> {
@@ -5917,36 +6273,140 @@ fn select_drawn(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<SelectState<SearchableVec<SharedString>>>,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
     placeholder: &'static str,
     width: Pixels,
     highlight: bool,
 ) -> Stateful<Div> {
     let theme = resolved(cx);
     let select_info = info::inputs::select(cx.theme(), theme);
-    let mut select_info = if highlight {
-        info::inputs::match_highlight(select_info, cx.theme(), theme.is_some())
-    } else {
-        select_info
-    };
-    let select = native_info(
-        Select::new(state)
-            .placeholder(placeholder)
-            .highlight_matches(highlight)
-            .w(width),
-        cx,
-        native_theme_gpui::geometry::select,
-        "select",
-        &mut select_info,
+    #[cfg(feature = "widgets")]
+    let (select_info, select) = (
+        if highlight {
+            info::inputs::drop_down_match(select_info, theme)
+        } else {
+            select_info
+        },
+        div().child(
+            native_theme_gpui::widgets::DropDown::new(state)
+                .placeholder(placeholder)
+                .searchable(highlight)
+                .highlight_matches(highlight)
+                .w(width),
+        ),
     );
-    combo_surface(cx, refined(select, combo_fill(cx).as_ref()))
+    #[cfg(not(feature = "widgets"))]
+    let (select_info, select) = {
+        let mut select_info = if highlight {
+            info::inputs::match_highlight(select_info, cx.theme(), theme.is_some())
+        } else {
+            select_info
+        };
+        let select = native_info(
+            gpui_component::select::Select::new(state)
+                .placeholder(placeholder)
+                .highlight_matches(highlight)
+                .w(width),
+            cx,
+            native_theme_gpui::geometry::select,
+            "select",
+            &mut select_info,
+        );
+        (
+            select_info,
+            combo_surface(cx, refined(select, combo_fill(cx).as_ref())),
+        )
+    };
+    select
         .w(width)
         .info(ui, id, select_info)
         .debug_selector(move || id.into())
 }
 
+/// The connector's drop-down over `state`, disabled, `width` wide.
+#[cfg(feature = "widgets")]
+pub(crate) fn disabled_select(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            native_theme_gpui::widgets::DropDown::new(state)
+                .disabled(true)
+                .w(width),
+        )
+        .info(
+            ui,
+            id,
+            info::inputs::select(cx.theme(), resolved(cx)).instance(
+                "disabled",
+                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, faded once by combo_box.disabled_opacity where stated (native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            ),
+        )
+        .debug_selector(move || id.into())
+}
+
+/// The colours the Inputs page's colour field offers: sample data, gpui's
+/// named colours, as an application gives its own.
+#[cfg(feature = "widgets")]
+pub(crate) fn color_field_choices() -> Vec<native_theme_gpui::widgets::ColorChoice> {
+    use native_theme_gpui::widgets::ColorChoice;
+    vec![
+        ColorChoice::new("Red", gpui::red()),
+        ColorChoice::new("Yellow", gpui::yellow()),
+        ColorChoice::new("Green", gpui::green()),
+        ColorChoice::new("Blue", gpui::blue()),
+        ColorChoice::new("Black", gpui::black()),
+        ColorChoice::new("White", gpui::white()),
+    ]
+}
+
+/// The connector's colour field over `state`, `width` wide (`ColorField`,
+/// KDE's `KColorCombo`).
+#[cfg(feature = "widgets")]
+pub(crate) fn color_field(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<native_theme_gpui::widgets::ColorFieldState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            native_theme_gpui::widgets::ColorField::new(state)
+                .accessibility_label("Colour")
+                .w(width),
+        )
+        .info(ui, id, info::inputs::color_field(cx.theme(), resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
+/// The connector's editable combo box over `state` and `input`, `width`
+/// wide (`EditableDropDown`).
+#[cfg(feature = "widgets")]
+pub(crate) fn editable_select(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<ChoiceState<SearchableVec<SharedString>>>,
+    input: &Entity<InputState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(native_theme_gpui::widgets::EditableDropDown::new(state, input).w(width))
+        .info(ui, id, info::inputs::editable_select(resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
 /// What a drop-down trigger that is not disabled is drawn with under the
 /// installed 0.8.0 theme ([`combo_fill`], [`combo_surface`]).
+#[cfg(not(feature = "widgets"))]
 pub(crate) struct ComboLook {
     /// `geometry::combo_box_fill`'s fill, `combo_box.field(NONE).fill`.
     background: Hsla,
@@ -5965,6 +6425,7 @@ pub(crate) struct ComboLook {
     pub(crate) hover_edge: Option<Hsla>,
 }
 
+#[cfg(not(feature = "widgets"))]
 impl ComboLook {
     /// The edge [`combo_surface`] draws under the trigger, which then has
     /// none of its own ([`combo_fill`]): at rest `combo_box.field(NONE)`'s,
@@ -5979,6 +6440,7 @@ impl ComboLook {
 
 /// The [`ComboLook`] `r` states, or the home it leaves without a value gpui
 /// can take, which the trigger then keeps upstream's fill and edge for.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &'static str> {
     // The builder sets an enabled trigger's fill alone, the one read below
     // (geometry::field_fill); it applies where the theme states every home
@@ -6011,6 +6473,7 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// trigger paints `input_background()` and `input` first and refines itself
 /// with the caller's style after (select.rs, `Select::render`; combobox.rs,
 /// `Combobox::render`), so these land over them.
+#[cfg(not(feature = "widgets"))]
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
     // with (select.rs:566).
@@ -6047,6 +6510,7 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
+#[cfg(not(feature = "widgets"))]
 fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
     // Upstream's own `transparent` token, as `combo_fill` takes it.
     let none = cx.theme().transparent;
@@ -6086,6 +6550,7 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
 
 /// The group [`combo_surface`] names its surface by, whose hover the edge
 /// drawn under the trigger listens to.
+#[cfg(not(feature = "widgets"))]
 const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline
@@ -6215,14 +6680,43 @@ pub(crate) fn speech_indicator(
     InfoExt::info(button, ui, id, indicator_info).debug_selector(move || id.into())
 }
 
-/// A `TimeField` over `state` (GPUI Kit 0.7 spec §8.3), upstream's own: the theme states
-/// no time-field geometry, so its size and radius are upstream's.
+/// A date field over `state`, its calendar the theme's (`DateField`).
+#[cfg(feature = "widgets")]
+pub(crate) fn date_field(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<widgets::DateFieldState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            widgets::DateField::new(state)
+                .placeholder("Select a date")
+                .accessibility_label("Date")
+                .w_full(),
+        )
+        .info(ui, id, info::inputs::date_field(cx.theme(), resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
+/// A time field over `state` (GPUI Kit 0.7 spec §8.3): the connector's, framed by the
+/// theme's text field, where that frame can be drawn; else upstream's own,
+/// its size and radius upstream's.
 pub(crate) fn time_field(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     state: &Entity<TimeFieldState>,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx).filter(|r| framed(r, FramedField::Line)) {
+        return div()
+            .child(widgets::TextField::time(state))
+            .info(ui, id, info::inputs::framed_time(r).geometry("input"))
+            .debug_selector(move || id.into());
+    }
     TimeField::new(state)
         .info(ui, id, info::inputs::time_field(cx.theme()))
         .debug_selector(move || id.into())
@@ -6567,6 +7061,34 @@ pub(crate) fn pagination(
         compact,
         gap,
     } = spec;
+    // Under a native theme, the connector's page buttons: the theme's flat
+    // buttons, where gpui-component's take no look from outside.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx).filter(|r| {
+        let flat = native_theme::ButtonQuery::flat();
+        widgets::ButtonLook::of(r, flat, false).is_ok()
+    }) {
+        let mut pagination_info = info::data::drawn_pagination(r, compact, page, pages);
+        let pagination = widgets::Pagination::new(id)
+            .current_page(page)
+            .total_pages(pages)
+            .on_change(move |page, window, cx| on_click(&page, window, cx));
+        let pagination = if compact {
+            pagination.compact()
+        } else {
+            pagination
+        };
+        let pagination = match gap {
+            Some(gap) => {
+                pagination_info = pagination_info.geometry("widget_gap");
+                pagination.gap(gap)
+            }
+            None => pagination,
+        };
+        return pagination
+            .info(ui, id, pagination_info)
+            .debug_selector(move || id.into());
+    }
     let mut pagination_info =
         info::data::pagination(cx.theme(), compact, page, pages, gap.is_some());
     let pagination = Pagination::new(id)
@@ -7471,7 +7993,8 @@ pub(crate) fn message_scroller(
 }
 
 /// The Default Button reading `label`, refined by `geometry::button`, that
-/// hands `on_click` its click. `about` is its info's "click" line.
+/// hands `on_click` its click; under a native theme the theme-drawn
+/// Standard `widgets::Button`. `about` is its info's "click" line.
 pub(crate) fn action_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -7480,6 +8003,19 @@ pub(crate) fn action_button(
     about: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default(),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).on_click(on_click);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance("click", about)
+        });
+    }
     let mut button_info = info::buttons::button(
         cx.theme(),
         ButtonKind::Default,
@@ -8192,15 +8728,31 @@ pub(crate) fn built_tooltip_button(
         label,
         text,
     );
-    let button = native_info(
-        kind.apply(Button::new(id), cx),
-        cx,
-        native_theme_gpui::geometry::button,
-        "button",
-        &mut tooltip_info,
-    );
-    let button = kind.at_rest(button, cx, &mut tooltip_info);
-    let button = labelled(ui, cx, button, id, label);
+    let button = match theme_drawn_trigger(ui, cx, id, label) {
+        Some(button) => {
+            if let Some(note) = tooltip_info
+                .instance
+                .iter_mut()
+                .find(|n| n.what == "trigger")
+            {
+                note.text = format!(
+                    "a Standard Button reading {label}, the theme-drawn native_theme_gpui::widgets::Button, which reports through its tooltip. Its own look is the Buttons page's Standard Button's, which that Button states"
+                );
+            }
+            button
+        }
+        None => {
+            let button = native_info(
+                kind.apply(Button::new(id), cx),
+                cx,
+                native_theme_gpui::geometry::button,
+                "button",
+                &mut tooltip_info,
+            );
+            let button = kind.at_rest(button, cx, &mut tooltip_info);
+            labelled(ui, cx, button, id, label).into_any_element()
+        }
+    };
     let style = info::native_value(
         cx,
         native_theme_gpui::geometry::tooltip,
@@ -8232,10 +8784,50 @@ pub(crate) fn built_tooltip_button(
 /// (notification.rs, `first_line_height`).
 pub(crate) const NOTIFICATION_FIRST_LINE: Rems = rems(1.25);
 
+/// Shows `message` under `title` as a message of `severity` that goes by
+/// itself: the connector's toast, `widgets::show_toast`.
+#[cfg(feature = "widgets")]
+fn show_message(
+    severity: Severity,
+    title: &'static str,
+    message: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let toast = widgets::Toast::new(title)
+        .body(message)
+        .kind(match severity {
+            Severity::Info => native_theme::StatusKind::Information,
+            Severity::Success => native_theme::StatusKind::Success,
+            Severity::Warning => native_theme::StatusKind::Warning,
+            Severity::Error => native_theme::StatusKind::Error,
+        });
+    widgets::show_toast(toast, window, cx);
+}
+
+/// Shows `message` under `title` as a message of `severity` that goes by
+/// itself: a `Notification`.
+#[cfg(not(feature = "widgets"))]
+fn show_message(
+    severity: Severity,
+    title: &'static str,
+    message: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let notification = match severity {
+        Severity::Info => Notification::info(message),
+        Severity::Success => Notification::success(message),
+        Severity::Warning => Notification::warning(message),
+        Severity::Error => Notification::error(message),
+    };
+    window.push_notification(notification.title(title).autohide(true), cx);
+}
+
 /// A Default Button reading `label`, refined by `geometry::button`, whose
-/// click pushes a `Notification` of `severity` reading `message`, titled
-/// with the severity's name. The notification reports through the Button:
-/// upstream draws it on the Root's layer, where nothing can wrap it.
+/// click shows a message of `severity` reading `message`, titled with the
+/// severity's name ([`show_message`]). It reports through the Button: it is
+/// drawn on the Root's layer, where nothing can wrap it.
 pub(crate) fn notification_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8244,7 +8836,21 @@ pub(crate) fn notification_button(
     label: &'static str,
     message: &'static str,
 ) -> Stateful<Div> {
+    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        show_message(severity, severity.name(), message.into(), window, cx);
+    };
     let mut button_info = info::feedback::notification(cx.theme(), severity, label, message);
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        if widgets::PartFrame::new(&r.popover.panel, "popover.panel").is_ok() {
+            button_info = info::feedback::drawn_toast(cx.theme(), r, severity, label, message);
+        }
+        return widgets::Button::new(id)
+            .label(label)
+            .on_click(push)
+            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
+            .debug_selector(move || id.into());
+    }
     let button = labelled(
         ui,
         cx,
@@ -8258,29 +8864,69 @@ pub(crate) fn notification_button(
         id,
         label,
     )
-    .on_click(move |_ev, window, cx| {
-        let notification = match severity {
-            Severity::Info => Notification::info(message),
-            Severity::Success => Notification::success(message),
-            Severity::Warning => Notification::warning(message),
-            Severity::Error => Notification::error(message),
-        };
-        window.push_notification(notification.title(severity.name()).autohide(true), cx);
-    });
+    .on_click(push);
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
-/// The Feedback page's `LiveRegion` section: a Secondary Button reading
-/// Count, refined by `geometry::button`, whose click `on_count` takes, and
-/// beside it a `LiveRegion` reading "Counted {count}", empty while `count`
-/// is 0, which assistive technology announces as it changes.
-pub(crate) fn live_region(
+/// Under a native theme, the theme-drawn Standard Button reading `label`
+/// that reports through what it opens, its label recorded where an element
+/// of the list; `None` without one.
+#[cfg(feature = "widgets")]
+fn theme_drawn_trigger(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    count: usize,
-    gap: Option<Pixels>,
+    id: &'static str,
+    label: &'static str,
+) -> Option<AnyElement> {
+    resolved(cx)?;
+    Some(
+        widgets::Button::new(id)
+            .label(label)
+            .when_some(elements::label_observer(ui, id), |button, observer| {
+                button.on_part_bounds(observer)
+            })
+            .into_any_element(),
+    )
+}
+
+/// Without the theme-drawn widgets, none.
+#[cfg(not(feature = "widgets"))]
+fn theme_drawn_trigger(
+    _: &Entity<InfoRegistry>,
+    _: &App,
+    _: &'static str,
+    _: &'static str,
+) -> Option<AnyElement> {
+    None
+}
+
+/// The "trigger" line of a sample that reports through what its Button
+/// opens, where the Button is the theme-drawn one.
+#[cfg(feature = "widgets")]
+const THEME_DRAWN_TRIGGER: &str = "the theme-drawn native_theme_gpui::widgets::Button, a Standard one: its own look is the Buttons page's Standard Button's, which that Button states";
+
+/// The `LiveRegion` section's Secondary Button reading Count, whose click
+/// `on_count` takes: under a native theme the theme-drawn one, else
+/// gpui-component's refined by `geometry::button`.
+fn count_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
     on_count: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
+) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::secondary(),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(FEEDBACK_LIVE_BUTTON)
+            .label("Count")
+            .variant(native_theme::ButtonVariant::Secondary)
+            .on_click(on_count);
+        return theme_drawn_button(ui, r, FEEDBACK_LIVE_BUTTON, button, drawn_as, |info| info);
+    }
     let kind = ButtonKind::Secondary;
     let mut button_info = info::buttons::button(
         cx.theme(),
@@ -8305,6 +8951,21 @@ pub(crate) fn live_region(
         "Count",
     )
     .on_click(on_count);
+    InfoExt::info(button, ui, FEEDBACK_LIVE_BUTTON, button_info)
+        .debug_selector(|| FEEDBACK_LIVE_BUTTON.into())
+}
+
+/// The Feedback page's `LiveRegion` section: a Secondary Button reading
+/// Count ([`count_button`]), whose click `on_count` takes, and
+/// beside it a `LiveRegion` reading "Counted {count}", empty while `count`
+/// is 0, which assistive technology announces as it changes.
+pub(crate) fn live_region(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    count: usize,
+    gap: Option<Pixels>,
+    on_count: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
     let text = if count == 0 {
         String::new()
     } else {
@@ -8312,10 +8973,7 @@ pub(crate) fn live_region(
     };
     with_gap(h_flex(), gap)
         .items_center()
-        .child(
-            InfoExt::info(button, ui, FEEDBACK_LIVE_BUTTON, button_info)
-                .debug_selector(|| FEEDBACK_LIVE_BUTTON.into()),
-        )
+        .child(count_button(ui, cx, on_count))
         .child(
             LiveRegion::new(FEEDBACK_LIVE_REGION, text)
                 .info(
@@ -8367,7 +9025,11 @@ pub(crate) fn gallery_label(
         LabelKind::Masked => label.masked(true),
     };
     label
-        .info(ui, id, info::text::gallery_label(cx.theme(), kind, text))
+        .info(
+            ui,
+            id,
+            info::text::gallery_label(cx.theme(), resolved(cx), kind, text),
+        )
         .self_start()
         .debug_selector(move || id.into())
 }
@@ -8383,7 +9045,8 @@ pub(crate) fn body_label(
     text: &'static str,
 ) -> Stateful<Div> {
     let line_height = value(cx, |r| r.typography.line_height_multiplier);
-    let mut label_info = info::text::gallery_label(cx.theme(), LabelKind::Plain, text);
+    let mut label_info =
+        info::text::gallery_label(cx.theme(), resolved(cx), LabelKind::Plain, text);
     let label = match line_height {
         Some(ratio) => {
             label_info = label_info.config(
@@ -8451,7 +9114,11 @@ pub(crate) fn sized_label(
         TextSize::Xl => label.text_xl(),
     };
     label
-        .info(ui, id, info::text::sized_label(cx.theme(), size))
+        .info(
+            ui,
+            id,
+            info::text::sized_label(cx.theme(), resolved(cx), size),
+        )
         .self_start()
         .debug_selector(move || id.into())
 }
@@ -8714,6 +9381,21 @@ pub(crate) fn link(
     text: &'static str,
     href: &'static str,
 ) -> Stateful<Div> {
+    // Under a native theme, the connector's theme-drawn link: its states'
+    // texts and underlines and its focus ring are the theme's there.
+    #[cfg(feature = "widgets")]
+    if let Some((r, look)) =
+        resolved(cx).and_then(|r| widgets::LinkLook::of(r).ok().map(|look| (r, look)))
+    {
+        let link_info = info::typography::native_link(r, &look)
+            .instance("text", text)
+            .instance("target", href);
+        return widgets::Link::new(id)
+            .child(text)
+            .href(href)
+            .info(ui, id, link_info)
+            .debug_selector(move || id.into());
+    }
     // Where `native_theme_gpui::geometry::link` refines it: the underline it leaves or
     // removes at rest, and one line of `link.label(NONE)` tall.
     let refined = value(cx, |r| {
@@ -8789,28 +9471,45 @@ pub(crate) fn editor(
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
     let mut editor_info = info::typography::editor(cx.theme());
-    native_info(
+    let editor = native_info(
         Editor::new(state),
         cx,
         native_theme_gpui::geometry::editor,
         "editor",
         &mut editor_info,
-    )
-    .h(height)
-    .info(ui, id, editor_info)
-    .debug_selector(move || id.into())
+    );
+    // Under a native theme, its search panel is the connector's too.
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some_and(widgets::CodeEditor::draws_search) {
+        return widgets::CodeEditor::new(state, editor)
+            .height(height)
+            .info(ui, id, info::typography::drawn_search(editor_info))
+            .debug_selector(move || id.into());
+    }
+    let editor_info = info::typography::own_search(editor_info, cx.theme());
+    editor
+        .h(height)
+        .info(ui, id, editor_info)
+        .debug_selector(move || id.into())
 }
 
-/// A Markdown `TextView` of `source`, selectable.
+/// A Markdown `TextView` of `source`, selectable, its inline code refined
+/// by `geometry::inline_code` under a 0.8.0 theme.
 pub(crate) fn markdown(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     source: &'static str,
 ) -> Stateful<Div> {
+    let code = geometry(cx, native_theme_gpui::geometry::inline_code).and_then(Result::ok);
+    let mut info = info::typography::markdown(cx.theme(), code.is_some());
+    if code.is_some() {
+        info = info.geometry("inline_code");
+    }
     TextView::markdown(id, source)
+        .when_some(code, TextView::inline_code_style)
         .selectable(true)
-        .info(ui, id, info::typography::markdown(cx.theme()))
+        .info(ui, id, info)
         .debug_selector(move || id.into())
 }
 
@@ -10054,6 +10753,7 @@ pub(crate) fn overlay_button(
 ///
 /// The Dialog reports itself on its title, its content and its footer; the
 /// Button in the footer reports itself (showcase-app spec §4.3.1).
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn confirm_dialog(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -10191,6 +10891,11 @@ pub(crate) fn alert_dialog(
         }
         Some(Ok(None)) | None => alert,
     };
+    let alert = if placed(cx, &mut alert_info) {
+        alert.centered()
+    } else {
+        alert
+    };
     // An AlertDialog has no `max_w` of its own; `Styled::max_w` lands on the
     // surface through the refinement (dialog/dialog.rs:848).
     let alert = match value(cx, native_theme_gpui::geometry::dialog_max_width) {
@@ -10237,8 +10942,86 @@ pub(crate) fn alert_dialog(
         )
 }
 
+/// The Overlays page's Dialog as the connector's: `dialog`, titled, holding
+/// `icon`, of the chosen icon theme, beside a line of text, the installed
+/// 0.8.0 theme's `layout.widget_gap` apart, with OK and Cancel. It reports
+/// itself on its body, the part the showcase builds.
+#[cfg(feature = "widgets")]
+pub(crate) fn confirm_dialog(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    dialog: widgets::Dialog,
+    icon: &SampleIcon,
+) -> widgets::Dialog {
+    let drawn = resolved(cx).and_then(|r| Some((r, widgets::DialogLook::of(r).ok()?)));
+    let mut body_info = match &drawn {
+        Some((r, look)) => info::overlays::drawn_dialog(cx.theme(), r, look, icon),
+        None => info::overlays::dialog(
+            cx.theme(),
+            cx.reduce_motion(),
+            info::chrome::ThemedEntrance::Unstated,
+            false,
+            true,
+            icon,
+        ),
+    };
+    let size = info::built(
+        cx,
+        native_theme_gpui::geometry::icon_size_dialog,
+        "icon_size_dialog",
+    );
+    let glyph = icon.glyph_at(size.value());
+    if icon.shown() {
+        let _ = size.record(&mut body_info);
+    }
+    dialog
+        .title("Confirm Action")
+        .buttons(
+            widgets::DialogButton::new("OK"),
+            widgets::DialogButton::new("Cancel"),
+        )
+        .child(
+            with_gap(
+                h_flex(),
+                metric(cx, native_theme_gpui::geometry::widget_gap),
+            )
+            .items_start()
+            .children(glyph)
+            .child("This cannot be undone.")
+            .info(ui, "overlays-dialog-content", body_info)
+            .debug_selector(|| "overlays-dialog-content".into()),
+        )
+}
+
+/// The connector's `sheet`, at the window's `side` edge, titled `title`,
+/// over a line of text the Sheet reports itself on, as `id`.
+#[cfg(feature = "widgets")]
+pub(crate) fn sheet(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    sheet: widgets::Sheet,
+    side: SheetSide,
+    id: &'static str,
+    title: &'static str,
+) -> widgets::Sheet {
+    let drawn = resolved(cx).filter(|r| {
+        let part = r.card.container(WidgetState::NONE);
+        widgets::PartFrame::new(&part, "card.container").is_ok()
+    });
+    let body_info = match drawn {
+        Some(r) => info::overlays::drawn_sheet(cx.theme(), r, side),
+        None => info::overlays::sheet(cx.theme(), side, cx.reduce_motion()),
+    };
+    sheet.title(title).child(
+        "A panel along one edge of the window."
+            .info(ui, id, body_info)
+            .debug_selector(move || id.into()),
+    )
+}
+
 /// `sheet`, at the window's `side` edge, titled `title`: the one part of it
 /// the showcase builds, so the Sheet reports itself there, as `id`.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn sheet(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -11855,8 +12638,10 @@ fn tool_icon_tinted(
     }
 }
 
-/// A toggle button that is on: a Default Button reading `label`, refined by
-/// `geometry::button`, shown selected, and refined by
+/// A toggle button reading `label`, `on` or off. Under a native theme the
+/// theme-drawn `widgets::Button`, toggled. Else, off, a plain [`button`];
+/// on, a Default Button refined by `geometry::button`, shown selected, and
+/// refined by
 /// `geometry::button_checked` -- filled with `button.body(CHECKED).fill` and
 /// lettered in `button.label(CHECKED).color`, each where a rule states it for
 /// the state. Upstream's selected style fills it with its `button_active`
@@ -11870,7 +12655,45 @@ pub(crate) fn toggle_button(
     cx: &App,
     id: &'static str,
     label: &'static str,
+    on: bool,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default().state(if on {
+                WidgetState::CHECKED
+            } else {
+                WidgetState::NONE
+            }),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).toggled(on);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance(
+                "state",
+                if on {
+                    "toggled on: drawn at CHECKED, and a screen reader is told it is pressed"
+                } else {
+                    "toggled off: drawn at rest, and a screen reader is told it is not pressed"
+                },
+            )
+        });
+    }
+    if !on {
+        return button(
+            ui,
+            cx,
+            DemoButton {
+                id,
+                label,
+                kind: ButtonKind::Bordered,
+                state: ButtonState::Idle,
+                icon: None,
+            },
+        );
+    }
     let mut button_info = info::buttons::checked_toggle(
         info::buttons::button(
             cx.theme(),
@@ -11928,7 +12751,8 @@ pub(crate) fn toggle_state_line(checked_fill: bool, checked_label: bool) -> Stri
     format!("selected: on, filled with {fill} and lettered in {text}")
 }
 
-/// A dialog's default button, the one Enter activates, reading `label`.
+/// A dialog's default button, the one Enter activates, reading `label`:
+/// under a native theme the theme-drawn `widgets::Button` at DEFAULT.
 /// Where the installed 0.8.0 theme gives it a look of its own
 /// (`native_theme_gpui::variants::default_button`, a rule stating
 /// `button.body(DEFAULT).fill`), a Button on that custom variant, refined by
@@ -11945,6 +12769,22 @@ pub(crate) fn dialog_default_button(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::default().state(WidgetState::DEFAULT),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id).label(label).default_button(true);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance(
+                "default",
+                "a dialog's default button, Button::default_button: drawn at DEFAULT, as the theme states it; the look alone, as the row holds no dialog",
+            )
+        });
+    }
     let own = resolved(cx).map(|r| -> native_theme_gpui::Mapped<_> {
         let variant = native_theme_gpui::variants::default_button(r, cx)?;
         let rest = native_theme_gpui::geometry::default_button_rest(r)?;
@@ -12050,6 +12890,56 @@ pub(crate) fn icon_button(
         WidgetState::NONE
     };
     let icon = role_glyph_of(drawn);
+    // Under a native theme, the theme-drawn toolbar Button: its body, label
+    // and icon in each state are `toolbar.button*`'s, its ring the theme's.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let query = native_theme::ButtonQuery::default().state(state);
+        let size = widgets::ButtonLook::of(r, query, true)
+            .ok()
+            .and_then(|look| look.icon_size);
+        let drawn_as = info::buttons::NativeButton {
+            query,
+            toolbar: true,
+            icon: icon.is_some() && !drawn.0.is_raster(),
+            loading: false,
+        };
+        let switch = on_click.is_some();
+        let glyph =
+            icon.map(|icon| listed_icon(ui, glyph_at(icon, size.map(Size::Size)), Some(listed)));
+        let button = widgets::Button::new(id)
+            .toolbar()
+            .disabled(disabled)
+            .when(switch, |button| button.toggled(selected))
+            .when_some(on_click, |button, on_click| button.on_click(on_click))
+            .map(|button| match glyph {
+                Some(glyph) => button.icon(glyph).accessibility_label(name),
+                None => button.label(name),
+            });
+        let raster = drawn.0.is_raster();
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            let info = info.instance("icon", format!("{name}, at toolbar.button_icon(NONE).size"));
+            let info = if raster {
+                info.instance(
+                    "icon colour",
+                    format!(
+                        "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                        info::chrome::RASTER_ICON_COLOUR
+                    ),
+                )
+            } else {
+                info
+            };
+            if switch {
+                info.instance(
+                    "state",
+                    "an edit-mode switch, on at start; a click switches it (Showcase::basic_edit)",
+                )
+            } else {
+                info
+            }
+        });
+    }
     let (variant, from) = toolbar_variant(cx);
     let mut button_info = info::buttons::icon_button(
         cx.theme(),

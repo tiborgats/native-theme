@@ -6271,6 +6271,7 @@ dependencies = [
  "gpui-component",
  "gpui-kit",
  "image",
+ "jiff 1.1.1",
  "lsp-types",
  "native-theme",
  "native-theme-showcase-support",

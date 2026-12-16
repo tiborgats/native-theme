@@ -12,15 +12,15 @@ use gpui::{Hsla, Pixels, StyleRefinement, Styled as _, px};
 use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{
-    ButtonQuery, DecorationKind, DialogEntranceStyle, IconStated, IconStyle, PartStated, PartStyle,
-    ResolvedTheme, Stroke, TextStated, WidgetState,
+    ButtonQuery, DecorationKind, DialogEntranceStyle, DialogPlacement, IconStated, IconStyle,
+    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 
 use super::{
     Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
-    padding_of, radius, scrollbar_geometry, shadows_of, state_fill_of, state_stroke_color,
-    state_text_color, stated, stated_line, stroke_sides, stroke_width_of, text_color, text_size,
-    uncoloured_font,
+    padding_of, radius, radius_of, scrollbar_geometry, shadows_of, state_fill_of,
+    state_stroke_color, state_text_color, stated, stated_line, stroke_sides, stroke_width_of,
+    text_color, text_color_of, text_size, theme_color, uncoloured_font,
 };
 use crate::toolkit::geometry;
 use crate::toolkit::variants::{DefaultButtonStates, ToolbarButtonStates};
@@ -504,12 +504,10 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`super::geometry::dialog`]: the panel's sizes where stated, and its
-/// edge's colour and width (0.8.0 spec §10, rule 2: none is 0 wide), on every
-/// side, where upstream draws one (`src/dialog/dialog.rs:840`, `border_1`).
+/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side.
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
-    Ok(geometry::dialog_from(&geometry::DialogFrame {
+    let frame = geometry::DialogFrame {
         padding: padding_of(panel),
         min_width: panel.min_size[0],
         min_height: panel.min_size[1],
@@ -517,7 +515,9 @@ pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         radius: radius(panel, "dialog.panel.corners")?,
         background: fill(panel, "dialog.panel.fill")?,
         border: line_of(panel, "dialog.panel.stroke.color"),
-    }))
+    };
+    let (built, shadows) = (geometry::dialog_from(&frame), shadows_of(panel));
+    Ok(geometry::with_shadows(built, shadows, None))
 }
 
 /// 0 where `part`'s stroke is stated as none, which draws no line (spec
@@ -1103,6 +1103,41 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
     bits.contains(IconStated::COLOR).then(|| hsla(icon.color))
 }
 
+/// [`super::geometry::inline_code`].
+pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
+}
+
+/// [`super::geometry::input_token`].
+pub(crate) fn input_token(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let chip = r.tag.container(WidgetState::NONE);
+    let mut style = StyleRefinement::default();
+    if let Some(fill) = fill_of(&chip, "tag.container(NONE).fill")? {
+        style = style.bg(fill);
+    }
+    style = geometry::bordered(style, line_of(&chip, "tag.container(NONE).stroke.color"));
+    if let Some(width) = no_line_width(&chip) {
+        style = style.border(px(width));
+    }
+    if let Some(radius) = radius_of(&chip) {
+        style = style.rounded(px(radius));
+    }
+    if let Some(color) = text_color_of(&r.tag.label(WidgetState::NONE)) {
+        style = style.text_color(color);
+    }
+    Ok(style)
+}
+
+/// [`super::geometry::dialog_placement`]: `Some(true)` for
+/// `DialogPlacement::Centered`, `None` where the theme states no place.
+pub(crate) fn dialog_placement(r: &ResolvedTheme) -> Mapped<Option<bool>> {
+    match r.dialog.placement {
+        None => Ok(None),
+        Some(DialogPlacement::Centered) => Ok(Some(true)),
+        Some(_) => Err(Unmapped("dialog.placement")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -1353,6 +1388,33 @@ mod tests {
             [p.top, p.right, p.bottom, p.left],
             [top, right, bottom, left]
         );
+        Ok(())
+    }
+
+    /// kde-breeze places its dialog in the middle of the window (K65);
+    /// adwaita states no place, and component's tenth-down stays.
+    #[test]
+    fn dialog_placement_is_centred_under_kde_and_none_unstated() -> Mapped<()> {
+        let at = |preset| {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            dialog_placement(&r)
+        };
+        assert_eq!(at(Preset::KdeBreeze)?, Some(true));
+        assert_eq!(at(Preset::Adwaita)?, None);
+        Ok(())
+    }
+
+    /// The dialog's refinement carries `dialog.panel`'s stated shadow, K12's
+    /// one layer under kde-breeze, as gpui takes it.
+    #[test]
+    fn the_dialog_carries_its_stated_shadow() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let style = dialog(&r)?;
+        assert!(
+            shadows_of(&r.dialog.panel).is_some_and(|s| s.len() == 1),
+            "kde-breeze states one dialog shadow"
+        );
+        assert_eq!(style.box_shadow, shadows_of(&r.dialog.panel));
         Ok(())
     }
 }

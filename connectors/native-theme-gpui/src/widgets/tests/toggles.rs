@@ -749,3 +749,116 @@ fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
         assert!(on.get(), "Space toggles it on its release");
     }
 }
+
+/// A key pressed (`down`) or released on the focused element, and the
+/// frame drawn after it.
+fn key(cx: &mut VisualTestContext, name: &str, down: bool) {
+    let keystroke = cx
+        .update(|_, cx| gpui::Keystroke::parse_with_os(name, cx.platform_info().os))
+        .expect("the key parses");
+    if down {
+        cx.simulate_event(KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        });
+    } else {
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    }
+    redraw(cx);
+}
+
+/// All-lanes item 8 (QAbstractButton's Space, measured 2026-12-16): under
+/// kde-breeze a focused, unchecked check box and radio held down by Space
+/// draw their indicator's pressed fill, `checkbox.indicator(PRESSED)`
+/// (`radio.indicator(PRESSED)`), and toggle at the release alone; Escape
+/// while Space is held, or the focus leaving, lifts it to its rest fill
+/// without toggling.
+#[gpui::test]
+fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext) {
+    let r = breeze();
+    let builds: [(Control, &str); 2] = [(checkbox, "check box"), (radio, "radio")];
+    for (build, what) in builds {
+        let part = |s: WidgetState| {
+            if what == "radio" {
+                r.radio.indicator(s)
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let rest = crate::fill(&part(WidgetState::NONE), "fill").expect("a rest fill");
+        let pressed = crate::fill(&part(WidgetState::PRESSED), "fill").expect("a pressed fill");
+        assert!(
+            !same(rest, pressed),
+            "{what}: kde-breeze no longer tells the pressed fill apart"
+        );
+        let line = crate::stroke_color_of(&part(WidgetState::NONE)).expect("a resting line");
+        let hover_line = crate::stroke_color_of(&part(WidgetState::PRESSED | WidgetState::HOVER))
+            .expect("a pressed and hovered line");
+        assert!(
+            !same(line, hover_line),
+            "{what}: kde-breeze no longer tells the hover line apart"
+        );
+        let fill = |cx: &mut VisualTestContext| indicator_quad(cx).background.as_solid();
+        for ending in ["release", "escape", "focus"] {
+            let on = Rc::new(Cell::new(false));
+            let cx = window_with(
+                cx,
+                Some((Preset::KdeBreeze, ThemeContext::light())),
+                Box::new({
+                    let on = on.clone();
+                    move |_, _| {
+                        div()
+                            .child(build(on.get(), on.clone()))
+                            .child(Button::new("next").label("Next"))
+                            .into_any_element()
+                    }
+                }),
+            );
+            cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+            focus_next(cx);
+            after(cx, 150);
+            assert!(
+                fill(cx).is_some_and(|c| same(c, rest)),
+                "{what}: focused, at rest"
+            );
+            key(cx, "space", true);
+            after(cx, 150);
+            assert!(
+                fill(cx).is_some_and(|c| same(c, pressed)),
+                "{what}: Space held draws the pressed fill"
+            );
+            let edge = indicator_quad(cx).border_color;
+            assert!(
+                same(edge, line),
+                "{what}: Space held with the pointer away keeps the resting line (item 8a): {edge:?}"
+            );
+            assert!(!on.get(), "{what}: Space held toggles nothing");
+            match ending {
+                "escape" => {
+                    key(cx, "escape", true);
+                    key(cx, "space", false);
+                    key(cx, "escape", false);
+                }
+                "focus" => {
+                    focus_next(cx);
+                    redraw(cx);
+                    key(cx, "space", false);
+                }
+                _ => key(cx, "space", false),
+            }
+            after(cx, 150);
+            assert_eq!(
+                on.get(),
+                ending == "release",
+                "{what}: after {ending}, toggled only by the release"
+            );
+            if ending != "release" {
+                assert!(
+                    fill(cx).is_some_and(|c| same(c, rest)),
+                    "{what}: after {ending}, lifted to the rest fill"
+                );
+            }
+        }
+    }
+}

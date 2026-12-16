@@ -280,7 +280,9 @@ impl WidgetState {
     pub const DROP_TARGET: Self = Self(1 << 16);
     /// The part's content is scrolled.
     pub const SCROLLED: Self = Self(1 << 17);
-    /// The pointer is over the part's container, not over the part (e.g. the scroll bar, not its handle).
+    /// The pointer is over the part's container, the part itself included
+    /// (e.g. anywhere on the scroll bar, its handle too): a connector sets it
+    /// together with `HOVER` on the part.
     pub const HOVER_WITHIN: Self = Self(1 << 18);
 
     /// Every state.

@@ -601,8 +601,8 @@ impl Parts {
         let (indicator_ring, row_ring) = if own { (ring, None) } else { (None, ring) };
         let (indicator, label) =
             indicator_and_label(&self, &look, round, text, indicator_ring, window, cx);
-        let style = std::mem::take(&mut self.style);
-        Ok(space_only(base(self, &focus_handle))
+        let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
+        Ok(space_pressed(id, base(self, &focus_handle), window, cx)
             .debug_selector(|| "native-checkbox-row".into())
             .group(HOVER_GROUP)
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
@@ -872,6 +872,26 @@ pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
     })
 }
 
+/// `row`, the focused element of the check box or radio keyed `id`, made
+/// to act on Space alone ([`space_only`]) and held down while Space is
+/// held, acting at its release, and lifted without acting by Escape or by
+/// the focus leaving (all-lanes item 8; `QAbstractButton::keyPressEvent`,
+/// `keyReleaseEvent`, qtbase v6.12.1): its indicator is drawn pressed
+/// meanwhile ([`indicator_and_label`]).
+fn space_pressed<E: InteractiveElement>(
+    id: ElementId,
+    row: E,
+    window: &mut Window,
+    cx: &mut App,
+) -> E {
+    let focused = window
+        .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .is_focused(window);
+    let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
+    super::button::space_held_row(space_only(row), &hold)
+}
+
 use super::frame::{FramePointer, Motion, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
@@ -913,6 +933,7 @@ impl Drawn {
         round: bool,
         look: &CheckboxLook,
         pointer: &FramePointer,
+        held: bool,
     ) -> Self {
         use native_theme::{Corners, PartStated, WidgetState};
         let mixed = parts.indeterminate && !round;
@@ -943,14 +964,17 @@ impl Drawn {
         } else {
             "checkbox.indicator"
         };
+        // Pressed while Space is held on it ([`space_pressed`]), else as the
+        // pointer has it.
         let frame = (!parts.disabled)
             .then(|| {
-                PartFrame::answering(
-                    (parts.id.clone(), "indicator"),
-                    &FrameParts::of(state, indicator),
-                    home,
-                )
-                .ok()
+                let id = (parts.id.clone(), "indicator");
+                let parts = if held {
+                    FrameParts::held(state, indicator)
+                } else {
+                    FrameParts::of(state, indicator)
+                };
+                PartFrame::answering(id, &parts, home).ok()
             })
             .flatten()
             .map(|frame| frame.sharing(pointer));
@@ -1227,8 +1251,14 @@ fn indicator_and_label(
     cx: &mut App,
 ) -> (Vec<AnyElement>, Option<AnyElement>) {
     let pointer = FramePointer::default();
+    let focused = window
+        .use_keyed_state(parts.id.clone(), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .is_focused(window);
+    let space = (parts.id.clone(), "space");
+    let (_, held) = super::button::space_hold(space, focused, !parts.disabled, window, cx);
     let drawn = match ThemeSource::of(cx) {
-        Some(ThemeSource::Next(r)) => Drawn::of(r, parts, round, look, &pointer),
+        Some(ThemeSource::Next(r)) => Drawn::of(r, parts, round, look, &pointer, held),
         None => Drawn::default(),
     };
     let on = parts.checked || parts.indeterminate;

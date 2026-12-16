@@ -41,7 +41,7 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Hsla, SharedString, TextRenderingMode, px};
+use gpui::{App, Hsla, SharedString, StyleRefinement, TextRenderingMode, px};
 use gpui_base::ResizableTheme;
 use gpui_base::input::CursorBlink;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeColor, ThemeConfig, ThemeMode};
@@ -738,7 +738,8 @@ fn state_fill_or(part: &PartStyle, home: &'static str, upstream: Hsla) -> Mapped
     Ok(state_fill_of(part, home)?.unwrap_or(upstream))
 }
 
-/// The slice's colours of a 0.8.0 resolved theme.
+/// The slice's colours of a 0.8.0 resolved theme; the accent is read where a
+/// field takes it, not here (`colors::SliceColors`).
 pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
     let c = &r.colors;
     let b = &r.button;
@@ -747,7 +748,6 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
     let secondary = fill(&b.body(WidgetState::NONE), "button.body(NONE).fill")?;
     Ok(SliceColors {
         fg: hsla(stated(c.window.foreground, "colors.window.foreground")?),
-        accent: hsla(c.accent.fill),
         border: hsla(stated(c.window.border, "colors.window.border")?),
         muted_fg: hsla(stated(
             c.window.foreground_muted,
@@ -802,7 +802,20 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
             &l.highlight(WidgetState::SELECTED),
             "list.highlight(SELECTED).fill",
         )?,
-        shadow: hsla(c.shadow),
+        primary_hover: state_fill_of(
+            &b.body(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.body(HOVER; variant=Primary).fill",
+        )?,
+        primary_pressed: state_fill_of(
+            &b.body(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.body(PRESSED; variant=Primary).fill",
+        )?,
+        magenta: upstream_colors(r).magenta,
+        cyan: upstream_colors(r).cyan,
+        overlay: match c.scrim {
+            Some(scrim) => hsla(scrim),
+            None => upstream_colors(r).overlay,
+        },
     })
 }
 
@@ -839,6 +852,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     };
     Ok(WidgetColors {
         bg: fill(&frame, "window.frame(normal).fill")?,
+        muted: upstream.muted,
         menu_hover_bg: menu_hover_fill(r)?,
         menu_hover_fg: menu_hover_label(
             &r.menu.item(WidgetState::HOVER),
@@ -1022,6 +1036,7 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
             fill(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
             fill(&frame, "window.frame(normal).fill")?,
             theme_mode(r),
+            crate::config::status_colors_of(r)?,
         ),
     })
 }
@@ -1122,6 +1137,10 @@ pub(crate) struct Installed {
     /// Whether the platform shows its focus ring for keyboard focus only,
     /// and the ring has a width.
     pub(crate) keyboard_focus_band: bool,
+    /// [`root_text`], which the root plugin sets on every `Root`; `None`
+    /// where the body's slant is one gpui has none for, which `root_text`
+    /// reports.
+    pub(crate) root_text: Option<StyleRefinement>,
 }
 
 impl fmt::Debug for Installed {
@@ -1157,6 +1176,7 @@ impl Installed {
             text_rendering: text_rendering_mode_of(&r.typography.rendering),
             keyboard_focus_band: r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
                 && focus_ring_width(r)? > 0.0,
+            root_text: root_text(r).ok(),
         })
     }
 }
@@ -1457,6 +1477,34 @@ fn text_weight(text: &TextStyle, home: &'static str) -> Mapped<u16> {
 /// [`Unmapped`] where the theme states no body weight.
 pub fn font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.body, "typography.body.weight")
+}
+
+/// The body text's weight and slant (`typography.body.weight`, `.style`)
+/// for a window's root, which gpui-component's own `Root` sets neither of:
+/// a text in the window that sets none of its own takes them. A property the
+/// theme leaves unstated is not set, so it stays the toolkit's.
+///
+/// [`apply`] applies it at every render of gpui-base's `Root` through the
+/// connector's root plugin, so it follows a theme change in every window,
+/// and a `Root`'s own style, refined after the plugins', still wins
+/// (gpui-base `src/root.rs`, `Root::render`). It is for an application that
+/// installs through [`to_theme`] without `apply`, or styles a `Root` made
+/// before the first `apply`.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the body's slant is one gpui has none for.
+pub fn root_text(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let body = &r.typography.body;
+    let mut style = StyleRefinement::default();
+    if body.stated.contains(TextStated::WEIGHT) {
+        style.text.font_weight = Some(gpui::FontWeight(f32::from(body.weight)));
+    }
+    if body.stated.contains(TextStated::STYLE) {
+        style.text.font_style =
+            Some(font_style(body.style).ok_or(Unmapped("typography.body.style"))?);
+    }
+    Ok(style)
 }
 
 /// Where the theme gives no body text a label can take its size and weight

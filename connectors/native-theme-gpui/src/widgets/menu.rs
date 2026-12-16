@@ -11,16 +11,11 @@ use gpui::Anchor;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, Context, DismissEvent, Element, ElementId,
     Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, InvalidKeystrokeError, KeyBinding,
-    KeyBindingContextPredicate, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Position, Render, RenderOnce, Role,
-    ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled,
+    InteractiveElement as _, IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position, Render, RenderOnce,
+    Role, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled,
     Subscription, Task, WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
     rems, svg,
-};
-use gpui_base::actions::{
-    Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectPageDown, SelectPageUp,
-    SelectRight, SelectUp,
 };
 use gpui_base::{Align, LayoutDirection, LogicalStyledExt as _, Placement, Positioner};
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
@@ -29,63 +24,8 @@ use native_theme::{
     TextStated, TextStyle, WidgetState,
 };
 
-use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource};
+use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
-
-/// The key contexts of a popup menu and of one laid in place
-/// ([`Menu::inline`]), which leaves Tab to the window.
-const CONTEXT: &str = "NativeMenu";
-const INLINE_CONTEXT: &str = "NativeMenuInline";
-
-/// Set once the menus' keys are bound.
-struct KeysBound;
-
-impl gpui::Global for KeysBound {}
-
-/// Binds a menu's keys in its own contexts, once, as gpui-component's
-/// `PopupMenu` does (`menu/popup_menu.rs`, `init`): gpui tries the bindings
-/// before the key listeners, so without them an ancestor's would take the
-/// keys (a `Root`'s Tab, a dialog's Escape and Enter, a list's Up, Down and
-/// Enter). Bound when the first menu or menu bar is built.
-fn bind_keys(cx: &mut App) {
-    if cx.has_global::<KeysBound>() {
-        return;
-    }
-    cx.set_global(KeysBound);
-    for (context, tab) in [(CONTEXT, true), (INLINE_CONTEXT, false)] {
-        // Every key parses: `tests::menu::every_menu_key_is_bound`.
-        if let Ok(bindings) = key_bindings(context, tab, cx) {
-            cx.bind_keys(bindings);
-        }
-    }
-}
-
-/// A menu's keys in `context`, Tab and Shift+Tab among them where `tab`.
-pub(super) fn key_bindings(
-    context: &'static str,
-    tab: bool,
-    cx: &App,
-) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
-    let keys: [(&str, Box<dyn Action>); 12] = [
-        ("enter", Box::new(Confirm { secondary: false })),
-        ("escape", Box::new(Cancel)),
-        ("up", Box::new(SelectUp)),
-        ("down", Box::new(SelectDown)),
-        ("left", Box::new(SelectLeft)),
-        ("right", Box::new(SelectRight)),
-        ("home", Box::new(SelectFirst)),
-        ("end", Box::new(SelectLast)),
-        ("pageup", Box::new(SelectPageUp)),
-        ("pagedown", Box::new(SelectPageDown)),
-        ("tab", Box::new(SelectDown)),
-        ("shift-tab", Box::new(SelectUp)),
-    ];
-    let context = Rc::new(KeyBindingContextPredicate::Identifier(context.into()));
-    keys.into_iter()
-        .filter(|(key, _)| tab || !key.ends_with("tab"))
-        .map(|(key, action)| KeyBinding::load(key, action, Some(context.clone()), false, None, cx))
-        .collect()
-}
 
 /// What a checkable row shows: a check box or a radio button, checked or
 /// not.
@@ -837,7 +777,7 @@ impl Menu {
         cx: &mut App,
         f: impl FnOnce(MenuBuilder) -> MenuBuilder,
     ) -> Entity<Self> {
-        bind_keys(cx);
+        keys::claim(cx);
         let restore = window.focused(cx);
         let rows = f(MenuBuilder::new()).rows;
         let menu = cx.new(|cx| Self::with(rows, cx.focus_handle(), restore, None, 0));
@@ -881,7 +821,7 @@ impl Menu {
     /// closes when the pointer leaves both or presses outside them, and
     /// hands the focus back.
     pub fn inline(cx: &mut App, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Entity<Self> {
-        bind_keys(cx);
+        keys::claim(cx);
         let rows = f(MenuBuilder::new()).rows;
         cx.new(|cx| {
             let mut menu = Self::with(rows, cx.focus_handle(), None, None, 0);
@@ -970,11 +910,9 @@ impl Menu {
     /// Escape: a submenu closes alone and its menu takes the keys again; a
     /// top-level menu closes; one laid in place closes its submenu, else
     /// leaves the key to the elements round it.
-    fn escape(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.parent.as_ref().and_then(WeakEntity::upgrade) {
             Some(parent) => parent.update(cx, |parent, cx| parent.close_submenu(window, cx)),
-            None if self.inline && self.submenu.is_some() => self.close_submenu(window, cx),
-            None if self.inline => cx.propagate(),
             None => {
                 cx.emit(MenuEvent::Escaped);
                 self.dismiss(window, cx);
@@ -1155,11 +1093,36 @@ impl Menu {
         }
     }
 
-    fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
-        match self.highlighted {
-            Some(ix) => self.choose(ix, true, window, cx),
-            None => self.highlight(self.next(None, true), cx),
+    /// A key pressed in the menu. A popup keeps those of [`keys::LIST`] it
+    /// has no use for too; a menu laid in place leaves Tab and Escape.
+    fn key_pressed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let held = event.keystroke.modifiers;
+        let key = event.keystroke.key.as_str();
+        let back = gpui::Modifiers::shift();
+        if held.modified() && !(key == "tab" && held == back) {
+            return;
         }
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        match key {
+            "enter" => match self.highlighted {
+                Some(ix) => self.choose(ix, true, window, cx),
+                None => self.highlight(self.next(None, true), cx),
+            },
+            "up" => self.highlight(self.next(self.highlighted, false), cx),
+            "down" => self.highlight(self.next(self.highlighted, true), cx),
+            "left" => self.sideways(rtl, window, cx),
+            "right" => self.sideways(!rtl, window, cx),
+            "home" => self.highlight(self.next(None, true), cx),
+            "end" => self.highlight(self.next(None, false), cx),
+            "pageup" => self.page(false, cx),
+            "pagedown" => self.page(true, cx),
+            _ if self.inline => return,
+            "tab" => self.highlight(self.next(self.highlighted, held != back), cx),
+            "escape" => self.escape(window, cx),
+            _ if keys::stays(key) => {}
+            _ => return,
+        }
+        cx.stop_propagation();
     }
 
     /// Left or Right: `opens` a submenu, or the bar's next menu where the
@@ -1707,30 +1670,13 @@ impl Render for Menu {
             .id(("native-menu", self.depth))
             .role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
-            .key_context(if self.inline { INLINE_CONTEXT } else { CONTEXT })
+            .key_context(if self.inline {
+                keys::INLINE_MENU
+            } else {
+                keys::LIST
+            })
             .track_focus(&self.focus)
-            .on_action(cx.listener(Self::confirm))
-            .on_action(cx.listener(Self::escape))
-            .on_action(cx.listener(|this, _: &SelectUp, _, cx| {
-                this.highlight(this.next(this.highlighted, false), cx);
-            }))
-            .on_action(cx.listener(|this, _: &SelectDown, _, cx| {
-                this.highlight(this.next(this.highlighted, true), cx);
-            }))
-            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| {
-                this.highlight(this.next(None, true), cx);
-            }))
-            .on_action(cx.listener(|this, _: &SelectLast, _, cx| {
-                this.highlight(this.next(None, false), cx);
-            }))
-            .on_action(cx.listener(|this, _: &SelectPageUp, _, cx| this.page(false, cx)))
-            .on_action(cx.listener(|this, _: &SelectPageDown, _, cx| this.page(true, cx)))
-            .on_action(cx.listener(move |this, _: &SelectLeft, window, cx| {
-                this.sideways(rtl, window, cx);
-            }))
-            .on_action(cx.listener(move |this, _: &SelectRight, window, cx| {
-                this.sideways(!rtl, window, cx);
-            }))
+            .on_key_down(cx.listener(Self::key_pressed))
             .on_mouse_move(cx.listener(Self::pointer_moved))
             // A key press must not count as the pointer leaving the panel.
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
@@ -2288,7 +2234,7 @@ impl MenuBar {
     /// to by [`menu`](Self::menu): `cx.new(|cx| MenuBar::of(menus,
     /// cx).menu("View", view_menu))`.
     pub fn of(menus: Vec<gpui::Menu>, cx: &mut App) -> Self {
-        bind_keys(cx);
+        keys::claim(cx);
         let menus = menus
             .into_iter()
             .map(|menu| {

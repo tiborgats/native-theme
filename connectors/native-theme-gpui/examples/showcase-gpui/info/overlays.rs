@@ -1,24 +1,23 @@
 //! What the Overlays page's widgets report about themselves (showcase-app spec §3.4).
 
 use gpui_component::theme::Theme;
-use native_theme::ResolvedTheme as NtTheme;
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::{fill_of, text_color_of};
 #[cfg(not(feature = "widgets"))]
-use native_theme::WidgetState;
-#[cfg(not(feature = "widgets"))]
-use native_theme_gpui::{fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme_gpui::{state_fill_of, state_text_color_of};
 
 #[cfg(not(feature = "widgets"))]
 use super::chrome::{HoverText, hovered_menu_edge_unmapped, pressed_menu_edge};
+#[cfg(not(feature = "widgets"))]
+use super::state_stroke_color_of;
 use super::{
     WidgetInfo, buttons,
     chrome::{ThemedEntrance, dialog_surface, popup_menu, sheet_surface},
-    claim, edge_claim, px_text, stroke_color_of, stroke_width_of,
+    claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
 #[cfg(not(feature = "widgets"))]
-use super::{state_stroke_color_of, stated_claim};
-use crate::demo::{ButtonKind, ButtonState, Overlay, SAMPLE_MENU, SheetSide};
-#[cfg(not(feature = "widgets"))]
-use crate::demo::{FrameFrom, MenuRowsLook, MenuRowsParts};
+use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
+use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
 use crate::support::SampleIcon;
 #[cfg(not(feature = "widgets"))]
 use crate::support::{drawn_fill, drawn_state_fill};
@@ -39,6 +38,17 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
     .instance(
         "opens",
         match overlay {
+            Overlay::Dialog if cfg!(feature = "widgets") => {
+                "the Dialog, through widgets::open_dialog (native-theme-gpui/widgets/overlay.rs, open_dialog), which reports itself once open"
+            }
+            Overlay::Sheet(side) if cfg!(feature = "widgets") => match side {
+                SheetSide::Right => {
+                    "a Sheet at the window's right edge, through widgets::open_sheet with Placement::Right (native-theme-gpui/widgets/overlay/sheet.rs, open_sheet), which reports itself once open"
+                }
+                SheetSide::Bottom => {
+                    "a Sheet at the window's bottom edge, through widgets::open_sheet with Placement::Bottom (native-theme-gpui/widgets/overlay/sheet.rs, open_sheet), which reports itself once open"
+                }
+            },
             Overlay::Dialog => {
                 "the Dialog, through WindowExt::open_dialog (window_ext.rs, WindowExt::open_dialog), which reports itself once open"
             }
@@ -142,6 +152,7 @@ pub fn dialog(
 /// The Button in the footer of the page's Dialog, which closes it, refined by
 /// `geometry::button` from `native` where given; its geometry line is
 /// recorded where `demo::confirm_dialog` makes the refinement.
+#[cfg(not(feature = "widgets"))]
 pub fn dialog_close(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     buttons::button(
         t,
@@ -892,4 +903,136 @@ fn menu_row_look(
             "square: the theme states no value gpui can take at menu.item(NONE).corners, and the rows are drawn square, as with no native theme",
         ),
     }
+}
+
+/// The page's Dialog as `widgets::open_dialog` draws it under `r` with
+/// `look`, its icon `icon`; its info target is its body.
+#[cfg(feature = "widgets")]
+pub fn drawn_dialog(
+    t: &Theme,
+    r: &NtTheme,
+    look: &native_theme_gpui::widgets::DialogLook,
+    icon: &SampleIcon,
+) -> WidgetInfo {
+    WidgetInfo::new("Dialog")
+        .variant("Confirm Action")
+        .colors(stated_claim(
+            "fill",
+            "dialog.panel.fill",
+            fill_of(&r.dialog.panel, "dialog.panel.fill"),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "dialog.panel.stroke.color",
+            stroke_color_of(&r.dialog.panel),
+            stroke_width_of(&r.dialog.panel),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "title",
+            "dialog.title.color",
+            text_color_of(&r.dialog.title),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "dialog.body.color",
+            text_color_of(&r.dialog.body),
+            "showcase",
+        ))
+        .color(claim("backdrop", "overlay", t.overlay, "showcase"))
+        .config("drawn by", "native_theme_gpui::widgets::open_dialog, on gpui-base's Dialog: gpui-component's own opens with the same title, body and buttons in a window whose Root is older than the theme, and under a theme that states what gpui cannot draw (native-theme-gpui/widgets/overlay.rs)")
+        .config("title font", super::drawn_font(&r.dialog.title,super::LINE_AT_THE_MULTIPLIER))
+        .config("text font", super::drawn_font(&r.dialog.body,super::LINE_AT_THE_MULTIPLIER))
+        .config(
+            "placement",
+            if look.centred {
+                "in the middle of the window, as dialog.placement states"
+            } else {
+                "a tenth of the window down, as gpui-component's: the theme states no dialog.placement"
+            },
+        )
+        .config(
+            "width",
+            if look.width_from_content {
+                "as wide as its title, its body and its buttons need: dialog.width_from_content"
+            } else {
+                "gpui-component's 448px, within dialog.panel's least and greatest width: the theme does not state dialog.width_from_content"
+            },
+        )
+        .config(
+            "window margin",
+            match look.window_margin {
+                Some(margin) => format!("at least {}px, dialog.window_margin", px_text(margin)),
+                None => "gpui-component's, its lg spacing: the theme states no dialog.window_margin".to_string(),
+            },
+        )
+        .config(
+            "buttons",
+            format!(
+                "{} first, {}px apart (dialog.button_order, dialog.button_gap){}",
+                if look.accept_first { "OK" } else { "Cancel" },
+                px_text(look.button_gap),
+                if look.button_icons {
+                    ", with the icon theme's dialog-ok and dialog-cancel where it has them (dialog.button_icons)"
+                } else {
+                    ""
+                }
+            ),
+        )
+        .config(
+            "area line",
+            match look.area_line {
+                Some((_, width)) => format!("{}px under the title's row and above the buttons' while the body scrolls: dialog.area_line", px_text(width)),
+                None => "none: the theme states no dialog.area_line".to_string(),
+            },
+        )
+        .config("motion", "dialog.entrance over dialog.entrance_distance by dialog.entrance_transition, and backwards by dialog.exit_transition; gpui-component's slide where no entrance is stated (native-theme-gpui/widgets/overlay.rs, DialogLook)")
+        .instance("icon", icon.note("the body is the text alone"))
+        .instance(
+            "closes",
+            "from OK, Cancel or its close button, on Escape, or where the pointer is pressed and released outside it",
+        )
+}
+
+/// The page's Sheet at the window's `side` edge as `widgets::open_sheet`
+/// draws it under `r`; its info target is its body.
+#[cfg(feature = "widgets")]
+pub fn drawn_sheet(t: &Theme, r: &NtTheme, side: SheetSide) -> WidgetInfo {
+    WidgetInfo::new("Sheet")
+        .variant(side.name())
+        .colors(stated_claim(
+            "fill",
+            "card.container(NONE).fill",
+            fill_of(
+                &r.card.container(WidgetState::NONE),
+                "card.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "card.container(NONE).stroke.color",
+            stroke_color_of(&r.card.container(WidgetState::NONE)),
+            stroke_width_of(&r.card.container(WidgetState::NONE)),
+            "showcase",
+        ))
+        .color(claim("backdrop", "overlay", t.overlay, "showcase"))
+        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with its shadows along the whole edge (native-theme-gpui/widgets/overlay/sheet.rs)")
+        .not_themeable(
+            "motion",
+            "gpui-component's slide in over 0.15s, and gone at once: native-theme states no sheet",
+        )
+        .instance(
+            "size",
+            match side {
+                SheetSide::Right => "350px wide, gpui-component's own: native-theme states no sheet, and the showcase sets none",
+                SheetSide::Bottom => "350px high, gpui-component's own: native-theme states no sheet, and the showcase sets none",
+            },
+        )
+        .instance(
+            "closes",
+            "from its close button, on Escape, or on a press outside it",
+        )
 }

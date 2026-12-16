@@ -83,7 +83,7 @@ impl ListRowLook {
 }
 
 /// `part`'s stated margin, top, right, bottom, left; 0 where unstated.
-fn margin_of(part: &PartStyle) -> [f32; 4] {
+pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
     let side = |bit: PartStated, v: f32| {
         if part.stated.contains(bit) && v.is_finite() {
             v.max(0.0)

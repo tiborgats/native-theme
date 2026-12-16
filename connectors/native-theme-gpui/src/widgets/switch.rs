@@ -1050,6 +1050,21 @@ mod tests {
         r
     }
 
+    /// The label is one line tall at the line the theme states for it, in
+    /// logical pixels, as the other theme-drawn labels: kde-breeze states
+    /// its text lines.
+    #[test]
+    fn a_switch_label_takes_its_stated_line() -> Mapped<()> {
+        use native_theme::WidgetState;
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let label = r.switch.label(WidgetState::NONE);
+        let stated = crate::mapping::stated_line(&label);
+        assert!(stated.is_some(), "kde-breeze states the label's line");
+        assert_eq!(SwitchLabelFont::of(&r)?.line, stated.map(px));
+        Ok(())
+    }
+
     /// Where the theme states no label, its colour is gpui-component's own:
     /// the window's text, disabled `muted_foreground`; no font property is
     /// taken. Every bundled preset states its switch label (M2.FS4), so the
@@ -1072,7 +1087,7 @@ mod tests {
             (font.family, font.size, font.weight, font.style),
             (None, None, None, None)
         );
-        assert_eq!(font.line_height, 1.25);
+        assert_eq!((font.line_height, font.line), (1.25, None));
         // ios-13 states its label, so its switch reads it at the switch's own homes.
         let r = unlabelled(&ThemePatch::new());
         for (checked, disabled, home) in [

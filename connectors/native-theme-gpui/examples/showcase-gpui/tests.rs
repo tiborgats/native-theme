@@ -16,6 +16,11 @@ use gpui_component::{Colorize as _, IconName, Root, WindowExt as _, theme::Theme
 use native_theme_gpui::ActiveNativeTheme;
 use std::{rc::Rc, time::Duration};
 
+#[cfg(all(
+    feature = "lucide-icons",
+    any(feature = "widgets", feature = "svg-rasterize")
+))]
+use crate::BUTTONS_LOADING_NO_ICON;
 use crate::app::{
     AppColorMode, OpenCommandPalette, OpenPreferences, Quit, ReloadTheme, SetColorMode, SetPreset,
     ShowPage, Showcase, ToggleSidePanel,
@@ -31,8 +36,8 @@ use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, 
 #[cfg(feature = "widgets")]
 use crate::{BASIC_INPUT_DISABLED, CHROME_SPLITTER_LINE};
 use crate::{
-    BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_LOADING_NO_ICON,
-    BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
+    BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_PRIMARY,
+    BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
     CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
     CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
     CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
@@ -52,15 +57,14 @@ use crate::{
     LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
     LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
     OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
-    OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
-    OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD,
-    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT,
-    PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
-    PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
-    PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
-    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
-    WINDOW_SIZE, WINDOW_TITLE,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
+    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
+    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
+    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
+    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
+    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
+    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
+    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -1215,11 +1219,17 @@ fn interactive_controls_respond(cx: &mut TestAppContext) {
     // --- Feedback page ------------------------------------------------
     show(&mut cx, &showcase, Page::Feedback);
 
-    // Notification: the button pushes one onto the window's notification layer.
-    let before = cx.update(|window, cx| window.notifications(cx).len());
+    // Notification: the button pushes one onto the window's notification
+    // layer, or shows the connector's toast.
+    let count = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.notifications(cx).len())
+            + usize::from(cx.debug_bounds("native-toast").is_some())
+    };
+    let before = count(&mut cx);
     click(&mut cx, PROBE_NOTIFICATION);
+    draw(&mut cx);
     assert_eq!(
-        cx.update(|window, cx| window.notifications(cx).len()),
+        count(&mut cx),
         before + 1,
         "Notification: nothing was pushed"
     );
@@ -2671,10 +2681,7 @@ fn the_theme_settings_switch_the_icon_theme(cx: &mut TestAppContext) {
     let (count, current) = read(&mut cx, &showcase, |this, cx| {
         (
             this.icon_set_dropdown_names().len(),
-            this.icon_theme_select
-                .read(cx)
-                .selected_index(cx)
-                .map(|ix| ix.row),
+            chosen_row(&this.icon_theme_select, cx),
         )
     });
     let last = count.saturating_sub(1);
@@ -4157,8 +4164,8 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
 /// A Link is underlined at rest only where the theme says so (M9-061):
 /// under ios-13 and material-3, whose installed 0.8.0 themes state
 /// `link.label(NONE).decoration` none, no underline is painted inside the
-/// resting Link and its info claims none and says `geometry::link` removes
-/// it; under kde-breeze one is, and its info claims it.
+/// resting Link and its info gives none; under kde-breeze one is, and its
+/// info gives it.
 #[gpui::test]
 fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -4194,23 +4201,32 @@ fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContex
             "{preset}: link.label(NONE) underlined is {underlined}, and the resting Link paints {painted} underlines"
         );
         let info = settle_on(&mut cx, &showcase, "basic-link");
-        let resting = info.as_ref().is_some_and(|info| {
-            info.colors
+        // The theme-drawn widgets::Link: its info states the resting
+        // underline's thickness, or none.
+        #[cfg(feature = "widgets")]
+        let resting = info.as_ref().and_then(|info| {
+            info.config
                 .iter()
-                .any(|c| c.role.starts_with("resting underline"))
+                .find(|note| note.what == "underline at rest")
+                .map(|note| !note.text.starts_with("none"))
         });
-        assert_eq!(
-            resting, underlined,
-            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info claims a resting underline: {resting}: {info:?}"
-        );
-        let removed = info.as_ref().is_some_and(|info| {
-            info.to_text().contains(
+        // gpui-component's Link: its info claims the line, or says
+        // `geometry::link` removes it.
+        #[cfg(not(feature = "widgets"))]
+        let resting = info.as_ref().and_then(|info| {
+            let claimed = info
+                .colors
+                .iter()
+                .any(|c| c.role.starts_with("resting underline"));
+            let removed = info.to_text().contains(
                 "geometry::link removes the resting underline; hover and press still underline",
-            )
+            );
+            (claimed != removed).then_some(claimed)
         });
         assert_eq!(
-            removed, !underlined,
-            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info says geometry::link removes the underline: {removed}: {info:?}"
+            resting,
+            Some(underlined),
+            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info gives a resting underline: {resting:?}: {info:?}"
         );
         assert!(
             info.as_ref()
@@ -4340,6 +4356,7 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
 /// padding that part states, and by `layout.container_margin` on a side it
 /// states none for (ISSUES D9), a card being a container -- each read from
 /// the installed 0.8.0 theme.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -5940,6 +5957,11 @@ fn a_tool_buttons_info_names_its_icon_theme(cx: &mut TestAppContext) {
 /// fills, `secondary_hover` and `secondary_active`, and none of the toolbar
 /// states kde-breeze states (`toolbar.button(PRESSED).fill`,
 /// `toolbar.button(HOVER).stroke.color`), which the Ghost does not paint.
+/// With the `widgets` feature the drawn icon button is the theme-drawn
+/// toolbar Button, which cannot take the gradient either: it draws
+/// gpui-component's ghost button in its place, its info names the home and
+/// claims no colour of the theme's, and under the pointer it paints the
+/// Ghost's hover fill.
 #[gpui::test]
 fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext) {
     use native_theme::{
@@ -6005,27 +6027,68 @@ fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext)
     let drawn = settle_on(&mut cx, &showcase, "basic-icon-copy");
     assert!(drawn.is_some(), "the Basic icon button shows no info");
     let Some(drawn) = drawn else { return };
-    let (hover, active) = tokens;
-    assert_eq!(
-        claim_of(&drawn, "secondary_hover"),
-        Some(hover),
-        "the fallen-back tool button does not claim the Ghost's hover fill: {drawn:?}"
-    );
-    assert_eq!(
-        claim_of(&drawn, "secondary_active"),
-        Some(active),
-        "the fallen-back tool button does not claim the Ghost's pressed fill: {drawn:?}"
-    );
-    for home in [
-        "toolbar.button(HOVER).fill",
-        "toolbar.button(PRESSED).fill",
-        "toolbar.button(HOVER).stroke.color",
-    ] {
-        assert_eq!(
-            claim_of(&drawn, home),
-            None,
-            "the fallen-back tool button claims {home}, which the Ghost does not paint: {drawn:?}"
+    let (hover_fill, active) = tokens;
+    // The theme-drawn Button cannot take the gradient either: it draws
+    // gpui-component's ghost button in its place, says so, names the home,
+    // and paints the Ghost's hover fill under the pointer.
+    #[cfg(feature = "widgets")]
+    {
+        let text = drawn.to_text();
+        assert!(
+            text.contains(
+                "gpui-component's own Button, in upstream's colours and sizes: the theme states \
+                 no value gpui can take at toolbar.button"
+            ) && text.contains("a toolbar's button falls back on gpui-component's ghost button"),
+            "the fallen-back tool button's info does not say it is gpui-component's ghost: {text}"
         );
+        assert!(
+            drawn.colors.is_empty(),
+            "the fallen-back tool button claims a colour of the theme's, which it does not paint: {drawn:?}"
+        );
+        // gpui-component's Ghost is filled with `accent` under the pointer,
+        // at half its opacity in a dark theme (button/button.rs,
+        // `ButtonVariant::hovered`).
+        let own = cx.update(|_window, cx| {
+            let t = Theme::global(cx);
+            if t.mode.is_dark() {
+                t.accent.opacity(0.5)
+            } else {
+                t.accent
+            }
+        });
+        let at = bounds_of(&mut cx, "basic-icon-copy").center();
+        hover(&mut cx, at);
+        pass_transitions(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, "basic-icon-copy"),
+            Some(own),
+            "the fallen-back tool button is not filled with the Ghost's hover fill under the pointer"
+        );
+        let _ = (hover_fill, active);
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        assert_eq!(
+            claim_of(&drawn, "secondary_hover"),
+            Some(hover_fill),
+            "the fallen-back tool button does not claim the Ghost's hover fill: {drawn:?}"
+        );
+        assert_eq!(
+            claim_of(&drawn, "secondary_active"),
+            Some(active),
+            "the fallen-back tool button does not claim the Ghost's pressed fill: {drawn:?}"
+        );
+        for home in [
+            "toolbar.button(HOVER).fill",
+            "toolbar.button(PRESSED).fill",
+            "toolbar.button(HOVER).stroke.color",
+        ] {
+            assert_eq!(
+                claim_of(&drawn, home),
+                None,
+                "the fallen-back tool button claims {home}, which the Ghost does not paint: {drawn:?}"
+            );
+        }
     }
 }
 
@@ -6199,25 +6262,77 @@ fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
 }
 
 /// The fill the panel toggle tagged `selector` paints with the pointer
-/// elsewhere: the checked variant's active colour while it is selected
+/// elsewhere, its transitions run out: while it is selected, the theme-drawn
+/// Button's `button.body(CHECKED; variant=Flat).fill`, or without the
+/// `widgets` feature the checked variant's active colour
 /// (button/button.rs:1424, `colors.active`, which
 /// `demo::ghost_checked_variant` fills with the flat button's
-/// checked fill where a rule states it, else `secondary_active`), and none
-/// at rest -- the variant is transparent there.
+/// checked fill where a rule states it, else `secondary_active`); and none
+/// at rest -- both are transparent there.
 fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpui::Hsla> {
     // The status bar's middle region holds nothing, so no widget there is
     // hovered.
     let middle = bounds_of(cx, CHROME_STATUS_BAR).center();
     hover(cx, middle);
-    draw(cx);
+    pass_transitions(cx);
     painted_fill(cx, selector)
+}
+
+/// How deep the line of `framed`, a resting framed button's body, lies
+/// inside its edge on each side, top, right, bottom, left, read from the
+/// theme: its width inside, half of it centred, none outside; `None` on a
+/// side that draws no line. A `widgets::Button` adds it to its padding.
+#[cfg(feature = "widgets")]
+fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
+    use native_theme::{Stroke, StrokeAlign};
+    let align = match &framed.stroke {
+        Stroke::Uniform { align, .. } => *align,
+        Stroke::Complex(sides) => sides.align,
+        _ => StrokeAlign::Inside,
+    };
+    let sides =
+        native_theme_gpui::widgets::stroke_sides_of(framed, "button.body").unwrap_or_default();
+    sides.map(|side| {
+        side.map(|(_, width)| match align {
+            StrokeAlign::Center => width / 2.0,
+            StrokeAlign::Outside => 0.0,
+            _ => width,
+        })
+    })
+}
+
+/// Let every transition a theme-drawn control started run to its end, and
+/// draw the frame after: a `widgets::Button` passes to a new state's, or a
+/// new theme's, colours over the part's transition.
+fn pass_transitions(cx: &mut VisualTestContext) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(2000));
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// What a selected panel toggle is filled with under the installed theme:
+/// the theme-drawn Button's `button.body(CHECKED; variant=Flat).fill`; `None`
+/// where that is transparent.
+#[cfg(feature = "widgets")]
+fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Option<gpui::Hsla> {
+    use native_theme::{ButtonQuery, WidgetState};
+    theme(cx, showcase)
+        .and_then(|r| {
+            crate::support::drawn_fill(
+                &r.button
+                    .body(ButtonQuery::flat().state(WidgetState::CHECKED)),
+            )
+        })
+        .filter(|fill| !fill.is_transparent())
 }
 
 /// What a selected panel toggle is filled with under the installed theme:
 /// `button.body(CHECKED; variant=Flat).fill` where a rule states it, else
 /// gpui-component's own selected ghost's `secondary_active` (0.8.0 spec §10, rule
 /// 0a).
-fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> gpui::Hsla {
+#[cfg(not(feature = "widgets"))]
+fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Option<gpui::Hsla> {
     use native_theme::{ButtonQuery, WidgetState};
     let checked = theme(cx, showcase).and_then(|r| {
         drawn_state_fill(
@@ -6225,10 +6340,10 @@ fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> gpu
                 .body(ButtonQuery::flat().state(WidgetState::CHECKED)),
         )
     });
-    match checked {
+    Some(match checked {
         Some(fill) => fill,
         None => cx.update(|_w, cx| Theme::global(cx).secondary_active),
-    }
+    })
 }
 
 /// Whether `inner` lies within `outer`, to a hundredth of a pixel.
@@ -6242,7 +6357,8 @@ fn within(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
 
 /// The side-panel toggle, selected while the panel is shown, is edged in the
 /// checked flat button's pen kde-breeze states,
-/// `button.body(CHECKED; variant=Flat).stroke.color`, through
+/// `button.body(CHECKED; variant=Flat).stroke.color`: the theme-drawn
+/// `widgets::Button`'s checked flat body, or without the `widgets` feature
 /// `native_theme_gpui::geometry::ghost_button_checked` (N4).
 #[gpui::test]
 fn the_open_side_panel_toggle_is_edged_in_the_checked_flat_pen(cx: &mut TestAppContext) {
@@ -6262,7 +6378,7 @@ fn the_open_side_panel_toggle_is_edged_in_the_checked_flat_pen(cx: &mut TestAppC
     );
     let middle = bounds_of(&mut cx, CHROME_STATUS_BAR).center();
     hover(&mut cx, middle);
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     assert_eq!(
         painted_edge(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
         pen,
@@ -6288,9 +6404,14 @@ fn the_side_panel_toggle_hides_and_shows_it(cx: &mut TestAppContext) {
         "the side-panel toggle at {toggle:?} is not in the status bar"
     );
     let selected = selected_fill(&mut cx, &showcase);
+    assert!(
+        selected.is_some(),
+        "kde-breeze paints its checked flat button with no fill, so the toggle's fill cannot \
+         tell selected from not"
+    );
     assert_eq!(
         toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
-        Some(selected),
+        selected,
         "the side-panel toggle is not selected while the side panel is shown"
     );
     let shown = bounds_of(&mut cx, CHROME_SIDE_PANEL);
@@ -6338,7 +6459,7 @@ fn the_side_panel_toggle_hides_and_shows_it(cx: &mut TestAppContext) {
     }
     assert_eq!(
         toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
-        Some(selected),
+        selected,
         "the side-panel toggle is not selected again with the side panel shown"
     );
 }
@@ -7115,50 +7236,89 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
             ChromeIcon::Missing(name)
         );
         let labelled = bounds_of(&mut cx, selector);
-        // In `button.label(NONE)`'s size and weight where the installed
-        // 0.8.0 theme states a font gpui can letter it in
-        // (`native_theme_gpui::geometry::button_label`, demo::labelled), else in a Small
-        // Button's `text_sm`.
-        let font = read(&mut cx, &showcase, |_this, cx| {
-            crate::support::value(cx, |r| {
-                let f = r.button.label(native_theme::WidgetState::NONE);
-                native_theme_gpui::label_font_unmapped(&f, "button.label(NONE)")
-                    .is_none()
-                    .then(|| (px(f.size_px), gpui::FontWeight(f32::from(f.weight))))
-            })
-            .flatten()
-        });
-        let expected = cx.update(|window, _| {
-            let rem = window.rem_size();
-            let text = gpui::SharedString::from(tooltip);
-            let mut style = window.text_style();
-            let size = match font {
-                Some((size, weight)) => {
-                    style.font_weight = weight;
-                    size
-                }
-                None => rems(0.875).to_pixels(rem),
+        // The theme-drawn flat Button, checked while the panel is open: its
+        // label in `button.label`'s font at that query, padded by its own
+        // padding, else gpui-component's medium button's, and the part of
+        // the resting framed button's line inside the edge.
+        #[cfg(feature = "widgets")]
+        let expected = {
+            use native_theme::{ButtonQuery, WidgetState};
+            let query = ButtonQuery::flat().state(WidgetState::CHECKED);
+            let theme = theme(&mut cx, &showcase);
+            assert!(theme.is_some(), "no 0.8.0 theme is installed");
+            let Some(r) = theme else { return };
+            let f = r.button.label(query);
+            let text = cx.update(|window, _| {
+                let text = gpui::SharedString::from(tooltip);
+                let mut style = window.text_style();
+                style.font_weight = gpui::FontWeight(f32::from(f.weight));
+                let run = style.to_run(text.len());
+                window
+                    .text_system()
+                    .shape_line(text, px(f.size_px), &[run], None)
+                    .width()
+            });
+            let [_, right, _, left] = native_theme_gpui::padding_of(&r.button.body(query));
+            let [_, band_right, _, band_left] =
+                framed_band_inside(&r.button.body(ButtonQuery::default()));
+            let upstream = cx.update(|window, _| {
+                native_theme_gpui::widgets::BUTTON_PADDING_X.to_pixels(window.rem_size())
+            });
+            let side = |v: Option<f32>, band: Option<f32>| match (v, band) {
+                (Some(v), Some(band)) => px(v + band),
+                (Some(v), None) => px(v),
+                (None, _) => upstream,
             };
-            let run = style.to_run(text.len());
-            window
-                .text_system()
-                .shape_line(text, size, &[run], None)
-                .width()
-        });
-        // Padded by the theme's button padding where it states a side, and
-        // by the Small Button's own `px_2` where not (demo::tool_button_box).
-        let sides = cx.update(|_, cx| {
-            crate::support::value(cx, |r| {
-                let [_, right, _, left] =
-                    native_theme_gpui::padding_of(&r.button.body(native_theme::WidgetState::NONE));
-                (left, right)
-            })
-        });
-        let upstream = cx.update(|window, _| rems(0.5).to_pixels(window.rem_size()));
-        let side = |v: Option<f32>| v.map_or(upstream, px);
-        let expected = match sides {
-            Some((left, right)) => expected + side(left) + side(right),
-            None => expected + upstream * 2.,
+            text + side(left, band_left) + side(right, band_right)
+        };
+        #[cfg(not(feature = "widgets"))]
+        let expected = {
+            // In `button.label(NONE)`'s size and weight where the installed
+            // 0.8.0 theme states a font gpui can letter it in
+            // (`native_theme_gpui::geometry::button_label`, demo::labelled), else in a Small
+            // Button's `text_sm`.
+            let font = read(&mut cx, &showcase, |_this, cx| {
+                crate::support::value(cx, |r| {
+                    let f = r.button.label(native_theme::WidgetState::NONE);
+                    native_theme_gpui::label_font_unmapped(&f, "button.label(NONE)")
+                        .is_none()
+                        .then(|| (px(f.size_px), gpui::FontWeight(f32::from(f.weight))))
+                })
+                .flatten()
+            });
+            let expected = cx.update(|window, _| {
+                let rem = window.rem_size();
+                let text = gpui::SharedString::from(tooltip);
+                let mut style = window.text_style();
+                let size = match font {
+                    Some((size, weight)) => {
+                        style.font_weight = weight;
+                        size
+                    }
+                    None => rems(0.875).to_pixels(rem),
+                };
+                let run = style.to_run(text.len());
+                window
+                    .text_system()
+                    .shape_line(text, size, &[run], None)
+                    .width()
+            });
+            // Padded by the theme's button padding where it states a side, and
+            // by the Small Button's own `px_2` where not (demo::tool_button_box).
+            let sides = cx.update(|_, cx| {
+                crate::support::value(cx, |r| {
+                    let [_, right, _, left] = native_theme_gpui::padding_of(
+                        &r.button.body(native_theme::WidgetState::NONE),
+                    );
+                    (left, right)
+                })
+            });
+            let upstream = cx.update(|window, _| rems(0.5).to_pixels(window.rem_size()));
+            let side = |v: Option<f32>| v.map_or(upstream, px);
+            match sides {
+                Some((left, right)) => expected + side(left) + side(right),
+                None => expected + upstream * 2.,
+            }
         };
         // gpui places elements on the device's pixel grid.
         assert!(
@@ -7171,6 +7331,15 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
             "{selector} at {labelled:?} is no wider than with its icon at {with_icon:?}"
         );
         let info = settle_on(&mut cx, &showcase, selector);
+        #[cfg(feature = "widgets")]
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title() == "Button · Flat, checked"
+                    && claim_by_role(info, "icon").is_none()
+                    && claim_by_role(info, "text").is_some()),
+            "{selector} with no icon of the chosen set is not a labelled checked flat Button: {info:?}"
+        );
+        #[cfg(not(feature = "widgets"))]
         assert_eq!(
             info.as_ref().map(|info| info.title()).as_deref(),
             Some("Button · Ghost, labelled, selected"),
@@ -7360,9 +7529,16 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Buttons);
     let mut texts = Vec::new();
+    // Each widget's own name of the variant: the crate's Button's and
+    // gpui-component's.
+    let danger = if cfg!(feature = "widgets") {
+        "Button · Destructive"
+    } else {
+        "Button · Danger"
+    };
     for (selector, title) in [
         (BUTTONS_PRIMARY, "Button · Primary"),
-        (BUTTONS_DANGER, "Button · Danger"),
+        (BUTTONS_DANGER, danger),
     ] {
         let at = bounds_of(&mut cx, selector).center();
         hover(&mut cx, at);
@@ -7380,6 +7556,26 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
     assert!(
         texts.first() != texts.get(1),
         "the Primary and the Danger Button show the same info: {texts:?}"
+    );
+}
+
+/// Take the native theme out, so the showcase draws gpui-component's own
+/// controls under its gpui-component theme, and draw the frame that follows.
+#[cfg(any(
+    feature = "widgets",
+    all(feature = "svg-rasterize", feature = "lucide-icons")
+))]
+fn without_native_theme(cx: &mut VisualTestContext) {
+    cx.update(|_window, cx| {
+        if cx.has_global::<native_theme_gpui::NativeTheme>() {
+            cx.remove_global::<native_theme_gpui::NativeTheme>();
+        }
+    });
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        cx.update(|_window, cx| cx.native_theme().is_none()),
+        "the native theme is still installed"
     );
 }
 
@@ -7548,10 +7744,11 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
 
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
-/// `button.body(DEFAULT).fill`, it is filled with that at rest
-/// (`native_theme_gpui::geometry::default_button_rest`) and its info claims it; with the
+/// `button.body(DEFAULT).fill`, the theme-drawn Button (G3, Q8) is filled
+/// with that at rest and its info claims it; with the
 /// fill patched to the theme's `colors.window.border`, the button and its
 /// claim follow.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContext) {
     use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
@@ -7588,6 +7785,11 @@ fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContex
         }
         hover(&mut cx, point(px(1200.), px(8900.)));
         draw(&mut cx);
+        // The theme-drawn button's colours pass to the new theme's over its
+        // transition.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(2000));
+        draw(&mut cx);
         assert_eq!(
             painted_fill(&mut cx, ID),
             fill,
@@ -7596,7 +7798,9 @@ fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContex
         let info = settle_on(&mut cx, &showcase, ID);
         assert_eq!(
             info.as_ref()
-                .and_then(|i| claim_of(i, "button.body(DEFAULT).fill")),
+                .filter(|i| i.variant.as_deref().is_some_and(|v| v.contains("default")))
+                .and_then(|i| claim_by_role(i, "fill"))
+                .map(|c| c.value),
             fill,
             "patched {patched}: the dialog default button's info does not claim button.body(DEFAULT).fill: {info:?}"
         );
@@ -8841,9 +9045,9 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
 }
 
 /// The Basic page's disabled Button is filled with the platform's disabled
-/// fill, through `geometry::button_disabled` -- not with upstream's
+/// fill, faded by `button.disabled_opacity` -- not with upstream's
 /// `input_background()` at half opacity (button/button.rs:1463-1467) -- in
-/// either mode, and its info names the builder.
+/// either mode, and its info names the fade.
 #[gpui::test]
 fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestAppContext) {
     const DISABLED: &str = "basic-button-disabled";
@@ -8879,8 +9083,8 @@ fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestApp
         );
         assert!(
             info.as_ref()
-                .is_some_and(|i| i.to_text().contains("geometry::button_disabled")),
-            "in {item} mode the disabled Button's info names no geometry::button_disabled: {info:?}"
+                .is_some_and(|i| i.to_text().contains("button.disabled_opacity")),
+            "in {item} mode the disabled Button's info names no button.disabled_opacity: {info:?}"
         );
     }
 }
@@ -9031,7 +9235,9 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
 /// `combo_box.field(NONE).fill`, which the showcase paints under the
 /// trigger over upstream's `input_background()`, and a hovered row is
 /// accent at 70% (searchable_list/item.rs:117) -- checked against that
-/// line, since no row is drawn while the popup is shut.
+/// line, since no row is drawn while the popup is shut. The theme-drawn
+/// drop-down (`widgets::DropDown`) paints the hovered field's own fill and
+/// names the current row's `combo_box.item(SELECTED).fill`.
 #[gpui::test]
 fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -9041,48 +9247,89 @@ fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut T
         cx.update(|_w, cx| Theme::global(cx).mode.is_dark()),
         "Theme > Dark did not reach Theme::mode, so this proves nothing"
     );
+    #[cfg(feature = "widgets")]
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     let info = settle_on(&mut cx, &showcase, PROBE_COMBOBOX);
     let r = theme(&mut cx, &showcase);
     let fill = r
         .as_ref()
         .and_then(|r| drawn_fill(&r.combo_box.field(WidgetState::NONE)));
-    let row = cx.update(|_w, cx| Theme::global(cx).accent.opacity(0.7));
-    let swatch = info.as_ref().and_then(|info| {
-        info.colors
-            .iter()
-            .find(|c| c.role == "trigger fill")
-            .map(|c| c.value)
-    });
-    assert!(
-        fill.is_some(),
-        "no 0.8.0 theme is installed, or it states no drop-down fill"
-    );
-    assert_eq!(
-        swatch, fill,
-        "the preset Combobox's fill swatch is not combo_box.field(NONE).fill: {info:?}"
-    );
-    // `settle_on` leaves the pointer on the Combobox, so the surface under
-    // its trigger shows `combo_box.field(HOVER).fill` over the fill, where a
-    // rule states it.
-    let hovered = fill.map(|fill| {
-        r.as_ref()
-            .and_then(|r| drawn_state_fill(&r.combo_box.field(WidgetState::HOVER)))
-            .map_or(fill, |hover| source_over(fill, hover))
-    });
-    assert_eq!(
-        painted_fill(&mut cx, PROBE_COMBOBOX),
-        hovered,
-        "the fill painted under the hovered preset Combobox is not combo_box.field(HOVER).fill \
+    // The theme-drawn drop-down: its fill swatch is the field's at rest, the
+    // field under the pointer is the hovered part's fill, and the current
+    // row's swatch is `combo_box.item(SELECTED).fill`.
+    #[cfg(feature = "widgets")]
+    {
+        let swatch = info
+            .as_ref()
+            .and_then(|info| claim_of(info, "combo_box.field(NONE).fill"));
+        assert!(
+            fill.is_some(),
+            "no 0.8.0 theme is installed, or it states no drop-down fill"
+        );
+        assert_eq!(
+            swatch, fill,
+            "the preset drop-down's fill swatch is not combo_box.field(NONE).fill: {info:?}"
+        );
+        let hovered = r
+            .as_ref()
+            .and_then(|r| drawn_fill(&r.combo_box.field(WidgetState::HOVER)));
+        assert!(hovered.is_some(), "the hovered drop-down states no fill");
+        assert_eq!(
+            painted_fill(&mut cx, PROBE_COMBOBOX),
+            hovered,
+            "the fill painted under the hovered preset drop-down is not combo_box.field(HOVER).fill"
+        );
+        let row = r
+            .as_ref()
+            .and_then(|r| drawn_fill(&r.combo_box.item(WidgetState::SELECTED)));
+        assert!(row.is_some(), "the theme states no current row's fill");
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_of(info, "combo_box.item(SELECTED).fill")),
+            row,
+            "the preset drop-down's current row swatch is not combo_box.item(SELECTED).fill: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let row = cx.update(|_w, cx| Theme::global(cx).accent.opacity(0.7));
+        let swatch = info.as_ref().and_then(|info| {
+            info.colors
+                .iter()
+                .find(|c| c.role == "trigger fill")
+                .map(|c| c.value)
+        });
+        assert!(
+            fill.is_some(),
+            "no 0.8.0 theme is installed, or it states no drop-down fill"
+        );
+        assert_eq!(
+            swatch, fill,
+            "the preset Combobox's fill swatch is not combo_box.field(NONE).fill: {info:?}"
+        );
+        // `settle_on` leaves the pointer on the Combobox, so the surface under
+        // its trigger shows `combo_box.field(HOVER).fill` over the fill, where a
+        // rule states it.
+        let hovered = fill.map(|fill| {
+            r.as_ref()
+                .and_then(|r| drawn_state_fill(&r.combo_box.field(WidgetState::HOVER)))
+                .map_or(fill, |hover| source_over(fill, hover))
+        });
+        assert_eq!(
+            painted_fill(&mut cx, PROBE_COMBOBOX),
+            hovered,
+            "the fill painted under the hovered preset Combobox is not combo_box.field(HOVER).fill \
          over combo_box.field(NONE).fill"
-    );
-    let hover = info
-        .as_ref()
-        .and_then(|info| info.colors.iter().find(|c| c.role.starts_with("row hover")));
-    assert_eq!(
-        hover.map(|c| c.value),
-        Some(row),
-        "the preset Combobox's row hover swatch is not accent at 70%: {info:?}"
-    );
+        );
+        let hover = info
+            .as_ref()
+            .and_then(|info| info.colors.iter().find(|c| c.role.starts_with("row hover")));
+        assert_eq!(
+            hover.map(|c| c.value),
+            Some(row),
+            "the preset Combobox's row hover swatch is not accent at 70%: {info:?}"
+        );
+    }
 }
 
 /// Settle on each selector of `cases` in turn, assert the info shown is
@@ -10977,8 +11224,10 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
 /// Button in the Overlays page's Dialog shows the Button, and over the
 /// Dialog's surface beside it, the Dialog. Motion is reduced, so the
 /// Dialog's note about its entrance says it does not slide in.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog(cx: &mut TestAppContext) {
+    use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Overlays);
@@ -11020,6 +11269,34 @@ fn a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog(cx: &m
         animation.as_deref().is_some_and(|t| t.starts_with("none")),
         "motion is reduced, and the Dialog's animation note does not say it appears at once: {animation:?}"
     );
+}
+
+/// The Overlays page's Dialog is the connector's, drawn from the theme, and
+/// its body reports it; OK and Cancel close it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    for button in ["native-dialog-accept", "native-dialog-reject"] {
+        click(&mut cx, OVERLAYS_DIALOG_TRIGGER);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds("native-dialog-0").is_some(),
+            "the connector's Dialog did not open"
+        );
+        let info = settle_on(&mut cx, &showcase, "overlays-dialog-content");
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title() == "Dialog · Confirm Action"
+                    && info.config.iter().any(|n| n.what == "drawn by")),
+            "the body does not report the connector's Dialog: {info:?}"
+        );
+        click(&mut cx, button);
+        draw(&mut cx);
+        assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+    }
 }
 
 /// The showcase applies the theme's dialog entrance and tooltip delay, and
@@ -11083,13 +11360,16 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
             );
         }
 
-        // Every kind of dialog the showcase opens: the Dialog (the palette's
-        // and the About dialog's take the same `demo::dialog_frame`) and the
-        // AlertDialog, which applies the entrance itself.
-        for (trigger, selector) in [
+        // Every kind of dialog of gpui-component's the showcase opens: the
+        // Dialog without `widgets` (the palette's and the About dialog's
+        // take the same `demo::dialog_frame`) and the AlertDialog, which
+        // applies the entrance itself.
+        let dialogs: &[(&str, &str)] = &[
+            #[cfg(not(feature = "widgets"))]
             (OVERLAYS_DIALOG_TRIGGER, "overlays-dialog-title"),
             (PROBE_ALERT_DIALOG, "overlays-alert-dialog-title"),
-        ] {
+        ];
+        for &(trigger, selector) in dialogs {
             show(&mut cx, &showcase, Page::Overlays);
             click(&mut cx, trigger);
             draw(&mut cx);
@@ -11187,7 +11467,7 @@ fn a_dialog_entrance_stated_without_motion_says_the_dialog_appears_at_once() {
 /// Each dialog the showcase builds reads the theme's entrance once
 /// (`demo::themed_entrance`), and its info and its drawing take that one
 /// value: the command palette, the About dialog, the Overlays page's Dialog
-/// and its AlertDialog, each built once.
+/// without `widgets`, and its AlertDialog, each built once.
 #[gpui::test]
 fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -11207,7 +11487,7 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
         )
     });
     type Build = fn(&Parts, &mut App);
-    let builds: [(&str, Build); 4] = [
+    let builds: &[(&str, Build)] = &[
         ("the command palette", |(ui, state, ..), cx| {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::command_palette(ui, cx, dialog, state, Vec::new(), "set".into());
@@ -11216,6 +11496,7 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::about(ui, cx, dialog, "name", "url");
         }),
+        #[cfg(not(feature = "widgets"))]
         ("the Overlays page's Dialog", |(ui, _, icon, _), cx| {
             let dialog = gpui_component::dialog::Dialog::new(cx);
             let _ = crate::demo::confirm_dialog(ui, cx, dialog, icon);
@@ -11236,9 +11517,8 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
     }
 }
 
-/// The Overlays page's two Sheets show different infos (showcase-app spec §4.3.2): the
-/// one at the right edge and the one at the bottom edge are edged on
-/// different sides, and only the right one clears the title bar.
+/// The Overlays page's two Sheets show different infos (showcase-app spec §4.3.2):
+/// one at the right edge and one at the bottom edge.
 #[gpui::test]
 fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -11260,9 +11540,7 @@ fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext
         click(&mut cx, trigger);
         draw(&mut cx);
         texts.extend(settle_on_each(&mut cx, &showcase, &[(title, expected)]));
-        cx.update(|window, cx| window.close_sheet(cx));
-        cx.run_until_parked();
-        draw(&mut cx);
+        press(&mut cx, "escape");
     }
     assert!(
         texts.first() != texts.get(1),
@@ -11969,6 +12247,17 @@ fn a_chrome_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
          button at {iconic:?}, so it drew something in place of its label"
     );
     let info = settle_on(&mut cx, &showcase, CHROME_TOOLBAR_PALETTE);
+    // The theme-drawn toolbar Button's info claims no icon colour where it
+    // shows no icon.
+    #[cfg(feature = "widgets")]
+    assert!(
+        info.as_ref()
+            .is_some_and(|info| info.title() == "Button · Toolbar"
+                && claim_by_role(info, "icon").is_none()
+                && claim_by_role(info, "text").is_some()),
+        "the Command Palette button with no icon of the chosen set is not a labelled toolbar Button: {info:?}"
+    );
+    #[cfg(not(feature = "widgets"))]
     assert_eq!(
         info.as_ref().map(|info| info.title()).as_deref(),
         Some("Button · Toolbar, labelled"),
@@ -12062,14 +12351,14 @@ fn the_theme_error_alerts_icon_follows_the_chosen_set(cx: &mut TestAppContext) {
 
 /// The page samples that show an icon, as (the page they are on, the
 /// selector of the info that reports the icon, the IconName they show): the
-/// Buttons page's icon Button, its two loading Buttons' spinners and its
-/// Toggle, the Inputs page's input groups, the Data page's Attachment, the Feedback
-/// page's Empty state and Plain Marker, the Layout page's Collapsible toggle
-/// (open at start) and icon Stepper, and the Overlays page's menu rows.
-const PAGE_SAMPLE_ICONS: [(Page, &str, IconName); 15] = [
+/// Buttons page's icon Button and its Toggle, the Inputs page's input groups,
+/// the Data page's Attachment, the Feedback page's Empty state and Plain
+/// Marker, the Layout page's Collapsible toggle (open at start) and icon
+/// Stepper, and the Overlays page's menu rows. The loading Buttons are
+/// theme-drawn under a native theme, and turn the theme's spinner, not a
+/// sample icon (`the_loading_buttons_turn_the_pages_spinner`).
+const PAGE_SAMPLE_ICONS: [(Page, &str, IconName); 13] = [
     (Page::Buttons, "buttons-icon-search", IconName::Search),
-    (Page::Buttons, "buttons-loading", IconName::Loader),
-    (Page::Buttons, BUTTONS_LOADING_NO_ICON, IconName::Loader),
     (Page::Buttons, "buttons-toggle-star", IconName::Star),
     (Page::Inputs, "inputs-input-groups", IconName::Search),
     (Page::Inputs, "inputs-input-groups", IconName::Copy),
@@ -12213,13 +12502,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
             "with Material chosen, {selector}'s icon is not Material's own, or not absent"
         );
         let info = settle_on(&mut cx, &showcase, selector);
-        // A loading Button given no icon turns its Spinner's own Loader
-        // (button/button.rs:843-852), and says so.
-        let start = if matches!(name, IconName::Loader) && !icon.drawn.shown() {
-            "gpui-component's own Loader, the Spinner's default".to_string()
-        } else {
-            icon_note_start(&icon.drawn, "material")
-        };
+        let start = icon_note_start(&icon.drawn, "material");
         assert!(
             info.as_ref().is_some_and(|info| info_says(info, &start)),
             "with Material chosen, {selector} does not say its icon is {start:?}: {info:?}"
@@ -12274,11 +12557,7 @@ fn a_page_sample_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
             "{selector}'s icon was taken out of the gallery, and it is still {drawn:?}"
         );
         let info = settle_on(&mut cx, &showcase, selector);
-        let start = if matches!(name, IconName::Loader) {
-            "gpui-component's own Loader, the Spinner's default".to_string()
-        } else {
-            icon_note_start(&drawn, "material")
-        };
+        let start = icon_note_start(&drawn, "material");
         assert!(
             info.as_ref().is_some_and(|info| info_says(info, &start)),
             "{selector} does not say what it draws for the icon it lacks, {start:?}: {info:?}"
@@ -13070,7 +13349,7 @@ fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
 /// Its glyphs then read B, r, z and e in the one and the matched e, e in the
 /// other. Read in the GPUI Fast form, which paints glyphs under
 /// [`PaintedGlyphs`].
-#[cfg(feature = "gpui-fast")]
+#[cfg(all(feature = "gpui-fast", not(feature = "widgets")))]
 #[gpui::test]
 fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext) {
     let mut app = TestAppContext::build_with_text_system(
@@ -13145,6 +13424,112 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
         "no selected row draws Breeze's matched ee in the highlight colour {highlight:?} laid \
          over the row's text colour {s:?}, {m:?}, and the rest in {s:?} under \
          {matched_apart:?}: {lines:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Inputs page's searchable drop-down, the theme-drawn one, marks a
+/// match as kde-breeze marks a found text (K71): typing "ee" leaves Breeze
+/// and Breeze Dark; Breeze's matched e, e lie on one fill in `colors.find_highlight`, the
+/// letters in the row's own colour, as the rest of the row's. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
+#[gpui::test]
+fn the_drop_down_marks_its_match_on_the_find_highlight(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    without_motion(&mut cx);
+    lay_palette(&mut cx, &showcase, crate::support::NO_PALETTE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let mark = theme(&mut cx, &showcase)
+        .and_then(|r| r.colors.find_highlight)
+        .map(crate::info::stated);
+    assert!(mark.is_some(), "kde-breeze states no colors.find_highlight");
+    show(&mut cx, &showcase, Page::Inputs);
+    click(&mut cx, crate::INPUTS_SELECT_HIGHLIGHT);
+    cx.simulate_input("ee");
+    cx.run_until_parked();
+    draw(&mut cx);
+    // Breeze and Breeze Dark hold ee; Breeze is the first row left.
+    let row = cx.debug_bounds("native-drop-row-0-0");
+    assert!(
+        row.is_some() && cx.debug_bounds("native-drop-row-0-1").is_some(),
+        "typing ee does not leave Breeze and Breeze Dark"
+    );
+    assert!(
+        cx.debug_bounds("native-drop-row-0-2").is_none(),
+        "typing ee leaves rows without it"
+    );
+    let Some(row) = row else { return };
+    // Glyphs of the page under the open list fall inside the row too, on
+    // lines of their own: each line of the row's glyphs, and how many of it
+    // each mark holds.
+    let (marks, lines) = cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        let mut glyphs: Vec<_> = scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| row.contains(&b.origin))
+            .collect();
+        glyphs.sort_by(|a, b| {
+            let (a, b) = (a.0.origin, b.0.origin);
+            a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0))
+        });
+        let lines: Vec<Vec<_>> = glyphs
+            .chunk_by(|a, b| a.0.origin.y == b.0.origin.y)
+            .map(<[_]>::to_vec)
+            .collect();
+        let marks: Vec<Vec<usize>> = scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                // The same colour, read back through gpui's conversions.
+                let near = |a: gpui::Hsla, b: gpui::Hsla| {
+                    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+                    [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a]
+                        .iter()
+                        .all(|d| d.abs() < 1e-3)
+                };
+                mark.zip(q.background.as_solid())
+                    .is_some_and(|(m, c)| near(m, c))
+            })
+            .filter(|q| row.intersects(&q.bounds))
+            .map(|q| {
+                lines
+                    .iter()
+                    .map(|line| {
+                        line.iter()
+                            .filter(|(b, _)| q.bounds.contains(&b.origin))
+                            .count()
+                    })
+                    .collect()
+            })
+            .collect();
+        (marks, lines)
+    });
+    assert_eq!(marks.len(), 1, "one mark in Breeze's row: {marks:?}");
+    // Breeze's line: six letters, the mark round two of them.
+    let breeze = marks.first().and_then(|held| {
+        held.iter()
+            .zip(&lines)
+            .find(|(held, line)| **held == 2 && line.len() == 6)
+            .map(|(_, line)| line)
+    });
+    assert!(
+        breeze.is_some(),
+        "no line of six letters with the mark round two of them: {marks:?}, {lines:?}"
+    );
+    let letters = breeze.map(Vec::as_slice).unwrap_or_default();
+    assert!(
+        letters
+            .iter()
+            .all(|(_, colour)| Some(*colour) == letters.first().map(|(_, first)| *first)),
+        "the matched letters do not keep the row's colour: {letters:?}"
     );
     drop(cx);
     app.run_until_parked();
@@ -13368,12 +13753,15 @@ fn any_fill_inside(cx: &mut VisualTestContext, bounds: Bounds<Pixels>) -> bool {
     })
 }
 
-/// Ctrl+F (Cmd+F on macOS) in the code editor opens gpui-component's search
-/// panel (gpui-base input/base/state.rs, the `Search` binding), which holds
-/// the whole-word toggle the editor's Widget Info states: a Button named
-/// Whole Word, painting no fill at rest nor after a click turns it on, which
-/// it then reports as on (gpui-component button/button.rs, the `Self::Text`
-/// arms of `ButtonVariant`; its `aria_toggled`). The focus Ctrl+F moves goes to the panel's query
+/// Ctrl+F (Cmd+F on macOS) in the code editor opens the connector's search
+/// panel (`widgets::CodeEditor`), whose whole-word toggle is a flat button,
+/// without a fill at rest and filled once a click turns it on, which it then
+/// reports as on. Without the theme-drawn widgets it is gpui-component's
+/// panel (gpui-base input/base/state.rs, the `Search` binding), whose
+/// whole-word toggle the editor's Widget Info states: a Button named
+/// Whole Word, painting no fill at rest nor after a click turns it on
+/// (gpui-component button/button.rs, the `Self::Text`
+/// arms of `ButtonVariant`; its `aria_toggled`). The focus Ctrl+F moves goes to that panel's query
 /// field, which is marked on neither engine, the band nor the line
 /// ([`focus_marks`]): the panel builds it `focus_bordered(false)`
 /// (gpui-component input/search.rs, `SearchPanel`), so this focus cannot
@@ -13384,7 +13772,7 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
     show(&mut cx, &showcase, Page::Typography);
     let claimed = read(&mut cx, &showcase, |_, cx| {
         let t = Theme::global(cx);
-        let info = crate::info::typography::editor(t);
+        let info = crate::info::typography::own_search(crate::info::WidgetInfo::new("Editor"), t);
         let of = |role: &str| {
             info.colors
                 .iter()
@@ -13419,6 +13807,12 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
     let Some(toggle) = toggle else {
         return;
     };
+    let ours = cfg!(feature = "widgets");
+    assert_eq!(
+        cx.debug_bounds("native-search-panel").is_some(),
+        ours,
+        "the connector's search panel"
+    );
     assert!(
         !any_fill_inside(&mut cx, toggle),
         "the whole-word toggle paints a fill at rest"
@@ -13433,12 +13827,14 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
     let Some(query) = query else {
         return;
     };
-    let (band, line) = focus_marks(&mut cx, query);
-    assert_eq!(
-        (band.len(), line.len()),
-        (0, 0),
-        "the search panel's query field, built focus_bordered(false), is marked"
-    );
+    if !ours {
+        let (band, line) = focus_marks(&mut cx, query);
+        assert_eq!(
+            (band.len(), line.len()),
+            (0, 0),
+            "the search panel's query field, built focus_bordered(false), is marked"
+        );
+    }
     click_at(&mut cx, toggle.center());
     let on = cx.update(|window, _| {
         gpui_kit::test::TestQueryExt::find_all_by_label(window, "Whole Word")
@@ -13452,9 +13848,14 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
         "a click leaves the whole-word toggle reporting it is not on (gpui-component \
          input/search.rs, SearchPanel: toggled(is_whole_word))"
     );
-    assert!(
-        !any_fill_inside(&mut cx, toggle),
-        "the whole-word toggle paints a fill once a click turned it on"
+    // Past the fade of a theme that fades the fill in.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(
+        any_fill_inside(&mut cx, toggle),
+        ours,
+        "the whole-word toggle's fill once a click turned it on"
     );
 }
 
@@ -14258,6 +14659,7 @@ fn the_menus_danger_item_is_lettered_in_danger(base: &mut TestAppContext) {
 /// `layer` over `base`, straight-alpha source-over in sRGB, written out here
 /// so a layered fill the showcase paints is checked against the rule rather
 /// than against `native_theme_gpui::layer_over`, which it calls.
+#[cfg(not(feature = "widgets"))]
 fn source_over(base: gpui::Hsla, layer: gpui::Hsla) -> gpui::Hsla {
     if layer.a >= 1.0 {
         return layer;
@@ -16463,7 +16865,7 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
-    use crate::demo::{FramedField, combo_look, framed};
+    use crate::demo::{FramedField, framed};
     use crate::info::inputs::{FieldTaken, framed_field, input};
     use native_theme::{ComboBoxRule, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -16531,8 +16933,8 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
         "the field's info does not say its stroke is none: {info:?}"
     );
     assert!(
-        combo_look(&r).is_ok(),
-        "a drop-down stroked as none keeps upstream's fill and edge"
+        native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE).is_ok(),
+        "widgets::DropDown does not draw a drop-down stroked as none in the theme's look"
     );
     let field = "basic-input-placeholder";
     hover(&mut cx, point(px(4.), px(4.)));
@@ -16637,8 +17039,37 @@ fn a_field_stroked_as_none_in_a_state_is_framed_without_that_edge() {
 }
 
 /// A hovered drop-down whose `HOVER` rule states no stroke: its look
+/// (`widgets::DropDownLook`) frames the hovered field with a stroke of no
+/// width, where the field at rest keeps its edge.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
+    use native_theme::WidgetState;
+    let (r, _) = stroked_as_none_in(WidgetState::HOVER);
+    let look = native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE);
+    assert!(look.is_ok(), "{look:?}");
+    let Ok(look) = look else { return };
+    let hovered = &look.field.hovered;
+    assert_eq!(
+        crate::info::stroke_width_of(hovered),
+        Some(0.0),
+        "the hovered field is stroked: {hovered:?}"
+    );
+    assert!(
+        crate::info::stroke_color_of(hovered).is_none(),
+        "the hovered field has an edge colour: {hovered:?}"
+    );
+    assert!(
+        crate::info::stroke_color_of(&look.field.rest).is_some_and(|edge| !edge.is_transparent()),
+        "the field at rest lost its edge: {:?}",
+        look.field.rest
+    );
+}
+
+/// A hovered drop-down whose `HOVER` rule states no stroke: its look
 /// (`demo::combo_look`) has a transparent hover edge, which the edge drawn
 /// under the trigger takes in place of the one at rest.
+#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
     use native_theme::WidgetState;
@@ -16911,14 +17342,34 @@ fn a_native_selects_info_claims_no_upstream_trigger_text(cx: &mut TestAppContext
         None,
         "the Select's info claims upstream's foreground trigger text under a native theme: {info:?}"
     );
-    let trigger = info
-        .as_ref()
-        .and_then(|info| info.instance.iter().find(|n| n.what == "trigger text"));
-    assert!(
-        trigger.is_some_and(|n| n.text.contains("combo_box.label(NONE).color")
-            && n.text.contains("geometry::select")),
-        "the Select's info does not say geometry::select letters its trigger in combo_box.label(NONE).color: {info:?}"
-    );
+    #[cfg(feature = "widgets")]
+    {
+        let r = theme(&mut cx, &showcase);
+        let label = r.as_ref().and_then(|r| {
+            native_theme_gpui::text_color_of(&r.combo_box.label(native_theme::WidgetState::NONE))
+        });
+        assert!(
+            label.is_some(),
+            "kde-breeze states no drop-down label colour"
+        );
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_of(info, "combo_box.label(NONE).color")),
+            label,
+            "widgets::DropDown's info does not claim its trigger text in combo_box.label(NONE).color: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let trigger = info
+            .as_ref()
+            .and_then(|info| info.instance.iter().find(|n| n.what == "trigger text"));
+        assert!(
+            trigger.is_some_and(|n| n.text.contains("combo_box.label(NONE).color")
+                && n.text.contains("geometry::select")),
+            "the Select's info does not say geometry::select letters its trigger in combo_box.label(NONE).color: {info:?}"
+        );
+    }
     // Without a native theme no refinement letters it, and upstream's
     // foreground stands.
     let theme = cx.update(|_w, cx| Theme::global(cx).clone());
@@ -19146,9 +19597,23 @@ fn icon_theme_row_exists(
         let select = showcase.read(cx).icon_theme_select.clone();
         select.update(cx, |select, cx| {
             select.set_selected_value(&label, window, cx);
-            select.selected_index(cx).is_some()
-        })
+        });
+        chosen_row(&select, cx).is_some()
     })
+}
+
+/// The row of `select`'s first choice.
+fn chosen_row(
+    select: &Entity<
+        crate::app::ChoiceState<gpui_component::select::SearchableVec<gpui::SharedString>>,
+    >,
+    cx: &gpui::App,
+) -> Option<usize> {
+    #[cfg(feature = "widgets")]
+    let row = select.read(cx).selected_index();
+    #[cfg(not(feature = "widgets"))]
+    let row = select.read(cx).selected_index(cx);
+    row.map(|ix| ix.row)
 }
 
 /// The icon-theme Select follows the preset: its rows are rebuilt on every
@@ -19370,11 +19835,12 @@ fn the_default_row_and_the_status_bar_name_one_preset(cx: &mut TestAppContext) {
         "the status bar does not name {wanted}: {status:?}"
     );
     let row = read(&mut cx, &showcase, |this, cx| {
-        this.preset_combobox
-            .read(cx)
-            .selection()
-            .first()
-            .map(|(_, item)| item.display_name.to_string())
+        let state = this.preset_combobox.read(cx);
+        #[cfg(feature = "widgets")]
+        let item = state.selected_item();
+        #[cfg(not(feature = "widgets"))]
+        let item = state.selection().first().map(|(_, item)| item);
+        item.map(|item| item.display_name.to_string())
     });
     assert_eq!(
         row.as_deref(),
@@ -20745,9 +21211,10 @@ fn without_motion(cx: &mut VisualTestContext) {
 }
 
 /// Whether a dialog is on screen: upstream names each dialog's surface
-/// `dialog-<layer>` (dialog/dialog.rs, Dialog::render).
+/// `dialog-<layer>` (dialog/dialog.rs, Dialog::render), the connector's
+/// `widgets::open_dialog` each of its own `native-dialog-<number>`.
 fn a_dialog_is_open(cx: &mut VisualTestContext) -> bool {
-    cx.debug_bounds("dialog-0").is_some()
+    cx.debug_bounds("dialog-0").is_some() || cx.debug_bounds("native-dialog-0").is_some()
 }
 
 /// Ctrl+K opens the command palette (showcase-app spec §2.2, §2.8): a Dialog, with the
@@ -20814,7 +21281,11 @@ fn the_palette_installs_a_preset(cx: &mut TestAppContext) {
     );
     assert_eq!(
         read(&mut cx, &showcase, |this, cx| {
-            this.preset_combobox.read(cx).selected_value()
+            this.preset_combobox
+                .read(cx)
+                .selected_values()
+                .first()
+                .cloned()
         })
         .as_deref(),
         Some("material-3"),
@@ -24171,21 +24642,18 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
     }
 }
 
-/// The Basic page's toggle button that is on says in its "state" line what
-/// it is painted with, under each platform preset's 0.8.0 theme: filled with
-/// `button.body(CHECKED).fill` where a rule states it, else with
-/// gpui-component's own `button_active`, never the pressed fill (0.8.0 spec §10,
-/// rule 0a); lettered in `button.label(CHECKED).color` where a rule states
-/// it, else in gpui-component's own `button_foreground`. macos-monterey
-/// states neither, so both branches are shown.
+/// The Basic page's toggle button that is on is the theme-drawn Button at
+/// CHECKED under each platform preset's 0.8.0 theme (G3, Q8): its info
+/// names the checked state and claims its rest fill and its label as
+/// `button.body(CHECKED)` and `button.label(CHECKED)` give them, never the
+/// pressed ones (0.8.0 spec §10, rule 0a).
+#[cfg(feature = "widgets")]
 #[gpui::test]
-fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppContext) {
-    use native_theme::WidgetState;
-    use native_theme_gpui::state_text_color_of;
+fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
 
     const ON: &str = "basic-toggle-on";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    let mut fills_seen = Vec::new();
     for preset in [
         "adwaita",
         "kde-breeze",
@@ -24197,50 +24665,56 @@ fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppCon
     ] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
+        // Read from the theme itself, not through the widget's ButtonLook.
         let expected = cx.update(|_window, cx| {
-            crate::support::resolved(cx).map(|r| {
-                let b = &r.button;
-                let checked = native_theme_gpui::geometry::button_checked(r).is_ok();
-                let fill = if drawn_state_fill(&b.body(WidgetState::CHECKED)).is_some() {
-                    "filled with button.body(CHECKED).fill and"
-                } else {
-                    "filled with ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:"
-                };
-                let text = if state_text_color_of(&b.label(WidgetState::CHECKED)).is_some() {
-                    "lettered in button.label(CHECKED).color"
-                } else {
-                    "lettered in gpui-component's own button_foreground: no rule states button.label(CHECKED).color, so geometry::button_checked sets no text colour, not the pressed label"
-                };
-                (checked, fill, text)
+            crate::support::resolved(cx).and_then(|r| {
+                let query = ButtonQuery::default().state(WidgetState::CHECKED);
+                let pressed = ButtonQuery::default().state(WidgetState::PRESSED);
+                native_theme_gpui::text_color_of(&r.button.label(query)).map(|text| {
+                    (
+                        crate::support::drawn_fill(&r.button.body(query)),
+                        text,
+                        crate::support::drawn_fill(&r.button.body(pressed)),
+                        drawn_state_fill(&r.button.body(query)),
+                    )
+                })
             })
         });
         assert!(
-            expected.is_some_and(|(checked, _, _)| checked),
-            "{preset}: no 0.8.0 theme is installed, or geometry::button_checked does not map on it, \
-             so the button shows no state line to test"
+            expected.is_some(),
+            "{preset}: no 0.8.0 theme is installed, or it states no checked button label colour"
         );
-        let Some((_, fill, text)) = expected else {
+        let Some((fill, text, pressed, stated)) = expected else {
             continue;
         };
+        // Never the pressed fill (0.8.0 spec §10, rule 0a), unless a rule
+        // states that very colour for the checked state.
+        if stated != pressed {
+            assert_ne!(
+                fill, pressed,
+                "{preset}: the checked button's fill is the pressed one, which no rule states for CHECKED"
+            );
+        }
         let info = settle_on(&mut cx, &showcase, ON);
-        let state = info
-            .as_ref()
-            .and_then(|info| info.instance.iter().find(|n| n.what == "state"))
-            .map(|n| n.text.clone());
         assert!(
-            state
-                .as_deref()
-                .is_some_and(|line| line.starts_with("selected: on, ")
-                    && line.contains(fill)
-                    && line.ends_with(text)),
-            "{preset}: the toggle button's state line does not say it is {fill} {text}: {state:?}"
+            info.as_ref()
+                .and_then(|info| info.variant.as_deref())
+                .is_some_and(|v| v.contains("checked")),
+            "{preset}: the toggle button's info does not name the checked state: {info:?}"
         );
-        fills_seen.push(fill);
-    }
-    for branch in ["CHECKED", "button_active"] {
-        assert!(
-            fills_seen.iter().any(|fill| fill.contains(branch)),
-            "no platform preset takes the {branch} fill, so that branch of the state line goes untested: {fills_seen:?}"
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, "fill"))
+                .map(|c| c.value),
+            fill,
+            "{preset}: the toggle button's fill claim is not button.body(CHECKED)'s: {info:?}"
+        );
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, "text"))
+                .map(|c| c.value),
+            Some(text),
+            "{preset}: the toggle button's text claim is not button.label(CHECKED)'s: {info:?}"
         );
     }
 }
@@ -25946,6 +26420,110 @@ fn look_findings(
     wrong
 }
 
+/// A theme-drawn Button's info claims the colours of its `ButtonLook`, each
+/// under the part the widget reads it from and at that line, for every
+/// bundled theme, every variant the showcase draws at rest, disabled and
+/// checked, and a toolbar's button: the hovered and pressed ones only where
+/// the button answers the pointer, a line only where it is drawn.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_theme_drawn_buttons_info_prints_its_look() {
+    use crate::info::buttons::{NativeButton, native_button};
+    use native_theme::{ButtonQuery, ButtonVariant, PartStyle, WidgetState};
+    use native_theme_gpui::widgets::ButtonLook;
+    use native_theme_gpui::{stroke_color_of, stroke_width_of};
+    let edge = |part: &PartStyle| {
+        stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
+    };
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:248");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:257");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:266");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:246");
+    const TOOL_LABEL: Leaf = (
+        "toolbar.button_label",
+        "native-theme-gpui/widgets/button.rs:255",
+    );
+    const TOOL_ICON: Leaf = (
+        "toolbar.button_icon",
+        "native-theme-gpui/widgets/button.rs:264",
+    );
+    let mut wrong = Vec::new();
+    let mut checked = 0usize;
+    for (name, r, _) in every_next_variant() {
+        let mut cases = Vec::new();
+        for variant in [
+            ButtonVariant::Standard,
+            ButtonVariant::Primary,
+            ButtonVariant::Secondary,
+            ButtonVariant::Destructive,
+            ButtonVariant::Outlined,
+            ButtonVariant::Flat,
+            ButtonVariant::Link,
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::DISABLED,
+                WidgetState::CHECKED,
+            ] {
+                cases.push((ButtonQuery::from(variant).state(state), false));
+            }
+        }
+        cases.push((ButtonQuery::from(ButtonVariant::Standard), true));
+        cases.push((
+            ButtonQuery::from(ButtonVariant::Standard).state(WidgetState::CHECKED),
+            true,
+        ));
+        for (query, toolbar) in cases {
+            let Ok(look) = ButtonLook::of(&r, query, toolbar) else {
+                continue;
+            };
+            checked += 1;
+            let info = native_button(
+                &r,
+                NativeButton {
+                    query,
+                    toolbar,
+                    icon: true,
+                    loading: false,
+                },
+                &look,
+            );
+            let (body, label, icon) = if toolbar {
+                (TOOL_BODY, TOOL_LABEL, TOOL_ICON)
+            } else {
+                (BODY, LABEL, ICON)
+            };
+            let b = &look.body;
+            let mut want = vec![
+                ("fill", drawn_fill(&b.rest), body),
+                ("border", edge(&b.rest), body),
+                ("text", Some(look.label.rest), label),
+                ("icon", Some(look.icon.rest), icon),
+            ];
+            if !query.state.contains(WidgetState::DISABLED) {
+                want.extend([
+                    ("hovered fill", drawn_fill(&b.hovered), body),
+                    ("hovered border", edge(&b.hovered), body),
+                    ("pressed fill", drawn_fill(&b.pressed), body),
+                    ("pressed border", edge(&b.pressed), body),
+                    ("hovered text", Some(look.label.hovered), label),
+                    ("pressed text", Some(look.label.pressed), label),
+                    ("hovered icon", Some(look.icon.hovered), icon),
+                    ("pressed icon", Some(look.icon.pressed), icon),
+                ]);
+            }
+            wrong.extend(look_findings(
+                &format!("{name}, {query:?}, toolbar {toolbar}"),
+                &info,
+                &want,
+                &["focus ring"],
+            ));
+        }
+    }
+    assert!(checked > 0, "no bundled theme gives a ButtonLook");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// What is wrong with the focus ring `info` claims, if anything: of a
 /// control that can take the focus, the ring the widget draws round `part`
 /// (the part at the focused state the info reads it at, whose own ring's
@@ -27216,26 +27794,73 @@ fn the_basic_pages_icon_buttons_claim_no_edge_at_rest(cx: &mut TestAppContext) {
             "{preset}: the Copy icon button shows no info"
         );
         let Some(info) = info else { return };
-        let edges: Vec<_> = info
-            .colors
-            .iter()
-            .filter(|c| c.role.starts_with("border"))
-            .map(|c| (c.role, c.field, c.value))
-            .collect();
-        let expected: Vec<_> = outline
-            .map(|outline| {
-                (
-                    "border, hovered or pressed",
-                    "toolbar.button(HOVER).stroke.color",
-                    outline,
-                )
-            })
-            .into_iter()
-            .collect();
-        assert_eq!(
-            edges, expected,
-            "{preset}: an icon button's info claims an edge other than the one it draws: {info:?}"
-        );
+        // The theme-drawn toolbar Button claims the line it draws in each
+        // state: at rest none that shows, and under the pointer and pressed
+        // the toolbar's outline where the theme states one.
+        #[cfg(feature = "widgets")]
+        {
+            let visible = |role: &str| {
+                info.colors
+                    .iter()
+                    .filter(|c| c.role == role && !c.value.is_transparent())
+                    .map(|c| (c.field, c.value))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                visible("border"),
+                [],
+                "{preset}: an icon button's info claims an edge that shows at rest: {info:?}"
+            );
+            // Read from the theme: the line a state's look draws, where it
+            // shows.
+            let shown_line = |state: WidgetState| {
+                let part = r.toolbar.button(state);
+                native_theme_gpui::stroke_color_of(&part).filter(|line| {
+                    !line.is_transparent() && stroke_width_of(&part).is_some_and(|w| w > 0.0)
+                })
+            };
+            assert_eq!(
+                shown_line(WidgetState::HOVER),
+                outline,
+                "{preset}: the hovered tool button's line is not the toolbar's outline"
+            );
+            for (role, state) in [
+                ("hovered border", WidgetState::HOVER),
+                ("pressed border", WidgetState::PRESSED),
+            ] {
+                assert_eq!(
+                    visible(role),
+                    shown_line(state)
+                        .map(|line| ("toolbar.button", line))
+                        .into_iter()
+                        .collect::<Vec<_>>(),
+                    "{preset}: an icon button's info claims a {role} other than the one it draws: {info:?}"
+                );
+            }
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let edges: Vec<_> = info
+                .colors
+                .iter()
+                .filter(|c| c.role.starts_with("border"))
+                .map(|c| (c.role, c.field, c.value))
+                .collect();
+            let expected: Vec<_> = outline
+                .map(|outline| {
+                    (
+                        "border, hovered or pressed",
+                        "toolbar.button(HOVER).stroke.color",
+                        outline,
+                    )
+                })
+                .into_iter()
+                .collect();
+            assert_eq!(
+                edges, expected,
+                "{preset}: an icon button's info claims an edge other than the one it draws: {info:?}"
+            );
+        }
         assert!(
             info.config
                 .iter()
@@ -27341,7 +27966,7 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
     );
     let button = "basic-icon-copy";
     hover(&mut cx, point(px(4.), px(4.)));
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     let over_the_button = |cx: &mut VisualTestContext| {
         let bounds = bounds_of(cx, button);
         cx.update(|window, _cx| {
@@ -27361,7 +27986,7 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
     );
     let at = bounds_of(&mut cx, button).center();
     hover(&mut cx, at);
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     assert_eq!(
         painted_edge(&mut cx, button),
         Some(outline),
@@ -27411,35 +28036,73 @@ fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut Tes
             "{mode:?}: the patch leaves macos-tahoe's hovered toolbar fill stated, so this test \
              proves nothing"
         );
-        let (own, flat) = cx.update(|_w, cx| {
-            let t = Theme::global(cx);
-            let own = if t.mode.is_dark() {
-                t.accent.opacity(0.5)
-            } else {
-                t.accent
-            };
-            (own, t.secondary_hover)
-        });
-        assert_ne!(
-            own, flat,
-            "{mode:?}: the ghost's hover is the flat button's, so this test proves nothing"
-        );
-        let at = bounds_of(&mut cx, button).center();
-        hover(&mut cx, at);
-        draw(&mut cx);
-        assert_eq!(
-            painted_fill(&mut cx, button),
-            Some(own),
-            "{mode:?}: a hovered tool button is not filled as gpui-component's own toolbar button"
-        );
-        let info = settle_on(&mut cx, &showcase, button);
-        assert_eq!(
-            info.as_ref().and_then(|info| claim_of(info, "accent")),
-            Some(own),
-            "{mode:?}: the tool button's info does not claim the ghost's accent: {info:?}"
-        );
-        hover(&mut cx, point(px(4.), px(4.)));
-        draw(&mut cx);
+        // The theme-drawn toolbar Button takes the hovered look the theme
+        // resolves, the rest fill the patch restates, and claims it; no
+        // colour of gpui-component's.
+        #[cfg(feature = "widgets")]
+        {
+            let hovered = crate::support::drawn_fill(&r.toolbar.button(WidgetState::HOVER));
+            assert_eq!(
+                hovered,
+                crate::support::drawn_fill(&r.toolbar.button(WidgetState::NONE)),
+                "{mode:?}: the hovered toolbar button does not resolve to its rest fill"
+            );
+            let at = bounds_of(&mut cx, button).center();
+            hover(&mut cx, at);
+            pass_transitions(&mut cx);
+            assert_eq!(
+                painted_fill(&mut cx, button),
+                hovered.filter(|fill| !fill.is_transparent()),
+                "{mode:?}: a hovered tool button is not filled with the hovered look the theme resolves"
+            );
+            let info = settle_on(&mut cx, &showcase, button);
+            assert_eq!(
+                info.as_ref()
+                    .and_then(|info| claim_by_role(info, "hovered fill"))
+                    .map(|c| c.value),
+                hovered,
+                "{mode:?}: the tool button's info does not claim its hovered fill: {info:?}"
+            );
+            assert!(
+                info.as_ref()
+                    .is_some_and(|info| claim_of(info, "accent").is_none()),
+                "{mode:?}: the tool button's info claims gpui-component's ghost: {info:?}"
+            );
+            hover(&mut cx, point(px(4.), px(4.)));
+            draw(&mut cx);
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let (own, flat) = cx.update(|_w, cx| {
+                let t = Theme::global(cx);
+                let own = if t.mode.is_dark() {
+                    t.accent.opacity(0.5)
+                } else {
+                    t.accent
+                };
+                (own, t.secondary_hover)
+            });
+            assert_ne!(
+                own, flat,
+                "{mode:?}: the ghost's hover is the flat button's, so this test proves nothing"
+            );
+            let at = bounds_of(&mut cx, button).center();
+            hover(&mut cx, at);
+            draw(&mut cx);
+            assert_eq!(
+                painted_fill(&mut cx, button),
+                Some(own),
+                "{mode:?}: a hovered tool button is not filled as gpui-component's own toolbar button"
+            );
+            let info = settle_on(&mut cx, &showcase, button);
+            assert_eq!(
+                info.as_ref().and_then(|info| claim_of(info, "accent")),
+                Some(own),
+                "{mode:?}: the tool button's info does not claim the ghost's accent: {info:?}"
+            );
+            hover(&mut cx, point(px(4.), px(4.)));
+            draw(&mut cx);
+        }
     }
 }
 
@@ -27448,6 +28111,7 @@ fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut Tes
 /// and its Basic page's Copy icon button has no "icon colour" line; patched
 /// to state one, it names that colour. The checked edit button is not tinted
 /// at rest's colour: no rule states `toolbar.button_icon(CHECKED).color`.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
     use native_theme::{Color, IconPatch, ThemePatch, ToolbarRule};
@@ -27496,6 +28160,121 @@ fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
     );
 }
 
+/// The colour a theme-drawn toolbar Button tints its icon in at `state`,
+/// read from the theme: `toolbar.button_icon(state).color` where the theme
+/// states it, else `toolbar.button_label(state).color`.
+#[cfg(feature = "widgets")]
+fn toolbar_icon_colour(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> Option<gpui::Hsla> {
+    let icon = r.toolbar.button_icon(state);
+    if icon.stated.contains(native_theme::IconStated::COLOR) {
+        Some(crate::info::stated(icon.color))
+    } else {
+        native_theme_gpui::text_color_of(&r.toolbar.button_label(state))
+    }
+}
+
+/// The text colour in force where the icon recorded as the element `listed`
+/// records its bounds, the colour its mask is tinted in.
+#[cfg(feature = "widgets")]
+fn icon_tint(
+    cx: &mut VisualTestContext,
+    showcase: &Entity<Showcase>,
+    listed: &str,
+) -> Option<gpui::Hsla> {
+    let ui = read(cx, showcase, |this, _| this.info_ui.clone());
+    cx.update(|_window, cx| ui.read(cx).text_colours.get(listed).copied())
+}
+
+/// A theme-drawn tool button's icon is tinted in `toolbar.button_icon`'s
+/// colour where the theme states one, else the label's, and its info claims
+/// that colour: under kde-breeze light, which states none, the Copy icon
+/// button's icon is its label's colour; patched to state red, it is red; the
+/// checked edit button, which the built-in set has no icon for, claims no
+/// icon colour and its checked label.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
+    use native_theme::{Color, IconPatch, ThemePatch, ToolbarRule, WidgetState};
+    const BUILT_IN: &str = "gpui-component built-in (Lucide)";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let claimed = |info: &Option<WidgetInfo>| {
+        info.as_ref()
+            .and_then(|info| claim_by_role(info, "icon"))
+            .map(|c| (c.field, c.value))
+    };
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    choose_icon_theme(&mut cx, &showcase, BUILT_IN);
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    assert!(
+        !r.toolbar
+            .button_icon(WidgetState::NONE)
+            .stated
+            .contains(native_theme::IconStated::COLOR),
+        "kde-breeze states a toolbar icon colour, so this part proves nothing"
+    );
+    let label = toolbar_icon_colour(&r, WidgetState::NONE);
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        icon_tint(&mut cx, &showcase, "basic.icons.copy.icon"),
+        label,
+        "kde-breeze: the Copy icon is not tinted in the toolbar label's colour"
+    );
+    let info = settle_on(&mut cx, &showcase, "basic-icon-copy");
+    assert_eq!(
+        claimed(&info),
+        label.map(|c| ("toolbar.button_icon", c)),
+        "kde-breeze: the Copy icon button's info does not claim the colour it tints in: {info:?}"
+    );
+    let red = Color::rgb(1.0, 0.0, 0.0);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        Some(ThemePatch::new().toolbar(ToolbarRule::new().button_icon(IconPatch::new().color(red))))
+    });
+    let Some(r) = r else { return };
+    choose_icon_theme(&mut cx, &showcase, BUILT_IN);
+    let red = Some(crate::info::stated(red));
+    assert_eq!(toolbar_icon_colour(&r, WidgetState::NONE), red);
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        icon_tint(&mut cx, &showcase, "basic.icons.copy.icon"),
+        red,
+        "the Copy icon is not tinted in the stated icon colour"
+    );
+    let info = settle_on(&mut cx, &showcase, "basic-icon-copy");
+    assert_eq!(
+        claimed(&info),
+        red.map(|c| ("toolbar.button_icon", c)),
+        "the Copy icon button's info does not claim the stated icon colour: {info:?}"
+    );
+    assert!(
+        read(&mut cx, &showcase, |this, _| this.basic_edit),
+        "the edit button is not checked at start"
+    );
+    // The built-in set has no Edit icon: the checked edit button shows its
+    // name, lettered in its label, and claims no icon colour.
+    let info = settle_on(&mut cx, &showcase, "basic-icon-edit");
+    assert_eq!(
+        claimed(&info),
+        None,
+        "the checked edit button claims an icon colour though it shows no icon: {info:?}"
+    );
+    assert_eq!(
+        info.as_ref()
+            .and_then(|info| claim_by_role(info, "text"))
+            .map(|c| (c.field, c.value)),
+        native_theme_gpui::text_color_of(&r.toolbar.button_label(WidgetState::CHECKED))
+            .map(|c| ("toolbar.button_label", c)),
+        "the checked edit button's info does not claim its checked label: {info:?}"
+    );
+}
+
 /// The Basic page's Save, a disabled tool button, under macos-tahoe light:
 /// its icon is tinted in `toolbar.button_icon(DISABLED).color`, #bfbfbf
 /// (os-probe run 45634379188, `aqua.normal.toolbar_image_disabled` `icon`;
@@ -27526,20 +28305,48 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
         "macos-tahoe light no longer states #ffffff for the disabled tool button"
     );
     let info = settle_on(&mut cx, &showcase, button);
-    let line = info.as_ref().and_then(|info| {
-        info.instance
-            .iter()
-            .find(|n| n.what == "icon colour")
-            .map(|n| n.text.clone())
-    });
-    assert!(
-        line.as_deref().is_some_and(|l| l.starts_with(
-            "toolbar.button_icon(DISABLED).color, a rule stating it for the state #bfbfbf, "
-        )),
-        "Save's icon is not tinted in the disabled icon colour: {line:?}"
-    );
+    #[cfg(feature = "widgets")]
+    {
+        let grey = Some(crate::info::stated(Color::from_srgb8(
+            0xbf, 0xbf, 0xbf, 0xff,
+        )));
+        assert_eq!(
+            toolbar_icon_colour(&r, WidgetState::DISABLED),
+            grey,
+            "macos-tahoe light no longer states #bfbfbf for the disabled toolbar icon"
+        );
+        hover(&mut cx, point(px(4.), px(4.)));
+        pass_transitions(&mut cx);
+        assert_eq!(
+            icon_tint(&mut cx, &showcase, "basic.icons.save.icon"),
+            grey,
+            "Save's icon is not tinted in the disabled icon colour"
+        );
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, "icon"))
+                .map(|c| c.value),
+            grey,
+            "Save's info does not claim the disabled icon colour: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let line = info.as_ref().and_then(|info| {
+            info.instance
+                .iter()
+                .find(|n| n.what == "icon colour")
+                .map(|n| n.text.clone())
+        });
+        assert!(
+            line.as_deref().is_some_and(|l| l.starts_with(
+                "toolbar.button_icon(DISABLED).color, a rule stating it for the state #bfbfbf, "
+            )),
+            "Save's icon is not tinted in the disabled icon colour: {line:?}"
+        );
+    }
     hover(&mut cx, point(px(4.), px(4.)));
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, button),
         drawn_fill(&disabled),
@@ -27555,7 +28362,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
     );
     install_next(&mut cx, &r);
     show(&mut cx, &showcase, Page::Basic);
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     let want = Some(crate::info::stated(mark));
     assert_eq!(
         painted_fill(&mut cx, button),
@@ -27569,7 +28376,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
     );
     let at = bounds_of(&mut cx, button).center();
     hover(&mut cx, at);
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     assert_eq!(
         painted_fill(&mut cx, button),
         want,
@@ -27615,29 +28422,62 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
             stated,
             "{preset} light's toolbar.button_label(DISABLED).color is not as the test expects"
         );
-        let built = native_theme_gpui::geometry::toolbar_button_disabled(&r)
-            .ok()
-            .and_then(|s| s.text.color);
-        assert_eq!(
-            built, label,
-            "{preset}: Save is not lettered in the disabled label"
-        );
-        let info = settle_on(&mut cx, &showcase, "basic-icon-save");
-        let want = label.map(|c| {
-            format!(
-                "toolbar.button_label(DISABLED).color, a rule stating it for the state {}, ",
-                as_rgba(c)
-            )
-        });
-        let got = line(&info);
-        assert_eq!(
-            got.as_deref()
-                .zip(want.as_deref())
-                .map(|(got, want)| got.starts_with(want)),
-            want.as_ref().map(|_| true),
-            "{preset}: Save's info does not name the disabled label: {got:?}"
-        );
-        assert_eq!(got.is_some(), stated, "{preset}: {got:?}");
+        // The theme-drawn toolbar Button letters a disabled one in the
+        // label the theme resolves at DISABLED, the rule's colour where one
+        // states it, and claims it.
+        #[cfg(feature = "widgets")]
+        {
+            let resolved =
+                native_theme_gpui::text_color_of(&r.toolbar.button_label(WidgetState::DISABLED));
+            if let Some(label) = label {
+                assert_eq!(
+                    resolved,
+                    Some(label),
+                    "{preset}: the rule's colour is not resolved"
+                );
+            }
+            let info = settle_on(&mut cx, &showcase, "basic-icon-save");
+            assert_eq!(
+                info.as_ref()
+                    .and_then(|info| claim_by_role(info, "text"))
+                    .map(|c| (c.field, c.value)),
+                resolved.map(|c| ("toolbar.button_label", c)),
+                "{preset}: Save's info does not claim the disabled label: {info:?}"
+            );
+            assert!(
+                info.as_ref()
+                    .and_then(|info| info.variant.as_deref())
+                    .is_some_and(|v| v.ends_with(", disabled")),
+                "{preset}: Save's info is not a disabled Button's: {info:?}"
+            );
+            let _ = line;
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let built = native_theme_gpui::geometry::toolbar_button_disabled(&r)
+                .ok()
+                .and_then(|s| s.text.color);
+            assert_eq!(
+                built, label,
+                "{preset}: Save is not lettered in the disabled label"
+            );
+            let info = settle_on(&mut cx, &showcase, "basic-icon-save");
+            let want = label.map(|c| {
+                format!(
+                    "toolbar.button_label(DISABLED).color, a rule stating it for the state {}, ",
+                    as_rgba(c)
+                )
+            });
+            let got = line(&info);
+            assert_eq!(
+                got.as_deref()
+                    .zip(want.as_deref())
+                    .map(|(got, want)| got.starts_with(want)),
+                want.as_ref().map(|_| true),
+                "{preset}: Save's info does not name the disabled label: {got:?}"
+            );
+            assert_eq!(got.is_some(), stated, "{preset}: {got:?}");
+        }
     }
 }
 
@@ -27657,6 +28497,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
 /// themes it (0.8.0 spec §10, rule 0a), never by a chain into a pressed fill, and
 /// its info claims that fill and the variant's text, the fill being the one
 /// painted (none where `secondary_active` is transparent).
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -27817,6 +28658,120 @@ fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
     );
 }
 
+/// The Basic page's edit-mode switch is the theme-drawn toolbar Button,
+/// checked at start, and a click switches it: under kde-breeze light,
+/// windows-11 light and ios-13 light it is filled with the fill the theme
+/// resolves for `toolbar.button(CHECKED)` (none where that is transparent),
+/// never the pressed fill unless a rule states that very colour for CHECKED
+/// (0.8.0 spec §10, rule 0a); its info, titled a checked toolbar Button,
+/// claims that fill and `toolbar.button_label(CHECKED)`'s colour, each read
+/// from the theme. A click turns it off: with the pointer off it paints the
+/// rest fill and its info is no longer checked; a second click checks it
+/// again.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let button = "basic-icon-edit";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let away = point(px(4.), px(4.));
+    let shown = |fill: Option<gpui::Hsla>| fill.filter(|fill| !fill.is_transparent());
+    for preset in ["kde-breeze", "windows-11", "ios-13"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let fill = crate::support::drawn_fill(&r.toolbar.button(WidgetState::CHECKED));
+        let rest = crate::support::drawn_fill(&r.toolbar.button(WidgetState::NONE));
+        let pressed = crate::support::drawn_fill(&r.toolbar.button(WidgetState::PRESSED));
+        let text = native_theme_gpui::text_color_of(&r.toolbar.button_label(WidgetState::CHECKED));
+        assert!(
+            text.is_some(),
+            "{preset} states no checked toolbar label colour"
+        );
+        assert_eq!(
+            shown(fill) != shown(rest),
+            preset != "ios-13",
+            "{preset}: the checked toolbar fill is not told apart from the rest fill as the test expects \
+             (ios-13 states none for CHECKED)"
+        );
+        if drawn_state_fill(&r.toolbar.button(WidgetState::CHECKED)) != pressed {
+            assert_ne!(
+                fill, pressed,
+                "{preset}: the checked toolbar button resolves to the pressed fill, which no rule states for CHECKED"
+            );
+        }
+        assert!(
+            read(&mut cx, &showcase, |this, _| this.basic_edit),
+            "{preset}: the edit button is not checked at start"
+        );
+        hover(&mut cx, away);
+        pass_transitions(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, button),
+            shown(fill),
+            "{preset}: the checked edit button is not filled with toolbar.button(CHECKED)'s fill"
+        );
+        let info = settle_on(&mut cx, &showcase, button);
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title() == "Button · Toolbar, checked"),
+            "{preset}: the checked edit button's info is not titled a checked toolbar Button: {info:?}"
+        );
+        let claimed = |info: &Option<WidgetInfo>, role: &str| {
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, role))
+                .map(|c| c.value)
+        };
+        assert_eq!(
+            claimed(&info, "fill"),
+            fill,
+            "{preset}: the checked edit button's info does not claim its fill: {info:?}"
+        );
+        assert_eq!(
+            claimed(&info, "text"),
+            text,
+            "{preset}: the checked edit button's info does not claim the checked label: {info:?}"
+        );
+        click(&mut cx, button);
+        assert!(
+            !read(&mut cx, &showcase, |this, _| this.basic_edit),
+            "{preset}: a click did not turn the edit button off"
+        );
+        hover(&mut cx, away);
+        pass_transitions(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, button),
+            shown(rest),
+            "{preset}: the edit button that is off is not filled with toolbar.button(NONE)'s fill"
+        );
+        let info = settle_on(&mut cx, &showcase, button);
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title() == "Button · Toolbar"),
+            "{preset}: the edit button that is off is not titled an unchecked toolbar Button: {info:?}"
+        );
+        assert_eq!(
+            claimed(&info, "fill"),
+            rest,
+            "{preset}: the edit button that is off does not claim the rest fill: {info:?}"
+        );
+        click(&mut cx, button);
+        assert!(
+            read(&mut cx, &showcase, |this, _| this.basic_edit),
+            "{preset}: a second click did not turn the edit button on again"
+        );
+        hover(&mut cx, away);
+        pass_transitions(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, button),
+            shown(fill),
+            "{preset}: the edit button checked again is not filled with toolbar.button(CHECKED)'s fill"
+        );
+    }
+}
+
 /// Every arm of `checked_fill`, the fill a checked tool Button claims from
 /// the fills it reads -- `toolbar.button(CHECKED).fill`,
 /// `toolbar.button(PRESSED).fill` -- each stated or not, the builder
@@ -27889,6 +28844,7 @@ fn a_checked_tool_buttons_claimed_fill_takes_each_source_in_order() -> Result<()
 /// states its flat button's pressed fill, from which the connector themes
 /// `secondary_active`, as the toolbar's, and the two cases would paint
 /// alike.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
     use crate::info::buttons::ToolVariant;
@@ -27998,6 +28954,68 @@ fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+/// The checked edit button paints what its info says it is where the theme
+/// states its checked fill in a form gpui cannot take: under kde-breeze light
+/// with `toolbar.button(CHECKED).fill` patched to a gradient, the theme-drawn
+/// toolbar Button draws gpui-component's ghost button in its place, selected:
+/// filled with the selected ghost's `secondary_active` (none where that is
+/// transparent), not the toolbar's rest fill; its info names the home it
+/// lacked and claims no colour of the theme's.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
+    use native_theme::{
+        BlendMode, Paint, PaintLayer, PartPatch, ThemePatch, ToolbarRule, WidgetState,
+    };
+    let button = "basic-icon-edit";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        Some(
+            ThemePatch::new().toolbar(ToolbarRule::new().states(WidgetState::CHECKED).button(
+                PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
+                    angle_deg: 90.0,
+                    stops: Vec::new().into(),
+                    blend: BlendMode::Normal,
+                }])),
+            )),
+        )
+    });
+    let Some(r) = r else { return };
+    let query = native_theme::ButtonQuery::default().state(WidgetState::CHECKED);
+    assert!(
+        native_theme_gpui::widgets::ButtonLook::of(&r, query, true).is_err(),
+        "the patched checked toolbar fill is one the theme-drawn Button takes, so this test proves nothing"
+    );
+    assert!(
+        read(&mut cx, &showcase, |this, _| this.basic_edit),
+        "the edit button is not checked"
+    );
+    let active = cx.update(|_window, cx| Theme::global(cx).secondary_active);
+    let rest = crate::support::drawn_fill(&r.toolbar.button(WidgetState::NONE));
+    assert_ne!(
+        Some(active),
+        rest,
+        "the selected ghost's fill is the toolbar's rest fill, so this test could not tell them apart"
+    );
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        painted_fill(&mut cx, button),
+        Some(active).filter(|fill| !fill.is_transparent()),
+        "the fallen-back checked edit button is not gpui-component's selected ghost"
+    );
+    let info = settle_on(&mut cx, &showcase, button);
+    assert!(
+        info.as_ref().is_some_and(|info| {
+            let text = info.to_text();
+            info.colors.is_empty()
+                && text.contains("the theme states no value gpui can take at toolbar.button")
+                && text.contains("a toolbar's button falls back on gpui-component's ghost button")
+        }),
+        "the fallen-back checked edit button's info does not say what it draws: {info:?}"
+    );
 }
 
 /// A disabled refined field's edge swatch is the colour painted: the
@@ -28375,7 +29393,7 @@ fn the_open_side_panels_toggle_is_painted_checked(cx: &mut TestAppContext) {
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     hover(&mut cx, point(px(4.), px(4.)));
-    draw(&mut cx);
+    pass_transitions(&mut cx);
     assert!(
         read(&mut cx, &showcase, |this, _| this.side_panel_visible),
         "the side panel is not open at start"
@@ -28450,6 +29468,7 @@ fn toggle_icon_colour(
 /// pressed fill, so the two tokens are set here, after it, to the installed
 /// Theme's `accent` and `accent_foreground`, apart from the theme's flat
 /// pressed fill and label: the toggle and its info follow the tokens.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn an_unstated_checked_toggle_is_the_selected_ghost_not_the_pressed_one(cx: &mut TestAppContext) {
     use native_theme::{ButtonQuery, WidgetState};
@@ -28560,13 +29579,125 @@ fn the_open_toggle_letters_its_icon_in_the_checked_label(cx: &mut TestAppContext
         "the open side panel's toggle does not letter its icon in button.label(CHECKED; variant=Flat).color"
     );
     let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
-    let note = shown_note(info.as_ref(), "text").unwrap_or_default();
+    // The theme-drawn flat Button claims its checked label and, as kde-breeze
+    // states no icon colour, the icon in the label's.
+    #[cfg(feature = "widgets")]
+    for role in ["text", "icon"] {
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, role))
+                .map(|c| (c.field, c.value)),
+            label.map(|label| (
+                if role == "text" {
+                    "button.label"
+                } else {
+                    "button.icon"
+                },
+                label
+            )),
+            "the toggle's info does not claim the checked label as its {role}: {info:?}"
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let note = shown_note(info.as_ref(), "text").unwrap_or_default();
+        assert!(
+            label.is_some_and(|label| note.contains(&format!(
+                "button.label(CHECKED; variant=Flat).color {}",
+                crate::info::as_rgba(label)
+            ))),
+            "the toggle's info does not name the checked label it is lettered in: {note:?}"
+        );
+    }
+}
+
+/// The theme-drawn side-panel toggle's icon is tinted in the flat button's
+/// icon colour for its state, `button.icon(CHECKED; variant=Flat).color`
+/// while the panel is open and `button.icon(NONE; variant=Flat).color` while
+/// it is closed, and its info claims it: under kde-breeze light, which states
+/// neither, the label's colour; patched to state both, apart, each in its
+/// state.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, Color, IconPatch, IconStated, ThemePatch,
+        WidgetState,
+    };
+    let claimed = |info: &Option<WidgetInfo>| {
+        info.as_ref()
+            .and_then(|info| claim_by_role(info, "icon"))
+            .map(|c| (c.field, c.value))
+    };
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    show(&mut cx, &showcase, Page::Basic);
     assert!(
-        label.is_some_and(|label| note.contains(&format!(
-            "button.label(CHECKED; variant=Flat).color {}",
-            crate::info::as_rgba(label)
-        ))),
-        "the toggle's info does not name the checked label it is lettered in: {note:?}"
+        read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "the side panel is not open at start"
+    );
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let checked = ButtonQuery::flat().state(WidgetState::CHECKED);
+    assert!(
+        !r.button.icon(checked).stated.contains(IconStated::COLOR),
+        "kde-breeze states a checked flat icon colour, so this part proves nothing"
+    );
+    let label = native_theme_gpui::text_color_of(&r.button.label(checked));
+    assert_eq!(
+        toggle_icon_colour(&mut cx, &showcase),
+        label,
+        "kde-breeze: the open toggle's icon is not in its label's colour"
+    );
+    assert_eq!(
+        claimed(&settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE)),
+        label.map(|c| ("button.icon", c)),
+        "kde-breeze: the open toggle's info does not claim the label's colour for its icon"
+    );
+    let (off, on) = (Color::rgb(0.0, 1.0, 0.0), Color::rgb(1.0, 0.0, 1.0));
+    let rule = |state: WidgetState, colour: Color| {
+        ButtonRule::new()
+            .variant(ButtonVariant::Flat)
+            .states(state)
+            .icon(IconPatch::new().color(colour))
+    };
+    install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        Some(
+            ThemePatch::new()
+                .button(rule(WidgetState::NONE, off))
+                .button(rule(WidgetState::CHECKED, on)),
+        )
+    });
+    choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    let (off, on) = (crate::info::stated(off), crate::info::stated(on));
+    assert_eq!(
+        toggle_icon_colour(&mut cx, &showcase),
+        Some(on),
+        "the open toggle's icon is not in the stated checked icon colour"
+    );
+    assert_eq!(
+        claimed(&settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE)),
+        Some(("button.icon", on)),
+        "the open toggle's info does not claim the stated checked icon colour"
+    );
+    click(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    assert!(
+        !read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "a click on the toggle did not close the side panel"
+    );
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        toggle_icon_colour(&mut cx, &showcase),
+        Some(off),
+        "the closed toggle's icon is not in the stated rest icon colour"
+    );
+    assert_eq!(
+        claimed(&settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE)),
+        Some(("button.icon", off)),
+        "the closed toggle's info does not claim the stated rest icon colour"
     );
 }
 
@@ -28576,6 +29707,7 @@ fn the_open_toggle_letters_its_icon_in_the_checked_label(cx: &mut TestAppContext
 /// it is closed, each where stated, and its info names it: kde-breeze light
 /// states neither, and the toggle's info has no "icon colour" line; patched
 /// to state both, apart, it names each in its state.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
     use native_theme::{ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState};
@@ -28693,6 +29825,7 @@ fn the_pages_menu_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext
 /// stroke width, off its stated padding, as the open one's takes the checked
 /// flat pen's: under kde-breeze light, which states that hovered stroke, its
 /// "radius and padding" line names `button.body(HOVER; variant=Flat).stroke.width`.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -28719,12 +29852,63 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
     );
 }
 
+/// The closed side-panel toggle's size note, theme-drawn: the resting framed
+/// button's line is the room added to each stated side, so the toggle keeps
+/// its box when its hovered and checked lines appear: under kde-breeze
+/// light the note names `button.body(NONE).stroke` and its width, and the
+/// toggle is as large closed, hovered and open.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_closed_toggles_size_note_adds_the_resting_line_to_its_padding(cx: &mut TestAppContext) {
+    use native_theme::ButtonQuery;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let width = theme(&mut cx, &showcase)
+        .and_then(|r| native_theme_gpui::stroke_width_of(&r.button.body(ButtonQuery::default())));
+    assert!(
+        width.is_some_and(|w| w > 0.),
+        "kde-breeze light states no framed button's line, so this test proves nothing"
+    );
+    let open_size = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size;
+    click(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    assert!(
+        !read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "a click on the toggle did not close the side panel"
+    );
+    assert_eq!(
+        bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size,
+        open_size,
+        "the toggle under the pointer, closed, is not as large as open"
+    );
+    let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+    let note = shown_note(info.as_ref(), "size").unwrap_or_default();
+    let line = width.map(|w| {
+        format!(
+            "the resting framed button's line, button.body(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            crate::info::px_text(w)
+        )
+    });
+    assert!(
+        line.as_ref().is_some_and(|line| note.contains(line)),
+        "the closed toggle's size note does not add the resting line to its padding: {note:?}"
+    );
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size,
+        open_size,
+        "the closed toggle at rest is not as large as open"
+    );
+}
+
 /// The open side panel's toggle claims the colours it is drawn in: under
 /// kde-breeze light with the flat button's checked fill patched to a
 /// gradient, which gpui cannot take, `demo::ghost_checked_variant` fails.
 /// The toggle is then gpui-component's own selected ghost, and its info
 /// claims `secondary_active` and `secondary_foreground`, names the home the
 /// checked variant lacked, and claims no checked colour.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
     cx: &mut TestAppContext,
@@ -28800,6 +29984,162 @@ fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
         lacked.contains("button.body(CHECKED; variant=Flat).fill")
             && lacked.contains("gpui-component's own selected ghost is drawn"),
         "the toggle's info does not name the home its checked variant lacked: {lacked:?}"
+    );
+}
+
+/// The open side panel's theme-drawn toggle under a theme that states no
+/// checked flat fill or label (macos-monterey light states none) is drawn in
+/// the look the theme resolves at `button.body(CHECKED; variant=Flat)` and
+/// `button.label(CHECKED; variant=Flat)`, never in its pressed look (0.8.0
+/// spec §10, rule 0a), and its info claims that look.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
+    use native_theme_gpui::{state_text_color_of, text_color_of};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "macos-monterey");
+    choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let flat = |state| ButtonQuery::flat().state(state);
+    let checked = flat(WidgetState::CHECKED);
+    assert!(
+        drawn_state_fill(&r.button.body(checked)).is_none()
+            && state_text_color_of(&r.button.label(checked)).is_none(),
+        "macos-monterey light states a checked flat fill or label, so this test proves nothing"
+    );
+    let fill = crate::support::drawn_fill(&r.button.body(checked));
+    let text = text_color_of(&r.button.label(checked));
+    let pressed = crate::support::drawn_fill(&r.button.body(flat(WidgetState::PRESSED)));
+    let pressed_text = text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
+    assert_ne!(
+        (fill, text),
+        (pressed, pressed_text),
+        "macos-monterey light resolves the checked flat look to the pressed one"
+    );
+    assert!(
+        read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "the side panel is not open at start"
+    );
+    assert_eq!(
+        toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
+        fill.filter(|fill| !fill.is_transparent()),
+        "the open side panel's toggle is not filled with the checked flat body the theme resolves"
+    );
+    assert_eq!(
+        toggle_icon_colour(&mut cx, &showcase),
+        text,
+        "the open side panel's toggle does not letter its icon in the checked flat label"
+    );
+    let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+    for (role, value) in [("fill", fill), ("text", text)] {
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_by_role(info, role))
+                .map(|c| c.value),
+            value,
+            "the toggle's info does not claim its checked {role}: {info:?}"
+        );
+    }
+}
+
+/// The open side panel's theme-drawn toggle where the theme states its
+/// checked flat fill in a form gpui cannot take (kde-breeze light with
+/// `button.body(CHECKED; variant=Flat).fill` patched to a gradient):
+/// `widgets::Button` draws gpui-component's ghost button in its place,
+/// selected, filled with `secondary_active`, and its info says so, names the
+/// home and claims no colour of the theme's.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_open_toggle_is_the_selected_ghost_where_its_checked_look_fails(cx: &mut TestAppContext) {
+    use native_theme::{
+        BlendMode, ButtonQuery, ButtonRule, ButtonVariant, Paint, PaintLayer, PartPatch,
+        ThemePatch, WidgetState,
+    };
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
+        Some(
+            ThemePatch::new().button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Flat)
+                    .states(WidgetState::CHECKED)
+                    .body(
+                        PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
+                            angle_deg: 90.0,
+                            stops: Vec::new().into(),
+                            blend: BlendMode::Normal,
+                        }])),
+                    ),
+            ),
+        )
+    });
+    let Some(r) = r else { return };
+    assert!(
+        native_theme_gpui::widgets::ButtonLook::of(
+            &r,
+            ButtonQuery::flat().state(WidgetState::CHECKED),
+            false
+        )
+        .is_err(),
+        "the patched checked flat fill is one the theme-drawn Button takes, so this test proves nothing"
+    );
+    assert!(
+        read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "the side panel is not open at start"
+    );
+    let active = cx.update(|_window, cx| Theme::global(cx).secondary_active);
+    assert_eq!(
+        toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
+        Some(active).filter(|fill| !fill.is_transparent()),
+        "the open side panel's toggle is not gpui-component's own selected ghost"
+    );
+    let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+    assert!(
+        info.as_ref().is_some_and(|info| info.colors.is_empty()
+            && info
+                .to_text()
+                .contains("the theme states no value gpui can take at button.body")),
+        "the toggle's info does not say it is gpui-component's own, or claims a colour: {info:?}"
+    );
+}
+
+/// All-lanes item 4 (S §2 "Sizes and states"): the side-panel toggle, a flat
+/// Button, keeps its box when it is checked and unchecked, the resting framed
+/// button's, under kde-breeze light, whose flat button draws no line at rest
+/// and the framed one a line.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_toggle_keeps_its_box_open_and_closed(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let line = |query: ButtonQuery| {
+        native_theme_gpui::stroke_width_of(&r.button.body(query)).filter(|w| *w > 0.0)
+    };
+    assert!(
+        line(ButtonQuery::default()).is_some()
+            && line(ButtonQuery::flat()) != line(ButtonQuery::default())
+            && line(ButtonQuery::flat().state(WidgetState::CHECKED)) != line(ButtonQuery::flat()),
+        "kde-breeze's flat button's line no longer differs at rest and checked from the framed one's"
+    );
+    let open = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size;
+    click(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    assert!(
+        !read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "a click on the toggle did not close the side panel"
+    );
+    pass_transitions(&mut cx);
+    assert_eq!(
+        bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size,
+        open,
+        "the closed toggle's box is not the open one's"
     );
 }
 
@@ -29188,12 +30528,72 @@ fn words(text: &str) -> std::collections::BTreeSet<&str> {
         .collect()
 }
 
-/// Under a theme that states `button.body(NONE)`'s padding, the toolbar's
-/// buttons and the status bar's toggle are that padding round their icon,
-/// with no fixed height where a top or bottom side is stated, and rounded by
-/// `button.body(NONE).corners` (`demo::tool_box_of`): their info names
-/// upstream's height (`h_8`, `h_6`) and side padding (`px_2p5`, `px_2`) only
-/// for what the theme leaves unstated (M9-035).
+/// The theme-drawn toolbar Button and status-bar toggle say how they are
+/// sized (M9-035): their size note names their resting body's padding
+/// (`toolbar.button`, and the toggle's flat `button.body`), and upstream's
+/// height (`h_8`) and side padding (`px_2p5`) only for what the theme leaves
+/// unstated, under adwaita, kde-breeze and windows-11.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    for preset in ["adwaita", "kde-breeze", "windows-11"] {
+        use_preset(&mut cx, &showcase, preset);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let open = read(&mut cx, &showcase, |this, _| this.side_panel_visible);
+        let toggle = ButtonQuery::flat().state(if open {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        });
+        for (selector, home, at, rest) in [
+            (
+                CHROME_TOOLBAR_PALETTE,
+                "toolbar.button",
+                "NONE",
+                r.toolbar.button(WidgetState::NONE),
+            ),
+            (
+                CHROME_SIDE_PANEL_TOGGLE,
+                "button.body",
+                if open { "CHECKED" } else { "NONE" },
+                r.button.body(toggle),
+            ),
+        ] {
+            let info = settle_on(&mut cx, &showcase, selector);
+            let note = info
+                .as_ref()
+                .and_then(|info| info.config.iter().find(|n| n.what == "size"))
+                .map(|n| n.text.clone())
+                .unwrap_or_default();
+            let said = words(&note);
+            let [top, right, bottom, left] = native_theme_gpui::padding_of(&rest);
+            assert_eq!(
+                said.contains("h_8"),
+                top.is_none() && bottom.is_none() && rest.min_size[1].is_none(),
+                "{preset} {selector}: upstream's h_8 is named against the stated padding:\n{note}"
+            );
+            assert_eq!(
+                said.contains("px_2p5"),
+                left.is_none() || right.is_none(),
+                "{preset} {selector}: upstream's px_2p5 is named against the stated padding:\n{note}"
+            );
+            assert!(
+                note.contains(&format!("{home}({at}).padding")),
+                "{preset} {selector}: the size note does not name {home}({at})'s padding:\n{note}"
+            );
+        }
+    }
+}
+
+/// Without the `widgets` feature: under a theme that states
+/// `button.body(NONE)`'s padding, the toolbar's buttons and the status bar's
+/// toggle are that padding round their icon (`demo::tool_box_of`), and their
+/// info names upstream's height and side padding only where unstated.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -30022,17 +31422,50 @@ fn the_shortcut_tooltip_names_its_keystroke(cx: &mut TestAppContext) {
 
 /// A Typography Label that inherits its font says what sets its weight
 /// and stops there: the note holds no history of the panel or the crate.
+/// Under a native theme the connector's root plugin sets the body's weight
+/// (4130), which the note names with its value; without one, gpui's default.
 #[test]
 fn a_labels_weight_note_says_what_sets_the_weight() {
     let t = Theme::default();
-    for info in [
-        crate::info::text::gallery_label(&t, crate::demo::LabelKind::Plain, "Regular label"),
-        crate::info::text::sized_label(&t, crate::demo::TextSize::Base),
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let weight = format!("typography.body.weight, {}", r.typography.body.weight);
+    for (info, end) in [
+        (
+            crate::info::text::gallery_label(
+                &t,
+                None,
+                crate::demo::LabelKind::Plain,
+                "Regular label",
+            ),
+            "renders at gpui's default weight",
+        ),
+        (
+            crate::info::text::sized_label(&t, None, crate::demo::TextSize::Base),
+            "renders at gpui's default weight",
+        ),
+        (
+            crate::info::text::gallery_label(
+                &t,
+                Some(&r),
+                crate::demo::LabelKind::Plain,
+                "Regular label",
+            ),
+            "renders at the platform's body weight",
+        ),
+        (
+            crate::info::text::sized_label(&t, Some(&r), crate::demo::TextSize::Base),
+            "renders at the platform's body weight",
+        ),
     ] {
         let note = shown_note(Some(&info), "font weight").expect("a font weight note");
         assert!(
-            note.ends_with("renders at gpui's default weight"),
+            note.ends_with(end),
             "the note does not end at what sets the weight: {note:?}"
+        );
+        assert!(
+            end.contains("gpui's default") || note.contains(&weight),
+            "the note does not name the body's weight: {note:?}"
         );
         for history in ["used to", "since v", "the panel"] {
             assert!(
@@ -30174,6 +31607,19 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
             role.name()
         );
         let info = settle_on(&mut cx, &showcase, button);
+        #[cfg(feature = "widgets")]
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| info.title().starts_with("Button · Toolbar")
+                    && info.colors.iter().all(|c| c.role != "icon")
+                    && info.instance.iter().any(|n| n.what == "icon")
+                    && info
+                        .instance
+                        .iter()
+                        .any(|n| n.what == "icon colour" && n.text.contains("drawn as an image"))),
+            "{button} does not say it shows its icon as an image: {info:?}"
+        );
+        #[cfg(not(feature = "widgets"))]
         assert_eq!(
             info.as_ref().map(|info| info.title()).as_deref(),
             Some("Button · Toolbar, icon"),
@@ -30324,6 +31770,34 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
     let (Some(toolbar), Some(small)) = (toolbar, small) else {
         return;
     };
+    // The theme-drawn side-panel toggle, a flat Button, draws its icon at
+    // `button.icon`'s size where the theme states it, else at
+    // `widgets::BUTTON_ICON_SIZE` (native-theme-gpui/widgets/button.rs,
+    // Button::built).
+    #[cfg(feature = "widgets")]
+    let toggle = {
+        use native_theme::{ButtonQuery, WidgetState};
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "windows-11: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let open = read(&mut cx, &showcase, |this, _| this.side_panel_visible);
+        let query = ButtonQuery::flat().state(if open {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        });
+        let stated = native_theme_gpui::widgets::ButtonLook::of(&r, query, false)
+            .ok()
+            .and_then(|look| look.icon_size);
+        match stated {
+            Some(side) => side,
+            None => cx.update(|window, _cx| {
+                native_theme_gpui::widgets::BUTTON_ICON_SIZE.to_pixels(window.rem_size())
+            }),
+        }
+    };
+    #[cfg(not(feature = "widgets"))]
+    let toggle = small;
     let drawn = read(&mut cx, &showcase, |this, cx| {
         this.info_ui.read(cx).layout_drawn()
     });
@@ -30344,7 +31818,7 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
         ),
         (
             "chrome.status_bar.toggle.icon",
-            small,
+            toggle,
             CHROME_SIDE_PANEL_TOGGLE,
             "raster-PanelLeft",
         ),
@@ -30364,6 +31838,16 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
         );
     }
     let info = settle_on(&mut cx, &showcase, CHROME_TOOLBAR_PREFERENCES);
+    #[cfg(feature = "widgets")]
+    assert!(
+        info.as_ref()
+            .is_some_and(|info| info.title() == "Button · Toolbar"
+                && info.colors.iter().all(|c| c.role != "icon")
+                && info.instance.iter().any(|n| n.what == "icon")),
+        "the Preferences button with the set's Settings pixels does not say it shows the \
+         image, or claims a tint it does not take: {info:?}"
+    );
+    #[cfg(not(feature = "widgets"))]
     assert_eq!(
         info.as_ref().map(|info| info.title()).as_deref(),
         Some("Button · Toolbar, icon"),
@@ -31252,10 +32736,54 @@ fn a_role_icon_in_several_colours_is_an_image(cx: &mut TestAppContext) {
     }
 }
 
-/// Where the widget icons serve the chosen set and its Loader draws, the
-/// Spinner's own default is already that set's, so neither loading Button
-/// is given a loading icon, and their infos say so; under the built-in row
-/// both keep their icon to turn and say what it is (spec E.4).
+/// Under a native theme the loading Buttons are theme-drawn and turn the
+/// theme's spinner, drawn from the page's icon set, in place of the icon or
+/// where one would sit, and their infos say so.
+#[cfg(all(feature = "widgets", feature = "lucide-icons"))]
+#[gpui::test]
+fn the_loading_buttons_turn_the_pages_spinner(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open_icons(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset_with_palette(&mut cx, &showcase, "material-3", "catppuccin-mocha");
+    choose_icon_theme(&mut cx, &showcase, &IconSetChoice::Lucide.to_string());
+    let indicator = read(&mut cx, &showcase, |this, _| this.spinner_icons().indicator);
+    show(&mut cx, &showcase, Page::Buttons);
+    for (selector, place) in [
+        ("buttons-loading", "in place of the button's icon"),
+        (BUTTONS_LOADING_NO_ICON, "where an icon would sit"),
+    ] {
+        let info = settle_on(&mut cx, &showcase, selector);
+        let note = info.as_ref().and_then(|info| {
+            info.instance
+                .iter()
+                .find(|n| n.what == "spinner")
+                .map(|n| n.text.clone())
+        });
+        let drawn = if indicator {
+            "the lucide icon set's own loading indicator"
+        } else {
+            "an arc in spinner.color"
+        };
+        assert!(
+            note.as_deref().is_some_and(|n| n.starts_with(place)
+                && n.contains("native_theme_gpui::widgets::Spinner")
+                && n.contains(drawn)),
+            "{selector}: the spinner note does not say the theme's spinner turns {place}, {drawn:?}: {note:?}"
+        );
+        assert!(
+            info.as_ref().is_some_and(|info| info
+                .to_text()
+                .contains("native_theme_gpui::widgets::Button")),
+            "{selector} is not the theme-drawn Button: {info:?}"
+        );
+    }
+}
+
+/// Without a native theme, where the widget icons serve the chosen set and
+/// its Loader draws, the Spinner's own default is already that set's, so
+/// neither loading Button is given a loading icon, and their infos say so;
+/// under the built-in row both keep their icon to turn and say what it is
+/// (spec E.4).
 #[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
 #[gpui::test]
 fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut TestAppContext) {
@@ -31264,6 +32792,7 @@ fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut T
     without_motion(&mut cx);
     use_preset_with_palette(&mut cx, &showcase, "material-3", "catppuccin-mocha");
     choose_icon_theme(&mut cx, &showcase, &IconSetChoice::Lucide.to_string());
+    without_native_theme(&mut cx);
     assert_eq!(
         read(&mut cx, &showcase, |_, cx| spinner_default(cx)),
         SpinnerDefault::Set,
@@ -31306,6 +32835,7 @@ fn the_loading_buttons_keep_the_spinners_icon_where_the_set_is_served(cx: &mut T
     );
 
     choose_icon_theme(&mut cx, &showcase, crate::app::GPUI_BUILTIN_ROW);
+    without_native_theme(&mut cx);
     show(&mut cx, &showcase, Page::Buttons);
     for selector in ["buttons-loading", BUTTONS_LOADING_NO_ICON] {
         let info = settle_on(&mut cx, &showcase, selector);
@@ -31997,10 +33527,11 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 /// `combo_box.field(HOVER)` and `list.highlight(HOVER)` per side by a rule
 /// for the hover state, the drop-down's fill and a table row's info each
 /// say "not mapped" with the home. A text field's frame draws a line per
-/// side (`widgets::PartFrame`).
+/// side (`widgets::PartFrame`), and so does the theme-drawn drop-down's
+/// (`widgets::DropDown`).
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
-    use crate::info::{WidgetInfo, data, inputs};
+    use crate::info::{data, inputs};
     use native_theme::{
         ComboBoxRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
         Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
@@ -32008,12 +33539,13 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let t = native_theme_gpui::to_theme(&r).map_err(|u| u.home().to_string())?;
     let notes = |r: &native_theme::ResolvedTheme| {
+        #[cfg(feature = "widgets")]
+        let combo = inputs::select(&t, Some(r)).config;
+        #[cfg(not(feature = "widgets"))]
+        let combo =
+            inputs::combo_fill(crate::info::WidgetInfo::new("Select"), &t, Some(r), false).config;
         [
-            note_of(
-                &inputs::combo_fill(WidgetInfo::new("Select"), &t, Some(r), false).config,
-                "hovered edge",
-            )
-            .map(str::to_string),
+            note_of(&combo, "hovered edge").map(str::to_string),
             note_of(
                 &data::native_table_row(r, &t, false, "a").config,
                 "hovered edge",
@@ -32051,10 +33583,28 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
             ),
     );
     let patched = notes(&r);
-    for (note, home) in patched.iter().zip([
-        "combo_box.field(HOVER).stroke",
-        "list.highlight(HOVER).stroke",
-    ]) {
+    // The theme-drawn drop-down frames its field with `widgets::PartFrame`,
+    // which draws a line per side: the hovered trigger takes the stroke.
+    #[cfg(feature = "widgets")]
+    let (patched, homes) = {
+        let look = native_theme_gpui::widgets::DropDownLook::of(&r, WidgetState::NONE);
+        assert!(
+            look.is_ok() && !unmapped(&patched[0]),
+            "widgets::DropDown does not draw a hover stroke stated per side: {look:?}, {:?}",
+            patched[0]
+        );
+        (&patched[1..], ["list.highlight(HOVER).stroke"].as_slice())
+    };
+    #[cfg(not(feature = "widgets"))]
+    let (patched, homes) = (
+        &patched[..],
+        [
+            "combo_box.field(HOVER).stroke",
+            "list.highlight(HOVER).stroke",
+        ]
+        .as_slice(),
+    );
+    for (note, home) in patched.iter().zip(homes) {
         assert!(
             note.as_deref().is_some_and(|n| n.starts_with(&format!(
                 "not mapped: a rule states {home} for the hover state"

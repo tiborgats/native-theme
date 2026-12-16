@@ -2815,13 +2815,14 @@ fn value_reads_bound_field(before: &str, value: &str, field: &str) -> bool {
     }
 }
 
-/// The connector's public Looks, from the `pub use` lines of
-/// `widgets/mod.rs`: what a theme-drawn control paints, per state, which the
-/// widget draws from and its Widget Info prints from.
+/// The connector's public Looks, from the `pub use` items of
+/// `widgets/mod.rs`, one line or several: what a theme-drawn control paints,
+/// per state, which the widget draws from and its Widget Info prints from.
 fn connector_looks() -> Vec<&'static str> {
     include_str!("widgets/mod.rs")
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("pub use "))
+        .split("pub use ")
+        .skip(1)
+        .filter_map(|item| item.split(';').next())
         .flat_map(|names| names.split(|c: char| !(c.is_alphanumeric() || c == '_')))
         .filter(|name| name.ends_with("Look"))
         .collect()
@@ -4148,9 +4149,32 @@ fn the_prose_citation_readers_do_their_jobs() {
     .unwrap_or_default();
     assert!(base_lines > 0, "gpui-base has no src/button.rs");
     let past = base_lines + 1;
-    // A line past gpui-base's file, which gpui-component's longer one holds:
+    // gpui-component's last line, past gpui-base's file and this crate's
+    // two button.rs files, which gpui-component's longer one alone holds:
     // the one file with the line is the citation's.
-    assert_eq!(finding("button.rs", &[((past, past), None)]), None);
+    let last = std::fs::read_to_string(
+        roots
+            .iter()
+            .find(|(n, _)| n == "gpui-component")
+            .map(|(_, r)| r.join("button/button.rs"))
+            .unwrap_or_default(),
+    )
+    .map(|t| t.lines().count())
+    .unwrap_or_default();
+    let ours = ["src/widgets/button.rs", "src/widgets/tests/button.rs"]
+        .iter()
+        .map(|file| {
+            std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file))
+                .map(|t| t.lines().count())
+                .unwrap_or_default()
+        })
+        .max()
+        .unwrap_or_default();
+    assert!(
+        last > past && last > ours,
+        "gpui-component's button/button.rs is no longer the longest button.rs"
+    );
+    assert_eq!(finding("button.rs", &[((last, last), None)]), None);
     assert!(
         finding("gpui-base/button.rs", &[((past, past), None)])
             .is_some_and(|f| f.contains("past the end"))

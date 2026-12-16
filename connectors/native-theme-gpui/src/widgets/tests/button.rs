@@ -1,0 +1,1038 @@
+//! The theme-drawn button (G3): its body in every state of every variant,
+//! a checked button under the pointer, its ring, its icon and gap, its fade
+//! while disabled, what it tells a screen reader, and a toolbar's button
+//! that takes no focus.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{Modifiers, MouseButton};
+use native_theme::{ButtonQuery, ButtonVariant};
+
+use super::scene_read::{scene_quad_pieces, scene_quads};
+use super::*;
+use crate::widgets::{Button, ButtonLook};
+
+/// The variants every state is drawn in.
+const VARIANTS: [ButtonVariant; 5] = [
+    ButtonVariant::Standard,
+    ButtonVariant::Primary,
+    ButtonVariant::Flat,
+    ButtonVariant::Link,
+    ButtonVariant::Destructive,
+];
+
+/// The states set by the builder: at rest, disabled, checked and default.
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    Rest,
+    Disabled,
+    Checked,
+    Default,
+}
+
+const HELD: [Held; 4] = [Held::Rest, Held::Disabled, Held::Checked, Held::Default];
+
+impl Held {
+    fn on(self, button: Button) -> Button {
+        match self {
+            Held::Rest => button,
+            Held::Disabled => button.disabled(true),
+            Held::Checked => button.toggled(true),
+            Held::Default => button.default_button(true),
+        }
+    }
+
+    fn state(self) -> WidgetState {
+        match self {
+            Held::Rest => WidgetState::NONE,
+            Held::Disabled => WidgetState::DISABLED,
+            Held::Checked => WidgetState::CHECKED,
+            Held::Default => WidgetState::DEFAULT,
+        }
+    }
+}
+
+/// The debug selector of the button of the `v`th variant in the `h`th state.
+fn selector(v: usize, h: usize) -> &'static str {
+    const NAMES: [[&str; 4]; 5] = [
+        ["b00", "b01", "b02", "b03"],
+        ["b10", "b11", "b12", "b13"],
+        ["b20", "b21", "b22", "b23"],
+        ["b30", "b31", "b32", "b33"],
+        ["b40", "b41", "b42", "b43"],
+    ];
+    NAMES
+        .get(v)
+        .and_then(|row| row.get(h))
+        .copied()
+        .unwrap_or("b00")
+}
+
+/// `c` faded by `by`.
+fn faded(c: Hsla, by: f32) -> Hsla {
+    Hsla { a: c.a * by, ..c }
+}
+
+/// Whether `a` and `b` are the same colour within a step of 255.
+fn same(a: Hsla, b: Hsla) -> bool {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(x, y)| (x - y).abs() <= 1.5 / 255.0)
+}
+
+/// The quads painted on the box `b` (logical), edge to edge within a pixel.
+fn quads_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                let e = q.bounds;
+                (e.origin.x.0 - b.origin.x.0).abs() <= 1.0
+                    && (e.origin.y.0 - b.origin.y.0).abs() <= 1.0
+                    && (e.size.width.0 - b.size.width.0).abs() <= 2.0
+                    && (e.size.height.0 - b.size.height.0).abs() <= 2.0
+            })
+            .collect()
+    })
+}
+
+/// The quads painted inside the box `b` (logical), within a pixel, as they
+/// were recorded: a side's band is not read as a piece of the fill.
+fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let slack = 1.0;
+        let b = b.scale(window.scale_factor());
+        scene_quad_pieces(window)
+            .into_iter()
+            .filter(|q| {
+                let e = q.bounds;
+                e.origin.x.0 >= b.origin.x.0 - slack
+                    && e.origin.y.0 >= b.origin.y.0 - slack
+                    && e.origin.x.0 + e.size.width.0 <= b.origin.x.0 + b.size.width.0 + slack
+                    && e.origin.y.0 + e.size.height.0 <= b.origin.y.0 + b.size.height.0 + slack
+            })
+            .collect()
+    })
+}
+
+/// What the body of `part` paints, the whole faded by `whole`: its fill and
+/// its line's colour, where stated.
+fn wanted(part: &native_theme::PartStyle, whole: f32) -> (Option<Hsla>, Option<Hsla>) {
+    let by = part.opacity.clamp(0.0, 1.0) * whole;
+    let fill = crate::fill_of(part, "button.body").ok().flatten();
+    let line = crate::line_of(part, "button.body")
+        .filter(|(width, _)| *width > 0.0)
+        .map(|(_, colour)| colour);
+    (fill.map(|f| faded(f, by)), line.map(|l| faded(l, by)))
+}
+
+/// How far inside the body's box its fill ends: under the whole line, under
+/// its outer half or before it, as `StrokeAlign` says.
+fn fill_inset(part: &native_theme::PartStyle) -> f32 {
+    use native_theme::{Stroke, StrokeAlign};
+    let width = crate::line_of(part, "button.body").map_or(0.0, |(width, _)| width);
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => *align,
+        Stroke::Complex(sides) => sides.align,
+        _ => StrokeAlign::Inside,
+    };
+    match align {
+        StrokeAlign::Center => width / 2.0,
+        StrokeAlign::Outside => width,
+        _ => 0.0,
+    }
+}
+
+/// Checks the quads on `b` against `part`, faded by `whole`.
+fn check_body(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    part: &native_theme::PartStyle,
+    whole: f32,
+    what: &str,
+) {
+    check_body_ringed(cx, b, part, whole, what, None);
+}
+
+/// [`check_body`] of a focused button whose ring, a line in `ring`, may lie
+/// on the body's box: that line is not read as the body's.
+fn check_body_ringed(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    part: &native_theme::PartStyle,
+    whole: f32,
+    what: &str,
+    ring: Option<Hsla>,
+) {
+    let quads: Vec<_> = quads_on(cx, b)
+        .into_iter()
+        .filter(|q| ring.is_none_or(|ring| !same(q.border_color, ring)))
+        .collect();
+    let (fill, line) = wanted(part, whole);
+    if let Some(fill) = fill.filter(|f| f.a > 0.0) {
+        let filled = quads_on(cx, b.inset(px(fill_inset(part))));
+        assert!(
+            filled
+                .iter()
+                .any(|q| q.background.as_solid().is_some_and(|c| same(c, fill))),
+            "{what}: the fill {fill:?} in {filled:?}"
+        );
+    }
+    let by = part.opacity.clamp(0.0, 1.0) * whole;
+    let sides = crate::widgets::stroke_sides_of(part, "button.body").unwrap_or_default();
+    let per_side = sides.iter().flatten().any(|side| Some(*side) != sides[0]);
+    // Beside a round corner the stroke's prevailing line is drawn on every
+    // side (`PartFrame`), which `line_of` reads.
+    let round = crate::radius_of(part).is_some_and(|radius| radius > 0.0);
+    if per_side && round {
+        if let Some(line) = line.filter(|l| l.a > 0.0) {
+            let near = quads_within(cx, b);
+            assert!(
+                near.iter()
+                    .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, line)),
+                "{what}: the prevailing line {line:?} in {near:?}"
+            );
+        }
+        return;
+    }
+    if per_side {
+        // One quad per side that draws one (L28), inside the body's box.
+        // A band inside the edge is drawn over the fill, composited.
+        let inside = quads_within(cx, b);
+        let ground = crate::fill_of(part, "button.body").ok().flatten();
+        let inside_edge = matches!(
+            part.stroke,
+            native_theme::Stroke::Complex(ref s) if s.align == native_theme::StrokeAlign::Inside
+        );
+        for (colour, _) in sides
+            .iter()
+            .flatten()
+            .filter(|(c, w)| c.a > 0.0 && *w > 0.0)
+        {
+            let colour = match ground {
+                Some(fill) if inside_edge => crate::colors::over(fill, *colour),
+                _ => *colour,
+            };
+            let colour = faded(colour, by);
+            assert!(
+                inside.iter().any(|q| {
+                    let edged = [q.border_widths.top, q.border_widths.bottom]
+                        .iter()
+                        .chain([q.border_widths.left, q.border_widths.right].iter())
+                        .any(|w| w.0 > 0.0);
+                    (edged && same(q.border_color, colour))
+                        || q.background.as_solid().is_some_and(|c| same(c, colour))
+                }),
+                "{what}: a side in {colour:?} in {inside:?}"
+            );
+        }
+        return;
+    }
+    match line.filter(|l| l.a > 0.0) {
+        Some(line) => {
+            let near = quads_within(cx, b);
+            assert!(
+                near.iter()
+                    .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, line)),
+                "{what}: the line {line:?} in {near:?}"
+            );
+        }
+        None => assert!(
+            quads
+                .iter()
+                .all(|q| q.border_widths.top.0 <= 0.0 || q.border_color.is_transparent()),
+            "{what}: no line where none is stated, {quads:?}"
+        ),
+    }
+}
+
+/// Every variant in every state the builder sets draws `button.body` at its
+/// query, light and dark, under kde-breeze, adwaita and windows-11.
+#[gpui::test]
+fn every_button_state_draws_its_body(cx: &mut TestAppContext) {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let cx = window_with_resolved(
+                cx,
+                preset,
+                ctx.clone(),
+                |_| {},
+                Box::new(|_, _| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.))
+                        .children(VARIANTS.iter().enumerate().flat_map(|(v, variant)| {
+                            HELD.iter().enumerate().map(move |(h, held)| {
+                                held.on(Button::new(selector(v, h)).label("B").variant(*variant))
+                                    .into_any_element()
+                            })
+                        }))
+                        .into_any_element()
+                }),
+            );
+            away(cx);
+            for (v, variant) in VARIANTS.iter().enumerate() {
+                for (h, held) in HELD.iter().enumerate() {
+                    let q = ButtonQuery::from(*variant).state(held.state());
+                    let part = r.button.body(q);
+                    let whole = match held {
+                        Held::Disabled => r.button.disabled_opacity.unwrap_or(1.0),
+                        _ => 1.0,
+                    };
+                    let b = bounds(cx, selector(v, h));
+                    let what = format!("{preset:?} {:?} {variant:?} {held:?}", ctx.scheme);
+                    check_body(cx, b, &part, whole, &what);
+                }
+            }
+        }
+    }
+}
+
+/// Review of G2 G3, item 2: every variant hovered, pressed and focused by a
+/// key draws `button.body` at that query, light and dark, under kde-breeze,
+/// adwaita and windows-11 (the states the builder sets are
+/// [`every_button_state_draws_its_body`]'s). A press focuses the button by
+/// the pointer, so the pressed query holds the focus flag the theme's
+/// trigger shows for such a focus.
+#[gpui::test]
+fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
+    const IDS: [&str; 5] = ["v0", "v1", "v2", "v3", "v4"];
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let cx = window_with_resolved(
+                cx,
+                preset,
+                ctx.clone(),
+                |_| {},
+                Box::new(|_, _| {
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .children(IDS.iter().zip(VARIANTS).map(|(id, variant)| {
+                            Button::new(*id)
+                                .label("B")
+                                .variant(variant)
+                                .into_any_element()
+                        }))
+                        .child(Button::new("other").label("Other"))
+                        .into_any_element()
+                }),
+            );
+            away(cx);
+            for (id, variant) in IDS.iter().zip(VARIANTS) {
+                let q = ButtonQuery::from(variant);
+                let at = |s: WidgetState| r.button.body(q.state(s));
+                let what = format!("{preset:?} {:?} {variant:?}", ctx.scheme);
+                let b = bounds(cx, id);
+                cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                settle(cx);
+                check_body(
+                    cx,
+                    b,
+                    &at(WidgetState::HOVER),
+                    1.0,
+                    &format!("{what} hovered"),
+                );
+                cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+                settle(cx);
+                let by_pointer = crate::widgets::shown_focus(
+                    &r,
+                    false,
+                    crate::widgets::OwnTrigger::KeyboardOnly,
+                    |r, s| r.button.body(q.state(s)),
+                    crate::widgets::RingHomes::BUTTON,
+                );
+                check_body(
+                    cx,
+                    b,
+                    &at(WidgetState::PRESSED | by_pointer),
+                    1.0,
+                    &format!("{what} pressed"),
+                );
+                cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
+                away(cx);
+                cx.simulate_keystrokes("tab");
+                cx.update(|window, cx| window.focus_next(cx));
+                redraw(cx);
+                cx.simulate_keystrokes("shift-tab");
+                cx.update(|window, cx| window.focus_prev(cx));
+                settle(cx);
+                let shown = at(WidgetState::FOCUS_VISIBLE);
+                let ring =
+                    crate::widgets::part_focus(&r, &shown, crate::widgets::RingHomes::BUTTON)
+                        .and_then(|(f, _)| crate::widgets::ring_stroke_color_of(&f.stroke));
+                check_body_ringed(cx, b, &shown, 1.0, &format!("{what} by Tab"), ring);
+            }
+        }
+    }
+}
+
+/// A window of one button `b` built by `build` under `preset`.
+fn one_button(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    build: fn() -> Button,
+) -> &mut VisualTestContext {
+    one_button_in(cx, preset, ThemeContext::light(), edit, build)
+}
+
+/// [`one_button`] under `ctx`.
+fn one_button_in(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    ctx: ThemeContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    build: fn() -> Button,
+) -> &mut VisualTestContext {
+    let cx = window_with_resolved(
+        cx,
+        preset,
+        ctx,
+        edit,
+        Box::new(move |_, _| {
+            div()
+                .flex()
+                .child(build())
+                .child(Button::new("other").label("Other"))
+                .into_any_element()
+        }),
+    );
+    away(cx);
+    cx
+}
+
+/// The pointer moved off every button, which the window's first pointer
+/// position, its top left, lies on, and the looks settled.
+fn away(cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    settle(cx);
+}
+
+/// Lets a look's transition end.
+fn settle(cx: &mut VisualTestContext) {
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(2000));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+}
+
+/// Hovered and pressed, a standard and a primary button draw
+/// `button.body(HOVER)` and `button.body(PRESSED)`; a checked one draws
+/// `button.body(CHECKED | HOVER)` under the pointer and `CHECKED | PRESSED`
+/// pressed (L33: a checked button answers the pointer).
+#[gpui::test]
+fn a_checked_button_answers_the_pointer(cx: &mut TestAppContext) {
+    let builds: [(ButtonQuery, fn() -> Button); 3] = [
+        (ButtonQuery::from(ButtonVariant::Standard), || {
+            Button::new("b").label("B")
+        }),
+        (ButtonQuery::from(ButtonVariant::Primary), || {
+            Button::new("b").label("B").variant(ButtonVariant::Primary)
+        }),
+        (
+            ButtonQuery::from(ButtonVariant::Standard).state(WidgetState::CHECKED),
+            || Button::new("b").label("B").toggled(true),
+        ),
+    ];
+    for (query, build) in builds {
+        let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let cx = one_button(cx, Preset::KdeBreeze, |_| {}, build);
+        let b = bounds(cx, "b");
+        let at = |extra: WidgetState| r.button.body(query.state(query.state | extra));
+        check_body(cx, b, &at(WidgetState::NONE), 1.0, "at rest");
+        cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+        settle(cx);
+        check_body(cx, b, &at(WidgetState::HOVER), 1.0, "hovered");
+        cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+        settle(cx);
+        check_body(cx, b, &at(WidgetState::PRESSED), 1.0, "pressed");
+        cx.simulate_mouse_up(b.center(), MouseButton::Left, Modifiers::default());
+    }
+}
+
+/// Whether the button draws a focus ring now.
+fn ringed(cx: &mut VisualTestContext) -> bool {
+    redraw(cx);
+    cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+        .is_some()
+}
+
+/// 5369: under kde-breeze, which says keyboard only, a click focuses the
+/// button with no ring; a Tab rings it, and the ring stays while the pointer
+/// moves over it and away, until the focus moves.
+#[gpui::test]
+fn the_ring_stays_until_the_focus_moves(cx: &mut TestAppContext) {
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || Button::new("b").label("B"),
+    );
+    let b = bounds(cx, "b");
+    assert!(!ringed(cx), "no ring at rest");
+    cx.simulate_click(b.center(), Modifiers::default());
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "a click focuses it"
+    );
+    assert!(!ringed(cx), "no ring after a click, keyboard only");
+    // The harness binds no Tab: the key is pressed, and the focus moved as
+    // the key would move it.
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    redraw(cx);
+    cx.simulate_keystrokes("shift-tab");
+    cx.update(|window, cx| window.focus_prev(cx));
+    assert!(ringed(cx), "a ring after a key");
+    let ring = bounds(cx, crate::widgets::FOCUS_RING_SELECTOR);
+    assert!(ring.contains(&b.center()), "round the button");
+    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+    assert!(ringed(cx), "the ring stays as the pointer comes");
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    assert!(ringed(cx), "and goes");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    redraw(cx);
+    assert!(
+        cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+            .is_none_or(|ring| !ring.contains(&b.center())),
+        "the ring moved on with the focus"
+    );
+}
+
+/// Whether a quad on the box `b` draws a line in `colour`.
+fn lined_on(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    quads_on(cx, b)
+        .iter()
+        .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, colour))
+}
+
+/// The focus moved onto `b`, the first of two buttons, by the keyboard: off
+/// it with Tab and back with Shift+Tab, a frame between, as the keys would
+/// move it (the harness binds neither).
+fn tab_onto_first(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    redraw(cx);
+    cx.simulate_keystrokes("shift-tab");
+    cx.update(|window, cx| window.focus_prev(cx));
+    settle(cx);
+}
+
+/// Review of G2 G3, item 1: under kde-breeze, which states the focused
+/// body for a focus that followed a key (`button.body(FOCUS_VISIBLE)`: the
+/// Highlight line, and a flat button's own), a standard and a flat button
+/// focused by Tab draw that body, light and dark; focused by a click, which
+/// the theme's keyboard-only trigger does not show, they draw the rest look.
+#[gpui::test]
+fn a_focus_by_key_draws_the_focused_body(cx: &mut TestAppContext) {
+    let builds: [(ButtonVariant, fn() -> Button); 2] = [
+        (ButtonVariant::Standard, || Button::new("b").label("B")),
+        (ButtonVariant::Flat, || {
+            Button::new("b").label("B").variant(ButtonVariant::Flat)
+        }),
+    ];
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (variant, build) in builds {
+            let what = format!("{:?} {variant:?}", ctx.scheme);
+            let at = |s: WidgetState| r.button.body(ButtonQuery::from(variant).state(s));
+            let rest = at(WidgetState::NONE);
+            let shown = at(WidgetState::FOCUS_VISIBLE);
+            let focus_line = wanted(&shown, 1.0).1.filter(|l| l.a > 0.0);
+            assert!(
+                focus_line.is_some() && wanted(&rest, 1.0).1 != focus_line,
+                "{what}: the theme no longer tells the focused body apart"
+            );
+            let cx = one_button_in(cx, Preset::KdeBreeze, ctx.clone(), |_| {}, build);
+            let b = bounds(cx, "b");
+            cx.simulate_click(b.center(), Modifiers::default());
+            away(cx);
+            assert!(
+                cx.update(|window, cx| window.focused(cx).is_some()),
+                "{what}: a click focuses it"
+            );
+            check_body(cx, b, &rest, 1.0, &format!("{what} clicked"));
+            if let Some(line) = focus_line {
+                assert!(
+                    !lined_on(cx, b, line),
+                    "{what}: no focused line after a click"
+                );
+            }
+            tab_onto_first(cx);
+            check_body(cx, b, &shown, 1.0, &format!("{what} by Tab"));
+            if let Some(line) = focus_line {
+                assert!(lined_on(cx, b, line), "{what}: the focused line after Tab");
+            }
+        }
+    }
+}
+
+/// 4734, 3148: the icon stands at `button.icon`'s size, else 1 rem, and the
+/// label `button.icon_text_gap` after it.
+#[gpui::test]
+fn icon_and_label_gap_and_icon_size(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b")
+                .icon(gpui_component::IconName::Check)
+                .label("Save")
+        },
+    );
+    let (icon, label) = (bounds(cx, "b-icon"), bounds(cx, "b-label"));
+    let look = ButtonLook::of(&r, ButtonQuery::default(), false).ok();
+    let rem = cx.update(|window, _| window.rem_size());
+    let size = look
+        .as_ref()
+        .and_then(|look| look.icon_size)
+        .unwrap_or_else(|| crate::widgets::BUTTON_ICON_SIZE.to_pixels(rem));
+    assert_eq!(icon.size, gpui::size(size, size), "the icon's size");
+    assert_eq!(
+        label.left() - icon.right(),
+        px(r.button.icon_text_gap),
+        "the gap"
+    );
+}
+
+/// A disabled button is faded by `button.disabled_opacity` on top of its
+/// disabled colours.
+#[gpui::test]
+fn a_disabled_button_fades_by_its_opacity(cx: &mut TestAppContext) {
+    let opacity = 0.5;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.button.disabled_opacity = Some(opacity);
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |r| r.button.disabled_opacity = Some(0.5),
+        || Button::new("b").label("B").disabled(true),
+    );
+    let b = bounds(cx, "b");
+    let part = r.button.body(WidgetState::DISABLED);
+    check_body(cx, b, &part, opacity, "disabled");
+}
+
+/// The node the button `button` writes as it renders, theme-drawn.
+fn node_of(button: Button, window: &mut Window, cx: &mut gpui::App) -> accesskit::Node {
+    let built = button.built(window, cx).ok();
+    assert!(built.is_some(), "theme-drawn under kde-breeze");
+    a11y_node(accesskit::Role::Button, built, window, cx)
+}
+
+/// A button's name is its accessibility label, else its label, its tooltip
+/// its description; an icon-only one is named by its tooltip; a toggle
+/// button tells its state.
+#[gpui::test]
+fn the_accessibility_tree_names_a_button(cx: &mut TestAppContext) {
+    let nodes: Rc<RefCell<Vec<accesskit::Node>>> = Rc::default();
+    let n = nodes.clone();
+    window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let n = n.clone();
+            gpui::canvas(
+                move |_, window, cx| {
+                    *n.borrow_mut() = vec![
+                        node_of(
+                            Button::new("a").label("Save").tooltip("Saves the file"),
+                            window,
+                            cx,
+                        ),
+                        node_of(
+                            Button::new("b")
+                                .icon(gpui_component::IconName::Check)
+                                .tooltip("Saves the file"),
+                            window,
+                            cx,
+                        ),
+                        node_of(Button::new("c").label("Bold").toggled(true), window, cx),
+                        node_of(Button::new("e").label("Italic").toggled(false), window, cx),
+                        node_of(
+                            Button::new("d")
+                                .label("Shown")
+                                .accessibility_label("Announced"),
+                            window,
+                            cx,
+                        ),
+                    ];
+                },
+                |_, (), _, _| {},
+            )
+            .size_full()
+            .into_any_element()
+        }),
+    );
+    let nodes = nodes.take();
+    let read: Vec<_> = nodes
+        .iter()
+        .map(|node| {
+            (
+                node.label().map(str::to_owned),
+                node.description().map(str::to_owned),
+                node.toggled(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (
+                Some("Save".to_owned()),
+                Some("Saves the file".to_owned()),
+                None
+            ),
+            (Some("Saves the file".to_owned()), None, None),
+            (
+                Some("Bold".to_owned()),
+                None,
+                Some(accesskit::Toggled::True)
+            ),
+            (
+                Some("Italic".to_owned()),
+                None,
+                Some(accesskit::Toggled::False)
+            ),
+            (Some("Announced".to_owned()), None, None),
+        ]
+    );
+}
+
+/// Review of G2 G3, item 4: a loading button is faded to
+/// `LOADING_OPACITY` as a whole, shows the spinner in the icon's place,
+/// swallows a click and stays a Tab stop.
+#[gpui::test]
+fn a_loading_button_is_inert_faded_and_a_tab_stop(cx: &mut TestAppContext) {
+    let clicks: Rc<RefCell<usize>> = Rc::default();
+    let c = clicks.clone();
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let c = c.clone();
+            Button::new("l")
+                .icon(gpui_component::IconName::Check)
+                .label("Saving")
+                .loading(true)
+                .on_click(move |_, _, _| *c.borrow_mut() += 1)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let b = bounds(cx, "l");
+    check_body(
+        cx,
+        b,
+        &r.button.body(WidgetState::NONE),
+        crate::widgets::LOADING_OPACITY,
+        "loading",
+    );
+    let icon = bounds(cx, "l-icon");
+    assert!(
+        cx.debug_bounds("native-spinner")
+            .is_some_and(|s| icon.contains(&s.center())),
+        "the spinner in the icon's place"
+    );
+    cx.simulate_click(b.center(), Modifiers::default());
+    redraw(cx);
+    assert_eq!(*clicks.borrow(), 0, "the click is swallowed");
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    redraw(cx);
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_some()),
+        "still a Tab stop"
+    );
+}
+
+/// Under kde-breeze, whose toolbar buttons take no focus (K140), a
+/// toolbar's button is no Tab stop and a press leaves the focus where it
+/// is, and the press still acts.
+#[gpui::test]
+fn a_toolbar_button_takes_no_focus_under_kde(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.toolbar.button_takes_focus, Some(false));
+    let clicks: Rc<RefCell<usize>> = Rc::default();
+    let c = clicks.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let c = c.clone();
+            Button::new("t")
+                .toolbar()
+                .label("T")
+                .on_click(move |_, _, _| *c.borrow_mut() += 1)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx.update(|window, cx| window.focus_next(cx));
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_none()),
+        "no Tab stop"
+    );
+    let b = bounds(cx, "t");
+    cx.simulate_click(b.center(), Modifiers::default());
+    redraw(cx);
+    assert!(
+        cx.update(|window, cx| window.focused(cx).is_none()),
+        "no focus at a press"
+    );
+    assert_eq!(*clicks.borrow(), 1, "the press acts");
+}
+
+/// Keys and marks, item 8 (QAbstractButton's Space): under kde-breeze a
+/// button focused by Tab and held down by Space draws its pressed body,
+/// `button.body(FOCUS_VISIBLE | PRESSED)`, and acts once, at the release;
+/// Escape while Space is held lifts it without acting.
+#[gpui::test]
+fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
+    let shown = at(WidgetState::FOCUS_VISIBLE);
+    let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
+    assert!(
+        wanted(&shown, 1.0) != wanted(&pressed, 1.0),
+        "the theme no longer tells the pressed body apart"
+    );
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    let down = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: key(name),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        redraw(cx);
+    };
+    let up = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: key(name),
+        });
+        redraw(cx);
+    };
+
+    check_body(cx, b, &shown, 1.0, "focused by Tab");
+    down(cx, "space");
+    settle(cx);
+    check_body(cx, b, &pressed, 1.0, "Space held");
+    assert_eq!(CLICKS.load(Ordering::SeqCst), 0, "no action while held");
+    up(cx, "space");
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        1,
+        "one action at the release"
+    );
+    check_body(cx, b, &shown, 1.0, "Space released");
+
+    down(cx, "space");
+    down(cx, "escape");
+    settle(cx);
+    check_body(cx, b, &shown, 1.0, "Escape while held");
+    // Space up before Escape: gpui's own keyboard click would act here.
+    up(cx, "space");
+    up(cx, "escape");
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        1,
+        "Escape while held lifts it without acting"
+    );
+}
+
+/// Review of G3b, item 4: under kde-breeze, Space held on a button focused
+/// by Tab, then the focus moved off it and Space released, acts nowhere, and
+/// the button is drawn at rest, not pressed (QAbstractButton's focus out
+/// lifts it).
+#[gpui::test]
+fn space_held_and_the_focus_moved_off_does_not_act(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = r.button.body(ButtonQuery::default());
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: key("space"),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: key("space"),
+    });
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        0,
+        "Space released after the focus moved off acts"
+    );
+    check_body(
+        cx,
+        b,
+        &rest,
+        1.0,
+        "the focus moved off while Space was held",
+    );
+}
+
+/// Review of G3b, item 1 (S §2 "Sizes and states", K180): a button's box is
+/// laid out with the resting framed button's line, so under kde-breeze a
+/// standard, a flat and a checked flat button of one label are of one size.
+#[gpui::test]
+fn a_flat_and_a_checked_button_have_the_framed_size(cx: &mut TestAppContext) {
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .items_start()
+                .child(Button::new("s").label("Same"))
+                .child(Button::new("f").label("Same").variant(ButtonVariant::Flat))
+                .child(
+                    Button::new("c")
+                        .label("Same")
+                        .variant(ButtonVariant::Flat)
+                        .toggled(true),
+                )
+                .into_any_element()
+        }),
+    );
+    away(cx);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(
+        crate::stroke_width_of(&r.button.body(ButtonQuery::default())).is_some_and(|w| w > 0.0)
+            && crate::stroke_width_of(&r.button.body(ButtonQuery::flat()))
+                != crate::stroke_width_of(&r.button.body(ButtonQuery::default())),
+        "kde-breeze's flat button no longer differs from the framed one at rest, so this proves nothing"
+    );
+    let standard = bounds(cx, "s").size;
+    assert_eq!(bounds(cx, "f").size, standard, "the flat button");
+    assert_eq!(bounds(cx, "c").size, standard, "the checked flat button");
+}
+
+/// Review of G3b, item 3: the part of a button's line inside its edge is
+/// added to its padding; windows-11's push button's line, one width on every
+/// side, lies outside the edge (`StrokeAlign::Outside`), so it adds nothing:
+/// the same line laid inside makes the button taller by both lines, and
+/// laid centred by one, with its least height patched off.
+#[gpui::test]
+fn only_the_line_inside_the_edge_is_added_to_the_padding(cx: &mut TestAppContext) {
+    use native_theme::{ButtonRule, Paint, PartPatch, Stroke, StrokeAlign, ThemePatch};
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let body = r.button.body(ButtonQuery::default());
+    let line = match &body.stroke {
+        Stroke::Uniform {
+            width,
+            color,
+            align: StrokeAlign::Outside,
+        } if *width > 0.0 => Some((*width, *color)),
+        Stroke::Complex(sides) if sides.align == StrokeAlign::Outside => {
+            let width = sides.top.width;
+            let even = [&sides.right, &sides.bottom, &sides.left]
+                .iter()
+                .all(|side| side.width == width);
+            match &sides.top.paint {
+                Paint::Solid(color) if even && width > 0.0 => Some((width, *color)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    assert!(
+        line.is_some(),
+        "windows-11's push button no longer has one line outside its edge: {:?}",
+        body.stroke
+    );
+    let Some((width, colour)) = line else { return };
+    let [top, _, bottom, _] = crate::padding_of(&body);
+    assert!(
+        top.is_some() && bottom.is_some(),
+        "windows-11 no longer states its push button's top and bottom padding"
+    );
+    let mut heights = Vec::new();
+    for align in [
+        StrokeAlign::Outside,
+        StrokeAlign::Center,
+        StrokeAlign::Inside,
+    ] {
+        // The least height off, so the padding alone sizes the button.
+        let cx = one_button_in(
+            cx,
+            Preset::Windows11,
+            ThemeContext::light(),
+            move |r| {
+                r.apply_patch(
+                    &ThemePatch::new().button(
+                        ButtonRule::new().body(
+                            PartPatch::new()
+                                .stroke(Stroke::uniform_aligned(width, colour, align))
+                                .min_size([None, Some(0.0)]),
+                        ),
+                    ),
+                );
+            },
+            || Button::new("b").label("B"),
+        );
+        heights.push(bounds(cx, "b").size.height.as_f32());
+    }
+    let [outside, centred, inside] = heights[..] else {
+        panic!("three heights: {heights:?}");
+    };
+    assert!(
+        (centred - outside - width).abs() < 0.01 && (inside - outside - 2.0 * width).abs() < 0.01,
+        "a {width}px line outside, centred and inside: {heights:?}"
+    );
+}

@@ -299,3 +299,26 @@ fn large_parts_keep_their_shadow_and_a_round_one_stays_within_the_bound() {
         ),
     }
 }
+
+/// The strips' runs are paid from what the corners left of the budget: a
+/// nine-slice whose four strips hold as many bytes of runs as is left is
+/// made, one byte less left and it is not.
+#[test]
+fn the_strips_runs_count_in_the_budget() {
+    let run = Run {
+        from: 0,
+        to: 1,
+        color: [0.0, 0.0, 0.0, 0.5],
+    };
+    let strips = [vec![run; 3], vec![run; 2], vec![run], Vec::new()];
+    let held = (6 * size_of::<Run>()) as f64;
+    assert!(strips_fit(&strips, held), "as many bytes as are left");
+    assert!(
+        !strips_fit(&strips, held - 1.0),
+        "one byte past what is left"
+    );
+    assert!(strips_fit(
+        &[Vec::new(), Vec::new(), Vec::new(), Vec::new()],
+        0.0
+    ));
+}

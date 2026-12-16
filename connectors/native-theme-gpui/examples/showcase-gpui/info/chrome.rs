@@ -854,26 +854,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2165",
+                "native-theme-gpui/widgets/menu.rs:2111",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2172",
+                "native-theme-gpui/widgets/menu.rs:2118",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:1820"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:1766"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2169",
+                "native-theme-gpui/widgets/menu.rs:2115",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2173"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2119"))
             .config(
                 "look",
                 match look {
@@ -912,13 +912,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:1972",
+                "native-theme-gpui/widgets/menu.rs:1918",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2022",
+                "native-theme-gpui/widgets/menu.rs:1968",
             ))
             .config(
                 "danger row",
@@ -1590,8 +1590,27 @@ pub(super) fn input_background(t: &Theme) -> ColorClaim {
     }
 }
 
+/// The theme settings' preset drop-down (unstated-sizes spec §3.3), the
+/// showcase's preset switch.
+#[cfg(feature = "widgets")]
+pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
+    // The connector's drop-down, drawn as a Select where the theme does not
+    // state its look (native-theme-gpui/widgets/drop_down.rs, fallback).
+    super::inputs::select(t, native)
+        .variant("searchable")
+        .instance(
+            "switch",
+            "choosing a row installs that preset. The rows are default -- the desktop's own theme, read from the system and labelled with the preset it builds on -- and the presets meant for this platform, as Preset::list_for_platform lists them; typing filters them by name or key",
+        )
+        .instance(
+            "delegate",
+            "PresetDelegate, a SearchableListDelegate implemented in this showcase, in the connector's DropDownState",
+        )
+}
+
 /// The theme settings' preset Combobox (unstated-sizes spec §3.3), the showcase's preset
 /// switch.
+#[cfg(not(feature = "widgets"))]
 pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Combobox").variant("searchable").not_themeable(
         "own icons",
@@ -1794,7 +1813,7 @@ pub fn toolbar_button(
 /// `native_theme_gpui::geometry::tooltip` where `styled`, whose line the helper records;
 /// upstream's colours where no native theme refined it. `delay` is the
 /// theme's `timings.tooltip_show_ms`, which the element is given.
-fn action_tooltip(
+pub(crate) fn action_tooltip(
     info: WidgetInfo,
     t: &Theme,
     styled: bool,
@@ -2175,7 +2194,7 @@ pub(super) fn dialog_surface(
     )
     .not_themeable(
         "placement",
-        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 709-722). Dialog::centered centres it instead (dialog/dialog.rs, Dialog::centered), but native-theme states no placement, so the showcase keeps the default; docs/todo.md plans the field under Dialog: the platform's vertical placement",
+        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 709-722). Where the theme states dialog.placement, geometry::dialog_placement centres it in the window instead (dialog/dialog.rs, Dialog::centered)",
     )
     .not_themeable(
         "animation",

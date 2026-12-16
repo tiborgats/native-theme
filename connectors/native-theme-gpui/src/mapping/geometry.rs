@@ -140,6 +140,10 @@ builders! {
     /// the button keeps the toolkit's own height, or, where it states a top
     /// or bottom padding side, takes an automatic height, so layout grows the
     /// button around its label's line, that padding and its border.
+    ///
+    /// A plain button's: a primary, flat or link button has the line its own
+    /// variant states, and none where it states none, which
+    /// [`widgets::Button`](crate::widgets::Button) draws (4261).
     button -> StyleRefinement;
     /// The text of a `Button`'s label, passed as the button's child:
     /// `button.label(NONE)`'s family, size, weight and style, and the
@@ -245,6 +249,22 @@ builders! {
     /// `typography.monospace`. Its fill and its gutter's are the highlight
     /// theme's.
     editor -> StyleRefinement;
+    /// Inline code in a `TextView`, for `TextView::inline_code_style`
+    /// (`src/text/compat.rs`): the fill the connector installs as
+    /// `Theme::muted`, which upstream gives a code block
+    /// (`src/text/mod.rs`, `with_code_background`), where upstream's own
+    /// inline code takes `Theme::accent`, the item highlight. Both mark code
+    /// and no platform states another fill for it. List markers and
+    /// blockquotes stay upstream's: no platform states them either.
+    inline_code -> StyleRefinement;
+    /// An unselected `InputToken` chip's paint (`src/input/token.rs`,
+    /// `InputToken::render`, which refines the caller's style last):
+    /// `tag.container(NONE)`'s fill, line (none stated draws none) and
+    /// corners, and `tag.label(NONE)`'s colour, each where stated; nothing
+    /// else, as the chip stands in a line of text. Upstream fills it with
+    /// `Theme::muted`; a selected chip keeps upstream's `selection`, so the
+    /// caller refines only an unselected one.
+    input_token -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:149-151` → `:157`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
@@ -373,7 +393,11 @@ builders! {
     /// dialog with before the refinement (`:839`, `:841`); the edge's width
     /// on every side, where upstream draws one (`:840`, `border_1`), 0 where
     /// the stroke is stated as none (0.8.0 spec §10, rule 2). The sizes are
-    /// `dialog.panel`'s, each where stated.
+    /// `dialog.panel`'s, each where stated. The shadow is `dialog.panel`'s
+    /// stated list, an empty one included; since 1.0.0 upstream sets its own
+    /// `dialog_shadow` before the refinement (gpui-component #4768,
+    /// `RenderOnce for Dialog`), so a stated list reaches the surface. Where
+    /// none is stated upstream's stays.
     ///
     /// `max_h` (`dialog.panel.max_size[1]`) does not reach upstream's
     /// `Dialog`: it clamps the dialog to what is left of the viewport *after*
@@ -401,6 +425,11 @@ builders! {
     /// states 32 top and 24 bottom, as GNOME does (docs/platform-facts.md
     /// §2.22), therefore also spaces the sections by 32 and the content by 24.
     dialog -> StyleRefinement;
+    /// For `Dialog::centered` (`src/dialog/dialog.rs`): `Some(true)` where
+    /// `dialog.placement` is `DialogPlacement::Centered`, centred both ways
+    /// in the window; `None` where the theme states no place, and the dialog
+    /// keeps upstream's, a tenth of the window down.
+    dialog_placement -> Option<bool>;
     /// For `Dialog::entrance` and `AlertDialog::entrance`
     /// (`src/dialog/dialog.rs:596`, `src/dialog/alert_dialog.rs:293`): the
     /// entrance closest to `dialog.entrance` that gpui-component draws, or
@@ -585,8 +614,8 @@ builders! {
     /// `Select` (`src/select.rs:565-575` → `:576`): the trigger's frame
     /// [`select`] and [`combobox`] share, and `combo_box.label(NONE)`'s font,
     /// its colour included; the arrow is an inner element, out of the
-    /// caller's reach: upstream work (ROADMAP.md, *Upstream receivers for the
-    /// gpui connector*).
+    /// caller's reach here: `widgets::DropDown` draws every part of
+    /// `combo_box`, the arrow and its column included.
     ///
     /// The frame is `combo_box.field(NONE)`'s. Height by the control-height
     /// rule (module doc), through `h`, from its `min_size[1]`: at a text
@@ -601,8 +630,8 @@ builders! {
     /// wins, and no inner element pads again. The right side is the exception
     /// where the theme states `combo_box.arrow_area_width`: the platform then
     /// measures its right side to a separate arrow column (WinUI's 38px
-    /// column, Breeze's 20px one; docs/platform-facts.md §2.24), and gpui's
-    /// trigger has none — its caret sits inside the padded row
+    /// column, Breeze's 20px one; docs/platform-facts.md §2.24), and this
+    /// trigger has none (`widgets::DropDown` has) — its caret sits inside the padded row
     /// (`select.rs:623-624` in the row at `:587-630`, `combobox.rs:688-689`
     /// in the row at `:1055-1075`). A right side measured to a column the
     /// trigger does not have is not applied, and upstream's own right padding
@@ -994,7 +1023,7 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
 /// disabled `combo_box.field(DISABLED).fill` where a rule states it for
 /// `DISABLED` (the enabled fill where none does) and the text in
 /// `combo_box.label(DISABLED).color`, faded by `combo_box.disabled_opacity`.
-/// Apply it after [`select`] or [`combobox`].
+/// Apply it after [`select`] or [`combobox`]; `widgets::DropDown` draws its own.
 ///
 /// Colour, carried for the reason [`input_fill`] is: upstream fills an
 /// enabled trigger with `Theme::input_background` and a disabled one with the
@@ -1642,10 +1671,27 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 51 entries of its
+    /// The fewest builders this file declares: the 53 entries of its
     /// `builders!` invocation and its 11 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 62;
+    const LEAST_BUILDERS: usize = 64;
+
+    /// 5481: inline code is filled in the `Theme::muted` the connector
+    /// installs, a code block's fill, in both schemes.
+    #[test]
+    fn inline_code_is_the_code_blocks_fill() -> Mapped<()> {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let installed = super::super::to_theme(&r)?;
+            assert_eq!(
+                inline_code(&r)?.background,
+                Some(gpui::Fill::from(installed.muted)),
+                "{:?}",
+                ctx.scheme
+            );
+        }
+        Ok(())
+    }
 
     /// Every public builder returns what its internal mapping
     /// (`crate::builders`) returns, in both schemes and, where it takes one,

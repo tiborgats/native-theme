@@ -628,14 +628,17 @@ pub(crate) const LAYOUT_SIDEBAR_ITEMS: [(&str, IconName, &str, &str); 3] = [
 ];
 
 /// The ids and debug selectors of the Overlays page's Dialog trigger, and of
-/// the Button and the footer inside the Dialog it opens, which
+/// the Button and the footer inside gpui-component's Dialog, which it opens
+/// without `widgets` and which
 /// `a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog`
 /// hovers.
 pub(crate) const OVERLAYS_DIALOG_TRIGGER: &str = "overlays-dialog-trigger";
+#[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_CLOSE: &str = "overlays-dialog-close";
+#[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_FOOTER: &str = "overlays-dialog-footer";
 /// The ids and debug selectors of the Overlays page's two Sheet triggers and
-/// of the titles of the Sheets they open, which
+/// of the part of the Sheets they open that reports them, which
 /// `a_right_sheet_and_a_bottom_sheet_show_different_infos` hovers.
 pub(crate) const OVERLAYS_SHEET_RIGHT: &str = "overlays-sheet-right";
 pub(crate) const OVERLAYS_SHEET_BOTTOM: &str = "overlays-sheet-bottom";

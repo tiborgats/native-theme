@@ -1,0 +1,374 @@
+//! The line kde-breeze's focused tab draws under its label (kde-more.md
+//! K164, `FocusKind::Underline`).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{Modifiers, ScaledPixels};
+use native_theme::{FocusKind, Stroke};
+
+use super::scene_read::scene_quads;
+use super::*;
+use crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR;
+
+/// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected at first,
+/// then the one last activated, in the scheme `ctx`.
+fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut VisualTestContext {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ctx,
+        |_| {},
+        Box::new(move |_, _| {
+            let selected = selected.clone();
+            let at = *selected.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *selected.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    cx
+}
+
+/// Under kde-breeze, light and dark, no tab draws the line at rest; after an
+/// arrow key the focused tab, selected, draws the line the core states at
+/// `tab.tab(SELECTED|FOCUS_VISIBLE)` under its label (design run 9 ruling
+/// 5): the label's box each edge moved out to a whole logical pixel, the
+/// line `stroke.width` thick, its centre `offset` below the box, reaching
+/// half the width past the box on either side, each edge times the scale
+/// rounded to a whole device pixel, halves up, and clipped to the tab's box
+/// so rounded; a click, as kde-breeze says keyboard only, leaves none.
+#[gpui::test]
+fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let tab = r
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+        let indicator = crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+            .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset));
+        assert!(
+            matches!(
+                indicator,
+                Some((FocusKind::Underline, Stroke::Uniform { .. }, _))
+            ),
+            "kde-breeze states the tab's underline (K164): {indicator:?}"
+        );
+        let Some((_, Stroke::Uniform { width, color, .. }, offset)) = indicator else {
+            continue;
+        };
+        let color = crate::hsla(color);
+        let cx = underline_tab_window(cx, ctx.clone());
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "no line at rest"
+        );
+
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        let label = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
+        assert!(
+            bounds(cx, "tab1").contains(&label.center()),
+            "the line is under the focused tab's label"
+        );
+        let (scale, quads) = cx.update(|window, _| (window.scale_factor(), scene_quads(window)));
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let tab1 = bounds(cx, "tab1");
+        let centre = f32::from(label.bottom()).ceil() + offset;
+        let want = Bounds::from_corners(
+            point(
+                ScaledPixels(
+                    device(f32::from(label.left()).floor() - width / 2.)
+                        .max(device(f32::from(tab1.left()))),
+                ),
+                ScaledPixels(device(centre - width / 2.).max(device(f32::from(tab1.top())))),
+            ),
+            point(
+                ScaledPixels(
+                    device(f32::from(label.right()).ceil() + width / 2.)
+                        .min(device(f32::from(tab1.right()))),
+                ),
+                ScaledPixels(device(centre + width / 2.).min(device(f32::from(tab1.bottom())))),
+            ),
+        );
+        assert!(
+            want.size.width.0 > 0. && want.size.height.0 > 0.,
+            "the clip leaves the line: {want:?}"
+        );
+        // The selected tab's indicator is drawn in the same colour, along
+        // its top edge, above the label: what is drawn from the label's top
+        // down is the focus line alone.
+        let tab1 = tab1.scale(scale);
+        let label_top = ScaledPixels(f32::from(label.top()) * scale);
+        let lines: Vec<_> = quads
+            .iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(color)
+                    && q.bounds.intersects(&tab1)
+                    && q.bounds.bottom() > label_top
+            })
+            .map(|q| q.bounds)
+            .collect();
+        assert_eq!(
+            lines,
+            [want],
+            "{:?}: one line, placed as the model says",
+            ctx.scheme
+        );
+
+        // Tab 2 runs past the bar's right edge: the click lands on its
+        // visible part.
+        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, "native-tab-bar"));
+        let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
+        cx.simulate_click(visible, Modifiers::default());
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "{:?}: no line after a click, keyboard only",
+            ctx.scheme
+        );
+    }
+}
+
+/// Home moves the focus to a tab that is not selected, for which kde-breeze
+/// states no indicator (`drawTabBarTabLabelControl` draws the line under the
+/// selected tab alone, K164, K203): neither the line nor a ring is drawn.
+#[gpui::test]
+fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let cx = underline_tab_window(cx, ctx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_some(),
+            "the line under the selected tab"
+        );
+        cx.simulate_keystrokes("home");
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "no line under a tab that is not selected"
+        );
+        // The scene's shadows are read in the GPUI Fast form alone.
+        #[cfg(feature = "gpui-fast")]
+        {
+            let bar = bounds(cx, "native-tab-bar");
+            assert!(shadows_over(cx, bar).is_empty(), "no ring");
+        }
+    }
+}
+
+/// kde-breeze's line on the boxes of K164's measured bar, at its scale 2:
+/// "First", 26 wide by the 18 of the default font's text line (K173),
+/// centred in the tab 255 by 30, its line on device rows 51 and 52, columns
+/// 227 to 282.
+#[gpui::test]
+fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(255.), px(30.)));
+    let label = Bounds::new(point(px(114.5), px(6.)), gpui::size(px(26.), px(18.)));
+    let rect = line.rect(label, tab, 2.).expect("the clip leaves the line");
+    let device = [rect.left(), rect.right(), rect.top(), rect.bottom()].map(|v| f32::from(v) * 2.);
+    assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
+}
+
+/// The tab's indicator the tab bar cannot draw is named at its home: an
+/// underline's stroke stated per side, and a fill; kde-breeze's underline
+/// is drawn, so nothing is named.
+#[test]
+fn an_underline_or_a_fill_the_tab_cannot_draw_is_unmapped() {
+    use native_theme::{Color, FocusIndicator, Paint, StrokeAlign, StrokeSide};
+    let unmapped = |r: &native_theme::ResolvedTheme| {
+        TabLook::ring_unmapped(r, &r.tab.tab(WidgetState::FOCUSED))
+    };
+    let blue = Color::new(0.1, 0.2, 0.9, 1.0);
+    let indicator = |kind, stroke| {
+        std::sync::Arc::new(FocusIndicator::new(
+            kind,
+            stroke,
+            Stroke::None,
+            2.0,
+            None,
+            None,
+        ))
+    };
+    let side = |width| StrokeSide {
+        width,
+        paint: Paint::Solid(blue),
+    };
+    let per_side = Stroke::sides(
+        side(0.0),
+        side(0.0),
+        side(1.0),
+        side(0.0),
+        StrokeAlign::Inside,
+    );
+    assert_eq!(
+        unmapped(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light())),
+        []
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Underline,
+            Stroke::uniform(1.0, blue)
+        ))),
+        []
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Underline,
+            per_side
+        ))),
+        [Unmapped("tab.tab(FOCUSED).focus.stroke.color")]
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Fill,
+            Stroke::uniform(1.0, blue)
+        ))),
+        [Unmapped("tab.tab(FOCUSED).focus.kind")]
+    );
+}
+
+/// The selected tab of the bar [`arrow_tab_window`] draws, and which tab
+/// holds the focus line.
+fn selected_and_lined(cx: &mut VisualTestContext, selected: &Rc<RefCell<usize>>) -> (usize, usize) {
+    redraw(cx);
+    let line = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
+    let lined = TAB_NAMES
+        .iter()
+        .position(|name| bounds(cx, name).contains(&line.center()))
+        .unwrap_or(usize::MAX);
+    (*selected.borrow(), lined)
+}
+
+/// Item 3 of the gpui leftovers of G2 G3: QTabBar's Left and Right make the
+/// next tab current, stopping at the ends (qtbase v6.12.1 `qtabbar.cpp`,
+/// `QTabBar::keyPressEvent`), so under kde-breeze an arrow selects the tab
+/// beside the focused one and the focus line stands on it, the current tab;
+/// at the last tab Right and at the first Left change nothing.
+#[gpui::test]
+fn the_arrows_select_the_tab_beside_and_stop_at_the_ends(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let s = selected.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = s.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // The harness binds no Tab: the key is pressed, and the focus moved as
+    // the key would move it.
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Left at the first tab"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Right selects the next"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(selected_and_lined(cx, &selected), (2, 2));
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Left selects the previous"
+    );
+    let last = TAB_NAMES.len() - 1;
+    for _ in 1..last {
+        cx.simulate_keystrokes("right");
+    }
+    assert_eq!(selected_and_lined(cx, &selected), (last, last));
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (last, last),
+        "Right at the last tab, no wrap"
+    );
+}
+
+/// Review of G3b, item 4: right to left QTabBar mirrors the arrows
+/// (`QTabBar::keyPressEvent`, `isRightToLeft()`): under kde-breeze in a
+/// right-to-left layout Left selects the next tab and Right the previous,
+/// stopping at the ends.
+#[gpui::test]
+fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let s = selected.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = s.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    redraw(cx);
+    assert!(
+        bounds(cx, TAB_NAMES[0]).left() > bounds(cx, TAB_NAMES[1]).left(),
+        "the first tab does not stand right of the second right to left"
+    );
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Right at the first tab, right to left"
+    );
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Left selects the next, right to left"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Right selects the previous, right to left"
+    );
+}

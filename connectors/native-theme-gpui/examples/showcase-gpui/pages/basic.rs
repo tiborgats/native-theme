@@ -74,14 +74,6 @@ const DISABLED_BUTTON: BasicButton = (
     ButtonState::Disabled,
 );
 
-/// The toggle button that is off: a plain Button.
-const TOGGLE_OFF: BasicButton = (
-    "basic-toggle-off",
-    "Off",
-    ButtonKind::Bordered,
-    ButtonState::Idle,
-);
-
 /// The icon buttons, as (id, the role whose icon it shows, its name, the
 /// element of docs/showcase-elements.toml its icon is).
 const ICON_BUTTONS: [(&str, IconRole, &str, &str); 3] = [
@@ -473,8 +465,14 @@ impl Showcase {
                         ))
                         .into_any_element(),
                     row()
-                        .child(button(TOGGLE_OFF))
-                        .child(demo::toggle_button(ui, cx, "basic-toggle-on", "On"))
+                        .child(demo::toggle_button(
+                            ui,
+                            cx,
+                            "basic-toggle-off",
+                            "Off",
+                            false,
+                        ))
+                        .child(demo::toggle_button(ui, cx, "basic-toggle-on", "On", true))
                         .child(demo::dialog_default_button(
                             ui,
                             cx,
@@ -541,9 +539,10 @@ impl Showcase {
                         &self.basic_select,
                         "Pick a fruit",
                         // At least `combo_box.field(NONE).min_size[0]`, which
-                        // `native_theme_gpui::geometry::select` sets on the trigger inside
-                        // where the theme states it: the box round it too, as
-                        // the iced and egui pages size theirs.
+                        // `widgets::DropDown` (`geometry::select` without the
+                        // theme-drawn widgets) sets on the trigger inside where
+                        // the theme states it: the box round it too, as the
+                        // iced and egui pages size theirs.
                         value(cx, |r| {
                             r.combo_box.field(native_theme::WidgetState::NONE).min_size[0]
                         })

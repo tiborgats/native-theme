@@ -579,6 +579,38 @@ impl RingHomes {
         corners: "expander.header(FOCUSED).focus.corners",
         offset: "expander.header(FOCUSED).focus.offset",
     };
+    /// The theme-drawn link's own, `link.container`.
+    pub const LINK: Self = Self {
+        kind: "link.container(FOCUSED).focus.kind",
+        stroke: "link.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "link.container(FOCUSED).focus.inner_stroke.color",
+        corners: "link.container(FOCUSED).focus.corners",
+        offset: "link.container(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn button's body's own, `button.body`.
+    pub const BUTTON: Self = Self {
+        kind: "button.body(FOCUSED).focus.kind",
+        stroke: "button.body(FOCUSED).focus.stroke.color",
+        inner_stroke: "button.body(FOCUSED).focus.inner_stroke.color",
+        corners: "button.body(FOCUSED).focus.corners",
+        offset: "button.body(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn toolbar button's own, `toolbar.button`.
+    pub const TOOLBAR_BUTTON: Self = Self {
+        kind: "toolbar.button(FOCUSED).focus.kind",
+        stroke: "toolbar.button(FOCUSED).focus.stroke.color",
+        inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke.color",
+        corners: "toolbar.button(FOCUSED).focus.corners",
+        offset: "toolbar.button(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn drop-down's field's own, `combo_box.field`.
+    pub const COMBO_BOX: Self = Self {
+        kind: "combo_box.field(FOCUSED).focus.kind",
+        stroke: "combo_box.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke.color",
+        corners: "combo_box.field(FOCUSED).focus.corners",
+        offset: "combo_box.field(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
@@ -1055,6 +1087,49 @@ pub use expander::{
 
 into_element!(Expander);
 
+// The link (0.8.3 spec, the gpui part, G2, 3334).
+mod link;
+
+pub use link::{LINK_UNDERLINE_THICKNESS, Link, LinkLook, LinkText};
+
+into_element!(Link);
+
+// The button (0.8.3 spec, the gpui part, G3).
+mod button;
+
+pub use button::{
+    BUTTON_HEIGHT, BUTTON_ICON_SIZE, BUTTON_PADDING_X, Button, ButtonColors, ButtonIcon,
+    ButtonLook, LOADING_OPACITY,
+};
+
+into_element!(Button);
+
+/// The focus flag a control that has the focus, `by_key` whether it
+/// followed a key press ([`focus_seen`]), adds to the query of its parts: the
+/// one its ring is read at ([`focus_state`]) wherever [`ThemeSource::ring`]
+/// would show that ring, by the trigger of the indicator [`part_focus`]
+/// picks for `part` at that state, else `own`; none where the ring is shown
+/// for keyboard focus only and the focus followed no key.
+fn shown_focus(
+    r: &native_theme::ResolvedTheme,
+    by_key: bool,
+    own: OwnTrigger,
+    part: impl FnOnce(&native_theme::ResolvedTheme, WidgetState) -> native_theme::PartStyle,
+    homes: RingHomes,
+) -> WidgetState {
+    let at = focus_state(by_key);
+    let part = part(r, at);
+    let keyboard_only = match part_focus(r, &part, homes).and_then(|(f, _)| f.trigger) {
+        Some(trigger) => trigger == FocusTrigger::KeyboardOnly,
+        None => own == OwnTrigger::KeyboardOnly,
+    };
+    if by_key || !keyboard_only {
+        at
+    } else {
+        WidgetState::NONE
+    }
+}
+
 // The text fields (0.8.3 spec, the gpui part, G4).
 mod text_field;
 
@@ -1082,3 +1157,68 @@ pub use menu::{
     ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
     MenuPartBounds, NativeContextMenu,
 };
+
+// Drop-down lists (0.8.3 spec, the gpui part, G8).
+mod drop_down;
+
+pub use drop_down::{
+    ColorChoice, ColorField, ColorFieldState, DropDown, DropDownEvent, DropDownLook, DropDownState,
+    EditableDropDown, match_highlighted,
+};
+
+// The focus underline (design run 9 ruling 5): a tab's, an expander's.
+mod underline;
+
+// Dialogs, sheets and toasts (0.8.3 spec, the gpui part, G12).
+mod named_icon;
+mod overlay;
+
+pub(crate) use overlay::OverlayHost;
+pub use overlay::{
+    Dialog, DialogButton, DialogLook, Sheet, Toast, close_dialog, close_sheet, has_overlay_host,
+    open_dialog, open_sheet, show_toast,
+};
+
+// Page buttons and the date field (0.8.3 spec, the gpui part, G12, 2990).
+mod date_field;
+mod pagination;
+mod popup;
+
+pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale};
+pub use pagination::Pagination;
+
+into_element!(Pagination);
+
+// The editor's search panel (0.8.3 spec, the gpui part, G12, Open 5).
+mod code_editor;
+
+pub use code_editor::{CodeEditor, SearchWords};
+
+into_element!(CodeEditor);
+
+// The keys of the controls above, kept from what lies round them.
+mod keys;
+
+impl LabelFont {
+    /// The room the widest of `texts` takes at `weight`: an element that
+    /// wide, with no height, that shows nothing.
+    fn room_for(
+        &self,
+        weight: FontWeight,
+        texts: impl IntoIterator<Item = SharedString>,
+    ) -> gpui::Div {
+        use gpui::ParentElement as _;
+        self.text()
+            .font_weight(weight)
+            .invisible()
+            .h(px(0.0))
+            .flex()
+            .flex_col()
+            .whitespace_nowrap()
+            .children(
+                texts
+                    .into_iter()
+                    .map(|text| div().h(px(0.0)).flex_none().child(text)),
+            )
+    }
+}

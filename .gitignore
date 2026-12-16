@@ -44,3 +44,6 @@ Thumbs.db
 # Python byte-code (scripts/*.py)
 __pycache__/
 *.pyc
+
+# dhat heap profiles (written by the allocation tests)
+dhat-heap.json

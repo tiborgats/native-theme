@@ -33,8 +33,9 @@ features = ["gpui-pre", "widgets", "material-icons", "lucide-icons", "system-ico
 default = ["gpui-pre", "widgets", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts"]
 # `widgets`: the theme-drawn checkbox, radio, switch, slider, progress bar,
 # spinner, tab bar and separator (docs/archive/todo_gpui-widgets-spec.md), for the
-# parts gpui-component draws from literals of its own.
-widgets = []
+# parts gpui-component draws from literals of its own, and `jiff`, whose dates
+# the date field takes and gives.
+widgets = ["dep:jiff"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
@@ -104,10 +105,20 @@ gpui-kit = { version = "1.0.0", default-features = false }
 # encodes and decodes nothing itself.
 image = { version = "0.25.10", default-features = false }
 native-theme = { workspace = true }
+# The date field's `civil::Date`, which neither gpui-base nor gpui-component
+# re-exports: the version both 1.0.0s require, with their own features, so the
+# lock holds one copy.
+jiff = { version = "1.0", optional = true, default-features = false, features = ["std"] }
 # `on_theme_change`'s channel from the watcher's thread to the task that runs
 # on gpui's foreground. Already in Cargo.lock as gpui's dependency
 # (`futures = "0.3.34"`); `std` holds the `mpsc` channel.
 futures = { version = "0.3.34", optional = true, default-features = false, features = ["std"] }
+# The code editor's status colours are built from their serialised form, as
+# gpui-component's `StatusColors` keeps its fields private
+# (`config::status_colors_of`); the tests' field-by-field check of
+# ThemeColor and the showcase's layout dump use it too. Already in Cargo.lock
+# as gpui-component's and gpui's dependency.
+serde_json = "1.0.151"
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process
@@ -131,9 +142,6 @@ gpui-kit = { version = "1.0.0", features = ["tree-sitter-rust", "test-support"] 
 # `__reader-cases` gives `src/mapping/every_theme.rs` the readers' test data
 # (`native_theme::reader_cases`, 0.8.3 spec §7); it is a test's alone.
 native-theme = { workspace = true, features = ["native", "watch", "toml", "__reader-cases"] }
-# Field-by-field completeness check of ThemeColor via its Serialize impl,
-# and the showcase's layout dump (`--dump-layout`).
-serde_json = "1.0.151"
 # The showcase reads docs/showcase-elements.toml, the elements the three
 # showcases share. Already in Cargo.lock as native-theme's dependency.
 toml = { workspace = true }
