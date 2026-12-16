@@ -549,13 +549,17 @@ impl Stripes {
             "progress_bar.fill(INDETERMINATE).fill",
         )
         .ok()?;
+        let second = match stripes.disabled_color {
+            Some(disabled) if state.contains(WidgetState::DISABLED) => disabled,
+            _ => stripes.color,
+        };
         let period = match p.indeterminate_period_ms {
             Some(ms) if ms > 0 => Duration::from_millis(u64::from(ms)),
             _ => LOADING_PERIOD,
         };
         Some(Self {
             width,
-            colours: [first, crate::hsla(stripes.color)],
+            colours: [first, crate::hsla(second)],
             period,
         })
     }

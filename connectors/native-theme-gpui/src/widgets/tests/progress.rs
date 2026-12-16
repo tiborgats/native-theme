@@ -249,6 +249,33 @@ fn a_disabled_bar_is_drawn_in_the_disabled_colours() {
     }
 }
 
+/// K223: both stripes of a disabled busy bar are the Disabled Highlight, so
+/// it is one colour over its length.
+#[test]
+fn a_disabled_busy_bar_is_one_colour() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for (context, want) in [
+        (ThemeContext::light(), 0xe3e5e7),
+        (ThemeContext::dark(), 0x1f2124),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let at = disabled::pixels(
+            &r,
+            false,
+            None,
+            Box::new(|_, _| {
+                let bar = ProgressBar::new("p").loading(true).disabled(true);
+                div().w(px(100.)).child(bar).into_any_element()
+            }),
+        );
+        for x in 6..94 {
+            disabled::assert_close(at(x, 3), want, "a stripe");
+        }
+    }
+}
+
 /// The cog of the fixture theme `cogs`, `process-working-symbolic`.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 const COG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v4H2z"/></svg>"#;
