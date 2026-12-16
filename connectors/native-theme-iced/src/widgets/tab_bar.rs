@@ -936,7 +936,7 @@ where
                     delta: mouse::ScrollDelta::Lines { x, y },
                 }) if over_view => {
                     let across = y.abs() > x.abs();
-                    state.lines += Vector::new(*x, *y);
+                    state.lines = Vector::new(state.lines.x + *x, state.lines.y + *y);
                     let (steps_x, steps_y) = (state.lines.x.trunc(), state.lines.y.trunc());
                     let back = if steps_x > 0.0 || steps_y > 0.0 {
                         Some(true)

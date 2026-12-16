@@ -90,7 +90,7 @@ pub(crate) fn cell_states() -> Vec<(WidgetState, bool, String)> {
 /// [`TableLook::headers`], each with its flags and a name for the
 /// contract's rows.
 pub(crate) fn header_states() -> Vec<(WidgetState, String)> {
-    let mut states = Vec::with_capacity(HEADER_POINTER.len() * 2);
+    let mut states = Vec::with_capacity(HEADER_POINTER.len().saturating_mul(2));
     for (selected, chosen) in [
         (WidgetState::NONE, "plain"),
         (WidgetState::SELECTED, "over a selected cell"),
@@ -819,7 +819,7 @@ where
             .as_widget_mut()
             .layout(area_tree, renderer, &inner);
         let total: f32 = widths.iter().sum();
-        let mut nodes = Vec::with_capacity(count + 1);
+        let mut nodes = Vec::with_capacity(count.saturating_add(1));
         let mut x = 0.0;
         for (((header, child), width), sort) in self
             .headers
@@ -1068,9 +1068,11 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.shared.focused.set(focused);
-        if let Some(frame) = frame_of(&look.frame, focused, cursor.is_over(bounds)) {
-            paint_part(renderer, bounds, frame);
-        }
+        paint_part(
+            renderer,
+            bounds,
+            frame_of(&look.frame, focused, cursor.is_over(bounds)),
+        );
         let count = self.headers.len();
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
             self.area
@@ -1115,7 +1117,7 @@ where
                         let section = node.bounds();
                         paint_part(renderer, section, &paint.look);
                         if let Some((color, width)) = look.section_line
-                            && i + 1 < count
+                            && i.saturating_add(1) < count
                         {
                             let x = if look.rtl {
                                 section.x

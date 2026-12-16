@@ -292,6 +292,30 @@ let controls: Column<'_, Message> = column![
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze).
+- `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
+  frame `list.container`, its line turning `FOCUSED`'s with the focus and
+  `HOVER`'s under the pointer (no ring where the theme states none,
+  kde-breeze); the rows inside the frame's line and padding, each its
+  `list.row` and `list.highlight` in its state, selected, hovered, pressed
+  and `UNFOCUSED_VIEW` while the list lacks the focus, the label in
+  `list.item_label`'s colour; a row's icon at `list.icon_inset`,
+  `list.icon_size` large, the label `list.icon_text_gap` after it. A press
+  chooses a row and takes the focus; Up, Down, Home, End, Page Up and Page
+  Down move the selection and scroll it into view, and with nothing chosen
+  each chooses the first row. A row with an icon on a theme that states no
+  icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
+- `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
+  for a table: the frame as `List`'s; the column headers in `list.header`
+  by state (`SELECTED` over a selected row), their bottom line, the line
+  between two titles in `list.header_separator`, the title aligned by
+  `list.header_align` and the sort arrow `marks.arrow` at the chevron's size
+  and stroke, turned by `list.ascending_arrow_up` (none where unstated);
+  the cells highlighted one by one, square, the grid in `list.grid_color`
+  where `list.grid_shown` (iced's own 1 px grid where unstated), the stripes
+  where `list.alternate_rows`; `grid` and `stripes` set both. The headers
+  stay above the cells, which scroll both ways, and follow their horizontal
+  scroll; a press on a header sends `on_sort`. The width the columns leave
+  free goes to the `Fill` columns, else to the last.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in
@@ -850,9 +874,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   of the groove, tell the pointer on the groove from the pointer on the
   handle, or hold the handle to a least length (iced keeps 2 px); the
   scroll area `widgets::scroll` draws its own bars with all three; `iced_aw`'s
-  `Sidebar` and `SelectionList` styles have no border radius, and a
-  `SelectionList` row's highlight is a square, unframed quad (`widgets::SideBar`
-  draws its rows' corners and lines); `iced_aw`'s `TabBar` draws the
+  `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
+  no border radius, and a `SelectionList` row's highlight is a square,
+  unframed quad (`widgets::SideBar` and `widgets::List` draw their rows'
+  corners and lines); iced's own `table` has no style setter, so
+  `widgets::Table` draws the header, the grid and the stripes; `iced_aw`'s `TabBar` draws the
   selected tab under the pointer as an unselected one (its `Hovered`
   status), which `widgets::TabBar` does not; iced's menu
   `Style` has one radius for both the popup and its highlighted row, and

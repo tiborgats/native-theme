@@ -501,16 +501,29 @@ pub struct SideBar<'a, M, R>;  // new(r, rows: impl IntoIterator<Item = impl Int
 *Ends:* backlog 2530 (iced's part), 3606 (rows, corners, separators, stripes); limits L132 (list), L144 (table).
 
 ```rust
-pub struct List<'a, M, R>;    // new(r, rows: Vec<El<'a>>, selected: Option<usize>, on_select), height(), id()
-pub struct Table<'a, M, R>;   // new(r, columns: Vec<Column<'a>>, rows, selected, on_select), on_sort(), grid(bool), stripes(bool), id()
+pub struct ListRow<'a, M, R>; // new(label), icon(Icon); From<El<'a>>
+pub struct List<'a, M, R>;    // new(r, rows: impl IntoIterator<Item = impl Into<ListRow<'a, M, R>>>, selected: Option<usize>, on_select), height(), id()
+pub struct Column<'a, M, R>;  // new(header), width(Length), sort(Option<Sort>)
+pub enum Sort { Ascending, Descending }
+pub struct Table<'a, M, R>;   // new(r, columns: Vec<Column<'a, M, R>>, rows: Vec<Vec<El<'a>>>, selected, on_select), on_sort(), grid(bool), stripes(bool), height(), id()
 ```
 
 - Rows by I8's row painter: `list.highlight` with its margin, corners and outline, cut by the view.
-  `UNFOCUSED_VIEW` where the list has no focus. Arrows, Home and End move the selection.
+  `UNFOCUSED_VIEW` where the list has no focus; with the focus the frame is `list.container(FOCUSED)` and no ring is drawn
+  where the theme states none (kde-breeze: the line turns Highlight). The rows lie inside `list.container`'s padding. A
+  row's icon stands by `list.icon_inset`, `icon_size`, `icon_text_gap` and `icon_room` (K153, K154). Arrows, Home, End,
+  PageUp and PageDown move the selection and bring the row into view; without a selection each of them selects the first
+  row.
 - The frame is `list.container` by I1, with I7's area inside, in both directions for a table.
 - `Table` adds `list.header` by state with its lines, the grid in `list.grid_color` where `list.grid_shown` (K75) and stripes where
-  `list.alternate_rows` (K76); both can be set by the application. The sort arrow is `marks.arrow` (K47) by I13's `mark`, in the combo
-  box chevron's size and stroke and the header text's colour, turned by `list.ascending_arrow_up`.
+  `list.alternate_rows` (K76); both can be set by the application. A table's highlight is drawn cell by cell, the grid
+  between (K152); the grid lines are each cell's last column and row, `separator.thickness` wide, and the line between two
+  titles stands on the left title's last column in `list.header_separator`, none after the last; the last column takes the
+  width the others leave. A section over a selected cell is `list.header(SELECTED)`. The sort arrow is `marks.arrow` (K47)
+  by I13's `mark`, in the combo box chevron's size and stroke, in `list.sort_arrow`'s colour where stated, else the header
+  text's, at the header's trailing padding; the title is aligned by `list.header_align` in the room `list.sort_arrow_gap`
+  before it. Up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`, down where `Some(false)`; unstated,
+  no arrow.
 - `styles::aw::selection_list` stays for iced_aw's.
 
 *Decided:* a table of ours, since iced's `Table` has no `style` setter and no row state.
@@ -824,6 +837,8 @@ A spring is libadwaita's `oscillate` (`adw-spring-animation.c`) from 0 to 1 at t
 | `dialog.button_icons` | read by whoever builds the buttons; `Button::icon` | I4, I15 |
 | `toolbar.button_takes_focus` | the button reports no `Focusable` | I4 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | defaults of our `Table` | I11 |
+| `list.icon_inset`, `icon_text_gap`, `icon_size`, `icon_room` | the place of a row's icon | I11 |
+| `list.sort_arrow`, `header_align`, `sort_arrow_gap` | the arrow's colour, the title's place | I11 |
 | `combo_box.list`, `row_padding`, `max_rows` | the panel of our list, its rows, its height | I8 |
 | `segmented_control.segment_gap` | spacing of the row; the highlighted segment drawn last | I14 |
 | `progress_bar.indeterminate_stripes` | quads in our bar | I16 |

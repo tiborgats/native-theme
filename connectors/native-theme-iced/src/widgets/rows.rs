@@ -394,8 +394,14 @@ pub(crate) fn paint_ring<Renderer: iced_core::Renderer>(
 
 /// `look`'s frame for a view with the focus or not, the pointer over it or
 /// not ([`FRAME`]).
-pub(crate) fn frame_of(frame: &[Look; 4], focused: bool, over: bool) -> Option<&Look> {
-    frame.get(usize::from(focused) * 2 + usize::from(over))
+pub(crate) fn frame_of(frame: &[Look; 4], focused: bool, over: bool) -> &Look {
+    let [rest, hovered, held, both] = frame;
+    match (focused, over) {
+        (false, false) => rest,
+        (false, true) => hovered,
+        (true, false) => held,
+        (true, true) => both,
+    }
 }
 
 /// The span `(top, bottom)` of row `row` of the content laid out at
@@ -598,9 +604,11 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.view.focused.set(focused);
-        if let Some(frame) = frame_of(&look.frame, focused, cursor.is_over(bounds)) {
-            paint_part(renderer, bounds, frame);
-        }
+        paint_part(
+            renderer,
+            bounds,
+            frame_of(&look.frame, focused, cursor.is_over(bounds)),
+        );
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
             self.area
                 .as_widget()
