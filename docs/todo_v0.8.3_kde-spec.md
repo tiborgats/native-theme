@@ -251,6 +251,14 @@ absolutely, so the opaque end weighs `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 
 focus `o`; measured on the edge pixel the pen covers whole (design run 10 M2: RMS 0.006 to 0.022, at most 1.4 colour
 steps, where the pens mixed by `o` miss by 6.3 to 8.1). The fill is mixed by R13 as it stands.
 
+**Where a part's fill ends under its line.** A line lies inside its part's box whatever its `align`; `align` says where
+the fill ends (`StrokeAlign`). kde-breeze states what each part's painter draws: `Center` for every frame Breeze paints
+as one path with a brush and a pen (K215); `Outside` for Qt Quick's rectangles, Kirigami's `ShadowedRectangle` and KWin's
+outline (K216); `Inside` for a line laid on one edge of a filled bar (K218) and for a table's hovered cell, whose line is
+the half of the pen its clip leaves, 0.5 px (K217). A connector draws the fill first, on the box inset by 0, half or the
+whole line's width with its corners' radii less by the same, then the line over it; where a toolkit's own widget draws
+the part, the contract's border colour, and the limit is recorded.
+
 **How a stated indicator transition is drawn.** Two fields of their own, `checked_fill_alpha` and `hover_line_over`
 (§2.6); where the indicator states no transition, everything below is at once. The indicator's fill and line are drawn
 from `indicator_passes`, at rest too, which a connector calls in place of `fade_states` for them: for each pass in
