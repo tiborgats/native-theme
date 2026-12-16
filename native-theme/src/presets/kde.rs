@@ -271,8 +271,9 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
-    IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
+    FontStyle, IconRenderingMode, IconStyle, PartStated, PartStyle, TextDecoration, TextStated,
+    TextStyle,
 };
 use crate::typography::Typography;
 use crate::widgets::{
@@ -3254,6 +3255,19 @@ const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
 // breezemetrics.h:88 at breeze v6.8.2)
 const EXPANDER_HEADER_PADDING_VERTICAL: f32 = 2.0;
 
+/// The height of the line under a key-focused expander header's title.
+// `expander.header` focus stroke: kde-more.md K201 (measured, design run 8): `renderFocusLine`'s 1
+// px line, as under a tab's label (K164), drawn by `drawCheckBoxLabelControl` for the title
+// (kcollapsiblegroupbox.cpp `paintEvent` at kwidgetsaddons v6.33.0; breezestyle.cpp
+// `drawCheckBoxLabelControl`, breezehelper.cpp `Helper::renderFocusLine` at breeze v6.8.4)
+const EXPANDER_FOCUS_LINE_WIDTH: f32 = 1.0;
+
+/// The distance from the lower edge of an expander title's box to the focus
+/// line's upper edge.
+// `expander.header` focus offset: kde-more.md K201 (measured, design run 8): the line on row 22 of
+// a header 22 high whose title's box is rows 2 to 19, the third row below the box, as K164's
+const EXPANDER_FOCUS_LINE_OFFSET: f32 = 2.0;
+
 /// The size of an expander's arrow.
 // `expander.arrow_icon_size`: kde.md U87: `ArrowSize` 10 (breezemetrics.h:37,
 // breezehelper.cpp:1513 at breeze v6.8.2)
@@ -5939,6 +5953,77 @@ fn fade(t: Transition, motion: Motion) -> PartProp {
     PartProp::Transition(Some(transition(t, motion)))
 }
 
+/// One of Breeze's per-flag animations: on while the state holds any of
+/// `flags` and none of `unless`, drawing `properties` the way `drawn` says.
+type BreezeFade = (WidgetState, WidgetState, PartStated, FadeDrawn);
+
+/// A part's fades, in order, each over Breeze's control animation
+/// ([`CONTROL_TRANSITION`]) under `motion` (spec §6, resolution step 2): one
+/// progress per animation, 0 to 1 while its flag is set and back while it is
+/// not, turned round from where it stands (breezewidgetstatedata.cpp
+/// `updateState`, breezeanimationdata.h at breeze v6.8.4).
+fn flag_fades(motion: Motion, list: &[BreezeFade]) -> PartProp {
+    let t = transition(CONTROL_TRANSITION, motion);
+    PartProp::Fades(Some(
+        list.iter()
+            .map(|&(flags, unless, properties, drawn)| {
+                FlagFade::new(flags, unless, properties, drawn, t)
+            })
+            .collect(),
+    ))
+}
+
+/// The fades of a push button's and a tool button's frame: the pressed fill
+/// and the highlighted line each come at once and leave in 100 ms, from the
+/// progress they had reached.
+// `button.body`, `toolbar.button` fades: kde-more.md K193 (measured, design run 8): the fill on
+// `down` (the widget state engine's pressed data) and the line on `hovered || visualFocus ||
+// down`, each `mix(colour of the state now, pressed or highlight colour, opacity)`, so whole in
+// the first frame and fading out over the animation (breezestyle.cpp
+// `drawPanelButtonCommandPrimitive`, `drawPanelButtonToolPrimitive`; breezehelper.cpp
+// `renderButtonFrame` at breeze v6.8.4); the line's flags are those whose rules give the
+// highlighted line
+const BUTTON_FADES: [BreezeFade; 2] = [
+    (
+        WidgetState::PRESSED,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Leaving,
+    ),
+    (
+        WidgetState::HOVER
+            .union(WidgetState::PRESSED)
+            .union(WidgetState::FOCUS_VISIBLE),
+        WidgetState::NONE,
+        PartStated::STROKE,
+        FadeDrawn::Leaving,
+    ),
+];
+
+/// The fades of a framed field's line (a text field, a spin box, an editable
+/// combo box, a framed item view): the focus both ways, the hover both ways
+/// while the field has no focus; the focus one mixes the hovered or resting
+/// line of that moment with the focused line.
+// `input.field`, `text_area.field`, `list.container` fades: kde-more.md K194 (measured, design run
+// 8: `QLineEdit`, `QSpinBox`, an editable `QComboBox`): the input widget engine's focus data on
+// `hasFocus` and hover data on `mouseOver && !hasFocus`, drawn by `frameOutlineColor`, the focus
+// first (breezestyle.cpp `drawFrameLineEditPrimitive`, `drawFramePrimitive`; breezehelper.cpp
+// `frameOutlineColor` at breeze v6.8.4); the view's frame by the same calls (K172)
+const FIELD_FADES: [BreezeFade; 2] = [
+    (
+        WidgetState::FOCUSED,
+        WidgetState::NONE,
+        PartStated::STROKE,
+        FadeDrawn::Both,
+    ),
+    (
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        PartStated::STROKE,
+        FadeDrawn::Both,
+    ),
+];
+
 /// A part's shadows, the layers `layers` from the front to the back.
 fn shadows(layers: &[ShadowLayer]) -> PartProp {
     PartProp::Shadows(Some(Arc::from(layers)))
@@ -6044,6 +6129,7 @@ fn button(
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
             button_shadow(window_active),
             fade(CONTROL_TRANSITION, motion),
+            flag_fades(motion, &BUTTON_FADES),
             part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
         // `button.hover_background`: platform-facts.md (§2.3), "← background_color, no hover
@@ -6300,6 +6386,19 @@ fn indicator(
             // kde-more.md K52, K53: the box's fill and the radio's dot in 100 ms, linear
             // (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze v6.8.4).
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K186, K196: the hover line fades in and leaves at once; entered again,
+            // it starts from the progress the hover data still holds (breezehelper.cpp
+            // `renderCheckBox`, `renderRadioButton`; breezewidgetstatedata.cpp `updateState` at
+            // breeze v6.8.4); the check stays the transition's (S §2.5)
+            flag_fades(
+                motion,
+                &[(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    PartStated::STROKE,
+                    FadeDrawn::Entering,
+                )],
+            ),
         ])
         .rules(
             on.iter().map(|&state| RuleSelector::on(state)),
@@ -6696,6 +6795,7 @@ fn list(
             PartProp::Focus(None),
             // kde-more.md K50: the frame's line changes in 100 ms, linear, as a text field's
             fade(CONTROL_TRANSITION, motion),
+            flag_fades(motion, &FIELD_FADES),
         ])
         // `list.container` hovered: `kde-measure/design-run-2/` m2 (measured, offscreen Breeze
         // 6.8.4, Qt 6.12.1, a framed `QListView` and `QTableView` under the pointer without the
@@ -6811,6 +6911,19 @@ fn list(
                 LIST_HEADER_PADDING,
             )),
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K200 (measured, design run 8): the section under the pointer whole in
+            // the first frame, the one it left fading out in 100 ms (breezestyle.cpp
+            // `drawHeaderSectionControl`, breezeheaderviewdata.cpp `updateState` at breeze
+            // v6.8.4); pressed at once
+            flag_fades(
+                motion,
+                &[(
+                    WidgetState::HOVER,
+                    WidgetState::NONE,
+                    PartStated::FILL,
+                    FadeDrawn::Leaving,
+                )],
+            ),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -6963,6 +7076,34 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
             // `scrollbar.thumb` corners: breezehelper.cpp:1274-1287 at breeze f0b1d75
             PartProp::Corners(Corners::pill()),
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
+            // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
+            // first (breezestyle.cpp `drawScrollBarSliderControl`, breezehelper.cpp
+            // `scrollBarHandleColor` at breeze v6.8.4); the focus is the absence of
+            // `UNFOCUSED_VIEW`, which a fade drawn both ways reads the same
+            flag_fades(
+                motion,
+                &[
+                    (
+                        WidgetState::HOVER,
+                        WidgetState::NONE,
+                        PartStated::FILL.union(PartStated::STROKE),
+                        FadeDrawn::Both,
+                    ),
+                    (
+                        WidgetState::UNFOCUSED_VIEW,
+                        WidgetState::NONE,
+                        PartStated::FILL.union(PartStated::STROKE),
+                        FadeDrawn::Both,
+                    ),
+                    (
+                        WidgetState::HOVER_WITHIN,
+                        WidgetState::NONE,
+                        PartStated::FILL,
+                        FadeDrawn::Both,
+                    ),
+                ],
+            ),
         ]),
         SCROLLBAR_THUMB_WIDTH,
     )
@@ -7167,6 +7308,7 @@ fn input(
         ])
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
     let field = field_frame(field, c, roles, layout, motion)
+        .base([flag_fades(motion, &FIELD_FADES)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             // `input.disabled_background`: platform-facts.md (§2.4), Disabled `[Colors:View]`
@@ -7453,6 +7595,26 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             PartProp::Margin(Edges::all(SLIDER_THUMB_MARGIN)),
             shadows(&SLIDER_HANDLE_SHADOW),
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K195 (measured, design run 8): the hover and the focus each fade both
+            // ways in 100 ms, the hover first (breezestyle.cpp `drawSliderComplexControl`,
+            // breezehelper.cpp `sliderOutlineColor` at breeze v6.8.4)
+            flag_fades(
+                motion,
+                &[
+                    (
+                        WidgetState::HOVER,
+                        WidgetState::NONE,
+                        PartStated::STROKE,
+                        FadeDrawn::Both,
+                    ),
+                    (
+                        WidgetState::FOCUSED,
+                        WidgetState::NONE,
+                        PartStated::STROKE,
+                        FadeDrawn::Both,
+                    ),
+                ],
+            ),
             // The focus band round the handle, its inner circle `pathForSliderHandleFocusFrame`'s
             // (breezehelper.cpp at breeze v6.8.4).
             part_focus(
@@ -7960,6 +8122,18 @@ fn tab(
             // kde-more.md K50, K57: an unselected tab's hover fill fades in 100 ms, linear; a
             // chosen tab changes at once.
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K198 (measured, design run 8): an unselected tab's hover fill both ways
+            // in 100 ms, what the hover rule below changes (breezestyle.cpp
+            // `drawTabBarTabShapeControl`, breezetabbardata.cpp at breeze v6.8.4)
+            flag_fades(
+                motion,
+                &[(
+                    WidgetState::HOVER,
+                    WidgetState::SELECTED,
+                    PartStated::FILL,
+                    FadeDrawn::Both,
+                )],
+            ),
             // `tab.tab` focus: kde-more.md K164, K168: a line under the selected tab's label in
             // `focusColor`, the View set's DecorationFocus (`_viewFocusBrush`), no ring; a
             // `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`) (breezestyle.cpp
@@ -8110,6 +8284,25 @@ fn toolbar(
             // 0, which draws nothing and holds the outline's width at rest.
             outline(layout, translucent(c.selection_background, 0.0)),
             fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K193: as the push button's (`BUTTON_FADES`), the line on the flags whose
+            // rules below give the highlighted line, hovered and pressed
+            flag_fades(
+                motion,
+                &[
+                    (
+                        WidgetState::PRESSED,
+                        WidgetState::NONE,
+                        PartStated::FILL,
+                        FadeDrawn::Leaving,
+                    ),
+                    (
+                        WidgetState::HOVER | WidgetState::PRESSED,
+                        WidgetState::NONE,
+                        PartStated::STROKE,
+                        FadeDrawn::Leaving,
+                    ),
+                ],
+            ),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -8712,7 +8905,13 @@ fn combo_box(
                 direction,
             )),
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
-            fade(CONTROL_TRANSITION, motion),
+            // kde-more.md K197 (measured, design run 8), K50 corrected: a combo box that is not
+            // editable has no fade, its hover line at once both ways; the press and the open list
+            // at once too, as `drawComboBoxComplexControl` reads no engine for them
+            // (breezeanimations.cpp `registerWidget`: no widget state engine for a `QComboBox`;
+            // breezestyle.cpp `drawComboBoxComplexControl` at breeze v6.8.4)
+            fade(NO_TRANSITION, motion),
+            PartProp::Fades(None),
             part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
         // `hover_background`: platform-facts.md (§2.24), a non-editable combo box is a button
@@ -9112,6 +9311,20 @@ fn expander(
                 Edges::symmetric(EXPANDER_HEADER_PADDING_VERTICAL, 0.0),
                 EdgeFlags::TOP | EdgeFlags::BOTTOM,
             ),
+            // `expander.header` focus: kde-more.md K201 (measured, design run 8): a line under the
+            // title in `focusColor`, the View set's DecorationFocus, at once both ways, no ring;
+            // a `KCollapsibleGroupBox` takes the focus by Tab alone (`Qt::TabFocus`), and a
+            // collapsed one clips the line away (kcollapsiblegroupbox.cpp `KCollapsibleGroupBox`,
+            // `paintEvent` at kwidgetsaddons v6.33.0; breezestyle.cpp `drawCheckBoxLabelControl`
+            // at breeze v6.8.4; `kde-measure/design-run-8/` `m4_expander.py`)
+            PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+                FocusKind::Underline,
+                Stroke::uniform(EXPANDER_FOCUS_LINE_WIDTH, c.accent),
+                Stroke::None,
+                EXPANDER_FOCUS_LINE_OFFSET,
+                None,
+                Some(FocusTrigger::KeyboardOnly),
+            )))),
         ])
         .rules(
             [
@@ -9494,11 +9707,15 @@ fn breadcrumb(
             ],
         )
         .build();
-    let item_label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
-        .rule(
-            RuleSelector::on(WidgetState::SELECTED),
-            [TextProp::Weight(BREADCRUMB_LAST_WEIGHT)],
-        )
+    let text = label(&typography.body, Some(c.view_foreground));
+    // The last part bold, restating the regular face's baseline offset (K188), which the weight
+    // clears: the bold face's ascent and descent in 1/64 px are the regular's at all eleven fonts
+    // measured (kde-more.md K184, the bold metrics), as the menu's bold section label.
+    let bold = [TextProp::Weight(BREADCRUMB_LAST_WEIGHT)]
+        .into_iter()
+        .chain(text.centre_baseline.map(TextProp::CentreBaseline));
+    let item_label = RuleBuilder::new(text)
+        .rule(RuleSelector::on(WidgetState::SELECTED), bold)
         .build();
     BreadcrumbWidget::new(
         WidgetOrigin::Native,

@@ -884,6 +884,12 @@ fn a_bold_label_keeps_the_regular_face_s_baseline_offset() -> TestResult {
         assert_eq!(badge.weight, 700);
         assert!(badge.centre_baseline.is_some());
         assert_eq!(badge.centre_baseline, caption.centre_baseline);
+        let last = theme.breadcrumb.item_label(WidgetState::SELECTED);
+        let body = theme.typography.body.centre_baseline;
+        assert_eq!(last.weight, BREADCRUMB_LAST_WEIGHT);
+        assert!(body.is_some());
+        assert_eq!(last.centre_baseline, body);
+        assert_eq!(theme.breadcrumb.item_label(rest).centre_baseline, body);
     }
     Ok(())
 }
@@ -6766,6 +6772,175 @@ fn a_focused_field_draws_no_ring_only_its_line() {
             assert!(spin_box.stated.contains(PartStated::FOCUS), "{state:?}");
             assert_eq!(spin_box.focus, None, "{state:?}");
         }
+    }
+}
+
+/// kde-more.md K193 to K200 (spec §2.5, C7): every part with Breeze's per-flag fades states them at
+/// its base, in their order, each over 100 ms linear, in both schemes; the combo box states none
+/// and 0 ms; no rule of the theme is dead.
+#[test]
+fn the_parts_breeze_fades_state_their_per_flag_fades() {
+    use FadeDrawn::{Both, Entering, Leaving};
+    const NONE: WidgetState = WidgetState::NONE;
+    const FILL: PartStated = PartStated::FILL;
+    const STROKE: PartStated = PartStated::STROKE;
+    let fades = |list: &[BreezeFade]| -> Option<Vec<FlagFade>> {
+        Some(
+            list.iter()
+                .map(|&(flags, unless, properties, drawn)| {
+                    FlagFade::new(flags, unless, properties, drawn, CONTROL_TRANSITION)
+                })
+                .collect(),
+        )
+    };
+    let of = |part: PartStyle| {
+        assert!(part.stated.contains(PartStated::FADES));
+        part.fades.as_deref().map(<[FlagFade]>::to_vec)
+    };
+    let button = fades(&[
+        (WidgetState::PRESSED, NONE, FILL, Leaving),
+        (
+            WidgetState::HOVER | WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
+            NONE,
+            STROKE,
+            Leaving,
+        ),
+    ]);
+    let field = fades(&[
+        (WidgetState::FOCUSED, NONE, STROKE, Both),
+        (WidgetState::HOVER, WidgetState::FOCUSED, STROKE, Both),
+    ]);
+    let hover_line = fades(&[(WidgetState::HOVER, NONE, STROKE, Entering)]);
+    for theme in both_schemes() {
+        assert_eq!(of(theme.button.body(ButtonQuery::new(NONE))), button);
+        assert_eq!(
+            of(theme.toolbar.button(NONE)),
+            fades(&[
+                (WidgetState::PRESSED, NONE, FILL, Leaving),
+                (
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                    NONE,
+                    STROKE,
+                    Leaving
+                ),
+            ])
+        );
+        assert_eq!(of(theme.input.field(NONE)), field);
+        assert_eq!(of(theme.text_area.field(NONE)), field);
+        assert_eq!(of(theme.list.container(ListQuery::default())), field);
+        assert_eq!(
+            of(theme.slider.thumb(NONE)),
+            fades(&[
+                (WidgetState::HOVER, NONE, STROKE, Both),
+                (WidgetState::FOCUSED, NONE, STROKE, Both),
+            ])
+        );
+        assert_eq!(
+            of(theme.scrollbar.thumb(NONE)),
+            fades(&[
+                (WidgetState::HOVER, NONE, FILL | STROKE, Both),
+                (WidgetState::UNFOCUSED_VIEW, NONE, FILL | STROKE, Both),
+                (WidgetState::HOVER_WITHIN, NONE, FILL, Both),
+            ])
+        );
+        assert_eq!(
+            of(theme.list.header(ListQuery::default())),
+            fades(&[(WidgetState::HOVER, NONE, FILL, Leaving)])
+        );
+        assert_eq!(
+            of(theme.tab.tab(NONE)),
+            fades(&[(WidgetState::HOVER, WidgetState::SELECTED, FILL, Both)])
+        );
+        assert_eq!(of(theme.checkbox.indicator(NONE)), hover_line);
+        assert_eq!(of(theme.radio.indicator(NONE)), hover_line);
+        let combo = theme.combo_box.field(NONE);
+        assert_eq!(of(combo.clone()), None);
+        assert_eq!(combo.transition, Some(NO_TRANSITION));
+        // Read at the base: a state changes none of them.
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::FOCUSED | WidgetState::HOVER,
+        ] {
+            assert_eq!(of(theme.button.body(ButtonQuery::new(state))), button);
+            assert_eq!(of(theme.input.field(state)), field);
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{dead:?}");
+    }
+}
+
+/// kde-more.md K201: a key-focused expander header draws a 1 px line in DecorationFocus under its
+/// title, 2 below the title's box, for the keyboard's focus alone, and no ring; the same in every
+/// state of the header.
+#[test]
+fn a_focused_expander_header_draws_a_line_under_its_title() -> TestResult {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+            WidgetState::HOVER | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+        ] {
+            let header = theme.expander.parts(state).header;
+            assert!(header.stated.contains(PartStated::FOCUS), "{state:?}");
+            let focus = header.focus.ok_or("no focus on the expander's header")?;
+            assert_eq!(focus.kind, FocusKind::Underline);
+            assert_eq!(focus.stroke, Stroke::uniform(1.0, srgb8(0x3dae_e9ff)));
+            assert_eq!(focus.inner_stroke, Stroke::None);
+            assert_eq!(focus.corners, None);
+            assert_eq!(focus.offset, 2.0);
+            assert_eq!(focus.trigger, Some(FocusTrigger::KeyboardOnly));
+        }
+    }
+    Ok(())
+}
+
+/// Spec §6, resolution step 2: without motion, or at an animation scale of 0, every fade of
+/// kde-breeze lasts 0 ms; at a scale of 0.5, 50 ms.
+#[test]
+fn no_motion_leaves_every_fade_without_a_duration() {
+    let resolve = |motion: MotionPreference, animation_scale: Option<f32>| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                animation_scale,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_motion(motion))
+    };
+    let durations = |theme: &ResolvedTheme| {
+        [
+            theme.button.body(ButtonQuery::new(WidgetState::NONE)),
+            theme.toolbar.button(WidgetState::NONE),
+            theme.input.field(WidgetState::NONE),
+            theme.list.container(ListQuery::default()),
+            theme.list.header(ListQuery::default()),
+            theme.slider.thumb(WidgetState::NONE),
+            theme.scrollbar.thumb(WidgetState::NONE),
+            theme.tab.tab(WidgetState::NONE),
+            theme.checkbox.indicator(WidgetState::NONE),
+            theme.radio.indicator(WidgetState::NONE),
+        ]
+        .iter()
+        .flat_map(|part| part.fades.as_deref().unwrap_or_default().to_vec())
+        .map(|fade| (fade.transition.duration_ms, fade.transition.delay_ms))
+        .collect::<Vec<_>>()
+    };
+    for (motion, scale, ms) in [
+        (MotionPreference::None, None, 0),
+        (MotionPreference::Full, Some(0.0), 0),
+        (MotionPreference::Full, Some(0.5), 50),
+        (MotionPreference::Full, None, 100),
+    ] {
+        let all = durations(&resolve(motion, scale));
+        assert_eq!(all.len(), 17, "{motion:?}");
+        assert!(
+            all.iter().all(|&d| d == (ms, 0)),
+            "{motion:?} {scale:?}: {all:?}"
+        );
     }
 }
 

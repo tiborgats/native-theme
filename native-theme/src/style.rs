@@ -84,6 +84,12 @@ pub enum FocusKind {
     /// logical pixel. The line is `stroke.width` high, its upper edge
     /// `offset` below the box's lower edge, and runs from the box's left edge
     /// to `stroke.width` past its right edge, in both directions of writing.
+    ///
+    /// On an expander's header the line lies under the title the same way,
+    /// the box the title's advance by its line height where the title stands
+    /// in the header. The line is drawn only where it falls inside the
+    /// expander's box: a collapsed expander, whose box ends at the header,
+    /// may show none.
     Underline,
 }
 

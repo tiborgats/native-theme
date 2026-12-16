@@ -466,7 +466,41 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "pressed"
+            ],
+            "unless": [],
+            "properties": [
+              "fill"
+            ],
+            "drawn": "leaving",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover",
+              "pressed",
+              "focus_visible"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "leaving",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -851,7 +885,41 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [
+              "focused"
+            ],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -1016,7 +1084,41 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [
+              "focused"
+            ],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -1163,7 +1265,24 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "entering",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -1428,7 +1547,24 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "entering",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -1972,7 +2108,39 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -2238,7 +2406,56 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [],
+            "properties": [
+              "fill",
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "unfocused_view"
+            ],
+            "unless": [],
+            "properties": [
+              "fill",
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover_within"
+            ],
+            "unless": [],
+            "properties": [
+              "fill"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -2366,7 +2583,26 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [
+              "selected"
+            ],
+            "properties": [
+              "fill"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -2838,7 +3074,41 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "focused"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [
+              "focused"
+            ],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "both",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -3203,7 +3473,24 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "hover"
+            ],
+            "unless": [],
+            "properties": [
+              "fill"
+            ],
+            "drawn": "leaving",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -3603,7 +3890,40 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": [
+          {
+            "flags": [
+              "pressed"
+            ],
+            "unless": [],
+            "properties": [
+              "fill"
+            ],
+            "drawn": "leaving",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          },
+          {
+            "flags": [
+              "hover",
+              "pressed"
+            ],
+            "unless": [],
+            "properties": [
+              "stroke"
+            ],
+            "drawn": "leaving",
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        ]
       },
       "rules": [
         {
@@ -3836,7 +4156,8 @@
           "duration_ms": 0,
           "delay_ms": 0,
           "timing": "linear"
-        }
+        },
+        "fades": "none"
       },
       "rules": [
         {
@@ -4436,7 +4757,18 @@
         "min_size": [
           "none",
           20.0
-        ]
+        ],
+        "focus": {
+          "kind": "underline",
+          "stroke": {
+            "width": 1.0,
+            "color": "#f67400"
+          },
+          "inner_stroke": "none",
+          "offset": 2.0,
+          "corners": null,
+          "trigger": "keyboard_only"
+        }
       },
       "rules": [
         {
@@ -5333,7 +5665,8 @@
             "selected"
           ],
           "item_label": {
-            "weight": 700
+            "weight": 700,
+            "centre_baseline": 5.046875
           }
         }
       ]
