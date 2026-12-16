@@ -10,8 +10,8 @@ use iced_core::layout::{self, Layout};
 use iced_core::svg::{self, Svg};
 use iced_core::widget::Tree;
 use iced_core::{
-    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Vector, Widget, alignment,
-    image, mouse, renderer, text,
+    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, image, mouse,
+    renderer, text,
 };
 use native_theme::{
     IconRenderingMode, IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState, icons,
@@ -301,11 +301,12 @@ impl MarkPaint {
                 // iced_tiny_skia 0.14.1 cuts an image's place down to a
                 // whole pixel (`src/raster.rs`, `Pipeline::draw`).
                 let past = 1.0 / 64.0 / scale;
-                renderer.draw_image(
-                    image.opacity(opacity * crate::opacity::current()),
-                    at + Vector::new(past, past),
-                    clip,
-                );
+                let at = Rectangle {
+                    x: at.x + past,
+                    y: at.y + past,
+                    ..at
+                };
+                renderer.draw_image(image.opacity(opacity * crate::opacity::current()), at, clip);
                 return;
             }
         }
