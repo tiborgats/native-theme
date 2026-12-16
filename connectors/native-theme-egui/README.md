@@ -46,7 +46,9 @@ or the API reference on docs.rs):
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
-| `input.field`, `colors.caret`, `caret.blink_*` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `input.field`, `colors.caret`, `caret.{width,blink_*}` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`); `Slight` sets the light `FontTweak::hinting_target` of the font plan's faces |
+| `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
 | `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
 | `layout.widget_gap`, slider/checkbox/combo metrics | `spacing.{item_spacing,slider_rail_height,icon_width,icon_spacing,combo_width}` |
@@ -683,6 +685,20 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a
   container, keep egui's own and are reported as a `Note::Unmapped`.
+- **Text rendering:** egui smooths every glyph in shades of grey: a theme that
+  states no antialiasing (`typography.rendering.antialiasing`), or colour
+  fringes for a display's subpixels, is drawn so too, as egui's renderers
+  blend a pixel with one alpha. Hinting is one switch for every face; `Slight`
+  reaches the faces of the font plan, not egui's own.
+- **Composed text:** the line under text an input method is composing
+  (`typography.composition_underline`) is one solid line at the row's foot,
+  where egui draws it, not at the font's underline position. Its thickness,
+  where the theme states none, is that of the underline of the face the
+  field's text is drawn in, rounded to a whole point, so at a fractional scale
+  it can differ from Qt's by part of a pixel. egui has no wave, no line
+  through and no bold there: another kind keeps egui's two lines and is
+  reported as a `Note::Unmapped`. On Windows egui shows composed text as a
+  selection (`ImeComposition::legacy_visuals`), without a line.
 - **Fills & shadows:** egui paints one solid colour per fill: a layered or
   gradient fill is drawn in its fallback colour, and one of gradients only
   keeps egui's own and is reported as a `Note::Unmapped`. A frame's shadows

@@ -8,13 +8,13 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 89 | 19 | 3 | 49 | 18 |
+| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 92 | 20 | 3 | 51 | 18 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 253 | 17 | 136 | 46 | 54 |
 | Inputs (input, text area, combo box, list) | 158 | 3 | 78 | 45 | 32 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 96 | 5 | 20 | 27 | 44 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **921** | **52** | **394** | **252** | **223** |
+| **TOTAL** | **924** | **53** | **394** | **254** | **223** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 124.
 
@@ -27,6 +27,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `caret.blink_off_ms` | `input.caret_blink_off` | DERIVED | `visuals.text_cursor.blink` (when: a change between two stated values above 0 holds it at true); `visuals.text_cursor.off_duration`; `visuals.text_cursor.on_duration` (when: unstated, it leaves the whole blink to egui, caret.blink_on_ms's duration included) | probe `0` |
 | `caret.blink_on_ms` | `input.caret_blink_on` | DERIVED | `visuals.text_cursor.on_duration` (when: caret.blink_off_ms is stated; a theme that states no blink leaves egui's own) |  |
 | `caret.blink_timeout_ms` | `input.caret_blink_timeout` | UNMAPPABLE |  | `egui-limited`: egui: a time-out after which TextCursorStyle stops blinking, the caret shown |
+| `caret.width` | — (a home of the 0.8.0 model alone) | DIRECT | `visuals.text_cursor.stroke.width` | a home of the 0.8.0 model alone: 0.7.2's \[input\] states no caret width; a width that is no length above 0 keeps egui's own and is reported (the 0.8.3 spec's E15) |
 | `colors.accent.fill` | `defaults.accent_color` | UNMAPPABLE |  | `egui-limited`: egui: an accent field in Visuals |
 | `colors.accent.foreground` | `defaults.accent_text_color` | UNMAPPABLE |  | `egui-limited`: egui: an accent field in Visuals |
 | `colors.caret` | `input.caret_color` | DIRECT | `visuals.text_cursor.stroke.color` |  |
@@ -96,6 +97,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `typography.caption.line_height` | `text_scale.caption.line_height` | DERIVED | → T18(e) |  |
 | `typography.caption.size_px` | `text_scale.caption.size` | DIRECT | `text_styles[Small].size` |  |
 | `typography.caption.weight` | `text_scale.caption.weight` | DERIVED | → T18(e) | probe `700` |
+| `typography.composition_underline` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.ime_composition.active_underline_stroke.width`; `visuals.ime_composition.active_underline_stroke.color`; `visuals.ime_composition.inactive_underline_stroke.width`; `visuals.ime_composition.inactive_underline_stroke.color` | a home of the 0.8.0 model alone: the line under text an input method is composing, both of egui's two alike: its colour, else input.text(NONE)'s; its thickness, else that of the underline of the face the field's text is drawn in, in whole points, at least 1; a kind None draws none; egui has no wave and no line through, so such a kind keeps egui's two and is a Note::Unmapped (the 0.8.3 spec's E15) |
 | `typography.display.line_height` | `text_scale.display.line_height` | DERIVED | → T18(e) |  |
 | `typography.display.size_px` | `text_scale.display.size` | DERIVED | → T18(e) |  |
 | `typography.display.weight` | `text_scale.display.weight` | DERIVED | → T18(e) |  |
@@ -110,6 +112,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size` |  |
 | `typography.monospace.style` | `defaults.mono_font.style` | DERIVED | → T6(d) | probe `"italic"` |
 | `typography.monospace.weight` | `defaults.mono_font.weight` | DERIVED | → T6(d) | probe `700` |
+| `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight asks skrifa's light mode of the faces the font plan gave, on their FontTweak (fonts::face_data); Medium and Full are egui's own (the 0.8.3 spec's E15); probe `"none"` |
 | `typography.title1.line_height` | `text_scale.dialog_title.line_height` | DERIVED | → T18(e) |  |
 | `typography.title1.size_px` | `text_scale.dialog_title.size` | DERIVED | → T18(e) |  |
 | `typography.title1.weight` | `text_scale.dialog_title.weight` | DERIVED | → T18(e) |  |
@@ -657,10 +660,10 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `input.placeholder(NONE).color` | `input.placeholder_color` | SCOPED | «input» `visuals.weak_text_color` |  |
 | `input.text(DISABLED).color` | `input.disabled_text_color` | SCOPED | «input:disabled» `visuals.widgets.noninteractive.fg_stroke.color`; «input:disabled» `visuals.widgets.inactive.fg_stroke.color` |  |
 | `input.text(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «input» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: 0.7.2's \[input\] has no hovered text colour; where a rule states it for HOVER, the hovered text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (0.8.0 spec §10, rule 0) |
-| `input.text(NONE).color` | `input.font.color` | SCOPED | «input» `visuals.widgets.noninteractive.fg_stroke.color`; «input» `visuals.widgets.inactive.fg_stroke.color`; «input» `visuals.widgets.open.fg_stroke.color` |  |
+| `input.text(NONE).color` | `input.font.color` | SCOPED | «input» `visuals.widgets.noninteractive.fg_stroke.color`; «input» `visuals.widgets.inactive.fg_stroke.color`; «input» `visuals.widgets.open.fg_stroke.color`; `visuals.ime_composition.active_underline_stroke.color` (when: the theme states typography.composition_underline as an Underline without a colour (style::base::compose_lines)); `visuals.ime_composition.inactive_underline_stroke.color` (when: the theme states typography.composition_underline as an Underline without a colour (style::base::compose_lines)) |  |
 | `input.text(NONE).defined_size` | `input.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
 | `input.text(NONE).family` | `input.font.family` | DERIVED | → T6(f) |  |
-| `input.text(NONE).size_px` | `input.font.size` | SCOPED | «input» `text_styles[Body].size` |  |
+| `input.text(NONE).size_px` | `input.font.size` | SCOPED | «input» `text_styles[Body].size`; `visuals.ime_composition.active_underline_stroke.width` (when: the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)); `visuals.ime_composition.inactive_underline_stroke.width` (when: the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)) |  |
 | `input.text(NONE).style` | `input.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `input.text(NONE).weight` | `input.font.weight` | DERIVED | → T18(c) | probe `700` |
 | `input.text(PRESSED).color` | — (a home of the 0.8.0 model alone) | SCOPED | «input» `visuals.widgets.active.fg_stroke.color` | a home of the 0.8.0 model alone: 0.7.2's \[input\] has no pressed text colour; where a rule states it for PRESSED, the pressed text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (0.8.0 spec §10, rule 0) |
@@ -1030,6 +1033,10 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.faint_bg_color` | `list.row(NONE; alternate=true).fill` |  |  |
 | `visuals.handle_shape` | — (a constant this crate writes) | `slider.thumb(NONE).min_size[0]` forces it: HandleShape::Circle in the base style and every slider cell, a diameter's knob, §5.9, §6.6 |  |
 | `visuals.hyperlink_color` | `colors.link` |  | `link.label(DISABLED).color` «link:disabled», `link.label(NONE).color` «link» |
+| `visuals.ime_composition.active_underline_stroke.color` | `typography.composition_underline` | `input.text(NONE).color` |  |
+| `visuals.ime_composition.active_underline_stroke.width` | `typography.composition_underline` | `input.text(NONE).size_px` |  |
+| `visuals.ime_composition.inactive_underline_stroke.color` | `typography.composition_underline` | `input.text(NONE).color` |  |
+| `visuals.ime_composition.inactive_underline_stroke.width` | `typography.composition_underline` | `input.text(NONE).size_px` |  |
 | `visuals.menu_corner_radius` | `layout.corner_radius_lg` |  | `combo_box.list(NONE).corners` «combo_box.list», `dialog.panel.corners` \[dialog\], `menu.panel(NONE).corners` «menu», `menu.panel(NONE).corners` «combo_box.list», `popover.panel.corners` \[popover\], `popover.panel.corners` «menu», `popover.panel.corners` «combo_box.list», `tooltip.panel.corners` \[tooltip\] |
 | `visuals.override_text_color` | — (egui's own value stands) |  | `checkbox.label(DISABLED).color` «checkbox:disabled», `checkbox.label(DISABLED|CHECKED).color` «checkbox:selected_disabled», `checkbox.label(NONE).color` «checkbox», `radio.label(DISABLED).color` «radio:disabled», `radio.label(DISABLED|CHECKED).color` «radio:selected_disabled», `radio.label(NONE).color` «radio» |
 | `visuals.panel_fill` | `colors.window.background` |  | `sidebar.container(NONE).fill` \[panel_left\], `sidebar.container(NONE).fill` \[panel_right\], `sidebar.container(NONE).fill` «sidebar», `status_bar.bar.fill` \[panel_bottom\], `status_bar.bar.fill` «status_bar», `tab.bar(NONE).fill` «tab», `toolbar.bar(NONE).fill` \[panel_top\], `toolbar.bar(NONE).fill` «toolbar» |
@@ -1061,7 +1068,9 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.text_cursor.off_duration` | `caret.blink_off_ms` |  |  |
 | `visuals.text_cursor.on_duration` | — (a formula's result) | `caret.blink_off_ms`, `caret.blink_on_ms` |  |
 | `visuals.text_cursor.stroke.color` | `colors.caret` |  |  |
+| `visuals.text_cursor.stroke.width` | `caret.width` |  |  |
 | `visuals.text_edit_bg_color` | `input.field(NONE).fill` |  | `input.field(DISABLED).fill` «input:disabled», `input.field(NONE).fill` «input:disabled» |
+| `visuals.text_options.font_hinting` | `typography.rendering.hinting` |  |  |
 | `visuals.warn_fg_color` | `colors.warning.fill` |  |  |
 | `visuals.weak_text_color` | `colors.window.foreground_muted` |  | `input.placeholder(NONE).color` «input», `menu.shortcut(NONE).color` «menu» |
 | `visuals.widgets.active.bg_fill` | `scrollbar.thumb(PRESSED).fill` |  | `checkbox.indicator(PRESSED).fill` «checkbox», `checkbox.indicator(PRESSED|CHECKED).fill` «checkbox:selected», `combo_box.item(HOVER).fill` «combo_box.list», `combo_box.item(HOVER|PRESSED).fill` «combo_box.list», `list.highlight(PRESSED).fill` «list», `radio.indicator(PRESSED).fill` «radio», `radio.indicator(PRESSED|CHECKED).fill` «radio:selected», `scrollbar.thumb(PRESSED).fill` «scrollbar», `slider.thumb(PRESSED).fill` «slider» |
@@ -1286,10 +1295,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.grid.stripe_fill` | unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill |
 | `visuals.grid.striped` | striping is the caller's (`Grid::striped`) |
 | `visuals.image_loading_spinners` | application behaviour (§5.10) |
-| `visuals.ime_composition.active_underline_stroke.color` | as visuals.ime_composition.active_underline_stroke.width |
-| `visuals.ime_composition.active_underline_stroke.width` | native-theme carries no IME-composition colour or width (§5.10) |
-| `visuals.ime_composition.inactive_underline_stroke.color` | as visuals.ime_composition.active_underline_stroke.width |
-| `visuals.ime_composition.inactive_underline_stroke.width` | as visuals.ime_composition.active_underline_stroke.width |
 | `visuals.ime_composition.legacy_visuals` | a winit workaround, platform behaviour rather than theme data (§5.10) |
 | `visuals.indent_has_left_vline` | whether an indented region is ruled is layout policy with no native leaf (§5.10) |
 | `visuals.interact_cursor` | native-theme has no pointer-cursor leaf (§5.10) |
@@ -1301,9 +1306,7 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.table.outer_stroke.color` | as visuals.table.outer_stroke.width |
 | `visuals.table.outer_stroke.width` | egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is drawn per table from list.container(NONE): by native-theme-egui-widgets' table::Table (0.8.3, E7), else by the application |
 | `visuals.text_cursor.preview` | caret preview is input behaviour with no native leaf (§5.9) |
-| `visuals.text_cursor.stroke.width` | no native caret width exists (§5.9) |
 | `visuals.text_options.color_transfer_function` | how epaint writes glyph colours into the font atlas; native-theme carries no leaf for it (epaint/src/text/mod.rs:31-32) |
-| `visuals.text_options.font_hinting` | an operating-system text-rendering setting with no native leaf (§5.10) |
 | `visuals.text_options.max_texture_side` | a font-atlas texture limit, not appearance data; native-theme carries no leaf for it (epaint/src/text/mod.rs:28-29) |
 | `visuals.text_options.subpixel_binning` | fractional glyph positions, with no native leaf (§5.10) |
 | `visuals.weak_text_alpha` | read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which colors.window.foreground_muted writes where stated (§5.9) |

@@ -12,10 +12,10 @@
 
 use std::sync::Arc;
 
-use egui::epaint::text::{Tag, VariationCoords};
+use egui::epaint::text::{HintingTarget, SmoothHinting, Tag, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
-use native_theme::FontStyle;
 use native_theme::fonts::{FaceTraits, select_face};
+use native_theme::{FontHinting, FontStyle};
 
 use crate::Note;
 use crate::style::push_note;
@@ -337,10 +337,38 @@ impl FontFamilies {
         defs: &FontDefinitions,
         font: &egui::FontId,
     ) -> Option<f32> {
-        let named = families.and_then(|f| f.0.values().find(|n| n.family == font.family));
-        match named {
-            Some(named) => row_height_of(&named.head, font.size),
-            None => body_row_height(defs, font.size),
+        row_height_of(Self::head(families, defs, font)?, font.size)
+    }
+
+    /// The thickness of the underline of `font`, as Qt Widgets draws it (K94): what the `post`
+    /// table of the face [`Self::row_height`] measures gives at the font's size, rounded, at
+    /// least 1, in points. `None` for a face that does not parse or states none.
+    pub(crate) fn underline_thickness(
+        families: Option<&Self>,
+        defs: &FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<f32> {
+        use skrifa::MetadataProvider as _;
+        let data = Self::head(families, defs, font)?;
+        let face = skrifa::FontRef::from_index(data.bytes(), data.index).ok()?;
+        let size = skrifa::instance::Size::new(font.size * data.tweak.scale);
+        let underline = face
+            .metrics(size, &drawn_location(&face, data))
+            .underline?
+            .thickness;
+        underline.is_finite().then(|| underline.round().max(1.0))
+    }
+
+    /// The face `font` is drawn in: the head of its family where that is one of these names,
+    /// of `defs`' `Proportional` chain otherwise.
+    fn head<'a>(
+        families: Option<&'a Self>,
+        defs: &'a FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<&'a FontData> {
+        match families.and_then(|f| f.0.values().find(|n| n.family == font.family)) {
+            Some(named) => Some(&named.head),
+            None => proportional_head(defs),
         }
     }
 }
@@ -348,8 +376,15 @@ impl FontFamilies {
 /// The `FontData` of `face` for a text asking for `weight`: its bytes, its index in a
 /// collection, and the weight's `wght` coordinate (spec §8.3); a face that cannot reach the
 /// weight, its own being another and it having no `wght` axis, is a
-/// [`Note::FontWeightAxisUnsupported`].
-fn face_data(face: &PlannedFace, weight: u16, notes: &mut Vec<Note>) -> FontData {
+/// [`Note::FontWeightAxisUnsupported`]. A `Slight` `hinting` (the 0.8.3 spec, E15) asks skrifa's
+/// light mode of it, which fits the stems vertically alone, as FreeType's does; every other keeps
+/// egui's own target.
+fn face_data(
+    face: &PlannedFace,
+    weight: u16,
+    hinting: Option<FontHinting>,
+    notes: &mut Vec<Note>,
+) -> FontData {
     let mut data = match &face.bytes {
         FontBytes::Static(bytes) => FontData::from_static(bytes),
         FontBytes::Shared(bytes) => FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index),
@@ -365,6 +400,12 @@ fn face_data(face: &PlannedFace, weight: u16, notes: &mut Vec<Note>) -> FontData
         );
     }
     data.tweak.coords = weight_coords(weight);
+    if hinting == Some(FontHinting::Slight) {
+        data.tweak.hinting_target = HintingTarget::Smooth(SmoothHinting {
+            light: true,
+            ..SmoothHinting::default()
+        });
+    }
     data
 }
 
@@ -396,12 +437,14 @@ fn content_name(data: &FontData) -> String {
 /// drawn the same; a weight the face cannot reach is noted); one with no face of its family in
 /// the plan keeps it too and is a
 /// [`Note::FontFamilyUnavailable`], as [`definitions_for`] reports the body's; an empty plan
-/// names nothing and notes nothing, as it asks for nothing (spec §4.9).
+/// names nothing and notes nothing, as it asks for nothing (spec §4.9). `hinting` is the light
+/// theme's, as the chains' ([`face_data`]).
 pub(crate) fn name_faces(
     wanted: &[(FaceKey, Chain)],
     plan: &FontPlan,
     defs: &FontDefinitions,
     base: &[Option<FaceKey>; 2],
+    hinting: Option<FontHinting>,
 ) -> (FontNames, Vec<Note>) {
     use egui::epaint::text::FontInsert;
     let mut names = FontNames::default();
@@ -442,7 +485,7 @@ pub(crate) fn name_faces(
         let Some(face) = select(&valid, &spec) else {
             continue;
         };
-        let head = face_data(face, key.weight, &mut notes);
+        let head = face_data(face, key.weight, hinting, &mut notes);
         // The face that heads the chain, with no `wght` axis to draw another weight with: the
         // text is drawn as the chain draws it, and a name would load the face twice.
         let heads_chain = built_from
@@ -588,9 +631,10 @@ fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a P
 }
 
 /// [`crate::font_definitions`] for the faces `requests` asks for: a chain whose request
-/// is `None` keeps the base's.
+/// is `None` keeps the base's. `hinting` is the theme's, for the plan's faces ([`face_data`]).
 pub(crate) fn definitions_for(
     requests: &FaceRequests<'_>,
+    hinting: Option<FontHinting>,
     plan: &FontPlan,
 ) -> (FontDefinitions, Vec<Note>) {
     let mut defs = plan.base.clone().unwrap_or_default();
@@ -645,7 +689,7 @@ pub(crate) fn definitions_for(
         let Some(face) = select(&valid, spec) else {
             continue;
         };
-        let data = face_data(face, spec.weight, &mut notes);
+        let data = face_data(face, spec.weight, hinting, &mut notes);
         defs.font_data.insert(key.to_owned(), Arc::new(data));
         // Prepend without an index: the rest of the chain follows.
         let chain = defs.families.entry(family).or_default();
@@ -702,11 +746,16 @@ pub fn weight_coords(css_weight: u16) -> VariationCoords {
 /// empty chain, a face epaint cannot parse, or a row that is not finite and positive (a zero
 /// `units_per_em`, which spec §8.2 drops before it gets here; kept for totality).
 pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option<f32> {
+    row_height_of(proportional_head(defs)?, size)
+}
+
+/// The head face of `defs`' `Proportional` chain.
+fn proportional_head(defs: &egui::FontDefinitions) -> Option<&FontData> {
     let name = defs
         .families
         .get(&egui::FontFamily::Proportional)?
         .first()?;
-    row_height_of(defs.font_data.get(name)?, size)
+    defs.font_data.get(name).map(|data| &**data)
 }
 
 /// [`body_row_height`] of the face `data` at `size` points.

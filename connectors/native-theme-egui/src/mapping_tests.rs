@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 269, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 921, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 272, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 924, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -383,7 +383,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 269 rows of [`MODEL_ONLY`] (Foundation 6 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
+/// the 272 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
 /// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
 /// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
 /// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
@@ -423,7 +423,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 49, 18],
+        [20, 3, 51, 18],
         [8, 73, 47, 60],
         [17, 136, 46, 54],
         [3, 78, 45, 32],
@@ -1722,4 +1722,8 @@ const MODEL_ONLY: &[&str] = &[
     "group_box.title(NONE).weight",
     "group_box.title_align",
     "group_box.title_padding",
+    // E15: the caret's width, the hinting and the line under composed text
+    "caret.width",
+    "typography.composition_underline",
+    "typography.rendering.hinting",
 ];

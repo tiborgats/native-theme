@@ -16,7 +16,7 @@ use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
 use crate::Note;
 use crate::convert::Rgba;
 use crate::plugin::FocusRingSource;
-use crate::style::base::{BaseSource, ButtonStates, DropShadow, Read, Sides};
+use crate::style::base::{BaseSource, ButtonStates, CompositionLine, DropShadow, Read, Sides};
 use crate::style::cells::{
     ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
     ExpanderCell, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline, PanelCell,
@@ -418,6 +418,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
+    let field_text = r.input.text(WidgetState::NONE);
     note_unchained(r, notes);
     BaseSource {
         sizes: [
@@ -474,6 +475,15 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             notes,
         ),
         caret: Some(rgba(c.caret)),
+        caret_width: r.caret.width.map(|w| (w, "caret.width")),
+        hinting: t.rendering.hinting,
+        composition: t.composition_underline.as_ref().map(|d| CompositionLine {
+            kind: d.kind,
+            color: d.color.map(rgba),
+            thickness: d.thickness,
+        }),
+        input_text: text_color(&field_text),
+        input_size: size(&field_text, "input.text(NONE).size_px"),
         blink_on_ms: r.caret.blink_on_ms,
         blink_off_ms: r.caret.blink_off_ms,
         window_radius: radius_at(&frame, "window.frame(normal).corners", notes),

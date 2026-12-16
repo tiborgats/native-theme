@@ -69,6 +69,18 @@ impl Combination {
             None => crate::fonts::body_row_height(&egui::FontDefinitions::default(), size),
         }
     }
+    /// The thickness of the underline of the atlas's `Proportional` face at `size`, as
+    /// `compile_from` measures it: the bundled presets' atlases have no plan, so no text has a
+    /// family of its own.
+    fn underline_at(&self, size: f32) -> Option<f32> {
+        let own = egui::FontDefinitions::default();
+        let defs = self.atlas.fonts().unwrap_or(&own);
+        crate::fonts::FontFamilies::underline_thickness(
+            None,
+            defs,
+            &egui::FontId::proportional(size),
+        )
+    }
     /// [`Self::row_height_at`] at the Body size the base style holds.
     fn row_height(&self) -> Option<f32> {
         let body = self.styles().base.text_styles.get(&egui::TextStyle::Body)?;
@@ -233,6 +245,20 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "popup_shadow"] => Val::Shadow(v.popup_shadow),
         ["visuals", "popup_shadow", field] => shadow_field(v.popup_shadow, field)?,
         ["visuals", "text_cursor", "stroke", "color"] => Val::Color(v.text_cursor.stroke.color),
+        ["visuals", "text_cursor", "stroke", "width"] => Val::F32(v.text_cursor.stroke.width),
+        ["visuals", "text_options", "font_hinting"] => Val::Bool(v.text_options.font_hinting),
+        ["visuals", "ime_composition", stroke, field] => {
+            let stroke = match *stroke {
+                "active_underline_stroke" => v.ime_composition.active_underline_stroke,
+                "inactive_underline_stroke" => v.ime_composition.inactive_underline_stroke,
+                _ => return None,
+            };
+            match *field {
+                "width" => Val::F32(stroke.width),
+                "color" => Val::Color(stroke.color),
+                _ => return None,
+            }
+        }
         ["visuals", "text_cursor", "blink"] => Val::Bool(v.text_cursor.blink),
         ["visuals", "text_cursor", "on_duration"] => Val::F32(v.text_cursor.on_duration),
         ["visuals", "text_cursor", "off_duration"] => Val::F32(v.text_cursor.off_duration),
@@ -749,7 +775,10 @@ fn walked(json: &serde_json::Value, home: &str) -> Result<Native, String> {
             || Native::Other(n.to_string()),
             |f| Native::Number(f as f32),
         ),
-        serde_json::Value::String(s) if s == "none" => Native::Null,
+        // a hinting of `None` is a stated value, where a size of `"none"` is none
+        serde_json::Value::String(s) if s == "none" && home != "typography.rendering.hinting" => {
+            Native::Null
+        }
         serde_json::Value::String(s) => native_theme::Color::from_str(s).map_or_else(
             |_| Native::Other(s.clone()),
             |x| Native::Color(crate::to_color32(x)),
@@ -2337,6 +2366,32 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (None, _, None, "visuals.text_cursor.on_duration") => {
             match (r.caret.blink_on_ms, r.caret.blink_off_ms) {
                 (Some(on), Some(_)) => Some(Val::F32((f64::from(on) / 1000.0) as f32)),
+                _ => None,
+            }
+        }
+        // ---- E15: the hinting, off where the theme states none of it, and the line under
+        // composed text (`style::base::compose_lines`): its colour, else the field's text's; its
+        // thickness, else the underline's of the face the field's text is drawn in ----
+        (None, _, None, "visuals.text_options.font_hinting") => (r.typography.rendering.hinting
+            == Some(native_theme::FontHinting::None))
+        .then_some(Val::Bool(false)),
+        (None, _, None, p) if p.starts_with("visuals.ime_composition.") => {
+            use native_theme::DecorationKind;
+            let line = r.typography.composition_underline.as_ref();
+            let colour = p.ends_with(".color");
+            match line.map(|line| (line.kind, line)) {
+                Some((DecorationKind::None, _)) if colour => Some(c32(egui::Stroke::NONE.color)),
+                Some((DecorationKind::None, _)) => Some(Val::F32(egui::Stroke::NONE.width)),
+                Some((DecorationKind::Underline, line)) if colour => match line.color {
+                    Some(stated) => Some(c32(crate::to_color32(stated))),
+                    None => colour_at(c, "input.text(NONE).color")?.map(c32),
+                },
+                Some((DecorationKind::Underline, line)) => match line.thickness {
+                    Some(stated) => Some(Val::F32(convert::clamp_length(stated))),
+                    None => number_at(c, "input.text(NONE).size_px")?
+                        .and_then(|size| c.underline_at(size))
+                        .map(Val::F32),
+                },
                 _ => None,
             }
         }

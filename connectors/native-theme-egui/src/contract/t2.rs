@@ -188,6 +188,14 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
     match field {
         "caret.blink_on_ms" => put!(r.caret.blink_on_ms, v),
         "caret.blink_off_ms" => put!(r.caret.blink_off_ms, v),
+        "caret.width" => put!(r.caret.width, v),
+        "typography.composition_underline" => put!(r.typography.composition_underline, v),
+        "typography.rendering.hinting" => {
+            r.typography.rendering.hinting = match v.as_str() {
+                Some("none") => Some(native_theme::FontHinting::None),
+                _ => return Err(format!("`{field}`: T2 states no {v}")),
+            };
+        }
         "focus_ring.offset" => put!(r.focus_ring.offset, v),
         "focus_ring.trigger" => put!(r.focus_ring.trigger, v),
         "focus_ring.stroke" => put!(r.focus_ring.stroke, v),

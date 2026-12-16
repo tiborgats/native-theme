@@ -1206,7 +1206,11 @@ pub(crate) fn font_keys(
 /// holds egui's emoji faces only under `monochrome_emoji_fonts`,
 /// `epaint-0.37.0/src/text/font_definitions.rs:111-171`, spec §8.1). A
 /// family the plan has no usable face for keeps the base's chain, and so
-/// does a chain whose text leaves its family, weight or style unstated.
+/// does a chain whose text leaves its family, weight or style unstated. Where
+/// `typography.rendering.hinting` is `Slight`, the plan's faces are fitted to
+/// the pixel rows alone (`SmoothHinting::light`); `None` is the style's
+/// (`TextOptions::font_hinting`, which [`crate::ThemeAtlas`] writes), as one
+/// `Context` has one setting for every face.
 ///
 /// **How a chain is reached is part of the contract**, because
 /// `FontDefinitions`'s two fields are both `pub`
@@ -1237,7 +1241,7 @@ pub fn font_definitions(
     r: &ResolvedTheme,
     plan: &crate::fonts::FontPlan,
 ) -> (egui::FontDefinitions, Vec<crate::Note>) {
-    crate::fonts::definitions_for(&face_requests(r), plan)
+    crate::fonts::definitions_for(&face_requests(r), r.typography.rendering.hinting, plan)
 }
 
 /// The OS's own faces for the body text's and the monospace text's family,
