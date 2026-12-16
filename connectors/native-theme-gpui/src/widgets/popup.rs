@@ -6,10 +6,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, Pixels, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, deferred,
-    div, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ContentMask, Context, Element, ElementId, Entity, FocusHandle,
+    GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement as _,
+    KeyDownEvent, LayoutId, ParentElement as _, Pixels, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_base::motion::Presence;
 use gpui_base::{
@@ -22,6 +23,61 @@ use super::button::bands_inside;
 use super::frame::Motion;
 use super::{LabelFont, PartFrame, ThemeSource, scroll_area};
 use crate::Mapped;
+
+/// What is on its way out, painted in full and heard by nobody: laid out
+/// behind a mask that lets nothing through, so that no pointer is on any part
+/// of it, and a move, a press or the wheel goes to what lies under it.
+pub(super) struct Inert(pub(super) AnyElement);
+
+impl Element for Inert {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_content_mask(Some(ContentMask::default()), |window| {
+            self.0.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.paint(window, cx);
+    }
+}
 
 /// What closing a popup does.
 pub(super) type Close = Rc<dyn Fn(&mut Window, &mut App)>;

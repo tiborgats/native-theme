@@ -2288,6 +2288,61 @@ fn a_closed_menu_vanishes_and_takes_no_input(cx: &mut TestAppContext) {
     }
 }
 
+/// A menu higher than the window hears nothing on its way out either: the
+/// wheel and a press on its scroll bar go to what lies under it, and no row
+/// takes the pointer.
+#[gpui::test]
+fn a_vanishing_menu_does_not_scroll(cx: &mut TestAppContext) {
+    let r = kde();
+    let under = gpui::ScrollHandle::new();
+    let (tracked, clicks) = (under.clone(), Rc::new(Cell::new(0)));
+    let count = clicks.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            use gpui::StatefulInteractiveElement as _;
+            let count = count.clone();
+            let page = div()
+                .id("page")
+                .h(px(3000.))
+                .on_click(move |_, _, _| count.set(count.get() + 1))
+                .native_context_menu(|b| {
+                    (0..80).fold(b, |b, row| b.item(MenuItem::new(format!("Row {row}"))))
+                });
+            let area = div().id("area").size(px(700.)).overflow_y_scroll();
+            area.track_scroll(&tracked).child(page).into_any_element()
+        }),
+    );
+    let at = gpui::point(px(60.), px(60.));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    activate_key(cx, "down");
+    redraw(cx);
+    let (Some(menu), first, next) = (panel(cx, 0), row(cx, 0, 0), row(cx, 0, 1)) else {
+        panic!("the menu is not open");
+    };
+    activate_key(cx, "escape");
+    redraw(cx);
+    super::overlay::later(cx, 100);
+    assert!(shown_at(cx, menu).is_some(), "precondition: on its way out");
+    let highlit = |cx: &mut VisualTestContext, b| shown_at(cx, b).is_some();
+    assert!(highlit(cx, first), "precondition: its current row");
+    let on = gpui::point(next.left() + px(20.), next.center().y);
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    redraw(cx);
+    assert!(!highlit(cx, next), "a row took the pointer");
+    notch(cx, on);
+    assert!(highlit(cx, first), "the wheel scrolled the menu");
+    assert!(under.offset().y < px(0.), "the wheel did not go through");
+    let bar = gpui::point(menu.right() - px(6.), menu.center().y);
+    cx.simulate_click(bar, Modifiers::default());
+    redraw(cx);
+    assert_eq!(clicks.get(), 1, "the scroll bar took the press");
+    assert!(highlit(cx, first), "the press scrolled the menu");
+}
+
 /// G15: a menu bar's menu left for its neighbour vanishes while the
 /// neighbour appears.
 #[gpui::test]

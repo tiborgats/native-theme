@@ -6,10 +6,10 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, GlobalElementId,
-    IntoElement, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Render, ScrollEvent,
-    SharedString, StatefulInteractiveElement, Styled as _, Subscription, Task, WeakFocusHandle,
-    Window, canvas, deferred, div,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Element, ElementId, Entity,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseDownEvent, MouseMoveEvent,
+    ParentElement, Pixels, Point, Render, ScrollEvent, SharedString, StatefulInteractiveElement,
+    Styled as _, Subscription, Task, WeakEntity, WeakFocusHandle, Window, canvas, deferred, div,
 };
 use gpui_base::{TooltipDefaults, TooltipOverlay, TooltipPositioner, TooltipRequest};
 
@@ -34,6 +34,14 @@ impl Trigger {
     /// Where the control is; `None` once the window draws it no longer.
     fn bounds(&self) -> Option<Bounds<Pixels>> {
         self.place.upgrade().map(|place| place.get())
+    }
+
+    /// Whether `other`'s control lies inside this one: its path goes through
+    /// this one's, which ends with the recorder's own name.
+    fn holds(&self, other: &Self) -> bool {
+        self.id
+            .split_last()
+            .is_some_and(|(_, control)| other.id.starts_with(control))
     }
 }
 
@@ -93,9 +101,12 @@ impl Times {
 /// at once while the last one stands. So the times are kept here, and the
 /// overlay only draws the tooltip.
 pub(crate) struct Tips {
+    this: WeakEntity<Self>,
     overlay: Entity<TooltipOverlay>,
-    /// The control the pointer is on.
-    over: Option<Trigger>,
+    /// The controls the pointer is on, each before those inside it.
+    over: Vec<Trigger>,
+    /// The innermost of them, which has the tooltip.
+    on: Option<GlobalElementId>,
     /// The control pressed last and where it is, which shows no tooltip
     /// until the pointer has left it.
     pressed: Option<(GlobalElementId, Bounds<Pixels>)>,
@@ -110,10 +121,8 @@ pub(crate) struct Tips {
     waiting: Option<Task<()>>,
     lingering: Option<Task<()>>,
     staying: Option<Task<()>>,
-    sooner: Option<Task<()>>,
     _keys: Subscription,
     _active: Subscription,
-    _closed: Subscription,
 }
 
 impl Tips {
@@ -127,14 +136,11 @@ impl Tips {
             }
         });
         let active = cx.observe_window_activation(window, |tips, _, cx| tips.dismiss(cx));
-        let closed = cx.on_release(|tips, cx| {
-            if tips.sooner.is_some() {
-                crate::retime_tooltips(None, cx);
-            }
-        });
         Self {
+            this: cx.weak_entity(),
             overlay: cx.new(|_| TooltipOverlay::new()),
-            over: None,
+            over: Vec::new(),
+            on: None,
             pressed: None,
             shown: None,
             last: None,
@@ -143,10 +149,8 @@ impl Tips {
             waiting: None,
             lingering: None,
             staying: None,
-            sooner: None,
             _keys: keys,
             _active: active,
-            _closed: closed,
         }
     }
 
@@ -166,8 +170,45 @@ impl Tips {
 
     /// The pointer came onto `trigger`.
     fn entered(&mut self, trigger: Trigger, window: &mut Window, cx: &mut Context<Self>) {
-        self.over = Some(trigger.clone());
+        self.over.retain(|over| over.id != trigger.id);
+        let first_inside = self.over.iter().position(|over| trigger.holds(over));
+        self.over
+            .insert(first_inside.unwrap_or(self.over.len()), trigger);
+        cx.defer_in(window, Self::follow);
+    }
+
+    /// The pointer left the control `id`.
+    fn left(&mut self, id: &GlobalElementId, window: &mut Window, cx: &mut Context<Self>) {
+        self.over.retain(|over| over.id != *id);
+        cx.defer_in(window, Self::follow);
+    }
+
+    /// Goes to the innermost control the pointer is on, once every control
+    /// has heard where the pointer is.
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let innermost = self.over.last().cloned();
+        let on = innermost.as_ref().map(|trigger| trigger.id.clone());
+        if self.on == on {
+            return;
+        }
+        self.on = on;
         self.waiting = None;
+        match innermost {
+            Some(trigger) => self.await_tip(trigger, window, cx),
+            None if self.shown.is_some() => {
+                self.lingering = Some(Self::later(
+                    Times::of(cx).linger,
+                    |tips, _, cx| tips.take_down(true, cx),
+                    window,
+                    cx,
+                ));
+            }
+            None => {}
+        }
+    }
+
+    /// Shows `trigger`'s tooltip after the delay that is due.
+    fn await_tip(&mut self, trigger: Trigger, window: &mut Window, cx: &mut Context<Self>) {
         if self
             .pressed
             .as_ref()
@@ -203,23 +244,6 @@ impl Tips {
         ));
     }
 
-    /// The pointer left the control `id`.
-    fn left(&mut self, id: &GlobalElementId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.over.as_ref().is_none_or(|over| over.id != *id) {
-            return;
-        }
-        self.over = None;
-        self.waiting = None;
-        if self.shown.is_some() {
-            self.lingering = Some(Self::later(
-                Times::of(cx).linger,
-                |tips, _, cx| tips.take_down(true, cx),
-                window,
-                cx,
-            ));
-        }
-    }
-
     /// Shows `trigger`'s tooltip, whole at once where it `moves` there from
     /// another control.
     fn show(&mut self, trigger: Trigger, moves: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -244,16 +268,6 @@ impl Tips {
         self.staying = times
             .stay
             .map(|stay| Self::later(stay, |tips, _, cx| tips.take_down(true, cx), window, cx));
-        // gpui-component's own tooltips take their delay from gpui-base's
-        // defaults, so one of them after one of these comes sooner too.
-        self.sooner = times.again.map(|(within, delay)| {
-            crate::retime_tooltips(Some(delay), cx);
-            let end = |tips: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
-                tips.sooner = None;
-                crate::retime_tooltips(None, cx);
-            };
-            Self::later(within, end, window, cx)
-        });
         cx.notify();
     }
 
@@ -278,23 +292,12 @@ impl Tips {
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.waiting = None;
         self.last = None;
-        if self.sooner.take().is_some() {
-            crate::retime_tooltips(None, cx);
-        }
         self.take_down(true, cx);
     }
 
     /// Takes away the tooltip of a control that moved from where it was, or
     /// that the window no longer draws.
-    fn check_place(&mut self, cx: &mut Context<Self>) {
-        if self
-            .over
-            .as_ref()
-            .is_some_and(|over| over.bounds().is_none())
-        {
-            self.over = None;
-            self.waiting = None;
-        }
+    fn check_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self
             .shown
             .as_ref()
@@ -302,72 +305,133 @@ impl Tips {
         {
             self.take_down(true, cx);
         }
+        self.over.retain(|over| over.bounds().is_some());
+        self.follow(window, cx);
     }
 
-    /// Hears the pointer anywhere in the window, before what it is for.
-    fn listener(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let (moved, pressed, turned) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-        canvas(
-            |_, _, _| {},
-            move |_, (), window, _| {
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture
-                        && let Some(tips) = moved.upgrade()
-                        && tips
-                            .read(cx)
-                            .pressed
-                            .as_ref()
-                            .is_some_and(|(_, at)| !at.contains(&event.position))
-                    {
-                        tips.update(cx, |tips, _| tips.pressed = None);
-                    }
-                });
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture
-                        && let Some(tips) = pressed.upgrade()
-                    {
-                        tips.update(cx, |tips, cx| {
-                            let on = tips
-                                .over
-                                .as_ref()
-                                .and_then(|over| Some((over.id.clone(), over.bounds()?)));
-                            if on.is_some() {
-                                tips.pressed = on;
-                            }
-                            tips.dismiss(cx);
-                        });
-                    }
-                });
-                window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture
-                        && let Some(tips) = turned.upgrade()
-                    {
-                        tips.update(cx, |tips, cx| tips.dismiss(cx));
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_0()
+    /// The pointer came to `at`.
+    fn moved(&mut self, at: Point<Pixels>) {
+        self.pressed.take_if(|(_, control)| !control.contains(&at));
+    }
+
+    /// A press anywhere.
+    fn pressed(&mut self, cx: &mut Context<Self>) {
+        let on = self
+            .over
+            .last()
+            .and_then(|over| Some((over.id.clone(), over.bounds()?)));
+        if on.is_some() {
+            self.pressed = on;
+        }
+        self.dismiss(cx);
+    }
+}
+
+/// The window's surface, whose pointer the host hears: before all that lies
+/// in it, as a scroll area keeps the wheel to itself in the capture phase
+/// already (gpui-base's `scroll_bounce.rs`, `WheelChain`, our scroll bar),
+/// and gpui runs that phase in the order the listeners were painted in.
+struct Heard {
+    surface: AnyElement,
+    tips: WeakEntity<Tips>,
+}
+
+impl Element for Heard {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.surface.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.surface.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (moved, pressed, turned) = (self.tips.clone(), self.tips.clone(), self.tips.clone());
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture
+                && let Some(tips) = moved.upgrade()
+            {
+                tips.update(cx, |tips, _| tips.moved(event.position));
+            }
+        });
+        window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture
+                && let Some(tips) = pressed.upgrade()
+            {
+                tips.update(cx, Tips::pressed);
+            }
+        });
+        window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
+            if phase == DispatchPhase::Capture
+                && let Some(tips) = turned.upgrade()
+            {
+                tips.update(cx, Tips::dismiss);
+            }
+        });
+        self.surface.paint(window, cx);
     }
 }
 
 impl gpui_base::RootPlugin for Tips {
+    /// It notifies nothing itself, which it must not while the `Root` is
+    /// drawn.
     fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus = window.focused(cx).map(|focus| focus.downgrade());
         if self.focus != focus {
             self.focus = focus;
-            self.dismiss(cx);
+            cx.defer_in(window, |tips, _, cx| tips.dismiss(cx));
         }
-        if self.over.is_some() || self.shown.is_some() {
+        if !self.over.is_empty() || self.shown.is_some() {
             // The window lets go of what it no longer draws only once this
             // frame is drawn.
-            let tips = cx.weak_entity();
-            window.defer(cx, move |_, cx| {
-                if let Some(tips) = tips.upgrade() {
-                    tips.update(cx, Self::check_place);
-                }
-            });
+            cx.defer_in(window, Self::check_place);
+        }
+    }
+
+    fn decorate(
+        &self,
+        surface: AnyElement,
+        _: &gpui_base::Root,
+        _: &mut Window,
+        _: &mut App,
+    ) -> impl IntoElement {
+        Heard {
+            surface,
+            tips: self.this.clone(),
         }
     }
 
@@ -394,10 +458,7 @@ impl Render for Tips {
                 layer.into_any_element()
             })
             .collect();
-        div()
-            .child(self.listener(cx))
-            .children(leaving)
-            .child(self.overlay.clone())
+        div().children(leaving).child(self.overlay.clone())
     }
 }
 
@@ -432,6 +493,10 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// window, and on a phone, it is gpui's own `.tooltip()` with the theme's
 /// `tooltip_show_ms`.
 ///
+/// Of controls inside one another the innermost under the pointer shows its
+/// tooltip. A screen reader hears `text` as the element's description, in
+/// place of one set before; an `.aria_description()` after this call stays.
+///
 /// Call it as the element is rendered, so that a theme applied since reaches
 /// it. It takes the element's one `.on_hover()`, or its `.tooltip()`.
 pub fn hosted_tooltip<E>(element: E, text: impl Into<SharedString>, window: &Window, cx: &App) -> E
@@ -439,6 +504,15 @@ where
     E: StatefulInteractiveElement + ParentElement,
 {
     let text = text.into();
+    undescribed(element.aria_description(text.clone()), text, window, cx)
+}
+
+/// [`hosted_tooltip`] for an element that tells a screen reader the text
+/// itself.
+pub(crate) fn undescribed<E>(element: E, text: SharedString, window: &Window, cx: &App) -> E
+where
+    E: StatefulInteractiveElement + ParentElement,
+{
     let Some(tips) = tips(window, cx) else {
         let delay =
             ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| crate::tooltip_show_delay(r));

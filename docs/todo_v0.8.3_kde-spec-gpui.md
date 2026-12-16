@@ -525,8 +525,10 @@ impl<D> DropDown<D> {
   list's (`list.highlight`, `list.item_label`) at `swatch.highlight_margin`, `swatch.max_rows` of them; an optional
   custom row (`ColorChoice::custom`), its text the application's, `row_inset + text_inset` from the row's left in both
   directions and from its top, over its colour's box in `swatch.text_on` (K213, K214). Choosing it runs `on_custom`
-  and changes nothing; `ColorFieldState::set_color` gives it a colour that is in no row, which the field shows. A
-  disabled row takes the list's disabled text and highlight and is never current. It draws no picker: the application
+  and changes nothing, and the Enter that chose it goes no further; `ColorFieldState::set_color` gives it a colour that
+  is in no row, which the field shows and which new items keep. It belongs first, as KDE's; without an `on_custom` it is
+  disabled until it has a colour. A disabled row takes the list's disabled text and highlight and is never current; a
+  click on it changes nothing. A highlight gpui cannot draw makes the row component's, as a `ListRow`. It draws no picker: the application
   opens its own, and component's `ColorSelect` stays the kit's field with one in it, of which the showcase keeps a
   sample.
 - **Editable:** `widgets::EditableDropDown::new(&state, &input)`, the editable `QComboBox` (design run 9, ruling 12):
@@ -747,8 +749,10 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   the close button, a Tab stop though `toolbar.button_takes_focus` is `Some(false)`, and round. Enter presses a
   `widgets::Button`, opens its menu and follows a `widgets::Link`, in gpui-component's dialog too; on anything that
   takes no Enter itself it accepts, and without an accepting button it goes on to what lies round the dialog. Space
-  presses at its release (K177). The Enter that opened the dialog never accepts it: while it is held its repeats
-  (`KeyDownEvent::is_held`, which gpui's X11 does not tell) reach nothing in the dialog.
+  presses at its release (K177). The Enter that opened the dialog never accepts it: until it is let go its repeats reach
+  nothing in the dialog. A repeat is a press of Enter with no release since the last one, as gpui's X11 client sets no
+  `KeyDownEvent::is_held`; `App::intercept_keystrokes` hears each press before any binding. Another key, the pointer
+  pressed or another window made active end it, so a dialog the pointer opens takes its first Enter.
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's
@@ -954,7 +958,13 @@ G14 in, what 3815 and 5858 name is complete.
   before that calls `hide` and then `request_show`, which takes the delay. Where the theme does not state it, base's
   rule holds.
 - **component's own tooltips** linger as long: `apply` gives `tooltip_linger_ms` to
-  `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none.
+  `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none. They wait
+  `tooltip_show_ms` always, after one of ours too, and ours after one of component's (`[toolkit]`, trial 7).
+- **Nested controls** (G15's review): the innermost control under the pointer that has a tooltip shows it; as the
+  pointer goes back to the outer one, that one's comes. What ends a tooltip (a press, a key, the wheel over a scroll
+  area too, another window made active) ends the delay of one to come as well.
+- **To a screen reader** the tooltip is a `Role::Tooltip` with its text as its name, and `hosted_tooltip` makes the text
+  the element's description; gpui does not tell whether an element has one, so an own one is given after the call.
 - **`widgets::hosted_tooltip<E>(element: E, text: impl Into<SharedString>, window: &Window, cx: &App) -> E`**, public,
   for an element that has an id and can be hovered; the window and the app are arguments, as only they say whether the
   window has a host and which theme is installed: with a host it asks the host as above, without one it is gpui's `.tooltip()` with
@@ -1225,6 +1235,8 @@ already.
    does `TooltipDelayWrite` not take the short delay for the application's? If it fails, these tooltips keep the one
    delay, as `[toolkit]`. *Result (G15):* both hold, and a test keeps them, after a tooltip of ours alone:
    component's showing gives no event, so ours waits the whole delay after one of component's, as `[toolkit]`.
+   *Decided after G15's review:* component's keep the long delay always. 20 ms after ours one of component's came while
+   ours still lingered or vanished, two tooltips at once, and nothing but its delay can hold it back.
 8. **31, hinting.** *Trial:* one word at 13 px with hinting off in fontconfig, in gpui and in a Qt application.
 9. **3077, the frame.** Component's plugin sets the window's inset to 20 px at every render
    (`Window::set_client_inset`), and nothing switches it off. *Trial:* a `RootPlugin` of ours outside it, with our

@@ -915,7 +915,7 @@ impl Button {
             .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {
-                super::hosted_tooltip(base, text, window, cx)
+                super::tooltip::undescribed(base, text, window, cx)
             })
             .when_some(menu, |base, menu| {
                 let base = base.aria_expanded(open);

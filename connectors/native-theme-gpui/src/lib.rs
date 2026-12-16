@@ -678,18 +678,6 @@ fn install_variant_timings(cx: &mut App) -> bool {
     install_motion_durations(durations, cx)
 }
 
-/// Gives gpui-component's own tooltips the delay `soon`, or the installed
-/// theme's again where it is `None`.
-#[cfg(feature = "widgets")]
-pub(crate) fn retime_tooltips(soon: Option<Duration>, cx: &mut App) {
-    let (theme, _) = variant_timings(cx);
-    let timing = TooltipTiming {
-        show: soon.or(theme.show),
-        ..theme
-    };
-    install_tooltip_timing(timing, cx);
-}
-
 pub(crate) fn apply_inner(
     mut theme: GpuiTheme,
     light: Option<Box<Installed>>,

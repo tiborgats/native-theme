@@ -16281,12 +16281,16 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
     let far = point(px(1200.), px(8900.));
     // With the `widgets` feature the selected row is `widgets::ListRow`,
     // which draws `list.highlight(SELECTED)`'s own line at rest and
-    // `list.highlight(SELECTED | HOVER)`'s under the pointer (kde.md D38);
-    // a `ListItem` draws none.
+    // `list.highlight(SELECTED | HOVER)`'s under the pointer (kde.md D38),
+    // unless it has the fill's colour: the fill reaches the edge then; a
+    // `ListItem` draws none.
     let edge_of = |state: WidgetState| {
         r.as_ref().and_then(|r| {
             let part = r.list.highlight(state);
-            Some((state_stroke_color_of(&part)?, stroke_width_of(&part)?))
+            let line = state_stroke_color_of(&part)?;
+            let fill = native_theme_gpui::fill_of(&part, "list.highlight").ok()?;
+            let width = stroke_width_of(&part)?;
+            (fill != Some(line)).then_some((line, width))
         })
     };
     let (selected_rest, selected_hovered) = if cfg!(feature = "widgets") {

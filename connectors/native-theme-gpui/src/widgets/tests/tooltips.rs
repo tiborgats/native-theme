@@ -431,40 +431,276 @@ fn a_hosted_tooltip_is_26_high(cx: &mut TestAppContext) {
     assert_eq!(bounds(cx, "native-tooltip").size.height, px(26.));
 }
 
-/// gpui-component's own tooltip comes as soon after one of ours, and its
-/// delay is the theme's again once the time is over, a key ends it or the
-/// window is closed.
+/// gpui-component's own tooltip comes after the theme's whole delay, after
+/// one of ours too: by then ours has gone and no two stand together.
 #[gpui::test]
-fn components_tooltip_comes_as_soon_after_ours(cx: &mut TestAppContext) {
-    let delay = |cx: &gpui::App| gpui_base::TooltipDefaults::global(cx).show_delay();
-    let ms = Duration::from_millis;
-    let app = cx;
-    let (mut cx, _) = hosted(app, &kde());
+fn components_tooltip_waits_the_whole_delay_after_ours(cx: &mut TestAppContext) {
+    let (mut cx, _) = hosted(cx, &kde());
     let cx = &mut cx;
     rested(cx, "a");
+    assert!(stands_in(cx, 1000));
     point_at(cx, "theirs");
-    wait(cx, 19);
+    assert!(!stands_in(cx, 300), "ours left");
+    wait(cx, 399);
     redraw(cx);
     let before = fills(cx).len();
     wait(cx, 1);
     redraw(cx);
-    // It fades in from nothing.
     wait(cx, 100);
     redraw(cx);
-    assert!(fills(cx).len() > before, "their tooltip after 20 ms");
-    wait(cx, 1879);
-    assert_eq!(cx.update(|_, cx| delay(cx)), ms(20));
-    wait(cx, 1);
-    assert_eq!(cx.update(|_, cx| delay(cx)), ms(700));
+    assert!(fills(cx).len() > before, "theirs after 700 ms");
+    // What is left of our fade then (`it_fades_out_in_600_ms…`).
+    assert!(vanishes(cx));
+    assert!(!stands_in(cx, 100) && !vanishes(cx));
+}
 
-    rested(cx, "a");
-    assert_eq!(cx.update(|_, cx| delay(cx)), ms(20));
-    activate_key(cx, "x");
-    assert_eq!(cx.update(|_, cx| delay(cx)), ms(700));
+/// `build` in a window 1000 by 600 opened after `r` was applied.
+fn hosted_in(cx: &mut TestAppContext, r: &ResolvedTheme, build: Build) -> VisualTestContext {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        apply(cx, r);
+    });
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|_| Harness { build });
+        gpui_component::Root::new(view, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    cx.simulate_resize(size(px(1000.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(&mut cx);
+    cx
+}
 
+/// A control `w` by `h` named `id`.
+fn control(id: &'static str, w: f32, h: f32) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .w(px(w))
+        .h(px(h))
+}
+
+/// What takes a tooltip away also ends the delay of one that is to come.
+#[gpui::test]
+fn a_tooltip_to_come_does_not(cx: &mut TestAppContext) {
+    let (mut cx, page) = hosted(cx, &kde());
+    let cx = &mut cx;
+    point_at(cx, "a");
+    wait(cx, 400);
+    cx.deactivate_window();
+    assert!(!stands_in(cx, 5000), "another window");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     point_away(cx);
+    point_at(cx, "a");
+    wait(cx, 400);
+    let focus = page.read_with(cx, |page, _| page.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
+    redraw(cx);
+    assert!(!stands_in(cx, 5000), "the focus");
+}
+
+/// The wheel is heard over an area that scrolls, which keeps it from what
+/// lies round it.
+#[gpui::test]
+fn the_wheel_over_a_scroll_area_takes_it_away(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let tracked = handle.clone();
+    let build: Build = Box::new(move |window, cx| {
+        let rows =
+            div()
+                .h(px(800.))
+                .child(hosted_tooltip(control("a", 120., 30.), "Saves", window, cx));
+        div()
+            .flex()
+            .pt(px(60.))
+            .gap(px(40.))
+            .child(
+                div()
+                    .size(px(200.))
+                    .child(crate::widgets::scroll_area("area", &tracked, rows)),
+            )
+            .child(hosted_tooltip(control("b", 120., 30.), "Opens", window, cx))
+            .into_any_element()
+    });
+    let mut cx = hosted_in(cx, &kde(), build);
+    let cx = &mut cx;
     rested(cx, "a");
-    cx.update(|window, _| window.remove_window());
-    app.run_until_parked();
-    assert_eq!(app.update(|cx| delay(cx)), ms(700));
+    assert!(stands_in(cx, 1000));
+    let position = bounds(cx, "a").center();
+    cx.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-10.))),
+        ..Default::default()
+    });
+    assert!(handle.offset().y < px(0.), "the area scrolled");
+    redraw(cx);
+    assert!(!stands_in(cx, 0), "taken away");
+    point_at(cx, "b");
+    assert!(!stands_in(cx, 699), "the whole delay on the next");
+    assert!(stands_in(cx, 1));
+}
+
+/// A button with a tooltip in a row with one: the innermost under the
+/// pointer shows its own, coming at once onto the button and going back to
+/// the row alike.
+#[gpui::test]
+fn the_innermost_control_shows_its_tooltip(cx: &mut TestAppContext) {
+    let build: Build = Box::new(|window, cx| {
+        let button = hosted_tooltip(control("button", 60., 30.), "Button", window, cx);
+        let row = control("row", 400., 30.).child(button);
+        div()
+            .pt(px(60.))
+            .child(hosted_tooltip(row, "The row's longer text", window, cx))
+            .into_any_element()
+    });
+    let mut cx = hosted_in(cx, &kde(), build);
+    let cx = &mut cx;
+    let wide = |cx: &mut VisualTestContext| bounds(cx, "native-tooltip-text").size.width;
+    let on_row = bounds(cx, "row").center();
+    rested(cx, "button");
+    let buttons = wide(cx);
+    cx.simulate_mouse_move(on_row, None, Modifiers::default());
+    assert!(stands_in(cx, 20), "back on the row");
+    let rows = wide(cx);
+    assert!(rows > buttons, "{rows:?} and {buttons:?}");
+    point_at(cx, "button");
+    assert!(stands_in(cx, 20));
+    assert_eq!(wide(cx), buttons);
+    point_away(cx);
+    assert!(stands_in(cx, 299), "left both: it lingers");
+    assert_eq!(wide(cx), buttons);
+    assert!(!stands_in(cx, 1));
+
+    cx.simulate_mouse_move(on_row, None, Modifiers::default());
+    assert!(stands_in(cx, 20));
+    assert_eq!(wide(cx), rows, "the row first");
+}
+
+/// What a screen reader hears: the tooltip as one, and its text as the
+/// control's description unless the control is given another.
+#[gpui::test]
+fn a_tooltip_is_told(cx: &mut TestAppContext) {
+    let build: Build = Box::new(|window, cx| {
+        let named = |id, name: &'static str| {
+            let control = control(id, 120., 30.).role(gpui::Role::Button);
+            hosted_tooltip(control.aria_label(name), "Saves the file", window, cx)
+        };
+        div()
+            .pt(px(60.))
+            .child(named("a", "Save"))
+            .child(named("b", "Keep").aria_description("Own"))
+            .child(crate::widgets::Button::new("icon").tooltip("Print"))
+            .into_any_element()
+    });
+    let mut cx = hosted_in(cx, &kde(), build);
+    let cx = &mut cx;
+    rested(cx, "a");
+    let tree = a11y_tree(cx);
+    let described = |name: &str| {
+        tree.iter()
+            .find(|aria| aria["label"] == name)
+            .map(|aria| aria["description"].as_str().map(str::to_owned))
+    };
+    assert_eq!(described("Save"), Some(Some("Saves the file".into())));
+    assert_eq!(described("Keep"), Some(Some("Own".into())));
+    assert_eq!(described("Print"), Some(None), "its name already");
+    let tips: Vec<_> = tree.iter().filter(|a| a["role"] == "Tooltip").collect();
+    assert_eq!(tips.len(), 1, "{tree:?}");
+    assert_eq!(tips[0]["label"], "Saves the file");
+}
+
+/// A tooltip gpui cannot draw as stated is gpui-component's, which goes at
+/// once: none of it stands whole through the exit.
+#[gpui::test]
+fn components_panel_goes_at_once(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.tooltip.panel.corners.radius = native_theme::CornerRadius::Uniform(f32::INFINITY);
+    let (mut cx, _) = hosted(cx, &r);
+    let cx = &mut cx;
+    let none = fills(cx).len();
+    point_at(cx, "a");
+    assert!(!stands_in(cx, 700), "not ours");
+    assert!(fills(cx).len() > none, "theirs");
+    point_away(cx);
+    assert!(!stands_in(cx, 300));
+    assert_eq!(fills(cx).len(), none);
+}
+
+/// In a dialog and in a sheet, at the window's edges and right to left a
+/// tooltip stands in the window, by its control, and over the panel.
+#[gpui::test]
+fn a_tooltip_stands_in_the_window_everywhere(cx: &mut TestAppContext) {
+    let view = Bounds::new(point(px(0.), px(0.)), size(px(1000.), px(600.)));
+    let text = "A tooltip that says somewhat more than fits beside its control";
+    for rtl in [false, true] {
+        let mut app = cx.new_app();
+        let build: Build = Box::new(move |window, cx| {
+            let corner = |id, right: bool, bottom: bool| {
+                let at = hosted_tooltip(control(id, 20., 20.), text, window, cx).absolute();
+                let at = if right {
+                    at.left(px(970.))
+                } else {
+                    at.left_0()
+                };
+                if bottom { at.top(px(570.)) } else { at.top_0() }
+            };
+            div()
+                .size_full()
+                .child(corner("top-left", false, false))
+                .child(corner("top-right", true, false))
+                .child(corner("bottom-left", false, true))
+                .child(corner("bottom-right", true, true))
+                .into_any_element()
+        });
+        let mut cx = hosted_in(&mut app, &kde(), build);
+        let cx = &mut cx;
+        if rtl {
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+            redraw(cx);
+        }
+        for corner in ["top-left", "top-right", "bottom-left", "bottom-right"] {
+            point_away(cx);
+            wait(cx, 3000);
+            rested(cx, corner);
+            let tip = bounds(cx, "native-tooltip");
+            assert!(tip.is_contained_within(&view), "{corner}: {tip:?}");
+        }
+        for panel in ["native-dialog-0", "native-sheet"] {
+            point_away(cx);
+            cx.update(|window, cx| {
+                let shown = if panel == "native-sheet" {
+                    let side = gpui_base::Placement::Right;
+                    crate::widgets::open_sheet(side, window, cx, |sheet, window, cx| {
+                        let control = control("in-sheet", 120., 30.);
+                        sheet.child(hosted_tooltip(control, "In it", window, cx))
+                    })
+                } else {
+                    crate::widgets::open_dialog(window, cx, |dialog, window, cx| {
+                        let control = control("in-dialog", 120., 30.);
+                        dialog.child(hosted_tooltip(control, "In it", window, cx))
+                    })
+                };
+                assert_eq!(shown, crate::widgets::Shown::Ours);
+            });
+            wait(cx, 1000);
+            redraw(cx);
+            let inside = if panel == "native-sheet" {
+                "in-sheet"
+            } else {
+                "in-dialog"
+            };
+            rested(cx, inside);
+            let (tip, at) = (bounds(cx, "native-tooltip"), bounds(cx, inside));
+            assert!(tip.is_contained_within(&view), "{inside}: {tip:?}");
+            assert!(tip.left() < at.right() && tip.right() > at.left());
+            wait(cx, 200);
+            redraw(cx);
+            assert!(near(share(cx, "native-tooltip", &kde()), 1.), "{inside}");
+            activate_key(cx, "escape");
+            wait(cx, 1000);
+            redraw(cx);
+        }
+    }
 }

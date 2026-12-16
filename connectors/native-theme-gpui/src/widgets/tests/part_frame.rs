@@ -804,6 +804,27 @@ fn a_line_of_the_fills_colour_leaves_no_speck_in_a_corner(cx: &mut TestAppContex
     }
 }
 
+/// Faded by half, such a part is one tone to its edge: no line lies over the
+/// fill there, wherever the line is aligned.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_line_of_the_fills_colour_fades_as_the_fill_does(cx: &mut TestAppContext) {
+    for (align, _) in ALIGNS {
+        let mut part = filled(BLUE);
+        part.stroke = Stroke::uniform_aligned(1.0, BLUE, align);
+        part.opacity = 0.5;
+        part.stated |= PartStated::STROKE | PartStated::OPACITY;
+        let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+        let b = device_box(cx);
+        let y = b.origin.y.0 + 20.5;
+        for inside in [0.5, 10.5] {
+            let got = shaded(cx, b.origin.x.0 + inside, y, gpui::white());
+            let want = Color::new(0.5, 0.5, 1.0, 1.0);
+            assert!(same(got, want), "{align:?}, {inside}: {got:?}");
+        }
+    }
+}
+
 /// kde-more.md K216 (measured): a pressed tag's line on the window is
 /// #72c2eb in light, its translucent line over the window alone, as the
 /// fill ends at its inner edge; at scale 2 both its device pixels are that

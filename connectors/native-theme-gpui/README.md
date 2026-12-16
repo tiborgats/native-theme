@@ -393,7 +393,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
+| `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
 | `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*` in `menu.panel`: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks; dates are `jiff::civil::Date` (jiff 1) |
@@ -408,7 +408,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
-| `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, and `Button::tooltip` uses it |
+| `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not) |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
@@ -807,10 +807,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   place `geometry::dialog_placement`. Enter in a dialog presses the button
   that has the focus where that is a `widgets::Button`; on gpui-component's
   own `Button` it accepts the dialog, as gpui-component binds it. The Enter
-  that opened a dialog, held on, presses and accepts nothing there until it is
-  let go; under X11 gpui does not tell a held key's repeats from new presses,
-  so they do there, and in a text area with the focus they break lines
-  everywhere. An entrance
+  that opened a dialog, held on, does nothing there until it is let go; in
+  gpui-component's dialog, which opens where the theme's cannot, it accepts as
+  gpui-component binds it. An entrance
   stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
@@ -824,13 +823,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`widgets::has_overlay_host`); in another, and on a phone, it is gpui's own
   `.tooltip()` with `timings.tooltip_show_ms`. gpui-component's tooltips keep
   gpui-component's look, with the theme's show delay, grace period and
-  `tooltip.glides`: one comes after the short `tooltip_reshow_delay_ms` where
-  the last tooltip was ours, but ours does not where the last was
-  gpui-component's, which tells nobody that it was shown. The time a long text
+  `tooltip.glides`. The two kinds do not know of each other: the short
+  `tooltip_reshow_delay_ms` holds from one of ours to the next alone, and
+  after one of gpui-component's, or before one, the whole delay is waited.
+  Under kde-breeze the last 200 of the 600 ms over which ours vanishes, at an
+  opacity of 0.013 and less, fall under one of gpui-component's that comes.
+  The time a long text
   adds to a tooltip's stay (`timings.tooltip_hide_per_char`) is not read yet:
   every tooltip stays `tooltip_hide_ms`.
-- **Menus that vanish:** `widgets::Menu` leaves over `menu.exit_transition`;
-  gpui-component removes its own menus at once.
+- **Menus and lists that vanish:** `widgets::Menu` leaves over
+  `menu.exit_transition`, a drop-down's list over
+  `combo_box.list_exit_transition`; gpui-component removes its own menus and
+  lists at once. A list that was searched goes at once too, as its other rows
+  come back when the search ends.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.

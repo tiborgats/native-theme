@@ -11,10 +11,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Context, Decorations, Edges, Empty, Entity, FocusHandle, Hsla,
+    Anchor, AnyElement, App, Context, Decorations, Div, Edges, Empty, Entity, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce,
-    ScrollHandle, SharedString, Size, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window, WindowControlArea, div, point, prelude::FluentBuilder as _, px,
+    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, WindowControlArea, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::motion::Presence;
 use gpui_base::{GlobalState, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
@@ -454,66 +454,50 @@ struct OpenDialog {
     /// Whether a drop-down or a menu was open as the press came down, which
     /// the press closes then, and not the dialog.
     popup: Rc<Cell<bool>>,
-    enter: Rc<FirstEnter>,
 }
 
-/// Keeps the Enter that opened a dialog from accepting it or pressing what
-/// has the focus in it: while that key is held its repeats do nothing there.
-#[derive(Default)]
-struct FirstEnter {
-    /// Whether Enter was let go, or pressed anew, since the dialog opened.
-    anew: Cell<bool>,
-    /// Whether the dialog is to be accepted unless the key is a repeat: the
-    /// action Enter is bound to runs before the key's own event tells.
-    asked: Cell<bool>,
+/// The Enter key of one window. The key that opened a dialog neither accepts
+/// it nor presses what has the focus in it: until it is let go, its repeats
+/// reach nothing. A repeat is a press with no release since the last one, as
+/// gpui's X11 client never sets `KeyDownEvent::is_held` and drops the release
+/// X11 makes up before each repeat (gpui_platform_linux 0.3.0
+/// `src/linux/x11/client.rs`).
+#[derive(Clone, Copy, Default, PartialEq)]
+enum EnterKey {
+    #[default]
+    Up,
+    Down,
+    /// Down since before a dialog of ours opened.
+    Opened,
 }
 
-impl FirstEnter {
-    /// The action of Enter: accepts now, or, where the key may be a repeat,
-    /// once its event has gone through [`Self::watch`].
-    fn accept(self: &Rc<Self>, accept: &Act, window: &mut Window, cx: &mut App) {
-        if self.anew.get() {
-            accept(window, cx);
-            return;
-        }
-        self.asked.set(true);
-        cx.propagate();
-        let (first, accept) = (self.clone(), accept.clone());
-        window.defer(cx, move |window, cx| {
-            if first.asked.take() {
-                accept(window, cx);
+impl OverlayHost {
+    /// Hears each press in the window before any binding and any listener
+    /// does, as a binding that takes a key hides it from the listeners.
+    fn watch_enter(
+        enter: &Rc<Cell<EnterKey>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        let (enter, this) = (enter.clone(), window.window_handle());
+        let host = cx.weak_entity();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() != this || event.keystroke.is_modifier_key() {
+                return;
             }
-        });
-    }
-
-    /// `dialog` in what hears its Enter first, and, where it `accepts`,
-    /// keeps the key from the bindings of what lies round it.
-    fn watch(self: Rc<Self>, dialog: AnyElement, accepts: bool) -> AnyElement {
-        let up = self.clone();
-        div()
-            .when(accepts, |round| round.key_context(keys::DIALOG))
-            .capture_key_down(move |event, window, cx| {
-                if event.keystroke.key != "enter" {
-                    return;
-                }
-                if event.is_held && !self.anew.get() {
-                    self.asked.set(false);
-                    window.prevent_default();
-                    cx.stop_propagation();
-                } else {
-                    self.anew.set(true);
-                    if self.asked.get() {
-                        cx.stop_propagation();
-                    }
-                }
-            })
-            .capture_key_up(move |event, _, _| {
-                if event.keystroke.key == "enter" {
-                    up.anew.set(true);
-                }
-            })
-            .child(dialog)
-            .into_any_element()
+            if event.keystroke.key != "enter" {
+                // Only the last key pressed repeats.
+                enter.set(EnterKey::Up);
+            } else if enter.get() != EnterKey::Opened {
+                enter.set(EnterKey::Down);
+            } else if host
+                .read_with(cx, |host, _| host.dialogs.iter().any(|d| !d.leaving))
+                .unwrap_or_default()
+            {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        })
     }
 }
 
@@ -525,12 +509,22 @@ pub(crate) struct OverlayHost {
     next: u64,
     /// What the focus goes back to as soon as [`give_back`] has run.
     owed: Option<FocusHandle>,
+    enter: Rc<Cell<EnterKey>>,
     _focus_lost: Subscription,
+    _enter: [Subscription; 2],
 }
 
 impl OverlayHost {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let enter = Rc::default();
+        // Another window hears the release of a key held as this one stops
+        // being the active one.
+        let left = cx.observe_window_activation(window, |host, _, _| {
+            host.enter.take();
+        });
         Self {
+            _enter: [Self::watch_enter(&enter, window, cx), left],
+            enter,
             dialogs: Vec::new(),
             sheet: None,
             toasts: toast::Toasts::new(cx),
@@ -634,6 +628,23 @@ impl OverlayHost {
 impl gpui_base::RootPlugin for OverlayHost {
     fn has_open_layers(&self, _: &App) -> bool {
         !self.dialogs.is_empty() || self.sheet.is_some() || !self.toasts.is_empty()
+    }
+
+    fn style(&self, surface: &mut Stateful<Div>, _: &mut Window, _: &mut App) {
+        let (up, pointer) = (self.enter.clone(), self.enter.clone());
+        surface.interactivity().capture_key_up(move |event, _, _| {
+            if event.keystroke.key == "enter" {
+                up.take();
+            }
+        });
+        // What the pointer opens is not Enter's, where its release was not
+        // heard: gpui tells the surface of no key while nothing has the
+        // focus.
+        surface
+            .interactivity()
+            .capture_any_mouse_down(move |_, _, _| {
+                pointer.take();
+            });
     }
 }
 
@@ -837,8 +848,10 @@ pub fn open_dialog(
             body: ScrollHandle::new(),
             pressed: Rc::default(),
             popup: Rc::default(),
-            enter: Rc::default(),
         });
+        if host.enter.get() == EnterKey::Down {
+            host.enter.set(EnterKey::Opened);
+        }
         cx.notify();
     });
     focus.focus(window, cx);
@@ -1111,8 +1124,6 @@ impl DialogLayer {
             })
             .children(bar_strip(window));
 
-        keys::claim(cx);
-        let (enter, pressed) = (open.enter.clone(), open.enter);
         // The acts close the dialog themselves, so base is told not to.
         let base = gpui_base::Dialog::new(cx)
             .layer(open.layer, topmost)
@@ -1131,7 +1142,7 @@ impl DialogLayer {
             })
             .on_ok(move |_, window, cx| {
                 if accepts {
-                    pressed.accept(&accept, window, cx);
+                    accept(window, cx);
                 } else {
                     // With nothing to accept it is no key of the dialog's.
                     cx.propagate();
@@ -1140,8 +1151,7 @@ impl DialogLayer {
             })
             .backdrop(scrim);
         if look.centred {
-            let dialog = base.popup(panel).into_any_element();
-            return Some(enter.watch(dialog, accepts));
+            return Some(base.popup(panel).into_any_element());
         }
         let down = f32::from(view.height) / 10.0 + lower;
         let down = match look.way {
@@ -1152,15 +1162,15 @@ impl DialogLayer {
             px(f32::from(edge.left) + f32::from(view.width) / 2.0),
             px(f32::from(edge.top) + down),
         );
-        let dialog = base
-            .items_start()
-            .popup(
-                Positioner::corner(Anchor::TopCenter, middle)
-                    .margin(margin)
-                    .child(panel),
-            )
-            .into_any_element();
-        Some(enter.watch(dialog, accepts))
+        Some(
+            base.items_start()
+                .popup(
+                    Positioner::corner(Anchor::TopCenter, middle)
+                        .margin(margin)
+                        .child(panel),
+                )
+                .into_any_element(),
+        )
     }
 
     /// What `button`, or a way to close the dialog without one, does: the

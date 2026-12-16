@@ -173,12 +173,18 @@ pub(crate) struct FramePointer {
 impl FramePointer {
     /// A pointer that stays over its hitbox after a key press, which
     /// `Hitbox::is_hovered` takes it away at: a row of an item view, hovered
-    /// until the pointer leaves it.
+    /// until the pointer leaves it. Only after a key: GPUI Fast's hover hold
+    /// after the wheel stays.
     pub(crate) fn through_keys() -> Self {
         Self {
             through_keys: true,
             ..Self::default()
         }
+    }
+
+    /// Whether the last input was a key this pointer stays through.
+    fn by_keys(&self, window: &Window) -> bool {
+        self.through_keys && window.last_input_was_keyboard()
     }
 
     /// Which of the three looks the frame that shares this slot shows:
@@ -189,8 +195,8 @@ impl FramePointer {
         if pressed {
             FrameLook::Pressed
         } else if self.hitbox.borrow().as_ref().is_some_and(|hitbox| {
-            // The hit test without the last input's kind.
-            hitbox.is_hovered(window) || (self.through_keys && hitbox.should_handle_scroll(window))
+            hitbox.is_hovered(window)
+                || (self.by_keys(window) && hitbox.should_handle_scroll(window))
         }) {
             FrameLook::Hovered
         } else {
@@ -872,16 +878,20 @@ impl Look {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
             // quad's. A fill that ends under the line is a quad of its own,
-            // unless an opaque line has its colour: where the fill ends then
-            // shows nowhere, but the pixels a round corner's arc crosses
-            // would show the ground between the two quads. So is a fill with
-            // corners of its own.
+            // and so is one with corners of its own. Else an opaque line of
+            // the fill's colour is the fill, drawn to the edge: of two quads
+            // the pixels a round corner's arc crosses would show the ground
+            // between them, and a line over the fill would be the darker of
+            // the two while the part fades.
             let ends_at_the_edge =
                 !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
-            let of_one_colour =
-                self.fill == Some(colour) && colour.a >= 1.0 && width * scale >= 1.0;
-            let one_quad = self.fill_radii.is_none() && (ends_at_the_edge || of_one_colour);
-            let background = if one_quad {
+            let of_its_corners = self.fill_radii.is_none();
+            let of_one_colour = of_its_corners
+                && self.fill == Some(colour)
+                && colour.a >= 1.0
+                && width * scale >= 1.0;
+            let width = if of_one_colour { 0.0 } else { width };
+            let background = if of_its_corners && (ends_at_the_edge || of_one_colour) {
                 self.fill.map(faded).unwrap_or_default()
             } else {
                 self.paint_fill(bounds, radii, &faded, window);

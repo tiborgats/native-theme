@@ -5,7 +5,8 @@ mod host;
 
 use gpui::{
     AnyView, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Window, div,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::StyledExt as _;
 use native_theme::ResolvedTheme;
@@ -15,8 +16,8 @@ use super::{PartFrame, ThemeSource};
 use crate::Mapped;
 use crate::toolkit::geometry;
 
-pub(crate) use host::Tips;
 pub use host::hosted_tooltip;
+pub(crate) use host::{Tips, undescribed};
 
 /// `tooltip.panel` in a [`PartFrame`], its shadows, fill, line and corners
 /// as the theme states them, with `tooltip.text` in it: a view for gpui's
@@ -101,15 +102,21 @@ fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement)> {
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let leaves = self.leaves;
+        let theme = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok((look(r)?, crate::geometry::tooltip_content(r)?))));
         let share = match &mut self.fade {
             Some(fade) => {
-                let motion = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-                    Motion::drawn(if leaves {
-                        r.tooltip.exit_transition
-                    } else {
-                        r.tooltip.panel.transition
-                    })
-                });
+                // gpui-component's tooltip, which cannot be drawn in part,
+                // comes and goes at once.
+                let motion = ThemeSource::of(cx).filter(|_| theme.is_some()).and_then(
+                    |ThemeSource::Next(r)| {
+                        Motion::drawn(if leaves {
+                            r.tooltip.exit_transition
+                        } else {
+                            r.tooltip.panel.transition
+                        })
+                    },
+                );
                 let Some(share) = fade.sample(leaves, motion, window, cx) else {
                     self.gone = true;
                     return div().into_any_element();
@@ -119,8 +126,9 @@ impl Render for Tooltip {
             None => None,
         };
         let text = self.text.clone();
-        let theme = ThemeSource::of(cx)
-            .and_then(|t| t.look(|r| Ok((look(r)?, crate::geometry::tooltip_content(r)?))));
+        let tip = div().id("tooltip").when(!leaves, |tip| {
+            tip.role(Role::Tooltip).aria_label(text.clone())
+        });
         match theme {
             Some(((frame, refinement), content)) => {
                 let frame = match share {
@@ -141,10 +149,10 @@ impl Render for Tooltip {
                         }
                     })
                     .child(frame.refine_style(&refinement).child(label));
-                div().child(panel).into_any_element()
+                tip.child(panel).into_any_element()
             }
-            None => cx
-                .new(|_| gpui_component::tooltip::Tooltip::new(text))
+            None => tip
+                .child(cx.new(|_| gpui_component::tooltip::Tooltip::new(text)))
                 .into_any_element(),
         }
     }

@@ -644,10 +644,11 @@ fn enter_presses_what_has_the_focus_in_a_dialogs_body(cx: &mut TestAppContext) {
 
 gpui::actions!(native_overlay_test, [PagesOwn]);
 
-/// The Enter held as a dialog opens neither accepts it nor presses what has
-/// the focus in it, by its repeats or by its release: with the focus on the
-/// accepting button, on a text field and on a button in the body. The next
-/// press does, and no binding of the page's takes it.
+/// The Enter that opens a dialog, its action bound by the page, neither
+/// accepts it nor presses what has the focus in it, by its repeats, which no
+/// event tells from new presses (gpui's X11), or by its release: with the
+/// focus on the accepting button, on a text field and on a button in the
+/// body. The next press does, and no binding of the page's takes it.
 #[gpui::test]
 fn the_enter_that_opened_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
     use super::button::{key_down, key_up};
@@ -656,19 +657,32 @@ fn the_enter_that_opened_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
 
     let (mut cx, _) = themed(cx, &kde());
     let cx = &mut cx;
+    type Fill = Box<dyn Fn(Dialog) -> Dialog>;
     let log: Rc<RefCell<Vec<&str>>> = Rc::default();
-    let page = log.clone();
+    let opens: Rc<RefCell<Option<Fill>>> = Rc::default();
+    let (page, fill) = (log.clone(), opens.clone());
     let field = cx.update(|window, cx| {
+        let this = window.window_handle();
         let root = gpui::KeyBindingContextPredicate::Identifier("Root".into());
         let root = Some(Rc::new(root));
         let binding = gpui::KeyBinding::load("enter", Box::new(PagesOwn), root, false, None, cx);
         cx.bind_keys([binding.expect("enter parses")]);
-        cx.on_action(move |_: &PagesOwn, _| page.borrow_mut().push("page"));
+        cx.on_action(move |_: &PagesOwn, cx| {
+            page.borrow_mut().push("page");
+            if let Some(fill) = fill.take() {
+                cx.defer(move |cx| {
+                    let shown = this.update(cx, |_, window, cx| {
+                        open_dialog(window, cx, move |dialog, _, _| fill(dialog))
+                    });
+                    assert_eq!(shown.ok(), Some(Shown::Ours));
+                });
+            }
+        });
         cx.new(|cx| InputState::new(window, cx))
     });
     for (at, first) in ["ok", "ok", "button"].into_iter().enumerate() {
         let (said, text) = (log.clone(), field.clone());
-        open(cx, move |dialog| {
+        opens.replace(Some(Box::new(move |dialog| {
             let say = |word: &'static str| {
                 let log = said.clone();
                 move |_: &mut Window, _: &mut App| {
@@ -689,41 +703,48 @@ fn the_enter_that_opened_a_dialog_does_not_accept_it(cx: &mut TestAppContext) {
                     button(window, cx);
                 })),
             }
-        });
-        settle(cx);
+        })));
         for _ in 0..3 {
-            key_down(cx, "enter", true);
+            key_down(cx, "enter", false);
             settle(cx);
         }
         key_up(cx, "enter");
         settle(cx);
-        let held: Vec<_> = std::mem::take(&mut *log.borrow_mut());
-        assert!(
-            held.iter().all(|word| *word == "page") && shown(cx, "native-dialog-0"),
-            "case {at}: {held:?}"
-        );
+        assert!(shown(cx, "native-dialog-0"), "case {at}");
+        assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["page"], "{at}");
         press(cx, "enter");
         assert_eq!(std::mem::take(&mut *log.borrow_mut()), [first], "case {at}");
         press(cx, "escape");
         assert!(!shown(cx, "native-dialog-0"), "case {at}");
     }
 
-    // A press of its own is taken though the dialog saw no release before.
-    let accepted = log.clone();
-    open(cx, move |dialog| {
-        let log = accepted.clone();
-        let ok = DialogButton::new("OK").on_click(move |_, _| {
-            log.borrow_mut().push("ok");
-            true
+    // An Enter whose release the window never heard opened no dialog that
+    // the pointer, another key or the way back from another window did.
+    for at in 0..3 {
+        cx.update(|window, _| window.activate_window());
+        key_down(cx, "enter", false);
+        match at {
+            0 => cx.simulate_click(point(px(500.), px(400.)), Modifiers::default()),
+            1 => key_down(cx, "a", false),
+            _ => cx.deactivate_window(),
+        }
+        log.take();
+        let accepted = log.clone();
+        open(cx, move |dialog| {
+            let log = accepted.clone();
+            let ok = DialogButton::new("OK").on_click(move |_, _| {
+                log.borrow_mut().push("ok");
+                true
+            });
+            dialog
+                .child(Checkbox::new("c").label("C"))
+                .buttons(ok, cancel())
         });
-        dialog
-            .child(Checkbox::new("c").label("C"))
-            .buttons(ok, cancel())
-    });
-    settle(cx);
-    press(cx, "enter");
-    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["ok"]);
-    assert!(!shown(cx, "native-dialog-0"));
+        settle(cx);
+        press(cx, "enter");
+        assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["ok"], "{at}");
+        assert!(!shown(cx, "native-dialog-0"), "{at}");
+    }
 }
 
 /// The rejecting button.
@@ -753,6 +774,76 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
         assert!(shown(cx, "native-dialog-0"));
         assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines);
     }
+}
+
+/// A colour field in a dialog: Enter on its custom row asks for a colour and
+/// does not accept the dialog, whether the application opens something of
+/// its own elsewhere or another dialog over it, which the same press does
+/// not accept either and which gives the field the focus back. Enter on any
+/// other row accepts, as it reaches what lies round the field (K185).
+#[gpui::test]
+fn enter_on_a_colour_fields_custom_row_does_not_accept_its_dialog(cx: &mut TestAppContext) {
+    use crate::widgets::{ColorChoice, ColorField, DropDownState};
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let picker: Rc<Cell<bool>> = Rc::default();
+    let state = cx.update(|window, cx| {
+        let choices = vec![
+            ColorChoice::custom("Custom"),
+            ColorChoice::new("Red", gpui::red()),
+            ColorChoice::new("Blue", gpui::blue()),
+        ];
+        cx.new(|cx| DropDownState::colors(choices, Some(gpui::red()), window, cx))
+    });
+    let (said, field, opens) = (log.clone(), state.clone(), picker.clone());
+    open(cx, move |dialog| {
+        let (ok, asked, opens) = (said.clone(), said.clone(), opens.clone());
+        let field = ColorField::new(&field).on_custom(move |window, cx| {
+            asked.borrow_mut().push("asked");
+            if opens.get() {
+                let picked = asked.clone();
+                let shown = open_dialog(window, cx, move |dialog, _, _| {
+                    let picked = picked.clone();
+                    let pick = DialogButton::new("Pick").on_click(move |_, _| {
+                        picked.borrow_mut().push("picked");
+                        true
+                    });
+                    dialog.title("Colours").buttons(pick, cancel())
+                });
+                assert_eq!(shown, Shown::Ours);
+            }
+        });
+        let ok = DialogButton::new("OK").on_click(move |_, _| {
+            ok.borrow_mut().push("ok");
+            true
+        });
+        dialog.title("Title").child(field).buttons(ok, cancel())
+    });
+    settle(cx);
+    let ask = |cx: &mut VisualTestContext| {
+        for key in ["space", "home", "enter"] {
+            press(cx, key);
+        }
+        assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["asked"]);
+        assert!(shown(cx, "native-dialog-0"));
+        assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    };
+    ask(cx);
+    picker.set(true);
+    ask(cx);
+    assert!(shown(cx, "native-dialog-1"));
+    press(cx, "enter");
+    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["picked"]);
+    assert!(!shown(cx, "native-dialog-1") && shown(cx, "native-dialog-0"));
+    for key in ["space", "end", "enter"] {
+        press(cx, key);
+    }
+    assert_eq!(std::mem::take(&mut *log.borrow_mut()), ["ok"]);
+    assert!(!shown(cx, "native-dialog-0"));
+    let chosen = cx.update(|_, cx| state.read(cx).color());
+    assert_eq!(chosen, Some(gpui::blue()));
 }
 
 /// A button of ours in gpui-component's dialog takes Enter from the
