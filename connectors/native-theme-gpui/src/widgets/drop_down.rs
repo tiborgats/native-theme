@@ -76,6 +76,12 @@ pub struct DropDownLook {
 }
 
 impl DropDownLook {
+    /// `marks.arrow` with the size and the stroke it is drawn at; `None`
+    /// where the theme leaves one of them unstated.
+    pub(super) fn arrow(&self) -> Option<(MarkShape, f32, f32)> {
+        self.arrow.clone()
+    }
+
     /// The look of a drop-down's trigger under the 0.8.0 theme `r` at
     /// `state` (DISABLED, OPEN, FOCUSED, FOCUS_VISIBLE).
     ///
@@ -563,7 +569,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         });
         let values = self.selected_values();
         if let Some(f) = self.on_change.clone() {
-            f(&values, window, cx);
+            let values = values.clone();
+            // The application may read or change this state in it.
+            window.defer(cx, move |window, cx| f(&values, window, cx));
         }
         cx.emit(DropDownEvent::Change(values));
         cx.notify();
@@ -1351,13 +1359,6 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         };
         let focused = !disabled && focus.is_focused(window);
         let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
-        let mut at = WidgetState::NONE;
-        if disabled {
-            at |= WidgetState::DISABLED;
-        }
-        if open {
-            at |= WidgetState::OPEN;
-        }
         let label = div()
             .id((id.clone(), "label"))
             .debug_selector({
@@ -1411,26 +1412,22 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                         }
                     })
                 })
-            })
-            .group(GROUP);
+            });
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
-        let trigger = match theme {
-            Some(r) => match themed(
-                r,
-                trigger,
-                label,
-                &id,
-                at,
+        let trigger = dressed(
+            trigger,
+            label,
+            &Trigger {
+                id: id.clone(),
+                open,
+                disabled,
                 seen,
-                title.is_some(),
-                window,
-                cx,
-            ) {
-                Ok(trigger) => trigger,
-                Err((trigger, label)) => fallback(trigger, label, disabled, focused || open, cx),
+                focused,
+                titled: title.is_some(),
             },
-            None => fallback(trigger, label, disabled, focused || open, cx),
-        };
+            window,
+            cx,
+        );
         let panel = open.then(|| panel(&state, &id, theme, search_placeholder, bounds, cx));
         div()
             .relative()
@@ -1943,21 +1940,65 @@ fn colour_box(colour: Hsla, field: bool, window: &Window, cx: &App) -> Div {
     div().relative().w_full().h(line).child(swatch_box)
 }
 
-/// The trigger drawn by `r` at `at`, its label `label` the title where
-/// `titled`, else the placeholder; or both handed back where
-/// [`DropDownLook::of`] or the field's frame gives [`Unmapped`].
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+/// A trigger as it is drawn: a [`DropDown`]'s or a date field's.
+pub(super) struct Trigger {
+    pub(super) id: ElementId,
+    pub(super) open: bool,
+    pub(super) disabled: bool,
+    /// [`focus_seen`]'s answer.
+    pub(super) seen: Option<bool>,
+    pub(super) focused: bool,
+    /// Its label is a value, not the placeholder.
+    pub(super) titled: bool,
+}
+
+impl Trigger {
+    /// The state its parts are read at.
+    fn state(&self) -> WidgetState {
+        let mut at = WidgetState::NONE;
+        if self.disabled {
+            at |= WidgetState::DISABLED;
+        }
+        if self.open {
+            at |= WidgetState::OPEN;
+        }
+        at
+    }
+}
+
+/// `trigger` with `label` and the arrow in it, in the theme's look, or
+/// without a theme in gpui-component's. Its group is [`GROUP`].
+pub(super) fn dressed(
+    trigger: gpui::Stateful<gpui::Div>,
+    label: gpui::Stateful<gpui::Div>,
+    is: &Trigger,
+    window: &mut Window,
+    cx: &App,
+) -> AnyElement {
+    let trigger = trigger.group(GROUP);
+    let (trigger, label) = match ThemeSource::of(cx) {
+        Some(ThemeSource::Next(r)) => match themed(r, trigger, label, is, window, cx) {
+            Ok(trigger) => return trigger,
+            Err(both) => both,
+        },
+        None => (trigger, label),
+    };
+    fallback(trigger, label, is.disabled, is.focused || is.open, cx)
+}
+
+/// The trigger drawn by `r`, its label `label` the title where `titled`,
+/// else the placeholder; or both handed back where [`DropDownLook::of`] or
+/// the field's frame gives [`Unmapped`].
+#[allow(clippy::result_large_err)]
 fn themed(
     r: &ResolvedTheme,
     trigger: gpui::Stateful<gpui::Div>,
     label: gpui::Stateful<gpui::Div>,
-    id: &ElementId,
-    at: WidgetState,
-    seen: Option<bool>,
-    titled: bool,
+    is: &Trigger,
     window: &mut Window,
     cx: &App,
 ) -> Result<AnyElement, (gpui::Stateful<gpui::Div>, gpui::Stateful<gpui::Div>)> {
+    let (id, at, seen, titled) = (&is.id, is.state(), is.seen, is.titled);
     let shown = seen.map_or(WidgetState::NONE, |by_key| {
         super::shown_focus(
             r,

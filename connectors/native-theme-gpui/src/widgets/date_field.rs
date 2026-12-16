@@ -1,0 +1,1397 @@
+//! `DateField`: a date in a drop-down's trigger and, open, a calendar put
+//! together from `calendar` and the parts the theme has for a list, a tool
+//! button, a field and a menu (0.8.3 spec, the gpui part, G12, 2990;
+//! kde-more.md K133, K187).
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Subscription, Window, div, prelude::FluentBuilder as _, px,
+};
+use gpui_base::actions::Confirm;
+use gpui_base::{
+    CalendarState, DeferredPopover, FocusTrapElement as _, GlobalState, LayoutDirection,
+    LogicalStyledExt as _, Placement,
+};
+use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
+use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, StyledExt as _};
+use jiff::Span;
+use jiff::civil::{Date, Weekday};
+use native_theme::{ListQuery, ResolvedTheme, WidgetState};
+
+use super::drop_down::{Trigger, dressed};
+use super::frame::{FramePointer, pointer_area};
+use super::list_row::margin_of;
+use super::named_icon::{ByName, Named, icon_size, named_icon};
+use super::popup::{ChoiceMenu, Close, Place, Popup, choice_menu};
+use super::{
+    Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
+    PartFrame, TextField, ThemeSource, focus_seen,
+};
+use crate::{Mapped, Unmapped};
+
+/// The space between the arrows and the month and year buttons, measured
+/// in KDE's date picker (kde-more.md K187).
+const GROUP_GAP: f32 = 6.0;
+
+/// The line under the weekdays' names (kde-more.md K133).
+const NAMES_LINE: f32 = 1.0;
+
+/// What a [`DateField`] writes and reads a date by: the application's
+/// language and customs, which a theme does not know.
+///
+/// By default the week begins on Monday, the names are English, Saturday
+/// and Sunday are free, a date is written and read as ISO 8601 and a week is
+/// named "Week 50".
+#[derive(Clone)]
+pub struct DateLocale {
+    first_weekday: Weekday,
+    day_names: [SharedString; 7],
+    month_names: [SharedString; 12],
+    free_days: Vec<Weekday>,
+    format: Rc<dyn Fn(Date) -> SharedString>,
+    parse: Rc<Parse>,
+    week_label: Rc<dyn Fn(i8) -> SharedString>,
+}
+
+/// How a date the user types is read.
+type Parse = dyn Fn(&str) -> Option<Date>;
+
+impl Default for DateLocale {
+    fn default() -> Self {
+        Self {
+            first_weekday: Weekday::Monday,
+            day_names: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                .map(SharedString::new_static),
+            month_names: [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ]
+            .map(SharedString::new_static),
+            free_days: vec![Weekday::Saturday, Weekday::Sunday],
+            format: Rc::new(|date| date.to_string().into()),
+            parse: Rc::new(|text| text.trim().parse().ok()),
+            week_label: Rc::new(|week| format!("Week {week}").into()),
+        }
+    }
+}
+
+impl DateLocale {
+    /// The day the week begins on.
+    #[must_use]
+    pub fn first_weekday(mut self, day: Weekday) -> Self {
+        self.first_weekday = day;
+        self
+    }
+
+    /// The weekdays' short names, from Monday's to Sunday's.
+    #[must_use]
+    pub fn day_names(mut self, names: [SharedString; 7]) -> Self {
+        self.day_names = names;
+        self
+    }
+
+    /// The months' names, from January's to December's.
+    #[must_use]
+    pub fn month_names(mut self, names: [SharedString; 12]) -> Self {
+        self.month_names = names;
+        self
+    }
+
+    /// The days no one works, whose names take the theme's holiday colour.
+    #[must_use]
+    pub fn free_days(mut self, days: impl Into<Vec<Weekday>>) -> Self {
+        self.free_days = days.into();
+        self
+    }
+
+    /// How a date is written, and read when the user types one.
+    #[must_use]
+    pub fn dates(
+        mut self,
+        format: impl Fn(Date) -> SharedString + 'static,
+        parse: impl Fn(&str) -> Option<Date> + 'static,
+    ) -> Self {
+        self.format = Rc::new(format);
+        self.parse = Rc::new(parse);
+        self
+    }
+
+    /// How the ISO 8601 week of this number is named.
+    #[must_use]
+    pub fn week_label(mut self, label: impl Fn(i8) -> SharedString + 'static) -> Self {
+        self.week_label = Rc::new(label);
+        self
+    }
+}
+
+/// What a [`DateField`] tells of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DateFieldEvent {
+    /// The user chose this date.
+    Change(Date),
+}
+
+/// An entry of the weeks' list: the week that the day `start` lies in.
+#[derive(Clone, Debug)]
+struct Week {
+    start: Date,
+    label: SharedString,
+}
+
+impl SearchableListItem for Week {
+    type Value = Date;
+
+    fn title(&self) -> SharedString {
+        self.label.clone()
+    }
+
+    fn value(&self) -> &Date {
+        &self.start
+    }
+}
+
+/// The days the weeks of `year` are listed by: every seventh from 1 January
+/// on, and the last day of the year where its week is none of theirs
+/// (kdatepicker.cpp, `fillWeeksCombo`).
+pub(super) fn week_starts(year: i16) -> Vec<Date> {
+    let Ok(first) = Date::new(year, 1, 1) else {
+        return Vec::new();
+    };
+    let last = first.last_of_year();
+    let mut starts: Vec<Date> = first
+        .series(Span::new().days(7))
+        .take_while(|day| *day <= last)
+        .collect();
+    let listed = starts
+        .last()
+        .is_some_and(|day| day.iso_week_date().week() == last.iso_week_date().week());
+    if !listed {
+        starts.push(last);
+    }
+    starts
+}
+
+/// The 42 days of the month of `date`: from the `first` weekday at or
+/// before its first day, a week earlier where that is the first day itself,
+/// so at least one day of the month before is there (kdatetable.cpp,
+/// `dateFromPos`); `None` where the calendar has no such day.
+fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
+    let start = date.first_of_month();
+    let before = match start.weekday().since(first) {
+        0 => 7,
+        days => days,
+    };
+    (0..42i8)
+        .map(|day| {
+            let from = i64::from(day) - i64::from(before);
+            start.checked_add(Span::new().days(from)).ok()
+        })
+        .collect()
+}
+
+/// The state of a [`DateField`]: its date, and while it is open the date
+/// its calendar is at.
+pub struct DateFieldState {
+    value: Option<Date>,
+    /// gpui-base's calendar: the date shown as chosen and the dates it
+    /// refuses.
+    calendar: Entity<CalendarState>,
+    locale: DateLocale,
+    open: bool,
+    disabled: bool,
+    /// The trigger's focus, the grid's and the popup's.
+    focus: FocusHandle,
+    grid: FocusHandle,
+    inside: FocusHandle,
+    control: Rc<Cell<Bounds<Pixels>>>,
+    months: Entity<ChoiceMenu>,
+    year: Entity<InputState>,
+    year_open: bool,
+    year_control: Rc<Cell<Bounds<Pixels>>>,
+    line: Entity<InputState>,
+    weeks: Entity<DropDownState<SearchableVec<Week>>>,
+    /// The year whose weeks are listed.
+    listed: Option<i16>,
+    popover: Option<DeferredPopover>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl EventEmitter<DateFieldEvent> for DateFieldState {}
+
+impl Focusable for DateFieldState {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl DateFieldState {
+    /// A field without a date.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let line = cx.new(|cx| InputState::new(window, cx));
+        let year = cx.new(|cx| InputState::new(window, cx));
+        let typed = cx.subscribe_in(&line, window, |state, _, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                state.take_line(window, cx);
+            }
+        });
+        let entered = cx.subscribe_in(&year, window, |state, _, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                state.take_year(window, cx);
+            }
+        });
+        Self {
+            value: None,
+            calendar: cx.new(|cx| CalendarState::new(window, cx)),
+            locale: DateLocale::default(),
+            open: false,
+            disabled: false,
+            focus: cx.focus_handle(),
+            grid: cx.focus_handle(),
+            inside: cx.focus_handle(),
+            control: Rc::default(),
+            months: cx.new(|cx| ChoiceMenu::new(cx)),
+            year,
+            year_open: false,
+            year_control: Rc::default(),
+            line,
+            weeks: cx.new(|cx| {
+                DropDownState::new(SearchableVec::new(Vec::new()), Vec::new(), window, cx)
+            }),
+            listed: None,
+            popover: None,
+            _subscriptions: [typed, entered],
+        }
+    }
+
+    /// The date it starts with.
+    #[must_use]
+    pub fn with_date(mut self, date: Date) -> Self {
+        self.value = Some(date);
+        self
+    }
+
+    /// The names and customs it writes dates by.
+    #[must_use]
+    pub fn with_locale(mut self, locale: DateLocale) -> Self {
+        self.locale = locale;
+        self
+    }
+
+    /// The chosen date.
+    #[must_use]
+    pub fn date(&self) -> Option<Date> {
+        self.value
+    }
+
+    /// Sets the date, or none; it tells of no change.
+    pub fn set_date(&mut self, date: Option<Date>, window: &mut Window, cx: &mut Context<Self>) {
+        self.value = date;
+        if self.open {
+            self.enter(date, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// gpui-base's calendar behind it: give it a `disabled_matcher`
+    /// (`CalendarState::set_disabled_matcher`) for dates the user may not
+    /// choose.
+    #[must_use]
+    pub fn calendar(&self) -> &Entity<CalendarState> {
+        &self.calendar
+    }
+
+    /// Whether its calendar is open.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// The date the calendar is at: the one it was moved to, else today.
+    fn shown(&self, cx: &App) -> Date {
+        let calendar = self.calendar.read(cx);
+        calendar.date().start().unwrap_or_else(|| calendar.today())
+    }
+
+    /// Whether the user may choose `date`.
+    fn takes(&self, date: Date, cx: &App) -> bool {
+        let calendar = self.calendar.read(cx);
+        !calendar
+            .disabled_matcher_ref()
+            .is_some_and(|matcher| matcher.matched(&date))
+    }
+
+    /// Opens the calendar at the date, or at today where it has none.
+    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open || self.disabled {
+            return;
+        }
+        self.open = true;
+        self.popover = Some(GlobalState::register_deferred_popover(cx));
+        self.enter(self.value, window, cx);
+        self.grid.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Closes the calendar without a choice and gives the field the focus.
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.open {
+            return;
+        }
+        self.open = false;
+        self.year_open = false;
+        self.popover = None;
+        self.months
+            .update(cx, |months, cx| months.close(window, cx));
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Puts the calendar at `date`, or at today.
+    fn enter(&mut self, date: Option<Date>, window: &mut Window, cx: &mut Context<Self>) {
+        self.calendar.update(cx, |calendar, cx| {
+            let date = date.unwrap_or_else(|| calendar.today());
+            calendar.set_date(date, window, cx);
+        });
+        self.follow(window, cx);
+    }
+
+    /// Moves the calendar to `date` where there is such a date and the user
+    /// may choose it.
+    fn go(&mut self, date: Option<Date>, window: &mut Window, cx: &mut Context<Self>) {
+        let moved = date.is_some_and(|date| {
+            self.calendar
+                .update(cx, |calendar, _| calendar.apply_date(date.into()))
+        });
+        if moved {
+            self.follow(window, cx);
+        }
+        self.grid.focus(window, cx);
+    }
+
+    /// The bottom row's date and week after the calendar's.
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let date = self.shown(cx);
+        let text = (self.locale.format)(date);
+        self.line
+            .update(cx, |line, cx| line.set_value(text, window, cx));
+        let starts = week_starts(date.year());
+        let week = date.iso_week_date();
+        let at = starts.iter().copied().find(|day| {
+            let of = day.iso_week_date();
+            (of.year(), of.week()) == (week.year(), week.week())
+        });
+        let fresh = self.listed != Some(date.year());
+        self.listed = Some(date.year());
+        let label = self.locale.week_label.clone();
+        self.weeks.update(cx, |weeks, cx| {
+            if fresh {
+                let entries: Vec<Week> = starts
+                    .into_iter()
+                    .map(|start| {
+                        let of = start.iso_week_date();
+                        let name = label(of.week());
+                        // A week of another ISO year (fillWeeksCombo).
+                        let label = if of.year() == start.year() {
+                            name
+                        } else {
+                            format!("{name}*").into()
+                        };
+                        Week { start, label }
+                    })
+                    .collect();
+                weeks.set_items(SearchableVec::new(entries), window, cx);
+            }
+            weeks.set_selected_values(at.as_slice(), window, cx);
+        });
+        cx.notify();
+    }
+
+    /// Takes the date `date`, tells of it and closes the calendar.
+    fn accept(&mut self, date: Date, window: &mut Window, cx: &mut Context<Self>) {
+        if self.takes(date, cx) {
+            self.choose(date, cx);
+            self.close(window, cx);
+        }
+    }
+
+    fn choose(&mut self, date: Date, cx: &mut Context<Self>) {
+        if self.value != Some(date) {
+            self.value = Some(date);
+            cx.emit(DateFieldEvent::Change(date));
+        }
+        cx.notify();
+    }
+
+    /// Takes the date typed in the bottom row, where it is one.
+    fn take_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.line.read(cx).value();
+        if self.open
+            && let Some(date) = (self.locale.parse)(&text)
+        {
+            self.accept(date, window, cx);
+        }
+    }
+
+    /// Goes to the year typed, the day held within its month.
+    fn take_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.year.read(cx).value().trim().parse::<i16>().ok();
+        let date = self.shown(cx);
+        let Some(first) = typed.and_then(|year| Date::new(year, date.month(), 1).ok()) else {
+            return;
+        };
+        let day = date.day().min(first.days_in_month());
+        self.year_open = false;
+        self.go(Date::new(first.year(), first.month(), day).ok(), window, cx);
+        cx.notify();
+    }
+
+    /// Opens the year's field, or closes it.
+    fn toggle_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.year_open {
+            self.leave_year(window, cx);
+            return;
+        }
+        self.year_open = true;
+        let text = format!("{:04}", self.shown(cx).year());
+        self.year.update(cx, |year, cx| {
+            year.set_value(text, window, cx);
+            year.select_all(window, cx);
+            year.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    fn leave_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.year_open = false;
+        self.grid.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Whether a list or a field opened from the calendar is open.
+    fn busy(&self, cx: &App) -> bool {
+        self.year_open || self.months.read(cx).is_open() || self.weeks.read(cx).is_open()
+    }
+
+    /// Goes to the month numbered `month` from 0, the day held within it.
+    fn go_month(&mut self, month: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let date = self.shown(cx);
+        let first = i8::try_from(month.saturating_add(1))
+            .ok()
+            .and_then(|month| Date::new(date.year(), month, 1).ok());
+        let target = first.and_then(|first| {
+            let day = date.day().min(first.days_in_month());
+            Date::new(first.year(), first.month(), day).ok()
+        });
+        self.go(target, window, cx);
+    }
+
+    /// Goes to the day of the week from `start` that the date's weekday is.
+    fn go_week(&mut self, start: Date, window: &mut Window, cx: &mut Context<Self>) {
+        let of = |date: Date| i64::from(date.weekday().to_monday_zero_offset());
+        let days = of(self.shown(cx)).saturating_sub(of(start));
+        self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
+    }
+
+    /// A key on the grid (kdatetable.cpp, `keyPressEvent`): Up and Down a
+    /// week, Left, Right, Minus and Plus a day, N today, Enter and Return
+    /// take the date. Whether it took the key.
+    fn grid_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let stroke = &event.keystroke;
+        let m = stroke.modifiers;
+        if m.control || m.alt || m.platform || m.function {
+            return false;
+        }
+        let date = self.shown(cx);
+        let plus = |days: i64| date.checked_add(Span::new().days(days)).ok();
+        let target = match (stroke.key.as_str(), stroke.key_char.as_deref()) {
+            ("up", _) => plus(-7),
+            ("down", _) => plus(7),
+            ("left" | "-", _) | (_, Some("-")) => plus(-1),
+            ("right" | "+", _) | (_, Some("+")) => plus(1),
+            ("n", _) => Some(self.calendar.read(cx).today()),
+            ("enter", _) => {
+                self.accept(date, window, cx);
+                return true;
+            }
+            _ => return false,
+        };
+        self.go(target, window, cx);
+        true
+    }
+
+    /// A key on the closed field: Space, Alt+Down and F4 open the calendar
+    /// as a combo box's list; Up and Down the day after and before, Page Up
+    /// and Page Down the month (kdatecombobox.cpp, `keyPressEvent`).
+    fn field_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let stroke = &event.keystroke;
+        let m = stroke.modifiers;
+        let plain = !(m.control || m.alt || m.platform || m.function);
+        let key = stroke.key.as_str();
+        if (key == "space" && plain) || (key == "down" && m.alt) || (key == "f4" && plain) {
+            self.open(window, cx);
+            return true;
+        }
+        let by = match key {
+            "up" => Span::new().days(1),
+            "down" => Span::new().days(-1),
+            "pageup" => Span::new().months(1),
+            "pagedown" => Span::new().months(-1),
+            _ => return false,
+        };
+        if !plain {
+            return false;
+        }
+        if let Some(date) = self.value.and_then(|date| date.checked_add(by).ok())
+            && self.takes(date, cx)
+        {
+            self.choose(date, cx);
+        }
+        true
+    }
+}
+
+/// A day's highlight.
+enum Highlight {
+    /// `list.highlight` of a day and of the chosen one, this far from the
+    /// cell's edges.
+    Parts {
+        day: Box<FrameParts>,
+        chosen: Box<FrameParts>,
+        margin: [f32; 4],
+    },
+    /// gpui-component's calendar's (`time/calendar.rs`).
+    Kit,
+}
+
+/// What the calendar is drawn with.
+struct CalendarLook {
+    names_ground: Option<Hsla>,
+    names: Hsla,
+    line: Hsla,
+    days_ground: Option<Hsla>,
+    day: Hsla,
+    other: Hsla,
+    today: Hsla,
+    chosen: Hsla,
+    holiday: Option<Hsla>,
+    highlight: Highlight,
+    font: LabelFont,
+    title: LabelFont,
+    /// `calendar.cell_min_height`, else the list row's stated height.
+    row: Option<f32>,
+    /// A list row's padding above and below its text, where no height is
+    /// stated.
+    room: f32,
+    /// `calendar.cell_extra_width`.
+    wider: f32,
+}
+
+impl CalendarLook {
+    fn of(r: &ResolvedTheme) -> Mapped<Self> {
+        let query = |s: WidgetState| ListQuery::new(s);
+        let home = "list.highlight";
+        let parts = |s: WidgetState| FrameParts::of(s, |s| r.list.highlight(query(s)));
+        let (day, chosen) = (parts(WidgetState::NONE), parts(WidgetState::SELECTED));
+        PartFrame::answering("day", &day, home)?;
+        PartFrame::answering("chosen", &chosen, home)?;
+        let margin = match &r.calendar.highlight_margin {
+            Some(m) => [m.top, m.right, m.bottom, m.left],
+            None => margin_of(&chosen.rest),
+        };
+        let row = r.list.row(query(WidgetState::NONE));
+        let [top, _, bottom, _] = crate::padding_of(&row).map(Option::unwrap_or_default);
+        let label = |s: WidgetState| r.list.item_label(query(s));
+        let text = label(WidgetState::NONE);
+        let multiplier = r.typography.line_height_multiplier;
+        let font = LabelFont::of(&text, multiplier, "list.item_label")?;
+        let (window, view) = (&r.colors.window, &r.colors.view);
+        let ground = |c: Option<native_theme::Color>| c.map(crate::hsla);
+        let plain = crate::text_color_of(&text)
+            .or(ground(view.foreground))
+            .ok_or(Unmapped("list.item_label"))?;
+        let colour = |text: &native_theme::TextStyle| crate::text_color_of(text).unwrap_or(plain);
+        // A title the theme leaves unstated is lettered as body text.
+        let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
+            .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
+        Ok(Self {
+            names_ground: ground(window.background),
+            names: ground(window.foreground).unwrap_or(plain),
+            line: ground(view.foreground).unwrap_or(plain),
+            days_ground: ground(view.background),
+            day: plain,
+            other: colour(&label(WidgetState::DISABLED)),
+            today: colour(&r.link.label(WidgetState::VISITED)),
+            chosen: colour(&label(WidgetState::SELECTED)),
+            holiday: r.calendar.holiday.map(crate::hsla),
+            highlight: Highlight::Parts {
+                day: Box::new(day),
+                chosen: Box::new(chosen),
+                margin,
+            },
+            row: r.calendar.cell_min_height.or(row.min_size[1]),
+            room: top + bottom,
+            wider: r.calendar.cell_extra_width.unwrap_or_default(),
+            font,
+            title,
+        })
+    }
+
+    /// gpui-component's calendar's colours and sizes (`time/calendar.rs`).
+    fn upstream(window: &Window, cx: &App) -> Self {
+        let t = cx.theme();
+        let style = window.text_style();
+        let font = LabelFont {
+            family: style.font_family,
+            size: gpui::rems(0.875).to_pixels(window.rem_size()),
+            weight: style.font_weight,
+            style: style.font_style,
+            line_height: style.line_height,
+        };
+        Self {
+            names_ground: None,
+            names: t.muted_foreground,
+            line: gpui::transparent_black(),
+            days_ground: None,
+            day: t.foreground,
+            other: t.muted_foreground,
+            today: t.accent_foreground,
+            chosen: t.primary_foreground,
+            holiday: None,
+            highlight: Highlight::Kit,
+            row: Some(f32::from(gpui::rems(2.0).to_pixels(window.rem_size()))),
+            room: 0.0,
+            wider: 0.0,
+            title: font.clone(),
+            font,
+        }
+    }
+}
+
+/// A date field, KDE's date combo box (`KDateComboBox`): a drop-down's
+/// trigger with the date and, open, a calendar under it.
+///
+/// * **Trigger:** [`DropDown`]'s: `combo_box.field`, its label and arrow and
+///   the theme's ring. Space, Alt+Down, F4 or a press opens the calendar; Up
+///   and Down go a day on and back, Page Up and Page Down a month.
+/// * **Popup:** in `menu.panel`'s frame, appearing over its transition and
+///   leaving over `menu.exit_transition`. A day pressed, Enter or Return on
+///   the grid, or Enter after typing a date takes the date and closes it;
+///   Escape or a press outside closes it and keeps the date there was.
+/// * **Top row:** a year and a month back, the month, the year, a month and
+///   a year forward. The arrows are the icon theme's `arrow-left-double`,
+///   `arrow-left`, `arrow-right` and `arrow-right-double`; where it has none
+///   `marks.arrow` (or gpui-component's chevron) for the months, and no
+///   button for the years. The month opens a menu of the twelve over it, the
+///   year a field to type one.
+/// * **Grid:** the weekdays' names in bold, the window's colours and over a
+///   line in the view's text colour; under it 42 days, lettered
+///   `list.item_label`, those of other months in its disabled colour, today
+///   in bold and in a visited link's, the chosen day's highlight and the one
+///   under the pointer `list.highlight`'s, `calendar.highlight_margin`
+///   inside the cell; Sundays and the free days' names in
+///   `calendar.holiday` where stated. Rows are `calendar.cell_min_height`
+///   high, else a list row; the columns share the calendar's width.
+/// * **Bottom row:** today by the icon `go-jump-today` (no button where the
+///   icon theme has none; the N key goes there too), the date to type, and
+///   the year's ISO weeks.
+///
+/// Without a theme, and where it states what gpui cannot draw, its parts
+/// are gpui-component's.
+#[derive(IntoElement)]
+pub struct DateField {
+    state: Entity<DateFieldState>,
+    id: ElementId,
+    placeholder: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
+    disabled: bool,
+    style: StyleRefinement,
+}
+
+impl DateField {
+    /// The field over `state`, as wide as its content unless styled.
+    pub fn new(state: &Entity<DateFieldState>) -> Self {
+        Self {
+            id: ElementId::from(("native-date-field", state.entity_id().as_u64())),
+            state: state.clone(),
+            placeholder: None,
+            accessibility_label: None,
+            disabled: false,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Its element's id.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    /// The text shown while it has no date.
+    #[must_use]
+    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(text.into());
+        self
+    }
+
+    /// The name a screen reader gives it, its date the value.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Whether it ignores the pointer and the keyboard.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl Styled for DateField {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for DateField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            state,
+            id,
+            placeholder,
+            accessibility_label,
+            disabled,
+            style,
+        } = self;
+        state.update(cx, |s, cx| {
+            s.disabled = disabled;
+            if disabled {
+                s.close(window, cx);
+            }
+        });
+        let s = state.read(cx);
+        let (open, focus, control) = (s.open, s.focus.clone(), s.control.clone());
+        let title = s.value.map(|date| (s.locale.format)(date));
+        let titled = title.is_some();
+        let focused = !disabled && focus.is_focused(window);
+        let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let name = id.clone();
+        let label = div()
+            .id((id.clone(), "label"))
+            .debug_selector(move || format!("{name}-label"))
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .truncate()
+            .child(title.clone().or(placeholder).unwrap_or_default());
+        let (name, keys, press, at) = (id.clone(), state.clone(), state.clone(), control.clone());
+        let trigger = div()
+            .id(id.clone())
+            .debug_selector(move || format!("{name}"))
+            .role(Role::ComboBox)
+            .aria_expanded(open)
+            .when_some(title, |t, title| t.aria_value(title))
+            .when_some(accessibility_label, |t, label| t.aria_label(label))
+            .on_prepaint(move |bounds, _, _| at.set(bounds))
+            .when(!disabled, |t| {
+                t.track_focus(&focus.clone().tab_stop(true))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if keys.update(cx, |s, cx| s.field_key(event, window, cx)) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .when(!open, |t| {
+                        t.on_click(move |event, window, cx| {
+                            if !matches!(event, gpui::ClickEvent::Keyboard(_)) {
+                                press.update(cx, |s, cx| s.open(window, cx));
+                            }
+                        })
+                    })
+            });
+        let trigger = dressed(
+            trigger,
+            label,
+            &Trigger {
+                id: id.clone(),
+                open,
+                disabled,
+                seen,
+                focused,
+                titled,
+            },
+            window,
+            cx,
+        );
+        let close: Close = {
+            let state = state.clone();
+            Rc::new(move |window, cx| {
+                state.update(cx, |s, cx| {
+                    if !s.busy(cx) {
+                        s.close(window, cx);
+                    }
+                });
+            })
+        };
+        let popup = Popup {
+            id: "native-calendar".into(),
+            open,
+            place: Place::Under(control.get()),
+            close,
+        }
+        .drawn(
+            |window, cx| calendar(&state, window, cx).into_any_element(),
+            window,
+            cx,
+        );
+        div()
+            .id((id, "field"))
+            .relative()
+            .refine_style(&style)
+            .child(trigger)
+            .children(popup)
+    }
+}
+
+/// The calendar of `state`'s popup.
+fn calendar(
+    state: &Entity<DateFieldState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let look = ThemeSource::of(cx)
+        .and_then(|t| t.look(CalendarLook::of))
+        .unwrap_or_else(|| CalendarLook::upstream(window, cx));
+    let navigation = navigation(state, &look, window, cx).into_any_element();
+    let grid = grid(state, &look, window, cx).into_any_element();
+    let bottom = bottom(state, window, cx).into_any_element();
+    let inside = state.read(cx).inside.clone();
+    let enter = state.clone();
+    div()
+        .flex()
+        .flex_col()
+        // Inside a dialog Enter is its accepting button's otherwise.
+        .on_action(move |_: &Confirm, window, cx| {
+            enter.update(cx, |s, cx| {
+                if s.grid.is_focused(window) {
+                    let date = s.shown(cx);
+                    s.accept(date, window, cx);
+                } else if !s.inside.contains_focused(window, cx) {
+                    cx.propagate();
+                }
+            });
+        })
+        .child(navigation)
+        .child(grid)
+        .child(bottom)
+        .focus_trap("calendar", &inside)
+}
+
+/// The way an arrow of the top row goes.
+#[derive(Clone, Copy)]
+struct Turn {
+    back: bool,
+    years: bool,
+}
+
+/// The button of `turn`; `None` for a year's where the icon theme has no
+/// double arrow.
+fn turn(
+    turn: Turn,
+    state: &Entity<DateFieldState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Button> {
+    let size = icon_size(false, window, cx);
+    let left = turn.back != LayoutDirection::global(cx).is_rtl();
+    let file = match (left, turn.years) {
+        (true, true) => "arrow-left-double",
+        (true, false) => "arrow-left",
+        (false, true) => "arrow-right-double",
+        (false, false) => "arrow-right",
+    };
+    let icon = match named_icon(Named::File(ByName(file)), size, window, cx) {
+        Some(icon) => ButtonIcon::from(icon),
+        None if turn.years => return None,
+        None => {
+            let arrow = ThemeSource::of(cx)
+                .and_then(|t| t.look(|r| DropDownLook::of(r, WidgetState::NONE)))
+                .and_then(|look| look.arrow());
+            match arrow {
+                Some((shape, size, stroke)) => ButtonIcon::from(
+                    Mark::in_text_colour(&shape, px(size), px(stroke))
+                        .pointing(if turn.back {
+                            Placement::Left
+                        } else {
+                            Placement::Right
+                        })
+                        .into_any_element(),
+                ),
+                None if left => ButtonIcon::from(IconName::ChevronLeft),
+                None => ButtonIcon::from(IconName::ChevronRight),
+            }
+        }
+    };
+    let (id, name) = match (turn.back, turn.years) {
+        (true, true) => ("native-year-back", "Previous year"),
+        (true, false) => ("native-month-back", "Previous month"),
+        (false, true) => ("native-year-on", "Next year"),
+        (false, false) => ("native-month-on", "Next month"),
+    };
+    let by = match (turn.back, turn.years) {
+        (true, true) => Span::new().years(-1),
+        (true, false) => Span::new().months(-1),
+        (false, true) => Span::new().years(1),
+        (false, false) => Span::new().months(1),
+    };
+    let state = state.clone();
+    Some(
+        Button::new(id)
+            .toolbar()
+            .icon(icon)
+            .icon_sized(size)
+            .accessibility_label(name)
+            .on_click(move |_, window, cx| {
+                state.update(cx, |s, cx| {
+                    let target = s.shown(cx).checked_add(by).ok();
+                    s.go(target, window, cx);
+                });
+            }),
+    )
+}
+
+/// The top row.
+fn navigation(
+    state: &Entity<DateFieldState>,
+    look: &CalendarLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let mut arrow = |back, years| turn(Turn { back, years }, state, window, cx);
+    let (year_back, month_back) = (arrow(true, true), arrow(true, false));
+    let (month_on, year_on) = (arrow(false, false), arrow(false, true));
+
+    let s = state.read(cx);
+    let date = s.shown(cx);
+    let names = s.locale.month_names.to_vec();
+    let at = usize::from(date.month().unsigned_abs()).saturating_sub(1);
+    let (months, year, year_open) = (s.months.clone(), s.year.clone(), s.year_open);
+    let year_control = s.year_control.clone();
+    let control = months.read(cx).control.clone();
+    let width = control.get().size.width;
+
+    let menu = {
+        let state = state.clone();
+        choice_menu(
+            &months,
+            "native-months".into(),
+            true,
+            None,
+            Rc::new(move |month, window, cx| {
+                state.update(cx, |s, cx| s.go_month(month, window, cx));
+            }),
+            window,
+            cx,
+        )
+    };
+    let name = names.get(at).cloned().unwrap_or_default();
+    let month = div()
+        .flex_none()
+        .on_prepaint(move |bounds, _, _| control.set(bounds))
+        .child(
+            Button::new("native-month")
+                .toolbar()
+                .label(name)
+                // As wide as the widest month, so the arrows stay where they
+                // are (kdatepicker.cpp, `setFontSize`).
+                .lettered(look.title.clone(), names.clone())
+                .on_click(move |_, window, cx| {
+                    let names = names.clone();
+                    months.update(cx, |months, cx| months.open(names, Some(at), window, cx));
+                }),
+        )
+        .children(menu);
+
+    let leave = state.clone();
+    let field = Popup {
+        id: "native-year-field".into(),
+        open: year_open,
+        place: Place::Under(year_control.get()),
+        close: Rc::new(move |window, cx| leave.update(cx, |s, cx| s.leave_year(window, cx))),
+    }
+    .drawn(
+        // No source states its width: as wide as the month's button.
+        |_, _| {
+            div()
+                .w(width)
+                .child(TextField::number(&year).accessibility_label("Year"))
+                .into_any_element()
+        },
+        window,
+        cx,
+    );
+    let toggle = state.clone();
+    let year = div()
+        .flex_none()
+        .on_prepaint(move |bounds, _, _| year_control.set(bounds))
+        .child(
+            Button::new("native-year")
+                .toolbar()
+                .label(format!("{:04}", date.year()))
+                .lettered(look.title.clone(), Vec::new())
+                .toggled(year_open)
+                .on_click(move |_, window, cx| {
+                    toggle.update(cx, |s, cx| s.toggle_year(window, cx));
+                }),
+        )
+        .children(field);
+
+    let group = || div().flex().flex_row_dir(cx).flex_none().items_center();
+    div()
+        .flex()
+        .flex_row_dir(cx)
+        .items_center()
+        .justify_center()
+        .gap(px(GROUP_GAP))
+        .child(group().children(year_back).children(month_back))
+        .child(group().child(month).child(year))
+        .child(group().children(month_on).children(year_on))
+}
+
+/// The weekdays' names and the days.
+fn grid(
+    state: &Entity<DateFieldState>,
+    look: &CalendarLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let s = state.read(cx);
+    let shown = s.shown(cx);
+    let today = s.calendar.read(cx).today();
+    let locale = &s.locale;
+    let focus = s.grid.clone();
+    let days: Vec<(Option<Date>, bool)> = days_about(shown, locale.first_weekday)
+        .into_iter()
+        .map(|day| (day, day.is_some_and(|day| s.takes(day, cx))))
+        .collect();
+
+    let line = look
+        .font
+        .line_height
+        .to_pixels(look.font.size.into(), window.rem_size());
+    let height = match look.row {
+        Some(row) => px(row).max(line),
+        None => line + px(look.room),
+    };
+    let names: Vec<(SharedString, bool)> = (0..7i64)
+        .map(|column| {
+            let day = locale.first_weekday.wrapping_add(column);
+            let at = usize::from(day.to_monday_zero_offset().unsigned_abs());
+            (
+                locale.day_names.get(at).cloned().unwrap_or_default(),
+                locale.free_days.contains(&day),
+            )
+        })
+        .collect();
+    let bold = FontWeight::BOLD;
+    let words: Vec<SharedString> = names.iter().map(|(name, _)| name.clone()).collect();
+    // The least column (K187): every cell of the names' row holds it, and
+    // the days' rows are as wide as that row.
+    let least = || {
+        let digits = [SharedString::new_static("88")];
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .pl(px(look.wider))
+                    .child(look.font.room_for(bold, words.clone())),
+            )
+            .child(look.font.room_for(look.font.weight, digits))
+    };
+    let cell = move || {
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .h(height)
+            .items_center()
+            .justify_center()
+    };
+    let head = div()
+        .debug_selector(|| "native-calendar-names".into())
+        .relative()
+        .flex()
+        .flex_row_dir(cx)
+        .when_some(look.names_ground, |row, fill| row.bg(fill))
+        .children(names.into_iter().map(|(name, free)| {
+            let colour = look.holiday.filter(|_| free).unwrap_or(look.names);
+            cell().child(least()).child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        look.font
+                            .text()
+                            .font_weight(bold)
+                            .whitespace_nowrap()
+                            .text_color(colour)
+                            .child(name),
+                    ),
+            )
+        }))
+        .child(
+            div()
+                .debug_selector(|| "native-calendar-line".into())
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .w_full()
+                .h(px(NAMES_LINE))
+                .bg(look.line),
+        );
+    let weeks: Vec<_> = days
+        .chunks(7)
+        .map(|week| {
+            div()
+                .flex()
+                .flex_row_dir(cx)
+                .children(week.iter().map(|(day, free)| {
+                    let Some(day) = *day else {
+                        return cell().into_any_element();
+                    };
+                    let this = Day {
+                        date: day,
+                        of_month: day.month() == shown.month(),
+                        today: day == today,
+                        chosen: day == shown,
+                        live: *free,
+                    };
+                    this.drawn(cell().id(("day", this.number())), look, state, cx)
+                        .into_any_element()
+                }))
+        })
+        .collect();
+    let keys = state.clone();
+    div()
+        .id("native-calendar-grid")
+        .debug_selector(|| "native-calendar-grid".into())
+        .role(Role::Grid)
+        .track_focus(&focus.tab_stop(true))
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if keys.update(cx, |s, cx| s.grid_key(event, window, cx)) {
+                cx.stop_propagation();
+            }
+        })
+        .flex()
+        .flex_col()
+        .child(head)
+        .child(
+            div()
+                .debug_selector(|| "native-calendar-days".into())
+                .flex()
+                .flex_col()
+                .when_some(look.days_ground, |days, fill| days.bg(fill))
+                .children(weeks),
+        )
+}
+
+/// A day of the grid.
+#[derive(Clone, Copy)]
+struct Day {
+    date: Date,
+    of_month: bool,
+    today: bool,
+    chosen: bool,
+    /// The user may choose it.
+    live: bool,
+}
+
+impl Day {
+    /// Its place among the days of all years.
+    fn number(self) -> u64 {
+        let d = self.date;
+        u64::from(d.year().unsigned_abs())
+            .saturating_mul(366)
+            .saturating_add(u64::from(d.day_of_year().unsigned_abs()))
+    }
+
+    /// Its colour: today's, the chosen day's over it and a Sunday's over
+    /// both, in the shown month alone (kdatetable.cpp, `paintCell`).
+    fn colour(self, look: &CalendarLook) -> Hsla {
+        if !self.of_month || !self.live {
+            return look.other;
+        }
+        let sunday = self.date.weekday() == Weekday::Sunday;
+        match look.holiday.filter(|_| sunday) {
+            Some(holiday) => holiday,
+            None if self.chosen => look.chosen,
+            None if self.today => look.today,
+            None => look.day,
+        }
+    }
+
+    fn drawn(
+        self,
+        cell: gpui::Stateful<gpui::Div>,
+        look: &CalendarLook,
+        state: &Entity<DateFieldState>,
+        cx: &App,
+    ) -> gpui::Stateful<gpui::Div> {
+        let date = self.date;
+        let pointer = FramePointer::default();
+        let t = cx.theme();
+        let highlight = match &look.highlight {
+            Highlight::Parts {
+                day,
+                chosen,
+                margin,
+            } => {
+                let parts = if self.chosen { chosen } else { day };
+                let id = ElementId::from(("highlight", self.number()));
+                let frame = if self.live {
+                    PartFrame::answering(id, parts, "list.highlight")
+                } else {
+                    PartFrame::new(&parts.rest, "list.highlight")
+                };
+                let [top, right, bottom, left] = margin.map(px);
+                frame.ok().map(|frame| {
+                    let frame = if self.live {
+                        frame.sharing(&pointer)
+                    } else {
+                        frame
+                    };
+                    frame
+                        .absolute()
+                        .top(top)
+                        .right(right)
+                        .bottom(bottom)
+                        .left(left)
+                        .into_any_element()
+                })
+            }
+            Highlight::Kit => Some(
+                div()
+                    .id("highlight")
+                    .absolute()
+                    .size_full()
+                    .rounded(t.radius)
+                    .when(self.chosen, |d| d.bg(t.primary))
+                    .when(!self.chosen && self.live, |d| {
+                        d.hover(|s| s.bg(t.secondary_hover))
+                    })
+                    .into_any_element(),
+            ),
+        };
+        let state = state.clone();
+        cell.debug_selector(move || format!("native-day-{date}"))
+            .role(Role::GridCell)
+            .aria_label(date.to_string())
+            .aria_selected(self.chosen)
+            .when(self.live, |cell| {
+                cell.child(pointer_area(&pointer))
+                    .on_click(move |_, window, cx| {
+                        state.update(cx, |s, cx| s.accept(date, window, cx));
+                    })
+            })
+            .children(highlight)
+            .child(
+                look.font
+                    .text()
+                    .relative()
+                    .when(self.today && self.of_month, |text| {
+                        text.font_weight(FontWeight::BOLD)
+                    })
+                    .text_color(self.colour(look))
+                    .child(format!("{}", date.day())),
+            )
+    }
+}
+
+/// The bottom row.
+fn bottom(
+    state: &Entity<DateFieldState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let size = icon_size(false, window, cx);
+    let today = named_icon(Named::File(ByName("go-jump-today")), size, window, cx).map(|icon| {
+        let state = state.clone();
+        Button::new("native-today")
+            .icon(icon)
+            .accessibility_label("Today")
+            .on_click(move |_, window, cx| {
+                state.update(cx, |s, cx| {
+                    let today = s.calendar.read(cx).today();
+                    s.go(Some(today), window, cx);
+                });
+            })
+    });
+    let s = state.read(cx);
+    let (line, weeks) = (s.line.clone(), s.weeks.clone());
+    let state = state.clone();
+    div()
+        .flex()
+        .flex_row_dir(cx)
+        .items_center()
+        .children(today)
+        .child(
+            div()
+                .debug_selector(|| "native-date-line".into())
+                .flex_1()
+                .min_w_0()
+                .child(TextField::input(&line, Input::new(&line))),
+        )
+        .child(
+            div().flex_none().child(
+                DropDown::new(&weeks)
+                    .id("native-weeks")
+                    .accessibility_label("Week")
+                    .on_change(move |starts, window, cx| {
+                        if let Some(start) = starts.first().copied() {
+                            // The Enter that chose it still goes to the
+                            // list's parents (K185), so the grid, which
+                            // takes one, has the focus only after it.
+                            let state = state.clone();
+                            window.defer(cx, move |window, cx| {
+                                state.update(cx, |s, cx| s.go_week(start, window, cx));
+                            });
+                        }
+                    }),
+            ),
+        )
+}

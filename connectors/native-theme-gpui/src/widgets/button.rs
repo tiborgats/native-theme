@@ -338,6 +338,9 @@ pub struct Button {
     observer: Option<PartBounds>,
     spinner_icons: Option<(Option<IconSet>, Option<SharedString>)>,
     style: StyleRefinement,
+    lettering: Option<(LabelFont, Vec<SharedString>)>,
+    icon_size: Option<Pixels>,
+    icon_last: bool,
 }
 
 impl Button {
@@ -361,7 +364,30 @@ impl Button {
             observer: None,
             spinner_icons: None,
             style: StyleRefinement::default(),
+            lettering: None,
+            icon_size: None,
+            icon_last: false,
         }
+    }
+
+    /// Its label in `font`, with room for the widest of `labels`: a date
+    /// picker's month and year.
+    pub(super) fn lettered(mut self, font: LabelFont, labels: Vec<SharedString>) -> Self {
+        self.lettering = Some((font, labels));
+        self
+    }
+
+    /// Its icon at `size` in place of the one its part states: a tool button
+    /// outside a toolbar.
+    pub(super) fn icon_sized(mut self, size: Pixels) -> Self {
+        self.icon_size = Some(size);
+        self
+    }
+
+    /// The icon after the label in place of before it.
+    pub(super) fn icon_last(mut self) -> Self {
+        self.icon_last = true;
+        self
     }
 
     /// The text on the button.
@@ -667,8 +693,9 @@ impl Button {
                 homes,
             )
         });
-        let icon_size = look
+        let icon_size = self
             .icon_size
+            .or(look.icon_size)
             .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
         let labelled = self.label.is_some();
         let base = self.base(&focus, no_focus);
@@ -683,8 +710,17 @@ impl Button {
             observer,
             spinner_icons,
             style,
+            lettering,
+            icon_last,
             ..
         } = self;
+        let (font, room) = match lettering {
+            Some((font, labels)) => {
+                let room = font.room_for(font.weight, labels);
+                (font, Some(room))
+            }
+            None => (look.font.clone(), None),
+        };
         let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
             let rest = if held { colours.pressed } else { colours.rest };
             element.text_color(rest).when(!inert && !held, |element| {
@@ -725,8 +761,8 @@ impl Button {
         let label = label.map(|label| {
             colours(
                 look.label,
-                look.font
-                    .text()
+                font.text()
+                    .when(room.is_some(), |text| text.text_center())
                     .id((id.clone(), "label"))
                     .debug_selector({
                         let id = id.clone();
@@ -736,6 +772,7 @@ impl Button {
                     .relative(),
             )
             .child(label)
+            .children(room)
             .children(
                 observer
                     .as_ref()
@@ -788,8 +825,13 @@ impl Button {
             .when_some(crate::radius_of(&rest), |frame, radius| {
                 frame.rounded(px(radius.max(0.0)))
             })
-            .children(icon)
-            .children(label);
+            .map(|frame| {
+                if icon_last {
+                    frame.children(label).children(icon)
+                } else {
+                    frame.children(icon).children(label)
+                }
+            });
         let frame = match ring {
             Some(ring) => ring.draw(frame, window),
             None => frame,

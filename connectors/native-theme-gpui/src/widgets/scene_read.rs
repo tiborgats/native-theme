@@ -108,9 +108,15 @@ pub(super) fn scene_glyphs(
 /// empty raster bounds, so a frame laid out with it paints no glyph at all
 /// (gpui-fast src/platform.rs, `NoopTextSystem::glyph_raster_bounds`), and a
 /// glyph's colour cannot be read from it ([`scene_glyphs`]). With this one
-/// each glyph is a sprite in its run's colour, at the glyph's origin.
+/// each glyph is a sprite in its run's colour, at the glyph's origin, and
+/// one of a line set in bold is two device pixels high.
 #[cfg(feature = "gpui-fast")]
 pub(super) struct PaintedGlyphs;
+
+/// The font [`PaintedGlyphs`] gives for every bold one; gpui's test one
+/// gives `FontId(1)` for every font.
+#[cfg(feature = "gpui-fast")]
+const BOLD: gpui::FontId = gpui::FontId(2);
 
 #[cfg(feature = "gpui-fast")]
 impl gpui::PlatformTextSystem for PaintedGlyphs {
@@ -121,6 +127,9 @@ impl gpui::PlatformTextSystem for PaintedGlyphs {
         gpui::NoopTextSystem.all_font_names()
     }
     fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
+        if descriptor.weight >= gpui::FontWeight::BOLD {
+            return Ok(BOLD);
+        }
         gpui::NoopTextSystem.font_id(descriptor)
     }
     fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
@@ -145,11 +154,12 @@ impl gpui::PlatformTextSystem for PaintedGlyphs {
     }
     fn glyph_raster_bounds(
         &self,
-        _: &gpui::RenderGlyphParams,
+        params: &gpui::RenderGlyphParams,
     ) -> gpui::Result<gpui::Bounds<gpui::DevicePixels>> {
+        let height = if params.font_id == BOLD { 2 } else { 1 };
         Ok(gpui::Bounds {
             origin: gpui::point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
-            size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(1)),
+            size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(height)),
         })
     }
     fn rasterize_glyph(
@@ -169,7 +179,11 @@ impl gpui::PlatformTextSystem for PaintedGlyphs {
             clippy::disallowed_methods,
             reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
         )]
-        gpui::NoopTextSystem.layout_line(text, font_size, runs)
+        let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+        if runs.iter().any(|run| run.font_id == BOLD) {
+            line.runs.iter_mut().for_each(|run| run.font_id = BOLD);
+        }
+        line
     }
     fn recommended_rendering_mode(
         &self,

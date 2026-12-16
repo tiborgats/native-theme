@@ -9,12 +9,12 @@ use gpui::{
     AnyElement, App, ElementId, ImageSource, InteractiveElement as _, IntoElement as _, Pixels,
     Styled as _, Window, img,
 };
-use native_theme::ResolvedTheme;
 use native_theme::icons::{
     IconColors, IconProvider, IconRole, IconSet, load_custom_icon_with_scheme,
 };
+use native_theme::{ButtonQuery, ResolvedTheme};
 
-use super::ThemeSource;
+use super::{BUTTON_ICON_SIZE, ButtonLook, ThemeSource};
 use crate::ActiveNativeTheme as _;
 
 /// The icon file a freedesktop theme calls by this name; no other set has
@@ -100,6 +100,14 @@ pub(super) fn named_icon(
             .size(size)
             .into_any_element()
     })
+}
+
+/// The size of a button's icon, a toolbar's or another's.
+pub(super) fn icon_size(toolbar: bool, window: &Window, cx: &App) -> Pixels {
+    ThemeSource::of(cx)
+        .and_then(|t| t.look(|r| ButtonLook::of(r, ButtonQuery::default(), toolbar)))
+        .and_then(|look| look.icon_size)
+        .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()))
 }
 
 /// The drawing of `icon` in `r`'s icon set and theme.

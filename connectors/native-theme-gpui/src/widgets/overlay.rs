@@ -32,7 +32,7 @@ use native_theme::{
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
 use super::frame::Motion;
-use super::named_icon::{ByName, Named, named_icon};
+use super::named_icon::{ByName, Named, icon_size, named_icon};
 use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, scroll_area};
 use crate::{Mapped, Unmapped};
 
@@ -644,10 +644,7 @@ fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App)
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
 /// gpui-component's glyph where it has none of that either.
 fn close_button(id: &'static str, act: Act, window: &mut Window, cx: &mut App) -> AnyElement {
-    let size = ThemeSource::of(cx)
-        .and_then(|t| t.look(|r| ButtonLook::of(r, ButtonQuery::default(), true)))
-        .and_then(|look| look.icon_size)
-        .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+    let size = icon_size(true, window, cx);
     let mut named = |name| named_icon(Named::File(ByName(name)), size, window, cx);
     let icon = match (named("window-close-symbolic"), named("window-close")) {
         (Some(rest), Some(over)) => Some(swapped(rest, over, size)),

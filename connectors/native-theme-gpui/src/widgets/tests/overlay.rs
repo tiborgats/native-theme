@@ -102,7 +102,7 @@ fn open(cx: &mut VisualTestContext, f: impl Fn(Dialog) -> Dialog + 'static) {
 }
 
 /// `ms` later on the test's clock, one frame drawn.
-fn later(cx: &mut VisualTestContext, ms: u64) {
+pub(super) fn later(cx: &mut VisualTestContext, ms: u64) {
     cx.executor().advance_clock(Duration::from_millis(ms));
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
@@ -110,17 +110,17 @@ fn later(cx: &mut VisualTestContext, ms: u64) {
 }
 
 /// Every motion over and the last frames drawn.
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     later(cx, 1000);
     later(cx, 1);
 }
 
-fn press(cx: &mut VisualTestContext, key: &str) {
+pub(super) fn press(cx: &mut VisualTestContext, key: &str) {
     activate_key(cx, key);
     settle(cx);
 }
 
-fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+pub(super) fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
 }
 
@@ -133,7 +133,7 @@ fn logical(b: Bounds<gpui::ScaledPixels>, scale: f32) -> Bounds<Pixels> {
 
 /// The solid quads painted, in the window's logical pixels, on official
 /// GPUI in paint order.
-fn fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
+pub(super) fn fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
     cx.update(|window, _| {
         let scale = window.scale_factor();
         scene_quads(window)
@@ -145,7 +145,7 @@ fn fills(cx: &mut VisualTestContext) -> Vec<(Bounds<Pixels>, Hsla)> {
 
 /// The last solid colour painted exactly over `b`, within half a device
 /// pixel.
-fn fill_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<Hsla> {
+pub(super) fn fill_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<Hsla> {
     let near = |x: Pixels, y: Pixels| (x - y).abs() <= px(0.25);
     fills(cx)
         .into_iter()

@@ -164,7 +164,9 @@ fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext
                                 .disabled(setup.disabled)
                                 .searchable(setup.searched)
                                 .highlight_matches(setup.searched)
-                                .on_change(move |values, _, _| {
+                                .on_change(move |values, _, cx| {
+                                    // An application may change the state.
+                                    state.update(cx, |_, cx| cx.notify());
                                     log.borrow_mut().push(values.to_vec())
                                 }),
                         ),

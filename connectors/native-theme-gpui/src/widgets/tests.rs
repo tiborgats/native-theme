@@ -33,6 +33,9 @@ mod line_height;
 mod link;
 mod lists;
 mod overlay;
+mod pagination;
+
+mod date_field;
 mod part_frame;
 mod progress;
 mod root_text;

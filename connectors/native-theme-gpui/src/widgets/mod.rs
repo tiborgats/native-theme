@@ -1168,3 +1168,37 @@ pub use overlay::{
     Dialog, DialogButton, DialogLook, Sheet, Toast, close_dialog, close_sheet, has_overlay_host,
     open_dialog, open_sheet, show_toast,
 };
+
+// Page buttons and the date field (0.8.3 spec, the gpui part, G12, 2990).
+mod date_field;
+mod pagination;
+mod popup;
+
+pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale};
+pub use pagination::Pagination;
+
+into_element!(Pagination);
+
+impl LabelFont {
+    /// The room the widest of `texts` takes at `weight`: an element that
+    /// wide, with no height, that shows nothing.
+    fn room_for(
+        &self,
+        weight: FontWeight,
+        texts: impl IntoIterator<Item = SharedString>,
+    ) -> gpui::Div {
+        use gpui::ParentElement as _;
+        self.text()
+            .font_weight(weight)
+            .invisible()
+            .h(px(0.0))
+            .flex()
+            .flex_col()
+            .whitespace_nowrap()
+            .children(
+                texts
+                    .into_iter()
+                    .map(|text| div().h(px(0.0)).flex_none().child(text)),
+            )
+    }
+}

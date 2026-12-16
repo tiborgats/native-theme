@@ -1,0 +1,164 @@
+//! The page buttons (0.8.3 spec, the gpui part, G12, 2990): the theme's flat
+//! buttons, what each asks for, and the menu of a gap.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use native_theme::{ButtonQuery, ButtonVariant};
+
+use super::overlay::{fill_on, press, settle, shown};
+use super::*;
+use crate::widgets::Pagination;
+
+/// The pages asked for.
+type Asked = Rc<RefCell<Vec<usize>>>;
+
+/// A window with page 5 of 20.
+fn window(
+    cx: &mut TestAppContext,
+    theme: Option<(Preset, ThemeContext)>,
+) -> (&mut VisualTestContext, Asked) {
+    let asked = Asked::default();
+    let seen = asked.clone();
+    let cx = window_with(
+        cx,
+        theme,
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            div()
+                .w(px(700.))
+                .child(
+                    Pagination::new("pages")
+                        .current_page(5)
+                        .total_pages(20)
+                        .visible_pages(7)
+                        .on_change(move |page, _, _| seen.borrow_mut().push(page)),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, asked)
+}
+
+fn fill_of(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
+    crate::fill_color(part).filter(|c| c.a > 0.0)
+}
+
+/// The visible fill painted over `b`.
+fn seen_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
+    fill_on(cx, b).filter(|c| c.a > 0.0)
+}
+
+/// A page is a flat button: filled as one under the pointer, the current
+/// one as a checked one, and no larger for it.
+#[gpui::test]
+fn each_page_answers_the_pointer_as_a_flat_button_and_keeps_its_size(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let body = |s: WidgetState| {
+            r.button
+                .body(ButtonQuery::from(ButtonVariant::Flat).state(s))
+        };
+        let (cx, _) = window(cx, Some((Preset::KdeBreeze, ctx)));
+        let rest = bounds(cx, "pages-4");
+        assert_eq!(seen_on(cx, rest), fill_of(&body(WidgetState::NONE)));
+        let current = bounds(cx, "pages-5");
+        let checked = fill_of(&body(WidgetState::CHECKED));
+        assert!(checked.is_some(), "kde-breeze fills a checked flat button");
+        assert_eq!(seen_on(cx, current), checked, "the current page is checked");
+
+        cx.simulate_mouse_move(rest.center(), None, Modifiers::default());
+        settle(cx);
+        assert_eq!(bounds(cx, "pages-4"), rest, "hovered it is as large");
+        assert_eq!(bounds(cx, "pages-5"), current);
+        assert_eq!(seen_on(cx, rest), fill_of(&body(WidgetState::HOVER)));
+    }
+}
+
+/// A page, the previous and the next page are asked for; the current one
+/// never is.
+#[gpui::test]
+fn a_press_asks_for_the_page(cx: &mut TestAppContext) {
+    let (cx, asked) = window(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
+    for name in ["pages-4", "pages-5", "pages-previous", "pages-next"] {
+        let at = bounds(cx, name).center();
+        cx.simulate_click(at, Modifiers::default());
+    }
+    assert_eq!(*asked.borrow(), [4, 4, 6]);
+}
+
+/// Without a theme the buttons are gpui-component's, named alike.
+#[gpui::test]
+fn without_a_theme_the_buttons_keep_their_names(cx: &mut TestAppContext) {
+    let (cx, _) = window(cx, None);
+    let tree = a11y_tree(cx);
+    let named = |name: &str| {
+        tree.iter()
+            .any(|aria| aria.get("label").and_then(|l| l.as_str()) == Some(name))
+    };
+    for name in ["Pagination", "Previous", "Next", "More pages", "4"] {
+        assert!(named(name), "{name}: {tree:?}");
+    }
+}
+
+/// The keyboard reaches the buttons in order, and Enter presses the one
+/// that has the focus.
+#[gpui::test]
+fn tab_goes_through_the_buttons_in_order(cx: &mut TestAppContext) {
+    let (cx, asked) = window(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
+    focus_next(cx);
+    press(cx, "enter");
+    focus_next(cx);
+    press(cx, "enter");
+    assert_eq!(*asked.borrow(), [4, 1], "the previous page, then page 1");
+}
+
+/// The menu of a gap lists the pages in it, and a choice asks for one;
+/// Escape asks for none.
+#[gpui::test]
+fn a_gap_lists_its_pages(cx: &mut TestAppContext) {
+    let (cx, asked) = window(cx, Some((Preset::KdeBreeze, ThemeContext::light())));
+    let more = bounds(cx, "pages-after").center();
+    assert!(!shown(cx, "pages-after-pages"));
+    cx.simulate_click(more, Modifiers::default());
+    settle(cx);
+    assert!(shown(cx, "pages-after-pages"), "the menu opens");
+    press(cx, "down");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!shown(cx, "pages-after-pages"), "a choice closes it");
+    // Page 5 of 20 with seven buttons shows 3 to 7; 8 is the first hidden
+    // after it.
+    assert_eq!(*asked.borrow(), [9]);
+
+    cx.simulate_click(more, Modifiers::default());
+    settle(cx);
+    press(cx, "escape");
+    assert!(!shown(cx, "pages-after-pages"));
+    assert_eq!(asked.borrow().len(), 1);
+}
+
+/// At the first page there is no page before it.
+#[gpui::test]
+fn the_button_to_no_page_is_disabled(cx: &mut TestAppContext) {
+    let asked = Asked::default();
+    let seen = asked.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            Pagination::new("pages")
+                .compact()
+                .total_pages(3)
+                .on_change(move |page, _, _| seen.borrow_mut().push(page))
+                .into_any_element()
+        }),
+    );
+    for name in ["pages-previous", "pages-next"] {
+        let at = bounds(cx, name).center();
+        cx.simulate_click(at, Modifiers::default());
+    }
+    assert_eq!(*asked.borrow(), [2]);
+    assert!(!shown(cx, "pages-1"), "compact, it shows no page");
+}
