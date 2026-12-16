@@ -3101,11 +3101,32 @@
           "tab": {
             "fill": "#31363b",
             "stroke": {
-              "width": 1.0,
-              "color": "#575b5f",
+              "top": {
+                "width": 1.0,
+                "paint": "#575b5f"
+              },
+              "right": {
+                "width": 1.0,
+                "paint": "#575b5f"
+              },
+              "bottom": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "left": {
+                "width": 1.0,
+                "paint": "#575b5f"
+              },
               "align": "center"
             },
-            "corners": 5.0,
+            "corners": {
+              "radius": {
+                "top_left": 5.0,
+                "top_right": 5.0,
+                "bottom_right": 0.0,
+                "bottom_left": 0.0
+              }
+            },
             "transition": {
               "duration_ms": 0,
               "delay_ms": 0,
@@ -3150,8 +3171,22 @@
           "tab": {
             "fill": "#2f3338",
             "stroke": {
-              "width": 1.0,
-              "color": "#3b4044",
+              "top": {
+                "width": 1.0,
+                "paint": "#3b4044"
+              },
+              "right": {
+                "width": 1.0,
+                "paint": "#3b4044"
+              },
+              "bottom": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "left": {
+                "width": 1.0,
+                "paint": "#3b4044"
+              },
               "align": "center"
             }
           }
@@ -3215,6 +3250,14 @@
           ],
           "indicator": {
             "fill": "#3daee9",
+            "corners": {
+              "radius": {
+                "top_left": 5.0,
+                "top_right": 5.0,
+                "bottom_right": 0.0,
+                "bottom_left": 0.0
+              }
+            },
             "min_size": [
               "none",
               3.0
@@ -4361,6 +4404,16 @@
         "line_gap": 0.0
       },
       "rules": [
+        {
+          "states": [
+            "selected"
+          ],
+          "header_label": {
+            "weight": 700,
+            "centre_baseline": 5.046875,
+            "line_gap": 0.0
+          }
+        },
         {
           "states": [
             "disabled"

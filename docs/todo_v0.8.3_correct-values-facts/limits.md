@@ -320,6 +320,8 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 | the connectors' number field, its keys and focus | Ctrl with an arrow key and Page Up or Down step 10, a step selects the whole number, and a press on an arrow gives the field the focus, under every theme | M | These are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as the combo box's keys (L237) | connectors | M | NEW | K243; design run 15, Q8. Run: the same steps on each platform | 0.8.4 |
 | the connectors' number field, a held key | A held Up or Down steps once per key event of the system | F | The design: Qt's own 30 ms timer after 500 ms is its misreading of 30 steps a second as a period (K243) | connectors | - | NEW | design run 15, Q8 | - |
 | presets/kde.rs, `message.icon` DISABLED; `icons::gray_icon` | A disabled message's icon is greyed by `qGray`, Kirigami's shader takes 0.2126 r + 0.7152 g + 0.0722 b | F | Nothing draws it today: of the three connectors gpui alone has a message widget, and it has no disabled state. It becomes an error the day a connector's message can be disabled, and needs the weights stated then: a stated colour would paint the emblem's white glyph over. The discs' greys by the shader and by `qGray`: information 154 and 144, success 140 and 115, warning 135 and 142, error 101 and 121, half as far apart as seen (computed, not measured) | native-theme, connectors | M | NEW | K224, K244 | - |
+| the connectors' tab bars | The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends | E | Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower square, and an accent line cut from that outline (K249, measured). The core's part is built (core C16: a stroke per side whose bottom has no width, corners that differ, on `tab.tab` and `tab.indicator`); no connector's reader takes such a stroke as one line or such corners as one radius, so open until each draws them | connectors | M | NEW | K249; the connectors' `stroke_width_of`, `radius_of` read | 0.8.3 |
+| a tab bar in document mode that fills its width | The look of Breeze's expanding bar is not stated | F | The model does not know this kind of bar and no connector has one: 34 high, the accent line with square ends over the whole tab, the selected fill Highlight at 0.2, side lines but none at the bar's two ends (K249, measured) | native-theme | - | NEW | K249 (`renderStaticTabBarTab`) | - |
 
 ## Counts
 
@@ -327,13 +329,13 @@ The second row of design run 13 is sized by part, so it stands in no size column
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 132 | 82 | 36 | 34 | 11 |
+| E | 133 | 83 | 36 | 35 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 9 | 5 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
-| F | 26 | 4 | 0 | 1 | 0 |
-| all | 210 | 112 | 52 | 39 | 12 |
+| F | 27 | 5 | 0 | 1 | 0 |
+| all | 212 | 114 | 52 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

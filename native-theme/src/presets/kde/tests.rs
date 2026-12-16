@@ -969,6 +969,100 @@ fn a_tab_follows_the_font_height() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K249 (measured at scales 1, 1.25 and 2): the selected tab has its line at the
+/// left, the right and the top and none at the bottom, its corners 5 at the top and square at the
+/// bottom, disabled too; the indicator the same corners, 3 high, at the top edge.
+#[test]
+fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
+    let selected = WidgetState::SELECTED;
+    let disabled = WidgetState::DISABLED;
+    let top_corners = CornerRadius::PerCorner {
+        top_left: 5.0,
+        top_right: 5.0,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+    for (theme, lines) in both_schemes()
+        .iter()
+        .zip([[0xc6c8c9, 0xd6d7d9], [0x4c4e51, 0x2d3033]])
+    {
+        for (state, line) in [selected, disabled | selected].into_iter().zip(lines) {
+            let tab = theme.tab.tab(state);
+            let Stroke::Complex(sides) = &tab.stroke else {
+                return Err(format!("{state:?}: not a stroke per side").into());
+            };
+            for side in [&sides.left, &sides.right, &sides.top] {
+                assert_eq!(side.width, 1.0, "{state:?}");
+                let drawn = solid(&side.paint).ok_or("no solid paint")?;
+                assert!(near_pixel(drawn, line), "{state:?}: {:?}", drawn.to_srgb8());
+            }
+            assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
+            assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
+            assert_eq!(tab.corners.radius, top_corners, "{state:?}");
+            let indicator = theme.tab.indicator(state);
+            assert_eq!(indicator.corners.radius, top_corners, "{state:?}");
+            assert_eq!(indicator.min_size, [None, Some(3.0)]);
+            assert_eq!(indicator.max_size, [None, Some(3.0)]);
+        }
+        let rest = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(rest.stroke, Stroke::None);
+        assert_eq!(theme.tab.indicator_side, Some(TabIndicatorSide::Top));
+    }
+    Ok(())
+}
+
+/// kde-more.md K248 (measured at scales 1, 1.25 and 2): the title of a section that holds a
+/// selected cell is bold in the same size and colour, in a disabled view in its colour, and
+/// centred by the UI font's bold face; normal in every other state.
+#[test]
+fn a_header_title_over_a_selected_cell_is_bold() {
+    let regular = FaceLineMetrics::new(1000, 1069, 293);
+    let bold = FaceLineMetrics::new(1000, 1150, 250).with_line_gap(200);
+    let mut font = OsFont::new(
+        Some(Arc::from(FONT_FAMILY)),
+        Some(FontSize::Px(13.0)),
+        None,
+        None,
+        None,
+    )
+    .with_line_metrics(regular.clone());
+    font.bold_line_metrics = Some(bold.clone());
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(font),
+        ..SystemOverrides::default()
+    });
+    let title = |state: WidgetState| theme.list.header_label(state);
+    let (selected, disabled) = (WidgetState::SELECTED, WidgetState::DISABLED);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        disabled,
+    ] {
+        let rest = title(state);
+        assert_eq!(rest.weight, 400, "{state:?}");
+        assert_eq!(
+            rest.centre_baseline,
+            Some(centre_baseline_px(&face(&regular), 13.0))
+        );
+        let chosen = title(state | selected);
+        assert_eq!(chosen.weight, 700, "{state:?}");
+        assert_eq!(chosen.size_px, rest.size_px, "{state:?}");
+        assert_eq!(chosen.color, rest.color, "{state:?}");
+        assert_eq!(chosen.line_height, rest.line_height, "{state:?}");
+        assert_eq!(
+            chosen.centre_baseline,
+            Some(centre_baseline_px(&face(&bold), 13.0)),
+            "{state:?}"
+        );
+        assert_eq!(
+            chosen.line_gap,
+            Some(line_gap_px(&face(&bold), 13.0)),
+            "{state:?}"
+        );
+    }
+}
+
 /// kde-more.md K183: a check box and a radio button stand in `container`'s
 /// padding, 2 above, below and at the leading side, at least 20 x 20: as
 /// high as the taller of the 16 px box and the label's line + 4, the box
@@ -5945,18 +6039,17 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
     Ok(())
 }
 
-/// The colour of the one side a per-side `stroke` draws.
+/// The one colour of the sides a per-side `stroke` draws.
 fn side_color(stroke: &Stroke) -> Option<Color> {
     let Stroke::Complex(sides) = stroke else {
         return None;
     };
     let mut drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
         .into_iter()
-        .filter(|side| side.width > 0.0);
-    match (drawn.next(), drawn.next()) {
-        (Some(side), None) => solid(&side.paint),
-        _ => None,
-    }
+        .filter(|side| side.width > 0.0)
+        .map(|side| solid(&side.paint));
+    let first = drawn.next()?;
+    drawn.all(|color| color == first).then_some(first)?
 }
 
 /// A disabled view, tab bar, menu bar and group box are drawn from the Disabled colour group, each
@@ -6103,7 +6196,7 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             ),
             (
                 "tab.tab selected line",
-                line(tab.tab(disabled | selected)),
+                side_color(&tab.tab(disabled | selected).stroke),
                 [0xd6d7d9, 0x2d3033],
             ),
             (
@@ -6226,9 +6319,6 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             }
         }
         assert_eq!(tab.tab(disabled | hover).stroke, Stroke::None);
-        let shown = tab.tab(disabled | selected);
-        assert_eq!(uniform_width(&shown.stroke), Some(1.0));
-        assert_eq!(uniform_align(&shown.stroke), Some(StrokeAlign::Center));
     }
     Ok(())
 }
