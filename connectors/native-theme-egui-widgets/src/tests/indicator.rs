@@ -442,6 +442,131 @@ fn a_click_draws_the_hover_line_at_the_check_progress() {
     assert_eq!(at(400.0, vec![]).line(), hovered, "at the end");
 }
 
+/// `#rrggbb` as `breeze_indicator.tsv` writes a colour.
+fn hex(cell: &str) -> Result<egui::Color32, Box<dyn std::error::Error>> {
+    let value = u32::from_str_radix(cell.trim_start_matches('#'), 16)?;
+    let [_, r, g, b] = value.to_be_bytes();
+    Ok(egui::Color32::from_rgb(r, g, b))
+}
+
+/// K211: the pixels Breeze's indicator covers partly (`breeze_indicator.tsv`), at rest, under
+/// the pointer and while the check fades, on the pixels epaint covers alike: at scale 1 and 2,
+/// the one whose own two shares, read with the shape and the line drawn alone, lie nearest the
+/// row's, where both are within `ALIKE`. Every row of the radio button has such a pixel; 42 rows
+/// of the check box have none, its corner pixels, which epaint's rounded corner covers otherwise
+/// (the shares 0.039 and 0.443, 0.859 and 0.671, 0.302 and 0.792, 0.184 and 0.714, 0.992 and
+/// 0.863, and of one row 1 and 0.435), the one disabled row's among them.
+#[test]
+fn partly_covered_pixels_are_breezes() -> TestResult {
+    /// How far a share may lie from the row's: what is between changes a pixel of full
+    /// contrast by 8 of 255.
+    const ALIKE: f32 = 8.0 / 255.0;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../native-theme/tests/vectors/breeze_indicator.tsv");
+    let table = std::fs::read_to_string(path)?;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let mut rows = table.lines().filter(|line| !line.starts_with('#'));
+    let _ = rows.next();
+    let (mut reached, mut missed) = (0, Vec::new());
+    for row in rows {
+        let cells: Vec<&str> = row.split('\t').collect();
+        let [scheme, control, state, check, c, window, s, k, result] = cells.as_slice() else {
+            return Err(format!("columns: {row}").into());
+        };
+        if state.contains("disabled") {
+            // its shares are those of a corner pixel the enabled rows miss too
+            missed.push(row);
+            continue;
+        }
+        let (shape, stroke, ground) = (s.parse::<f32>()?, k.parse::<f32>()?, hex(window)?);
+        let (on, off) = (Check::On, Check::Off);
+        let to = match (state.contains("checked"), state.contains("partial")) {
+            (true, _) => on,
+            (_, true) => Check::Mixed,
+            _ => off,
+        };
+        let from = match (*check, to) {
+            ("none", _) => to,
+            (_, Check::Off) => on,
+            _ => off,
+        };
+        let come = match *c {
+            "none" => None,
+            c => Some(c.parse::<f64>()?),
+        };
+        let share = come.map_or(5.0, |c| if to == off { 1.0 - c } else { c });
+        let shown = Cell::new(from);
+        let is_box = *control == "check";
+        let part = match is_box {
+            true => r.checkbox.indicator(S::NONE),
+            false => r.radio.indicator(S::NONE),
+        };
+        let mut nearest: Option<(f32, egui::Color32)> = None;
+        for scale in [1.0, 2.0] {
+            shown.set(from);
+            let (mut box_of, mut circle_of) = (check_box(&shown), radio(&shown));
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| match is_box {
+                true => box_of(ui),
+                false => circle_of(ui),
+            });
+            if *scheme == "dark" {
+                scene.ctx.set_theme(egui::Theme::Dark);
+            }
+            scene.ctx.set_pixels_per_point(scale);
+            let place = shot(&mut scene, &r, -900.0, vec![]).place;
+            if state.contains("hover") {
+                let _ = scene.at(-800.0, enter(place.center()));
+            }
+            let _ = scene.at(-300.0, vec![]);
+            shown.set(to);
+            let _ = scene.at(0.0, vec![]);
+            let drawn = shot(&mut scene, &r, 100.0 * share, vec![]);
+            let corners = drawn.shapes.iter().find_map(|s| match s {
+                egui::Shape::Rect(b) if b.rect == place => Some(b.corner_radius),
+                _ => None,
+            });
+            let outline = match corners {
+                Some(corners) => Outline::Box(place, corners),
+                None => Outline::Circle(place.center(), 0.5 * place.width()),
+            };
+            let width = crate::reads::stroke_width_of(&part).ok_or("no line")?;
+            let inset = crate::indicator::under_line(&part) * width;
+            let (white, black) = (egui::Color32::WHITE, egui::Color32::BLACK);
+            let [filled, lined] = [
+                outline.filled(inset, white),
+                outline.lined(egui::Stroke::new(width, white)),
+            ]
+            .map(|shape| {
+                let shape = egui::epaint::ClippedShape::new(egui::Rect::EVERYTHING, shape);
+                Picture::of(&scene.ctx, vec![shape])
+            });
+            for at in drawn.picture.centres(place.expand(1.0)) {
+                let [own_s, own_k] =
+                    [&filled, &lined].map(|alone| f32::from(alone.at(black, at).r()) / 255.0);
+                let far = (own_s - shape).abs().max((own_k - stroke).abs());
+                if nearest.is_none_or(|(before, _)| far < before) {
+                    nearest = Some((far, drawn.picture.at(ground, at)));
+                }
+            }
+        }
+        let (far, got) = nearest.ok_or("no pixel")?;
+        if far > ALIKE {
+            missed.push(row);
+            continue;
+        }
+        reached += 1;
+        let want = hex(result)?;
+        assert!(apart(got, want) <= 8, "{row}: {got:?} at {far}");
+    }
+    assert!(
+        missed.iter().all(|row| row.contains("\tcheck\t")),
+        "{missed:#?}"
+    );
+    assert_eq!((reached, missed.len()), (88, 42), "{missed:#?}");
+    Ok(())
+}
+
 /// E16: under less motion than full each state stands whole in its first pass.
 #[test]
 fn reduced_motion_shows_the_end_first() {
