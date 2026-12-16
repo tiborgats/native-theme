@@ -383,7 +383,7 @@ let controls: Column<'_, Message> = column![
   part, the scroll bars, the table's headers and its grid among them, is
   drawn as the theme states it with `DISABLED`, the chosen and the hovered
   row or tab too; the view takes no press, no key and no turn of the wheel,
-  and is no Tab stop.
+  and is no Tab stop, nor is a control in it.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in

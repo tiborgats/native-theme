@@ -66,7 +66,13 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
     Ok(ProgressBarLook {
-        motion: Motion::of(r, fill.transition, "progress_bar.fill(NONE).transition"),
+        // A part that states its fades, or that it has none, changes at
+        // once, its transition not read (S §2.5).
+        motion: Motion::of(
+            r,
+            fill.transition.filter(|_| fill.stated_fades().is_none()),
+            "progress_bar.fill(NONE).transition",
+        ),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
         busy: Look::of(&busy, "progress_bar.fill", None)?,
         label: OneLine::new(r, &bar.label(state), ""),
@@ -83,9 +89,10 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// A progress bar of the theme's look, `progress_bar.track`'s least height
 /// high, iced's own where unstated, the part of it `value` gives filled from
 /// the side reading starts at. A new value is shown at once, or moved to
-/// where the filled part states a `transition`. A part shorter than it is
-/// high is the end of one as long as it is high, cut at the value, so that
-/// its corners stay the groove's (Breeze's `drawProgressBarContentsControl`).
+/// where the filled part states a `transition` and no `fades`. A part
+/// shorter than it is high is the end of one as long as it is high, cut at
+/// the value, so that its corners stay the groove's (Breeze's
+/// `drawProgressBarContentsControl`).
 /// [`Self::label`] shows the value's text beside it.
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of

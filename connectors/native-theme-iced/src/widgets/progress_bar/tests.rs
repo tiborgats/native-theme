@@ -131,6 +131,38 @@ fn a_stated_transition_moves_the_fill() -> TestResult {
     Ok(())
 }
 
+/// A fill that states its fades, or that it has none, is at its new value at
+/// once, whatever transition it states beside them (S §2.5).
+#[test]
+fn a_fill_with_stated_fades_jumps() -> TestResult {
+    use native_theme::{PartPatch, ProgressBarRule, ThemePatch};
+    let slow = Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    };
+    let moving = PartPatch::new().transition(Some(slow));
+    for (part, jumps) in [
+        (moving.clone(), false),
+        (moving.clone().fades(None), true),
+        (moving.fades(Some([].into())), true),
+    ] {
+        let patch = ThemePatch::new().progress_bar(ProgressBarRule::new().fill(part));
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let colour = fill(&progress_bar_look(&r, true)?.fill);
+        let mut window = shown(&r, Some(0.2))?;
+        window
+            .window
+            .rebuild(ProgressBar::new(&r, Some(0.6))?.into());
+        let to = if jumps { 119 } else { 39 };
+        assert_eq!(filled(&mut window, 0, colour), (1..to).collect::<Vec<_>>());
+        assert_eq!(window.redraw, !jumps);
+    }
+    Ok(())
+}
+
 /// A share outside 0 to 1 is held to it, one that is not a number fills
 /// nothing.
 #[test]
