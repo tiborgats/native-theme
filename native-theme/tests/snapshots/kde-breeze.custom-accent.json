@@ -246,6 +246,7 @@
     "drag_threshold_px": 10.0,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": 150,
+    "menu_hover_close_ms": 300,
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null
   },
@@ -1119,7 +1120,19 @@
       ]
     },
     "helper_text": {
-      "base": {}
+      "base": {
+        "color": "#a1a9b1"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#545a60"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {
@@ -1361,7 +1374,19 @@
       ]
     },
     "helper_text": {
-      "base": {}
+      "base": {
+        "color": "#a1a9b1"
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "helper_text": {
+            "color": "#545a60"
+          }
+        }
+      ]
     },
     "step_arrow": {
       "base": {}
@@ -3568,6 +3593,7 @@
     "icon_room": 2.0,
     "sort_arrow_gap": 4.0,
     "header_align": "center",
+    "grid_color_disabled": "#282c30",
     "container": {
       "exclusive": [
         [
@@ -4349,6 +4375,57 @@
           }
         }
       ]
+    },
+    "header_rest": {
+      "base": {
+        "fill": "#31363b",
+        "stroke": {
+          "top": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "right": {
+            "width": 0.0,
+            "paint": "none"
+          },
+          "bottom": {
+            "width": 1.0,
+            "paint": "#eff0f11a"
+          },
+          "left": {
+            "width": 0.0,
+            "paint": "none"
+          }
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "header_rest": {
+            "fill": "#2f3338",
+            "stroke": {
+              "top": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "right": {
+                "width": 0.0,
+                "paint": "none"
+              },
+              "bottom": {
+                "width": 1.0,
+                "paint": "#6e72751a"
+              },
+              "left": {
+                "width": 0.0,
+                "paint": "none"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "sidebar": {
@@ -5105,6 +5182,7 @@
       "delay_ms": 0,
       "timing": "quart_out"
     },
+    "list_enter_reaches_parent": true,
     "field": {
       "exclusive": [
         [

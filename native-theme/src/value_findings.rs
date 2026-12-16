@@ -784,6 +784,7 @@ fn ruled(
         ("list", "header_separator") => style(theme.list.header_separator(q.list()?)),
         ("list", "sort_arrow") => style(theme.list.sort_arrow(q.list()?)),
         ("list", "item_icon") => style(theme.list.item_icon(q.list()?)),
+        ("list", "header_rest") => style(theme.list.header_rest(q.list()?)),
         ("input", "field") => style(theme.input.field(q.input()?)),
         ("input", "text") => style(theme.input.text(q.input()?)),
         ("input", "placeholder") => style(theme.input.placeholder(q.input()?)),

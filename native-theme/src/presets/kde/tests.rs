@@ -3609,6 +3609,7 @@ const KEPT: &[Field] = &[
     ("list_selected_disabled_hover", |c| {
         c.list_selected_disabled_hover
     }),
+    ("list_grid_disabled", |c| c.list_grid_disabled),
     ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
     ("scrollbar_thumb_disabled_bar_hover", |c| {
         c.scrollbar_thumb_disabled_bar_hover
@@ -4127,6 +4128,7 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "group_box_disabled",
             "list_alternate_row",
             "list_alternate_row_disabled",
+            "list_grid_disabled",
             "list_selected_disabled_hover",
             "placeholder_disabled",
             "progress_fill_disabled",
@@ -4343,6 +4345,7 @@ fn derivations_on_breeze_s_own_settings() {
         ("list_selected_disabled_hover", |c| {
             c.list_selected_disabled_hover
         }),
+        ("list_grid_disabled", |c| c.list_grid_disabled),
         ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
         ("scrollbar_thumb_disabled_bar_hover", |c| {
             c.scrollbar_thumb_disabled_bar_hover
@@ -5364,6 +5367,16 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
                 [0xf0f0f0, 0x272a2e],
             ),
             (
+                "list.header_rest",
+                fill(list.header_rest(disabled)),
+                [0xf0f0f0, 0x272a2e],
+            ),
+            (
+                "list.grid_color_disabled",
+                list.grid_color_disabled,
+                [0xbbc0c5, 0x1b1d20],
+            ),
+            (
                 "list.header_label",
                 Some(list.header_label(disabled).color),
                 [0xa8a9aa, 0x6d6f72],
@@ -5463,6 +5476,11 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
                 "list.header_separator",
                 fill(list.header_separator(disabled)).map(|c| c.composite_over(button)),
                 [0xe0e0e1, 0x34373b],
+            ),
+            (
+                "list.header_rest line",
+                side_color(&list.header_rest(disabled).stroke).map(|c| c.composite_over(button)),
+                [0xe9e9e9, 0x2e3134],
             ),
             (
                 "scrollbar.track line",
@@ -5620,6 +5638,7 @@ fn a_disabled_view_s_look_is_the_same_in_every_other_state() {
                     theme.list.row(ListQuery::from(state).alternate(true)),
                     theme.list.highlight(state),
                     theme.list.header(state),
+                    theme.list.header_rest(state),
                     theme.list.header_separator(state),
                     theme.sidebar.container(state),
                     theme.sidebar.item(state),
@@ -6716,12 +6735,97 @@ fn a_segment_is_at_least_square() {
     }
 }
 
+/// The header's row beyond its last section keeps the header's fill and has
+/// a paler line of its own (kde-more.md K227, measured).
+#[test]
+fn the_header_s_rest_has_a_paler_line() -> TestResult {
+    for (theme, [fill, line]) in both_schemes()
+        .iter()
+        .zip([[0xfcfcfc, 0xe6e6e6], [0x292c30, 0x3e4144]])
+    {
+        let scheme = theme.context.scheme;
+        let rest = theme.list.header_rest(WidgetState::NONE);
+        assert_eq!(rest.fill, theme.list.header(WidgetState::NONE).fill);
+        assert_eq!(solid(&rest.fill), Some(hex(fill)), "{scheme:?}");
+        let Stroke::Complex(sides) = &rest.stroke else {
+            return Err("no line on one side".into());
+        };
+        assert_eq!(sides.bottom.width, 1.0);
+        let drawn = side_color(&rest.stroke)
+            .ok_or("no line on one side")?
+            .composite_over(hex(fill));
+        assert!(
+            near_pixel(drawn, line),
+            "{scheme:?}: {:?}",
+            drawn.to_srgb8()
+        );
+    }
+    Ok(())
+}
+
+/// The two kinds of disabled rows look the same: a row of a disabled view and
+/// a disabled row of an enabled one are asked with the same flags, and the
+/// pointer shows on both in the Disabled group's Highlight (kde-more.md K219,
+/// K222).
+#[test]
+fn one_rule_draws_both_kinds_of_disabled_rows() {
+    let hovered = WidgetState::DISABLED | WidgetState::HOVER;
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        for variant in [ListVariant::Plain, ListVariant::Table] {
+            let look = |state: WidgetState| {
+                let part = theme.list.highlight(ListQuery::from(variant).state(state));
+                (part.fill, part.stroke)
+            };
+            let at_rest = look(WidgetState::DISABLED);
+            assert_eq!(
+                at_rest,
+                look(WidgetState::DISABLED | WidgetState::UNFOCUSED_VIEW)
+            );
+            assert_eq!(at_rest.0, Paint::None, "{variant:?}");
+            let shown = look(hovered);
+            assert_eq!(shown, look(hovered | WidgetState::UNFOCUSED_VIEW));
+            assert_eq!(
+                solid(&shown.0),
+                Some(translucent(c.disabled_highlight, BLEND_VALUE)),
+                "{variant:?}"
+            );
+        }
+    }
+}
+
+/// A field's helper text is the window's inactive text, the Disabled group's
+/// in a disabled field; its size is not measured and stays unstated
+/// (kde-more.md K229, measured).
+#[test]
+fn the_helper_text_is_the_window_s_inactive_text() {
+    for (theme, [rest, disabled]) in both_schemes()
+        .iter()
+        .zip([[0x707d8a, 0xb8bfc5], [0xa1a9b1, 0x4a4e53]])
+    {
+        let scheme = theme.context.scheme;
+        for input in [&theme.input, &theme.text_area] {
+            for (state, want) in [
+                (WidgetState::NONE, rest),
+                (WidgetState::FOCUSED, rest),
+                (WidgetState::DISABLED, disabled),
+                (WidgetState::DISABLED | WidgetState::HOVER, disabled),
+            ] {
+                let text = input.helper_text(state);
+                assert_eq!(text.color, hex(want), "{scheme:?} {state:?}");
+                assert!(!text.stated.contains(TextStated::SIZE_PX), "{state:?}");
+            }
+        }
+    }
+}
+
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
-/// K92, K94, K96, K97, K116, K127; backlog 2214, K140).
+/// K92, K94, K96, K97, K116, K127, K185, K225; backlog 2214, K140).
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
         assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
+        assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
         assert_eq!(theme.list.grid_shown, Some(true));
         assert_eq!(theme.list.alternate_rows, Some(false));
         assert_eq!(theme.list.ascending_arrow_up, Some(true));
@@ -7695,6 +7799,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("list_selected_disabled_hover", |c| {
             c.list_selected_disabled_hover
         }),
+        ("list_grid_disabled", |c| c.list_grid_disabled),
         ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
         ("scrollbar_thumb_disabled_bar_hover", |c| {
             c.scrollbar_thumb_disabled_bar_hover

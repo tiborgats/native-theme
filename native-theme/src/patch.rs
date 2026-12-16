@@ -1049,7 +1049,8 @@ impl LayoutPatch {
 }
 
 sparse! {
-    /// A sparse [`UiTimings`]: the tooltip timings it states.
+    /// A sparse [`UiTimings`]: the timings it states of the tooltip and of a
+    /// submenu.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1057,6 +1058,8 @@ sparse! {
         tooltip_linger_ms: opt u32,
         /// `tooltip_hide_per_char`.
         tooltip_hide_per_char: opt TooltipCharTime,
+        /// `menu_hover_close_ms`.
+        menu_hover_close_ms: opt u32,
     }
 }
 
@@ -1072,6 +1075,7 @@ impl TimingsPatch {
             &mut timings.tooltip_hide_per_char,
             self.tooltip_hide_per_char,
         );
+        set_some(&mut timings.menu_hover_close_ms, self.menu_hover_close_ms);
     }
 }
 
@@ -1272,6 +1276,7 @@ widget_patch! {
             header_separator: PartPatch,
             sort_arrow: IconPatch,
             item_icon: IconPatch,
+            header_rest: PartPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1284,6 +1289,7 @@ widget_patch! {
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
             header_align: TitleAlign => none,
+            grid_color_disabled: Color => color,
         }
     }
 }
@@ -1341,6 +1347,7 @@ widget_patch! {
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
+            list_enter_reaches_parent: bool => none,
         }
     }
 }

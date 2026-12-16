@@ -241,6 +241,7 @@
     "drag_threshold_px": null,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": null,
+    "menu_hover_close_ms": null,
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null
   },
@@ -1671,6 +1672,7 @@
     "icon_room": null,
     "sort_arrow_gap": null,
     "header_align": null,
+    "grid_color_disabled": null,
     "container": {
       "base": {
         "fill": "#141218",
@@ -1792,6 +1794,9 @@
       "base": {}
     },
     "item_icon": {
+      "base": {}
+    },
+    "header_rest": {
       "base": {}
     }
   },
@@ -1987,6 +1992,7 @@
     "max_rows": null,
     "swatch": null,
     "list_exit_transition": null,
+    "list_enter_reaches_parent": null,
     "field": {
       "base": {
         "fill": "#141218",

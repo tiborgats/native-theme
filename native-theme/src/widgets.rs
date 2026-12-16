@@ -583,6 +583,9 @@ pub struct ListWidget {
     /// arrow's room; `None` where no source states it (the toolkit's own).
     /// The model has no tree: a tree's header is not stated by this field.
     pub header_align: Option<TitleAlign>,
+    /// The colour of the grid lines of a disabled view; `None` where no
+    /// source states it ([`grid_color`](Self::grid_color)).
+    pub grid_color_disabled: Option<Color>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -592,6 +595,7 @@ pub struct ListWidget {
     pub(crate) header_separator: PartRules<ListMatcher>,
     pub(crate) sort_arrow: IconRules<ListMatcher>,
     pub(crate) item_icon: IconRules<ListMatcher>,
+    pub(crate) header_rest: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -616,6 +620,8 @@ pub struct ListParts {
     pub sort_arrow: IconStyle,
     /// A row's leading icon.
     pub item_icon: IconStyle,
+    /// The column headers' row beyond the last section.
+    pub header_rest: PartStyle,
 }
 
 impl ListWidget {
@@ -647,6 +653,7 @@ impl ListWidget {
             icon_room: None,
             sort_arrow_gap: None,
             header_align: None,
+            grid_color_disabled: None,
             container,
             row,
             highlight,
@@ -656,6 +663,7 @@ impl ListWidget {
             header_separator,
             sort_arrow: unstated_icon(),
             item_icon: unstated_icon(),
+            header_rest: unstated_part(),
         }
     }
 
@@ -677,14 +685,16 @@ impl ListWidget {
     /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
     /// row's height holds its grid line where the grid is shown
     /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
-    /// line's width.
+    /// line's width. The two kinds of disabled rows:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED).
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())
     }
 
     /// The style of the box that marks a hovered or selected row for
-    /// `query`.
+    /// `query`. The two kinds of disabled rows:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED).
     #[must_use]
     pub fn highlight(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.highlight.eval(&query.into())
@@ -734,6 +744,17 @@ impl ListWidget {
         self.item_icon.eval(&query.into())
     }
 
+    /// The style for `query` of the column headers' row beyond the last
+    /// section, where the columns end before the view does: as high as a
+    /// [`header`](Self::header), without text or separator of its own, the
+    /// last section keeping its trailing one. It is asked with `DISABLED` in
+    /// a disabled view and with no other flag. Where it states no fill or no
+    /// stroke, the header's at the same query.
+    #[must_use]
+    pub fn header_rest(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.header_rest.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -748,6 +769,7 @@ impl ListWidget {
             header_separator: self.header_separator.eval(&query),
             sort_arrow: self.sort_arrow.eval(&query),
             item_icon: self.item_icon.eval(&query),
+            header_rest: self.header_rest.eval(&query),
         }
     }
 }
@@ -958,6 +980,7 @@ impl ResolvedTheme {
             ),
             ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
             ("list.item_icon", self.list.item_icon.dead_rules()),
+            ("list.header_rest", self.list.header_rest.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),

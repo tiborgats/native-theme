@@ -1146,6 +1146,7 @@ mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
+menu_hover_close_ms = 450
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
@@ -1208,6 +1209,10 @@ icon_size = 20.0
 icon_room = 4.0
 sort_arrow_gap = 6.0
 header_align = "start"
+grid_color_disabled = "#ff0000"
+
+[[widgets.list.rules]]
+header_rest.fill = "#00ff00"
 
 [[widgets.list.rules]]
 states = ["hover"]
@@ -1231,6 +1236,7 @@ row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
 swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+list_enter_reaches_parent = false
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
@@ -1328,6 +1334,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
+    assert_eq!(resolved.timings.menu_hover_close_ms, Some(450));
     assert_eq!(
         resolved.timings.tooltip_hide_per_char,
         Some(TooltipCharTime::new(50, 80))
@@ -1371,6 +1378,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.tooltip.exit_transition, quart);
     assert_eq!(resolved.popover.exit_transition, quart);
     assert_eq!(resolved.combo_box.list_exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1414,6 +1422,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
     let item_icon = resolved.list.item_icon(WidgetState::DISABLED);
     assert_eq!(item_icon.opacity, 0.25);
     assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
+    let header_rest = resolved.list.header_rest(WidgetState::NONE);
+    assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
@@ -1542,6 +1553,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(marks.mixed);
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(timings.menu_hover_close_ms);
+    differs_from_base!(list.grid_color_disabled);
+    differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
     differs_from_base!(slider.tick_length_above_only);

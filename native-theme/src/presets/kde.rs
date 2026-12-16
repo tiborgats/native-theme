@@ -481,6 +481,8 @@ struct SchemeColors {
     /// The selected row of a disabled view under the pointer: the Disabled
     /// group's Highlight, `lighter(110)`.
     list_selected_disabled_hover: Color,
+    /// The grid of a disabled table: `list_grid` from the Disabled group.
+    list_grid_disabled: Color,
     /// The handle of a disabled view with the pointer off the bar, and with it
     /// anywhere on the bar: `scrollbar_thumb`'s and `scrollbar_thumb_bar_hover`'s
     /// overlays from the Disabled group.
@@ -1151,6 +1153,11 @@ const LIGHT: SchemeColors = SchemeColors {
     // (measured): the Disabled Highlight's `lighter(110)`, in Qt's 16 bits (breezestyle.cpp
     // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
     list_selected_disabled_hover: srgb8(0xfafc_feff),
+    // `list.grid_color_disabled`: kde-more.md K222, K226 (measured): the Disabled group's
+    // QPalette::Mid, `list.grid_color`'s MidShade of the Disabled Window (qtableview.cpp
+    // `QTableView::paintEvent` at qtbase v6.12.1; kcolorscheme.cpp `KColorScheme::shade` at
+    // kcolorscheme 27066d4)
+    list_grid_disabled: srgb8(0xbbc0_c5ff),
     // `scrollbar.thumb` DISABLED, the pointer off and on the bar: kde-more.md K222 (measured): the
     // Disabled WindowText at 0.175 and 0.25 over the Disabled Window, in Qt's 16 bits
     // (breezehelper.cpp `scrollBarHandleColor`, `renderScrollBarHandle`, breezestyle.cpp
@@ -1770,6 +1777,8 @@ const DARK: SchemeColors = SchemeColors {
     // `list.highlight` and `sidebar.item` DISABLED, selected and hovered: kde-more.md K222
     // (measured), in Qt's 16 bits as in the light scheme: 8-bit arithmetic gives #222428
     list_selected_disabled_hover: srgb8(0x2225_28ff),
+    // `list.grid_color_disabled`: kde-more.md K222, K226 (measured), as in the light scheme
+    list_grid_disabled: srgb8(0x1b1d_20ff),
     // `scrollbar.thumb` DISABLED, the pointer off and on the bar: kde-more.md K222 (measured), as
     // in the light scheme
     scrollbar_thumb_disabled: srgb8(0x2c2e_31ff),
@@ -2085,6 +2094,13 @@ const TOOLTIP_RESHOW_MS: u32 = 2000;
 // `timings.menu_hover_open_ms`: kde-more.md K83: `SH_Menu_SubMenuPopupDelay` 150 (breezestyle.cpp
 // at breeze v6.8.4)
 const MENU_HOVER_OPEN_MS: u32 = 150;
+
+/// How long an open submenu stays after the pointer left its row for another
+/// row, in milliseconds.
+// `timings.menu_hover_close_ms`: kde-more.md K225 (measured):
+// `SH_Menu_SubMenuSloppyCloseTimeout` 300 (kstyle.cpp `KStyle::styleHint` at frameworkintegration
+// v6.33.0; qmenu_p.h `QMenuSloppyState` at qtbase v6.12.1)
+const MENU_HOVER_CLOSE_MS: u32 = 300;
 
 /// The double-click interval where the desktop states none, in milliseconds.
 // `timings.double_click_ms`: kde-more.md K83: 400 (khintssettings.cpp at plasma-integration
@@ -2542,6 +2558,11 @@ const TABLE_CELL_HOVER_LINE_WIDTH: f32 = 0.5;
 // section's own last row (breezestyle.cpp `Style::drawHeaderSectionControl` at breeze v6.8.4;
 // measured 2026-12-15, `widgets_{light,dark}.png`: line row 333)
 const LIST_HEADER_LINE_WIDTH: f32 = 1.0;
+
+/// The alpha of the line under a header beyond its last section.
+// `list.header_rest` stroke: kde-more.md K227: `alphaColor(ButtonText, 0.1)` (breezestyle.cpp
+// `drawHeaderEmptyAreaControl` at breeze v6.8.4)
+const LIST_HEADER_REST_LINE_ALPHA: f32 = 0.1;
 
 /// A column header's padding above, left and right.
 // `list.header` padding: kde.md B22: `Header_MarginWidth` 6 round the contents, the label 6 from
@@ -5178,6 +5199,15 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
             Color::from_srgb8(r, g, b, a)
         }),
     );
+    // kde-more.md K222, K226: KColorScheme's MidShade of the Disabled Window.
+    let contrast = c.contrast as f32;
+    replace(
+        &mut c.list_grid_disabled,
+        rule.given([s.window_bg]).map(|[window]| {
+            let window = disabled_q(window, window, background, &fx);
+            eight_bit(kde_shade(window, KdeShadeRole::Mid, contrast))
+        }),
+    );
     let disabled_handle = |alpha: f32| {
         rule.given([s.window_bg, s.window_fg]).map(|[bg, fg]| {
             let [r, g, b, _] = disabled_q(fg, bg, foreground, &fx);
@@ -5658,6 +5688,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .or(Some(DRAG_THRESHOLD_PX)),
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
+            menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
         },
@@ -7637,6 +7668,28 @@ fn list(
             [fill(disabled_header_line)],
         )
         .build();
+    // `list.header_rest`: kde-more.md K227 (measured): the header's fill, its line in the group's
+    // ButtonText at 0.1, not the sections' WindowText (breezestyle.cpp
+    // `drawHeaderEmptyAreaControl` at breeze v6.8.4)
+    let header_rest = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.button_background),
+            bottom_line(
+                LIST_HEADER_LINE_WIDTH,
+                translucent(c.button_foreground, LIST_HEADER_REST_LINE_ALPHA),
+            ),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                fill(c.button_disabled_background),
+                bottom_line(
+                    LIST_HEADER_LINE_WIDTH,
+                    translucent(c.button_disabled_foreground, LIST_HEADER_REST_LINE_ALPHA),
+                ),
+            ],
+        )
+        .build();
     let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
@@ -7670,6 +7723,8 @@ fn list(
     list.sort_arrow = sort_arrow;
     list.sort_arrow_gap = Some(LIST_SORT_ARROW_GAP);
     list.item_icon = item_icon;
+    list.header_rest = header_rest;
+    list.grid_color_disabled = Some(c.list_grid_disabled);
     // `list.header_align`: kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres
     // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each
     // side of its 100 (qtableview.cpp, qheaderview.cpp at qtbase v6.12.1)
@@ -8084,12 +8139,23 @@ fn input(
             [TextProp::Color(c.placeholder_disabled)],
         )
         .build();
+    // `input.helper_text`, `text_area.helper_text` colour: kde-more.md K229 (measured): Kirigami's
+    // `disabledTextColor`, the Window set's ForegroundInactive, from the Disabled group in a
+    // disabled field, the colour of a disabled segment's label (FormTextFieldDelegate.qml at
+    // kirigami-addons v1.16.2; plasmadesktoptheme.cpp `syncColors` at kirigami v6.33.0)
+    let helper_text = RuleBuilder::new(TextStyle::default())
+        .base([TextProp::Color(c.window_foreground_muted)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.segment_disabled_foreground)],
+        )
+        .build();
     InputWidget::new(
         WidgetOrigin::Native,
         field,
         text,
         placeholder,
-        RuleBuilder::new(TextStyle::default()).build(),
+        helper_text,
         // `input.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44, B14: 1.0, a disabled
         // field is drawn in the Disabled group's colours, not faded
         Some(roles.disabled_opacity),
@@ -10096,6 +10162,10 @@ fn combo_box(
         COMBO_SWATCH_MAX_ROWS,
     ));
     combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
+    // `combo_box.list_enter_reaches_parent`: kde-more.md K185 (measured): the press that chose the
+    // row and closed the list reaches the parent (qcombobox.cpp
+    // `QComboBoxPrivateContainer::eventFilter`, `QComboBox::keyPressEvent` at qtbase v6.12.1)
+    combo_box.list_enter_reaches_parent = Some(true);
     combo_box
 }
 
