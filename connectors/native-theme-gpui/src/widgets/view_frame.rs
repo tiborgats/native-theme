@@ -3,17 +3,20 @@
 //! colour of its own.
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, StyleRefinement, Styled, Window, div, px,
+    AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement, RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 use gpui_component::StyledExt as _;
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
+use super::button::bands_inside;
 use super::frame::{Fading, padding_inside};
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
-    states_own_focus,
+    ring_corners, states_own_focus,
 };
+use crate::PILL_RADIUS;
 
 const HOME: &str = "list.container";
 
@@ -21,13 +24,21 @@ const HOME: &str = "list.container";
 /// line and its padding, the line hovered while the pointer is over the view
 /// and focused while the view has the focus ([`ViewFrame::of_view`]), each
 /// by the fades or the transition the theme states (kde-breeze's: kde-more.md
-/// K162, K194); and the focus indicator where the theme states one of its
-/// own for it.
+/// K162, K194). Where the theme states neither a focused line nor a focus
+/// indicator for it, its global one (`focus_ring`) is drawn round the frame
+/// for a focus that followed a key, so a view shows its focus under every
+/// theme.
 ///
 /// Its children, the view and its scroll bars, lie inside the line and the
 /// padding, below one another. gpui-component's `DataTable` draws a line and
 /// a focus ring of its own, which `DataTable::bordered` and
 /// `FocusableExt::focus_ring` take away.
+///
+/// Where the frame's corners are so round that the view's own would lie over
+/// its line (Adwaita's), GPUI Fast cuts the children by the line's inner
+/// edge. Official GPUI clips to a rectangle alone, so there the children are
+/// moved in until their corners touch that edge, the frame's fill round
+/// them.
 ///
 /// Its `Styled` style refines the frame, after the widget's own. Without a
 /// native theme, or where the theme states a frame gpui cannot draw
@@ -35,6 +46,7 @@ const HOME: &str = "list.container";
 pub struct ViewFrame {
     id: ElementId,
     view: Option<FocusHandle>,
+    focused: bool,
     disabled: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
@@ -47,6 +59,7 @@ impl ViewFrame {
         Self {
             id: id.into(),
             view: None,
+            focused: false,
             disabled: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
@@ -54,15 +67,26 @@ impl ViewFrame {
     }
 
     /// The view inside takes the keyboard focus by `handle`: the frame is
-    /// drawn focused while it, or a part of it, has the focus.
+    /// drawn focused while it, or a part of it, has the focus, and a press on
+    /// the frame that nothing inside it answers gives it the focus, as Qt's
+    /// frame is part of its view.
     #[must_use]
     pub fn of_view(mut self, handle: &FocusHandle) -> Self {
         self.view = Some(handle.clone());
         self
     }
 
-    /// Whether the view is disabled: its frame then follows neither the
-    /// pointer nor the focus.
+    /// Whether the view has the keyboard focus, for one whose focus lies
+    /// outside the handle given to [`ViewFrame::of_view`]: a list searched
+    /// from a field beside it. By default that handle alone tells.
+    #[must_use]
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    /// Whether the view is disabled: its frame is then asked `DISABLED`, and
+    /// takes and shows no focus.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -83,74 +107,198 @@ impl ParentElement for ViewFrame {
 }
 
 /// `list.container` of a list, a table or a tree alike.
-fn container(r: &ResolvedTheme, state: WidgetState) -> native_theme::PartStyle {
+fn container(r: &ResolvedTheme, state: WidgetState) -> PartStyle {
     r.list.container(state)
+}
+
+/// `element` with the corner radii top left, top right, bottom right, bottom
+/// left.
+fn rounded<E: Styled>(element: E, radii: [f32; 4]) -> E {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
+    element
+        .rounded_tl(top_left)
+        .rounded_tr(top_right)
+        .rounded_br(bottom_right)
+        .rounded_bl(bottom_left)
+}
+
+/// Whether the theme states a line of its own for the focused frame.
+fn states_focused_line(r: &ResolvedTheme, by_key: bool) -> bool {
+    container(r, focus_state(by_key))
+        .from_state
+        .contains(PartStated::STROKE)
+}
+
+/// How far the corner of a view may lie over the inner edge of its frame's
+/// line, in logical pixels, before it is kept off it: less than half a
+/// pixel shows on no whole one, and Breeze's own square viewport lies 0.24
+/// over.
+const OVER: f32 = 0.5;
+
+/// Where a view lies in its frame, top, right, bottom and left.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Room {
+    /// The frame's own corner radii, which its focus indicator follows, in
+    /// the order of `cut`.
+    corners: [f32; 4],
+    pub(super) line: [f32; 4],
+    /// From the line's inner edge to the view.
+    pub(super) inside: [f32; 4],
+    /// The radii of the line's inner edge, top left, top right, bottom right
+    /// and bottom left, which the view is cut by; `None` where its corners
+    /// stay off the line.
+    pub(super) cut: Option<[f32; 4]>,
+}
+
+impl Room {
+    /// In the frame `part` draws; `cuts` where the engine clips to round
+    /// corners, else the view is moved in from them.
+    pub(super) fn of(part: &PartStyle, cuts: bool) -> Self {
+        let line = bands_inside(part, HOME).map(Option::unwrap_or_default);
+        let full = padding_inside(part, [0.0; 4], HOME);
+        let mut inside = full;
+        for (inside, line) in inside.iter_mut().zip(line) {
+            *inside -= line;
+        }
+        let radii = if part.stated.contains(PartStated::CORNERS) {
+            ring_corners(&part.corners, HOME).unwrap_or_default()
+        } else {
+            [0.0; 4]
+        };
+        // A pill's radius is its box's, which is not known here.
+        let radii = radii.map(|radius| if radius < PILL_RADIUS { radius } else { 0.0 });
+        let [top, right, bottom, left] = line;
+        let [to_top, to_right, to_bottom, to_left] = full;
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        // Each corner's radius, its two lines and how far the view lies from
+        // the frame's two edges; and how far past the line's inner edge its
+        // corner reaches, so how far in it has to move.
+        let corner = |radius: f32, lines: [f32; 2], view: [f32; 2]| {
+            let edge = (radius - lines[0].max(lines[1])).max(0.0);
+            let [x, y] = view.map(|at| radius - at);
+            let over = x > 0.0 && y > 0.0 && x.hypot(y) - edge >= OVER;
+            let by = x.max(y) - edge * std::f32::consts::FRAC_1_SQRT_2;
+            (edge, over.then_some(by))
+        };
+        let corners = [
+            corner(top_left, [top, left], [to_top, to_left]),
+            corner(top_right, [top, right], [to_top, to_right]),
+            corner(bottom_right, [bottom, right], [to_bottom, to_right]),
+            corner(bottom_left, [bottom, left], [to_bottom, to_left]),
+        ];
+        let over = corners.iter().any(|(_, by)| by.is_some());
+        if over && !cuts {
+            let [top_left, top_right, bottom_right, bottom_left] =
+                corners.map(|(_, by)| by.unwrap_or_default());
+            let moved = [
+                top_left.max(top_right),
+                top_right.max(bottom_right),
+                bottom_right.max(bottom_left),
+                bottom_left.max(top_left),
+            ];
+            for (inside, moved) in inside.iter_mut().zip(moved) {
+                *inside += moved;
+            }
+        }
+        Self {
+            corners: radii,
+            line,
+            inside,
+            cut: (over && cuts).then(|| corners.map(|(edge, _)| edge)),
+        }
+    }
 }
 
 impl RenderOnce for ViewFrame {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let focused = self
-            .view
-            .as_ref()
-            .is_some_and(|view| view.contains_focused(window, cx));
+        let disabled = self.disabled;
+        let focused = !disabled
+            && (self.focused
+                || self
+                    .view
+                    .as_ref()
+                    .is_some_and(|view| view.contains_focused(window, cx)));
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         let state = match seen {
-            _ if self.disabled => WidgetState::DISABLED,
+            _ if disabled => WidgetState::DISABLED,
             Some(by_key) => focus_state(by_key),
             None => WidgetState::NONE,
         };
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-            let at = |state| container(r, state);
-            let frame = if self.disabled {
-                PartFrame::new(&at(state), HOME).ok()?
-            } else {
-                let parts = FrameParts::pointed(state, at);
-                PartFrame::answering((self.id.clone(), "frame"), &parts, HOME)
-                    .ok()?
-                    .fading(Fading::of(r, state, container))
+            let parts = FrameParts::pointed(state, |state| container(r, state));
+            // The id, and so what the view keeps in it, holds while the view
+            // is disabled.
+            let frame = PartFrame::answering((self.id.clone(), "frame"), &parts, HOME).ok()?;
+            let frame = match Fading::of(r, state, container) {
+                fading if !disabled => frame.fading(fading),
+                _ => frame,
             };
-            let padding = padding_inside(&at(WidgetState::NONE), [0.0; 4], HOME);
-            Some((frame, padding))
+            let rest = container(r, WidgetState::NONE);
+            Some((frame, Room::of(&rest, cfg!(feature = "gpui-fast"))))
         });
-        let ring = seen.filter(|_| !self.disabled).and_then(|by_key| {
+        let ring = seen.and_then(|by_key| {
             let theme = ThemeSource::of(cx)?;
             let ThemeSource::Next(r) = theme;
-            states_own_focus(r, by_key, container)
+            (states_own_focus(r, by_key, container) || !states_focused_line(r, by_key))
                 .then(|| theme.ring(by_key, OwnTrigger::KeyboardOnly, container, RingHomes::VIEW))
                 .flatten()
         });
         let name = self.id.clone();
-        let style = self.style;
-        match framed {
-            Some((frame, [top, right, bottom, left])) => {
-                let frame = frame
-                    .flex()
-                    .flex_col()
-                    .pt(px(top))
-                    .pr(px(right))
-                    .pb(px(bottom))
-                    .pl(px(left))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full()
-                            .debug_selector(move || format!("{name}-frame")),
-                    )
-                    .children(self.children)
-                    .refine_style(&style);
-                match ring {
-                    Some(ring) => ring.draw(frame, window).into_any_element(),
-                    None => frame.into_any_element(),
-                }
-            }
-            None => div()
+        let view = self.view.filter(|_| !disabled);
+        let Some((frame, room)) = framed else {
+            return div()
                 .flex()
                 .flex_col()
                 .children(self.children)
-                .refine_style(&style)
-                .into_any_element(),
+                .refine_style(&self.style)
+                .into_any_element();
+        };
+        let [line_top, line_right, line_bottom, line_left] = room.line.map(px);
+        let [top, right, bottom, left] = room.inside.map(px);
+        let frame = rounded(frame, room.corners)
+            .flex()
+            .flex_col()
+            .pt(line_top)
+            .pr(line_right)
+            .pb(line_bottom)
+            .pl(line_left)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .when_some(view, |whole, view| {
+                        whole.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            if !window.default_prevented() && !view.contains_focused(window, cx) {
+                                window.focus(&view, cx);
+                                window.prevent_default();
+                            }
+                        })
+                    })
+                    .debug_selector(move || format!("{name}-frame")),
+            )
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_auto()
+                    .min_h_0()
+                    .w_full()
+                    .pt(top)
+                    .pr(right)
+                    .pb(bottom)
+                    .pl(left)
+                    .when_some(room.cut, |content, radii| {
+                        rounded(content.overflow_hidden(), radii)
+                    })
+                    .children(self.children),
+            )
+            .refine_style(&self.style);
+        match ring {
+            Some(ring) => ring.draw(frame, window).into_any_element(),
+            None => frame.into_any_element(),
         }
     }
 }

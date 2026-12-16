@@ -56,6 +56,7 @@ mod tables;
 mod text_fields;
 mod toggles;
 mod tooltips;
+mod view_frames;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
