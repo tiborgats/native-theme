@@ -56,6 +56,8 @@ pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
 pub use text_area::TextArea;
 pub use text_field::TextField;
+#[cfg(test)]
+pub(crate) use text_field::tests::{El, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};

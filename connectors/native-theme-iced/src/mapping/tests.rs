@@ -1635,6 +1635,81 @@ fn control_line_height_reaches_the_stated_minimum() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze lays its texts at the lines it states, which no multiplier
+/// changes (S §3.1; kde-more.md K173, K174, measured: Qt's text line):
+/// five rows of a list's label in `list.row`'s padding stand at 24·k, each
+/// 24 high, as Breeze's rows in a framed list's viewport (0, 24, 48, 72,
+/// 96); a body text of three lines is 54 high, the first title's line 25
+/// and the monospace line 16.
+#[cfg(feature = "widgets")]
+#[test]
+fn kde_texts_stand_on_their_stated_lines() -> TestResult {
+    use iced_core::Padding;
+    use iced_core::text::LineHeight;
+    use iced_widget::{column, container, text};
+    use native_theme::WidgetState;
+
+    use crate::widgets::{El, Window};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let absolute = |line: LineHeight| match line {
+        LineHeight::Absolute(px) => px.0,
+        LineHeight::Relative(_) => f32::NAN,
+    };
+    let label = r.list.item_label(WidgetState::NONE);
+    let [top, right, bottom, left] = super::padding_of(&r.list.row(WidgetState::NONE));
+    let pad = Padding {
+        top: top.ok_or("no top padding")?,
+        right: right.ok_or("no right padding")?,
+        bottom: bottom.ok_or("no bottom padding")?,
+        left: left.ok_or("no left padding")?,
+    };
+    let line = super::text_line_height(&r, &label, 0.0, pad);
+    let rows: Vec<El<'_>> = (0..5)
+        .map(|k| {
+            container(
+                text(format!("Row {k}"))
+                    .size(label.size_px)
+                    .line_height(line),
+            )
+            .padding(pad)
+            .into()
+        })
+        .collect();
+    let window = Window::new(column(rows).into(), iced_core::Size::new(200.0, 400.0))?;
+    let tops: Vec<(f32, f32)> = iced_core::Layout::new(&window.node)
+        .children()
+        .map(|row| (row.bounds().y, row.bounds().height))
+        .collect();
+    assert_eq!(
+        tops,
+        (0..5_u8)
+            .map(|k| (24.0 * f32::from(k), 24.0))
+            .collect::<Vec<_>>()
+    );
+
+    let body = &r.typography.body;
+    let three = text("one\ntwo\nthree")
+        .size(body.size_px)
+        .line_height(super::text_line_height(&r, body, 0.0, Padding::ZERO));
+    let window = Window::new(three.into(), iced_core::Size::new(200.0, 400.0))?;
+    assert_eq!(window.node.bounds().height, 54.0, "three body lines");
+
+    let title = r.typography.title1.as_ref().ok_or("no first title")?;
+    let lines = [
+        (title, 25.0, "the first title"),
+        (&r.typography.monospace, 16.0, "the monospace font"),
+    ];
+    for (style, want, what) in lines {
+        assert_eq!(
+            absolute(super::text_line_height(&r, style, 0.0, Padding::ZERO)),
+            want,
+            "{what}"
+        );
+    }
+    Ok(())
+}
+
 /// kde-breeze's button is 82 wide outer at the least, with no least height
 /// (issue #4's `Z1`), 6 + 1 on every side: its content is 68 wide at the
 /// least, and has no least height.
