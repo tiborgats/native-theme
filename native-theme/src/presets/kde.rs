@@ -3197,8 +3197,8 @@ const COMBO_SWATCH_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
 
 /// The start of a colour combo box's row text inside its swatch's room.
 // `combo_box.swatch.text_inset`: kde-more.md K214 (measured 2026-12-16): the text drawn top left in
-// `innerrect.adjusted(1, 1, -1, -1)` (kcolorcombo.cpp `KColorComboDelegate::paint` at
-// kwidgetsaddons v6.33.0)
+// `innerrect.adjusted(1, 1, -1, -1)`, from the row's left in both directions (kcolorcombo.cpp
+// `KColorComboDelegate::paint` at kwidgetsaddons v6.33.0)
 const COMBO_SWATCH_TEXT_INSET: f32 = 1.0;
 
 /// The HSV value above which the text over a swatch is black.
@@ -6852,8 +6852,9 @@ fn radio(
 /// `drawPanelItemViewItemPrimitive` draws them for a list's row and a side
 /// bar's item: at once, hovered in `hover` with its line `hover_frame`,
 /// selected in the selection's colours, lighter under the pointer, and in a
-/// view without the focus from the inactive selection colour; the corners
-/// stated only by the rules that draw one.
+/// view without the focus from the inactive selection colour, a disabled row
+/// hovered in the disabled one; the corners stated only by the rules that
+/// draw one.
 fn row_highlight<M: Default>(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6868,6 +6869,7 @@ fn row_highlight<M: Default>(
     // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
     // (docs/evidence/breeze-offscreen/2026-12-01/).
     let inactive_highlight = c.selection_unfocused_background;
+    let disabled_highlight = c.switch_disabled_on_frame;
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     let corners = PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS));
     // A pressed row draws the hovered row's highlight: drawPanelItemViewItemPrimitive reads
@@ -6905,6 +6907,20 @@ fn row_highlight<M: Default>(
                 layout,
                 translucent(inactive_highlight, LIST_HOVER_OUTLINE_ALPHA),
             )],
+        )
+        // `list.highlight` on a disabled row, hovered and not selected: kde-more.md K219 (measured
+        // on a `KColorCombo`'s list): the Disabled group's Highlight at the hovered row's alphas,
+        // in a view with or without the focus; a press adds nothing (breezestyle.cpp
+        // `drawPanelItemViewItemPrimitive`, `colorGroup` at breeze v6.8.4)
+        .rules(
+            pointer(WidgetState::DISABLED).map(|s| s.except(WidgetState::SELECTED)),
+            [
+                fill(translucent(disabled_highlight, BLEND_VALUE)),
+                outline(
+                    layout,
+                    translucent(disabled_highlight, LIST_HOVER_OUTLINE_ALPHA),
+                ),
+            ],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -7093,6 +7109,13 @@ fn list(
             hovered_cell(WidgetState::UNFOCUSED_VIEW),
             [cell_line(translucent(
                 c.selection_unfocused_background,
+                LIST_HOVER_OUTLINE_ALPHA,
+            ))],
+        )
+        .rules(
+            hovered_cell(WidgetState::DISABLED),
+            [cell_line(translucent(
+                c.switch_disabled_on_frame,
                 LIST_HOVER_OUTLINE_ALPHA,
             ))],
         )
@@ -9272,10 +9295,10 @@ fn combo_box(
             ],
         )
         .build();
-    // `combo_box.item_label`: kde-more.md K132: the text in the Text colour, unchanged in every
-    // state, the current row's too (breezestyle.cpp `ComboBoxItemDelegate`, qitemdelegate.cpp at
-    // qtbase v6.12.1; measured 2026-12-15, `views_{light,dark}_x{1,2}.txt` section 6: the current
-    // row's text #232629 on #bcdff1)
+    // `combo_box.item_label`: kde-more.md K132: the text in the Text colour, the current row's too
+    // (breezestyle.cpp `ComboBoxItemDelegate`, qitemdelegate.cpp at qtbase v6.12.1; measured
+    // 2026-12-15, `views_{light,dark}_x{1,2}.txt` section 6: the current row's text #232629 on
+    // #bcdff1)
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
         .rules(
             [
@@ -9284,6 +9307,12 @@ fn combo_box(
                 RuleSelector::on(WidgetState::SELECTED),
             ],
             [TextProp::Color(c.view_foreground)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            // `combo_box.item_label` DISABLED: kde-more.md K219 (measured 2026-12-16): the Disabled
+            // group's Text under the pointer, held and current too
+            [TextProp::Color(c.view_disabled_foreground)],
         )
         .build();
     // Hovered and pressed, the label as at rest: drawComboBoxLabelControl letters a framed combo
@@ -9380,13 +9409,15 @@ fn combo_box(
                 RuleSelector::on(WidgetState::HOVER),
                 RuleSelector::on(WidgetState::PRESSED),
                 RuleSelector::on(WidgetState::SELECTED),
-            ],
+            ]
+            .map(|s| s.except(WidgetState::DISABLED)),
             // `combo_box.item`: kde-more.md K132, K143: the pointer's row is the current one,
             // filled with Highlight at Blend_Value 0.3 in an opaque 1 px line of Highlight, where a
             // plain list's hovered row has its line at 0.8; the delegate draws it on
             // `State_Selected`, so the current row the keyboard moves looks the same; a press
             // changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
-            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); a disabled row draws none
+            // (K219, measured)
             [
                 fill(translucent(c.selection_background, BLEND_VALUE)),
                 outline(layout, c.selection_background),

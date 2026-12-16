@@ -39,7 +39,9 @@ pub struct ColorSwatch {
     /// highlight's margin, under the box.
     pub highlight_margin: Edges,
     /// A row's text, alone or over its box, starts this far inside the box's
-    /// room at the leading side and at the top, in logical pixels; it is not
+    /// room from the row's left, in both directions (a `KColorCombo`'s own
+    /// drawing; a plain combo box's text moves to the right under
+    /// right-to-left), and from the top, in logical pixels; it is not
     /// centred.
     pub text_inset: f32,
     /// A text over a colour's box is black where the greatest of the

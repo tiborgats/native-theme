@@ -5027,6 +5027,97 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     }
 }
 
+/// The pixels of a disabled row in a combo box's open list (kde-more.md K219, `out_m4_*`): the
+/// panel, the text, and under the pointer a colour row's highlight, its fill, its line at scale 1
+/// and the line's outer and inner device pixel at scale 2.
+struct DisabledRow {
+    panel: u32,
+    text: u32,
+    fill: u32,
+    line: u32,
+    outer: u32,
+    inner: u32,
+}
+
+/// A disabled row of a combo box's list is lettered in the Disabled Text in every state; a plain
+/// one draws no highlight in any, and a colour combo box's, a list's row, draws under the pointer
+/// the hovered row's highlight in the Disabled group's Highlight, held the same, in a view with or
+/// without the focus, each pixel the measured one within a step (kde-more.md K219).
+#[test]
+fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
+    let disabled = WidgetState::DISABLED;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let rows = [
+        DisabledRow {
+            panel: 0xf4f5f5,
+            text: 0xaaabac,
+            fill: 0xeef0f0,
+            line: 0xe6e8ea,
+            outer: 0xe7e8ea,
+            inner: 0xe6e7e9,
+        },
+        DisabledRow {
+            panel: 0x1c1f22,
+            text: 0x606263,
+            fill: 0x1d2023,
+            line: 0x1e2124,
+            outer: 0x1e2124,
+            inner: 0x1e2124,
+        },
+    ];
+    for (theme, want) in both_schemes().iter().zip(rows) {
+        let scheme = theme.context.scheme;
+        let combo_box = &theme.combo_box;
+        for state in [
+            disabled,
+            disabled | hover,
+            disabled | hover | pressed,
+            disabled | WidgetState::SELECTED,
+        ] {
+            let text = hex(want.text);
+            assert_eq!(combo_box.item_label(state).color, text, "{state:?}");
+            assert_eq!(theme.list.item_label(state).color, text, "{state:?}");
+            let row = combo_box.item(state);
+            assert_eq!(row.fill, Paint::None, "{scheme:?} {state:?}");
+            assert_eq!(row.stroke, Stroke::None, "{scheme:?} {state:?}");
+        }
+        assert_eq!(theme.list.highlight(disabled).fill, Paint::None);
+        assert_eq!(theme.list.highlight(disabled).stroke, Stroke::None);
+        let row = theme.list.highlight(disabled | hover);
+        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        for state in [
+            disabled | pressed,
+            disabled | hover | pressed,
+            disabled | unfocused | hover,
+        ] {
+            let other = theme.list.highlight(state);
+            assert_eq!(other.fill, row.fill, "{scheme:?} {state:?}");
+            assert_eq!(other.stroke, row.stroke, "{scheme:?} {state:?}");
+            assert_eq!(other.corners, row.corners, "{scheme:?} {state:?}");
+        }
+        let item = theme.sidebar.item(disabled | hover);
+        assert_eq!((&item.fill, &item.stroke), (&row.fill, &row.stroke));
+        let panel = combo_box.list(WidgetState::NONE).fill;
+        assert_eq!(solid(&panel), Some(hex(want.panel)), "{scheme:?}");
+        let fill = solid(&row.fill).ok_or("no solid fill")?;
+        let line = outline_color(&row.stroke).ok_or("no uniform line")?;
+        let panel = hex(want.panel);
+        for (name, got, want) in [
+            ("fill", fill.composite_over(panel), want.fill),
+            ("line", edge(panel, fill, line, 0.5), want.line),
+            ("outer", edge(panel, fill, line, 0.0), want.outer),
+            ("inner", edge(panel, fill, line, 1.0), want.inner),
+        ] {
+            assert!(
+                near_pixel(got, want),
+                "{scheme:?} {name}: {:?}, measured {want:06x}",
+                got.to_srgb8()
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A menu's rows touch: QMenu lays each item right below the one before, and Breeze's room round
 /// the text is the item's own padding, so the item states a margin of none in every state.
 #[test]
@@ -8163,7 +8254,14 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
                 .highlight(ListQuery::from(ListVariant::Table).state(state))
         };
         let row = |state| theme.list.highlight(ListQuery::new(state));
-        for state in [hover, pressed, unfocused | hover, unfocused | pressed] {
+        for state in [
+            hover,
+            pressed,
+            unfocused | hover,
+            unfocused | pressed,
+            WidgetState::DISABLED | hover,
+            WidgetState::DISABLED | unfocused | pressed,
+        ] {
             assert_eq!(
                 Some(cell(state).stroke),
                 outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
