@@ -1412,6 +1412,11 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         (
             "combo_box.edit_chevron.fades",
             r.combo_box.edit_chevron(REST),
+            IconStated::COLOR,
+        ),
+        (
+            "combo_box.chevron.fades",
+            r.combo_box.chevron(REST),
             IconStated::default(),
         ),
     ];

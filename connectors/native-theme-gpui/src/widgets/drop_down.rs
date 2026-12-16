@@ -29,7 +29,7 @@ use native_theme::{
     ResolvedTheme, TextStyle, WidgetState,
 };
 
-use super::frame::{Fade, FramePointer, Motion, pointer_area};
+use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
 use super::popup::Inert;
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
@@ -1912,7 +1912,8 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
 
 /// An editable combo box's arrow (K160): `combo_box.edit_chevron` at `at`,
 /// under the pointer at `at | HOVER`, each colour where unstated the
-/// field's text's; `marks.arrow` at its size and stroke, else component's
+/// field's text's; `marks.arrow` at its size and stroke, whose colour then
+/// changes by the fades the theme states for it (K203), else component's
 /// chevron in the toolkit's colour.
 fn edit_arrow(
     theme: Option<&ResolvedTheme>,
@@ -1954,14 +1955,31 @@ fn edit_arrow(
         .then_some(chevron.stroke_width)
         .flatten()
         .filter(|w| w.is_finite() && *w > 0.0);
-    let glyph = match (r.marks.arrow.as_ref(), size, stroke) {
+    let mark = match (r.marks.arrow.as_ref(), size, stroke) {
         (Some(mark), Some(size), Some(stroke)) => {
-            Mark::in_text_colour(mark, px(size), px(stroke)).into_any_element()
+            Some(Mark::in_text_colour(mark, px(size), px(stroke)))
         }
-        _ => Icon::new(IconName::ChevronDown)
+        _ => None,
+    };
+    let tint = Tint::of(r, at, |r, s| r.combo_box.edit_chevron(s))
+        .filter(|_| mark.is_some() && chevron.stated.contains(IconStated::COLOR));
+    let glyph = match mark {
+        Some(mark) => mark.into_any_element(),
+        None => Icon::new(IconName::ChevronDown)
             .when_some(size, |icon, size| icon.with_size(Size::Size(px(size))))
             .into_any_element(),
     };
+    if let Some(tint) = tint {
+        return column.child(
+            PartFrame::clear("ink")
+                .tinting(tint)
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(glyph),
+        );
+    }
     let disabled = at.contains(WidgetState::DISABLED);
     column
         .text_color(colour(at).unwrap_or(cx.theme().muted_foreground))

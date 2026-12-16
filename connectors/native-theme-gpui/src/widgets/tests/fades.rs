@@ -136,11 +136,17 @@ fn a_buttons_hover_line_comes_at_once_and_fades_out(cx: &mut TestAppContext) {
     let b = bounds(cx, "b");
     let (rest, hovered) = (line(&looks.rest), line(&looks.hovered));
     assert!(lined(cx, b, rest), "at rest");
+    // What else waits for a frame, the shadows' cache where they are drawn:
+    // told before any fade and while none may run.
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    redraw(cx);
+    pass(cx, 1);
+    let idle = pass(cx, 1);
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    redraw(cx);
     onto(cx, b);
     assert!(lined(cx, b, hovered), "the first frame under the pointer");
     pass(cx, 200);
-    // What else waits for a frame: the shadows' cache, where they are drawn.
-    let idle = pass(cx, 1);
     off(cx);
     assert!(lined(cx, b, hovered), "the first frame after it has left");
     let asked = pass(cx, 50);
@@ -864,9 +870,8 @@ fn a_views_frame_fades_by_the_hover_and_the_focus(cx: &mut TestAppContext) {
     assert!(lined(cx, b, at(WidgetState::DISABLED)), "disabled, at once");
 }
 
-/// Every fade the presets state is drawn but the combo box's arrow; one
-/// that nothing can draw, or that names what its part does not mix, is
-/// named.
+/// Every fade the presets state is drawn; one that nothing can draw, or
+/// that names what its part does not mix, is named.
 #[test]
 fn a_fade_that_is_not_drawn_is_named() {
     use native_theme::{FadeDrawn, FlagFade, PartPatch, PartStated, Timing, Transition};
@@ -876,9 +881,12 @@ fn a_fade_that_is_not_drawn_is_named() {
             .map(crate::Unmapped::home)
             .collect()
     };
-    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let drawn = homes(&r);
-    assert_eq!(drawn, ["combo_box.edit_chevron.fades"]);
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let undrawn = homes(&preset_resolved(*preset, &context));
+            assert!(undrawn.is_empty(), "{preset:?}: {undrawn:?}");
+        }
+    }
     let fade = |properties, timing| {
         let transition = Transition {
             duration_ms: 100,
@@ -897,24 +905,87 @@ fn a_fade_that_is_not_drawn_is_named() {
     let patch = |fade: FlagFade| PartPatch::new().fades(Some([fade].into()));
     let corners = patch(fade(PartStated::CORNERS, Timing::Linear));
     let steps = patch(fade(PartStated::FILL, Timing::Steps(0)));
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     r.apply_patch(
         &native_theme::ThemePatch::new()
             .list(native_theme::ListRule::new().header(corners))
             .slider(native_theme::SliderRule::new().thumb(steps)),
     );
-    assert_eq!(
-        homes(&r),
-        [
-            "slider.thumb.fades",
-            "list.header.fades",
-            "combo_box.edit_chevron.fades"
-        ]
+    assert_eq!(homes(&r), ["slider.thumb.fades", "list.header.fades"]);
+}
+
+/// Holds that a mark in `colour` is drawn inside `b`, read from the painted
+/// paths, which official GPUI does not give.
+#[cfg(feature = "gpui-fast")]
+fn inked(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla, what: &str) {
+    let drawn: Vec<Hsla> = cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        super::scene_read::scene_paths(window)
+            .into_iter()
+            .filter(|(path, _)| b.contains(&path.center()))
+            .filter_map(|(_, colour)| colour)
+            .collect()
+    });
+    assert!(
+        drawn.iter().any(|c| same(*c, colour)),
+        "{what}: {colour:?} in {drawn:?}"
     );
+}
+
+/// K203: an editable combo box's arrow fades to its hovered colour and
+/// back, with the pointer on its column alone, and is disabled at once.
+/// GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_editable_drop_downs_arrow_fades(cx: &mut TestAppContext) {
+    use crate::widgets::{DropDownState, EditableDropDown};
+    use gpui_component::searchable_list::SearchableVec;
+    let r = told_apart();
+    let disabled = Rc::new(Cell::new(false));
+    let told = disabled.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                let rows = SearchableVec::new(vec!["One", "Two"]);
+                DropDownState::new(rows, Vec::new(), window, cx)
+            });
+            let input =
+                window.use_keyed_state("text", cx, |window, cx| InputState::new(window, cx));
+            EditableDropDown::new(&state, &input)
+                .id("ec")
+                .disabled(told.get())
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    let (whole, arrow) = (bounds(cx, "ec"), bounds(cx, "ec-arrow"));
+    let at = |state| crate::icon_color(&r.combo_box.edit_chevron(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    inked(cx, arrow, rest, "at rest");
+    onto(cx, whole);
+    pass(cx, 200);
+    inked(cx, arrow, rest, "the pointer on the field elsewhere");
+    onto(cx, arrow);
+    inked(cx, arrow, rest, "the first frame on it");
+    pass(cx, 50);
+    inked(cx, arrow, mixed(rest, hovered, 0.5), "half hovered");
+    pass(cx, 50);
+    inked(cx, arrow, hovered, "hovered");
+    off(cx);
+    inked(cx, arrow, hovered, "left, from its end");
+    pass(cx, 50);
+    inked(cx, arrow, mixed(rest, hovered, 0.5), "half left");
+    disabled.set(true);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    inked(cx, arrow, at(WidgetState::DISABLED), "disabled, at once");
 }
 
 /// K203: a number field's arrow fades to its hovered colour and back, and
 /// takes the disabled one at its bound at once.
-/// Read from the painted paths, GPUI Fast only.
+/// GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_step_arrow_fades(cx: &mut TestAppContext) {
@@ -927,20 +998,7 @@ fn a_step_arrow_fades(cx: &mut TestAppContext) {
         at(WidgetState::HOVER),
         at(WidgetState::DISABLED),
     );
-    let inked = |cx: &mut VisualTestContext, colour: Hsla, what: &str| {
-        let drawn: Vec<Hsla> = cx.update(|window, _| {
-            let up = up.scale(window.scale_factor());
-            super::scene_read::scene_paths(window)
-                .into_iter()
-                .filter(|(b, _)| up.contains(&b.center()))
-                .filter_map(|(_, colour)| colour)
-                .collect()
-        });
-        assert!(
-            drawn.iter().any(|c| same(*c, colour)),
-            "{what}: {colour:?} in {drawn:?}"
-        );
-    };
+    let inked = |cx: &mut VisualTestContext, colour, what: &str| inked(cx, up, colour, what);
     inked(cx, rest, "at rest");
     onto(cx, up);
     pass(cx, 50);
