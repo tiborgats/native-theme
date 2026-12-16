@@ -14791,16 +14791,16 @@ fn basic_segmented_in_last_column(columns: usize) -> bool {
 /// `widgets::TabBar` lays it out at `Shrink` (`TabBar::shrink_width`): its
 /// tabs, their labels as iced shapes them in `tab.label(NONE)`
 /// ([`LabelWidths`], [`measured_font`]), the gaps between them and the room
-/// for the open tab's flares at both ends. None where the connector cannot
-/// map the theme's tabs: the page then shows the reason in the bar's place,
-/// a text that wraps in its column.
-fn basic_tabs_width(state: &State) -> f32 {
+/// for the open tab's flares at both ends. The connector's `Unmapped` where
+/// it cannot map the theme's tabs: the page then shows the reason in the
+/// bar's place, a text that wraps in its column, and counts no tab bar's
+/// width.
+fn basic_tabs_width(state: &State) -> native_theme_iced::Mapped<f32> {
     let r = state.shown();
     let style = r.tab.label(WidgetState::NONE);
     let font = measured_font(&style);
     let labels = BASIC_TABS.map(|label| state.label_widths.width(label, font, style.size_px));
     native_theme_iced::widgets::TabBar::<Message, iced::Renderer>::shrink_width(r, labels)
-        .unwrap_or_default()
 }
 
 /// The Basic segmented control's geometry on the installed 0.8.0 theme.
@@ -14941,12 +14941,11 @@ fn gapped_segments_width(state: &State) -> f32 {
 
 /// The widest fixed-width control the installed 0.8.0 theme `r` states on
 /// the Basic page: the drop-down ([`drop_down_width`]), the tab bar, `tabs`
-/// wide ([`basic_tabs_width`]), `BASIC_WIDE` and `BASIC_WIDTH`.
-fn basic_widest(r: &native_theme::ResolvedTheme, tabs: f32) -> f32 {
-    drop_down_width(r)
-        .max(tabs)
-        .max(BASIC_WIDE)
-        .max(BASIC_WIDTH)
+/// wide ([`basic_tabs_width`]; none where the connector cannot map the
+/// tabs, which are then not drawn), `BASIC_WIDE` and `BASIC_WIDTH`.
+fn basic_widest(r: &native_theme::ResolvedTheme, tabs: Option<f32>) -> f32 {
+    let widest = drop_down_width(r).max(BASIC_WIDE).max(BASIC_WIDTH);
+    tabs.map_or(widest, |tabs| widest.max(tabs))
 }
 
 /// How many columns the Basic page lays its groups out in, from the
@@ -14971,7 +14970,7 @@ fn basic_widest(r: &native_theme::ResolvedTheme, tabs: f32) -> f32 {
 /// wider than its area.
 fn basic_column_count(
     r: &native_theme::ResolvedTheme,
-    tabs: f32,
+    tabs: Option<f32>,
     segmented: f32,
     content_width: f32,
 ) -> usize {
@@ -16676,7 +16675,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     .collect();
     let count = basic_column_count(
         next,
-        basic_tabs_width(state),
+        basic_tabs_width(state).ok(),
         basic_segmented_width(state),
         content_width(state),
     );
@@ -35949,7 +35948,7 @@ mod tests {
             assert_eq!(
                 basic_column_count(
                     state.shown(),
-                    basic_tabs_width(&state),
+                    basic_tabs_width(&state).ok(),
                     basic_segmented_width(&state),
                     content
                 ),
@@ -35990,7 +35989,7 @@ mod tests {
         let state = State::default();
         let count = basic_column_count(
             state.shown(),
-            basic_tabs_width(&state),
+            basic_tabs_width(&state).ok(),
             basic_segmented_width(&state),
             content_width(&state),
         );
@@ -40455,7 +40454,7 @@ mod tests {
         } else {
             bar_widths(next).0
         };
-        assert_eq!(basic_widest(next, basic_tabs_width(&state)), 200.0);
+        assert_eq!(basic_widest(next, basic_tabs_width(&state).ok()), 200.0);
         let content = 5.0 * 204.0 + 4.0 * gap + margin + margin + gutter;
         for (radius, columns) in [
             (None, 5),
@@ -40466,12 +40465,47 @@ mod tests {
         ] {
             let state = curving_out(radius);
             let tabs = basic_tabs_width(&state);
+            assert!(tabs.is_ok(), "radius {radius:?}: the tabs {tabs:?}");
             assert_eq!(
-                basic_column_count(state.shown(), tabs, 0.0, content),
+                basic_column_count(state.shown(), tabs.ok(), 0.0, content),
                 columns,
-                "radius {radius:?}: the tabs {tabs}px"
+                "radius {radius:?}: the tabs {tabs:?}"
             );
         }
+    }
+
+    /// Where the connector cannot map the theme's tabs (kde-breeze's
+    /// `tab.tab` filled by a gradient), [`basic_tabs_width`] is its
+    /// `Unmapped`, the page draws no tab bar and counts its columns as
+    /// though it had none: no width of 0 stands in for the bar's.
+    #[test]
+    fn unmapped_tabs_count_no_width() {
+        use native_theme::{GradientStop, Paint, PaintLayer, PartPatch, TabRule, ThemePatch};
+        let stop = |offset, color| GradientStop { offset, color };
+        let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
+            angle_deg: 90.0,
+            stops: std::sync::Arc::from(vec![
+                stop(0.0, native_theme::Color::rgb(1.0, 0.0, 0.0)),
+                stop(1.0, native_theme::Color::rgb(0.0, 0.0, 1.0)),
+            ]),
+            blend: Default::default(),
+        }]);
+        let mut state = basic_installed("kde-breeze", false);
+        let patch = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().fill(gradient)));
+        splice_next(&mut state, |r| r.apply_patch(&patch));
+        let tabs = basic_tabs_width(&state);
+        assert!(tabs.is_err(), "the patched tabs map: {tabs:?}");
+        let next = state.shown();
+        assert_eq!(
+            basic_widest(next, tabs.ok()),
+            drop_down_width(next).max(BASIC_WIDE).max(BASIC_WIDTH)
+        );
+        let (drawn, _) = drawn_frame(&state);
+        assert!(
+            !drawn.contains_key("basic.tabs.bar"),
+            "a tab bar is drawn: {:?}",
+            drawn.get("basic.tabs.bar")
+        );
     }
 
     /// The Basic page's margin, its columns' gap and count and the room its
@@ -40499,7 +40533,7 @@ mod tests {
         });
         let count = basic_column_count(
             state.shown(),
-            basic_tabs_width(&state),
+            basic_tabs_width(&state).ok(),
             basic_segmented_width(&state),
             content_width(&state),
         );
@@ -41654,7 +41688,8 @@ mod tests {
             ));
         }
         let room = flare_room(next);
-        let widest = basic_widest(next, basic_tabs_width(&state));
+        let tabs = basic_tabs_width(&state).map_err(|unmapped| format!("the tabs: {unmapped}"))?;
+        let widest = basic_widest(next, Some(tabs));
         if widest + 0.01 >= row + room + room {
             Ok(())
         } else {
@@ -46069,7 +46104,7 @@ mod tests {
                             .count();
                         let count = basic_column_count(
                             state.shown(),
-                            basic_tabs_width(&state),
+                            basic_tabs_width(&state).ok(),
                             basic_segmented_width(&state),
                             content_width(&state),
                         );
@@ -46123,7 +46158,7 @@ mod tests {
                         }
                         // The columns the count chose hold the widest control it
                         // counted with: a column narrower squeezes that control.
-                        let widest = basic_widest(state.shown(), basic_tabs_width(&state));
+                        let widest = basic_widest(state.shown(), basic_tabs_width(&state).ok());
                         for (id, r) in laid
                             .iter()
                             .filter(|(id, _)| id.starts_with("basic.column_"))
