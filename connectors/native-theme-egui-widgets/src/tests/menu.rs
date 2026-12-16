@@ -447,6 +447,75 @@ fn a_submenu_waits_its_hover_delay() {
     assert!(shown.get(), "at the delay");
 }
 
+/// An open submenu stays `timings.menu_hover_close_ms` from where the pointer left its row for
+/// another one; coming back to the row or into the submenu stops the time; another submenu opens
+/// in its place after `menu_hover_open_ms`; a click beside it ends it at once (K225).
+#[test]
+fn a_submenu_waits_before_it_closes() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ms = |ms: Option<u32>| ms.map(|ms| f64::from(ms) / 1000.0);
+    let opens = ms(r.timings.menu_hover_open_ms).ok_or("no opening time")?;
+    let closes = ms(r.timings.menu_hover_close_ms).ok_or("no closing time")?;
+    let ctx = installed(&theme);
+    // the rows above, of the submenu, of the other submenu and below, and what shows
+    let rows = Cell::new([egui::Rect::NOTHING; 4]);
+    let (shown, inside) = (Cell::new([false; 2]), Cell::new(egui::Rect::NOTHING));
+    let mut content = |ui: &mut egui::Ui| {
+        let above = ui.add(Item::new("Above"));
+        let (recent, first) = SubMenu::new("Recent").show(ui, |ui| {
+            ui.add(Item::new("One"));
+            ui.add(Item::new("Two"));
+        });
+        let (other, second) = SubMenu::new("Other").show(ui, |ui| ui.add(Item::new("Three")));
+        let below = ui.add(Item::new("Below"));
+        rows.set([above.rect, recent.rect, other.rect, below.rect]);
+        shown.set([first.is_some(), second.is_some()]);
+        if let Some(first) = first {
+            inside.set(first.response.rect);
+        }
+    };
+    let clock = Cell::new(0.0);
+    let _ = opened(&ctx, &clock, &mut content);
+    let [above, recent, other, below] = rows.get();
+    let mut t = clock.get() + 1.0;
+    let mut step = |after: f64, events: Vec<egui::Event>| {
+        t += after;
+        let _ = bar(&ctx, at_with(t, events), &mut content);
+        shown.get()
+    };
+    let (open, closed) = ([true, false], [false, false]);
+    let _ = step(0.0, moved(recent.center()));
+    assert_eq!(step(opens, vec![]), open);
+    let _ = step(0.1, vec![]);
+    for row in [below, above] {
+        assert_eq!(step(0.1, moved(row.center())), open, "{row:?}");
+        assert_eq!(step(closes - 0.01, vec![]), open, "{row:?}");
+        // back on its row: the time starts again
+        assert_eq!(step(0.005, moved(recent.center())), open);
+        assert_eq!(step(closes, vec![]), open);
+        // and through the menu into the submenu
+        assert_eq!(step(0.01, moved(row.center())), open);
+        assert_eq!(step(0.01, moved(inside.get().center())), open);
+        assert_eq!(step(2.0 * closes, vec![]), open, "in the submenu");
+        assert_eq!(step(0.01, moved(recent.center())), open);
+    }
+    // moving towards the submenu for the whole time closes it too
+    assert_eq!(step(0.01, moved(below.left_center())), open);
+    let _ = step(closes - 0.02, moved(below.center()));
+    let _ = step(0.03, moved(below.center() + egui::vec2(4.0, -2.0)));
+    assert_eq!(step(0.01, vec![]), closed, "the time is over");
+
+    let _ = step(1.0, moved(recent.center()));
+    assert_eq!(step(opens, vec![]), open);
+    let _ = step(0.1, vec![]);
+    assert_eq!(step(0.01, moved(other.center())), open);
+    assert_eq!(step(opens - 0.01, vec![]), open);
+    assert_eq!(step(0.015, vec![]), open, "the last pass it is drawn in");
+    assert_eq!(step(0.0, vec![]), [false, true], "the other in its place");
+    Ok(())
+}
+
 /// In a menu of three items, the last checkable, all three texts start in one column.
 #[test]
 fn three_items_the_last_checkable_share_one_text_column() {

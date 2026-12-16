@@ -173,10 +173,13 @@ impl egui::Widget for Item<'_> {
 /// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
+/// egui closes it as soon as the pointer is on another row and does not move towards it; this one
+/// stays open `timings.menu_hover_close_ms` from there, wherever the pointer moves, until another
+/// submenu opens in its place.
 /// The submenu stands `menu.submenu_offset[0]` from its menu's edge (`MenuConfig::submenu_gap`,
 /// which egui counts from the menu's frame) and its panel `menu.submenu_offset[1]` below the
 /// item's top: egui lifts it by half its frame's margins, so the response handed over is moved
-/// by the difference. Unstated, egui's own: its 2-point gap, no wait.
+/// by the difference. Unstated, egui's own: its 2-point gap, no waits.
 #[must_use = "You should show this submenu with `SubMenu::show`"]
 pub struct SubMenu<'a> {
     row: Row<'a>,
@@ -212,21 +215,111 @@ impl<'a> SubMenu<'a> {
             let lift = 0.5 * egui::Frame::menu(ui.style()).total_margin().sum().y;
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
-        let call = open
+        let mut call = open
             || response.clicked()
             || response.has_focus()
             || hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
+        let sub = EguiSubMenu::id_from_widget_id(id);
+        if !open {
+            ui.data_mut(|d| d.remove::<f64>(left_key(sub)));
+            if call && response.enabled() && on_row(ui, &response) && close_left(ui) {
+                // in the next pass, as the other may be drawn in this one
+                call = false;
+                ui.ctx().request_repaint();
+            }
+        }
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
         } else {
             None
         };
+        if let Some(ms) = r.timings.menu_hover_close_ms.filter(|_| open) {
+            keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
+        }
         (response, inner)
     }
 }
 
-/// Whether the pointer has rested on the row of `response` for `ms` milliseconds, on the row's
-/// rectangle grown by half the item spacing, where egui's `SubMenu::show` tests it; `true`
+/// Where the time the pointer left the row of the open submenu `sub` at is kept.
+fn left_key(sub: egui::Id) -> egui::Id {
+    sub.with("native_theme_egui_widgets::menu::left_since")
+}
+
+/// Closes the submenu open in the menu of `ui` where [`keep_open`] alone keeps it, for another to
+/// open in its place; whether there was one.
+fn close_left(ui: &egui::Ui) -> bool {
+    let left = MenuState::from_ui(ui, |state, _| state.open_item)
+        .is_some_and(|open| ui.data(|d| d.get_temp::<f64>(left_key(open))).is_some());
+    if left {
+        MenuState::from_ui(ui, |state, _| state.open_item = None);
+    }
+    left
+}
+
+/// Keeps the submenu `sub`, shown in this pass as `popup`, open until `ms` milliseconds after
+/// the pointer left its `row` for another place of the row's menu, unless it comes to the submenu
+/// or back to the row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K225): egui closes it
+/// there at once, or as soon as the pointer does not move towards it. A click, a key and the end
+/// of the menu close it as egui says.
+fn keep_open(
+    ui: &egui::Ui,
+    row: &egui::Response,
+    sub: egui::Id,
+    popup: Option<&egui::Response>,
+    ms: u32,
+) {
+    let key = left_key(sub);
+    let open_item = MenuState::from_ui(ui, |state, _| state.open_item);
+    let popup = popup.filter(|_| {
+        open_item.is_none_or(|open| open == sub)
+            && !ui.will_parent_close()
+            && !ui.input(|i| i.pointer.any_click())
+    });
+    let Some(popup) = popup else {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        return;
+    };
+    if on_row(ui, row) || popup.contains_pointer() {
+        ui.data_mut(|d| d.remove::<f64>(key));
+        return;
+    }
+    let over_menu = ui
+        .ctx()
+        .pointer_hover_pos()
+        .is_some_and(|p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
+    let towards = over_menu
+        && ui.input(|i| {
+            let pointer = &i.pointer;
+            pointer.is_moving_towards_rect(&popup.rect)
+        });
+    if open_item.is_some() && !towards {
+        return;
+    }
+    let now = ui.input(|i| i.time);
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || now));
+    let due = since + Duration::from_millis(u64::from(ms)).as_secs_f64();
+    let stays = now < due;
+    MenuState::from_ui(ui, |state, _| state.open_item = stays.then_some(sub));
+    if stays {
+        ui.ctx().request_repaint_after_secs((due - now) as f32);
+    } else {
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Whether the pointer is on the row of `response`, its rectangle grown by half the item
+/// spacing, where egui's `SubMenu::show` tests it.
+fn on_row(ui: &egui::Ui, response: &egui::Response) -> bool {
+    let spacing = ui.spacing().item_spacing;
+    let area = response
+        .rect
+        .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
+    ui.ctx()
+        .pointer_hover_pos()
+        .is_some_and(|p| area.contains(p))
+}
+
+/// Whether the pointer has rested on the row of `response` ([`on_row`]) for `ms` milliseconds; `true`
 /// where it is not on it (egui opens nothing then) or `ms` is unstated. A wait asks egui for a
 /// pass at its end.
 fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>) -> bool {
@@ -234,14 +327,7 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
         return true;
     };
     let wait = Duration::from_millis(u64::from(ms)).as_secs_f64();
-    let spacing = ui.spacing().item_spacing;
-    let area = response
-        .rect
-        .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
-    let on = ui
-        .ctx()
-        .pointer_hover_pos()
-        .is_some_and(|p| area.contains(p));
+    let on = on_row(ui, response);
     let key = response
         .id
         .with("native_theme_egui_widgets::menu::hovered_since");
