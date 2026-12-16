@@ -128,9 +128,22 @@ where
     }
 }
 
+/// Whether `cursor` is on a panel of the overlays laid out at `layout`: an
+/// overlay may be as large as the `window`, with its panel in it, as a
+/// tooltip's and a group's is.
+fn is_on_one(layout: Layout<'_>, window: Size, cursor: mouse::Cursor) -> bool {
+    let bounds = layout.bounds();
+    if bounds.size() == window && layout.children().next().is_some() {
+        (layout.children()).any(|panel| is_on_one(panel, window, cursor))
+    } else {
+        cursor.is_over(bounds)
+    }
+}
+
 /// The open lists, menus and the like of a dialog's content, a group of
 /// them: sets `taken` at a press that is theirs, one on them or one that
-/// made them do something, as a list closes at a press outside it.
+/// made them do something, as a list closes at a press outside it, and that
+/// they leave to go on to the dialog.
 pub(super) struct Within<'a, Message, Renderer> {
     group: overlay::Element<'a, Message, Theme, Renderer>,
     taken: Rc<Cell<bool>>,
@@ -197,8 +210,10 @@ where
         let did = own.is_layout_invalid()
             || own.redraw_request() != window::RedrawRequest::Wait
             || !own.is_empty();
-        let on_one = (layout.children()).any(|one| cursor.is_over(one.bounds()));
-        if did || on_one {
+        if own.is_event_captured() {
+            // The dialog never hears of this press.
+            self.taken.set(false);
+        } else if did || is_on_one(layout, layout.bounds().size(), cursor) {
             self.taken.set(true);
         }
         shell.merge(own, |message| message);
