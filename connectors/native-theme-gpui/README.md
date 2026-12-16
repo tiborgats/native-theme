@@ -1041,8 +1041,6 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its own file (`text/node.rs`); a Markdown extension can replace the list item
   but not keep its click, whose handler is private to gpui-base's node
   rendering, so the theme's mark does not reach it.
-- **`widgets::SegmentedControl`** does not make a segment at least as wide as
-  it is tall (Kirigami's `Layout.minimumWidth: height`).
 - **Scroll bounce and the wheel's chain** follow `layout.overscroll` and
   `layout.scroll_chaining` where the theme states them in `widgets::scroll_area`
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target
