@@ -314,6 +314,58 @@ fn the_handle_by_state() -> TestResult {
     Ok(())
 }
 
+/// In a disabled view the groove, its line and the handle are the theme's
+/// answers for `DISABLED`, the handle's with `HOVER_WITHIN` and `HOVER`
+/// under the pointer; no press, drag or turn of the wheel moves it, and
+/// each goes on to what lies round it.
+#[test]
+fn a_disabled_views_bars_are_asked_so() -> TestResult {
+    use crate::widgets::drop_down::tests::{near, over};
+    let r = kde();
+    let disabled = WidgetState::DISABLED;
+    let handle = |flags: WidgetState| {
+        let query = StyleQuery::new(flags).orientation(Orientation::Vertical);
+        crate::fill_of(&r.scrollbar.thumb(query), "fill")
+    };
+    let track = r
+        .scrollbar
+        .track(StyleQuery::new(disabled).orientation(Orientation::Vertical));
+    let groove = over(
+        Color::WHITE,
+        crate::fill_of(&track, "fill")?.unwrap_or(Color::TRANSPARENT),
+    );
+    for (cursor, flags) in [
+        ((50.0, 50.0), disabled),
+        ((190.0, 150.0), disabled | WidgetState::HOVER_WITHIN),
+        (
+            (190.0, 20.0),
+            disabled | WidgetState::HOVER_WITHIN | WidgetState::HOVER,
+        ),
+    ] {
+        let mut window = Window::new(
+            area(&r, disabled, Scroll::Vertical, Size::new(100.0, 1000.0))?,
+            WINDOW,
+        )?;
+        let _ = press(&mut window, cursor.0, cursor.1);
+        let _ = move_to(&mut window, cursor.0, cursor.1);
+        let _ = redraw(&mut window, at(cursor.0, cursor.1));
+        let shot = window.shot(1.0);
+        let want = over(groove, handle(flags)?.ok_or("no handle")?);
+        let got = window.pixel(&shot, 1.0, 190, 20);
+        assert!(near(got, want, 1.0), "{flags:?}: {got:?} not {want:?}");
+        let turned = window.event(
+            Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 },
+            }),
+            at(cursor.0, cursor.1),
+        );
+        assert!(!turned.captured);
+        let _ = move_to(&mut window, 190.0, 150.0);
+        assert_eq!(offset(&mut window, ID), Some(Vector::ZERO));
+    }
+    Ok(())
+}
+
 /// K199, K202 and K206 on the drawn handle: its fill fades over 100 ms as
 /// the pointer enters the bar, as it goes on to the handle and as it
 /// leaves; held, the handle keeps its look wherever the pointer is, and
@@ -753,7 +805,11 @@ fn every_preset_maps_its_scroll_area() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+            for view in [
+                WidgetState::NONE,
+                WidgetState::UNFOCUSED_VIEW,
+                WidgetState::DISABLED,
+            ] {
                 if let Err(error) = scroll_look(&r, view) {
                     return Err(format!("{preset:?}: {error:?}").into());
                 }

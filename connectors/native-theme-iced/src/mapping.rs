@@ -1167,7 +1167,9 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 /// ([`button_padding`]), no less than 0. `None` on an axis the theme states
 /// no minimum for (issue #4's `Z1`: a minimum width and no minimum height).
 /// For [`crate::at_least`] round the button's label, as an
-/// `iced_core::Size` with no floor (0) on an axis that is `None`.
+/// `iced_core::Size` with no floor (0) on an axis that is `None`. The width
+/// is for a button that shows text; one that shows an icon alone has the
+/// height alone.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
@@ -1546,14 +1548,31 @@ where
 /// selected tab's corners (`tab.tab(SELECTED).corners`) where it runs along
 /// the top, square, iced's own, where the theme states no corners; `None`
 /// where the theme leaves the fill, the thickness or the side unstated, or
-/// states a thickness that is not a positive, finite length.
+/// states a thickness that is not a positive, finite length. Each part is
+/// asked with `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_look(r: &ResolvedTheme) -> Mapped<Option<crate::IndicatorLook>> {
+pub(crate) fn tab_indicator_look(
+    r: &ResolvedTheme,
+    enabled: bool,
+) -> Mapped<Option<crate::IndicatorLook>> {
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let indicator = t.indicator(WidgetState::SELECTED);
+    let (state, fill_home, corners_home) = if enabled {
+        (
+            WidgetState::SELECTED,
+            "tab.indicator(SELECTED).fill",
+            "tab.tab(SELECTED).corners",
+        )
+    } else {
+        (
+            WidgetState::SELECTED | WidgetState::DISABLED,
+            "tab.indicator(SELECTED|DISABLED).fill",
+            "tab.tab(SELECTED|DISABLED).corners",
+        )
+    };
+    let indicator = t.indicator(state);
     let [_, width] = indicator.min_size;
     let (Some(width), Some(side)) = (width, t.indicator_side) else {
         return Ok(None);
@@ -1561,12 +1580,12 @@ pub(crate) fn tab_indicator_look(r: &ResolvedTheme) -> Mapped<Option<crate::Indi
     if !indicator.stated.contains(PartStated::FILL) || !width.is_finite() || width <= 0.0 {
         return Ok(None);
     }
-    let color = fill(&indicator, "tab.indicator(SELECTED).fill")?;
+    let color = fill(&indicator, fill_home)?;
     let (align, radius) = match side {
         TabIndicatorSide::Top => {
-            let tab = t.tab(WidgetState::SELECTED);
+            let tab = t.tab(state);
             let radius = if tab.stated.contains(PartStated::CORNERS) {
-                crate::top_corners(borders::radius(&tab, "tab.tab(SELECTED).corners")?)
+                crate::top_corners(borders::radius(&tab, corners_home)?)
             } else {
                 iced_core::border::Radius::default()
             };
@@ -1606,7 +1625,7 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Ok(crate::tab_indicator_with(
-        tab_indicator_look(r)?,
+        tab_indicator_look(r, true)?,
         tab,
         active,
     ))
@@ -1638,32 +1657,49 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(tab_indicator_look(r)?.map(crate::indicator_line))
+    Ok(tab_indicator_look(r, true)?.map(crate::indicator_line))
 }
 
 /// The flares [`tab_flares`] draws: the outward radius
 /// (`tab.active_outward_corner_radius`), the selected tab's fill and
 /// outline (`tab.tab(SELECTED)`); `None` where the theme states no positive,
-/// finite radius, whatever it states for the tab.
+/// finite radius, whatever it states for the tab. Each part is asked with
+/// `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
-pub(crate) fn tab_flares_look(r: &ResolvedTheme) -> Mapped<Option<crate::tab_flares::FlareLook>> {
+pub(crate) fn tab_flares_look(
+    r: &ResolvedTheme,
+    enabled: bool,
+) -> Mapped<Option<crate::tab_flares::FlareLook>> {
     let t = &r.tab;
+    let (state, fill_home, stroke_home) = if enabled {
+        (
+            WidgetState::SELECTED,
+            "tab.tab(SELECTED).fill",
+            "tab.tab(SELECTED).stroke",
+        )
+    } else {
+        (
+            WidgetState::SELECTED | WidgetState::DISABLED,
+            "tab.tab(SELECTED|DISABLED).fill",
+            "tab.tab(SELECTED|DISABLED).stroke",
+        )
+    };
     let Some(radius) = t
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
     else {
         return Ok(None);
     };
-    let tab = t.tab(WidgetState::SELECTED);
-    let selected = fill(&tab, "tab.tab(SELECTED).fill")?;
+    let tab = t.tab(state);
+    let selected = fill(&tab, fill_home)?;
     let (width, outline) = match &border_stroke(&tab.stroke) {
         _ if !tab.stated.contains(PartStated::STROKE) => {
-            return Err(Unmapped("tab.tab(SELECTED).stroke"));
+            return Err(Unmapped(stroke_home));
         }
         Stroke::Uniform { width, color, .. } => (*width, to_color(*color)),
         _ => (0.0, IcedColor::TRANSPARENT),
     };
-    let bottom_line = tab_indicator_look(r)?
+    let bottom_line = tab_indicator_look(r, enabled)?
         .is_some_and(|look| look.align == iced_core::alignment::Vertical::Bottom);
     Ok(crate::tab_flares::flares_look_from(
         Some(radius),
@@ -1748,7 +1784,11 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_flares_with(tab_flares_look(r)?, tabs, selected))
+    Ok(crate::tab_flares_with(
+        tab_flares_look(r, true)?,
+        tabs,
+        selected,
+    ))
 }
 
 /// A focus ring's stroke (`focus_ring.stroke`, or its `inner_stroke` at

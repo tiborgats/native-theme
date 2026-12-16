@@ -10,8 +10,10 @@ use iced_core::{Pixels, Point};
 use native_theme::{MotionPreference, Preset, Stroke, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
-use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
+use crate::widgets::drop_down::tests::{framed, key_event, near, over, send, send_told};
+use crate::widgets::text_field::tests::{
+    El, Swatch, TestResult, Timed, Window, assert_between, kde,
+};
 
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";
@@ -268,6 +270,85 @@ fn the_indicator_is_3_px_along_the_top() -> TestResult {
         );
     }
     assert!(near(px(&window, &shot, x, tab.y + 3.0), fill, 2.0), "row 3");
+    Ok(())
+}
+
+/// A disabled bar's parts are the theme's answers for `DISABLED`, the
+/// selected tab's and its indicator's with `SELECTED`, `HOVER` too under
+/// the pointer; it answers no press, no wheel and no key and takes no
+/// focus, nor does a label in it.
+#[test]
+fn a_disabled_bar_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let disabled = WidgetState::DISABLED;
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let labels = (0..3).map(|_| Element::new(Swatch(16.0))).collect();
+    let bar = TabBar::new(&r, labels, 1, move |i| push.borrow_mut().push(i))?
+        .width(400.0)
+        .id(widget::Id::new(ID))
+        .enabled(false);
+    let mut window = Window::new(framed(bar, None), SIZE)?;
+    let (frame, tabs) = nodes(&window);
+    let first = *tabs.first().ok_or("no tab")?;
+    let fill = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
+        Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+    };
+    let bar = over(Color::WHITE, fill(&r.tab.bar(disabled))?);
+    for cursor in [mouse::Cursor::Unavailable, at(first.center())] {
+        let shot = shot_at(&mut window, cursor);
+        assert!(
+            near(
+                px(
+                    &window,
+                    &shot,
+                    frame.x + frame.width - 3.0,
+                    frame.center_y()
+                ),
+                bar,
+                1.0
+            ),
+            "the bar"
+        );
+        for (i, tab) in tabs.iter().enumerate() {
+            let mut state = disabled;
+            if i == 1 {
+                state |= WidgetState::SELECTED;
+            }
+            if cursor.is_over(*tab) {
+                state |= WidgetState::HOVER;
+            }
+            let inside = over(bar, fill(&r.tab.tab(state))?);
+            let got = px(&window, &shot, tab.x + 4.0, tab.center_y());
+            assert!(near(got, inside, 1.0), "{state:?}: {got:?} not {inside:?}");
+            let label = text_color_of(&r.tab.label(state)).ok_or("no label colour")?;
+            let want = over(inside, label);
+            let got = px(&window, &shot, tab.center_x(), tab.center_y());
+            assert!(near(got, want, 1.0), "{state:?}: {got:?} not {want:?}");
+        }
+        let open = *tabs.get(1).ok_or("no tab")?;
+        let line = fill(&r.tab.indicator(disabled | WidgetState::SELECTED))?;
+        let got = px(&window, &shot, open.center_x(), open.y + 1.0);
+        assert!(near(got, over(bar, line), 1.0), "{got:?} not {line:?}");
+    }
+    let on_first = at(first.center());
+    for event in [
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        }),
+    ] {
+        assert!(!window.event(event, on_first).captured);
+    }
+    focus_by_key(&mut window);
+    assert_eq!(window.focused(), None);
+    assert!(
+        !window
+            .event(arrow(key::Named::ArrowRight, false), on_first)
+            .captured
+    );
+    assert!(chosen.borrow().is_empty());
     Ok(())
 }
 

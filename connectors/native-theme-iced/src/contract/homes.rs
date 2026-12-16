@@ -876,9 +876,9 @@ impl Reading {
         x.accessor("crate::disabled_text_color", crate::disabled_text_color(r));
         x.accessor(
             "crate::tab_indicator_line",
-            crate::tab_indicator_look(r).map(|look| look.map(|look| look.color)),
+            crate::tab_indicator_look(r, true).map(|look| look.map(|look| look.color)),
         );
-        let flares = crate::tab_flares_look(r);
+        let flares = crate::tab_flares_look(r, true);
         x.accessor(
             "crate::tab_flares (fill)",
             flares
@@ -984,7 +984,11 @@ impl Reading {
         // What the tab bar draws: the bar, its tabs' room, the selected
         // tab's indicator and flares, the focus, and each tab's part and
         // label colour by state.
-        let tabs = crate::widgets::tab_bar_look(r);
+        x.accessor(
+            "crate::widgets::TabBar (disabled)",
+            crate::widgets::tab_bar_look(r, false),
+        );
+        let tabs = crate::widgets::tab_bar_look(r, true);
         x.accessor(
             "crate::widgets::TabBar (bar)",
             tabs.as_ref().map(|look| look.bar.clone()),

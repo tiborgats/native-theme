@@ -581,7 +581,9 @@ where
 
     /// A `kind` button of the theme `r` showing `icon` alone, as a
     /// toolbar's buttons do: its label colours reach the icon where the
-    /// theme states no icon colour ([`Icon`]).
+    /// theme states no icon colour ([`Icon`]). It is as wide as the icon in
+    /// the kind's padding: the part's least width (`min_size`) is a button's
+    /// that shows text, its least height holds here too.
     ///
     /// # Errors
     ///
@@ -649,7 +651,10 @@ where
             }
             _ => crate::button_padding(r)?,
         };
-        let min = rest.min_size;
+        // Breeze gives a button a least width only where it has text
+        // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
+        let [width, height] = rest.min_size;
+        let min = [width.filter(|_| label.is_some()), height];
         Ok(Self {
             kind,
             label,

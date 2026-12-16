@@ -2,8 +2,8 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Point, keyboard::key};
 use native_theme::{
-    ButtonRule, IconPatch, IconRenderingMode, IconStated, Preset, TextPatch, ThemeContext,
-    ThemePatch, ToolbarRule, WidgetState,
+    ButtonRule, IconPatch, IconRenderingMode, IconStated, PartPatch, Preset, TextPatch,
+    ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::*;
@@ -390,6 +390,34 @@ fn an_icon_only_button_centres_its_icon() -> TestResult {
         "{icon:?} in {b:?}"
     );
     let _ = into_status(&mut window, Status::Active);
+    Ok(())
+}
+
+/// kde-breeze's least width, 82, is a push button's that shows text: one
+/// that shows an icon alone is the icon in the padding wide, its least
+/// height the part's.
+#[test]
+fn an_icon_only_button_takes_no_least_width() -> TestResult {
+    let [width, _] = kde().button.body(WidgetState::NONE).min_size;
+    let width = width.ok_or("no width")?;
+    assert_eq!(width, 82.0);
+    let height = 50.0;
+    let r =
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(ThemePatch::new().button(
+                ButtonRule::new().body(PartPatch::new().min_size([Some(width), Some(height)])),
+            ))
+            .resolve(&ThemeContext::light());
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let alone: Ours = Button::icon_only(&r, ButtonKind::Plain, Icon::in_text_color(handle))?;
+    let room = alone.look.icon_size.ok_or("no icon size")? + alone.padding.x();
+    let window = Window::new(framed(alone), SIZE)?;
+    let drawn = bounds(&window).ok_or("no button")?;
+    assert!(drawn.width < width);
+    assert_eq!(drawn.size(), Size::new(room, height));
+    let letter: Ours = Button::new(&r, ButtonKind::Plain, iced_widget::text("A").size(13.0))?;
+    let window = Window::new(framed(letter), SIZE)?;
+    assert_eq!(bounds(&window).ok_or("no button")?.width, width);
     Ok(())
 }
 
