@@ -223,7 +223,12 @@ let controls: Column<'_, Message> = column![
   or the focus leaving, and Enter is left to the application; a click on a
   mixed box asks `true`),
   and draw the focus ring round the indicator where its part
-  states one, else round the whole control.
+  states one, else round the whole control. Indicator and label stand in
+  `checkbox.container`'s and `radio.container`'s padding, at least its
+  least size, with the line a focus draws under the label inside it. The
+  indicator's lines are laid one over the other where the theme says so
+  (`checked_fill_alpha`, `hover_line_over`), the hover line and the
+  label's line fading as the theme's fades state.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own (a click, Space and Select choose
   it, at the key's release; Enter, Return and the arrow keys are left to

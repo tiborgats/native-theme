@@ -12,9 +12,12 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, mouse, overlay, renderer,
 };
-use native_theme::{CornerRadius, Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle};
+use native_theme::{
+    CornerRadius, IndicatorFill, IndicatorPass, Paint, PartStated, PartStyle, ShadowLayer, Stroke,
+    TextStyle, WidgetState,
+};
 
-use crate::fade::mix_colors;
+use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::shadow::{self, Cells, Shape};
 use crate::toolkit::styles::{Line, faded_as_one};
@@ -37,9 +40,21 @@ pub(crate) struct Look {
     /// The stroke's colour is the one iced is handed, already laid over the
     /// fill ([`Look::of_style`]), so it is not laid over it again.
     given: bool,
-    /// A translucent line's fill reaches the line's middle
+    fill_end: FillEnd,
+}
+
+/// Where a look's fill ends under a line of one width all round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FillEnd {
+    /// Under the whole of an opaque line; at a translucent one's inner
+    /// edge, the line drawn in the colour it shows over the fill.
+    Line,
+    /// At a translucent line's middle, the line laid over what is drawn
     /// ([`Look::filled_from_line_middle`]).
-    from_middle: bool,
+    Middle,
+    /// At the part's edge, which a centred or an outer line reaches beyond,
+    /// the line laid over what is drawn ([`Look::filled_to_edge`]).
+    Edge,
 }
 
 /// A part's stroke as the painter draws it.
@@ -100,7 +115,7 @@ impl Look {
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
-            from_middle: false,
+            fill_end: FillEnd::Line,
         })
     }
 
@@ -111,7 +126,15 @@ impl Look {
     /// scale where the middle falls inside a device pixel that pixel holds
     /// the fill by its share (kde-more.md K172: #b8baba at scale 1, light).
     pub(crate) fn filled_from_line_middle(mut self) -> Self {
-        self.from_middle = true;
+        self.fill_end = FillEnd::Middle;
+        self
+    }
+
+    /// The look filled to the part's edge and no further under a line that
+    /// reaches beyond it, as the line's alignment says: half-way under a
+    /// centred line, to an outer line's inner edge.
+    fn filled_to_edge(mut self) -> Self {
+        self.fill_end = FillEnd::Edge;
         self
     }
 
@@ -140,7 +163,7 @@ impl Look {
             shadows,
             text: None,
             given: true,
-            from_middle: false,
+            fill_end: FillEnd::Line,
         }
     }
 
@@ -602,24 +625,22 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 radius: radii_grown(radii, out),
             };
             let opaque = color.a >= 1.0 || fill.is_none();
-            if opaque && inner.is_empty() {
+            // How far in from the edge a fill ends that the line is laid over.
+            let laid = match look.fill_end {
+                FillEnd::Middle if !opaque => Some(width / 2.0 - out),
+                FillEnd::Edge if out > 0.0 && fill.is_some() => Some(0.0),
+                _ => None,
+            };
+            if opaque && inner.is_empty() && laid.is_none() {
                 renderer.fill_quad(quad(grown(bounds, [out; 4]), band), background(fill));
                 return;
             }
-            let middle = look.from_middle && !opaque;
             if let Some(fill) = fill {
                 // A translucent line lies on no fill: the fill ends at the
                 // band's inner edge and the line is drawn in the colour it
-                // shows over the fill ([`Line::over`]); filled from the
-                // line's middle, the fill ends there and the line is laid
+                // shows over the fill ([`Line::over`]), unless it is laid
                 // over what is drawn.
-                let inset = if middle {
-                    width / 2.0 - out
-                } else if opaque {
-                    0.0
-                } else {
-                    width - out
-                };
+                let inset = laid.unwrap_or(if opaque { 0.0 } else { width - out });
                 let body = grown(bounds, [-inset; 4]);
                 let border = Border {
                     radius: radii_grown(radii, -inset),
@@ -629,7 +650,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
             }
             shadows(renderer, bounds, &inner, under);
             let color = match fill {
-                Some(fill) if !opaque && !look.given && !middle => Line {
+                Some(fill) if !opaque && !look.given && laid.is_none() => Line {
                     color: *color,
                     align: *align,
                     drawn: true,
@@ -666,6 +687,83 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 renderer.fill_quad(quad(bounds, border), fill);
             }
             shadows(renderer, bounds, &inner, under);
+        }
+    }
+}
+
+/// Draws the fill and the line of a check box's or a radio button's
+/// indicator on `bounds` by `passes` ([`native_theme::indicator_passes`]),
+/// `look` giving its look at any of their states and `now` the look of the
+/// state it is in, whose corners and shadows it has: the first pass as a
+/// part of its own ([`paint_part`]), each further one over what is drawn,
+/// its fill and then its line, their alphas times its opacity. Every
+/// pass's fill ends at the part's edge, so that the line's alignment says
+/// how much of the line it lies under.
+pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    now: &Look,
+    passes: &[IndicatorPass],
+    look: impl Fn(WidgetState) -> Look,
+) {
+    let fill = |pass: &IndicatorPass| match &pass.fill {
+        Some(IndicatorFill::Looks(states)) => looks(states, &look),
+        _ => Vec::new(),
+    };
+    let mixed = |pass: &IndicatorPass| now.clone().mixed(&fill(pass), &looks(&pass.line, &look));
+    let Some((first, over)) = passes.split_first() else {
+        paint_part(renderer, bounds, now);
+        return;
+    };
+    paint_part(renderer, bounds, &mixed(first).filled_to_edge());
+    let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
+    let radii = now.radii.map(|r| r.min(half).max(0.0));
+    for pass in over {
+        let Look { fill, line, .. } = mixed(pass);
+        let fill = match &pass.fill {
+            Some(IndicatorFill::LineColor { states, alpha }) => {
+                // A line whose sides differ has no one colour to lay.
+                let colors: Vec<_> = looks(states, &look)
+                    .into_iter()
+                    .map(|(look, w)| match look.line {
+                        Some(Lines::Uniform { color, .. }) => (Some(color), w),
+                        Some(Lines::Sides { .. }) | None => (None, w),
+                    })
+                    .collect();
+                mix_colors(&colors).map(|color| color.scale_alpha(*alpha))
+            }
+            _ => fill,
+        };
+        if let Some(fill) = fill {
+            let border = Border {
+                radius: radii_grown(radii, 0.0),
+                ..Border::default()
+            };
+            renderer.fill_quad(quad(bounds, border), fill.scale_alpha(pass.opacity));
+        }
+        match line {
+            Some(Lines::Uniform {
+                width,
+                color,
+                align,
+            }) => {
+                let out = outward(width, align);
+                let border = Border {
+                    width,
+                    color: color.scale_alpha(pass.opacity),
+                    radius: radii_grown(radii, out),
+                };
+                renderer.fill_quad(quad(grown(bounds, [out; 4]), border), Color::TRANSPARENT);
+            }
+            Some(Lines::Sides {
+                widths,
+                colors,
+                align,
+            }) => {
+                let colors = colors.map(|color| color.map(|c| c.scale_alpha(pass.opacity)));
+                sides(renderer, bounds, widths, colors, align);
+            }
+            None => {}
         }
     }
 }

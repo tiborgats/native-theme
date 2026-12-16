@@ -748,6 +748,68 @@ fn two_looks_mix_their_lines_side_by_side() -> Result<(), Unmapped> {
     Ok(())
 }
 
+/// An indicator's passes end each fill where the line's alignment says, as
+/// its part's edge lies: half-way through a check fade under a line 2 wide
+/// on the edge, the pixel outside the edge is the line and the one inside
+/// it the line with the checked line's colour over it at the layer's alpha
+/// times `(1 - c) c` (K208); under a line inside the edge both are that
+/// mix, and under one outside it both are the line.
+#[test]
+fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
+    use native_theme::indicator_passes;
+    let (grey, blue) = (
+        ModelColor::new(0.5, 0.5, 0.5, 1.0),
+        ModelColor::new(0.0, 0.0, 1.0, 1.0),
+    );
+    let (layer, c) = (0.5, 0.5);
+    let passes = indicator_passes(
+        &[],
+        WidgetState::CHECKED,
+        Some((WidgetState::CHECKED, c)),
+        &[],
+        Some(layer),
+        None,
+    );
+    let mixed = 1.0 - c * (1.0 - c) * layer;
+    // Each alignment with the x of the line's outer and inner pixel.
+    for (align, outer, inner, tinted) in [
+        (StrokeAlign::Inside, 4, 5, [true, true]),
+        (StrokeAlign::Center, 3, 4, [false, true]),
+        (StrokeAlign::Outside, 2, 3, [false, false]),
+    ] {
+        let look = |line: ModelColor| {
+            let mut part = PartStyle::default();
+            part.fill = Paint::Solid(ModelColor::WHITE);
+            part.stroke = Stroke::uniform_aligned(2.0, line, align);
+            part.stated = PartStated::FILL | PartStated::STROKE;
+            Look::of(&part, "checkbox.indicator", None)
+        };
+        let (off, on) = (look(grey)?, look(blue)?);
+        let size = Size::new(20.0, 20.0);
+        let mut renderer = renderer();
+        renderer.reset(Rectangle::with_size(size));
+        let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+        paint_indicator(&mut renderer, bounds, &on, &passes, |state| {
+            if state.contains(WidgetState::CHECKED) {
+                on.clone()
+            } else {
+                off.clone()
+            }
+        });
+        let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+        for (x, tinted) in [outer, inner].into_iter().zip(tinted) {
+            let at = (10 * 20 + x) * 4;
+            let red = rgba.get(at).copied().map(f32::from);
+            let want = grey.r * 255.0 * if tinted { mixed } else { 1.0 };
+            assert!(
+                red.is_some_and(|red| (red - want).abs() <= 2.0),
+                "{align:?}, x {x}: {red:?}, not {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`; `None` where no cell lies there.
 fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {

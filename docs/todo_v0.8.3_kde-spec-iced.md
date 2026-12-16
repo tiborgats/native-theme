@@ -569,7 +569,10 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
   text colour handed down. `widgets` turns on `iced_widget/svg`; the default
   features have it already, through `spinner`.
 - Check box: 16 px box, its stroke, fill and mark by state, also hovered while checked and mixed (K111); the ring where `checkbox.indicator`
-  states a focus, else round the row (§2.3). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
+  states a focus, else round the row (§2.3). Indicator and label stand in `checkbox.container`'s padding, at least its least size
+  (K183), and its focus line lies under the label by `UnderlineLook`, clipped to the control, fading by its own fades (K205). The
+  indicator's fill and line are the passes of `native_theme::indicator_passes`, each fill to the part's edge, the line laid as its
+  alignment says (K211); its hover line fades in and leaves at once (K186, K196). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
   `switch_over` get the focus and the ring without a new signature.
 - The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
   unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application
@@ -726,10 +729,7 @@ run as shared §2.5's "A change of state" says, as `Fade::go` already does.
   the check's progress and `w` the mark's stroke width in logical pixels (2.002 under KDE: qpen.cpp counts a dash in pen
   widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once, the
   mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
-  (K186) is a `Fade<f32>` `h` on the indicator's transition that goes to 1 when the pointer enters and is set to 0 when
-  it leaves: while the check does not move, the line is `blend(state's line without HOVER, with HOVER, h)`; while it
-  moves with the pointer on the control, `blend(unchecked line, hovered line, if h < 1 { h } else { c })`, off the
-  control the unchecked line.
+  (K186) is the indicator's `fades`, by `indicator_passes` (I13), which then takes the check's flag and `c`.
 - **The switch** (K190): the thumb slides by `switch.thumb`'s transition and nothing else fades. The track is drawn in the
   unchecked look, and over it the checked look's fill from the track's leading end to the thumb's far edge, so the on colour
   grows with the thumb by itself; the track's and the thumb's lines are the target state's in the first frame, and the

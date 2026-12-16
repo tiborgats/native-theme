@@ -34372,10 +34372,13 @@ mod tests {
                 .map(|(_, bounds)| *bounds)
         };
         // The radio's row: the 33 px circle, taller than its label's 30 px
-        // line.
+        // line, in the padding of `radio.container`.
+        let [above, _, below, _] =
+            native_theme_iced::padding_of(&next.radio.container(WidgetState::NONE));
+        let around = above.unwrap_or_default() + below.unwrap_or_default();
         let apple = probe_bounds(&mut ui, probes::RADIO_APPLE);
-        if !near(apple.height, 33.0) {
-            faults.push(format!("Apple is {apple:?}, not 33 tall"));
+        if !near(apple.height, 33.0 + around) {
+            faults.push(format!("Apple is {apple:?}, not 33 and {around} tall"));
         }
         // The switch: its 50 x 26 track, its label 15 px past it.
         let switch = probe_bounds(&mut ui, probes::TOGGLER);
@@ -34416,7 +34419,7 @@ mod tests {
         // The radio 20 px wider where its circle is 10 px wider and 10 px
         // further from the label.
         let wide_apple = probe_bounds(&mut interface(&state), probes::RADIO_APPLE);
-        if !near(wide_apple.width - apple.width, 20.0) || !near(wide_apple.height, 43.0) {
+        if !near(wide_apple.width - apple.width, 20.0) || !near(wide_apple.height, 43.0 + around) {
             faults.push(format!(
                 "the radio at 33 + 11, {apple:?}, and at 43 + 21, {wide_apple:?}"
             ));

@@ -31,6 +31,7 @@ use super::checkbox::{Control, ToggleLook, draw_indicator, toggle_look};
 use super::drop_down::{line_text, text_size};
 use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
+use crate::fade::Fades;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
@@ -52,11 +53,11 @@ pub enum CheckKind {
 }
 
 impl CheckKind {
-    /// The control and its check state's index.
-    fn control(self) -> (Control, usize) {
+    /// The control the mark is of.
+    fn control(self) -> Control {
         match self {
-            Self::Check(on) => (Control::Checkbox, usize::from(on)),
-            Self::Radio(on) => (Control::Radio, usize::from(on)),
+            Self::Check(_) => Control::Checkbox,
+            Self::Radio(_) => Control::Radio,
         }
     }
 
@@ -1033,7 +1034,7 @@ impl<Message> EntryWidget<Message> {
         };
         let columns = look.columns(renderer, icons, checks);
         if let Some(check) = check {
-            let (control, index) = check.control();
+            let control = check.control();
             let (boxes, circles) = &look.toggles;
             let toggle = match control {
                 Control::Checkbox => boxes,
@@ -1048,32 +1049,31 @@ impl<Message> EntryWidget<Message> {
                     mark.draw(renderer, at, color, None, *viewport);
                 }
             } else {
-                let pointer = usize::from(i == 1 || i == 2);
-                let state = if i == 3 {
-                    toggle.disabled.get(index)
+                let on = if check.checked() {
+                    WidgetState::CHECKED
                 } else {
-                    toggle
-                        .states
-                        .get(index)
-                        .and_then(|states| states.get(pointer))
-                        .and_then(|focus| focus.first())
+                    WidgetState::NONE
                 };
-                if let Some(state) = state {
-                    let at = Rectangle {
-                        x: item.x + columns.indicator,
-                        y: centre - toggle.size / 2.0,
-                        width: toggle.size,
-                        height: toggle.size,
-                    };
-                    draw_indicator(
-                        renderer,
-                        at,
-                        (toggle, control, index),
-                        state,
-                        color,
-                        viewport,
-                    );
-                }
+                let state = match i {
+                    1 | 2 => on | WidgetState::HOVER,
+                    3 => on | WidgetState::DISABLED,
+                    _ => on,
+                };
+                let at = Rectangle {
+                    x: item.x + columns.indicator,
+                    y: centre - toggle.size / 2.0,
+                    width: toggle.size,
+                    height: toggle.size,
+                };
+                draw_indicator(
+                    renderer,
+                    at,
+                    (toggle, control),
+                    (state, &Fades::default()),
+                    |state| toggle.at(state).cloned(),
+                    color,
+                    viewport,
+                );
             }
         }
         if let Some(icon) = icon {

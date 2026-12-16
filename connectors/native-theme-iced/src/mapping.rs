@@ -1854,6 +1854,20 @@ impl RingHomes {
         inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
         corners: "radio.indicator(FOCUSED).focus.corners",
     };
+    /// The whole check box's, its label's line: `checkbox.container`.
+    pub const CHECKBOX_CONTAINER: Self = Self {
+        kind: "checkbox.container(FOCUSED).focus.kind",
+        stroke: "checkbox.container(FOCUSED).focus.stroke",
+        inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke",
+        corners: "checkbox.container(FOCUSED).focus.corners",
+    };
+    /// The whole radio button's, its label's line: `radio.container`.
+    pub const RADIO_CONTAINER: Self = Self {
+        kind: "radio.container(FOCUSED).focus.kind",
+        stroke: "radio.container(FOCUSED).focus.stroke",
+        inner_stroke: "radio.container(FOCUSED).focus.inner_stroke",
+        corners: "radio.container(FOCUSED).focus.corners",
+    };
     /// The drop-down's own, `combo_box.field`.
     pub const COMBO_BOX: Self = Self {
         kind: "combo_box.field(FOCUSED).focus.kind",

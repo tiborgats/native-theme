@@ -1,10 +1,10 @@
-use iced_core::time::Instant;
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Point, keyboard::key};
 use native_theme::{Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";
@@ -609,11 +609,13 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
         let b = indicator(&window).ok_or("no indicator")?;
         let edge = (b.x as u32, b.center_y() as u32);
         let over = mouse::Cursor::Available(b.center());
-        let edge_at = |window: &mut Window<'_>, cursor: mouse::Cursor| {
-            let _ = window.event(
-                Event::Window(window::Event::RedrawRequested(Instant::now())),
-                cursor,
-            );
+        // Each look once its fade is over.
+        let mut now = Instant::now();
+        let mut edge_at = |window: &mut Window<'_>, cursor: mouse::Cursor| {
+            for _ in 0..2 {
+                now += Duration::from_secs(1);
+                let _ = window.frame(now, cursor);
+            }
             let shot = window.shot(1.0);
             window.pixel(&shot, 1.0, edge.0, edge.1)
         };
@@ -721,13 +723,13 @@ fn radio_dot_at_its_size() -> TestResult {
     Shown::Rest.bring(&mut window).ok_or("no control")?;
     let shot = window.shot(1.0);
     let b = indicator(&window).ok_or("no indicator")?;
-    let dot =
-        crate::fill_of(&r.radio.dot(WidgetState::CHECKED), "radio.dot")?.ok_or("a dot's fill")?;
+    let fill = crate::fill_of(&r.radio.indicator(WidgetState::CHECKED), "radio.indicator")?
+        .ok_or("a circle's fill")?;
     let row = (b.y + 8.0) as u32;
-    let across = (b.x as u32..(b.x + b.width) as u32)
-        .filter(|&x| near(window.pixel(&shot, 1.0, x, row), dot))
-        .count();
-    assert!((5..=6).contains(&across), "{across} px of dot");
+    let across: Vec<u32> = (2..14)
+        .filter(|x| !near(window.pixel(&shot, 1.0, b.x as u32 + x, row), fill))
+        .collect();
+    assert_eq!(across, [5, 6, 7, 8, 9, 10], "the px of the dot");
     Ok(())
 }
 
@@ -878,5 +880,252 @@ fn a_held_space_presses_the_switch() -> TestResult {
         0,
         "the focus leaving cancels"
     );
+    Ok(())
+}
+
+/// A check box or a radio button of `r`, on or off, its label a line of
+/// 18, for a window at `scale`.
+fn control(r: &ResolvedTheme, control: Control, on: bool, scale: f32) -> Mapped<El<'static>> {
+    let label = iced_widget::text("Label")
+        .size(14.0)
+        .line_height(Pixels(18.0));
+    let element: El<'static> = match control {
+        Control::Checkbox => {
+            let checked = if on { Checked::On } else { Checked::Off };
+            framed(
+                Checkbox::new(r, label, checked)?
+                    .on_toggle_maybe(Some(|_| ()))
+                    .id(ID),
+            )
+        }
+        Control::Radio => framed(Radio::new(r, label, on)?.on_press_maybe(Some(())).id(ID)),
+    };
+    Ok(crate::window_scale(Some(scale), element))
+}
+
+/// The bounds of the control, its indicator and its label ([`control`]).
+fn placed(window: &Window<'_>) -> Option<(Rectangle, Rectangle, Rectangle)> {
+    let mut node = Layout::new(&window.node);
+    while node.children().count() == 1 {
+        node = node.children().next()?;
+    }
+    let mut children = node.children();
+    let (indicator, label) = (children.next()?, children.next()?);
+    Some((node.bounds(), indicator.bounds(), label.bounds()))
+}
+
+/// K183: the control is its label's line and 2 above and below it high, its
+/// indicator 2 in, centred, its label 24 in; with no label 20 by 20.
+#[test]
+fn the_container_is_the_labels_line_and_its_padding() -> TestResult {
+    let r = kde();
+    for which in [Control::Checkbox, Control::Radio] {
+        let window = Window::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (whole, indicator, label) = placed(&window).ok_or("no control")?;
+        assert_eq!((whole.x, whole.y), (PAD, PAD));
+        assert_eq!(whole.height, 22.0);
+        assert_eq!(whole.width, 24.0 + label.width);
+        assert_eq!((indicator.x, indicator.y), (PAD + 2.0, PAD + 3.0));
+        assert_eq!((label.x, label.y), (PAD + 24.0, PAD + 2.0));
+    }
+    let bare = Checkbox::new(&r, iced_widget::space(), Checked::Off)?;
+    let bare = framed(bare.on_toggle_maybe(Some(|_| ())));
+    let window = Window::new(bare, SIZE)?;
+    let whole = bounds(&window).ok_or("no control")?;
+    assert_eq!(whole.size(), Size::new(20.0, 20.0));
+    Ok(())
+}
+
+/// K186: the hover line comes in over 100 ms and is gone in the first
+/// frame after the pointer leaves, on a check box and a radio button.
+#[test]
+fn the_hover_line_fades_in_and_leaves_at_once() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (_, b, _) = placed(&t.window).ok_or("no control")?;
+        let line = (b.x as u32, b.center_y() as u32);
+        let over = mouse::Cursor::Available(b.center());
+        let rest = t.at(0, none).px(line);
+        assert!(!t.redraw, "{which:?}: at rest");
+        assert_eq!(t.at(100, over).px(line), rest, "{which:?}: just on it");
+        assert!(t.redraw, "{which:?}");
+        let half = t.at(150, over).px(line);
+        let hovered = t.at(200, over).px(line);
+        assert!(!t.redraw, "{which:?}: settled");
+        assert_ne!(hovered, rest, "{which:?}");
+        assert_between(half, rest, hovered, 0.5, "half-way");
+        assert_eq!(t.at(300, none).px(line), rest, "{which:?}: left");
+    }
+    Ok(())
+}
+
+/// K196: the hover line's progress runs back while it is not shown: entered
+/// again 35 ms after the pointer left, its first frame stands at 0.6.
+#[test]
+fn the_hover_line_comes_back_from_its_hidden_progress() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (_, b, _) = placed(&t.window).ok_or("no control")?;
+        let line = (b.x as u32, b.center_y() as u32);
+        let over = mouse::Cursor::Available(b.center());
+        let rest = t.at(0, none).px(line);
+        let _ = t.at(100, over);
+        let hovered = t.at(300, over).px(line);
+        assert_eq!(t.at(400, none).px(line), rest, "{which:?}: left");
+        assert_between(t.at(435, over).px(line), rest, hovered, 0.6, "back");
+        assert_eq!(t.at(500, over).px(line), hovered, "{which:?}: whole");
+    }
+    Ok(())
+}
+
+/// Resolved for less motion than full, the hover line and the label's line
+/// come whole in one frame.
+#[test]
+fn less_motion_changes_the_lines_at_once() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_motion(native_theme::MotionPreference::Reduced));
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+        let (_, b, _) = placed(&t.window).ok_or("no control")?;
+        let line = (b.x as u32, b.center_y() as u32);
+        let over = mouse::Cursor::Available(b.center());
+        let rest = t.at(0, mouse::Cursor::Unavailable).px(line);
+        let hovered = t.at(100, over).px(line);
+        assert!(!t.redraw, "{which:?}");
+        assert_ne!(hovered, rest, "{which:?}");
+        t.window.focus(ID);
+        let _ = t.at(200, over);
+        assert!(!t.redraw, "{which:?}: focused");
+    }
+    Ok(())
+}
+
+/// K205: any focus draws a line in the focus colour under the label, clipped
+/// to the control: at scale 1 its row is the first below the control and
+/// nothing shows, at scale 2 its upper device row does, from half a pixel
+/// left of the label to the control's end at the label's. It fades in.
+#[test]
+fn the_labels_focus_line_is_clipped_to_the_control() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    for (which, scale) in [
+        (Control::Checkbox, 1.0),
+        (Control::Checkbox, 2.0),
+        (Control::Radio, 1.0),
+        (Control::Radio, 2.0),
+    ] {
+        let color = ContainerLook::of(&r, which)?
+            .underline(WidgetState::FOCUSED)
+            .ok_or("no line")?
+            .color;
+        let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round() as u8);
+        let mut t = Timed::new(control(&r, which, false, scale)?, SIZE)?;
+        let (whole, _, label) = placed(&t.window).ok_or("no control")?;
+        let label = text_box(label);
+        let _ = t.at(0, none);
+        let before = t.window.shot(scale);
+        t.window.focus(ID);
+        let _ = t.at(100, none);
+        let _ = t.at(150, none);
+        let half = t.window.shot(scale);
+        let _ = t.at(200, none);
+        assert!(!t.redraw);
+        let after = t.window.shot(scale);
+        let device = |logical: f32| (logical * scale) as u32;
+        let changed: Vec<(u32, u32)> = (0..device(SIZE.height))
+            .flat_map(|y| (0..device(SIZE.width)).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                t.window.pixel(&before, scale, x, y) != t.window.pixel(&after, scale, x, y)
+            })
+            .collect();
+        if scale == 1.0 {
+            assert!(changed.is_empty(), "{which:?}: {changed:?}");
+            continue;
+        }
+        let row = device(whole.y + whole.height) - 1;
+        let wanted: Vec<(u32, u32)> = (device(label.x) - 1..device(label.x + label.width))
+            .map(|x| (x, row))
+            .collect();
+        assert_eq!(changed, wanted, "{which:?}");
+        for (x, y) in wanted {
+            let at = |shot: &[u8]| t.window.pixel(shot, scale, x, y);
+            assert_eq!(at(&after), Some(want));
+            let (Some(half), Some(before)) = (at(&half), at(&before)) else {
+                return Err("no pixel".into());
+            };
+            assert_between(half, before, want, 0.5, "half-way");
+        }
+    }
+    Ok(())
+}
+
+/// The pixels of the indicator of a control ([`control`]) of `r` settled at
+/// rest, row by row.
+fn indicator_pixels(
+    r: &ResolvedTheme,
+    which: Control,
+    on: bool,
+) -> Result<Vec<[u8; 3]>, Box<dyn std::error::Error>> {
+    let mut t = Timed::new(control(r, which, on, 1.0)?, SIZE)?;
+    let (_, b, _) = placed(&t.window).ok_or("no control")?;
+    let t = t.at(0, mouse::Cursor::Unavailable);
+    let (x, y) = (b.x as u32, b.y as u32);
+    let (width, height) = (b.width as u32, b.height as u32);
+    Ok((y..y + height)
+        .flat_map(|y| (x..x + width).map(move |x| (x, y)))
+        .map(|at| t.px(at))
+        .collect())
+}
+
+/// K211: Breeze lays the line twice on a checked indicator. On each pixel
+/// the line covers in part, what is drawn is the picture of one stroke
+/// (`checked_fill_alpha` unstated) with the line laid over it once more at
+/// the pixel's own coverage, read from a black line on white.
+#[test]
+fn a_checked_indicators_line_is_laid_twice() -> TestResult {
+    use native_theme::{CheckboxRule, Paint, PartPatch, RadioRule, Stroke, ThemePatch};
+    let part = || {
+        PartPatch::new()
+            .fill(Paint::Solid(native_theme::Color::WHITE))
+            .stroke(Stroke::uniform(1.0, native_theme::Color::BLACK))
+    };
+    let black = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .checkbox(CheckboxRule::new().indicator(part()))
+                .radio(RadioRule::new().indicator(part())),
+        )
+        .resolve(&ThemeContext::light());
+    let r = kde();
+    let mut single = kde();
+    single.checkbox.checked_fill_alpha = None;
+    single.radio.checked_fill_alpha = None;
+    for which in [Control::Checkbox, Control::Radio] {
+        let (style, _) = parts(&r, which, WidgetState::CHECKED);
+        let line = crate::stroke_color_of(&style).ok_or("a checked line")?;
+        let cover = indicator_pixels(&black, which, false)?;
+        let one = indicator_pixels(&single, which, true)?;
+        let two = indicator_pixels(&r, which, true)?;
+        let mut told = 0;
+        for ((cover, one), two) in cover.into_iter().zip(one).zip(two) {
+            let [share, ..] = cover.map(|c| 1.0 - f32::from(c) / 255.0);
+            if !(0.1..0.9).contains(&share) {
+                continue;
+            }
+            for ((one, two), line) in one.into_iter().zip(two).zip([line.r, line.g, line.b]) {
+                let (one, two) = (f32::from(one), f32::from(two));
+                let again = one + (line * 255.0 - one) * share;
+                assert!((two - again).abs() <= 2.0, "{which:?}: {two}, not {again}");
+                if (again - one).abs() > 4.0 {
+                    told += 1;
+                }
+            }
+        }
+        assert!(told >= 8, "{which:?}: {told} channels tell the two apart");
+    }
     Ok(())
 }

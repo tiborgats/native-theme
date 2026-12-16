@@ -10,15 +10,19 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Vector,
-    Widget, alignment, keyboard, mouse, overlay, renderer, svg, text, touch, window,
+    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
+    Theme, Vector, Widget, alignment, keyboard, mouse, overlay, renderer, svg, text, touch, window,
 };
-use native_theme::{Corners, PartStated, PartStyle, ResolvedTheme, TextStyle, WidgetState};
+use native_theme::{
+    Corners, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle, WidgetState,
+    indicator_passes,
+};
 
 use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
-use crate::paint::{Look, paint_part};
+use crate::fade::{Fades, FlagRuns, faded_focus};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::paint::{Look, paint_indicator, paint_part};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
 
@@ -134,6 +138,14 @@ pub(crate) struct ToggleLook {
     pub(crate) states: Vec<[[StateLook; 3]; 4]>,
     /// Disabled, by the check's state.
     pub(crate) disabled: Vec<StateLook>,
+    /// The indicator's fades, where the theme states them.
+    fades: Option<FlagRuns>,
+    /// How the platform lays the indicator's lines: `checked_fill_alpha`
+    /// and `hover_line_over`, as stated
+    /// ([`native_theme::indicator_passes`]).
+    pub(crate) lines: (Option<f32>, Option<bool>),
+    /// The box of the whole control.
+    pub(crate) container: ContainerLook,
     /// The indicator's side.
     pub(crate) size: f32,
     /// The space between the indicator and the label.
@@ -154,6 +166,126 @@ pub(crate) struct ToggleLook {
     pub(crate) fade: Option<(f32, Option<Color>)>,
 }
 
+impl ToggleLook {
+    /// The look at `state`: its check's, and disabled, or its pointer's
+    /// ([`POINTER`]) and its focus's ([`FOCUSED`]).
+    pub(crate) fn at(&self, state: WidgetState) -> Option<&StateLook> {
+        let check = if state.contains(WidgetState::INDETERMINATE) {
+            2
+        } else {
+            usize::from(state.contains(WidgetState::CHECKED))
+        };
+        if state.contains(WidgetState::DISABLED) {
+            return self.disabled.get(check);
+        }
+        let pointer = match (
+            state.contains(WidgetState::HOVER),
+            state.contains(WidgetState::PRESSED),
+        ) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, true) => 3,
+        };
+        let focus = if state.contains(WidgetState::FOCUS_VISIBLE) {
+            2
+        } else {
+            usize::from(state.contains(WidgetState::FOCUSED))
+        };
+        self.states.get(check)?.get(pointer)?.get(focus)
+    }
+
+    /// The passes that paint the indicator's fill and line at `state`, its
+    /// fades where `fades` left them.
+    fn passes(&self, fades: &Fades, state: WidgetState) -> Vec<IndicatorPass> {
+        let (runs, drawn) = match &self.fades {
+            Some(runs) => (runs.fades(), fades.drawn(runs, state)),
+            None => (&[][..], Vec::new()),
+        };
+        let (checked_fill_alpha, hover_line_over) = self.lines;
+        indicator_passes(
+            runs,
+            state,
+            None,
+            &drawn,
+            checked_fill_alpha,
+            hover_line_over,
+        )
+    }
+}
+
+/// The box of a whole check box or radio button, as `checkbox.container`
+/// and `radio.container` state it: the indicator and the label stand in its
+/// padding, and a focus draws a line under the label.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ContainerLook {
+    /// 0 on a side the theme leaves unstated.
+    padding: Padding,
+    /// 0 where unstated.
+    min_size: Size,
+    /// The line at `FOCUSED` and at `FOCUS_VISIBLE`.
+    underlines: [Option<UnderlineLook>; 2],
+    /// Its fades, where the theme states them.
+    fades: Option<FlagRuns>,
+}
+
+impl ContainerLook {
+    /// The container of `control` in `r`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where it states a focus of another kind than a
+    /// line under the label, or one of its fades a curve that draws none.
+    fn of(r: &ResolvedTheme, control: Control) -> Mapped<Self> {
+        let part = |q: WidgetState| match control {
+            Control::Checkbox => r.checkbox.container(q),
+            Control::Radio => r.radio.container(q),
+        };
+        let (homes, fades_home) = match control {
+            Control::Checkbox => (
+                RingHomes::CHECKBOX_CONTAINER,
+                "checkbox.container(NONE).fades",
+            ),
+            Control::Radio => (RingHomes::RADIO_CONTAINER, "radio.container(NONE).fades"),
+        };
+        let underline = |q: WidgetState| {
+            let part = part(q);
+            match part.focus.as_deref() {
+                Some(focus) if part.stated.contains(PartStated::FOCUS) => {
+                    crate::mapping::underline_look(focus, &homes)
+                }
+                _ => Ok(None),
+            }
+        };
+        let rest = part(WidgetState::NONE);
+        let [top, right, bottom, left] =
+            crate::padding_of(&rest).map(|side| side.unwrap_or_default());
+        let [width, height] = rest.min_size.map(Option::unwrap_or_default);
+        Ok(Self {
+            padding: Padding {
+                top,
+                right,
+                bottom,
+                left,
+            },
+            min_size: Size::new(width, height),
+            underlines: [
+                underline(WidgetState::FOCUSED)?,
+                underline(WidgetState::FOCUS_VISIBLE)?,
+            ],
+            fades: FlagRuns::of(r, rest.stated_fades(), fades_home)?,
+        })
+    }
+
+    /// The line a container at `state` shows.
+    fn underline(&self, state: WidgetState) -> Option<UnderlineLook> {
+        let [pointer, key] = self.underlines;
+        let focus = Focus::of(state);
+        let line = if focus.by_key { key } else { pointer };
+        line.filter(|line| focus.underlines(line))
+    }
+}
+
 /// The parts and the label of one control at `q`.
 fn parts(r: &ResolvedTheme, control: Control, q: WidgetState) -> (PartStyle, TextStyle) {
     match control {
@@ -172,7 +304,9 @@ fn parts(r: &ResolvedTheme, control: Control, q: WidgetState) -> (PartStyle, Tex
 /// unstated; the label gap; the marks `marks.check` and `marks.mixed` in
 /// `checkbox.checkmark(CHECKED)` and `(INDETERMINATE)`; the indicator's
 /// focus ring where its part states one, else the global ring round the
-/// whole control ([`part_ring_look`]); and the disabled opacity.
+/// whole control ([`part_ring_look`]); the indicator's fades and how its
+/// lines are laid; the container ([`ContainerLook`]); and the disabled
+/// opacity.
 ///
 /// # Errors
 ///
@@ -269,16 +403,30 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         ],
         Control::Radio => [None, None],
     };
-    let (gap, opacity) = match control {
-        Control::Checkbox => (r.checkbox.label_gap, r.checkbox.disabled_opacity),
-        Control::Radio => (r.radio.label_gap, r.radio.disabled_opacity),
+    let (gap, opacity, lines, fades_home) = match control {
+        Control::Checkbox => (
+            r.checkbox.label_gap,
+            r.checkbox.disabled_opacity,
+            (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over),
+            "checkbox.indicator(NONE).fades",
+        ),
+        Control::Radio => (
+            r.radio.label_gap,
+            r.radio.disabled_opacity,
+            (r.radio.checked_fill_alpha, r.radio.hover_line_over),
+            "radio.indicator(NONE).fades",
+        ),
     };
+    let (rest, _) = parts(r, control, WidgetState::NONE);
     let fade = opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     Ok(ToggleLook {
         states,
         disabled,
+        fades: FlagRuns::of(r, rest.stated_fades(), fades_home)?,
+        lines,
+        container: ContainerLook::of(r, control)?,
         size,
         gap,
         dot,
@@ -488,14 +636,16 @@ struct Toggle<'a, Message, Renderer> {
     look: Arc<ToggleLook>,
 }
 
-/// The control's own state: pressed, its focus, and the pointer's index at
-/// the last redraw request.
+/// The control's own state: pressed, its focus, the pointer's index at the
+/// last redraw request, and the indicator's and the container's fades.
 struct State {
     pressed: bool,
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
     focus: Focus,
     pointer: Option<usize>,
+    indicator: Fades,
+    container: Fades,
 }
 
 /// Whether `named` clicks a focused check box, radio button or switch:
@@ -530,31 +680,38 @@ impl<Message, Renderer> Toggle<'_, Message, Renderer> {
         }
     }
 
-    /// The look of the state to draw.
-    fn state_look(&self, state: &State, focus: Focus) -> Option<StateLook> {
-        let look = &self.look;
+    /// The state the control is drawn in.
+    fn shown(&self, state: &State) -> WidgetState {
+        let check = self.control.checks().get(self.check).copied();
+        let check = check.unwrap_or(WidgetState::NONE);
         if !self.enabled() {
-            let disabled = look.disabled.get(self.check)?;
-            return Some(match look.fade {
-                Some((opacity, window)) => match self.backdrop.or(window) {
-                    Some(backdrop) => disabled.faded_over(backdrop, opacity),
-                    None => disabled.clone(),
-                },
-                None => disabled.clone(),
-            });
+            return check | WidgetState::DISABLED;
         }
-        let focused = if !(focus.field && focus.window) {
-            0
-        } else if focus.by_key {
-            2
+        let [unfocused, focused, by_key] = FOCUSED;
+        let focus = if !(state.focus.field && state.focus.window) {
+            unfocused
+        } else if state.focus.by_key {
+            by_key
         } else {
-            1
+            focused
         };
-        look.states
-            .get(self.check)?
-            .get(state.pointer.unwrap_or_default())?
-            .get(focused)
-            .cloned()
+        let pointer = state.pointer.and_then(|i| POINTER.get(i)).copied();
+        check | focus | pointer.unwrap_or(WidgetState::NONE)
+    }
+
+    /// The look at `state`, a disabled one faded where the theme states an
+    /// opacity.
+    fn look_at(&self, state: WidgetState) -> Option<StateLook> {
+        let look = self.look.at(state)?;
+        match self.look.fade {
+            Some((opacity, window)) if state.contains(WidgetState::DISABLED) => {
+                Some(match self.backdrop.or(window) {
+                    Some(backdrop) => look.faded_over(backdrop, opacity),
+                    None => look.clone(),
+                })
+            }
+            _ => Some(look.clone()),
+        }
     }
 }
 
@@ -578,6 +735,8 @@ where
                 by_key: false,
             },
             pointer: None,
+            indicator: Fades::default(),
+            container: Fades::default(),
         })
     }
 
@@ -593,6 +752,10 @@ where
         Size::new(Length::Shrink, Length::Shrink)
     }
 
+    /// The indicator, the gap and the label side by side in the container's
+    /// padding, each centred in its height, an odd pixel below it (kde fact
+    /// K183), the container at least its least size; no gap before a label
+    /// of no width.
     fn layout(
         &mut self,
         tree: &mut Tree,
@@ -602,12 +765,32 @@ where
         let Some(child) = tree.children.first_mut() else {
             return layout::Node::new(Size::ZERO);
         };
-        let size = self.look.size;
-        layout::next_to_each_other(
-            limits,
-            self.look.gap,
-            |_| layout::Node::new(Size::new(size, size)),
-            |limits| self.label.as_widget_mut().layout(child, renderer, limits),
+        let ContainerLook {
+            padding, min_size, ..
+        } = self.look.container;
+        let (side, gap) = (self.look.size, self.look.gap);
+        let room = limits.shrink(padding).shrink(Size::new(side + gap, 0.0));
+        let label = self.label.as_widget_mut().layout(child, renderer, &room);
+        let text = label.size();
+        let gap = if text.width > 0.0 { gap } else { 0.0 };
+        let content = side.max(text.height);
+        let size = Size::new(
+            (side + gap + text.width + padding.x()).max(min_size.width),
+            (content + padding.y()).max(min_size.height),
+        );
+        let top = |height: f32| {
+            padding.top
+                + ((size.height - padding.y() - height) / 2.0)
+                    .max(0.0)
+                    .floor()
+        };
+        layout::Node::with_children(
+            size,
+            vec![
+                layout::Node::new(Size::new(side, side))
+                    .move_to(Point::new(padding.left, top(side))),
+                label.move_to(Point::new(padding.left + side + gap, top(text.height))),
+            ],
         )
     }
 
@@ -746,16 +929,28 @@ where
             state.key_held = false;
         }
         let pointer = self.pointer(state, bounds, cursor);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
+            let shown = self.shown(state);
+            for (runs, fades) in [
+                (&self.look.fades, &mut state.indicator),
+                (&self.look.container.fades, &mut state.container),
+            ] {
+                if let Some(runs) = runs
+                    && fades.frame(runs, shown, *now).1
+                {
+                    shell.request_redraw();
+                }
+            }
         } else if state.pointer.is_some_and(|last| last != pointer) || state.focus != before {
             shell.request_redraw();
         }
     }
 
-    /// The indicator through the part painter; the check box's mark, or
-    /// the radio button's dot, centred on it; the label in the state's
-    /// colour; the focus ring round the indicator or the whole control.
+    /// The indicator in its passes; the check box's mark, or the radio
+    /// button's dot, centred on it; the label in the state's colour, the
+    /// container's line under it; the focus ring round the indicator or the
+    /// whole control.
     fn draw(
         &self,
         tree: &Tree,
@@ -769,21 +964,17 @@ where
         let Some(state) = state_of::<State>(tree) else {
             return;
         };
-        let focus = Focus {
-            field: state.focus.field && self.enabled(),
-            ..state.focus
-        };
-        let (Some(look), Some(indicator)) =
-            (self.state_look(state, focus), layout.children().next())
-        else {
+        let shown = self.shown(state);
+        let (Some(look), Some(indicator)) = (self.look_at(shown), layout.children().next()) else {
             return;
         };
         let bounds = indicator.bounds();
         draw_indicator(
             renderer,
             bounds,
-            (&self.look, self.control, self.check),
-            &look,
+            (&self.look, self.control),
+            (shown, &state.indicator),
+            |state| self.look_at(state),
             style.text_color,
             viewport,
         );
@@ -799,17 +990,41 @@ where
                 cursor,
                 viewport,
             );
+            let container = &self.look.container;
+            // The control ends at the label's text box where that rounds
+            // the label out to a whole pixel.
+            let text = text_box(label.bounds());
+            let whole = layout.bounds();
+            let clip = Rectangle {
+                width: whole.width.max(text.x + text.width - whole.x),
+                ..whole
+            };
+            if let Some((line, weight)) =
+                faded_focus(container.fades.as_ref(), &state.container, shown, |state| {
+                    container.underline(state)
+                })
+                && let Some(quad) = line.quad(text, clip, crate::scale::current())
+            {
+                let (quad, background) = weighted(quad, weight);
+                renderer.fill_quad(quad, background);
+            }
         }
-        if let Some(ring) = focus.shown(self.look.rings.0, self.look.rings.1) {
+        let rings = self.look.rings;
+        if let Some((ring, weight)) =
+            faded_focus(self.look.fades.as_ref(), &state.indicator, shown, |state| {
+                Focus::of(state).shown(rings.0, rings.1)
+            })
+        {
             let around = if self.look.ring_on_indicator {
                 bounds
             } else {
                 layout.bounds()
             };
-            for (quad, background) in [ring.quad(around), ring.inner_quad(around)]
+            for quad in [ring.quad(around), ring.inner_quad(around)]
                 .into_iter()
                 .flatten()
             {
+                let (quad, background) = weighted(quad, weight);
                 renderer.fill_quad(quad, background);
             }
         }
@@ -846,20 +1061,36 @@ where
     }
 }
 
-/// The indicator of `control` in check state `check` (an index of
-/// [`Control::checks`]) drawn on `bounds` in the state `look` of the
-/// control's `toggle`: the box or the circle, then the check box's mark
-/// (iced's own where the theme states no shape for the checked one) in the
-/// mark's colour, else `text_color`, or the radio button's dot.
+/// The indicator of `control` drawn on `bounds` at `state`, its fades where
+/// `fades` left them, `look_at` giving the look of its `toggle` at any
+/// state: the box or the circle in its passes
+/// ([`native_theme::indicator_passes`]), then the check box's mark (iced's
+/// own where the theme states no shape for the checked one) in the mark's
+/// colour, else `text_color`, or the radio button's dot.
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
-    (toggle, control, check): (&ToggleLook, Control, usize),
-    look: &StateLook,
+    (toggle, control): (&ToggleLook, Control),
+    (state, fades): (WidgetState, &Fades),
+    look_at: impl Fn(WidgetState) -> Option<StateLook>,
     text_color: Color,
     viewport: &Rectangle,
 ) {
-    paint_part(renderer, bounds, &look.indicator);
+    let Some(look) = look_at(state) else {
+        return;
+    };
+    paint_indicator(
+        renderer,
+        bounds,
+        &look.indicator,
+        &toggle.passes(fades, state),
+        |state| look_at(state).map_or_else(|| look.indicator.clone(), |look| look.indicator),
+    );
+    let check = if state.contains(WidgetState::INDETERMINATE) {
+        2
+    } else {
+        usize::from(state.contains(WidgetState::CHECKED))
+    };
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.color.unwrap_or(text_color);
