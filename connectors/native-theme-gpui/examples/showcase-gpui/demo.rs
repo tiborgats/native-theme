@@ -6104,7 +6104,8 @@ pub(crate) fn description_list(
         )
 }
 
-/// The striped, bordered `DataTable` over `state`, `height` tall, its header
+/// The bordered `DataTable` over `state`, striped where
+/// `support::data_table_stripes` says, `height` tall, its header
 /// row `native_theme_gpui::geometry::list_header_height` tall where the theme states one
 /// and its body rows' height otherwise. Its rows report themselves through
 /// the delegate, which builds them with `data_table_header` and
@@ -6127,6 +6128,7 @@ pub(crate) fn data_table(
         columns,
         resolved(cx).is_some(),
         matches!(header, Some(Ok(Some(_)))),
+        resolved(cx),
     );
     let size = info::native_value(
         cx,
@@ -6154,7 +6156,7 @@ pub(crate) fn data_table(
     let table = DataTable::new(state)
         .with_size(size.unwrap_or_default())
         .when_some(header, DataTable::header_row_height)
-        .stripe(true)
+        .stripe(crate::support::data_table_stripes(cx))
         .bordered(true);
     // The connector's scroll bars round the table, on the table's own
     // handles, in place of gpui-base's, which the table lays in a 16px box
@@ -6229,7 +6231,7 @@ pub(crate) fn data_table_header(
         .info(
             ui,
             DATA_TABLE_HEADER,
-            info::data::data_table_header(cx.theme(), columns),
+            info::data::data_table_header(cx.theme(), columns, resolved(cx)),
         )
         .debug_selector(|| DATA_TABLE_HEADER.into())
 }
@@ -6249,7 +6251,7 @@ pub(crate) fn data_table_row(
         .info(
             ui,
             SharedString::from(id.clone()),
-            info::data::data_table_row(cx.theme(), row, cells),
+            info::data::data_table_row(cx.theme(), row, cells, resolved(cx)),
         )
         .debug_selector(move || id)
 }
@@ -6840,8 +6842,81 @@ impl RowBox {
     }
 }
 
+#[cfg(feature = "widgets")]
+impl ListRow {
+    /// The row as `native_theme_gpui::widgets::ListRow` draws it under the
+    /// installed 0.8.0 theme, an odd row marked alternate where the theme
+    /// alternates rows (`ListRowLook::alternates`); `Err` with the row where
+    /// no theme is installed or `ListRowLook::of` does not map it, which then
+    /// is a `ListItem`.
+    fn native(self, cx: &App) -> Result<Stateful<Div>, Self> {
+        use native_theme_gpui::widgets::ListRowLook;
+        let at = if self.selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::NONE
+        };
+        let alternates = value(cx, |r| {
+            ListRowLook::of(r, native_theme::ListQuery::new(at)).map(|look| look.alternates)
+        });
+        let (Some(r), Some(Ok(alternates))) = (resolved(cx), alternates) else {
+            return Err(self);
+        };
+        let alternate = alternates && !self.ix.is_multiple_of(2);
+        let id = format!("{}-{}", self.prefix, self.ix);
+        let state = ListRowState::of(self.selected, self.right_clicked);
+        let row_info = info::data::native_list_row(r, &self.label, state, alternate);
+        // The text in a box of its own extent, which the layout dump records
+        // where the row is one of the list's (`elements::list_row_text`).
+        let text = div().relative().child(self.label).children(
+            elements::list_row_text(self.prefix, self.ix)
+                .map(|listed| elements::record(&self.ui, listed)),
+        );
+        let label = h_flex().child(text);
+        #[cfg(test)]
+        let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
+        let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
+            .alternate(alternate)
+            .selected(self.selected)
+            .secondary_selected(self.right_clicked)
+            .child(label);
+        // Rounded where it meets the frame, as `at_edges` says; the row's
+        // highlight takes the corners where it reaches them.
+        let [first, last] = self.edges;
+        if let Some(inner) = list_inner_radius(r) {
+            if first {
+                row = row.rounded_tl(inner).rounded_tr(inner);
+            }
+            if last {
+                row = row.rounded_bl(inner).rounded_br(inner);
+            }
+        }
+        Ok(div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .info(&self.ui, SharedString::from(id.clone()), row_info)
+            .w_full()
+            .debug_selector(move || id))
+    }
+}
+
 impl RenderOnce for ListRow {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        #[cfg(feature = "widgets")]
+        let this = match self.native(cx) {
+            Ok(row) => return row,
+            Err(this) => this,
+        };
+        #[cfg(not(feature = "widgets"))]
+        let this = self;
+        this.into_list_item(cx)
+    }
+}
+
+impl ListRow {
+    /// The row as a `ListItem` refined by `geometry::list_item`.
+    fn into_list_item(self, cx: &App) -> Stateful<Div> {
         let id = format!("{}-{}", self.prefix, self.ix);
         let state = ListRowState::of(self.selected, self.right_clicked);
         let styled = applies(cx, native_theme_gpui::geometry::list_item);

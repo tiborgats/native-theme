@@ -734,6 +734,24 @@ const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
 
+/// The Data page's `DataTable` columns. With the `widgets` feature none is
+/// sortable for gpui-component: the header cells sort the rows themselves
+/// (`widgets::TableParts::head_cell`, `SampleTableDelegate::step_sort`), as
+/// a click on a Qt header section does. Without it the Role and Status
+/// columns show gpui-component's sort buttons and its sort by several keys.
+fn sample_table_columns() -> Vec<Column> {
+    let (name, role, status) = (
+        Column::new("name", "Name"),
+        Column::new("role", "Role"),
+        Column::new("status", "Status"),
+    );
+    if cfg!(feature = "widgets") {
+        vec![name, role, status]
+    } else {
+        vec![name, role.sortable(), status.sortable()]
+    }
+}
+
 /// The colour the system icon sets' loaders recolour a symbolic icon in
 /// (`load_all_icons`, `load_gpui_icons`): the installed native theme's
 /// `typography.body.color` (`font`) where the theme states it, and none
@@ -1797,18 +1815,14 @@ impl Showcase {
             ];
             let delegate = SampleTableDelegate {
                 ui: info_ui.clone(),
-                columns: vec![
-                    Column::new("name", "Name"),
-                    // Two sortable columns show the table's sort controls
-                    // and its sort by several keys.
-                    Column::new("role", "Role").sortable(),
-                    Column::new("status", "Status").sortable(),
-                ],
+                columns: sample_table_columns(),
                 unsorted: rows.clone(),
                 rows,
                 selected_row: None,
                 selection_shown: true,
                 right_clicked_row: None,
+                #[cfg(feature = "widgets")]
+                sort: None,
             };
             TableState::new(delegate, window, cx).multi_sort(true)
         });

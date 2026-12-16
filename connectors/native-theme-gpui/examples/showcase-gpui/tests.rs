@@ -8044,8 +8044,8 @@ fn the_basic_list_shows_three_rows(cx: &mut TestAppContext) {
     // Item 2 is selected, its text in the list's selection text colour.
     let info = settle_on(&mut cx, &showcase, "basic-list-row-1");
     assert_eq!(
-        info.as_ref().map(|i| i.title()).as_deref(),
-        Some("ListItem · Item 2, selected")
+        info.as_ref().map(|i| i.title()),
+        Some(format!("{LIST_ROW_KIND} · Item 2, selected"))
     );
     assert!(
         info.as_ref()
@@ -8928,6 +8928,14 @@ fn two_paginations_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
+/// What a List row's info is titled by: `widgets::ListRow` with the
+/// `widgets` feature, which draws it, else the `ListItem` it is.
+const LIST_ROW_KIND: &str = if cfg!(feature = "widgets") {
+    "ListRow"
+} else {
+    "ListItem"
+};
+
 /// A selected List row and an unselected one show different infos (showcase-app spec
 /// §4.3.2): the row the List marks selected after the delegate built it
 /// says so.
@@ -8936,12 +8944,16 @@ fn a_selected_list_row_and_an_unselected_one_show_different_infos(cx: &mut TestA
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Data);
     click(&mut cx, "data-list-row-1");
+    let (selected, unselected) = (
+        format!("{LIST_ROW_KIND} · Starred, selected"),
+        format!("{LIST_ROW_KIND} · Inbox"),
+    );
     let texts = settle_on_each(
         &mut cx,
         &showcase,
         &[
-            ("data-list-row-1", "ListItem · Starred, selected"),
-            ("data-list-row-0", "ListItem · Inbox"),
+            ("data-list-row-1", selected.as_str()),
+            ("data-list-row-0", unselected.as_str()),
         ],
     );
     assert!(
@@ -8957,13 +8969,20 @@ fn a_selected_list_row_and_an_unselected_one_show_different_infos(cx: &mut TestA
 fn a_table_row_reports_what_the_table_paints_on_it(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Data);
+    // Striped where the table is (`support::data_table_stripes`).
+    let striped = cx.update(|_, cx| crate::support::data_table_stripes(cx));
+    let second = if striped {
+        "DataTable row · striped"
+    } else {
+        "DataTable row"
+    };
     let texts = settle_on_each(
         &mut cx,
         &showcase,
         &[
             (DATA_TABLE_HEADER, "DataTable row · header"),
             ("data-table-row-0", "DataTable row"),
-            ("data-table-row-1", "DataTable row · striped"),
+            ("data-table-row-1", second),
         ],
     );
     assert!(
@@ -9026,10 +9045,30 @@ fn sorted(mut rows: Vec<[String; 3]>, by: usize, descending: bool) -> Vec<[Strin
     rows
 }
 
-/// Click the sort button of the DataTable's column `col_ix`: upstream's
-/// `("icon-sort", col_ix)` (gpui-component 0.9.1 table/state.rs:1902, with
-/// `test_support()`).
+/// The header cells `widgets::TableParts::head_cell` draws, by column.
+#[cfg(feature = "widgets")]
+const HEAD_CELLS: [&str; 3] = [
+    "native-head-cell-0",
+    "native-head-cell-1",
+    "native-head-cell-2",
+];
+
+/// Click what sorts the DataTable by its column `col_ix`: with the
+/// `widgets` feature the column's header cell (`widgets::TableParts::
+/// head_cell`), else upstream's sort button `("icon-sort", col_ix)`
+/// (gpui-component 0.9.1 table/state.rs:1902, with `test_support()`).
 fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
+    #[cfg(feature = "widgets")]
+    {
+        let cell = HEAD_CELLS
+            .get(col_ix)
+            .and_then(|name| cx.debug_bounds(name));
+        assert!(cell.is_some(), "the table has no header cell {col_ix}");
+        if let Some(cell) = cell {
+            cx.simulate_click(cell.center(), Modifiers::default());
+        }
+    }
+    #[cfg(not(feature = "widgets"))]
     cx.update(|window, cx| {
         gpui_kit::test::TestWindowExt::click(window, ("icon-sort", col_ix), cx);
     });
@@ -9040,6 +9079,7 @@ fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
 /// Shift+click the sort button of the DataTable's column `col_ix`, which
 /// adds the column as a further sort key where the table sorts by several
 /// (gpui-component 0.13.0 table/state.rs, `TableState::perform_sort`).
+#[cfg(not(feature = "widgets"))]
 fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
     cx.update(|window, cx| {
         gpui_kit::test::TestWindowExt::click_with_modifiers(
@@ -9059,14 +9099,17 @@ fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
 /// Where the DataTable laid out its part `id`, upstream's `(name, column)`
 /// id (gpui-component 0.13.0 table/state.rs, `render_sort_icon` and
 /// `render_th`, with `test_support()`).
+#[cfg(not(feature = "widgets"))]
 fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<Pixels> {
     cx.update(|window, _| gpui_kit::test::TestWindowExt::find(window, id).bounds())
 }
 
-/// The Data page's sort button sorts the rows (`SampleTableDelegate::
-/// perform_multi_sort`): one click descending by the Role column, the next
-/// ascending, the third back to the rows as given, the cycle upstream's
-/// `TableState::perform_sort` steps the button through.
+/// The Data page's sort control sorts the rows: one click descending by the
+/// Role column, the next ascending, the third back to the rows as given, the
+/// cycle upstream's `TableState::perform_sort` steps its button through.
+/// With the `widgets` feature the control is the column's header cell
+/// (`SampleTableDelegate::step_sort`), which every column has; without it
+/// upstream's sort button (`SampleTableDelegate::perform_multi_sort`).
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -9078,7 +9121,9 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
             .delegate()
             .columns
             .iter()
-            .position(|column| column.key == "role" && column.sort.is_some())
+            .position(|column| {
+                column.key == "role" && (cfg!(feature = "widgets") || column.sort.is_some())
+            })
     });
     assert!(
         sortable.is_some(),
@@ -9092,12 +9137,29 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
             sorted(given.clone(), role, descending),
             "the sort button did not sort the rows {label} by column {role}"
         );
+        // The sorted column's header cell holds the sort arrow.
+        #[cfg(feature = "widgets")]
+        {
+            let arrow = cx.debug_bounds("native-sort-arrow");
+            let cell = HEAD_CELLS.get(role).and_then(|name| cx.debug_bounds(name));
+            assert!(
+                arrow
+                    .zip(cell)
+                    .is_some_and(|(arrow, cell)| cell.contains(&arrow.center())),
+                "sorted {label}: the arrow {arrow:?} is not in the Role header cell {cell:?}"
+            );
+        }
     }
     click_sort(&mut cx, role);
     assert_eq!(
         table_rows(&mut cx, &showcase),
         given,
         "the sort button's third click did not restore the rows as given"
+    );
+    #[cfg(feature = "widgets")]
+    assert!(
+        cx.debug_bounds("native-sort-arrow").is_none(),
+        "an unsorted table shows a sort arrow"
     );
 }
 
@@ -9154,7 +9216,10 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
 /// of upstream's cycle, and a Shift+click on Role's then adds Role as the
 /// second key, so the rows of one Status are ordered by Role, descending.
 /// The sample's Status values repeat and its Role values do not, so the
-/// second key decides an order the first leaves open.
+/// second key decides an order the first leaves open. Without the `widgets`
+/// feature: with it the header cells sort by one column, as a Qt header does
+/// (`SampleTableDelegate::step_sort`).
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_shift_click_on_a_second_sort_button_sorts_by_both_columns(cx: &mut TestAppContext) {
     const ROLE: usize = 1;
@@ -9194,7 +9259,7 @@ fn a_shift_click_on_a_second_sort_button_sorts_by_both_columns(cx: &mut TestAppC
 /// cells holds one glyph more than at rest, its name's and the number, all in
 /// that colour. Read in the GPUI Fast form, which paints glyphs under
 /// [`PaintedGlyphs`].
-#[cfg(feature = "gpui-fast")]
+#[cfg(all(feature = "gpui-fast", not(feature = "widgets")))]
 #[gpui::test]
 fn a_sort_keys_place_is_one_glyph_in_the_header_text_colour(base: &mut TestAppContext) {
     const ROLE: usize = 1;
@@ -9260,6 +9325,8 @@ fn a_sort_keys_place_is_one_glyph_in_the_header_text_colour(base: &mut TestAppCo
 /// 0.13.0 table/state.rs, `render_sort_icon`): after a click on Role's
 /// button neither button is so filled, the click's focus being the
 /// pointer's; after Tab Status's is; after a pointer move neither is.
+/// Without the `widgets` feature, which draws no sort button.
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_sort_button_is_filled_while_it_has_the_keyboard_focus(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -9329,7 +9396,30 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
             .iter()
             .any(|n| n.what == "text" && n.text.starts_with("list.item_label(NONE)"))
     });
-    if styled {
+    if styled && cfg!(feature = "widgets") {
+        // `widgets::ListRow` letters the row itself, and claims the colour.
+        let r = theme(&mut cx, &showcase);
+        let want = r.as_ref().and_then(|r| {
+            native_theme_gpui::text_color_of(&r.list.item_label(native_theme::WidgetState::NONE))
+        });
+        assert_eq!(
+            text_claim.map(|c| (c.field, Some(c.value))),
+            Some(("list.item_label(NONE).color", want)),
+            "the row's text is list.item_label(NONE)'s colour, and its info does not say so: {info:?}"
+        );
+        // A selected row's in list.item_label(SELECTED)'s.
+        click(&mut cx, "data-list-row-1");
+        let info = settle_on(&mut cx, &showcase, "data-list-row-1");
+        let selected = info
+            .as_ref()
+            .and_then(|info| info.colors.iter().find(|c| c.role == "text"))
+            .map(|c| c.field);
+        assert_eq!(
+            selected,
+            Some("list.item_label(SELECTED).color"),
+            "the selected row's text claim: {info:?}"
+        );
+    } else if styled {
         assert!(
             text_claim.is_none() && font_note,
             "the row takes list.item_label(NONE), and its info does not say so: {info:?}"
@@ -9439,10 +9529,18 @@ fn a_selected_list_or_tree_rows_info_names_the_selection_text_colour(cx: &mut Te
         info.as_ref()
             .is_some_and(|info| info.config.iter().any(|n| n.what == "hovered text"))
     };
-    for (selected, unselected) in [
-        ("data-list-row-1", "data-list-row-0"),
-        ("data-tree-row-1", "data-tree-row-2"),
-    ] {
+    // With the `widgets` feature a List row is `widgets::ListRow`, whose
+    // text colours are claims of their own
+    // (`a_list_rows_text_is_the_list_font`).
+    let pairs: &[(&str, &str)] = if cfg!(feature = "widgets") {
+        &[("data-tree-row-1", "data-tree-row-2")]
+    } else {
+        &[
+            ("data-list-row-1", "data-list-row-0"),
+            ("data-tree-row-1", "data-tree-row-2"),
+        ]
+    };
+    for &(selected, unselected) in pairs {
         click(&mut cx, selected);
         let info = settle_on(&mut cx, &showcase, selected);
         let says = text(&info).unwrap_or_default();
@@ -12518,7 +12616,7 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
         ("Sheet", overlays::sheet(&t, SheetSide::Right, false)),
         ("Editor", typography::editor(&t)),
         ("Diff", typography::diff(&t)),
-        ("DataTable", data::data_table(&t, 5, 3, false, false)),
+        ("DataTable", data::data_table(&t, 5, 3, false, false, None)),
         (
             "failed Attachment",
             data::attachment(&t, AttachmentStatus::Failed, "file", false, &icon),
@@ -15204,9 +15302,11 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
 
 /// The Basic List's unselected rows under the pointer are outlined in the
 /// installed 0.8.0 theme's `list.highlight(HOVER)` stroke, its colour at its
-/// width, a box over the row in its suffix (`demo::ListRow`), and at rest
-/// they are not: under kde-breeze light, rows 1 and 3; the selected row 2
-/// never. With that stroke's colour patched to `colors.window.foreground`,
+/// width (`widgets::ListRow`; without the `widgets` feature a box over the
+/// row in its suffix, `demo::ListRow`), and at rest they are not: under
+/// kde-breeze light, rows 1 and 3; the selected row 2 in its own
+/// highlight's line with the feature, and never without it. With that
+/// stroke's colour patched to `colors.window.foreground`,
 /// the first row under the pointer is outlined in the patched colour.
 #[gpui::test]
 fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
@@ -15225,25 +15325,43 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
         "kde-breeze states list.highlight(HOVER)'s stroke"
     );
     let far = point(px(1200.), px(8900.));
-    for (row, outlined) in [
-        ("basic-list-row-0", true),
-        ("basic-list-row-1", false),
-        ("basic-list-row-2", true),
+    // With the `widgets` feature the selected row is `widgets::ListRow`,
+    // which draws `list.highlight(SELECTED)`'s own line at rest and
+    // `list.highlight(SELECTED | HOVER)`'s under the pointer (kde.md D38);
+    // a `ListItem` draws none.
+    let edge_of = |state: WidgetState| {
+        r.as_ref().and_then(|r| {
+            let part = r.list.highlight(state);
+            Some((state_stroke_color_of(&part)?, stroke_width_of(&part)?))
+        })
+    };
+    let (selected_rest, selected_hovered) = if cfg!(feature = "widgets") {
+        (
+            edge_of(WidgetState::SELECTED),
+            edge_of(WidgetState::SELECTED | WidgetState::HOVER),
+        )
+    } else {
+        (None, None)
+    };
+    for (row, rest, hovered) in [
+        ("basic-list-row-0", None, expected),
+        ("basic-list-row-1", selected_rest, selected_hovered),
+        ("basic-list-row-2", None, expected),
     ] {
         hover(&mut cx, far);
         draw(&mut cx);
         assert_eq!(
             last_edge_inside(&mut cx, row),
-            None,
-            "{row} at rest is outlined"
+            rest,
+            "{row} at rest: its outline"
         );
         let at = bounds_of(&mut cx, row).center();
         hover(&mut cx, at);
         draw(&mut cx);
         assert_eq!(
             last_edge_inside(&mut cx, row),
-            expected.filter(|_| outlined),
-            "{row} under the pointer: the outline is not list.highlight(HOVER).stroke.color on an unselected row alone"
+            hovered,
+            "{row} under the pointer: the outline is not list.highlight(HOVER).stroke.color on an unselected row"
         );
     }
     let foreground = r.as_ref().and_then(|r| r.colors.window.foreground);
