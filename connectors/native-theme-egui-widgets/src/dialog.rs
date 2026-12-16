@@ -23,7 +23,7 @@ use crate::{keys, popups, reads, scope};
 mod stack;
 mod width;
 
-use width::Width;
+use width::{Needs, Width};
 
 /// A modal dialog in the window: a title, a body that scrolls where the window leaves it no
 /// room, and a footer for its buttons ([`buttons`]).
@@ -40,12 +40,14 @@ use width::Width;
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
 /// wide as its widest area needs, the title, the body and the [`buttons`]: laid out once in
 /// egui's sizing pass in the widest room the window allows, as it opens, and while it is open in
-/// the frame the scale, the theme or the key ([`Self::width_key`]) changes in and once the window
-/// has come to leave it more room; not while a button of the pointer is down or a popup is open,
-/// but after it. In between it keeps that width, grows in the same frame for what does not fit in it, a title, a button, a text
-/// that does not wrap, and does not get narrower; a text that got longer wraps. What takes all
-/// the room it finds in a sizing pass too, a field of infinite width say, makes it as wide as it
-/// may be. In such a frame the body and the footer run twice (`egui::Context::request_discard`).
+/// the frame the scale, the theme or the key ([`Self::width_key`]) changes in, once the window
+/// has come to leave it more room, and where the body's bar comes or goes with the window's
+/// height; not while a button of the pointer is down or a popup is open, but after it. In between
+/// it keeps that width, grows in the same frame for what does not fit in it, a title, a button, a
+/// text that does not wrap, and does not get narrower; a text that got longer wraps. What takes
+/// all the room it finds in a sizing pass too, a field of infinite width say, makes it as wide as
+/// it may be. In such a frame the body and the footer run twice
+/// (`egui::Context::request_discard`).
 /// Else it is egui's `Area`, which starts at `spacing.default_area_size`.
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
@@ -398,7 +400,10 @@ impl<'a> Dialog<'a> {
 
     /// Has an open dialog as wide as its content measured again in the frame `key` changes in,
     /// before it is drawn: for content that changes its width while the dialog is open, so that
-    /// it is as wide as the new content needs, wider or narrower. None unless set.
+    /// it is as wide as the new content needs, wider or narrower. Each change costs the frame a
+    /// second pass, and from the third such frame in a row on a debug build paints egui's "PERF
+    /// WARNING": give a key that changes rarely, for a text that counts its number of digits, not
+    /// the number, or none and `Label::extend`. None unless set.
     pub fn width_key(mut self, key: impl Hash) -> Self {
         let mut hasher = std::hash::DefaultHasher::new();
         key.hash(&mut hasher);
@@ -479,7 +484,7 @@ impl<'a> Dialog<'a> {
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let sizing = from_content && fresh;
         let basis =
-            from_content.then(|| width::Basis::now(ctx, atlas.as_ref(), most.x, self.width_key));
+            from_content.then(|| width::Basis::now(ctx, atlas.as_ref(), most, self.width_key));
         let due = |basis: &width::Basis| kept.width.due(ctx, basis);
         let again = self.open && !fresh && basis.as_ref().is_some_and(due);
         if again {
@@ -542,8 +547,7 @@ impl<'a> Dialog<'a> {
                 areas: r.map(Areas::of).unwrap_or_default(),
                 least,
                 most,
-                across: scroll_body
-                    && (!from_content || (!sizing && !again && wide == Some(most.x))),
+                across: scroll_body && (!from_content || (!sizing && wide == Some(most.x))),
                 basis,
                 scroll_body,
                 kept: &mut kept,
@@ -570,12 +574,16 @@ impl<'a> Dialog<'a> {
                 let sense = egui::Sense::CLICK | egui::Sense::DRAG;
                 let _ = ui.interact(shown.response.rect, cover, sense);
             }
-            if again || grown {
+            if again || (grown && ui.ctx().will_discard()) {
                 width::keep_places(ui);
             }
             (shown.inner, shown.response.rect)
         });
         response.any_popup_open = popup_open;
+        if from_content && popup_open && !popups::any_open(ctx) {
+            // a measure may have waited for it
+            ctx.request_repaint();
+        }
         if opacity < 1.0 {
             let rise = way.and_then(|way| way.rise);
             let offset = rise.map(|rise| egui::vec2(0.0, (1.0 - opacity) * rise));
@@ -703,13 +711,19 @@ impl Panel<'_> {
                 taken.set_left(taken.left().max(room.left()));
             }
             ui.advance_cursor_after_rect(taken);
-            let needs = needs + chrome.x;
+            let needs = Needs {
+                wide: needs.wide + chrome.x,
+                ..needs
+            };
             let width = &mut self.kept.width;
             match &self.basis {
                 Some(basis) if ui.is_sizing_pass() => {
                     width.measured(needs, wide.unwrap_or_default(), basis);
                 }
-                Some(basis) if !self.kept.leaving => grown = width.grow(ui, needs, basis),
+                Some(basis) if !self.kept.leaving => {
+                    grown = width.grow(ui, needs.wide, basis);
+                    width.bar(ui.ctx(), needs.over, basis);
+                }
                 _ => {}
             }
             answer
@@ -718,21 +732,21 @@ impl Panel<'_> {
     }
 
     /// The three areas one under another, at least and at most as `high` as given; what they
-    /// answer, and the width the widest needs: in a sizing pass whatever it has laid out, in a
-    /// drawn one more than the panel has only where something stands out.
+    /// answer, and what they need.
     fn areas<R, F>(
         &mut self,
         ui: &mut egui::Ui,
         (least, most): (Option<f32>, f32),
         body: impl FnOnce(&mut egui::Ui) -> R,
         footer: impl FnOnce(&mut egui::Ui) -> F,
-    ) -> ((R, F), f32) {
+    ) -> ((R, F), Needs) {
         let areas = self.areas;
         let gaps = ui.spacing().item_spacing;
         // areas of their own paddings lie one against another
         let gap = if areas.split { 0.0 } else { gaps.y };
         ui.spacing_mut().item_spacing.y = 0.0;
         let top = ui.min_rect().top();
+        let across = ui.max_rect().x_range();
         let (header, title_wide) = self.header(ui, gaps).unzip();
         if header.is_some() {
             ui.add_space(gap);
@@ -780,14 +794,19 @@ impl Panel<'_> {
             ui.add_space(gap);
             footer_margin = areas.footer;
         }
-        let foot_room = ui.available_width() - footer_margin.sum().x;
-        let foot = egui::Frame::NONE
-            .inner_margin(footer_margin)
-            .show(ui, |ui| {
+        // not where a body that stands out would have it
+        let place = egui::Rect::from_x_y_ranges(across, ui.available_rect_before_wrap().y_range());
+        let place = egui::UiBuilder::new().max_rect(place);
+        let foot_room = across.span() - footer_margin.sum().x;
+        let foot = ui.scope_builder(place, |ui| {
+            let padded = egui::Frame::NONE.inner_margin(footer_margin);
+            padded.show(ui, |ui| {
                 ui.spacing_mut().item_spacing = gaps;
                 let answer = footer(ui);
                 (answer, ui.min_size())
-            });
+            })
+        });
+        let foot = foot.inner;
         let foot_rect = foot.response.rect;
         let (footer, foot_size) = foot.inner;
         let has_footer = foot_size.y > 0.0;
@@ -812,22 +831,23 @@ impl Panel<'_> {
         let high = above + scrolled.content_size.y + (foot_rect.bottom() - body_bottom);
         // what fills the body follows the bar while it comes in
         let stands_out = beyond >= 0.5 / ui.pixels_per_point();
-        if self.scroll_body && high > most && (sizing || stands_out) {
+        let over = self.scroll_body && high > most;
+        if over && (sizing || stands_out) {
             needs += ui.spacing().scroll.allocated_width();
         }
         let needs = title_wide.map_or(needs, |title| needs.max(title));
-        let needs = needs.max(foot_wide);
+        let wide = needs.max(foot_wide);
         let scrolls = self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height();
         if let Some(line) = areas.line.filter(|_| scrolls) {
             let under = header.map(|header| header.bottom() - line.width);
-            let over = has_footer.then_some(foot_rect.top());
-            for top in under.into_iter().chain(over) {
+            let above = has_footer.then_some(foot_rect.top());
+            for top in under.into_iter().chain(above) {
                 let rows = top..=top + line.width;
                 let rect = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
                 ui.painter().rect_filled(rect, 0.0, line.color);
             }
         }
-        ((answer, footer), needs)
+        ((answer, footer), Needs { wide, over })
     }
 
     /// The header in its padding, where the dialog has a title or a close button; its place and

@@ -766,25 +766,27 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
   `colors.scrim` times the opacity. `Modal` stays, so the window under it gets no pointer and no Tab until the dialog is
   gone. A list, a menu or a calendar open over the dialog closes in the pass it starts to leave. The entrance is the same formula with `opacity = eased(entrance, t)`. Unstated, 0 ms or less motion: gone in the
   pass `open` turns false.
-- *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` the width is measured: the three areas laid out in egui's
-  sizing pass in the widest room allowed, the panel as wide as the widest took, at least `panel.min_size`. Measured in the pass
-  the dialog opens in, which draws nothing, and while it is open in a frame's first pass, which egui discards
-  (`Context::request_discard`), when the window leaves more room than it was measured in and that room stands, when the scale,
-  the atlas or the scheme has changed, and when `Dialog::width_key` has changed; not while a pointer button is down, in the pass
-  it is let go or in one with Tab pressed, but in the next frame; nor while a popup is open, which would go with its widget's place
-  in the sizing pass, but once it has closed. In between the panel is as wide as measured, at most the room,
-  grows in the same frame, by one more pass, to what an area takes beyond it, and does not get narrower; a text that got longer
-  wraps. After a discarded pass of an open dialog the widgets' places of the last drawn pass are written back (`Ui::interact`),
-  so the widget under the pointer keeps its hover. The body scrolls sideways only where the panel is as wide as the room. With
-  `Options::max_passes` 1 an open dialog is not measured again. A stated `window_margin` constrains the area to the
-  screen shrunk by it (`Area::constrain_to`), and the body's `ScrollArea` gets the screen's height less twice the margin, the header and the footer as its greatest height.
-  Escape and a click outside the panel close a dialog that has `on_close`; while a popup is open in it, or was when the
-  press went down, they close the popup alone. Enter presses the focused push button (K177); one that no widget takes presses the
-  default button (`Dialog::default_button`, or a `Button` of `ButtonKind::Default`), never in the pass the dialog opens in,
-  and never by a press held from before, whose repeats egui's own widgets in the dialog do not get either. On opening the first widget gets the focus, the default button where that is a
-  push button; the close button is in the Tab order whatever `toolbar.button_takes_focus` says. `Dialog::scroll_body(false)`
-  leaves the scrolling to a body that scrolls a part of itself. The buttons mirror right to left (at the left end, OK right
-  of Cancel; not measured).
+- *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` the width is measured: the three areas laid out in
+  egui's sizing pass in the widest room allowed, the panel as wide as the widest took, at least `panel.min_size`. Measured
+  in the pass the dialog opens in, which draws nothing, and while it is open in a frame's first pass, which egui discards
+  (`Context::request_discard`), when the window leaves more room than it was measured in and that room stands, when the
+  scale, the atlas or the scheme has changed, when the body's bar has come or gone with the window's height, and when
+  `Dialog::width_key` has changed; not while a pointer button is down, in the pass it is let go or in one with Tab pressed,
+  but in the next frame; nor while a popup is open, which would go with its widget's place in the sizing pass, but once it
+  has closed. In between the panel is as wide as measured, at most the room, grows in the same frame, by one more pass, to
+  what an area takes beyond it, and does not get narrower; a text that got longer wraps. After a discarded pass of an open
+  dialog the widgets' places of the last drawn pass are written back (`Ui::interact`), so the widget under the pointer keeps
+  its hover. The body scrolls sideways only where the panel is as wide as the room. With `Options::max_passes` 1 an open
+  dialog is not measured again. A stated `window_margin` constrains the area to the screen shrunk by it
+  (`Area::constrain_to`), and the body's `ScrollArea` gets the screen's height less twice the margin, the header and the
+  footer as its greatest height. Escape and a click outside the panel close a dialog that has `on_close`; while a popup is
+  open in it, or was when the press went down, they close the popup alone. Enter presses the focused push button (K177); one
+  that no widget takes presses the default button (`Dialog::default_button`, or a `Button` of `ButtonKind::Default`), never
+  in the pass the dialog opens in, and never by a press held from before, whose repeats egui's own widgets in the dialog do
+  not get either. On opening the first widget gets the focus, the default button where that is a push button; the close
+  button is in the Tab order whatever `toolbar.button_takes_focus` says. `Dialog::scroll_body(false)` leaves the scrolling
+  to a body that scrolls a part of itself. The buttons mirror right to left (at the left end, OK right of Cancel; not
+  measured).
 - *Movement:* the plugin's `on_end_pass` moves the layer's shapes, which is what egui names the hook for
   (`PaintList::transform_after_rounding_range` from the dialog's first shape on, so the scrim stands still; for a window
   `Context::transform_layer_shapes_after_rounding`). Input is not moved.

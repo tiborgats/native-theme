@@ -881,7 +881,8 @@ fn what_is_open_over_the_dialog_stays_as_it_is() -> TestResult {
         assert!(hovered, "frame {n}: {now:?}, {place:?}");
         assert_eq!(now.size(), place.size(), "frame {n}");
     }
-    *text.borrow_mut() = "ten".to_owned();
+    // the text, its key, is the one before the list opened
+    assert_eq!(*text.borrow(), "a hundred");
     let away = egui::pos2(2.0, 2.0);
     let _ = step(super::motion::press(away, true))?;
     let _ = step(super::motion::press(away, false))?;
@@ -889,8 +890,7 @@ fn what_is_open_over_the_dialog_stays_as_it_is() -> TestResult {
         let _ = step(vec![])?;
     }
     assert!(row.get().is_none(), "the list has closed");
-    let (passes, width) = step(vec![])?;
-    assert!(passes == 1 && width <= before, "{passes}, {width}");
+    assert_eq!(step(vec![])?, (1, before), "measured again");
     Ok(())
 }
 
@@ -1059,7 +1059,9 @@ fn a_line_that_grows_under_a_held_button_moves_nothing() -> TestResult {
         ..Content::default()
     })?;
     let go = scene.go.get().ok_or("no button")?;
+    let (yes, no) = (scene.button("Yes")?, scene.button("No")?);
     let (place, _) = scene.at(go)?;
+    let buttons = [scene.at(yes)?.0, scene.at(no)?.0];
     let before = scene.frame(vec![])?.panel;
     let _ = scene.frame(enter(place.center()))?;
     let _ = scene.frame(super::motion::press(place.center(), true))?;
@@ -1068,10 +1070,208 @@ fn a_line_that_grows_under_a_held_button_moves_nothing() -> TestResult {
         let frame = scene.frame(vec![])?;
         assert_eq!((frame.passes(), frame.panel), (1, before), "{n}");
         assert_eq!(scene.at(go)?.0, place, "{n}");
+        let now = [scene.at(yes)?.0, scene.at(no)?.0];
+        assert_eq!(now, buttons, "{n}: the footer's");
     }
     let wide = Scene::opened(&scene.content.borrow().clone())?;
     let frame = scene.frame(super::motion::press(place.center(), false))?;
     assert_eq!((frame.passes(), frame.width()), (2, wide));
+    Ok(())
+}
+
+/// How far from the left edge of the place the next press finds the button `id` at its name is
+/// painted.
+fn inset(scene: &Scene, frame: &Frame, id: egui::Id, name: &str) -> Result<f32, &'static str> {
+    let painted = painted_text(&frame.out, name).map_err(|_| "not painted")?;
+    Ok(painted.pos.x - scene.at(id)?.0.left())
+}
+
+/// A widget is where it is drawn for the next press, in every frame in which the dialog grows:
+/// with one pass a frame, and where the frame's second pass grows again.
+#[test]
+fn a_press_finds_the_buttons_where_they_are_drawn() -> TestResult {
+    let scene = Scene::new(Content {
+        extend: true,
+        ..Content::default()
+    })?;
+    let (yes, no) = (scene.button("Yes")?, scene.button("No")?);
+    scene.ctx.options_mut(|o| {
+        o.max_passes = std::num::NonZeroUsize::MIN;
+    });
+    let frame = scene.frame(vec![])?;
+    let rest = [
+        inset(&scene, &frame, yes, "Yes")?,
+        inset(&scene, &frame, no, "No")?,
+    ];
+    for n in 0..8 {
+        scene.content.borrow_mut().text.push_str(" more");
+        let frame = scene.frame(vec![])?;
+        for ((id, name), rest) in [(yes, "Yes"), (no, "No")].into_iter().zip(rest) {
+            let now = inset(&scene, &frame, id, name)?;
+            assert!((now - rest).abs() <= 1.0, "one pass, {name}, {n}: {now}");
+        }
+    }
+
+    let scene = Scene::new(Content::default())?;
+    let (yes, no) = (scene.button("Yes")?, scene.button("No")?);
+    scene.content.borrow_mut().body = Some(|ui, _| {
+        ui.horizontal(|ui| {
+            let mut field = String::new();
+            ui.add(egui::TextEdit::singleline(&mut field).desired_width(f32::INFINITY));
+            let _ = ui.button("Browse");
+        });
+    });
+    for n in 0..12 {
+        let frame = scene.frame(vec![])?;
+        for ((id, name), rest) in [(yes, "Yes"), (no, "No")].into_iter().zip(rest) {
+            let now = inset(&scene, &frame, id, name)?;
+            assert!((now - rest).abs() <= 1.0, "two passes, {name}, {n}: {now}");
+        }
+    }
+    Ok(())
+}
+
+/// A dialog at the limit that is scrolled to the right stays there as it is measured again for
+/// another key, scale or theme; for a text that fits it is narrower, with nothing scrolled, and
+/// the bar goes.
+#[test]
+fn measuring_again_keeps_the_body_scrolled_sideways() -> TestResult {
+    let content = Content {
+        text: "word ".repeat(60).trim_end().to_owned(),
+        extend: true,
+        keyed: true,
+        ..Content::default()
+    };
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let larger = atlas_of(&theme, |ctx| ctx.with_text_scale(1.2));
+    type Change<'a> = &'a dyn Fn(&Scene);
+    let changes: [(&str, Change<'_>); 3] = [
+        ("key", &|scene| {
+            scene.content.borrow_mut().accept = "Yea".to_owned();
+        }),
+        ("scale", &|scene| scene.scale.set(1.25)),
+        ("atlas", &|scene| larger.install(&scene.ctx)),
+    ];
+    let left = |scene: &Scene, frame: &Frame| -> Result<f32, &'static str> {
+        let text = scene.content.borrow().text.clone();
+        let painted = painted_text(&frame.out, &text).map_err(|_| "no text")?;
+        Ok(painted.pos.x - frame.panel.left())
+    };
+    for (case, change) in changes {
+        let scene = Scene::new(content.clone())?;
+        let start = left(&scene, &scene.frame(vec![])?)?;
+        let at = scene.frame(vec![])?.panel.center();
+        let _ = scene.frame(enter(at))?;
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(-200.0, 0.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let _ = scene.frame(vec![wheel])?;
+        for _ in 0..40 {
+            let _ = scene.frame(vec![])?;
+        }
+        let before = left(&scene, &scene.frame(vec![])?)?;
+        assert!(before < start - 50.0, "{case}: scrolled, {before}");
+        change(&scene);
+        for n in 0..5 {
+            let frame = scene.frame(vec![])?;
+            assert_eq!((frame.width(), frame.bars()), (784.0, 1), "{case}, {n}");
+            let now = left(&scene, &frame)?;
+            assert!((now - before).abs() <= 1.0, "{case}, {n}: {now}, {before}");
+        }
+        scene.content.borrow_mut().text = "short".to_owned();
+        for n in 0..25 {
+            let frame = scene.frame(vec![])?;
+            assert!(frame.width() < 400.0, "{case}, {n}: {}", frame.width());
+            // egui fades the bar out first
+            assert!(frame.bars() == 0 || n < 20, "{case}, {n}: a bar");
+            let now = left(&scene, &frame)?;
+            assert!((now - start).abs() <= 1.0, "{case}, {n}: {now}, {start}");
+        }
+    }
+    Ok(())
+}
+
+/// A popup the program closes lets the measure it held up be made in the next frame, which is
+/// asked for.
+#[test]
+fn a_popup_the_program_closes_lets_the_measure_go_on() -> TestResult {
+    let id = || egui::Id::unique("popup over the dialog");
+    let body: fn(&mut egui::Ui, &str) = |ui, text| {
+        let id = egui::Id::unique("popup over the dialog");
+        match text {
+            "opens" => egui::Popup::open_id(ui.ctx(), id),
+            "closes it" => egui::Popup::close_id(ui.ctx(), id),
+            _ => {}
+        }
+        let label = ui.add(egui::Label::new(text).extend());
+        let popup = egui::Popup::from_response(&label).id(id).open_memory(None);
+        let _ = popup.show(|ui| ui.label("Popup"));
+    };
+    let content = |text: &str| Content {
+        text: text.to_owned(),
+        body: Some(body),
+        keyed: true,
+        ..Content::default()
+    };
+    let still = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let scene = Scene::on(still, content("closes it")).rested()?;
+    let narrow = scene.frame(vec![])?.width();
+    for text in ["opens", "a text that is wider than all else in this dialog"] {
+        scene.content.replace(content(text));
+        for _ in 0..20 {
+            let _ = scene.frame(vec![])?;
+        }
+    }
+    assert!(egui::Popup::is_id_open(&scene.ctx, id()));
+    let frame = scene.frame(vec![])?;
+    assert!(frame.width() > narrow && !frame.delay().is_zero());
+    scene.content.replace(content("closes it"));
+    let frame = scene.frame(vec![])?;
+    assert!(frame.passes() == 1 && frame.delay().is_zero(), "asked for");
+    let frame = scene.frame(vec![])?;
+    assert_eq!((frame.passes(), frame.width()), (2, narrow));
+    Ok(())
+}
+
+/// A window that gets lower brings the bar in, whose room the dialog takes, so that a text keeps
+/// its lines; higher again, the dialog gives it back.
+#[test]
+fn the_bars_room_comes_and_goes_with_the_windows_height() -> TestResult {
+    let content = Content {
+        rows: 12,
+        ..Content::default()
+    };
+    let scene = Scene::new(content.clone())?;
+    let wide = scene.frame(vec![])?.width();
+    assert_eq!(scene.frame(vec![])?.bars(), 0);
+    for _ in 0..2 {
+        scene.window.set(egui::vec2(800.0, 250.0));
+        let _ = scene.frame(vec![])?;
+        let lower = Scene::on(
+            installed(&NtTheme::preset(Preset::KdeBreeze)),
+            content.clone(),
+        );
+        lower.window.set(egui::vec2(800.0, 250.0));
+        let with_bar = lower.rested()?.frame(vec![])?.width();
+        assert!(with_bar > wide, "{with_bar}, {wide}");
+        for n in 0..20 {
+            let frame = scene.frame(vec![])?;
+            let passes = 1 + usize::from(n == 0);
+            assert_eq!((frame.passes(), frame.width()), (passes, with_bar), "{n}");
+            assert_eq!(frame.lines(&content.text), Some(1), "{n}");
+        }
+        scene.window.set(egui::vec2(800.0, 600.0));
+        let _ = scene.frame(vec![])?;
+        for n in 0..20 {
+            let frame = scene.frame(vec![])?;
+            let passes = 1 + usize::from(n == 0);
+            assert_eq!((frame.passes(), frame.width()), (passes, wide), "{n}");
+        }
+    }
     Ok(())
 }
 

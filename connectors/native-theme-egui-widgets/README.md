@@ -256,11 +256,14 @@ egui_extras' own `TableBuilder::striped`.
 - Kirigami's dialog is at every moment as wide as its widest area's implicit
   width. egui lays a body out in the room it is given and cannot be asked what
   it would like, so `Dialog` measures its width when it opens and when the
-  window gives it more room, the scale or the theme changes or
-  `Dialog::width_key` changes; in between it grows for what stands out of it and
+  window gives it more room or brings or removes the body's bar, the scale or the
+  theme changes or `Dialog::width_key` changes; in between it grows for what stands out of it and
   does not get narrower, a text that got longer wraps, and what takes the room
   it finds (a `TextEdit`, wrapped rows) keeps the width it was measured in. Give
-  a text that counts `Label::extend()` or a key. What fills its room in a sizing
+  a text that counts `Label::extend()`, or a key of its number of digits: each
+  change of the key costs its frame a second pass, and from the third such frame
+  in a row on a debug build paints egui's "PERF WARNING", so a key is to change
+  rarely. What fills its room in a sizing
   pass too (`TextEdit::desired_width(f32::INFINITY)`, a `ProgressBar` without
   `desired_width`, a layout from the far end) makes the dialog as wide as the
   window lets it be: give it a width. A text longer than the window allows makes

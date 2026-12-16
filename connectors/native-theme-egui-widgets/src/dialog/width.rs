@@ -12,6 +12,8 @@ use crate::popups;
 pub(super) struct Basis {
     /// The greatest width the window leaves the panel.
     room: f32,
+    /// The greatest height it leaves it.
+    high: f32,
     /// Pixels to a point.
     scale: f32,
     theme: egui::Theme,
@@ -21,15 +23,16 @@ pub(super) struct Basis {
 }
 
 impl Basis {
-    /// That of this pass of `ctx`.
+    /// That of this pass of `ctx`, in which the window leaves the panel `most`.
     pub(super) fn now(
         ctx: &egui::Context,
         atlas: Option<&ThemeAtlas>,
-        room: f32,
+        most: egui::Vec2,
         key: Option<u64>,
     ) -> Self {
         Self {
-            room,
+            room: most.x,
+            high: most.y,
             scale: ctx.pixels_per_point(),
             theme: ctx.theme(),
             atlas: atlas.cloned(),
@@ -50,15 +53,29 @@ impl Basis {
     }
 }
 
+/// What the three areas of a pass need.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Needs {
+    /// The width of the widest: in a sizing pass of whatever it has laid out, in a drawn one more
+    /// than the panel has only where something stands out.
+    pub(super) wide: f32,
+    /// Whether they are higher than the window leaves them, and the body scrolls.
+    pub(super) over: bool,
+}
+
 /// The panel's width.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Width {
     /// What the panel needs to be wide, its line with it, in whole points, whatever the window
     /// leaves it; `None` until it is measured.
     pub(super) wide: Option<f32>,
+    /// `None` while a measure is due, whatever changes back meanwhile.
     basis: Option<Basis>,
     /// The room of the pass before.
     room_before: Option<f32>,
+    /// Whether the areas were higher than the window leaves them, and the bar has its room in
+    /// `wide`.
+    over: bool,
 }
 
 impl Width {
@@ -73,6 +90,9 @@ impl Width {
         let known = self.basis.as_ref().filter(|_| self.wide.is_some());
         let changed = known.is_none_or(|known| !known.same(now));
         let roomier = known.is_some_and(|known| now.room > known.room);
+        if changed {
+            self.basis = None;
+        }
         let once = ctx.options(|o| o.max_passes.get()) == 1;
         let held = ctx.input(|i| i.pointer.any_down()) || popups::any_open(ctx);
         if !(changed || roomier) || once || held {
@@ -96,11 +116,23 @@ impl Width {
         due
     }
 
-    /// Takes what a sizing pass has found the panel to need, at least `least`.
-    pub(super) fn measured(&mut self, needs: f32, least: f32, now: &Basis) {
-        self.wide = Some(needs.round_ui().ceil().max(least));
+    /// Takes what a sizing pass has found the panel to need, at least `least`, its areas `over`
+    /// the height the window leaves them or not.
+    pub(super) fn measured(&mut self, needs: Needs, least: f32, now: &Basis) {
+        self.wide = Some(needs.wide.round_ui().ceil().max(least));
+        self.over = needs.over;
         self.room_before = Some(now.room);
         self.basis = Some(now.clone());
+    }
+
+    /// Has the dialog measured again where the window has got lower or higher and the areas of a
+    /// drawn pass are `over` its height now, or no longer: the bar has come or gone.
+    pub(super) fn bar(&mut self, ctx: &egui::Context, over: bool, now: &Basis) {
+        let resized = self.basis.as_ref().is_some_and(|b| b.high != now.high);
+        if resized && over != self.over {
+            self.basis = None;
+            ctx.request_repaint();
+        }
     }
 
     /// Takes what the panel needs by a drawn pass where that is more than it has, half a pixel
