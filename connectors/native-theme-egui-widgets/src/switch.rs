@@ -502,6 +502,11 @@ fn switch_ui(
     if let Some(font) = font {
         ui.style_mut().override_font_id = Some(font.clone());
     }
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let words = resolved.map(|r| r.switch.label(WidgetState::NONE));
+    let (extend, font) = (egui::TextWrapMode::Extend, egui::FontSelection::Default);
+    let label = label.map(|label| text::several(ui, label, words.as_ref(), Some(extend), font));
     // Faded as one over `ground` (the painter's opacity kept), or not at all here: where the
     // platform dims by colour alone (`disabled_alpha` 1) the colours are as stated.
     let alpha = ui.visuals().disabled_alpha();
@@ -627,8 +632,6 @@ fn switch_ui(
     if checked {
         state |= WidgetState::CHECKED;
     }
-    let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let part = resolved.map(|r| r.switch.thumb(state));
     let slide = resolved
         .zip(part.as_ref())

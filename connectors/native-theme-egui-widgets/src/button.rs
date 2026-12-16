@@ -194,12 +194,18 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
-/// Gives each text of `atoms` a box of even width and height round all its lines
-/// (`button.even_label_box`, kde-more.md K180), in a button at least `min_width` wide; a text
-/// wrapped or cut to the room there is, as egui does it
+/// Lays each text of `atoms`, a label in the style `label`, with the style's gap between its
+/// lines ([`text::gapped`]) and, where `even`, in a box of even width and height round all of
+/// them (`button.even_label_box`, kde-more.md K180), in a button at least `min_width` wide; a
+/// text wrapped or cut to the room there is, as egui does it
 /// (`egui-0.38.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`), no wider than that
 /// room. A text given a size by the application keeps it.
-fn even_label(ui: &egui::Ui, atoms: &mut egui::Atoms<'_>, min_width: f32) {
+fn own_label(
+    ui: &egui::Ui,
+    atoms: &mut egui::Atoms<'_>,
+    min_width: f32,
+    (label, even): (&TextStyle, bool),
+) {
     let is_text = |atom: &egui::Atom<'_>| {
         matches!(atom.kind, egui::AtomKind::Text(_))
             && atom.size.is_none()
@@ -243,10 +249,13 @@ fn even_label(ui: &egui::Ui, atoms: &mut egui::Atoms<'_>, min_width: f32) {
             (extend, f32::INFINITY)
         };
         let galley = words.into_galley(ui, Some(mode), room, font.clone());
-        let size = galley.size();
-        let even = |length: f32| (0.5 * length).ceil() + (0.5 * length).ceil();
-        let width = even(size.x).min(room.max(size.x));
-        atom.size = Some(egui::vec2(width, even(size.y)));
+        let galley = text::gapped(galley, Some(label));
+        if even {
+            let size = galley.size();
+            let even = |length: f32| (0.5 * length).ceil() + (0.5 * length).ceil();
+            let width = even(size.x).min(room.max(size.x));
+            atom.size = Some(egui::vec2(width, even(size.y)));
+        }
         atom.kind = egui::AtomKind::Text(galley.into());
     }
 }
@@ -368,8 +377,10 @@ impl egui::Widget for Button<'_> {
                     }
                     _ => min_size,
                 };
-                if r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small {
-                    even_label(ui, &mut atoms, min_size.x);
+                let even =
+                    r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small;
+                if even || text::line_gap(Some(&words)).is_some() {
+                    own_label(ui, &mut atoms, min_size.x, (&words, even));
                 }
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                     .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());

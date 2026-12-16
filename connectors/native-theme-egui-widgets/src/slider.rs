@@ -852,6 +852,7 @@ fn labelled(
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
                 let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                 let body = r.map(|r| &r.typography.body);
+                let label = text::several(ui, label, body, None, egui::FontSelection::Default);
                 text::settled(ui, body, |ui| ui.label(label));
                 slider
             });

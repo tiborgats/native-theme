@@ -57,6 +57,58 @@ pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
         .and_then(scope::length)
 }
 
+/// What `text` states between two lines of a paragraph, where that is not nothing.
+pub(crate) fn line_gap(text: Option<&TextStyle>) -> Option<f32> {
+    let gap = text.and_then(|text| text.line_gap);
+    gap.filter(|gap| gap.is_finite() && *gap != 0.0)
+}
+
+/// `galley` with `text`'s [`line_gap`] between each two of its lines, in whole pixels from the
+/// first line's top, the first line where it was and the last one's room its own.
+pub(crate) fn gapped(mut galley: Arc<egui::Galley>, text: Option<&TextStyle>) -> Arc<egui::Galley> {
+    let Some(gap) = line_gap(text).filter(|_| galley.rows.len() > 1) else {
+        return galley;
+    };
+    let ppp = galley.pixels_per_point;
+    let laid = Arc::make_mut(&mut galley);
+    let (mut down, mut moved) = (0.0, 0.0);
+    let mut painted = egui::Rect::NOTHING;
+    for (at, row) in laid.rows.iter_mut().enumerate() {
+        if at > 0 {
+            down += gap;
+            moved = (down * ppp).round() / ppp;
+        }
+        row.pos.y += moved;
+        painted |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+    }
+    laid.rect.max.y += moved;
+    laid.mesh_bounds = painted;
+    galley
+}
+
+/// `words` for a widget of egui's that lays its text in `ui` by itself: laid here with `text`'s
+/// [`line_gap`] where they take several lines, in `mode` (`None`, the `Ui`'s own) and, where they
+/// name no font, in `font`; as they are otherwise, and in a row that wraps, whose texts egui
+/// begins beside the widget before them.
+pub(crate) fn several(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+    mode: Option<egui::TextWrapMode>,
+    font: impl Into<egui::FontSelection>,
+) -> egui::WidgetText {
+    if line_gap(text).is_none() || (ui.layout().main_wrap() && ui.layout().is_horizontal()) {
+        return words;
+    }
+    let galley = words
+        .clone()
+        .into_galley(ui, mode, ui.available_width(), font);
+    if galley.rows.len() < 2 {
+        return words;
+    }
+    gapped(galley, text).into()
+}
+
 /// The top `galley` is painted at in a box whose middle is at `middle`: its own middle on it, and,
 /// where `text`, the style it is drawn in, states `centre_baseline`, moved by whole pixels from
 /// there onto the row Qt lays the text's baseline on (kde-more.md K188).

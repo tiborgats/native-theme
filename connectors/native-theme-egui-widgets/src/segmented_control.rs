@@ -335,6 +335,12 @@ impl egui::Widget for SegmentedControl<'_> {
                     });
                     return boxes::show(ui, (r, &look), &boxes, (selected, segments, wrap), faded);
                 }
+                let words = r.segmented_control.label(WidgetState::NONE);
+                let (extend, font) = (egui::TextWrapMode::Extend, label_font(ui));
+                let segments: Vec<egui::WidgetText> = segments
+                    .into_iter()
+                    .map(|label| text::several(ui, label, Some(&words), Some(extend), font.clone()))
+                    .collect();
                 if unstated {
                     fit_height(ui, &segments);
                 }

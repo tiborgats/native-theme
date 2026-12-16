@@ -202,6 +202,14 @@ fn themed(
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         let label = r.map(|r| r.link.label(WidgetState::NONE));
+        if text::line_gap(label.as_ref()).is_some() {
+            // egui's `Label` lines a text of several lines up as its `Ui` does, a galley as laid
+            let font = egui::FontSelection::Default;
+            let job = words.into_layout_job(ui.style(), font.clone(), ui.text_valign());
+            let mut job = Arc::unwrap_or_clone(job);
+            job.halign = ui.layout().horizontal_placement();
+            words = text::several(ui, job.into(), label.as_ref(), None, font);
+        }
         let response = text::settled(ui, label.as_ref(), |ui| match url {
             Some(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
             None => ui.add(egui::Link::new(words)),
