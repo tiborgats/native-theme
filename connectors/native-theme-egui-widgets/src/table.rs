@@ -390,7 +390,7 @@ fn corners(
         for (k, p) in arc.iter().enumerate() {
             mesh.colored_vertex(*p, backdrop);
             if k > 0 {
-                mesh.add_triangle(0, next - 1, next);
+                mesh.add_triangle(0, next.saturating_sub(1), next);
             }
             next = next.saturating_add(1);
         }

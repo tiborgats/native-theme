@@ -31,6 +31,7 @@ mod busy;
 mod button;
 mod combo_list;
 mod dialog;
+mod dialog_keys;
 mod drawn;
 mod edges;
 mod focus_line;

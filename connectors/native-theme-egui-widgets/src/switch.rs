@@ -522,7 +522,7 @@ fn switch_ui(
     }
 
     let id = ui.next_auto_id();
-    let (mut prepared, press) = keys::add(ui, id, |ui, press| {
+    let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
         let prepared = egui::WidgetAtom::new(atoms)
             .gap(if stretched { 0.0 } else { gap })
             .sense(egui::Sense::click())

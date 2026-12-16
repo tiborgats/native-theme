@@ -702,7 +702,7 @@ fn row(
             // the theme's keys, and its look of the state: pressed while a pointer or Space
             // holds the segment, not while it only has the focus (egui's `active` entry)
             let id = ui.next_auto_id();
-            keys::add(ui, id, |ui, press| {
+            keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 let last = ui.ctx().read_response(id);
                 let kept = ui.visuals().widgets.clone();
                 keys::lay(

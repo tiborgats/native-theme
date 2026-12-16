@@ -568,7 +568,7 @@ impl egui::Widget for RadioButton {
             );
             let label = galley.size();
             let id = ui.next_auto_id();
-            keys::add(ui, id, |ui, press| {
+            keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if checked {

@@ -1,0 +1,839 @@
+//! Enter in a dialog and the focus a dialog takes and gives back (kde-more.md K177, K189), the
+//! width it is measured at again, and a press beside an open drop-down.
+
+use std::cell::{Cell, RefCell};
+
+use super::motion::{enter, press};
+use super::*;
+
+use crate::check_box::CheckBox;
+use crate::dialog::{Choice, Dialog, buttons};
+
+/// A press of `key`, with its release, or held on.
+fn strike(key: egui::Key, released: bool) -> Vec<egui::Event> {
+    let event = |pressed| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut events = vec![event(true)];
+    if released {
+        events.push(event(false));
+    }
+    events
+}
+
+const ENTER: egui::Key = egui::Key::Enter;
+
+/// One pass at `ms` milliseconds.
+fn run(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    f: impl FnMut(&mut egui::Ui),
+) -> egui::FullOutput {
+    sized(ctx, ms, events, egui::vec2(800.0, 600.0), f)
+}
+
+fn sized(
+    ctx: &egui::Context,
+    ms: f64,
+    events: Vec<egui::Event>,
+    window: egui::Vec2,
+    f: impl FnMut(&mut egui::Ui),
+) -> egui::FullOutput {
+    let input = egui::RawInput {
+        time: Some(10.0 + ms / 1000.0),
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
+        events,
+        focused: true,
+        ..Default::default()
+    };
+    pass(ctx, input, f)
+}
+
+/// Which widget of [`Form`] is meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum At {
+    Nothing,
+    BodyButton,
+    ToolButton,
+    CheckBox,
+    Line,
+    Lines,
+    Yes,
+    No,
+}
+
+/// A dialog with one widget of each kind, and what was done to them.
+#[derive(Default)]
+struct Form {
+    open: Cell<bool>,
+    default: Cell<Option<Choice>>,
+    /// The ids of the body's widgets.
+    ids: RefCell<Vec<(At, egui::Id)>>,
+    body: Cell<u32>,
+    tool: Cell<u32>,
+    checked: Cell<bool>,
+    line: RefCell<String>,
+    lines: RefCell<String>,
+    choices: RefCell<Vec<Choice>>,
+    /// Whether Enter was still pressed after the dialog.
+    enter_left: Cell<bool>,
+}
+
+impl Form {
+    fn show(&self, ctx: &egui::Context) {
+        let mut ids = Vec::new();
+        let mut dialog = Dialog::new(egui::Id::unique("form")).open(self.open.get());
+        if let Some(default) = self.default.get() {
+            dialog = dialog.default_button(default);
+        }
+        let _ = dialog.show(
+            ctx,
+            |ui| {
+                let body = ui.add(Button::new("Body"));
+                self.body.set(self.body.get() + u32::from(body.clicked()));
+                let tool = ui.add(Button::new("Tool").kind(ButtonKind::Tool));
+                self.tool.set(self.tool.get() + u32::from(tool.clicked()));
+                let mut checked = self.checked.get();
+                let check = ui.add(CheckBox::new(&mut checked, "Check"));
+                self.checked.set(checked);
+                let line = ui.text_edit_singleline(&mut *self.line.borrow_mut());
+                let lines = ui.text_edit_multiline(&mut *self.lines.borrow_mut());
+                ids.extend([
+                    (At::BodyButton, body.id),
+                    (At::ToolButton, tool.id),
+                    (At::CheckBox, check.id),
+                    (At::Line, line.id),
+                    (At::Lines, lines.id),
+                ]);
+            },
+            |ui| {
+                if let Some(choice) = buttons(ui, "Yes", "No") {
+                    self.choices.borrow_mut().push(choice);
+                }
+            },
+        );
+        self.enter_left.set(ctx.input(|i| i.key_pressed(ENTER)));
+        *self.ids.borrow_mut() = ids;
+    }
+
+    fn id(&self, at: At) -> Option<egui::Id> {
+        let ids = self.ids.borrow();
+        ids.iter().find(|(this, _)| *this == at).map(|(_, id)| *id)
+    }
+}
+
+/// The accessible button `name`, as egui knows it.
+fn node(out: &egui::FullOutput, name: &str) -> Option<egui::accesskit::NodeId> {
+    let update = out.platform_output.accesskit_update.as_ref()?;
+    let named = |(id, node): &(egui::accesskit::NodeId, egui::accesskit::Node)| {
+        (node.role() == egui::accesskit::Role::Button && node.label() == Some(name)).then_some(*id)
+    };
+    update.nodes.iter().find_map(named)
+}
+
+/// Gives `at` the focus.
+fn focus(ctx: &egui::Context, form: &Form, at: At, out: &egui::FullOutput) -> TestResult {
+    let events = match at {
+        At::Nothing => {
+            if let Some(id) = ctx.memory(|m| m.focused()) {
+                ctx.memory_mut(|m| m.surrender_focus(id));
+            }
+            return Ok(());
+        }
+        At::Yes | At::No => {
+            let name = if at == At::Yes { "Yes" } else { "No" };
+            let target_node = node(out, name).ok_or("no such button")?;
+            vec![egui::Event::AccessKitActionRequest(
+                egui::accesskit::ActionRequest {
+                    action: egui::accesskit::Action::Focus,
+                    target_tree: egui::accesskit::TreeId::ROOT,
+                    target_node,
+                    data: None,
+                },
+            )]
+        }
+        _ => {
+            let id = form.id(at).ok_or("no such widget")?;
+            ctx.memory_mut(|m| m.request_focus(id));
+            vec![]
+        }
+    };
+    let _ = run(ctx, 1000.0, events, |ui| form.show(ui.ctx()));
+    let _ = run(ctx, 1010.0, vec![], |ui| form.show(ui.ctx()));
+    assert!(
+        ctx.memory(|m| m.focused()).is_some(),
+        "{at:?} has the focus"
+    );
+    Ok(())
+}
+
+/// K177: Enter clicks the push button of a dialog that has the focus, and no check box and no
+/// tool button; one no widget takes presses the default button, once, if the dialog has one, and
+/// goes on if it has none. A field of many lines takes it, one of a single line does not.
+#[test]
+fn enter_presses_the_focused_or_the_default_button() -> TestResult {
+    use Choice::{Accept, Reject};
+    // kde-breeze's tool buttons take no focus
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+    );
+    // what has the focus, the default button; the choices, clicks on the body's button
+    let cases: [(At, Option<Choice>, &[Choice], u32); 14] = [
+        (At::Nothing, Some(Accept), &[Accept], 0),
+        (At::Nothing, Some(Reject), &[Reject], 0),
+        (At::Nothing, None, &[], 0),
+        (At::BodyButton, Some(Accept), &[], 1),
+        (At::BodyButton, None, &[], 1),
+        (At::ToolButton, Some(Accept), &[Accept], 0),
+        (At::CheckBox, Some(Accept), &[Accept], 0),
+        (At::CheckBox, None, &[], 0),
+        (At::Line, Some(Accept), &[Accept], 0),
+        (At::Lines, Some(Accept), &[], 0),
+        (At::Yes, Some(Accept), &[Accept], 0),
+        (At::Yes, None, &[Accept], 0),
+        (At::No, Some(Accept), &[Reject], 0),
+        (At::No, None, &[Reject], 0),
+    ];
+    for (at, default, choices, body) in cases {
+        let ctx = installed(&theme);
+        let form = Form::default();
+        form.open.set(true);
+        form.default.set(default);
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, at, &last)?;
+        let _ = run(&ctx, 1020.0, strike(ENTER, true), |ui| form.show(ui.ctx()));
+        let left = form.enter_left.get();
+        let _ = run(&ctx, 1030.0, vec![], |ui| form.show(ui.ctx()));
+        let _ = run(&ctx, 1040.0, vec![], |ui| form.show(ui.ctx()));
+        let case = format!("{at:?}, default {default:?}");
+        assert_eq!(*form.choices.borrow(), choices, "{case}");
+        assert_eq!(form.body.get(), body, "{case}");
+        assert_eq!((form.tool.get(), form.checked.get()), (0, false), "{case}");
+        let typed = if at == At::Lines { "\n" } else { "" };
+        assert_eq!(*form.lines.borrow(), typed, "{case}");
+        let passes = default.is_none() && matches!(at, At::Nothing | At::CheckBox);
+        assert_eq!(left, passes || at == At::Lines, "{case}: passes on");
+    }
+    Ok(())
+}
+
+/// The default button [`Dialog::default_button`] names has the look of one
+/// (`ButtonKind::Default`), and so does a [`Button`] of that kind in the body Enter's press.
+#[test]
+fn a_default_button_of_the_body_is_one_too() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (clicks, on) = (Cell::new(0), Cell::new(true));
+    let show = |ctx: &egui::Context| {
+        let _ = Dialog::new(egui::Id::unique("one")).show(
+            ctx,
+            |ui| {
+                for (enabled, n) in [(false, 10), (on.get(), 1), (true, 100)] {
+                    let button = Button::new("Go").kind(ButtonKind::Default);
+                    if ui.add(button.enabled(enabled)).clicked() {
+                        clicks.set(clicks.get() + n);
+                    }
+                }
+            },
+            |_| {},
+        );
+    };
+    for ms in [0.0, 10.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], |ui| show(ui.ctx()));
+    }
+    let _ = run(&ctx, 510.0, strike(ENTER, true), |ui| show(ui.ctx()));
+    let _ = run(&ctx, 520.0, vec![], |ui| show(ui.ctx()));
+    assert_eq!(clicks.replace(0), 1, "the first enabled one");
+    on.set(false);
+    let _ = run(&ctx, 530.0, vec![], |ui| show(ui.ctx()));
+    let _ = run(&ctx, 540.0, strike(ENTER, true), |ui| show(ui.ctx()));
+    let _ = run(&ctx, 550.0, vec![], |ui| show(ui.ctx()));
+    assert_eq!(clicks.get(), 100, "the next one");
+}
+
+/// An Enter that opened the dialog, or was held from before, accepts nothing in it; the next
+/// press does.
+#[test]
+fn an_enter_held_from_before_accepts_nothing() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for focused in [At::Nothing, At::BodyButton, At::Yes] {
+        let ctx = installed(&theme);
+        let form = Form::default();
+        form.default.set(Some(Choice::Accept));
+        let opener = Cell::new(None);
+        let show = |ui: &mut egui::Ui| {
+            let button = ui.button("Open");
+            opener.set(Some(button.id));
+            if button.clicked() {
+                form.open.set(true);
+            }
+            form.show(ui.ctx());
+        };
+        let _ = run(&ctx, 0.0, vec![], show);
+        let id = opener.get().ok_or("no opener")?;
+        ctx.memory_mut(|m| m.request_focus(id));
+        let _ = run(&ctx, 10.0, vec![], show);
+        let mut last = run(&ctx, 20.0, strike(ENTER, false), show);
+        assert!(form.open.get(), "opened by Enter");
+        for ms in [30.0, 40.0, 500.0] {
+            last = run(&ctx, ms, strike(ENTER, false), show);
+        }
+        focus(&ctx, &form, focused, &last)?;
+        for ms in [1020.0, 1030.0, 1040.0] {
+            let _ = run(&ctx, ms, strike(ENTER, false), show);
+        }
+        assert_eq!(*form.choices.borrow(), [], "{focused:?}: held on");
+        assert_eq!(form.body.get(), 0, "{focused:?}: held on");
+        let up = strike(ENTER, true).split_off(1);
+        let _ = run(&ctx, 1050.0, up, show);
+        let _ = run(&ctx, 1060.0, strike(ENTER, true), show);
+        let _ = run(&ctx, 1070.0, vec![], show);
+        let expected = if focused == At::BodyButton { 1 } else { 0 };
+        assert_eq!(form.body.get(), expected, "{focused:?}: pressed anew");
+        assert_eq!(form.choices.borrow().len() as u32, 1 - expected);
+    }
+    Ok(())
+}
+
+/// A window with a button and up to two dialogs over it, each with a button that has asked for
+/// the focus once.
+struct Desk {
+    ctx: egui::Context,
+    /// Whether the dialogs are called before the window's button.
+    dialogs_first: bool,
+    /// Which dialog is called first.
+    second_first: bool,
+    open: [Cell<bool>; 2],
+    opener: Cell<Option<egui::Id>>,
+    inside: [Cell<Option<egui::Id>>; 2],
+}
+
+impl Desk {
+    fn new(ctx: egui::Context, dialogs_first: bool, second_first: bool) -> Self {
+        Self {
+            ctx,
+            dialogs_first,
+            second_first,
+            open: Default::default(),
+            opener: Cell::default(),
+            inside: Default::default(),
+        }
+    }
+
+    fn dialog(&self, n: usize) {
+        let _ = Dialog::new(egui::Id::unique(("desk", n)))
+            .open(self.open[n].get())
+            .show(
+                &self.ctx,
+                |ui| {
+                    let id = ui.add(Button::new(format!("In {n}"))).id;
+                    self.inside[n].set(Some(id));
+                },
+                |_| {},
+            );
+    }
+
+    fn pass(&self, ms: f64) {
+        let _ = run(&self.ctx, ms, vec![], |ui| {
+            let order = if self.second_first { [1, 0] } else { [0, 1] };
+            if self.dialogs_first {
+                order.into_iter().for_each(|n| self.dialog(n));
+            }
+            self.opener.set(Some(ui.button("Open").id));
+            if !self.dialogs_first {
+                order.into_iter().for_each(|n| self.dialog(n));
+            }
+        });
+    }
+
+    fn passes(&self, from: f64) {
+        for n in 0..6 {
+            self.pass(from + 100.0 * f64::from(n));
+        }
+    }
+
+    /// Gives the widget of `id` the focus.
+    fn focus(&self, id: &Cell<Option<egui::Id>>, ms: f64) -> TestResult {
+        let id = id.get().ok_or("not laid out")?;
+        self.ctx.memory_mut(|m| m.request_focus(id));
+        self.pass(ms);
+        assert_eq!(self.focused(), Some(id), "the focus was taken");
+        Ok(())
+    }
+
+    fn focused(&self) -> Option<egui::Id> {
+        self.ctx.memory(|m| m.focused())
+    }
+}
+
+/// `test` with the dialogs called before and after the window's button, the second before and
+/// after the first, with motion and without.
+fn each_order(test: impl Fn(&Desk, &str) -> TestResult) -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for still in [false, true] {
+        for (dialogs_first, second_first) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let ctx = if still {
+                installed_still(&theme)
+            } else {
+                installed(&theme)
+            };
+            let desk = Desk::new(ctx, dialogs_first, second_first);
+            desk.pass(0.0);
+            desk.focus(&desk.opener, 10.0)?;
+            let case = format!("still {still}, {dialogs_first}, {second_first}");
+            test(&desk, &case)?;
+        }
+    }
+    Ok(())
+}
+
+/// K189: the window's focus comes back once the dialog is gone, whether the dialog is called
+/// before the widget that had it or after, and stays.
+#[test]
+fn the_focus_comes_back_in_either_order() -> TestResult {
+    each_order(|desk, case| {
+        let opener = desk.opener.get();
+        desk.open[0].set(true);
+        desk.passes(1000.0);
+        assert_eq!(
+            desk.focused(),
+            desk.inside[0].get(),
+            "{case}: in the dialog"
+        );
+        desk.open[0].set(false);
+        desk.passes(2000.0);
+        assert_eq!(desk.focused(), opener, "{case}");
+        Ok(())
+    })
+}
+
+/// One dialog takes the place of another in one pass: once the second is gone too, the window's
+/// focus comes back, and the first takes nothing from the second as it goes.
+#[test]
+fn a_dialog_in_anothers_place_gives_the_focus_back() -> TestResult {
+    each_order(|desk, case| {
+        let opener = desk.opener.get();
+        desk.open[0].set(true);
+        desk.passes(1000.0);
+        desk.open[0].set(false);
+        desk.open[1].set(true);
+        desk.passes(2000.0);
+        assert_eq!(desk.focused(), desk.inside[1].get(), "{case}: kept");
+        desk.open[1].set(false);
+        desk.passes(3000.0);
+        assert_eq!(desk.focused(), opener, "{case}");
+        Ok(())
+    })
+}
+
+/// Two dialogs, one opened from the other: the second gives the focus back to the first; where
+/// both close in one pass, or the first before the second, the window gets it back.
+#[test]
+fn two_dialogs_give_the_focus_back_one_by_one_or_together() -> TestResult {
+    each_order(|desk, case| {
+        let opener = desk.opener.get();
+        desk.open[0].set(true);
+        desk.passes(1000.0);
+        desk.open[1].set(true);
+        desk.passes(2000.0);
+        assert_eq!(desk.focused(), desk.inside[1].get(), "{case}: the second's");
+        desk.open[1].set(false);
+        desk.passes(3000.0);
+        assert_eq!(desk.focused(), desk.inside[0].get(), "{case}: the first's");
+
+        desk.open[1].set(true);
+        desk.passes(4000.0);
+        desk.open[0].set(false);
+        desk.open[1].set(false);
+        desk.passes(5000.0);
+        assert_eq!(desk.focused(), opener, "{case}: both at once");
+
+        desk.open[0].set(true);
+        desk.passes(6000.0);
+        desk.open[1].set(true);
+        desk.passes(7000.0);
+        desk.open[0].set(false);
+        desk.passes(8000.0);
+        assert_eq!(desk.focused(), desk.inside[1].get(), "{case}: still there");
+        desk.open[1].set(false);
+        desk.passes(9000.0);
+        assert_eq!(desk.focused(), opener, "{case}: one after the other");
+        Ok(())
+    })
+}
+
+/// A dialog that leaves takes no key, though its body asks for the focus in every pass, and its
+/// buttons answer nothing; the window's focus comes back all the same.
+#[test]
+fn a_leaving_dialog_takes_no_keys() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (open, text) = (Cell::new(true), RefCell::new(String::new()));
+    let choice = Cell::new(None);
+    let opener = Cell::new(None);
+    let show = |ui: &mut egui::Ui| {
+        opener.set(Some(ui.button("Open").id));
+        let dialog = Dialog::new(egui::Id::unique("leaving")).open(open.get());
+        let _ = dialog.default_button(Choice::Accept).show(
+            ui.ctx(),
+            |ui| {
+                ui.text_edit_singleline(&mut *text.borrow_mut())
+                    .request_focus();
+            },
+            |ui| choice.set(choice.get().or(buttons(ui, "Yes", "No"))),
+        );
+    };
+    open.set(false);
+    let _ = run(&ctx, 0.0, vec![], show);
+    let id = opener.get().ok_or("no opener")?;
+    ctx.memory_mut(|m| m.request_focus(id));
+    let _ = run(&ctx, 10.0, vec![], show);
+    open.set(true);
+    for ms in [20.0, 30.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], show);
+    }
+    let typed = |text: &str| vec![egui::Event::Text(text.to_owned())];
+    let _ = run(&ctx, 510.0, typed("a"), show);
+    assert_eq!(*text.borrow(), "a");
+    open.set(false);
+    for ms in [600.0, 610.0, 650.0] {
+        let mut events = typed("b");
+        events.extend(strike(ENTER, true));
+        events.extend(strike(egui::Key::Space, true));
+        let _ = run(&ctx, ms, events, show);
+    }
+    for ms in [900.0, 910.0, 920.0] {
+        let _ = run(&ctx, ms, vec![], show);
+    }
+    assert_eq!((text.borrow().as_str(), choice.get()), ("a", None));
+    assert_eq!(ctx.memory(|m| m.focused()), Some(id));
+    Ok(())
+}
+
+/// On opening the first widget that takes the focus gets it, the default button where that is a
+/// push button, the close button where there is no other; a focus the program gives stays. With
+/// `toolbar.button_takes_focus` `Some(false)`, as kde-breeze's, Tab still stops at the close
+/// button, between the footer and the body.
+#[test]
+fn the_first_widget_has_the_focus_on_opening() -> TestResult {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Body {
+        Text,
+        Button,
+        Field,
+        Asks,
+    }
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(light(&theme).toolbar.button_takes_focus, Some(false));
+    let cases = [
+        (Body::Text, true, Some(Choice::Reject), Some("No")),
+        (Body::Text, true, None, Some("Yes")),
+        (Body::Text, false, None, Some("Shut")),
+        (Body::Button, true, Some(Choice::Accept), Some("Yes")),
+        (Body::Button, true, None, Some("Go")),
+        (Body::Field, true, Some(Choice::Accept), None),
+        (Body::Asks, true, Some(Choice::Accept), None),
+    ];
+    for (body, footer, default, expected) in cases {
+        let ctx = installed(&theme);
+        let (text, field) = (RefCell::new(String::new()), Cell::new(None));
+        let show = |ctx: &egui::Context, first: bool| {
+            let mut dialog = Dialog::new(egui::Id::unique("first"))
+                .title("First")
+                .close_label("Shut")
+                .on_close(|| {});
+            if let Some(default) = default {
+                dialog = dialog.default_button(default);
+            }
+            let _ = dialog.show(
+                ctx,
+                |ui| {
+                    ui.label("Text");
+                    if matches!(body, Body::Button | Body::Asks) {
+                        ui.add(Button::new("Off").enabled(false));
+                        ui.add(Button::new("Go"));
+                    }
+                    if matches!(body, Body::Field | Body::Asks) {
+                        let line = ui.text_edit_singleline(&mut *text.borrow_mut());
+                        if body == Body::Asks && first {
+                            line.request_focus();
+                        }
+                        field.set(Some(line.id));
+                    }
+                },
+                |ui| footer.then(|| buttons(ui, "Yes", "No")),
+            );
+        };
+        let case = format!("{body:?}, footer {footer}, default {default:?}");
+        for (ms, first) in [(0.0, true), (10.0, false), (500.0, false)] {
+            let _ = run(&ctx, ms, vec![], |ui| show(ui.ctx(), first));
+        }
+        let out = run(&ctx, 510.0, vec![], |ui| show(ui.ctx(), false));
+        let focused = ctx.memory(|m| m.focused()).map(|id| id.accesskit_id());
+        let wanted = match expected {
+            Some(name) => Some(node(&out, name).ok_or(name)?),
+            None => field.get().map(|id| id.accesskit_id()),
+        };
+        assert_eq!(focused, wanted, "{case}");
+        if body != Body::Field {
+            continue;
+        }
+        // on from the field: the footer, the close button, and the field again
+        for (n, name) in [Some("Yes"), Some("No"), Some("Shut"), None]
+            .into_iter()
+            .enumerate()
+        {
+            let ms = 520.0 + 10.0 * n as f64;
+            let tab = strike(egui::Key::Tab, true);
+            let _ = run(&ctx, ms, tab, |ui| show(ui.ctx(), false));
+            // past the last widget egui finds the first one a pass later
+            let out = run(&ctx, ms + 1.0, vec![], |ui| show(ui.ctx(), false));
+            let at = ctx.memory(|m| m.focused()).map(|id| id.accesskit_id());
+            let wanted = match name {
+                Some(name) => Some(node(&out, name).ok_or(name)?),
+                None => field.get().map(|id| id.accesskit_id()),
+            };
+            assert_eq!(at, wanted, "Tab {n}");
+        }
+    }
+    Ok(())
+}
+
+/// The window's focus and dialog are its own: the same dialog closed in one viewport and open in
+/// another stays open there.
+#[test]
+fn each_viewport_keeps_its_own_dialog() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let other = egui::ViewportId::from_hash_of("other");
+    let mut shown = [0, 0];
+    for n in 0..8 {
+        for (at, viewport) in [egui::ViewportId::ROOT, other].into_iter().enumerate() {
+            let mut input = egui::RawInput {
+                viewport_id: viewport,
+                time: Some(10.0 + 0.2 * f64::from(n)),
+                focused: true,
+                ..Default::default()
+            };
+            input.viewports = [egui::ViewportId::ROOT, other]
+                .map(|id| (id, egui::ViewportInfo::default()))
+                .into_iter()
+                .collect();
+            let _ = pass(&ctx, input, |ui| {
+                let dialog = Dialog::new(egui::Id::unique("both")).open(at == 0);
+                let there = dialog.show(ui.ctx(), |_| {}, |_| {}).is_some();
+                shown[at] += usize::from(there);
+            });
+        }
+    }
+    assert!(shown[0] >= 8 && shown[1] == 0, "{shown:?}");
+}
+
+/// A dialog of a body so wide and high, in a window so large; its panel and its body's clip in
+/// the last of some passes.
+struct Wide {
+    ctx: egui::Context,
+    body: Cell<egui::Vec2>,
+    title: Cell<&'static str>,
+    ms: Cell<f64>,
+}
+
+impl Wide {
+    fn new() -> Self {
+        Self {
+            ctx: installed(&NtTheme::preset(Preset::KdeBreeze)),
+            body: Cell::new(egui::vec2(300.0, 60.0)),
+            title: Cell::new("Title"),
+            ms: Cell::new(0.0),
+        }
+    }
+
+    /// One frame: the panel's and the body's clip's widths.
+    fn frame(&self, window: egui::Vec2) -> Result<(f32, f32), &'static str> {
+        self.ms.set(self.ms.get() + 16.0);
+        let mut widths = None;
+        let _ = sized(&self.ctx, self.ms.get(), vec![], window, |ui| {
+            let mut clip = 0.0;
+            let dialog = Dialog::new(egui::Id::unique("wide")).title(self.title.get());
+            let shown = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    clip = ui.clip_rect().width();
+                    let _ = ui.allocate_exact_size(self.body.get(), egui::Sense::hover());
+                },
+                |_| {},
+            );
+            widths = shown.map(|shown| (shown.response.rect.width(), clip));
+        });
+        widths.ok_or("no dialog")
+    }
+}
+
+/// K189: the panel is as wide as its content while it is open too: it follows the body, the
+/// title and the window in the frame they change in.
+#[test]
+fn the_width_is_measured_again() -> TestResult {
+    let wide = Wide::new();
+    let window = egui::vec2(800.0, 600.0);
+    let around = 18.0;
+    for _ in 0..20 {
+        wide.frame(window)?;
+    }
+    assert_eq!(wide.frame(window)?.0, 300.0 + around);
+    for body in [500.0, 200.0] {
+        wide.body.set(egui::vec2(body, 60.0));
+        assert_eq!(wide.frame(window)?.0, body + around, "its body {body}");
+        assert_eq!(wide.frame(window)?.0, body + around, "and stays");
+    }
+    let narrow = egui::vec2(150.0, 600.0);
+    assert_eq!(wide.frame(narrow)?.0, 150.0 - 16.0, "8 to each edge");
+    assert_eq!(wide.frame(window)?.0, 200.0 + around, "wide again");
+    wide.title
+        .set("A title that is wider than the body is by far, and then some more");
+    let titled = wide.frame(window)?.0;
+    assert!(titled > 200.0 + around, "{titled}");
+    wide.title.set("Title");
+    assert_eq!(wide.frame(window)?.0, 200.0 + around);
+    Ok(())
+}
+
+/// A body higher than its room has the vertical bar beside it from the first frame on, its whole
+/// width in sight: no bar across.
+#[test]
+fn a_tall_body_has_no_bar_across() -> TestResult {
+    let wide = Wide::new();
+    let window = egui::vec2(800.0, 600.0);
+    wide.body.set(egui::vec2(300.0, 900.0));
+    wide.frame(window)?;
+    let mut panels = Vec::new();
+    for _ in 0..30 {
+        let (panel, clip) = wide.frame(window)?;
+        assert!(clip >= 300.0, "{clip}: the body is cut off");
+        panels.push(panel);
+    }
+    let bar = wide.ctx.global_style().spacing.scroll.allocated_width();
+    assert!(bar > 0.0);
+    let expected = 300.0 + 18.0 + bar;
+    assert!(panels.iter().all(|w| *w == expected), "{panels:?}");
+    Ok(())
+}
+
+/// A body that scrolls a part of itself ([`Dialog::scroll_body`]) has the window's room to keep
+/// to, less the footer and its own padding, and the dialog has no bar of its own.
+#[test]
+fn a_body_that_scrolls_itself_has_the_room_to_keep_to() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let window = egui::vec2(400.0, 300.0);
+    let mut seen = None;
+    for ms in [0.0, 10.0, 20.0, 500.0] {
+        let _ = sized(&ctx, ms, vec![], window, |ui| {
+            let mut parts = None;
+            let dialog = Dialog::new(egui::Id::unique("own")).scroll_body(false);
+            let shown = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    let line = ui.label("Search").rect;
+                    let rows = egui::ScrollArea::vertical().show(ui, |ui| {
+                        for n in 0..100 {
+                            let _ = ui.label(format!("Row {n}"));
+                        }
+                    });
+                    parts = Some((line, rows.inner_rect, rows.content_size.y));
+                },
+                |ui| buttons(ui, "Yes", "No"),
+            );
+            seen = shown.map(|shown| shown.response.rect).zip(parts);
+        });
+    }
+    let (panel, (line, rows, content)) = seen.ok_or("no dialog")?;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+    assert!(screen.contains_rect(panel), "{panel:?} in the window");
+    assert!(panel.contains_rect(line) && panel.contains_rect(rows));
+    assert!(rows.height() > 0.0 && rows.height() < content, "{rows:?}");
+    assert!(
+        line.bottom() <= rows.top(),
+        "the field stands over the rows"
+    );
+    Ok(())
+}
+
+/// A press outside the panel while a drop-down in it is open closes the list alone; the next one
+/// closes the dialog.
+#[test]
+fn a_press_beside_an_open_list_closes_the_list_alone() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let closed = Cell::new(false);
+    let field = Cell::new(egui::Rect::NOTHING);
+    let show = |ui: &mut egui::Ui| {
+        let dialog = Dialog::new(egui::Id::unique("list")).on_close(|| closed.set(true));
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let shown = ComboBox::from_id_salt("fruit")
+                    .selected_text("Apple")
+                    .show_ui(ui, |ui| {
+                        let _ = ui.selectable_label(true, "Apple");
+                    });
+                field.set(shown.response.rect);
+            },
+            |_| {},
+        );
+    };
+    let click = |ms: f64, at: egui::Pos2| {
+        let _ = run(&ctx, ms, enter(at), show);
+        let _ = run(&ctx, ms + 1.0, press(at, true), show);
+        let _ = run(&ctx, ms + 2.0, press(at, false), show);
+        let _ = run(&ctx, ms + 3.0, vec![], show);
+    };
+    for ms in [0.0, 10.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], show);
+    }
+    click(600.0, field.get().center());
+    assert!(egui::Popup::is_any_open(&ctx), "the list is open");
+    let outside = egui::pos2(20.0, 580.0);
+    click(1200.0, outside);
+    assert!(!egui::Popup::is_any_open(&ctx), "the list is closed");
+    assert!(!closed.get(), "and the dialog is not");
+    click(1800.0, outside);
+    assert!(closed.get(), "now it is");
+    Ok(())
+}
+
+/// The theme changes from light to dark while the dialog is open: it stays, in the dark panel's
+/// fill, with no way in again.
+#[test]
+fn a_dialog_follows_a_change_to_dark() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let panel = |ms: f64| {
+        let mut place = None;
+        let out = run(&ctx, ms, vec![], |ui| {
+            let dialog = Dialog::new(egui::Id::unique("dark")).title("Title");
+            let shown = dialog.show(ui.ctx(), |ui| ui.label("Body"), |_| {});
+            place = shown.map(|shown| shown.response.rect);
+        });
+        let mut panels = rects(&out).into_iter().filter(|r| Some(r.rect) == place);
+        let shown = panels.find(|r| r.fill.a() == 255);
+        shown.map(|r| r.fill).ok_or("no panel")
+    };
+    let fill = |r: &Resolved| {
+        crate::reads::fill(&r.dialog.panel, "dialog.panel", &mut Vec::new()).ok_or("no fill")
+    };
+    for ms in [0.0, 10.0, 500.0] {
+        let _ = panel(ms);
+    }
+    assert_eq!(panel(510.0)?, fill(&light(&theme))?);
+    ctx.set_theme(egui::Theme::Dark);
+    let _ = panel(520.0);
+    let dark = theme.resolve(&ThemeContext::dark());
+    assert_eq!(panel(521.0)?, fill(&dark)?);
+    Ok(())
+}

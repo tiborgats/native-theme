@@ -689,6 +689,8 @@ pub(crate) struct App {
     pub(crate) side_panel_visible: bool,
     /// The command palette, while it is open.
     pub(crate) palette: Option<PaletteState>,
+    /// What the command palette showed last, until it is gone.
+    pub(crate) palette_shown: Option<PaletteState>,
     pub(crate) preferences_open: bool,
     pub(crate) about_open: bool,
     pub(crate) inspector_tab: InspectorTab,
@@ -823,6 +825,7 @@ impl App {
             icon_cache: demo::IconCache::default(),
             side_panel_visible: true,
             palette: None,
+            palette_shown: None,
             preferences_open: false,
             about_open: false,
             inspector_tab: InspectorTab::Widget,

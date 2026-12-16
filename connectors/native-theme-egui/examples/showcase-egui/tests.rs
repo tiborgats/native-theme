@@ -5007,52 +5007,65 @@ fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// Parity items 19 and 21: the command palette and About are titled, as gpui-component's
-/// `Dialog` is, and the close button of the title row closes them.
+/// Parity items 19 and 21: the command palette and About are the widgets crate's `Dialog`s,
+/// titled, in the theme's scrim; under kde-breeze, whose dialogs state one, the title row's close
+/// button closes them, and they leave over `dialog.exit_transition`.
 #[test]
-fn the_palette_and_about_are_titled_and_close() {
-    let mut harness = open_default();
-    harness.run_steps(SETTLE);
-    let ctx = harness.ctx.clone();
+fn the_palette_and_about_are_dialogs() -> Result<(), String> {
     for (action, title) in [
         (Action::OpenCommandPalette, "Command Palette"),
         (Action::OpenAbout, "About"),
     ] {
+        let mut harness = open(egui::Theme::Light, cli(&[("--theme", "kde-breeze")]));
+        harness.run_steps(SETTLE);
+        let scrim = {
+            let r = harness.state().atlas.resolved(egui::Theme::Light);
+            let r = r.ok_or("no theme")?;
+            let exit = r.dialog.exit_transition.ok_or("no exit")?;
+            assert!((1..250).contains(&exit.duration_ms), "{exit:?}");
+            native_theme_egui::convert::to_color32(r.colors.scrim.ok_or("no scrim")?.into())
+        };
+        let ctx = harness.ctx.clone();
+        let screen = ctx.content_rect();
+        let scrims = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
+            let shapes = harness.output().shapes.iter();
+            shapes
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(r) if r.rect == screen && r.fill.a() < 255 => Some(r.fill),
+                    _ => None,
+                })
+                .filter(|fill| fill.a() > 0)
+                .collect()
+        };
+        let open = |harness: &Harness<'_, App>| {
+            let app = harness.state();
+            app.palette.is_some() || app.about_open
+        };
         harness.state_mut().run_action(action, &ctx);
-        harness.run_steps(2);
-        let titles: Vec<egui::accesskit::NodeId> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Label · dialog title")
-            .map(|r| r.id.accesskit_id())
-            .collect();
-        let shown: Vec<String> = harness
-            .query_all(By::new().predicate(move |n| titles.contains(&n.locate().0)))
-            .filter_map(|n| n.accesskit_node().value())
-            .collect();
-        assert_eq!(shown, vec![title.to_string()]);
-        let closes: Vec<egui::accesskit::NodeId> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Button · dialog close")
-            .map(|r| r.id.accesskit_id())
-            .collect();
-        harness
-            .query_all(By::new().predicate(move |n| closes.contains(&n.locate().0)))
-            .next()
-            .expect("the title row's close button")
-            .click();
-        harness.run_steps(2);
-        let app = harness.state();
+        harness.run_steps(SETTLE);
+        assert!(open(&harness), "{title}");
         assert!(
-            app.palette.is_none() && !app.about_open,
-            "{title}: the close button left it open"
+            harness
+                .query_by_role_and_label(Role::Dialog, title)
+                .is_some(),
+            "{title}: the dialog's name"
         );
+        assert_eq!(scrims(&harness), [scrim], "{title}: the theme's scrim");
+        // About's own Close stands after the title row's
+        harness
+            .query_all_by_role_and_label(Role::Button, "Close")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .ok_or("no close button")?
+            .click();
+        harness.step();
+        assert!(!open(&harness), "{title}: the close button left it open");
+        // the first frame of its way out, which takes less than the harness's next step
+        harness.step();
+        assert_eq!(scrims(&harness), [scrim], "{title}: it leaves");
+        harness.step();
+        assert_eq!(scrims(&harness), [], "{title}: gone");
     }
+    Ok(())
 }
 
 /// Where a Ghost button is found: the `n`th record of a kind, or the first button of an
@@ -5107,10 +5120,6 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
     type Setup = fn(&mut Harness<'static, App>);
     let none: Setup = |_| {};
     let panel_hidden: Setup = |h| h.state_mut().side_panel_visible = false;
-    let about: Setup = |h| {
-        let ctx = h.ctx.clone();
-        h.state_mut().run_action(Action::OpenAbout, &ctx);
-    };
     let info_shown: Setup = |h| {
         let pos = centre_of(h, "Label (typography)");
         hover_and_settle(h, pos);
@@ -5118,7 +5127,7 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
     };
     // The last field: whether the button is Ghost there; the side-panel toggle that is on is the
     // widgets crate's checked button, framed at rest, and keeps its size as egui lays it.
-    let cases: [(&str, Setup, GhostAt, bool); 6] = [
+    let cases: [(&str, Setup, GhostAt, bool); 5] = [
         ("toolbar", none, GhostAt::Label("Command Palette"), true),
         (
             "side panel toggle, panel shown",
@@ -5136,12 +5145,6 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
             "Pages menu button",
             none,
             GhostAt::Kind("Menu button · Pages", 0),
-            true,
-        ),
-        (
-            "dialog close",
-            about,
-            GhostAt::Kind("Button · dialog close", 0),
             true,
         ),
         (

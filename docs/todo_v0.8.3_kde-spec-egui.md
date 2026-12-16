@@ -754,8 +754,14 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
 - *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` no width is set, as egui's `Modal` is as wide as its
   content already. A stated `window_margin` constrains the area to the screen shrunk by it (`Area::constrain_to`), and the
   body's `ScrollArea` gets the screen's height less twice the margin, the header and the footer as its greatest height.
-  Escape and a click outside the panel close a dialog that has `on_close` (`ModalResponse::should_close`). The buttons
-  mirror right to left (at the left end, OK right of Cancel; not measured).
+  Escape and a click outside the panel close a dialog that has `on_close`; while a popup is open in it, or was when the
+  press went down, they close the popup alone. The width is measured again when the window, the title, the body's content
+  or the button row changes its width. Enter presses the focused push button (K177); one that no widget takes presses the
+  default button (`Dialog::default_button`, or a `Button` of `ButtonKind::Default`), never in the pass the dialog opens in,
+  and never by a press held from before. On opening the first widget gets the focus, the default button where that is a
+  push button; the close button is in the Tab order whatever `toolbar.button_takes_focus` says. `Dialog::scroll_body(false)`
+  leaves the scrolling to a body that scrolls a part of itself. The buttons mirror right to left (at the left end, OK right
+  of Cancel; not measured).
 - *Movement:* the plugin's `on_end_pass` moves the layer's shapes, which is what egui names the hook for
   (`PaintList::transform_after_rounding_range` from the dialog's first shape on, so the scrim stands still; for a window
   `Context::transform_layer_shapes_after_rounding`). Input is not moved.
