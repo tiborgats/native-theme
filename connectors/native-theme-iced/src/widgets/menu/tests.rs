@@ -1165,6 +1165,79 @@ fn a_reopened_menu_waits_again() -> TestResult {
     Ok(())
 }
 
+/// The shadow lies outside the panel only: a bar a fraction of a pixel in
+/// from the window's edge opens File with every pixel wholly inside its
+/// panel, its line included, as without the shadow (`menu.panel` shadows
+/// patched none), but in the rounded corners, which the shadow shows
+/// through.
+#[test]
+fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
+    let drawn = |r: &ResolvedTheme| -> Result<(Vec<u8>, Rectangle), String> {
+        let element = bar(
+            r,
+            vec![(title("File"), file_rows(r)), (title("View"), Vec::new())],
+        )
+        .map_err(|error| error.to_string())?;
+        let mut window = Window::new(
+            iced_widget::container(element)
+                .padding(Padding {
+                    left: 20.37,
+                    ..Padding::new(20.0)
+                })
+                .into(),
+            SIZE,
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        Ok((shot(&mut window, mouse::Cursor::Unavailable), menu.items))
+    };
+    let r = kde();
+    let patch =
+        native_theme::ThemePatch::from_toml("[[widgets.menu.rules]]\npanel.shadows = \"none\"\n")?;
+    let mut bare = r.clone();
+    bare.apply_patch(&patch);
+    assert!(
+        menu_look(&r)?.shadow.is_some(),
+        "kde-breeze's menu casts a shadow"
+    );
+    assert!(
+        menu_look(&bare)?.shadow.is_none(),
+        "the patched menu casts none"
+    );
+    let ((with, items), (without, _)) = (drawn(&r)?, drawn(&bare)?);
+    assert!(items.x.fract() > 0.1, "the panel at {} is whole", items.x);
+    let window = Window::new(title("x"), SIZE)?;
+    let panel = kde_panel(items);
+    let mut differ = Vec::new();
+    // Each pixel wholly inside the panel and clear of its rounded corners
+    // (kde-breeze's 5, K1).
+    let corner =
+        |at: f32, from: f32, length: f32| at < from + 5.0 || at + 1.0 > from + length - 5.0;
+    for y in (panel.y.ceil() as u32)..(panel.y + panel.height).floor() as u32 {
+        for x in (panel.x.ceil() as u32)..(panel.x + panel.width).floor() as u32 {
+            if corner(x as f32, panel.x, panel.width) && corner(y as f32, panel.y, panel.height) {
+                continue;
+            }
+            let (a, b) = (
+                window.pixel(&with, 1.0, x, y),
+                window.pixel(&without, 1.0, x, y),
+            );
+            if a != b {
+                differ.push((x, y, a, b));
+            }
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "{} pixels of the panel {panel:?} differ under the shadow, first {:?}",
+        differ.len(),
+        differ.first()
+    );
+    Ok(())
+}
+
 /// A click on a row that publishes a message closes the menus, as
 /// Breeze's do; a click on a disabled row or on a submenu's row does not.
 #[test]

@@ -843,12 +843,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 ## Showcase
 
 ```sh
-cargo run -p native-theme-iced --example showcase-iced
-# With iced_aw widgets and live OS theme watching:
+cargo run -p native-theme-iced --example showcase-iced --features iced_aw
+# With live OS theme watching too:
 cargo run -p native-theme-iced --example showcase-iced --features iced_aw,watch
 ```
 
-Shows every iced widget (with `iced_aw`, also a tab of `iced_aw`'s), each
+The showcase requires `iced_aw`: its window menus are
+[`widgets::menu`](#helper-widgets), which opens them with `iced_aw`'s `MenuBar`.
+Shows every iced widget, and a tab of `iced_aw`'s, each
 styled through `styles::*`, with live theme/palette switching, a colour map,
 and an inspector that says which native value every part of a widget comes
 from. `--features watch` follows the OS theme's changes. A widget it does not

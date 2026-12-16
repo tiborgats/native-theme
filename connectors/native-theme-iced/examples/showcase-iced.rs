@@ -67,8 +67,7 @@ use iced::widget::{
     vertical_slider,
 };
 use iced::{Color, Element, Fill, Length, Padding, Theme};
-// The window's menu bar is iced_aw's, with or without the connector's
-// `iced_aw` feature: the showcase depends on iced_aw's menu itself.
+// The page tabs' menu and the Extra page's are iced_aw's `MenuBar`.
 use iced_aw::menu::{Item, Menu, MenuBar};
 #[cfg(feature = "iced_aw")]
 use iced_aw::sidebar::Sidebar;
@@ -1944,9 +1943,6 @@ struct State {
     /// it.
     splitter_dragging: bool,
     splitter_hovered: bool,
-    /// The menu bar's title whose menu is open, by its index among the
-    /// bar's titles.
-    menu_title_open: Option<usize>,
     /// The window's logical width, which the splitter leaves the page
     /// [`PANEL_MIN_WIDTH`] of.
     window_width: f32,
@@ -2310,7 +2306,6 @@ impl State {
             side_panel_width: LEFT_PANEL_WIDTH,
             splitter_dragging: false,
             splitter_hovered: false,
-            menu_title_open: None,
             window_width: WINDOW_SIZE.0,
             scale_factor: 1.0,
             label_widths: LabelWidths::default(),
@@ -3011,9 +3006,6 @@ enum Message {
     /// A click on a menu's title: `iced_aw` opens its menu, and nothing else
     /// changes.
     MenuOpened,
-    /// The menu bar's title whose menu is open, by its index, or none
-    /// ([`MenuTitles`]).
-    MenuTitleOpened(Option<usize>),
     Quit,
     /// Put the menus into the macOS system menu bar, once the application
     /// has launched ([`system_menu`]).
@@ -3474,7 +3466,6 @@ fn update_inner(state: &mut State, message: Message) {
         }
         // A section sorts nothing here.
         Message::BasicHeld | Message::MenuOpened | Message::HeaderSectionPressed => {}
-        Message::MenuTitleOpened(title) => state.menu_title_open = title,
         Message::BasicRadioSelected(i) => state.basic_radio = i,
         Message::BasicEditToggled => state.basic_edit = !state.basic_edit,
         Message::BasicHintChanged(value) => state.basic_hint = value,
@@ -4624,41 +4615,192 @@ impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for HeldOverlay<'_>
 }
 
 // ---------------------------------------------------------------------------
-// The open menu's title
+// The open menu's record
 // ---------------------------------------------------------------------------
 
-/// A menu bar that tells the page which of its titles has its menu open
-/// ([`Message::MenuTitleOpened`]), for that title to be drawn as the bar's
-/// current item ([`menu_title`]).
-///
-/// `iced_aw`'s `MenuBar` keeps its open title to itself (`MenuBarState` is
-/// private, iced_aw 0.14.1 `src/widget/menu/menu_bar.rs:51`) and styles only
-/// the fill under it (`Style::path`); the title's label is the title's own
-/// widget. This follows the bar by the bar's own rules: it is open while it
-/// has an overlay (`menu_bar.rs:639-651`); the release that opens it, and a
-/// pointer move over the bar while it is open, make the title under the
-/// pointer the open one (`menu_bar.rs:452-481`, `try_open_menu` in
-/// `src/widget/menu/common.rs:212-228`); the bar's titles are its layout's
-/// first child's children (`menu_bar.rs:400`).
-struct MenuTitles<'a> {
+/// The list's ids of the Theme menu's entries, the one menu the three
+/// showcases share, which the window's menu bar gives them (`Entry::id`).
+const MENU_ENTRY_IDS: [&str; 7] = [
+    "chrome.menu.theme.reload",
+    "chrome.menu.theme.separator_1",
+    "chrome.menu.theme.system",
+    "chrome.menu.theme.light",
+    "chrome.menu.theme.dark",
+    "chrome.menu.theme.separator_2",
+    "chrome.menu.theme.preferences",
+];
+
+/// The Theme menu's row with a key binding, and the list's id of the
+/// binding, its row's second text.
+const MENU_SHORTCUT: (&str, &str) = (
+    "chrome.menu.theme.preferences",
+    "chrome.menu.theme.preferences.shortcut",
+);
+
+thread_local! {
+    /// The entries of the open menu as [`MenuRecord`]'s overlay last laid
+    /// them out, while [`RECORDING`] is set.
+    static OPEN_MENU: std::cell::RefCell<ElementRects> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// A menu bar whose open menu records its entries for the layout dump and
+/// the tests: the connector's entries are no elements the showcase tags,
+/// so the record asks the open menu by an operation for the entries of the
+/// list's ids ([`MenuRecorder`]). An overlay is laid out when it changes
+/// and drawn from that layout, so its overlay ([`RecordedOverlay`]) records
+/// the entries as it is laid out, puts them into each frame it draws, and
+/// into the survey as it is operated on.
+struct MenuRecord<'a> {
     content: Element<'a, Message>,
 }
 
-/// The title [`MenuTitles`] last reported open.
-#[derive(Default)]
-struct MenuTitlesState {
-    open: Option<usize>,
+/// Finds the entries of the list's ids ([`MENU_ENTRY_IDS`]) and the key
+/// binding of [`MENU_SHORTCUT`]'s row, into `rects`: an entry is a
+/// container of its id, a row's label and binding its texts after it
+/// (`native_theme_iced::widgets::menu::Entry::id`).
+struct MenuRecorder<'r> {
+    rects: &'r mut ElementRects,
+    entry: Option<&'static str>,
+    texts: usize,
 }
 
-impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuTitles<'_> {
-    fn tag(&self) -> iced::advanced::widget::tree::Tag {
-        iced::advanced::widget::tree::Tag::of::<MenuTitlesState>()
+impl iced::advanced::widget::Operation for MenuRecorder<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
     }
 
-    fn state(&self) -> iced::advanced::widget::tree::State {
-        iced::advanced::widget::tree::State::new(MenuTitlesState::default())
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        self.entry = id.and_then(|id| {
+            MENU_ENTRY_IDS
+                .into_iter()
+                .find(|listed| *id == iced::widget::Id::new(listed))
+        });
+        self.texts = 0;
+        if let Some(entry) = self.entry {
+            record_rect(self.rects, entry, bounds);
+        }
     }
 
+    fn text(&mut self, _id: Option<&iced::widget::Id>, bounds: iced::Rectangle, _text: &str) {
+        self.texts = self.texts.saturating_add(1);
+        if self.entry == Some(MENU_SHORTCUT.0) && self.texts == 2 {
+            record_rect(self.rects, MENU_SHORTCUT.1, bounds);
+        }
+    }
+}
+
+/// The overlay of a [`MenuRecord`]: the open menu, recording its entries.
+struct RecordedOverlay<'a> {
+    inner: iced::advanced::overlay::Element<'a, Message, Theme, iced::Renderer>,
+}
+
+impl RecordedOverlay<'_> {
+    /// The entries the open menu laid out at `layout`, into `rects`.
+    fn record(
+        &mut self,
+        layout: iced::advanced::Layout<'_>,
+        renderer: &iced::Renderer,
+        rects: &mut ElementRects,
+    ) {
+        self.inner.as_overlay_mut().operate(
+            layout,
+            renderer,
+            &mut MenuRecorder {
+                rects,
+                entry: None,
+                texts: 0,
+            },
+        );
+    }
+}
+
+impl iced::advanced::Overlay<Message, Theme, iced::Renderer> for RecordedOverlay<'_> {
+    fn layout(
+        &mut self,
+        renderer: &iced::Renderer,
+        bounds: iced::Size,
+    ) -> iced::advanced::layout::Node {
+        let node = self.inner.as_overlay_mut().layout(renderer, bounds);
+        if RECORDING.get() {
+            let mut rects = ElementRects::new();
+            self.record(iced::advanced::Layout::new(&node), renderer, &mut rects);
+            OPEN_MENU.set(rects);
+        }
+        node
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+    ) {
+        record_drawing(|drawing| {
+            OPEN_MENU.with_borrow(|open| {
+                for (id, rect) in open {
+                    record_rect(drawing, id, *rect);
+                }
+            });
+        });
+        self.inner
+            .as_overlay()
+            .draw(renderer, theme, style, layout, cursor);
+    }
+
+    fn operate(
+        &mut self,
+        layout: iced::advanced::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn iced::advanced::widget::Operation,
+    ) {
+        record_survey(|surveyed| self.record(layout, renderer, surveyed));
+        self.inner
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &iced::Event,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced::advanced::Clipboard,
+        shell: &mut iced::advanced::Shell<'_, Message>,
+    ) {
+        self.inner
+            .as_overlay_mut()
+            .update(event, layout, cursor, renderer, clipboard, shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        renderer: &iced::Renderer,
+    ) -> iced::mouse::Interaction {
+        self.inner
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        layout: iced::advanced::Layout<'b>,
+        renderer: &iced::Renderer,
+    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
+        self.inner.as_overlay_mut().overlay(layout, renderer)
+    }
+
+    fn index(&self) -> f32 {
+        self.inner.as_overlay().index()
+    }
+}
+
+impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuRecord<'_> {
     fn children(&self) -> Vec<iced::advanced::widget::Tree> {
         vec![iced::advanced::widget::Tree::new(&self.content)]
     }
@@ -4729,40 +4871,10 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuTitles<'_> {
         shell: &mut iced::advanced::Shell<'_, Message>,
         viewport: &iced::Rectangle,
     ) {
-        // `State::downcast_mut` panics on a state of another type; this cannot.
-        let iced::advanced::widget::tree::State::Some(any) = &mut tree.state else {
-            return;
-        };
-        let Some(state) = any.downcast_mut::<MenuTitlesState>() else {
-            return;
-        };
-        let Some(child) = tree.children.first_mut() else {
-            return;
-        };
-        let content = self.content.as_widget_mut();
-        content.update(
-            child, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
-        let bar_open = content
-            .overlay(child, layout, renderer, viewport, iced::Vector::ZERO)
-            .is_some();
-        let pointed = || {
-            node_at(layout, &[0])
-                .and_then(|titles| titles.children().position(|t| cursor.is_over(t.bounds())))
-        };
-        let open = match event {
-            _ if !bar_open => None,
-            iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
-                if state.open.is_none() =>
-            {
-                pointed()
-            }
-            iced::Event::Mouse(iced::mouse::Event::CursorMoved { .. }) => pointed().or(state.open),
-            _ => state.open,
-        };
-        if open != state.open {
-            state.open = open;
-            shell.publish(Message::MenuTitleOpened(open));
+        if let Some(child) = tree.children.first_mut() {
+            self.content.as_widget_mut().update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
         }
     }
 
@@ -4792,9 +4904,13 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for MenuTitles<'_> {
         translation: iced::Vector,
     ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
         let child = tree.children.first_mut()?;
-        self.content
-            .as_widget_mut()
-            .overlay(child, layout, renderer, viewport, translation)
+        let inner =
+            self.content
+                .as_widget_mut()
+                .overlay(child, layout, renderer, viewport, translation)?;
+        Some(iced::advanced::overlay::Element::new(Box::new(
+            RecordedOverlay { inner },
+        )))
     }
 }
 
@@ -5579,8 +5695,8 @@ fn title_padding(r: &native_theme::ResolvedTheme, rows: Padding) -> Padding {
 /// ([`line_box`]) to the next whole pixel, and its padding `pad`, as
 /// `native_theme_iced::rows::scaled_height` grows a stated height; else at least
 /// `menu.item(NONE).min_size[1]`, grown to the row's line box and padding;
-/// else none, the row its content's height. The window's menus and the page
-/// tabs' menu take it, each row's label centred in a height it returns.
+/// else none, the row its content's height. The Extra page's menus take
+/// it, each row's label centred in a height it returns.
 fn menu_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
     let item = r.menu.item(WidgetState::NONE);
     let line = line_box(&r.typography, &r.menu.item_label(WidgetState::NONE));
@@ -6506,20 +6622,17 @@ fn separator_line<'a>(r: &native_theme::ResolvedTheme) -> Element<'a, Message> {
 /// widget's own colour.
 #[derive(Clone, Copy, Debug)]
 enum Line {
-    /// A menu's separator, `menu.separator(NONE).fill`.
-    MenuSeparator,
     /// The status bar's top edge, `status_bar.bar.stroke.color`.
     StatusBar,
 }
 
 impl Line {
     #[cfg(test)]
-    const ALL: [Self; 2] = [Self::MenuSeparator, Self::StatusBar];
+    const ALL: [Self; 1] = [Self::StatusBar];
 
     /// The line's colour, where the theme states it.
     fn colour(self, r: &native_theme::ResolvedTheme) -> Option<Color> {
         match self {
-            Self::MenuSeparator => drawn_fill(&r.menu.separator(WidgetState::NONE)),
             Self::StatusBar => native_theme_iced::stroke_color_of(&r.status_bar.bar),
         }
     }
@@ -6829,159 +6942,45 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 }
 
 /// The menu-bar row (showcase-layout S8), the gpui showcase's menus with the same items,
-/// separators and key bindings, in `iced_aw`'s `MenuBar`, on the installed
-/// 0.8.0 theme: each row a button in [`menu_row`], in
-/// `menu.item_label(NONE)`, padded by [`menu_row_padding`],
-/// [`menu_row_height`] tall; each title a button in [`menu_title`],
-/// padded by [`title_padding`]; the rows' separators
-/// `separator.thickness` thick in [`Line::MenuSeparator`]. The row, its
-/// margins too, has the tools area's `toolbar.bar(NONE).fill` (none, iced's
-/// own container, where unstated), as the bar and the toolbar under it, and no
-/// frame; a menu's panel is `menu.panel(NONE).fill`, framed by
-/// [`menu_frame`]'s stroke ([`menu_bar_style`]); its open title
-/// the bar's current item ([`menu_title`]). The row's sides are
-/// `layout.container_margin`, as
-/// the gpui showcase's, and [`MENU_BAR_PADDING`] where that is unstated: the
-/// model states no menu-bar inset.
+/// separators and key bindings, in the connector's menu bar
+/// (`native_theme_iced::widgets::menu::bar`), on the installed 0.8.0 theme:
+/// its titles in `menu.item_label(NONE)`, each a row of the theme's menus
+/// that the connector draws in its state, its shortcut and its separators,
+/// the open menu's panel framed and shadowed as the theme states. The Theme
+/// menu's entries carry the list's ids (`Entry::id`), which the open menu's
+/// record finds ([`MenuRecord`]). The row, its margins too, has the tools
+/// area's `toolbar.bar(NONE).fill` (none, iced's own container, where
+/// unstated), as the bar and the toolbar under it, and no frame. The row's
+/// sides are `layout.container_margin`, as the gpui showcase's, and
+/// [`MENU_BAR_PADDING`] where that is unstated: the model states no
+/// menu-bar inset. Where the connector cannot draw the theme's menus the
+/// row says why in their place.
 fn menu_bar(state: &State) -> Element<'_, Message> {
+    use native_theme_iced::widgets::menu::{self, Entry};
     let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
-    let pad = menu_row_padding(r);
-    // A row's stated height, grown above a text scale of 1 to hold its line
-    // and padding, as gpui's menu rows do, or its least height grown to its
-    // content ([`menu_row_height`]).
-    let row_height = menu_row_height(r, pad);
-    // The bar's `index`th title.
-    let title = |index: usize, id: &'static str, label: &'static str| {
-        tagged(
-            id,
-            button(text(label).text(&font, &r.typography))
-                .padding(title_padding(r, pad))
-                .style(menu_title(
-                    state.shown(),
-                    state.menu_title_open == Some(index),
-                ))
-                .on_press(Message::MenuOpened),
-        )
-    };
-    // A row of a menu, tagged `id` where the list names it (the Theme
-    // menu's rows, the one menu the three showcases share), its key binding
-    // tagged `<id>.shortcut` where it has one.
-    // The label and the shortcut are one line each: the menu is as wide as
-    // its widest row ([`menu_width`]), so a row never wraps.
-    let tagged_entry = |id: Option<&'static str>,
-                        label: &'static str,
-                        key: Option<&'static str>,
-                        action: Message| {
-        let shortcut = key.map(|key| {
-            let shortcut = text(binding(key))
-                .text(&font, &r.typography)
-                .wrapping(text::Wrapping::None);
-            let shortcut = match menu_shortcut_color(r) {
-                Some(colour) => shortcut.color(colour),
-                None => shortcut,
-            };
-            match id {
-                Some("chrome.menu.theme.preferences") => {
-                    Element::from(tagged("chrome.menu.theme.preferences.shortcut", shortcut))
-                }
-                _ => shortcut.into(),
-            }
-        });
-        // A row `menu.item(NONE).max_size[1]` tall, or
-        // `menu.item(NONE).min_size[1]` at least, holds its line centred in
-        // it, as the gpui and egui showcases' rows do, where iced's button
-        // would lay it out from the top: the model states the row's height
-        // ("height of a single item row", docs/platform-facts.md §2
-        // dimension rules), and a menu item's label sits in the middle of it.
-        let line_height = match row_height {
-            Some(_) => Fill,
-            None => Length::Shrink,
-        };
-        // The shortcut flush right, at least `layout.widget_gap` from the
-        // label: the space between them fills the rest of the row, which is
-        // that gap in the widest row.
-        let entry = button(
-            row![
-                text(label)
-                    .text(&font, &r.typography)
-                    .wrapping(text::Wrapping::None),
-                space().width(Fill),
-                shortcut,
-            ]
-            .align_y(iced::Center)
-            .height(line_height),
-        )
-        .padding(pad)
-        .width(Fill)
-        .style(menu_row(state.shown()))
-        .on_press(action);
-        let entry = match row_height {
-            Some(h) => entry.height(Length::Fixed(h)),
+    let entry = |label: &str, key: Option<&str>, action: Message| {
+        let entry = Entry::new(r, label).on_press_maybe(Some(action));
+        match key {
+            Some(key) => entry.shortcut(&binding(key)),
             None => entry,
-        };
-        Item::new(match id {
-            Some(id) => Element::from(tagged(id, entry)),
-            None => entry.into(),
-        })
+        }
     };
-    let separator = |id: Option<&'static str>| {
-        let line = rule::horizontal(r.separator.thickness)
-            .style(line_style(state.shown(), Line::MenuSeparator));
-        Item::new(match id {
-            Some(id) => Element::from(tagged(id, line)),
-            None => line.into(),
-        })
+    // A row of the Theme menu, the one menu the three showcases share,
+    // under the list's id.
+    let theme_row = |id: &'static str, label: &str, key: Option<&str>, action: Message| {
+        entry(label, key, action).id(iced::widget::Id::new(id))
     };
-    let popup_pad = menu_popup_padding(state.shown());
-    // A menu of `entries`, as wide as its widest row, its rows
-    // `popup_pad.top` under the title, so the panel, which iced_aw pads out
-    // from the rows, starts at the title's foot.
-    let drop = |entries: Vec<MenuEntry>| {
-        let width = drawn_font(&font).map(|drawn| {
-            menu_width(
-                &state.label_widths,
-                entries.iter().filter_map(MenuEntry::texts),
-                drawn,
-                font.size_px,
-                pad,
-                r.layout.widget_gap,
-            )
-        });
-        let items = entries
-            .into_iter()
-            .map(|entry| match entry {
-                MenuEntry::Row {
-                    id,
-                    label,
-                    key,
-                    action,
-                } => tagged_entry(id, label, key, action),
-                MenuEntry::Separator(id) => separator(id),
-            })
-            .collect();
-        sized_menu(Menu::new(items), width)
-            .offset(popup_pad.top)
-            .padding(popup_pad)
-    };
-    let entry = |label, key, action| MenuEntry::Row {
-        id: None,
-        label,
-        key,
-        action,
-    };
-    let theme_row = |id, label, action| MenuEntry::Row {
-        id: Some(id),
-        label,
-        key: None,
-        action,
+    let separator = |id: &'static str| menu::separator(r).id(iced::widget::Id::new(id));
+    let title = |label: &'static str| -> Element<'_, Message> {
+        text(label).text(&font, &r.typography).into()
     };
 
-    let mut pages: Vec<MenuEntry> = Tab::ALL
+    let mut pages: Vec<_> = Tab::ALL
         .iter()
         .map(|&tab| entry(tab.label(), None, Message::TabSelected(tab)))
         .collect();
-    pages.push(MenuEntry::Separator(None));
+    pages.push(menu::separator(r));
     pages.push(entry(
         "Toggle Side Panel",
         Some("B"),
@@ -6993,54 +6992,60 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         Message::Open(Overlay::CommandPalette),
     ));
 
-    let bar = MenuBar::new(vec![
-        Item::with_menu(
-            title(0, "chrome.menu_bar.file", "File"),
-            drop(vec![entry("Quit", Some("Q"), Message::Quit)]),
-        ),
-        Item::with_menu(title(1, "chrome.menu_bar.view", "View"), drop(pages)),
-        Item::with_menu(
-            title(2, "chrome.menu_bar.theme", "Theme"),
-            drop(vec![
-                theme_row(
-                    "chrome.menu.theme.reload",
-                    "Reload System Theme",
-                    Message::ReloadSystemTheme,
-                ),
-                MenuEntry::Separator(Some("chrome.menu.theme.separator_1")),
-                theme_row(
-                    "chrome.menu.theme.system",
-                    "System",
-                    Message::ColorModeSelected(AppColorMode::System),
-                ),
-                theme_row(
-                    "chrome.menu.theme.light",
-                    "Light",
-                    Message::ColorModeSelected(AppColorMode::Light),
-                ),
-                theme_row(
-                    "chrome.menu.theme.dark",
-                    "Dark",
-                    Message::ColorModeSelected(AppColorMode::Dark),
-                ),
-                MenuEntry::Separator(Some("chrome.menu.theme.separator_2")),
-                MenuEntry::Row {
-                    id: Some("chrome.menu.theme.preferences"),
-                    label: "Preferences…",
-                    key: Some(","),
-                    action: Message::Open(Overlay::Preferences),
-                },
-            ]),
-        ),
-        Item::with_menu(
-            title(3, "chrome.menu_bar.help", "Help"),
-            drop(vec![entry("About", None, Message::Open(Overlay::About))]),
-        ),
-    ])
-    .style(menu_bar_style(state.shown()));
-    let bar = Element::new(MenuTitles {
-        content: bar.into(),
-    });
+    let bar = menu::bar(
+        r,
+        vec![
+            (title("File"), vec![entry("Quit", Some("Q"), Message::Quit)]),
+            (title("View"), pages),
+            (
+                title("Theme"),
+                vec![
+                    theme_row(
+                        "chrome.menu.theme.reload",
+                        "Reload System Theme",
+                        None,
+                        Message::ReloadSystemTheme,
+                    ),
+                    separator("chrome.menu.theme.separator_1"),
+                    theme_row(
+                        "chrome.menu.theme.system",
+                        "System",
+                        None,
+                        Message::ColorModeSelected(AppColorMode::System),
+                    ),
+                    theme_row(
+                        "chrome.menu.theme.light",
+                        "Light",
+                        None,
+                        Message::ColorModeSelected(AppColorMode::Light),
+                    ),
+                    theme_row(
+                        "chrome.menu.theme.dark",
+                        "Dark",
+                        None,
+                        Message::ColorModeSelected(AppColorMode::Dark),
+                    ),
+                    separator("chrome.menu.theme.separator_2"),
+                    theme_row(
+                        "chrome.menu.theme.preferences",
+                        "Preferences…",
+                        Some(","),
+                        Message::Open(Overlay::Preferences),
+                    ),
+                ],
+            ),
+            (
+                title("Help"),
+                vec![entry("About", None, Message::Open(Overlay::About))],
+            ),
+        ],
+    );
+    let bar: Element<'_, Message> = match bar {
+        Ok(bar) => Element::new(MenuRecord { content: bar }),
+        Err(unmapped) => text(format!("The menus are not drawn: {unmapped}"))
+            .text(&font, &r.typography)
+            .into(),
+    };
     // `--open-menu <title>`: that menu held open, its panel recorded under
     // `chrome.menu.<title>` where the list names one.
     let bar: Element<'_, Message> = match state.held_menu {
@@ -7053,7 +7058,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
                     elements::element(&format!("chrome.menu.{}", title.to_lowercase()))
                 })
                 .map(|element| element.id.as_str()),
-            padding: popup_pad,
+            padding: menu_panel_padding(r),
         }),
         None => bar,
     };
@@ -7069,7 +7074,28 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
                 ..container::Style::default()
             }),
     )
+    .node("chrome.menu_bar.file", &[0, 0, 0])
+    .node("chrome.menu_bar.view", &[0, 0, 1])
+    .node("chrome.menu_bar.theme", &[0, 0, 2])
+    .node("chrome.menu_bar.help", &[0, 0, 3])
     .into()
+}
+
+/// The padding of a window menu's panel round its entries, as the
+/// connector's `widgets::menu::panel` gives it to `iced_aw`'s `Menu`, which
+/// fills and frames the panel that far out from them (`pad_rectangle`,
+/// iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): above and below the
+/// panel's top and bottom padding inside its line ([`menu_popup_padding`]),
+/// none at the sides, where each entry holds the panel's side padding and
+/// line itself.
+fn menu_panel_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    let pad = menu_popup_padding(r);
+    Padding {
+        top: pad.top,
+        right: 0.0,
+        bottom: pad.bottom,
+        left: 0.0,
+    }
 }
 
 /// The fill of the menu bar's row round the bar, its margins too
@@ -8402,13 +8428,14 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
 /// The page tabs' menu, on the installed 0.8.0 theme: a flat button showing
 /// the chosen icon theme's `IconRole::NavDown` at `icons.sizes.small` (its
 /// own size where unstated), or "Pages" in `tab.label(NONE)` where the set
-/// has none, opening a menu of every page in [`menu_row`]s, laid out as the
-/// window's menus' rows ([`menu_bar`]). Unlike the gpui showcase's, the
-/// shown page carries no check mark: the model's menu states no checked
-/// row. Its one-item bar lies in the page tab row, so it keeps the window's
+/// has none, opening a menu of every page, the connector's panel
+/// (`native_theme_iced::widgets::menu::panel`) as the window's menus are
+/// ([`menu_bar`]). Unlike the gpui showcase's, the shown page carries no
+/// check mark: the model's menu states no checked row. Its one-item bar
+/// lies in the page tab row, so it keeps the window's
 /// `window.frame(normal).fill` (where unstated, the bar's own from
-/// [`menu_bar_style`]) where [`menu_bar_style`] gives the window's menu bar
-/// the menu bar's fill.
+/// `widgets::menu::style`) where that gives the window's menu bar the menu
+/// bar's fill.
 fn page_menu(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
@@ -8432,73 +8459,44 @@ fn page_menu(state: &State) -> Element<'_, Message> {
                 .text(&r.tab.label(WidgetState::NONE), &r.typography)
                 .into()
         });
-    let pad = menu_row_padding(r);
-    let row_height = menu_row_height(r, pad);
     let rows = Tab::ALL
         .iter()
         .map(|&tab| {
-            // A row of a stated or least height holds its label in the
-            // middle of it, as the window's menu rows do.
-            let line = match row_height {
-                Some(_) => Fill,
-                None => Length::Shrink,
-            };
-            let entry = button(
-                row![
-                    text(tab.label())
-                        .text(&font, &r.typography)
-                        .wrapping(text::Wrapping::None)
-                ]
-                .align_y(iced::Center)
-                .height(line),
-            )
-            .padding(pad)
-            .width(Fill)
-            .style(menu_row(state.shown()))
-            .on_press(Message::TabSelected(tab));
-            Item::new(match row_height {
-                Some(h) => entry.height(Length::Fixed(h)),
-                None => entry,
-            })
+            native_theme_iced::widgets::menu::Entry::new(r, tab.label())
+                .on_press_maybe(Some(Message::TabSelected(tab)))
         })
         .collect();
-    let width = drawn_font(&font).map(|drawn| {
-        menu_width(
-            &state.label_widths,
-            Tab::ALL.iter().map(|tab| (tab.label(), None)),
-            drawn,
-            font.size_px,
-            pad,
-            state.shown().layout.widget_gap,
-        )
-    });
-    MenuBar::new(vec![Item::with_menu(
-        tagged(
-            "chrome.page_tabs.menu",
-            button(caret)
-                .padding(ghost_padding(state.shown()))
-                .themed_style(
-                    native_theme_iced::styles::button_flat(state.shown(), false),
-                    |b, s| b.style(s),
-                )
-                .on_press(Message::MenuOpened),
-        ),
-        sized_menu(Menu::new(rows), width)
-            .offset(menu_popup_padding(state.shown()).top)
-            .padding(menu_popup_padding(state.shown())),
-    )])
-    .style({
-        let style = menu_bar_style(r);
-        let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
-        move |theme, status| {
+    let caret = tagged(
+        "chrome.page_tabs.menu",
+        button(caret)
+            .padding(ghost_padding(state.shown()))
+            .themed_style(
+                native_theme_iced::styles::button_flat(state.shown(), false),
+                |b, s| b.style(s),
+            )
+            .on_press(Message::MenuOpened),
+    );
+    let (panel, style) = match (
+        native_theme_iced::widgets::menu::panel(r, rows),
+        native_theme_iced::widgets::menu::style(r),
+    ) {
+        (Ok(panel), Ok(style)) => (panel, style),
+        (Err(unmapped), _) | (_, Err(unmapped)) => {
+            return text(format!("The pages' menu is not drawn: {unmapped}"))
+                .text(&font, &r.typography)
+                .into();
+        }
+    };
+    let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
+    MenuBar::new(vec![Item::with_menu(caret, panel)])
+        .style(move |theme: &Theme, status| {
             let style = style(theme, status);
             iced_aw::style::menu_bar::Style {
                 bar_background: window.map_or(style.bar_background, iced::Background::Color),
                 ..style
             }
-        }
-    })
-    .into()
+        })
+        .into()
 }
 
 /// The part that frames a menu's panel: the menu's own,
@@ -8522,90 +8520,6 @@ fn menu_frame(r: &native_theme::ResolvedTheme) -> PartStyle {
 fn menu_frame_width(r: &native_theme::ResolvedTheme) -> f32 {
     native_theme_iced::stroke_width_of(&menu_frame(r))
         .unwrap_or(iced_aw::style::menu_bar::Style::default().menu_border.width)
-}
-
-/// The colour of a fill iced paints in one colour, transparent for a
-/// gradient, which no stroke is composited over.
-fn background_colour(background: iced::Background) -> Color {
-    match background {
-        iced::Background::Color(color) => color,
-        iced::Background::Gradient(_) => Color::TRANSPARENT,
-    }
-}
-
-/// The style of the window's menu bar and of the page tabs' menu: the bar
-/// `menu_bar.bar(NONE).fill`, with no frame (Breeze fills the menu bar and
-/// the toolbars as one area); a menu's panel `menu.panel(NONE).fill`,
-/// framed by [`menu_frame`]'s stroke and rounded by `menu.panel(NONE)`'s
-/// corners where stated, else `popover.panel`'s, its shadow the first
-/// outset layer of the menu's or else the popover's shadows
-/// ([`shadow`]); the open title's highlight `menu.item(HOVER).fill`,
-/// outlined by `menu.item(HOVER).stroke` where a `HOVER` rule states it,
-/// composited over the highlight ([`part_border`]) and rounded by
-/// `menu.item(NONE).corners`. Each value the theme leaves unstated is
-/// `iced_aw`'s own (`menu_bar::primary`), the highlight as the connector's
-/// rule-0 treatment of a state gives it ([`in_state`]); the bar's shadow has
-/// no source and is `iced_aw`'s own. The page tabs' menu keeps the window's
-/// fill under its caret ([`page_menu`]).
-///
-/// The same `Style` as the connector's `native_theme_iced::styles::aw::menu` where that
-/// maps the theme, which `the_window_menus_draw_as_the_connectors` holds it
-/// to: the window's menus are built in every build of the showcase, and
-/// `styles::aw` only with the connector's `iced_aw` feature.
-fn menu_bar_style(
-    r: &native_theme::ResolvedTheme,
-) -> impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + use<> {
-    let m = &r.menu;
-    let panel = m.panel(WidgetState::NONE);
-    let frame = menu_frame(r);
-    let frame_radius = if panel.stated.contains(PartStated::CORNERS) {
-        native_theme_iced::radius_of(&panel)
-    } else {
-        native_theme_iced::radius_of(&r.popover.panel)
-    };
-    let bar = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
-    let fill = drawn_fill(&panel);
-    let hover = m.item(WidgetState::HOVER);
-    let highlight = drawn_state_fill(&hover);
-    let hover_stroke = hover.from_state.contains(PartStated::STROKE);
-    let item_radius = native_theme_iced::radius_of(&m.item(WidgetState::NONE));
-    let shadow = shadow(&panel).or_else(|| shadow(&r.popover.panel));
-    move |theme, status| {
-        let iced = iced_aw::style::menu_bar::primary(theme, status);
-        let menu_background = fill.map_or(iced.menu_background, iced::Background::Color);
-        let panel_fill = background_colour(menu_background);
-        // The item under the pointer against one at rest, which shows the
-        // panel ([`in_state`]).
-        let path = in_state(
-            highlight.map(iced::Background::Color),
-            menu_background,
-            (iced.menu_background, iced.path),
-        );
-        let frame_edge = part_border(&frame, panel_fill);
-        let hover_edge = hover_stroke
-            .then(|| part_border(&hover, background_colour(path)))
-            .flatten();
-        iced_aw::style::menu_bar::Style {
-            bar_background: bar.map_or(iced.bar_background, iced::Background::Color),
-            bar_border: iced::Border::default(),
-            bar_shadow: iced.bar_shadow,
-            menu_background,
-            menu_border: iced::Border {
-                color: frame_edge.map_or(iced.menu_border.color, |edge| edge.color),
-                width: frame_edge.map_or(iced.menu_border.width, |edge| edge.width),
-                radius: frame_radius.map_or(iced.menu_border.radius, iced::border::Radius::new),
-            },
-            menu_shadow: shadow.unwrap_or(iced.menu_shadow),
-            path,
-            path_border: match hover_edge {
-                Some(edge) => iced::Border {
-                    radius: item_radius.map_or(iced.path_border.radius, iced::border::Radius::new),
-                    ..edge
-                },
-                None => iced.path_border,
-            },
-        }
-    }
 }
 
 /// The splitter between the side panel and the page (platform-facts §2.17):
@@ -9930,6 +9844,11 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if tool_button(id) => Drawing::only(TOOL, &["(false, "], &["Disabled"]),
         // The toolbar's bar and its rule are the connector's.
         _ if id == "chrome.toolbar" => Drawing::of(&["styles::toolbar.", "styles::toolbar_rule."]),
+        // The window's menus are the connector's `widgets::menu`: its
+        // titles, entries and panel, in `styles::aw::menu`'s frame.
+        _ if under("chrome.menu") || id.starts_with("chrome.menu_bar.") => {
+            Drawing::of(&["crate::widgets::menu (", "styles::aw::menu."])
+        }
         _ if under("basic.separator")
             || id == "chrome.page_tabs.rule"
             || id == "chrome.side_panel.separator" =>
@@ -11793,11 +11712,10 @@ fn list_shape_route(r: &native_theme::ResolvedTheme, home: &str, selected: bool)
 }
 
 /// The route of a window menu's layout home `home` under `r`, the
-/// installed 0.8.0 theme, of a title of the menu bar where `title`
-/// ([`title_padding`]), else of a menu's row ([`menu_row_padding`],
-/// [`menu_row_height`]): what is drawn of the home, naming what it
-/// reads, or that it is unstated and what is drawn in its place. `None` for
-/// a home neither lays out.
+/// installed 0.8.0 theme, of a title of the menu bar where `title`, else of
+/// a menu's entry, as the connector's `widgets::menu` lays them out: what
+/// is drawn of the home, naming what it reads, or that it is unstated and
+/// what is drawn in its place. `None` for a home neither lays out.
 fn menu_layout_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -> Option<String> {
     let item = r.menu.item(WidgetState::NONE);
     let bar = native_theme_iced::padding_of(&r.menu_bar.item(WidgetState::NONE));
@@ -11813,61 +11731,69 @@ fn menu_layout_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -
     {
         return Some(match stated {
             Some(_) => format!(
-                "title_padding: the title button's {s} padding, \
-                 menu_bar.item(NONE).padding.{s}"
+                "widgets::menu::bar: the title's {s} padding, menu_bar.item(NONE).padding.{s}"
             ),
             None => format!(
-                "not drawn: menu_bar.item(NONE).padding.{s} is unstated; title_padding \
-                 takes the rows' {s} padding"
+                "not drawn: menu_bar.item(NONE).padding.{s} is unstated; widgets::menu::bar \
+                 pads the title's side as the rows' {s}"
             ),
         });
     }
     let route = match home {
-        "menu.item_label(NONE)" => "the row's Text in menu.item_label(NONE) \
-                                    (Typeset::text), measured in it for the menu's width \
-                                    (drawn_font)"
-            .to_owned(),
+        "menu.item_label(NONE)" if title => {
+            "the title's text in menu.item_label(NONE) (Typeset::text)".to_owned()
+        }
+        "menu.item_label(NONE)" => {
+            "widgets::menu: the row's label in menu.item_label(NONE)'s size, line and font, the \
+             menu as wide as its widest row"
+                .to_owned()
+        }
         "menu.item(NONE).max_size[1]" if item.max_size[1].is_none() => {
-            "not drawn: menu.item(NONE).max_size[1] is unstated; menu_row_height takes \
-             menu.item(NONE).min_size[1], where stated, or the row's content"
+            "not drawn: menu.item(NONE).max_size[1] is unstated; widgets::menu makes a row \
+             menu.item(NONE).min_size[1] tall at least, where stated, else its content's height"
                 .to_owned()
         }
         "menu.item(NONE).max_size[1]" => {
-            "menu_row_height: the row button's height, menu.item(NONE).max_size[1], grown \
-             above a text scale of 1 to hold its line and padding"
+            "widgets::menu: the row's height, menu.item(NONE).max_size[1], grown above a text \
+             scale of 1 to hold its line and padding"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" if item.max_size[1].is_some() => {
-            "not drawn: menu.item(NONE).max_size[1] is stated, and menu_row_height draws \
-             it in this one's place"
+            "not drawn: menu.item(NONE).max_size[1] is stated, and widgets::menu makes the row \
+             that tall"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" if item.min_size[1].is_none() => {
-            "not drawn: menu.item(NONE).min_size[1] is unstated; menu_row_height leaves \
-             the row its content's height"
+            "not drawn: menu.item(NONE).min_size[1] is unstated; widgets::menu leaves the row \
+             its content's height"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" => {
-            "menu_row_height: the row button's least height, menu.item(NONE).min_size[1], \
-             grown to its line box and padding"
+            "widgets::menu: the row's least height, menu.item(NONE).min_size[1], grown to its \
+             line and padding"
                 .to_owned()
         }
-        "separator.thickness" if !title => {
-            "rule::horizontal's thickness, separator.thickness".to_owned()
+        "separator.thickness" if r.menu.separator(WidgetState::NONE).min_size[1].is_some() => {
+            "not drawn: menu.separator(NONE).min_size[1] is stated, and widgets::menu draws the \
+             separator's line that thick"
+                .to_owned()
+        }
+        "separator.thickness" => {
+            "widgets::menu: the separator's line, separator.thickness thick".to_owned()
         }
         _ => match side {
             Some((s, Some(_))) if title => format!(
-                "not drawn: menu_bar.item(NONE).padding.{s} is stated, and title_padding \
+                "not drawn: menu_bar.item(NONE).padding.{s} is stated, and widgets::menu::bar \
                  pads the title's side by it"
             ),
             Some((s, None)) if title => format!(
-                "title_padding: Button::padding, menu.item(NONE).padding.{s} where \
-                 menu_bar.item(NONE) leaves the side unstated, iced's own where that is \
-                 unstated too"
+                "widgets::menu::bar: the title's {s} padding, menu.item(NONE).padding.{s} where \
+                 menu_bar.item(NONE) leaves the side unstated, iced's own button padding where \
+                 that is unstated too"
             ),
             Some((s, _)) => format!(
-                "menu_row_padding: Button::padding, menu.item(NONE).padding.{s}, iced's \
-                 own where unstated"
+                "widgets::menu: the row's {s} padding, menu.item(NONE).padding.{s}, iced's own \
+                 button padding where unstated"
             ),
             None => return None,
         },
@@ -11971,193 +11897,17 @@ fn tab_layout_route(
     Some(route)
 }
 
-/// A menu row's shortcut colour under `r`: `menu.shortcut(NONE).color`,
-/// set on the shortcut's `Text` where stated; `None` where unstated, the
-/// `Text` then drawn in the row button's text colour of each status
-/// ([`menu_row`]; iced_widget 0.14.2 src/button.rs:401-410). A `Text`'s own
-/// colour wins over its button's (iced_core 0.14.0 src/widget/text.rs:355),
-/// so a stated one stays on a hovered or pressed row.
-fn menu_shortcut_color(r: &native_theme::ResolvedTheme) -> Option<Color> {
-    native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE))
-}
-
-/// The route of a window menu's colour home `home` under `r`, of a title
-/// of the menu bar where `title` ([`menu_title`]), else of a menu's row or
-/// panel ([`menu_row`], [`menu_bar_style`]): what the function draws of the
-/// home, naming what it reads, or that it is unstated and what is drawn in
-/// its place. `None` for a home neither reads. A row's pressed colours are
-/// drawn from the pressed state asked alone, `menu.item(PRESSED)` (spec
-/// §2), where they are listed.
-fn menu_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -> Option<String> {
-    let (m, b) = (&r.menu, &r.menu_bar);
-    let fill = |part: PartStyle| drawn_state_fill(&part).is_some();
-    let ink = |text: TextStyle| native_theme_iced::state_text_color_of(&text).is_some();
-    let stroke = |part: PartStyle| part.from_state.contains(PartStated::STROKE);
-    let hover = WidgetState::HOVER;
-    let pressed = WidgetState::PRESSED;
-    let item = native_theme_iced::state_fill_of;
-    let bar_hover = item(&b.item(hover), "menu_bar.item(HOVER).fill");
-    let mut fills = vec![
-        (
-            "menu.panel(NONE).fill",
-            native_theme_iced::fill_of(&m.panel(WidgetState::NONE), "menu.panel(NONE).fill"),
-        ),
-        (
-            "menu.item(HOVER).fill",
-            item(&m.item(hover), "menu.item(HOVER).fill"),
-        ),
-        ("menu_bar.item(HOVER).fill", bar_hover),
-        (
-            "menu_bar.item(OPEN).fill",
-            item(&b.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill"),
-        ),
-        (
-            "menu.item(PRESSED).fill",
-            item(&m.item(pressed), "menu.item(PRESSED).fill"),
-        ),
-    ];
-    if title {
-        fills.push(("menu.item(HOVER).fill", bar_hover));
-    }
-    if let Some(line) = unmapped_fill_route(home, &fills) {
-        return Some(line);
-    }
-    let route = match home {
-        "menu.panel(NONE).fill" if drawn_fill(&m.panel(WidgetState::NONE)).is_some() => {
-            "menu_bar_style: menu_background, menu.panel(NONE).fill"
-        }
-        "menu.panel(NONE).fill" => {
-            "not drawn: menu.panel(NONE).fill is unstated, so the panel is iced_aw's own \
-             (menu_bar::primary)"
-        }
-        "menu.item_label(NONE).color"
-            if native_theme_iced::text_color_of(&m.item_label(WidgetState::NONE)).is_none() =>
-        {
-            "not drawn: menu.item_label(NONE).color is unstated, so the label at rest is iced's \
-             own flat button's (button::text)"
-        }
-        "menu.item_label(NONE).color" if title => {
-            "menu_title: text_color at rest, menu.item_label(NONE).color"
-        }
-        "menu.item_label(NONE).color" => {
-            "menu_row: text_color at rest, menu.item_label(NONE).color"
-        }
-        "menu.item(HOVER).fill" if !fill(m.item(hover)) => {
-            "not drawn: menu.item(HOVER).fill is unstated, and iced's own flat button \
-             (button::text) has no fill"
-        }
-        "menu.item(HOVER).fill" if title && fill(b.item(hover)) => {
-            "not drawn: menu_bar.item(HOVER).fill is stated, and menu_title fills a lit title \
-             from it and menu_bar.item(OPEN).fill"
-        }
-        "menu.item(HOVER).fill" if title => {
-            "menu_title: the Hovered fill, and the open one where menu_bar.item(OPEN).fill is \
-             unstated, menu.item(HOVER).fill, where menu_bar.item(HOVER).fill is unstated"
-        }
-        "menu.item(HOVER).fill" => "menu_row: the Hovered fill, menu.item(HOVER).fill",
-        "menu.item_label(HOVER).color" if !ink(m.item_label(hover)) => {
-            "not drawn: menu.item_label(HOVER).color is unstated, so the Hovered label is iced's \
-             own flat button's (button::text)"
-        }
-        "menu.item_label(HOVER).color"
-            if title && ink(b.item_label(hover)) && ink(b.item_label(WidgetState::OPEN)) =>
-        {
-            "not drawn: menu_bar.item_label(HOVER).color and menu_bar.item_label(OPEN).color are \
-             stated, and menu_title letters a lit title in them"
-        }
-        "menu.item_label(HOVER).color" if title => {
-            "menu_title: the lit text_color, menu.item_label(HOVER).color, where \
-             menu_bar.item_label(HOVER).color or menu_bar.item_label(OPEN).color is unstated"
-        }
-        "menu.item_label(HOVER).color" => {
-            "menu_row: the Hovered text_color, menu.item_label(HOVER).color"
-        }
-        "menu_bar.item(HOVER).fill" if fill(b.item(hover)) => {
-            "menu_title: the Hovered fill, menu_bar.item(HOVER).fill"
-        }
-        "menu_bar.item(HOVER).fill" => {
-            "not drawn: menu_bar.item(HOVER).fill is unstated; menu_title takes \
-             menu.item(HOVER).fill under the pointer"
-        }
-        "menu_bar.item(OPEN).fill" if fill(b.item(WidgetState::OPEN)) => {
-            "menu_title: the fill while its menu is open and while pressed, \
-             menu_bar.item(OPEN).fill"
-        }
-        "menu_bar.item(OPEN).fill" => {
-            "not drawn: menu_bar.item(OPEN).fill is unstated; menu_title takes the hover fill \
-             while its menu is open and while pressed"
-        }
-        "menu_bar.item_label(HOVER).color" if ink(b.item_label(hover)) => {
-            "menu_title: the text_color under the pointer, menu_bar.item_label(HOVER).color"
-        }
-        "menu_bar.item_label(HOVER).color" => {
-            "not drawn: menu_bar.item_label(HOVER).color is unstated; menu_title takes \
-             menu.item_label(HOVER).color under the pointer"
-        }
-        "menu_bar.item_label(OPEN).color" if ink(b.item_label(WidgetState::OPEN)) => {
-            "menu_title: the text_color while its menu is open and while pressed, \
-             menu_bar.item_label(OPEN).color"
-        }
-        "menu_bar.item_label(OPEN).color" => {
-            "not drawn: menu_bar.item_label(OPEN).color is unstated; menu_title takes \
-             menu.item_label(HOVER).color while its menu is open and while pressed"
-        }
-        "menu.item(HOVER).stroke.color" if !stroke(m.item(hover)) => {
-            "not drawn: menu.item(HOVER).stroke is unstated, and menu_row outlines no row, as \
-             iced's own flat button (button::text) outlines none"
-        }
-        "menu.item(HOVER).stroke.color" => {
-            "menu_row: the Hovered border, menu.item(HOVER).stroke.color"
-        }
-        "menu.item(PRESSED).fill" if !fill(m.item(pressed)) => {
-            "not drawn: menu.item(PRESSED).fill is unstated, and iced's own flat button \
-             (button::text) has no fill"
-        }
-        "menu.item(PRESSED).fill" => "menu_row: the Pressed fill, menu.item(PRESSED).fill",
-        "menu.item_label(PRESSED).color" if !ink(m.item_label(pressed)) => {
-            "not drawn: menu.item_label(PRESSED).color is unstated, so the Pressed label is \
-             iced's own flat button's (button::text)"
-        }
-        "menu.item_label(PRESSED).color" => {
-            "menu_row: the Pressed text_color, menu.item_label(PRESSED).color"
-        }
-        "menu.shortcut(NONE).color" if menu_shortcut_color(r).is_none() => {
-            "not drawn: menu.shortcut(NONE).color is unstated, so the shortcut's Text takes the \
-             row's text_color in each status (menu_row)"
-        }
-        "menu.shortcut(NONE).color" => {
-            "menu_shortcut_color: the shortcut Text's own colour, menu.shortcut(NONE).color, in \
-             every status of the row"
-        }
-        "popover.panel.stroke.color" if menu_frame(r).stated.contains(PartStated::STROKE) => {
-            if m.panel(WidgetState::NONE)
-                .stated
-                .contains(PartStated::STROKE)
-            {
-                "not drawn: menu.panel(NONE).stroke is stated, and menu_bar_style frames the \
-                 panel by it"
-            } else {
-                "menu_bar_style: menu_border.color, popover.panel.stroke.color"
-            }
-        }
-        "popover.panel.stroke.color" => {
-            "not drawn: popover.panel.stroke is unstated, so the panel's frame is iced_aw's own \
-             (menu_bar::primary)"
-        }
-        _ => return None,
-    };
-    Some(route.to_owned())
-}
-
 /// The route of the home `home` of a window menu's element of the list's
-/// id `id` under `r`, the installed 0.8.0 theme: a colour of a title, a
-/// row or the panel ([`menu_route`]), a title's or a row's length
-/// ([`menu_layout_route`]), else the menu bar's, the panel's frame and
-/// padding, a row's corners and outline width, a separator's. `None` for a
-/// home none of them reads.
+/// id `id` under `r`, the installed 0.8.0 theme, as the connector's
+/// `widgets::menu` draws it (its colours the contract's export routes,
+/// [`colour_home_route`]): a title's or an entry's length
+/// ([`menu_layout_route`]), else the menu bar's, the panel's frame, padding
+/// and shadow, an entry's corners and outline, the shortcut's text. `None`
+/// for a home none of them reads.
 fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     let title = id.starts_with("chrome.menu_bar.");
-    if let Some(route) = menu_route(r, home, title).or_else(|| menu_layout_route(r, home, title)) {
+    let shortcut = id == MENU_SHORTCUT.1;
+    if !shortcut && let Some(route) = menu_layout_route(r, home, title) {
         return Some(route);
     }
     let sides = ["top", "right", "bottom", "left"];
@@ -12168,14 +11918,24 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
             .zip(panel)
             .find(|(side, _)| home == format!("{prefix}.{side}"))
     };
+    // The panel's top and bottom padding are `iced_aw`'s padding of the
+    // menu; its sides each entry's inset.
+    let held_by = |side: &str| {
+        if side == "top" || side == "bottom" {
+            "the panel's"
+        } else {
+            "each entry's"
+        }
+    };
     if let Some((side, stated)) = panel_side("menu.panel(NONE).padding") {
         return Some(match stated {
             Some(_) => format!(
-                "menu_popup_padding: Menu::padding's {side}, menu.panel(NONE).padding.{side}, \
-                 plus the width of the panel's frame (menu_frame)"
+                "widgets::menu::panel: {} {side} padding, menu.panel(NONE).padding.{side}, \
+                 inside the width of the panel's line",
+                held_by(side)
             ),
             None => format!(
-                "not drawn: menu.panel(NONE).padding.{side} is unstated; menu_popup_padding \
+                "not drawn: menu.panel(NONE).padding.{side} is unstated; widgets::menu::panel \
                  takes popover.panel.padding.{side}"
             ),
         });
@@ -12183,20 +11943,25 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
     if let Some((side, stated)) = panel_side("popover.panel.padding") {
         return Some(match stated {
             Some(_) => format!(
-                "not drawn: menu.panel(NONE).padding.{side} is stated, and menu_popup_padding \
+                "not drawn: menu.panel(NONE).padding.{side} is stated, and widgets::menu::panel \
                  pads the panel by it"
             ),
             None => format!(
-                "menu_popup_padding: Menu::padding's {side}, popover.panel.padding.{side} plus \
-                 the width of the panel's frame (menu_frame); iced_aw's 5 (AW_MENU_PADDING) \
-                 where unstated"
+                "widgets::menu::panel: {} {side} padding, popover.panel.padding.{side} inside \
+                 the width of the panel's line; iced_aw's own 5 where unstated",
+                held_by(side)
             ),
         });
     }
+    let shadows = r
+        .menu
+        .panel(WidgetState::NONE)
+        .stated
+        .contains(PartStated::SHADOWS);
     let route = match home {
         "menu_bar.bar(NONE).fill" => {
-            "menu_bar_style: bar_background, menu_bar.bar(NONE).fill; menu_bar_row: the row \
-             container's background round the bar, its margins too, toolbar.bar(NONE).fill \
+            "widgets::menu::style: bar_background, menu_bar.bar(NONE).fill; menu_bar_row: the \
+             row container's background round the bar, its margins too, toolbar.bar(NONE).fill \
              (none, iced's own container, where unstated)"
                 .to_owned()
         }
@@ -12204,67 +11969,79 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
             "the row's left and right padding; MENU_BAR_PADDING, {MENU_BAR_PADDING}px, gpui's \
              showcase constant, where unstated"
         ),
-        "menu.item(NONE).corners" => format!(
-            "{}: the {}'s border radius, menu.item(NONE).corners, else \
-             menu.panel(NONE).corners, iced's own flat button's (button::text) where both are \
-             unstated (menu_item_radius)",
-            if title { "menu_title" } else { "menu_row" },
-            if title { "title" } else { "row" },
-        ),
+        "menu.item(NONE).corners" if title => {
+            "widgets::menu::bar: the title's corners, menu.item(NONE).corners, else \
+             menu.panel(NONE).corners, iced's own flat button's where both are unstated"
+                .to_owned()
+        }
+        "menu.item(NONE).corners" => {
+            "widgets::menu: the row's corners, menu.item(NONE).corners, else \
+             menu.panel(NONE).corners"
+                .to_owned()
+        }
         "menu.panel(NONE).corners"
             if native_theme_iced::radius_of(&r.menu.item(WidgetState::NONE)).is_some() =>
         {
-            "not drawn: menu.item(NONE).corners is stated, and menu_item_radius rounds the \
-             title or row by it"
+            "not drawn: menu.item(NONE).corners is stated, and widgets::menu rounds the title or \
+             row by it"
                 .to_owned()
         }
         "menu.panel(NONE).corners" => format!(
-            "{}: the {}'s border radius where menu.item(NONE).corners is unstated, \
-             menu.panel(NONE).corners, iced's own flat button's (button::text) where it is \
-             unstated too (menu_item_radius)",
-            if title { "menu_title" } else { "menu_row" },
+            "{}: the {}'s corners where menu.item(NONE).corners is unstated, \
+             menu.panel(NONE).corners",
+            if title {
+                "widgets::menu::bar"
+            } else {
+                "widgets::menu"
+            },
             if title { "title" } else { "row" },
         ),
         "layout.border_width" => {
-            "not drawn: no menu row reads layout.border_width: menu_row outlines the Hovered \
-             row menu.item(HOVER).stroke.width wide where a HOVER rule states the stroke, and \
-             the Pressed one menu.item(PRESSED).stroke.width wide where a PRESSED rule states it"
+            "not drawn: no menu row reads layout.border_width: widgets::menu outlines a row in \
+             each state by that state's menu.item stroke, where stated"
                 .to_owned()
         }
-        "menu.icon_text_gap" => "not reachable: no iced menu draws an icon".to_owned(),
-        "menu.separator(NONE).fill" => {
-            "line_style: the rule's colour, menu.separator(NONE).fill".to_owned()
+        "menu.icon_text_gap" => {
+            "not drawn: no row of the window's menus has an icon; widgets::menu sets an icon \
+             menu.icon_text_gap before its label"
+                .to_owned()
         }
         "popover.panel.corners" => {
-            "menu_bar_style: menu_border.radius, menu.panel(NONE).corners where stated, else \
-             popover.panel.corners, iced_aw's own where both are unstated"
+            "widgets::menu::style: the panel's corners, menu.panel(NONE).corners where stated, \
+             else popover.panel.corners, iced_aw's own where both are unstated"
                 .to_owned()
         }
         "popover.panel.stroke.width" => {
-            "menu_bar_style: menu_border.width, the stroke's of menu_frame (menu.panel(NONE), \
-             else popover.panel), iced_aw's own where unstated"
+            "widgets::menu::style: the panel's line, the stroke's of menu.panel(NONE), else of \
+             popover.panel, iced_aw's own where unstated"
                 .to_owned()
         }
-        "popover.panel.shadows"
-            if r.menu
-                .panel(WidgetState::NONE)
-                .stated
-                .contains(PartStated::SHADOWS) =>
-        {
-            "not drawn: menu.panel(NONE).shadows is stated, and menu_bar_style shadows the panel \
+        "popover.panel.shadows" if shadows => {
+            "not drawn: menu.panel(NONE).shadows is stated, and widgets::menu shadows the panel \
              by it"
                 .to_owned()
         }
         "popover.panel.shadows" => {
-            "menu_bar_style: menu_shadow, the first outset layer of menu.panel(NONE).shadows, \
-             else of popover.panel.shadows, iced_aw's own where both are unstated"
+            "widgets::menu: the panel's shadows, every layer of popover.panel.shadows where \
+             menu.panel(NONE) states none; iced_aw's own where neither states one"
                 .to_owned()
         }
-        "typography.line_height_multiplier" => format!(
-            "text: the {}'s line box, menu.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)",
-            if title { "title" } else { "row" },
-        ),
+        "menu.item_label(NONE)" if shortcut => {
+            "widgets::menu: the shortcut in menu.item_label(NONE)'s size, line and font where \
+             menu.shortcut(NONE) states none of its own"
+                .to_owned()
+        }
+        "typography.line_height_multiplier" if title => {
+            "text: the title's line box, menu.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
+                .to_owned()
+        }
+        "typography.line_height_multiplier" => {
+            "widgets::menu: the line box, the text's size by typography.line_height_multiplier \
+             where its style states no line height, rounded up to a whole pixel where \
+             typography.font_whole_pixels"
+                .to_owned()
+        }
         _ => return None,
     };
     Some(route)
@@ -14194,8 +13971,8 @@ fn slider_rest_outline(r: &native_theme::ResolvedTheme) -> bool {
 }
 
 /// Whether the open menu casts `iced_aw`'s own shadow under `r`, as
-/// [`menu_bar_style`] draws it: neither `menu.panel(NONE)` nor
-/// `popover.panel` states shadows ([`shadow`]).
+/// `native_theme_iced::widgets::menu` draws it: neither `menu.panel(NONE)`
+/// nor `popover.panel` states shadows ([`shadow`]).
 fn menu_keeps_iced_aws_shadow(r: &native_theme::ResolvedTheme) -> bool {
     shadow(&r.menu.panel(WidgetState::NONE)).is_none() && shadow(&r.popover.panel).is_none()
 }
@@ -14262,16 +14039,16 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
              layout.widget_gap apart (none where unstated) inside the row's padding"
                 .into(),
         ],
-        // A stated shortcut colour is the shortcut Text's own
-        // ([`menu_shortcut_color`]), which the row's status does not reach.
-        "Menu shortcut" if menu_shortcut_color(state.shown()).is_some() => vec![
-            "shortcut colour on a hovered or pressed row: menu.shortcut(NONE).color, as at \
-             rest: iced's button gives its status to its own text colour, not to a child Text \
-             with a colour of its own (iced_widget 0.14.2 src/button.rs:401-410, iced_core \
-             0.14.0 src/widget/text.rs:355), so a pressed row's shortcut keeps its rest colour"
-                .into(),
-        ],
-        "Menu shortcut" => vec!["shortcut colour: the row's label colour".into()],
+        // `widgets::menu` draws the shortcut in its row's state's
+        // `menu.shortcut` colour, the label's where that is unstated.
+        "Menu shortcut"
+            if native_theme_iced::text_color_of(
+                &state.shown().menu.shortcut(WidgetState::NONE),
+            )
+            .is_none() =>
+        {
+            vec!["shortcut colour: the row's label colour".into()]
+        }
         "Tooltip" => vec![tooltip_gap_line(state).into()],
         "Status text" if element.id == "chrome.status_bar.environment" => vec![
             format!(
@@ -23067,30 +22844,6 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
 // Tab: Extra widgets (iced_aw)
 // ---------------------------------------------------------------------------
 
-/// An entry of a window menu ([`menu_bar`]): a row, tagged `id` where the
-/// element list names it, with its label, its key binding and what it does;
-/// or a separator.
-enum MenuEntry {
-    Row {
-        id: Option<&'static str>,
-        label: &'static str,
-        key: Option<&'static str>,
-        action: Message,
-    },
-    Separator(Option<&'static str>),
-}
-
-impl MenuEntry {
-    /// A row's label and key binding as the row spells them; none for a
-    /// separator.
-    fn texts(&self) -> Option<(&'static str, Option<String>)> {
-        match self {
-            Self::Row { label, key, .. } => Some((label, key.map(binding))),
-            Self::Separator(_) => None,
-        }
-    }
-}
-
 /// How wide a drop-down menu of a `MenuBar` is, as the gpui and egui
 /// showcases size theirs: its widest row -- the label, then `gap` (none
 /// where it is `None`, the window's menus on a theme that leaves
@@ -23204,7 +22957,7 @@ const AW_MENU_GAP: f32 = 2.0;
 
 /// The padding of the window's menus' panels round their rows: each side
 /// `menu.panel(NONE).padding`'s, inside the width of the line
-/// [`menu_bar_style`] frames them by ([`menu_frame`]: `menu.panel(NONE)`'s
+/// `native_theme_iced::styles::aw::menu` frames them by ([`menu_frame`]: `menu.panel(NONE)`'s
 /// stroke, else `popover.panel.stroke.width`), which iced_aw paints over
 /// the panel's padding (`pad_rectangle` round the rows, one quad with its
 /// border, iced_aw 0.14.1 `src/widget/menu/menu_tree.rs:764-780`): Breeze's
@@ -23595,7 +23348,7 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "label colour",
                 "menu_bar::Style has no text colour, and the titles and rows \
-                 are our own buttons, drawn as the window's menus' are: \
+                 are our own buttons: \
                  menu_row, menu.item_label(NONE).color at rest with no fill, \
                  menu.item_label(HOVER).color on menu.item(HOVER).fill under \
                  the pointer and menu.item_label(PRESSED).color on \
@@ -24016,8 +23769,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     // ---- MenuBar and Menu ----
 
-    // The items are menu rows, as the window's menu bar's are ([`menu_row`],
-    // the titles [`menu_title`], padded by [`title_padding`]), in
+    // The items are menu rows ([`menu_row`], the titles [`menu_title`],
+    // padded by [`title_padding`]), in
     // `menu.item_label(NONE)`, padded by [`menu_row_padding`]; a row
     // [`menu_row_height`] tall where the theme states a height or a
     // least one, its content's height where it states neither.
@@ -29052,7 +28805,7 @@ mod tests {
             click_last_text(ui, label);
         })
         .into_iter()
-        .filter(|message| !matches!(message, Message::MenuOpened | Message::MenuTitleOpened(_)))
+        .filter(|message| !matches!(message, Message::MenuOpened))
         .collect()
     }
 
@@ -30483,6 +30236,18 @@ mod tests {
             "native_theme_iced::styles::pick_list(r)",
             "pick_list",
         ),
+        // The window's menus: `widgets::menu::bar` dresses its bar in
+        // `widgets::menu::style`, as the page tabs' menu is dressed.
+        (
+            "chrome.menu",
+            "native_theme_iced::widgets::menu::style(r)",
+            "aw::menu",
+        ),
+        (
+            "chrome.menu_bar",
+            "native_theme_iced::widgets::menu::style(r)",
+            "aw::menu",
+        ),
     ];
 
     /// The functions a page call applies whose rows the export walks under
@@ -30499,6 +30264,9 @@ mod tests {
         ("themed_radio", "radio"),
         ("switch", "toggler"),
         ("button_default", "button"),
+        // `styles::aw::menu`'s style without `iced_aw`'s shadow under a
+        // panel whose shadow the theme states, which the entries paint.
+        ("native_theme_iced::widgets::menu::style", "aw::menu"),
     ];
 
     /// The function a page call names, `button` of
@@ -37898,8 +37666,7 @@ mod tests {
     #[test]
     fn an_unmapped_fill_is_routed_as_not_drawn_at_its_home() -> Result<(), String> {
         use native_theme::{
-            GradientStop, ListRule, MenuBarRule, MenuRule, Paint, PaintLayer, PartPatch, TabRule,
-            ThemePatch,
+            GradientStop, ListRule, Paint, PaintLayer, PartPatch, TabRule, ThemePatch,
         };
         let gradient = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
             angle_deg: 90.0,
@@ -37926,9 +37693,7 @@ mod tests {
                     .states(WidgetState::HOVER)
                     .highlight(gradient.clone()),
             )
-            .list(ListRule::new().header(gradient.clone()))
-            .menu(MenuRule::new().panel(gradient.clone()))
-            .menu_bar(MenuBarRule::new().states(WidgetState::HOVER).item(gradient));
+            .list(ListRule::new().header(gradient));
         let mut state = route_states().swap_remove(0);
         let mut patched = state.resolved.clone();
         patched.apply_patch(&patch);
@@ -37949,18 +37714,6 @@ mod tests {
             (
                 table_route(&patched, "list.header(NONE).fill", false, true),
                 "list.header(NONE).fill",
-            ),
-            (
-                menu_route(&patched, "menu.panel(NONE).fill", false),
-                "menu.panel(NONE).fill",
-            ),
-            (
-                menu_route(&patched, "menu_bar.item(HOVER).fill", true),
-                "menu_bar.item(HOVER).fill",
-            ),
-            (
-                menu_route(&patched, "menu.item(HOVER).fill", true),
-                "menu_bar.item(HOVER).fill",
             ),
         ] {
             assert_eq!(route, Some(line(home)));
@@ -39051,16 +38804,6 @@ mod tests {
             .collect()
     }
 
-    /// Every status `iced_aw` hands a menu bar's style.
-    const AW_STATUSES: [iced_aw::style::Status; 6] = [
-        iced_aw::style::Status::Active,
-        iced_aw::style::Status::Hovered,
-        iced_aw::style::Status::Pressed,
-        iced_aw::style::Status::Disabled,
-        iced_aw::style::Status::Focused,
-        iced_aw::style::Status::Selected,
-    ];
-
     /// What the button style `style` draws on `theme` in every status, as
     /// text.
     fn buttons(theme: &Theme, style: &dyn Fn(&Theme, button::Status) -> button::Style) -> String {
@@ -39109,7 +38852,6 @@ mod tests {
             // The one colour it draws an OS icon theme's icon in on Save.
             "disabled_tool_tint" => format!("{:?}", disabled_tool_tint(r)),
             "menu_row" => buttons(&theme, &menu_row(r)),
-            "menu_shortcut_color" => format!("{:?}", menu_shortcut_color(r)),
             "menu_title" => [false, true]
                 .map(|open| buttons(&theme, &menu_title(r, open)))
                 .join("|"),
@@ -39126,18 +38868,41 @@ mod tests {
                 .map(|first| buttons(&theme, &header_section_style(r, first)))
                 .join("|"),
             "menu_bar_row" => format!("{:?}", menu_bar_row(r)),
+            "widgets::menu::style" => native_theme_iced::widgets::menu::style(r).map_or_else(
+                |e| format!("{e:?}"),
+                |style| format!("{:?}", style(&theme, iced_aw::style::Status::Active)),
+            ),
+            // The Theme menu as the window draws it, held open: its panel
+            // and its entries.
+            "widgets::menu::panel" => {
+                let mut state = State {
+                    held_menu: held_menu("theme").ok(),
+                    ..State::default()
+                };
+                state.resolved = r.clone();
+                state.inactive = r.clone();
+                let (_, rects, _) = frame_after(
+                    &state,
+                    view(&state),
+                    Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1),
+                    |ui| {
+                        for _ in 0..2 {
+                            let _ = ui.simulate([Event::Window(
+                                iced::window::Event::RedrawRequested(std::time::Instant::now()),
+                            )]);
+                        }
+                    },
+                );
+                let mut drawn = vec![rects.get("chrome.menu.theme").copied()];
+                drawn.extend(MENU_ENTRY_IDS.map(|id| rects.get(id).copied()));
+                format!("{drawn:?}")
+            }
             "switch_label_colour" => format!(
                 "{:?}",
                 [(false, true), (true, true), (false, false), (true, false)].map(
                     |(on, enabled)| switch_label_colour(r, switch_query(on, enabled)).on(&theme)
                 )
             ),
-            "menu_bar_style" => {
-                let style = menu_bar_style(r);
-                AW_STATUSES
-                    .map(|s| format!("{:?}", style(&theme, s)))
-                    .join(";")
-            }
             _ => return None,
         })
     }
@@ -45112,15 +44877,17 @@ mod tests {
     /// the installed 0.8.0 theme (M8 T16, M9-172, FR2):
     /// `native_theme_iced::focus_ring`, which paints it over the
     /// field, as a band over the field where the ring is inset at its edge
-    /// (adwaita), round it where it is not (macos-tahoe, windows-11,
-    /// kde-breeze), each at the home `native_theme_iced::part_focus` picks: the
-    /// global ring's `focus_ring`, but macos-tahoe's, whose text field states
-    /// its own, `input.field(FOCUSED).focus` (measured: os-probe runs
-    /// 45231684209 and 45252258079, `native-theme/src/presets/macos.rs`).
+    /// (adwaita), round it where it is not (macos-tahoe, windows-11), each
+    /// at the home `native_theme_iced::part_focus` picks: the global ring's
+    /// `focus_ring`, but macos-tahoe's, whose text field states its own,
+    /// `input.field(FOCUSED).focus` (measured: os-probe runs 45231684209 and
+    /// 45252258079, `native-theme/src/presets/macos.rs`); kde-breeze's
+    /// focused field states none (kde-more.md K162), so no ring is drawn.
     /// The other branches, read directly ([`focus_ring_route`]) on
     /// kde-breeze patched: the field's own ring, named at
-    /// `input.field(FOCUSED).focus`; a field that states none; a ring stated
-    /// with no stroke; an indicator that is not a ring.
+    /// `input.field(FOCUSED).focus`; a field that states none; on windows-11
+    /// patched, whose field takes the global ring: a ring stated with no
+    /// stroke; an indicator that is not a ring.
     #[test]
     fn the_focus_ring_routes_name_the_ring_that_draws_it() -> Result<(), String> {
         use native_theme::{FocusKind, InputRule, PartPatch, ThemePatch};
@@ -45139,7 +44906,6 @@ mod tests {
             ("adwaita", true, "focus_ring."),
             ("macos-tahoe", false, "input.field(FOCUSED).focus."),
             ("windows-11", false, "focus_ring."),
-            ("kde-breeze", false, "focus_ring."),
         ] {
             let state = loaded(preset, false);
             for home in homes {
@@ -45154,6 +44920,18 @@ mod tests {
             let width = iced_route(&state, element, "focus_ring.stroke.width");
             if width.contains("a band over the field") != band {
                 return Err(format!("{preset}: the ring inset {band}: {width}"));
+            }
+        }
+        // kde-breeze's focused field states no ring: Breeze draws the focus
+        // in the frame's colour (kde-more.md K162).
+        let state = loaded("kde-breeze", false);
+        for home in homes {
+            let route = iced_route(&state, element, home);
+            if route
+                != "not drawn: input.field(FOCUSED).focus states that the field has no focus \
+                    indicator"
+            {
+                return Err(format!("kde-breeze {home}: {route}"));
             }
         }
         let preset = Preset::from_name("kde-breeze").ok_or("kde-breeze is no 0.8.0 preset")?;
@@ -45171,9 +44949,12 @@ mod tests {
         ));
         let none =
             resolve(ThemePatch::new().input(InputRule::new().field(PartPatch::new().focus(None))));
-        let mut unstroked = r.clone();
+        // The global ring's branches on windows-11, whose focused field
+        // takes it.
+        let global = loaded("windows-11", false).shown().clone();
+        let mut unstroked = global.clone();
         unstroked.focus_ring.stroke = Stroke::None;
-        let mut fill = r.clone();
+        let mut fill = global;
         fill.focus_ring.kind = FocusKind::Fill;
         for (what, r, want) in [
             (
@@ -45370,48 +45151,6 @@ mod tests {
         }
     }
 
-    /// Decision 12 of issue #4's step 1
-    /// (`docs/archive/todo_v0.7.1_kde-open-items-step1-spec.md`): the window's
-    /// menus keep [`menu_bar_style`], built in every build of the showcase,
-    /// and it returns what the connector's `native_theme_iced::styles::aw::menu` returns,
-    /// on every preset of the 0.8.0 model in both schemes the connector maps
-    /// and every status, and with a stroke stated at the menu item's `HOVER`
-    /// home and the popover's frame, so an outline over the highlight is
-    /// compared too. `Style` has no `PartialEq`, so the `Debug` texts are
-    /// compared.
-    #[cfg(feature = "iced_aw")]
-    #[test]
-    fn the_window_menus_draw_as_the_connectors() -> Result<(), String> {
-        let mut compared = 0;
-        for (label, r) in combinations() {
-            let outlined = with_home(&r, "menu.item(HOVER).stroke.color", "#13579b80")
-                .and_then(|r| with_home(&r, "popover.panel.stroke.color", "#2468ac80"))
-                .ok_or("no patch reaches the menu's strokes")?;
-            for (label, r) in [(label.clone(), r), (format!("{label}, outlined"), outlined)] {
-                let Ok(theme) = native_theme_iced::to_theme(&r) else {
-                    continue;
-                };
-                let Ok(theirs) = native_theme_iced::styles::aw::menu(&r) else {
-                    continue;
-                };
-                let ours = menu_bar_style(&r);
-                for s in AW_STATUSES {
-                    assert_eq!(
-                        format!("{:?}", ours(&theme, s)),
-                        format!("{:?}", theirs(&theme, s)),
-                        "{label}, {s:?}: menu_bar_style and native_theme_iced::styles::aw::menu differ"
-                    );
-                }
-                compared += 1;
-            }
-        }
-        assert!(
-            compared > 0,
-            "the connector maps no menu of the 0.8.0 model"
-        );
-        Ok(())
-    }
-
     /// Issue #4's leftovers, E1 (docs/issues/0004_kde-leftovers-rationale.md):
     /// under kde-breeze a hovered menu row is outlined in Breeze's
     /// `focusOutlineColor()`, #399acc light and #5abaec dark, 1 px wide and
@@ -45520,66 +45259,9 @@ mod tests {
         }
     }
 
-    /// A menu row's shortcut is lettered `menu.shortcut(NONE).color`, its
-    /// `Text`'s own colour ([`menu_shortcut_color`]), under kde-breeze, which
-    /// states it apart from the row's text at rest, in both schemes; under
-    /// adwaita, which states none, no colour is set, so the shortcut takes the
-    /// row button's text colour ([`menu_row`]). The Widget Info route line
-    /// says which.
-    #[test]
-    fn the_menu_shortcut_takes_its_stated_colour_else_the_rows() -> Result<(), String> {
-        let id = "chrome.menu.theme.preferences.shortcut";
-        let home = "menu.shortcut(NONE).color";
-        let mut failures = Vec::new();
-        for dark in [false, true] {
-            let label = format!("kde-breeze dark {dark}");
-            let state = loaded("kde-breeze", dark);
-            let r = state.shown();
-            let stated = native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE));
-            let row = menu_row(r)(&state.current_theme, button::Status::Active).text_color;
-            if stated.is_none() || menu_shortcut_color(r) != stated || stated == Some(row) {
-                failures.push(format!(
-                    "{label}: the shortcut's colour is {:?}, menu.shortcut(NONE).color {stated:?}, \
-                     the row's text {row:?}",
-                    menu_shortcut_color(r)
-                ));
-            }
-            let route = menu_home_route(r, id, home);
-            if !route
-                .as_deref()
-                .is_some_and(|line| line.starts_with("menu_shortcut_color: "))
-            {
-                failures.push(format!("{label}: the route is {route:?}"));
-            }
-            let label = format!("adwaita dark {dark}");
-            let state = loaded("adwaita", dark);
-            let r = state.shown();
-            let stated = native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE));
-            if stated.is_some() || menu_shortcut_color(r).is_some() {
-                failures.push(format!(
-                    "{label}: menu.shortcut(NONE).color is {stated:?}, the shortcut's own \
-                     colour {:?}, where the row's text is wanted",
-                    menu_shortcut_color(r)
-                ));
-            }
-            let route = menu_home_route(r, id, home);
-            if !route
-                .as_deref()
-                .is_some_and(|line| line.starts_with("not drawn: "))
-            {
-                failures.push(format!("{label}: the route is {route:?}"));
-            }
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{failures:#?}"))
-        }
-    }
-
     /// The Theme menu, held open ([`held_menu`]), draws Preferences'
-    /// shortcut in `menu.shortcut(NONE).color` ([`menu_shortcut_color`],
-    /// `tagged_entry`): under kde-breeze light with the colour patched to
+    /// shortcut in `menu.shortcut(NONE).color` (the connector's
+    /// `widgets::menu`): under kde-breeze light with the colour patched to
     /// #ff00ff, which no other text of the menu has, pixels of it lie inside
     /// the shortcut's rectangle; under adwaita light, which states no
     /// shortcut, the rectangle holds the drawn text and none of it. A pixel
@@ -45608,7 +45290,11 @@ mod tests {
                     *next = with_home(next, "menu.shortcut(NONE).color", "#ff00ff")
                         .ok_or("no patch reaches menu.shortcut(NONE).color")?;
                 }
-            } else if menu_shortcut_color(state.shown()).is_some() {
+            } else if native_theme_iced::text_color_of(
+                &state.shown().menu.shortcut(WidgetState::NONE),
+            )
+            .is_some()
+            {
                 return Err(format!("{preset} now states a menu shortcut"));
             }
             let (image, rects, scale) = frame_after(
@@ -45927,12 +45613,17 @@ mod tests {
     /// where the line, `menu.panel(NONE).stroke.color` (the menu's own line,
     /// which [`menu_frame`] takes over the popover's) stated in a colour of
     /// its own, is the first pixel and the panel's fill,
-    /// `menu.panel(NONE).fill` stated too, the three after it. Under adwaita,
-    /// which states no panel padding, the padding is the popover's.
+    /// `menu.panel(NONE).fill` stated too, the three after it, which the
+    /// panel's shadow, outside it, leaves alone. Under adwaita, which states
+    /// no panel padding, the padding is the popover's.
     #[test]
     fn menu_panels_take_the_panel_padding() {
         let [frame, panel] = ["#9b1357", "#579b13"].map(spliced_colour);
         let (state, image, rects, scale) = theme_menu_frame("kde-breeze", 1.0, |state| {
+            // `iced_test` draws every snapshot at scale 2
+            // (`Simulator::snapshot`): the part painter draws the panel's
+            // shadow on that scale's pixels, as on a window's.
+            state.scale_factor = 2.0;
             if let Some(patched) =
                 with_home(&state.resolved, "menu.panel(NONE).stroke.color", "#9b1357")
                     .and_then(|r| with_home(&r, "menu.panel(NONE).fill", "#579b13"))
@@ -45942,6 +45633,12 @@ mod tests {
         });
         let r = state.shown();
         let mut faults = Vec::new();
+        if scale != state.scale_factor {
+            faults.push(format!(
+                "drawn at {scale}, the painter's scale {}",
+                state.scale_factor
+            ));
+        }
         let pad = menu_popup_padding(r);
         if pad != Padding::new(4.0) {
             faults.push(format!(
@@ -46382,12 +46079,16 @@ mod tests {
             tools, window,
             "kde-breeze light's toolbar is its window's fill"
         );
-        let style =
-            menu_bar_style(state.shown())(&state.current_theme, iced_aw::style::Status::Active);
+        let style = native_theme_iced::widgets::menu::style(state.shown());
+        assert!(style.is_ok(), "kde-breeze light's menus: {:?}", style.err());
+        let Ok(style) = style else {
+            return;
+        };
+        let style = style(&state.current_theme, iced_aw::style::Status::Active);
         assert_eq!(
             format!("{:?}", style.bar_background),
             format!("{:?}", iced::Background::Color(tools)),
-            "menu_bar_style's bar"
+            "widgets::menu::style's bar"
         );
         let (image, rects, scale) = frame_of(&state, view(&state), Size::new(1280.0, 720.0));
         let rect_of = |id: &str| match rects.get(id) {
@@ -46708,13 +46409,14 @@ mod tests {
     }
 
     /// A window menu is as wide as its widest row, as the gpui and egui
-    /// showcases' are: opened, the Theme menu's rows are each the widest
-    /// row's label, and its shortcut the installed 0.8.0 theme's
+    /// showcases' are: opened, the Theme menu's rows are one width, at least
+    /// the widest row's label, and its shortcut the installed 0.8.0 theme's
     /// `layout.widget_gap` after it (right after it where unstated), inside
     /// the row's padding (`menu.item(NONE).padding`, iced's own on a side it
     /// leaves unstated), measured in `menu.item_label(NONE)` as iced shapes
-    /// them; Preferences' shortcut sits flush right in its row, inside the
-    /// padding.
+    /// them; Preferences' shortcut lies in its row, inside the padding. The
+    /// connector's own tests hold the width to the pixel
+    /// (`widgets::menu`).
     #[test]
     fn a_menu_is_as_wide_as_its_widest_row() {
         recording(|| {
@@ -46765,24 +46467,28 @@ mod tests {
                 None => panic!("{id} is not drawn with the Theme menu open"),
             };
             let expected = pad.left + widest + pad.right;
+            let width = rect("chrome.menu.theme.reload").width;
+            assert!(
+                width >= expected - 0.01,
+                "the Theme menu is {width} wide, its widest row {expected}"
+            );
             for id in [
-                "chrome.menu.theme.reload",
                 "chrome.menu.theme.system",
                 "chrome.menu.theme.light",
                 "chrome.menu.theme.dark",
                 "chrome.menu.theme.preferences",
             ] {
-                let width = rect(id).width;
+                let row = rect(id).width;
                 assert!(
-                    (width - expected).abs() < 0.01,
-                    "{id}: {width} wide, the widest row is {expected}"
+                    (row - width).abs() < 0.01,
+                    "{id}: {row} wide, the first row {width}"
                 );
             }
             let row = rect("chrome.menu.theme.preferences");
             let shortcut = rect("chrome.menu.theme.preferences.shortcut");
             assert!(
-                (shortcut.x + shortcut.width - (row.x + row.width - pad.right)).abs() < 0.01,
-                "the shortcut {shortcut:?} is not flush right in {row:?} inside {pad:?}"
+                shortcut.x > row.x && shortcut.x + shortcut.width <= row.x + row.width - pad.right,
+                "the shortcut {shortcut:?} is not inside {row:?} and its padding {pad:?}"
             );
         })
     }
