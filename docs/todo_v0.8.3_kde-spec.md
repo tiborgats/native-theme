@@ -689,6 +689,8 @@ pass the theme's colours and key their icon caches by them.
 in one colour is painted in the part's `color` at the part's `opacity`, in that colour's grey (`icons::gray`) where
 `rendering_mode` is `Grayscale`. An icon in its own colours is drawn from `icons::gray_icon` of its data under
 `Grayscale`, from its data as it is otherwise, at the same `opacity`. What the part does not state is the toolkit's own.
+`gray_icon` returns an error for an SVG whose grey it cannot promise (no `viewBox` and no absolute size, a filter on the
+root, a style sheet that could reach its group); a connector then greys the drawn pixels, which is exact.
 kde-breeze states it for `DISABLED` on these six parts (K224).
 
 ## 4. Shadows (C11)

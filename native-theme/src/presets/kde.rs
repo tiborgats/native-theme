@@ -5793,6 +5793,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         unstated,
         button: button(
             c,
+            &as_read,
             &colors,
             &typography,
             &layout,
@@ -5805,6 +5806,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         scrollbar: scrollbar(c, ctx.direction, motion),
         list: list(
             c,
+            &as_read,
             &colors,
             &typography,
             &layout,
@@ -5821,6 +5823,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         menu: menu(
             c,
+            &as_read,
             &colors,
             &menu_font,
             // kde-more.md K184: Breeze's menu section takes the bold font's
@@ -5835,6 +5838,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         menu_bar: menu_bar(c, &colors, ctx.window_active),
         sidebar: sidebar(
             c,
+            &as_read,
             &colors,
             &typography,
             &layout,
@@ -6542,7 +6546,9 @@ fn icon_fades(motion: Motion, list: &[FlagFade<IconStated>]) -> IconProp {
 const DISABLED_ICON_OPACITY: f32 = 0.5;
 
 /// A disabled control's icon, which an enabled one shows in `base`: every
-/// colour in its grey ([`gray`]), a one-colour icon's stated.
+/// colour in its grey ([`gray`]), a one-colour icon's stated. `base` is the
+/// scheme's as read, before a background window's effects: the Disabled group
+/// takes none of them (kde-more.md K222).
 fn disabled_icon(base: Color) -> [IconProp; 3] {
     [
         IconProp::Opacity(DISABLED_ICON_OPACITY),
@@ -6669,8 +6675,14 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 /// (kde.md D41: breezehelper.cpp:700 `else if (isActiveWindow &&
 /// defaultButton)` at breeze v6.8.2; measured in both windows and schemes).
 /// Its icon is `icon_size`, the small icon size.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
+              effects"
+)]
 fn button(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -6953,7 +6965,7 @@ fn button(
         // (breezehelper.cpp `Helper::coloredIcon` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            disabled_icon(c.window_foreground),
+            disabled_icon(as_read.window_foreground),
         )
         .build();
     ButtonWidget::new(
@@ -7463,6 +7475,7 @@ fn row_highlight<M: Default>(
 /// other states (K222).
 fn list(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -7732,7 +7745,7 @@ fn list(
         // selected or not
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            disabled_icon(c.window_foreground),
+            disabled_icon(as_read.window_foreground),
         )
         .build();
     let header_separator = RuleBuilder::new(PartStyle::default())
@@ -8829,6 +8842,7 @@ fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
 )]
 fn menu(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
     section_line: f32,
@@ -8941,7 +8955,7 @@ fn menu(
         // `menu.icon` DISABLED: kde-more.md K224 (measured): as `button.icon`
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            disabled_icon(c.window_foreground),
+            disabled_icon(as_read.window_foreground),
         )
         .build();
     let separator = RuleBuilder::new(PartStyle::default())
@@ -9056,7 +9070,7 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         // pointer either (breezestyle.cpp `drawMenuBarItemControl` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [PartProp::Fill(Paint::None)],
+            [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .build();
     let item_label = RuleBuilder::new(TextStyle::default())
@@ -9537,8 +9551,14 @@ fn status_bar(
 /// icon `icon_size`, the rows edge to edge (K167); the UI font in the view's
 /// text (0.7.2: `sidebar.font` is `defaults.font` where unstated); disabled,
 /// each colour from the Disabled group (K222).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
+              effects"
+)]
 fn sidebar(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -9674,7 +9694,7 @@ fn sidebar(
         // `list.item_icon`
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            disabled_icon(c.window_foreground),
+            disabled_icon(as_read.window_foreground),
         )
         .build();
     let mut sidebar = SidebarWidget::new(
@@ -10425,7 +10445,7 @@ fn segmented_control(
         // kde-more.md K19; backlog.md 177: no divider is drawn, the segments' own lines meet
         // (templates/SegmentedButton.qml at kirigami-addons v1.16.2)
         RuleBuilder::new(PartStyle::default())
-            .base([PartProp::Fill(Paint::None)])
+            .base([PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)])
             .build(),
         SEGMENT_SEPARATOR_WIDTH,
         // `segmented_control.disabled_opacity`: platform-facts.md (§2.1.6), kde-more.md K32: 1.0,

@@ -76,10 +76,27 @@ pub fn gray(color: Color) -> Color {
 ///
 /// # Errors
 ///
-/// [`crate::Error::ReaderFailed`] with reader `"svg-gray"` where an SVG is
-/// not UTF-8, its root element is not an `<svg>` that is closed at the end of
-/// the document, or its `viewBox` is not four numbers with a positive width
-/// and height.
+/// [`crate::Error::ReaderFailed`] with reader `"svg-gray"` where an SVG
+/// cannot be read or would not come out as its grey:
+///
+/// - it is not UTF-8, or its root element is not an `<svg>` that is closed at
+///   the end of the document;
+/// - its `viewBox` is not four numbers with a positive width and height, or
+///   it has one and its `width` and `height` are in units whose ratio the
+///   file does not tell (`width="32" height="100%"`);
+/// - it has no `viewBox`, and its `width` or `height` is absent or in percent:
+///   the file does not tell its size;
+/// - its root has a `filter` of its own, as an attribute, in its `style` or
+///   by a style sheet;
+/// - a rule of a style sheet in it could select the group: one with `*`, the
+///   element `a`, or an attribute or a pseudo-class alone (`[x]`,
+///   `:first-child`) anywhere in its selector;
+/// - it takes a style sheet from another file (`@import`,
+///   `<?xml-stylesheet?>`).
+///
+/// Where `width` and `height` are both in percent or absent beside a
+/// `viewBox`, the viewport is the renderer's own: what it shows more than the
+/// view box's larger side beside the view box is cut off.
 ///
 /// # Examples
 ///
@@ -115,7 +132,9 @@ pub fn gray_icon(icon: &IconData) -> crate::Result<IconData> {
 }
 
 /// The document with its root's content in one filtered group; what is wrong
-/// with it otherwise.
+/// with it otherwise. The group is an `<a>` without a link, a container as
+/// `<g>` is (usvg 0.50.0 `parser/svgtree/parse.rs` `parse_xml_node` reads it
+/// as one), which a style sheet's rule for `g` does not select.
 fn gray_svg(svg: &str) -> Result<String, &'static str> {
     let Root {
         before,
@@ -133,6 +152,7 @@ fn gray_svg(svg: &str) -> Result<String, &'static str> {
         width,
         height,
     } = Region::of(attributes)?;
+    check_styles(svg, attributes)?;
     let id = (0..=u32::MAX)
         .map(|n| format!("native-theme-gray-{n}"))
         .find(|id| !svg.contains(id.as_str()))
@@ -142,8 +162,132 @@ fn gray_svg(svg: &str) -> Result<String, &'static str> {
          x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" \
          color-interpolation-filters=\"sRGB\"><{prefix}feColorMatrix type=\"matrix\" \
          values=\"{GRAY_ROW} {GRAY_ROW} {GRAY_ROW} {ALPHA_ROW}\"/></{prefix}filter>\
-         <{prefix}g filter=\"url(#{id})\">{text}</{prefix}g>{after}"
+         <{prefix}a style=\"filter:url(#{id})\">{text}</{prefix}a>{after}"
     ))
+}
+
+/// What is wrong where the root has a filter, which would run on the grey, or
+/// a style sheet in the document `svg` could reach the filtered group. It
+/// reads the text, not the document, and refuses what it cannot tell: a
+/// sheet in a comment counts too.
+fn check_styles(svg: &str, root: &str) -> Result<(), &'static str> {
+    if attribute(root, "filter").is_some_and(|value| value.trim() != "none")
+        || attribute(root, "style").is_some_and(states_filter)
+    {
+        return Err(ROOT_FILTER);
+    }
+    if svg.contains("<?xml-stylesheet") {
+        return Err(OTHER_SHEET);
+    }
+    let root_is_named = ["class", "id"]
+        .iter()
+        .any(|name| attribute(root, name).is_some());
+    let mut rest = svg;
+    while let Some((_, tag)) = rest.split_once('<') {
+        rest = tag;
+        let name = tag
+            .split(|c: char| c.is_ascii_whitespace() || matches!(c, '>' | '/'))
+            .next()
+            .filter(|name| name.rsplit(':').next() == Some("style"));
+        let Some(name) = name else { continue };
+        let sheet = after_declaration(tag).ok_or("a <style> is not closed")?;
+        if tag
+            .strip_suffix(sheet)
+            .is_some_and(|opening| opening.ends_with("/>"))
+        {
+            continue;
+        }
+        let (sheet, _) = sheet
+            .split_once(&format!("</{name}"))
+            .ok_or("a <style> is not closed")?;
+        check_sheet(sheet, root_is_named)?;
+    }
+    Ok(())
+}
+
+const ROOT_FILTER: &str = "the root element has a filter of its own";
+const OTHER_SHEET: &str = "it takes a style sheet from another file";
+
+/// [`check_styles`] for one sheet; `root_is_named` where the root has a class
+/// or an id.
+fn check_sheet(sheet: &str, root_is_named: bool) -> Result<(), &'static str> {
+    let mut text = String::new();
+    let mut rest = sheet;
+    while let Some((kept, comment)) = rest.split_once("/*") {
+        text.push_str(kept);
+        text.push(' ');
+        // A comment that is not closed runs to the sheet's end.
+        rest = comment.split_once("*/").map_or("", |(_, rest)| rest);
+    }
+    text.push_str(rest);
+    let text = text.replace("<![CDATA[", " ").replace("]]>", " ");
+    if text.to_ascii_lowercase().contains("@import") {
+        return Err(OTHER_SHEET);
+    }
+    let mut selectors = Vec::new();
+    for part in text.split_inclusive(['{', '}', ';']) {
+        if let Some(selector) = part.strip_suffix('{') {
+            selectors = compound_selectors(selector);
+            let at_rule = selector.trim_start().starts_with('@');
+            if !at_rule && !selectors.iter().all(|compound| spares_the_group(compound)) {
+                return Err("a style sheet's rule could select the filtered group");
+            }
+        } else if states_filter(part.trim_end_matches(['}', ';']))
+            && selectors.iter().any(|compound| {
+                compound.starts_with("svg") || (root_is_named && compound.starts_with(['.', '#']))
+            })
+        {
+            return Err(ROOT_FILTER);
+        }
+    }
+    Ok(())
+}
+
+/// The compound selectors of a rule's selectors, without what stands in their
+/// brackets.
+fn compound_selectors(selectors: &str) -> Vec<String> {
+    let mut depth = 0_usize;
+    let mut outline = String::new();
+    for c in selectors.chars() {
+        if matches!(c, ')' | ']') {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 {
+            outline.push(c);
+        }
+        if matches!(c, '(' | '[') {
+            depth = depth.saturating_add(1);
+        }
+    }
+    outline
+        .split(|c: char| c.is_ascii_whitespace() || matches!(c, ',' | '>' | '+' | '~'))
+        .filter(|compound| !compound.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a compound selector cannot select an `<a>` that has neither a
+/// class nor an id: it starts with one, or names another element.
+fn spares_the_group(compound: &str) -> bool {
+    if compound.starts_with(['.', '#']) {
+        return true;
+    }
+    let element = compound.split(['.', '#', ':', '[']).next();
+    element.is_some_and(|name| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            && !name.eq_ignore_ascii_case("a")
+    })
+}
+
+/// Whether CSS declarations state a filter other than `none`.
+fn states_filter(declarations: &str) -> bool {
+    declarations.split(';').any(|declaration| {
+        declaration.split_once(':').is_some_and(|(name, value)| {
+            name.trim().to_ascii_lowercase().ends_with("filter") && value.trim() != "none"
+        })
+    })
 }
 
 /// An SVG document cut at its root element.
@@ -259,13 +403,28 @@ struct Region {
 }
 
 impl Region {
-    /// The view box and its larger side more on every side, so that nothing
-    /// the viewport shows beside the view box is cut off. In percent of the
-    /// viewport where the root has no `viewBox`: its user space is then the
-    /// viewport. Not the drawing's own bounding box, the default: one straight
+    /// The view box and more on every side, so that nothing the viewport shows
+    /// beside the view box is cut off: all the room a viewport of the root's
+    /// `width` and `height` has beside it, and at least the view box's larger
+    /// side, which is all there is where the file does not tell the
+    /// viewport's shape. In percent of the viewport where the root has no
+    /// `viewBox` but a `width` and a `height`: its user space is then the
+    /// viewport. With neither, percentages would be of a size the renderer
+    /// makes up (usvg 0.50.0 `parser/converter.rs` `resolve_svg_size`: 100 x
+    /// 100). Not the drawing's own bounding box, the default: one straight
     /// line has none, and would not be drawn.
     fn of(attributes: &str) -> Result<Self, &'static str> {
+        let size = |name| attribute(attributes, name).and_then(Length::parse);
+        let (root_width, root_height) = (size("width"), size("height"));
+        let relative = |length: &Option<Length>| {
+            length
+                .as_ref()
+                .is_none_or(|length| length.unit == LengthUnit::Percent)
+        };
         let Some(view_box) = attribute(attributes, "viewBox") else {
+            if relative(&root_width) || relative(&root_height) {
+                return Err("it has no viewBox, and its width and height do not tell its size");
+            }
             return Ok(Self {
                 x: "-100%".to_owned(),
                 y: "-100%".to_owned(),
@@ -280,7 +439,19 @@ impl Region {
             .collect();
         match numbers.as_deref() {
             Some(&[x, y, width, height]) if width > 0.0 && height > 0.0 => {
-                let margin = width.max(height);
+                let side = width.max(height);
+                let margin = match (root_width, root_height) {
+                    (Some(w), Some(h)) if w.unit != h.unit => {
+                        return Err("its width and height are in units that do not compare");
+                    }
+                    (Some(w), Some(h)) if w.unit != LengthUnit::Percent => {
+                        let scale = (w.number / width).min(h.number / height);
+                        side.max(w.number / scale - width)
+                            .max(h.number / scale - height)
+                    }
+                    // One alone is laid in the view box's proportions.
+                    _ => side,
+                };
                 Ok(Self {
                     x: (x - margin).to_string(),
                     y: (y - margin).to_string(),
@@ -290,6 +461,46 @@ impl Region {
             }
             _ => Err("the viewBox is not four numbers with a positive width and height"),
         }
+    }
+}
+
+/// A positive length of the root's `width` or `height`.
+struct Length {
+    number: f64,
+    unit: LengthUnit,
+}
+
+/// What a [`Length`] counts in; an absolute one is held in `px`.
+#[derive(PartialEq)]
+enum LengthUnit {
+    Px,
+    Em,
+    Ex,
+    Percent,
+}
+
+impl Length {
+    /// `None` for what is no positive length (`auto`), which a renderer takes
+    /// as an absent one.
+    fn parse(text: &str) -> Option<Self> {
+        // CSS Values and Units Level 4, "Absolute lengths": 1in is 96px,
+        // 2.54cm, 25.4mm, 72pt and 6pc.
+        let (number, unit, per_unit) = [
+            ("%", LengthUnit::Percent, 1.0),
+            ("em", LengthUnit::Em, 1.0),
+            ("ex", LengthUnit::Ex, 1.0),
+            ("px", LengthUnit::Px, 1.0),
+            ("in", LengthUnit::Px, 96.0),
+            ("cm", LengthUnit::Px, 96.0 / 2.54),
+            ("mm", LengthUnit::Px, 96.0 / 25.4),
+            ("pt", LengthUnit::Px, 96.0 / 72.0),
+            ("pc", LengthUnit::Px, 96.0 / 6.0),
+            ("", LengthUnit::Px, 1.0),
+        ]
+        .into_iter()
+        .find_map(|(name, unit, px)| Some((text.trim().strip_suffix(name)?, unit, px)))?;
+        let number = number.parse::<f64>().ok()? * per_unit;
+        (number.is_finite() && number > 0.0).then_some(Self { number, unit })
     }
 }
 
@@ -359,6 +570,7 @@ mod tests {
             "<svg viewBox='0 0 16'></svg>",
             "<svg viewBox='0 0 0 16'></svg>",
             "<svg viewBox='0 0 a 16'></svg>",
+            "<svg viewBox='0 0 16 16'><style>.c{}</svg>",
         ] {
             let err = gray_icon(&svg(text)).expect_err(text);
             assert_eq!(err.kind(), crate::ErrorKind::Platform, "{text}");
@@ -367,11 +579,117 @@ mod tests {
         assert!(gray_icon(&IconData::Svg(b"<svg>\xff</svg>".into())).is_err());
     }
 
+    /// The message of the error `gray_icon` gives for a root with these
+    /// attributes and this content; `None` where it gives the grey.
+    fn refused(root: &str, content: &str) -> Option<String> {
+        let icon = svg(format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' {root}>{content}<path d='M0 0h512v512H0z'/></svg>"
+        ));
+        gray_icon(&icon).err().map(|error| error.to_string())
+    }
+
+    /// A renderer sizes such a picture by its content, so no region in the
+    /// file is sure to hold it.
+    #[test]
+    fn an_svg_that_does_not_tell_its_size_is_an_error() {
+        for root in [
+            "",
+            "width='100%'",
+            "width='100%' height='100%'",
+            "width='512'",
+            "height='512'",
+            "width='512' height='100%'",
+            "width='auto' height='512'",
+        ] {
+            let error = refused(root, "").expect(root);
+            assert!(error.contains("do not tell its size"), "{root}: {error}");
+        }
+        for root in [
+            "width='32' height='100%' viewBox='0 0 16 16'",
+            "width='32' height='1em' viewBox='0 0 16 16'",
+        ] {
+            let error = refused(root, "").expect(root);
+            assert!(error.contains("do not compare"), "{root}: {error}");
+        }
+        for root in [
+            "width='20' height='10px'",
+            "width='1em' height='1em' viewBox='0 0 16 16'",
+            "width='100%' height='100%' viewBox='0 0 16 16'",
+            "width='5cm' height='50mm' viewBox='0 0 16 16'",
+            "width='32' viewBox='0 0 16 16'",
+        ] {
+            assert_eq!(refused(root, ""), None, "{root}");
+        }
+    }
+
+    #[test]
+    fn a_root_with_a_filter_is_an_error() {
+        let view_box = "viewBox='0 0 512 512'";
+        for (root, content) in [
+            ("filter='url(#f)'", ""),
+            ("style='opacity:1; filter: url(#f)'", ""),
+            ("", "<style>svg { fill: red; filter: url(#f) }</style>"),
+            ("class='r'", "<style>.r { filter: url(#f) }</style>"),
+            ("id='r'", "<style>#r{filter:url(#f)}</style>"),
+        ] {
+            let error = refused(&format!("{view_box} {root}"), content).expect(content);
+            assert!(error.contains("filter of its own"), "{root}: {error}");
+        }
+        for (root, content) in [
+            ("filter='none' style='filter:none'", ""),
+            ("", "<style>.r { filter: url(#f) }</style>"),
+            (
+                "id='r'",
+                "<style>.c { color-interpolation-filters: sRGB }</style>",
+            ),
+        ] {
+            assert_eq!(refused(&format!("{view_box} {root}"), content), None);
+        }
+    }
+
+    #[test]
+    fn a_style_sheet_that_could_reach_the_group_is_an_error() {
+        let view_box = "viewBox='0 0 512 512'";
+        for rule in [
+            "* { opacity: .5 }",
+            "a { fill: red }",
+            "path, a:hover { fill: red }",
+            "svg > * { opacity: .5 !important }",
+            ":first-child { fill: red }",
+            "[style] { fill: red }",
+            "[x='a b'] { fill: red }",
+            "a path { fill: red }",
+            "/* path */ */**/{ fill: red }",
+            "@media screen { * { fill: red } }",
+            "<![CDATA[ * { fill: red } ]]>",
+            "@import 'other.css';",
+        ] {
+            for element in ["style", "style type='text/css'", "s:style"] {
+                let close = element.split(' ').next().unwrap();
+                let sheet = format!("<{element}>.c{{ fill: red }} {rule}</{close}>");
+                assert!(refused(view_box, &sheet).is_some(), "{sheet}");
+            }
+        }
+        for rule in [
+            ".ColorScheme-Text { color: #232629; }",
+            "g, path:hover, #a > rect, .b::after { opacity: .5 }",
+            "path[d='a *'] { fill: red } /* * {} */",
+            "@font-face { font-family: 'a' } @media print { g { fill: red } }",
+            "<![CDATA[ svg { fill: red } ]]>",
+            "",
+        ] {
+            let sheet = format!("<style/><style>{rule}</style>");
+            assert_eq!(refused(view_box, &sheet), None, "{sheet}");
+        }
+        let linked = "<?xml-stylesheet href='other.css'?><svg viewBox='0 0 1 1'><g/></svg>";
+        assert!(gray_icon(&svg(linked)).is_err());
+    }
+
     #[test]
     fn what_stands_around_the_root_is_kept() {
         let before = "\u{feff}<?xml version='1.0'?><!-- <svg> don't -->\
             <!DOCTYPE svg [<!-- it's > --><!ENTITY a \"]>\">]>\n<s:svg \
-            xmlns:s='http://www.w3.org/2000/svg' id='a>b'>";
+            xmlns:s='http://www.w3.org/2000/svg' viewBox='0 0 1 1' id='a>b'>";
         let after = "</s:svg >\n<!-- </svg> -->\n";
         let IconData::Svg(bytes) =
             gray_icon(&svg(format!("{before}<s:path d='M0 0'/>{after}"))).unwrap()
@@ -384,7 +702,7 @@ mod tests {
             .and_then(|t| t.strip_suffix(after))
             .expect("the document around the content");
         assert!(inner.starts_with("<s:filter "), "{inner}");
-        assert!(inner.ends_with("><s:path d='M0 0'/></s:g>"), "{inner}");
+        assert!(inner.ends_with("><s:path d='M0 0'/></s:a>"), "{inner}");
     }
 
     #[test]
@@ -395,7 +713,8 @@ mod tests {
 
     #[test]
     fn a_second_gray_takes_another_id() {
-        let icon = svg("<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>");
+        let icon =
+            svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><path d='M0 0'/></svg>");
         let twice = gray_icon(&gray_icon(&icon).unwrap()).unwrap();
         let text = String::from_utf8(twice.bytes().to_vec()).unwrap();
         for id in ["native-theme-gray-0", "native-theme-gray-1"] {
@@ -537,12 +856,33 @@ mod tests {
             Ok(())
         }
 
-        /// Beside a view box that the viewport does not fill, at an offset
-        /// origin, and with no view box at all.
+        /// A rule for `g` reaches the icon's own groups, once, and not the
+        /// group `gray_icon` adds.
+        #[test]
+        fn a_style_sheet_s_groups_are_the_icon_s_own() -> crate::Result<()> {
+            let icon = svg(
+                "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>\
+                 <style>g { fill: #d42235; opacity: .5; filter: none }</style>\
+                 <path d='M0 0h8v16H0z' fill='#3daee9'/><path d='M8 0h4v16H8z'/>\
+                 <g><path d='M12 0h4v16h-4z'/></g></svg>",
+            );
+            assert_gray("a rule for g", &icon)?;
+            let drawn = pixels(&gray_icon(&icon)?, 16);
+            let half = u8::MAX.div_ceil(2);
+            assert_eq!(drawn[0], [144, 144, 144, u8::MAX]);
+            assert_eq!(drawn[9], [0, 0, 0, u8::MAX]);
+            assert!(drawn[14][3].abs_diff(half) <= 1, "{:?}", drawn[14]);
+            Ok(())
+        }
+
+        /// Beside a view box that the viewport does not fill, however wide it
+        /// is, at an offset origin, and with no view box at all.
         #[test]
         fn nothing_the_viewport_shows_is_cut_off() -> crate::Result<()> {
             for root in [
                 "width='32' height='16' viewBox='0 0 16 16'",
+                "width='160' height='16' viewBox='0 0 16 16' preserveAspectRatio='xMinYMin'",
+                "width='1in' height='640' viewBox='0 0 16 16' preserveAspectRatio='xMaxYMax'",
                 "viewBox='-2 -10 10 25'",
                 "viewBox='0,-960,960,960'",
                 "width='20' height='10'",

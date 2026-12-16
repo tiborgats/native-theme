@@ -3574,7 +3574,8 @@
             "disabled"
           ],
           "item": {
-            "fill": "none"
+            "fill": "none",
+            "stroke": "none"
           }
         }
       ]
@@ -5932,7 +5933,8 @@
     },
     "separator": {
       "base": {
-        "fill": "none"
+        "fill": "none",
+        "stroke": "none"
       }
     }
   },

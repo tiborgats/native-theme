@@ -1,7 +1,9 @@
 use super::*;
 
+use crate::geometry::Stroke;
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
 use crate::reader::FaceLineMetrics;
+use crate::roles::StatusKind;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -620,6 +622,31 @@ fn the_status_colours_are_the_window_set_s() {
         )
     );
     assert_eq!(status(&format!("{view}{window}")), None);
+
+    // The preset draws in them: the View set's are nowhere in the theme.
+    let theme = |text: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(expected(Scheme::Light, Some(os_colors(&parsed(text)))))
+            .resolve(&ThemeContext::light())
+    };
+    let drawn = theme(&format!("{view}{window}{own}"));
+    let view_ground = "[Colors:View]\nBackgroundNormal=255,255,255\n";
+    assert!(drawn == theme(&format!("{view_ground}{window}{own}")));
+    for (kind, role, color) in [
+        (StatusKind::Error, drawn.colors.error, rgb(200, 10, 20)),
+        (StatusKind::Warning, drawn.colors.warning, rgb(210, 120, 30)),
+        (StatusKind::Success, drawn.colors.success, rgb(40, 150, 60)),
+        (StatusKind::Information, drawn.colors.info, rgb(50, 70, 220)),
+    ] {
+        assert_eq!(Some(role.fill), color, "{kind:?}");
+        for part in [drawn.message.container(kind), drawn.badge.container(kind)] {
+            let line = match part.stroke {
+                Stroke::Uniform { color, .. } => Some(color),
+                _ => None,
+            };
+            assert_eq!(line, color, "{kind:?}");
+        }
+    }
 }
 
 /// The fonts of `QFont` strings as the clean-room parser reads them and

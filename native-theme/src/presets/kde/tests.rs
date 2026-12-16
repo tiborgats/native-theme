@@ -5721,7 +5721,16 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
         }
         // Nothing is drawn behind a disabled menu title, and a disabled unselected tab has no line.
         for state in [disabled, disabled | hover, disabled | WidgetState::OPEN] {
-            assert_eq!(theme.menu_bar.item(state).fill, Paint::None, "{state:?}");
+            // Both stated, so a toolkit's own hover is not left in their place, as at a segment's
+            // divider, which Breeze does not draw.
+            for part in [
+                theme.menu_bar.item(state),
+                theme.segmented_control.separator(state),
+            ] {
+                assert_eq!((part.fill, part.stroke), (Paint::None, Stroke::None));
+                let both = PartStated::FILL | PartStated::STROKE;
+                assert!(part.stated.contains(both), "{state:?}");
+            }
         }
         assert_eq!(tab.tab(disabled | hover).stroke, Stroke::None);
         let shown = tab.tab(disabled | selected);
@@ -8342,6 +8351,43 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
             Paint::Solid(c.checkbox_pressed),
             "{name}"
         );
+    }
+}
+
+/// A background window's effects change no disabled icon (kde-more.md K222, K224), whose grey is
+/// that of the scheme's own window text, Breeze's or another's.
+#[test]
+fn a_background_window_changes_no_disabled_icon() {
+    let with = |mut os: OsColors, window_active: bool| {
+        os.kde_effects = Some(KdeColorEffects::new(Some(INACTIVE_EFFECTS), None, false));
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let mut other = LIGHT;
+    lay_system_over(&mut other, &unlike_breeze());
+    assert_ne!(other.window_foreground, LIGHT.window_foreground);
+    for (os, text) in [
+        (OsColors::default(), LIGHT.window_foreground),
+        (unlike_breeze(), other.window_foreground),
+    ] {
+        let (active, inactive) = (with(os.clone(), true), with(os, false));
+        assert_ne!(active.list.container, inactive.list.container, "no effect");
+        let state = WidgetState::DISABLED;
+        for theme in [active, inactive] {
+            for (name, icon) in [
+                ("button", theme.button.icon(state)),
+                ("menu", theme.menu.icon(state)),
+                ("list", theme.list.item_icon(state)),
+                ("sidebar", theme.sidebar.item_icon(state)),
+            ] {
+                assert_eq!(icon.color, gray(text), "{name}");
+            }
+        }
     }
 }
 
