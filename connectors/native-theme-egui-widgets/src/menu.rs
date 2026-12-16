@@ -17,7 +17,7 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
     ResolvedTheme, TextStated, WidgetState,
 };
-use native_theme_egui::{Note, ThemeAtlas, padding_of};
+use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup};
 
 use crate::{look, marks, reads, scope};
 
@@ -803,6 +803,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
         return stock(ui, row, arrow, open);
     };
+    register_popup(ui, Role::Menu);
     let Row {
         atoms,
         icon,

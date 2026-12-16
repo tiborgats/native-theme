@@ -2206,6 +2206,11 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             .timings
             .tooltip_reshow_ms
             .map(|ms| Val::F32((f64::from(ms) / 1000.0) as f32)),
+        // E16: how long egui's own fades last
+        (None, _, None, "animation_time") => r
+            .motion_tokens
+            .fast
+            .map(|fast| Val::F32((f64::from(fast.duration_ms) / 1000.0) as f32)),
         // ---- the caret's blink: the theme's milliseconds as egui's seconds, written only where
         // the theme states a hidden duration ----
         (None, _, None, "visuals.text_cursor.blink") => {

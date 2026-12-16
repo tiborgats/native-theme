@@ -1,0 +1,315 @@
+//! The fades of a whole layer, made at the end of the pass on the shapes it painted (the 0.8.3
+//! spec's E16): a menu, a tooltip, a popover and a drop-down's list appear over their part's
+//! `transition` and vanish over their `exit_transition`, and a layer is drawn at an opacity and
+//! a distance a caller gives ([`draw_layer_at`]).
+//!
+//! egui fades an `Area` in over `Style::animation_time` (`egui-0.38.0/src/containers/area.rs`,
+//! `Prepared::content_ui`) and stops painting a popup in the pass it closes in.
+
+use std::sync::Arc;
+
+use egui::epaint::ClippedShape;
+use egui::layers::ShapeIdx;
+use egui::{Color32, Context, LayerId, Order, Shape, UiKind, Vec2};
+use native_theme::{ResolvedTheme, Transition, WidgetState};
+
+use crate::fades::{Motion, ms_between};
+use crate::style::push_note;
+use crate::{Note, Role, ThemeAtlas};
+
+/// How one layer is drawn in a pass ([`draw_layer_at`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LayerLook {
+    layer: LayerId,
+    from: ShapeIdx,
+    opacity: f32,
+    offset: Vec2,
+}
+
+/// Record that the popup `ui` is drawn in is `role`'s, for this pass, so the install plugin
+/// fades it as the theme says ([`Role::Menu`], [`Role::Popover`] and [`Role::ComboBoxList`]; a
+/// tooltip is known by its layer). Nothing is recorded for another role, or where `ui` is not
+/// in a popup or a menu: a menu bar in a window is no popup. The first role recorded for a
+/// layer is its own.
+///
+/// [`NativeThemeUiExt::native_scope`](crate::NativeThemeUiExt::native_scope) and
+/// [`NativeThemeUiExt::native_set_style`](crate::NativeThemeUiExt::native_set_style) call it;
+/// call it where a popup takes the role by a modifier alone
+/// ([`role_modifier`](crate::role_modifier)), inside the popup's closure.
+pub fn register_popup(ui: &egui::Ui, role: Role) {
+    if !matches!(role, Role::Menu | Role::Popover | Role::ComboBoxList) {
+        return;
+    }
+    let area = ui.stack().iter().find(|stack| stack.is_area_ui());
+    if !area.is_some_and(|area| matches!(area.kind(), Some(UiKind::Menu | UiKind::Popup))) {
+        return;
+    }
+    let layer = ui.layer_id();
+    crate::plugin::with_entry(ui.ctx(), |entry| {
+        if !entry.popups.iter().any(|(recorded, _)| *recorded == layer) {
+            entry.popups.push((layer, role));
+        }
+    });
+}
+
+/// Draw `layer` at `opacity`, moved by `offset`, in **this pass**: every shape of it from `from`
+/// on (`PaintList::next_idx` before the first of them is added), and what is added to it after
+/// this call too, a focused widget's ring among them, which the install plugin draws at the end
+/// of the pass. Each colour's opacity is multiplied, on the layer's own ground: a layer is
+/// not faded as one picture, so what lies on something of its own shows through it a little
+/// while it fades, as in egui's own fade of an `Area`.
+///
+/// A later call for the same layer in the same pass replaces the first. Without an install
+/// plugin nothing is changed.
+pub fn draw_layer_at(ctx: &Context, layer: LayerId, from: ShapeIdx, opacity: f32, offset: Vec2) {
+    crate::plugin::with_entry(ctx, |entry| {
+        entry.looks.retain(|look| look.layer != layer);
+        entry.looks.push(LayerLook {
+            layer,
+            from,
+            opacity,
+            offset,
+        });
+    });
+}
+
+/// `shape` at `opacity` of its own: a text by its `opacity_factor`, anything else colour by
+/// colour. A custom paint callback keeps its own.
+fn dim(shape: &mut Shape, opacity: f32) {
+    match shape {
+        Shape::Vec(shapes) => shapes.iter_mut().for_each(|shape| dim(shape, opacity)),
+        Shape::Text(text) => text.opacity_factor *= opacity,
+        _ => egui::epaint::shape_transform::adjust_colors(shape, move |color| {
+            if *color != Color32::PLACEHOLDER {
+                *color = color.gamma_multiply(opacity);
+            }
+        }),
+    }
+}
+
+/// Dims the shapes of `layer` from `from` on.
+fn dim_layer(ctx: &Context, layer: LayerId, from: ShapeIdx, opacity: f32) {
+    ctx.graphics_mut(|graphics| {
+        if let Some(list) = graphics.get_mut(layer) {
+            for at in from.0..list.next_idx().0 {
+                list.mutate_shape(ShapeIdx(at), |shape| dim(&mut shape.shape, opacity));
+            }
+        }
+    });
+}
+
+/// What a popup is, for its two fades.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Popup {
+    Role(Role),
+    Tooltip,
+}
+
+impl Popup {
+    /// The transitions a popup appears and vanishes by, each with its home.
+    fn transitions(self, r: &ResolvedTheme) -> [(Option<Transition>, &'static str); 2] {
+        match self {
+            Self::Role(Role::Popover) => [
+                (r.popover.panel.transition, "popover.panel.transition"),
+                (r.popover.exit_transition, "popover.exit_transition"),
+            ],
+            Self::Role(Role::ComboBoxList) => [
+                (
+                    r.combo_box.list(WidgetState::NONE).transition,
+                    "combo_box.list(NONE).transition",
+                ),
+                (
+                    r.combo_box.list_exit_transition,
+                    "combo_box.list_exit_transition",
+                ),
+            ],
+            Self::Role(_) => [
+                (
+                    r.menu.panel(WidgetState::NONE).transition,
+                    "menu.panel(NONE).transition",
+                ),
+                (r.menu.exit_transition, "menu.exit_transition"),
+            ],
+            Self::Tooltip => [
+                (r.tooltip.panel.transition, "tooltip.panel.transition"),
+                (r.tooltip.exit_transition, "tooltip.exit_transition"),
+            ],
+        }
+    }
+
+    /// How it appears and how it vanishes; `None` at once, or, appearing, as egui does it.
+    fn motions(self, r: &ResolvedTheme) -> [Option<Motion>; 2] {
+        self.transitions(r)
+            .map(|(transition, home)| Motion::of(r, transition, home).ok().flatten())
+    }
+}
+
+/// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no curve.
+pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    for popup in [
+        Popup::Role(Role::Menu),
+        Popup::Role(Role::Popover),
+        Popup::Role(Role::ComboBoxList),
+        Popup::Tooltip,
+    ] {
+        for (transition, home) in popup.transitions(r) {
+            if Motion::of(r, transition, home).is_err() {
+                push_note(notes, Note::unmapped(home));
+            }
+        }
+    }
+}
+
+/// What a popup painted, kept to fade it out once it has closed.
+#[derive(Clone, Debug)]
+struct Picture {
+    layer: LayerId,
+    popup: Popup,
+    shapes: Vec<ClippedShape>,
+    /// How it vanishes.
+    exit: Motion,
+}
+
+/// One viewport's popups between passes.
+#[derive(Debug, Default)]
+pub(crate) struct Popups {
+    /// Those the last pass showed.
+    shown: Vec<Picture>,
+    /// Those that have closed, and when.
+    leaving: Vec<(Picture, f64)>,
+}
+
+impl Popups {
+    /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
+    /// tooltips, appear over their part's transition; those the last pass showed and this one
+    /// does not vanish over theirs, as a picture of what they last painted, which takes no
+    /// input; and `looks` are drawn ([`draw_layer_at`]). The next frame is asked for while one
+    /// of them changes.
+    ///
+    /// A popup open again is drawn afresh, its picture dropped; and a tooltip that closes while
+    /// another opens does not fade: it goes from one widget to the next (kde-more.md K97).
+    pub(crate) fn end_pass(
+        &mut self,
+        ctx: &Context,
+        recorded: Vec<(LayerId, Role)>,
+        looks: Vec<LayerLook>,
+    ) {
+        for look in looks {
+            dim_layer(ctx, look.layer, look.from, look.opacity);
+            let moved = egui::emath::TSTransform::from_translation(look.offset);
+            ctx.graphics_mut(|graphics| {
+                if let Some(list) = graphics.get_mut(look.layer) {
+                    let end = list.next_idx();
+                    if look.from.0 <= end.0 {
+                        list.transform_after_rounding_range(look.from, end, moved);
+                    }
+                }
+            });
+        }
+        let atlas = ThemeAtlas::from_ctx(ctx);
+        let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx)) else {
+            *self = Self::default();
+            return;
+        };
+        let tooltips: Vec<LayerId> = ctx.memory(|memory| {
+            let layers = memory.areas().visible_layer_ids();
+            let tooltip = |layer: &LayerId| layer.order == Order::Tooltip;
+            layers.into_iter().filter(tooltip).collect()
+        });
+        let open = recorded
+            .into_iter()
+            .map(|(layer, role)| (layer, Popup::Role(role)))
+            .chain(tooltips.into_iter().map(|layer| (layer, Popup::Tooltip)));
+        let now = ctx.input(|i| i.time);
+        let mut shown = Vec::new();
+        for (layer, popup) in open {
+            // a popup being measured paints nothing (`Ui::set_invisible`), and a tooltip's layer
+            // may be one of the last pass
+            let painted = ctx.graphics(|g| {
+                g.get(layer).is_some_and(|list| {
+                    list.all_entries()
+                        .any(|clipped| !matches!(clipped.shape, Shape::Noop))
+                })
+            });
+            if !painted {
+                continue;
+            }
+            let [entrance, exit] = popup.motions(r);
+            if let Some(entrance) = entrance {
+                appear(ctx, layer, entrance, now);
+            }
+            self.leaving.retain(|(picture, _)| picture.layer != layer);
+            if let Some(exit) = exit {
+                let shapes = ctx.graphics(|g| {
+                    g.get(layer)
+                        .map(|list| list.all_entries().cloned().collect())
+                        .unwrap_or_default()
+                });
+                shown.push(Picture {
+                    layer,
+                    popup,
+                    shapes,
+                    exit,
+                });
+            }
+        }
+        let is_shown = |picture: &Picture| shown.iter().any(|now| now.layer == picture.layer);
+        let closed = std::mem::take(&mut self.shown);
+        self.leaving.extend(
+            closed
+                .into_iter()
+                .filter(|picture| !is_shown(picture))
+                .map(|picture| (picture, now)),
+        );
+        if shown.iter().any(|picture| picture.popup == Popup::Tooltip) {
+            self.leaving
+                .retain(|(picture, _)| picture.popup != Popup::Tooltip);
+        }
+        self.leaving
+            .retain(|(picture, since)| !picture.exit.is_over(ms_between(*since, now)));
+        for (picture, since) in &self.leaving {
+            let opacity = 1.0 - picture.exit.gone(ms_between(*since, now));
+            ctx.graphics_mut(|graphics| {
+                let list = graphics.entry(picture.layer);
+                for shape in &picture.shapes {
+                    let mut shape = shape.clone();
+                    dim(&mut shape.shape, opacity);
+                    let at = list.add(shape.clip_rect, Shape::Noop);
+                    list.mutate_shape(at, |slot| *slot = shape);
+                }
+            });
+            ctx.request_repaint();
+        }
+        self.shown = shown;
+    }
+}
+
+/// `layer`, a popup's, at the opacity `entrance` gives it where that is below egui's own, which
+/// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
+/// `Style::animation_time`, counted from the pass it appeared in and half a frame on
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`).
+fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) {
+    let since = egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at);
+    let Some(since) = since else {
+        return;
+    };
+    let half_a_frame = f64::from(ctx.input(|i| i.predicted_dt)) / 2.0;
+    let age = ms_between(since, now + half_a_frame);
+    if entrance.is_over(age) {
+        return;
+    }
+    ctx.request_repaint();
+    let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
+    let egui_s = if animation_time > 0.0 {
+        egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
+    } else {
+        1.0
+    };
+    let wanted = entrance.gone(age);
+    if egui_s > 0.0 && wanted < egui_s {
+        dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
+    }
+}
+
+#[cfg(test)]
+mod tests;

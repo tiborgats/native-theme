@@ -364,6 +364,18 @@ kind = "absent"
 reason = "the corners `shadow_shape` takes (connectors/native-theme-egui/src/shadow.rs, `corners_of`), public beside it as the 0.8.3 egui spec's E10 names it: a part's stated radii in the order top left, top right, bottom right, bottom left. gpui and iced pass a part's radius to the toolkit's own shadow inside the connectors, so they need no such function"
 
 [[exception]]
+connector = ["gpui", "iced"]
+name = "fade"
+kind = "absent"
+reason = "the fade engine of egui's immediate mode (connectors/native-theme-egui/src/fades.rs, `fade`), public so the widgets crate and an application that draws a part itself change its look over the part's `transition`: egui's own `animate_bool_with_time` keeps a progress, not a look, and waits for no stated delay. gpui and iced hold a widget's state and time their fades in their own widget modules, so they have no such free function"
+
+[[exception]]
+connector = ["gpui", "iced"]
+name = ["register_popup", "draw_layer_at"]
+kind = "absent"
+reason = "egui fades an `Area` in by its own curve and stops painting a closed popup at once, so the install plugin makes both fades at the end of the pass on the layer's shapes (connectors/native-theme-egui/src/popups.rs): `register_popup` says which part a popup's layer is, `draw_layer_at` gives the plugin the opacity and the place a dialog's layer is drawn at. gpui's and iced's popups are elements of their own widget modules, which fade themselves"
+
+[[exception]]
 connector = "gpui"
 name = "to_color32"
 kind = "absent"

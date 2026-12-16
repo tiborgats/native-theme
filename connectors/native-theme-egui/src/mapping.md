@@ -8,19 +8,19 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`) | 85 | 19 | 3 | 45 | 18 |
+| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 86 | 19 | 3 | 46 | 18 |
 | Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 156 | 8 | 65 | 46 | 37 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
 | Inputs (input, text area, combo box, list) | 149 | 3 | 78 | 45 | 23 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 84 | 5 | 19 | 15 | 45 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **846** | **52** | **350** | **231** | **213** |
+| **TOTAL** | **847** | **52** | **350** | **232** | **213** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 81, `source-void` 2, `widgets-crate` 130.
 
 ## Rows
 
-### Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`)
+### Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`)
 
 | home | 0.7.2 leaf | verdict | sinks, or the test of its route | note |
 |---|---|---|---|---|
@@ -75,6 +75,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 81, `source-void` 2, `widgets-crate` 1
 | `marks.arrow` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by ComboBox (combo_box.chevron's size and pen) and Expander (expander.arrow's); egui's ComboBox and CollapsingHeader draw their own from no Style field, and a stock one takes the theme's through ComboBox::icon or CollapsingHeader::icon; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the arrow's points, which a drop-down's chevron and an expander's arrow are drawn in |
 | `marks.check` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by CheckBox in checkbox.checkmark's size and pen over egui's Checkbox, whose own mark (Style holds no shape of it) is made transparent; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the check mark's points |
 | `marks.mixed` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by CheckBox (indeterminate) in checkbox.checkmark's size and pen over egui's Checkbox, whose own dash (Style holds no shape of it) is made transparent; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the half-checked mark's lines or boxes |
+| `motion_tokens.fast.duration_ms` | — (a home of the 0.8.0 model alone) | DERIVED | `animation_time` | a home of the 0.8.0 model alone: how long egui's own fades last (a popup's, an expander's, a hovered scroll bar's), in egui's seconds; 0 under less motion than full, whatever the theme states (the 0.8.3 spec's E16); probe `130` |
 | `timings.menu_hover_open_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui opens a submenu as soon as the pointer is on its row; a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how long the pointer rests on an item before its submenu opens |
 | `timings.tooltip_hide_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has no closing by time; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no hide time; how long a tooltip stays |
 | `timings.tooltip_hide_per_char` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has no closing by time; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no time a character; how much longer a long text's tooltip stays |
@@ -902,6 +903,7 @@ The home that wins an egui field globally; the homes that only feed its formula 
 
 | egui field | base owner | formula inputs and forced constants | displaced to a scope or a surface |
 |---|---|---|---|
+| `animation_time` | `motion_tokens.fast.duration_ms` |  |  |
 | `interaction.tooltip_delay` | `timings.tooltip_show_ms` |  |  |
 | `interaction.tooltip_grace_time` | `timings.tooltip_reshow_ms` |  |  |
 | `override_font_id.size` | — (egui's own value stands) |  | `button.label(NONE).size_px` «button», `checkbox.label(NONE).size_px` «checkbox», `combo_box.label(NONE).size_px` «combo_box», `combo_box.label(NONE).size_px` «combo_box.list», `link.label(NONE).size_px` «link», `segmented_control.label(NONE).size_px` «segmented_control» |
@@ -1087,7 +1089,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | egui field | why egui's own value stands |
 |---|---|
 | `always_scroll_the_only_direction` | input behaviour (§5.10) |
-| `animation_time` | the accessibility preference, not a theme leaf (§4.3) |
 | `card.outer_margin.bottom` | as window.outer_margin.left |
 | `card.outer_margin.left` | as window.outer_margin.left |
 | `card.outer_margin.right` | as window.outer_margin.left |

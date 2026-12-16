@@ -172,6 +172,10 @@ pub(crate) struct FocusEntry {
     pub(crate) scopes: Vec<(Id, CornerRadius, PartRings)>,
     /// `register_focus_shape`'s outlines: widget id, rect, radius.
     pub(crate) shapes: Vec<(Id, Rect, CornerRadius)>,
+    /// The popups' layers, each with its role ([`crate::register_popup`]).
+    pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
+    /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
+    pub(crate) looks: Vec<crate::popups::LayerLook>,
 }
 
 impl FocusEntry {
@@ -183,11 +187,13 @@ impl FocusEntry {
         }
     }
 
-    /// Empties both lists when the entry belongs to an earlier pass (spec §6.18).
+    /// Empties every list when the entry belongs to an earlier pass (spec §6.18).
     pub(crate) fn begin(&mut self, pass_nr: u64) {
         if self.pass_nr != pass_nr {
             self.scopes.clear();
             self.shapes.clear();
+            self.popups.clear();
+            self.looks.clear();
             self.pass_nr = pass_nr;
         }
     }
@@ -205,12 +211,24 @@ fn focus_key_of(viewport: egui::ViewportId) -> Id {
     Id::unique(("native-theme-egui/focus", viewport))
 }
 
+/// `write` on the current viewport's entry of this pass, an earlier pass's lists emptied. The pass
+/// number and the key are read before `data_mut` is entered: no `Context` accessor inside
+/// another (spec §10.3).
+pub(crate) fn with_entry<R>(ctx: &Context, write: impl FnOnce(&mut FocusEntry) -> R) -> R {
+    let (pass_nr, viewport) = (ctx.cumulative_pass_nr(), ctx.viewport_id());
+    let key = focus_key_of(viewport);
+    ctx.data_mut(|data| {
+        let entry = data.get_temp_mut_or_insert_with(key, || FocusEntry::of(viewport));
+        entry.begin(pass_nr);
+        write(entry)
+    })
+}
+
 /// Record that `ui_id` was styled with a role whose active corner radius is `radius` and whose
 /// part states `rings` of its own, for this pass. With `replace`, a second record for the same
 /// `Ui` replaces the first (spec §6.18), at the cost of a scan of the pass's records; without it
 /// the record is pushed, for a `Ui` created in this pass, whose `unique_id` no earlier record
-/// holds (`egui/src/ui.rs:252-260`). The pass number and the key are read before `data_mut` is
-/// entered: no `Context` accessor inside another (spec §10.3).
+/// holds (`egui/src/ui.rs:252-260`).
 pub(crate) fn record_scope(
     ctx: &Context,
     ui_id: Id,
@@ -218,11 +236,7 @@ pub(crate) fn record_scope(
     rings: PartRings,
     replace: bool,
 ) {
-    let (pass_nr, viewport) = (ctx.cumulative_pass_nr(), ctx.viewport_id());
-    let key = focus_key_of(viewport);
-    ctx.data_mut(|data| {
-        let entry = data.get_temp_mut_or_insert_with(key, || FocusEntry::of(viewport));
-        entry.begin(pass_nr);
+    with_entry(ctx, |entry| {
         let slot = if replace {
             entry.scopes.iter_mut().find(|(id, _, _)| *id == ui_id)
         } else {
@@ -262,13 +276,7 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
     if !rect.is_finite() {
         return;
     }
-    let (pass_nr, viewport) = (ctx.cumulative_pass_nr(), ctx.viewport_id());
-    let key = focus_key_of(viewport);
-    ctx.data_mut(|data| {
-        let entry = data.get_temp_mut_or_insert_with(key, || FocusEntry::of(viewport));
-        entry.begin(pass_nr);
-        entry.shapes.push((id, rect, corner_radius));
-    });
+    with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
 }
 
 /// The pixels `path.control_box().expand()` can add to a glyph outline's width or height
@@ -659,6 +667,8 @@ pub(crate) struct NativeThemePlugin {
     last_sent: egui::ViewportIdMap<egui::SystemTheme>,
     /// Per viewport whose input this plugin saw, what its focus followed.
     focus_origin: egui::ViewportIdMap<FocusOrigin>,
+    /// Per viewport, the popups the last pass showed and those that vanish.
+    popups: egui::ViewportIdMap<crate::popups::Popups>,
     /// The `max_texture_side`, `pixels_per_point` and `RawInput::focused` of each pass in
     /// progress, innermost last: an immediate viewport runs its whole pass, hooks included,
     /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
@@ -726,6 +736,7 @@ impl NativeThemePlugin {
         for viewport in &closed {
             self.last_sent.remove(viewport);
             self.focus_origin.remove(viewport);
+            self.popups.remove(viewport);
         }
         ctx.data_mut(|data| {
             for viewport in closed {
@@ -983,6 +994,25 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             .get_mut(&ui.ctx().viewport_id())
             .is_some_and(|o| o.settle(ui.ctx().memory(|m| m.focused())));
         paint_focus_ring(ui, by_key);
+        // after the ring, which is in a popup's layer where the focus is
+        let ctx = ui.ctx();
+        let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
+        let (recorded, looks) = ctx.data_mut(|data| {
+            let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
+                return Default::default();
+            };
+            entry.begin(pass_nr);
+            let lists = (
+                std::mem::take(&mut entry.popups),
+                std::mem::take(&mut entry.looks),
+            );
+            data.insert_temp(key, entry);
+            lists
+        });
+        self.popups
+            .entry(ctx.viewport_id())
+            .or_default()
+            .end_pass(ctx, recorded, looks);
     }
 }
 

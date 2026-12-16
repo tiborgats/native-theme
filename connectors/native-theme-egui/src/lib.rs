@@ -84,6 +84,7 @@ mod compat;
 mod contract;
 pub mod convert;
 mod ext;
+mod fades;
 pub mod fonts;
 mod mapping;
 // The freedesktop icon-theme fixture the tests run in a child process.
@@ -99,6 +100,7 @@ mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
 mod plugin;
+mod popups;
 mod roles;
 mod shadow;
 mod style;
@@ -112,8 +114,10 @@ pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
+pub use fades::{Blend, FlagFades, Motion, fade};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
+pub use popups::{draw_layer_at, register_popup};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use shadow::{Under, corners_of, shadow_shape};
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};

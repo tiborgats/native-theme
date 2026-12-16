@@ -487,6 +487,10 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             .timings
             .tooltip_reshow_ms
             .map(|ms| (f64::from(ms) / 1000.0) as f32),
+        animation_time: r
+            .motion_tokens
+            .fast
+            .map(|fast| (f64::from(fast.duration_ms) / 1000.0) as f32),
         button: button_states(r, notes),
         thumb: thumb(r, notes),
         title_bar_fill: fill(
@@ -2060,6 +2064,7 @@ pub(crate) fn sources(
     notes: &mut Vec<Note>,
 ) -> Mapped<Sources> {
     note_inner_layers(r, notes);
+    crate::popups::note_transitions(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),

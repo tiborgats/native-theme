@@ -1,5 +1,6 @@
 use crate::atlas::carry_name_keys;
 use crate::plugin::{PartRings, capped, record_scope, window_active};
+use crate::popups::register_popup;
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -124,6 +125,7 @@ impl NativeThemeUiExt for egui::Ui {
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), radius, rings, false);
+            register_popup(child, role);
             add_contents(child)
         })
     }
@@ -140,6 +142,7 @@ impl NativeThemeUiExt for egui::Ui {
         let radius = style.visuals.widgets.active.corner_radius;
         let rings = styles.part_rings(role, variant);
         record_scope(self.ctx(), self.unique_id(), radius, rings, true);
+        register_popup(self, role);
         self.set_style(style);
     }
 

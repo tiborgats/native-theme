@@ -3945,8 +3945,9 @@ mod t13_accessibility {
     /// T13 (c): with a motion other than `Full` (`ThemeContext::motion`, 0.7.2's
     /// `reduce_motion`), every style — role styles included, because `scroll_animation` is read
     /// from the `Ui`'s own style (`egui/src/ui.rs:1401`) — has `animation_time == 0.0` and
-    /// `scroll_animation == ScrollAnimation::none()`; with full motion both keep egui's defaults
-    /// (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
+    /// `scroll_animation == ScrollAnimation::none()`; with full motion the first is
+    /// `motion_tokens.fast`'s duration where stated, else egui's, and the second keeps egui's
+    /// default (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
     #[test]
     fn t13c_reduced_motion_stops_every_animation() -> TestResult {
         for &preset in Preset::ALL {
@@ -3962,10 +3963,15 @@ mod t13_accessibility {
                     );
                 }
             }
-            for (loc, s) in all_styles(&atlas(&theme, plain)?) {
+            let full = atlas(&theme, plain)?;
+            for (loc, s) in all_styles(&full) {
                 let egui_own = scheme_of(&loc).default_style();
+                let fast = full
+                    .resolved_for(scheme_of(&loc))
+                    .and_then(|r| r.motion_tokens.fast);
                 assert_eq!(
-                    s.animation_time, egui_own.animation_time,
+                    s.animation_time,
+                    fast.map_or(egui_own.animation_time, |t| t.duration_ms as f32 / 1000.0),
                     "{preset:?} {loc:?}"
                 );
                 assert_eq!(

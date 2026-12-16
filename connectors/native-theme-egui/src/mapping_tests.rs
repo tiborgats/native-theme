@@ -101,8 +101,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 194, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 846, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 195, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 847, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -421,7 +421,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 45, 18],
+        [19, 3, 46, 18],
         [8, 65, 46, 37],
         [17, 101, 42, 75],
         [3, 78, 45, 23],
@@ -1632,4 +1632,6 @@ const MODEL_ONLY: &[&str] = &[
     // E7: a table's grid and stripes
     "list.grid_shown",
     "list.alternate_rows",
+    // E16: how long egui's own fades last
+    "motion_tokens.fast.duration_ms",
 ];

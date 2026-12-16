@@ -542,7 +542,11 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
                 egui::Theme::Light => assert_eq!(animation_time, 0.0, "{at}"),
                 egui::Theme::Dark => assert_eq!(
                     animation_time,
-                    egui::Style::default().animation_time,
+                    r.motion_tokens
+                        .fast
+                        .map_or(egui::Style::default().animation_time, |fast| {
+                            fast.duration_ms as f32 / 1000.0
+                        }),
                     "{at}"
                 ),
             }

@@ -188,6 +188,8 @@ pub(crate) struct BaseSource {
     pub tooltip_delay: Option<f32>,
     /// The window after a tooltip in which the next shows without the delay, in egui's seconds.
     pub tooltip_grace: Option<f32>,
+    /// How long egui's own fades last, in egui's seconds.
+    pub animation_time: Option<f32>,
     pub button: ButtonStates,
     /// The scroll bar's thumb at rest, hovered and pressed.
     pub thumb: [Read<Rgba>; 3],
@@ -466,6 +468,10 @@ pub(crate) fn base_style_from(
     // holds the theme's, counted from the moment one was first shown (`native_tooltip`)
     if let Some(grace) = src.tooltip_grace {
         s.interaction.tooltip_grace_time = grace;
+    }
+    // the 0.8.3 spec's E16; under less motion than full `finish` writes 0 over it
+    if let Some(time) = src.animation_time {
+        s.animation_time = time;
     }
 
     let b = &src.button;
@@ -947,7 +953,13 @@ mod tests {
                 own.interaction,
                 "every other Interaction field is egui's own"
             );
-            assert_eq!(s.animation_time, own.animation_time);
+            assert_eq!(
+                s.animation_time,
+                r.motion_tokens
+                    .fast
+                    .map_or(own.animation_time, |t| t.duration_ms as f32 / 1000.0),
+                "{preset:?}: motion_tokens.fast in seconds, else egui's own"
+            );
             assert_eq!(s.override_font_id, None);
             assert_eq!(v.override_text_color, None);
         }

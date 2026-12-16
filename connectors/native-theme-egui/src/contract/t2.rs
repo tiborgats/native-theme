@@ -52,12 +52,13 @@ const NO_ROUTE: [&str; 5] = [
 ];
 
 /// The globals no patch section states (`native_theme::ThemePatch`), set in place.
-const GLOBALS: [&str; 6] = [
+const GLOBALS: [&str; 7] = [
     "layout",
     "typography",
     "icons",
     "caret",
     "timings",
+    "motion_tokens",
     "focus_ring",
 ];
 
@@ -205,6 +206,11 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "layout.shadow_enabled" => put!(r.layout.shadow_enabled, v),
         "timings.tooltip_show_ms" => put!(r.timings.tooltip_show_ms, v),
         "timings.tooltip_reshow_ms" => put!(r.timings.tooltip_reshow_ms, v),
+        "motion_tokens.fast.duration_ms" => {
+            let fast = r.motion_tokens.fast.as_mut();
+            let fast = fast.ok_or_else(|| format!("`{field}`: the theme states no fast"))?;
+            put!(fast.duration_ms, v)
+        }
         "typography.line_height_multiplier" => put!(r.typography.line_height_multiplier, v),
         _ => {
             let Some(("typography", rest)) = field.split_once('.') else {

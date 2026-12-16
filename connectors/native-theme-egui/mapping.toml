@@ -396,6 +396,12 @@ verdict = "derived"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3)"
 sinks   = [{ path = "interaction.tooltip_grace_time" }]
 
+["motion_tokens.fast.duration_ms"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: how long egui's own fades last (a popup's, an expander's, a hovered scroll bar's), in egui's seconds; 0 under less motion than full, whatever the theme states (the 0.8.3 spec's E16)"
+sinks   = [{ path = "animation_time" }]
+probe   = 130
+
 ["timings.tooltip_reshow_delay_ms"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow delay; the next tooltip's wait within tooltip_reshow_ms"
@@ -5701,7 +5707,6 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "text_styles[Button].family"    = "as text_styles[Body].family"
 "text_styles[Heading].family"   = "as text_styles[Body].family"
 "text_styles[Monospace].family" = "always FontFamily::Monospace (§8.1; T6(d))"
-"animation_time"   = "the accessibility preference, not a theme leaf (§4.3)"
 "scroll_animation.points_per_second" = "the accessibility preference, not a theme leaf (§4.3)"
 "scroll_animation.duration.min"     = "as scroll_animation.points_per_second"
 "scroll_animation.duration.max"     = "as scroll_animation.points_per_second"

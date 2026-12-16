@@ -5,7 +5,7 @@ use native_theme_egui::native_theme::{
     PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
-use native_theme_egui::{padding_of, stroke_width_of};
+use native_theme_egui::{padding_of, register_popup, stroke_width_of};
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
@@ -306,6 +306,10 @@ impl ComboBox {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
             }
+            let contents = |ui: &mut egui::Ui| {
+                register_popup(ui, Role::ComboBoxList);
+                contents(ui)
+            };
             // Enter passes on from the closed drop-down alone: an open list's rows, and a field
             // in it, take it (K185: Enter chooses the highlighted row and closes)
             let out = if closed_focus {
