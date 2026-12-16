@@ -41,14 +41,15 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Hsla, SharedString, px};
+use gpui::{App, Hsla, SharedString, TextRenderingMode, px};
 use gpui_base::ResizableTheme;
 use gpui_base::input::CursorBlink;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeColor, ThemeConfig, ThemeMode};
 use native_theme::{
-    ButtonQuery, Color, Contrast, CornerRadius, DialogButtonOrder, FocusTrigger, FontStyle,
-    IconSizes, ListQuery, MotionPreference, Orientation, Paint, PartStated, PartStyle,
-    ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    Antialiasing, ButtonQuery, Color, Contrast, CornerRadius, DialogButtonOrder, FocusTrigger,
+    FontStyle, IconSizes, ListQuery, MotionPreference, Orientation, Paint, PartStated, PartStyle,
+    ResolvedTheme, Stroke, StyleQuery, SubpixelOrder, TextRendering, TextStated, TextStyle,
+    WidgetState, WindowState,
 };
 
 use crate::colors::{
@@ -1115,6 +1116,9 @@ pub(crate) struct Installed {
     pub(crate) capped: CappedNatives,
     pub(crate) caret_blink: Option<CursorBlink>,
     pub(crate) tooltip_delay: Option<Duration>,
+    /// gpui's mode for the theme's text rendering; `None` where it states
+    /// none ([`text_rendering_mode_of`]).
+    pub(crate) text_rendering: Option<TextRenderingMode>,
     /// Whether the platform shows its focus ring for keyboard focus only,
     /// and the ring has a width.
     pub(crate) keyboard_focus_band: bool,
@@ -1150,9 +1154,32 @@ impl Installed {
                 r.caret.blink_timeout_ms,
             ),
             tooltip_delay: tooltip_show_delay(r),
+            text_rendering: text_rendering_mode_of(&r.typography.rendering),
             keyboard_focus_band: r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
                 && focus_ring_width(r)? > 0.0,
         })
+    }
+}
+
+/// gpui's text rendering mode for the theme's `rendering`: an LCD subpixel
+/// order, or subpixel antialiasing, is `Subpixel`; greyscale antialiasing,
+/// or no LCD order with antialiasing on, is `Grayscale`; antialiasing off is
+/// `Grayscale` too, whatever the order, as a glyph without antialiasing has
+/// no coverage to split into colours and gpui has no mode without
+/// antialiasing. `None` where the theme states neither. Hinting and
+/// smoothing have no mode in gpui and are not read; the subpixel order
+/// itself is the platform's, the mode only switches LCD on or off.
+pub(crate) fn text_rendering_mode_of(rendering: &TextRendering) -> Option<TextRenderingMode> {
+    let lcd_order = matches!(
+        rendering.subpixel_order,
+        Some(SubpixelOrder::Rgb | SubpixelOrder::Bgr | SubpixelOrder::Vrgb | SubpixelOrder::Vbgr)
+    );
+    match rendering.antialiasing {
+        Some(Antialiasing::None) => Some(TextRenderingMode::Grayscale),
+        Some(Antialiasing::Subpixel) => Some(TextRenderingMode::Subpixel),
+        _ if lcd_order => Some(TextRenderingMode::Subpixel),
+        Some(Antialiasing::Grayscale) => Some(TextRenderingMode::Grayscale),
+        _ => None,
     }
 }
 
@@ -1199,7 +1226,10 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 ///    application-wide `TooltipDefaults` show delay, keeping the grace period
 ///    installed; where the theme states no delay, the application's comes back:
 ///    the one installed before the connector's first write, or set by the
-///    application since (gpui-base's 500 ms where it set none);
+///    application since (gpui-base's 500 ms where it set none); and installs
+///    the theme's text rendering as the `App`'s text rendering mode, or the
+///    application's where the theme states none (*The text rendering*
+///    below);
 /// 8. installs, once per `App`, the observer that, whenever upstream rebuilds
 ///    the theme (a `Theme::change` or `sync_system_appearance` mode switch among
 ///    them), restores the 12 base-palette colours a `ThemeConfig` cannot carry
@@ -1273,6 +1303,19 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// switch through `Theme::change` or `sync_system_appearance` keeps the blink
 /// of the variant `apply` installed, and [`crate::apply_accessibility`]
 /// leaves it.
+///
+/// The text rendering: where the theme states one (`typography.rendering`,
+/// which a reader of the system fills: KDE's from `kdeglobals`), an LCD
+/// subpixel order or subpixel antialiasing is gpui's `Subpixel` mode, and
+/// greyscale antialiasing, or antialiasing off, is `Grayscale`
+/// (`App::set_text_rendering_mode`, one mode for every window of the `App`).
+/// gpui has no mode without antialiasing, so antialiasing off keeps smoothed
+/// edges, without LCD colour; it obeys no hinting, and the subpixel order is
+/// the platform's, the mode only switches LCD on or off. Where the theme
+/// states none, the application's mode comes back: the one set before the
+/// connector's first write, or by the application since (gpui's
+/// `PlatformDefault` where it set none), told apart by value as the blink
+/// is. A mode switch through `Theme::change` keeps it.
 ///
 /// The theme carries the context it was resolved for, so no accessibility
 /// preferences are passed: reduced motion is requested where its motion is

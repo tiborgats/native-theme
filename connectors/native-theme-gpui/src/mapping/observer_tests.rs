@@ -7,16 +7,17 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Hsla, TestAppContext, px};
+use gpui::{App, Hsla, TestAppContext, TextRenderingMode, px};
 use gpui_base::input::CursorBlink;
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeColor, ThemeMode, ThemeToken};
 use native_theme::{
-    ButtonQuery, Color, ListRule, MotionPreference, Paint, Palette, PartPatch, Preset,
-    ResolvedTheme, Theme, ThemeContext, ThemePatch, WidgetState, WindowState,
+    Antialiasing, ButtonQuery, Color, ListRule, MotionPreference, Paint, Palette, PartPatch,
+    Preset, ResolvedTheme, SubpixelOrder, TextRendering, Theme, ThemeContext, ThemePatch,
+    WidgetState, WindowState,
 };
 
-use super::{Installed, apply, fill, to_theme};
+use super::{Installed, apply, fill, text_rendering_mode_of, to_theme};
 use crate::{
     AccessibilityPreferences, ActiveNativeTheme as _, NativeTheme, StoredVariant,
     apply_accessibility, base_overrides_for, colors, repair_base_palette,
@@ -1499,4 +1500,115 @@ fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_fro
     assert_eq!(resizable.handle, Some(theme.border));
     assert!(base_overrides_for(&NativeTheme::default(), false, Some(&theme)).is_none());
     Ok(())
+}
+
+/// `TextRendering` of an antialiasing and a subpixel order alone.
+fn rendering(aa: Option<Antialiasing>, order: Option<SubpixelOrder>) -> TextRendering {
+    TextRendering::new(aa, None, order, None)
+}
+
+/// G16: each answer of `typography.rendering` and gpui's mode for it: an
+/// LCD order or subpixel antialiasing is `Subpixel`, unless antialiasing is
+/// off, which is `Grayscale`, as greyscale antialiasing and no LCD order
+/// with antialiasing on are; nothing stated is no mode.
+#[test]
+fn text_rendering_maps_each_answer() {
+    use Antialiasing as Aa;
+    use SubpixelOrder as Order;
+    let cases = [
+        (
+            Some(Aa::Subpixel),
+            Some(Order::Rgb),
+            Some(TextRenderingMode::Subpixel),
+        ),
+        (
+            Some(Aa::Grayscale),
+            Some(Order::None),
+            Some(TextRenderingMode::Grayscale),
+        ),
+        (
+            Some(Aa::None),
+            Some(Order::Vbgr),
+            Some(TextRenderingMode::Grayscale),
+        ),
+        (None, None, None),
+        (None, Some(Order::Bgr), Some(TextRenderingMode::Subpixel)),
+        (Some(Aa::Subpixel), None, Some(TextRenderingMode::Subpixel)),
+        (
+            Some(Aa::Subpixel),
+            Some(Order::None),
+            Some(TextRenderingMode::Subpixel),
+        ),
+        (
+            Some(Aa::Grayscale),
+            Some(Order::Vrgb),
+            Some(TextRenderingMode::Subpixel),
+        ),
+        (None, Some(Order::None), None),
+    ];
+    for (aa, order, mode) in cases {
+        assert_eq!(
+            text_rendering_mode_of(&rendering(aa, order)),
+            mode,
+            "antialiasing {aa:?}, order {order:?}"
+        );
+    }
+}
+
+/// kde-breeze light with `rendering` as its text rendering.
+fn breeze_rendering(rendering: TextRendering) -> ResolvedTheme {
+    let mut r = resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.typography.rendering = rendering;
+    r
+}
+
+/// G16: `apply` installs the mode of the theme's stated rendering.
+#[gpui::test]
+fn apply_installs_the_themes_text_rendering(cx: &mut TestAppContext) {
+    let grey = breeze_rendering(rendering(
+        Some(Antialiasing::Grayscale),
+        Some(SubpixelOrder::None),
+    ));
+    let ran = cx.update(|cx| -> TestResult {
+        assert_eq!(cx.text_rendering_mode(), TextRenderingMode::PlatformDefault);
+        apply(&grey, cx)?;
+        assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        Ok(())
+    });
+    passes(ran);
+}
+
+/// G16: a theme that states no rendering keeps the application's own mode,
+/// set before the first `apply` or between two, and replaces only what an
+/// earlier `apply` wrote.
+#[gpui::test]
+fn an_applications_own_text_rendering_is_kept(cx: &mut TestAppContext) {
+    let unstated = breeze_rendering(TextRendering::default());
+    let lcd = breeze_rendering(rendering(
+        Some(Antialiasing::Subpixel),
+        Some(SubpixelOrder::Rgb),
+    ));
+    let ran = cx.update(|cx| -> TestResult {
+        cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+        apply(&unstated, cx)?;
+        assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        apply(&lcd, cx)?;
+        assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Subpixel);
+        apply(&unstated, cx)?;
+        assert_eq!(
+            cx.text_rendering_mode(),
+            TextRenderingMode::Grayscale,
+            "the application's, after a theme that states none"
+        );
+        apply(&lcd, cx)?;
+        cx.set_text_rendering_mode(TextRenderingMode::PlatformDefault);
+        apply(&unstated, cx)?;
+        assert_eq!(
+            cx.text_rendering_mode(),
+            TextRenderingMode::PlatformDefault,
+            "the mode the application set between two applies"
+        );
+        Ok(())
+    });
+    passes(ran);
 }

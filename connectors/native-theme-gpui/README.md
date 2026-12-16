@@ -886,6 +886,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target
   (macOS, iOS and Android), never under reduced motion, and hands the wheel on
   at an area's end.
+- **Text rendering:** `apply` sets the `App`'s text rendering mode from the
+  theme's `typography.rendering` (KDE's from `kdeglobals`): LCD where it
+  states a subpixel order or subpixel antialiasing, greyscale otherwise, and
+  greyscale for antialiasing off too, as gpui has no mode without
+  antialiasing (the edges stay smoothed). gpui obeys no hinting: its Linux
+  text systems rasterise hinted and lay out unhinted whatever the setting
+  (gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.23 `cosmic_text_system.rs`,
+  `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
+  platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
+  the theme only switches LCD on or off. A theme that states no rendering,
+  as every bundled preset, leaves the application's mode.
 - **Observer assumptions:** `apply` assumes it owns `gpui_base::Theme` and the
   12 private base-palette fields; loading a theme via `ThemeRegistry` under the
   same display name replaces the connector's colours.

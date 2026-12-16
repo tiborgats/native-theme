@@ -912,14 +912,17 @@ alpha is 0.0625 (quart) and the popover's 0.5 (quad), gone at the end, at once u
 
 ### G16. Window and font rendering
 
-Ends 31, 3077, L214, exceptions 174, 424, 869.
+Ends 31, 3077, L214. The exception groups at 174, 424 and 869 stay with a new reason: they are the preset run's, where
+no rendering is stated.
 
-- **31, 174, 424, 869:** `apply` calls `App::set_text_rendering_mode` from `typography.rendering`: LCD order stated:
-  `Subpixel`; antialiasing on and no LCD: `Grayscale`; unstated: `PlatformDefault`. Only what `apply` wrote is
-  replaced later, as with the caret's blink. **Hinting** cannot be obeyed: gpui's Linux text system rasterises every
-  glyph with hinting on and lays text out without it, both literals (`gpui_renderer_wgpu` `cosmic_text_system.rs`, gpui-pre-wgpu's at 0.13.0); no call
-  reaches them. Antialiasing switched off has no mode either. That is this row's `[toolkit]` part, with the trial of
-  *Open* 8.
+- **31, 174, 424, 869:** `apply` calls `App::set_text_rendering_mode` from `typography.rendering`: LCD order stated
+  and antialiasing not off: `Subpixel`; antialiasing on and no LCD, or antialiasing off: `Grayscale`; unstated: the
+  application's own, `PlatformDefault` where it set none. Only what `apply` wrote is replaced later, as with the
+  caret's blink. **Hinting** cannot be obeyed: gpui's Linux text system rasterises every glyph with hinting on and
+  lays text out without it, both literals (`cosmic_text_system.rs` of gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu
+  0.1.23, `rasterize_glyph`, `layout_line_no_separators`); no call reaches them. Antialiasing switched off has no mode
+  either: `Grayscale` obeys its half, no colour at the edges, and the edges stay smoothed. Both are this row's
+  `[toolkit]` part, with the trial of *Open* 8.
 - **3077, L214:** only where the application draws its own frame; by default KWin draws it, and the showcase asks for
   that. Component's frame has room for 20 px of shadow (`window_border.rs`, `SHADOW_SIZE`), KWin's needs about 80 (K6:
   48 blur, 12 down). *Open* 9 decides.
@@ -929,8 +932,8 @@ Ends 31, 3077, L214, exceptions 174, 424, 869.
   shadow with any edge (`window_border.rs`). Where *Open* 9 fails and component's frame stays, these tiled differences
   stay with it.
 
-**Tests.** The mode after `apply` for the four answers; an application's own mode kept; the frame's corners, line and
-shadow in each window state.
+**Tests.** The mode after `apply` for the five answers (LCD, grey, antialiasing off, unstated, an order alone); an
+application's own mode kept; the frame's corners, line and shadow in each window state.
 
 ### G17. Group box, message, tag, badge, breadcrumb, the sidebar's width
 
