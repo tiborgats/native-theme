@@ -197,7 +197,7 @@ impl ToggleLook {
 
     /// The passes that paint the indicator's fill and line at `state`, its
     /// fades where `fades` left them.
-    fn passes(&self, fades: &Fades, state: WidgetState) -> Vec<IndicatorPass> {
+    pub(super) fn passes(&self, fades: &Fades, state: WidgetState) -> Vec<IndicatorPass> {
         let (runs, drawn) = match &self.fades {
             Some(runs) => (runs.fades(), fades.drawn(runs, state)),
             None => (&[][..], Vec::new()),

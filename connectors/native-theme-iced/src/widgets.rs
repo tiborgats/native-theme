@@ -20,6 +20,8 @@ mod combo_box;
 mod drop_down;
 mod list;
 mod mark;
+#[cfg(test)]
+mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
 mod row;

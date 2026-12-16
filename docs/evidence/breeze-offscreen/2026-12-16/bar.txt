@@ -1,0 +1,791 @@
+# bar.txt = run11b/counts.txt, but q11 light and test sl_enter_tab50 keep run 9's run, as run 11b's Qc names counts_no_h.txt for its 670 lines (the h_event run, 22/23 in test, has a reading that needs a 20 ms shift: a late tick, Qb).
+# run11b analyse13.py (design run 11b, M1b, 2026-12-16): analyse12.py with design run 11b's rulings (prep/run11-pre.md "Settled run 11b"; this script's header) replayed over every measured line; per line the readings explained by ruling 10's criterion as amended again (shifts d_i of 0, 2 .. 16 ms per event, in order; a model colour within 2 steps on every channel at a whole ms t, ms - 34 <= t <= ms + 1 of the shifted replay), of the readings; r10 = those run 10's rule explains (all shifts equal), sh = those only unequal shifts explain, dmax = the largest shift they needed; worst = the smallest difference left at the worst reading; um = readings whose look no settled picture measured; gap = the largest gap between two frames of the run chosen.
+# Qc and G6: of a line's runs (same script kind, scheme, scale and line) those that read every probe some run of the line reads are the candidates; the evidence is the candidate with the smallest largest gap, ties the earlier file; `runs` lists every candidate as file:gap, `fewer probes` the runs that are none. hd_*, sp_* (m3) and tog_* (m2) from the *_g7_* files alone; quick_space left out (G4); q12's `held` left out (ruling 3).
+# This count is the bar (ruling 10 amended again): a lane explains at least as many readings of each line.
+## h_event [dark_x1]
+sb_focused_enter_handle                     27/ 27 (worst 0; gap 10 ms) scrollbar.thumb | run11-pre/out_h_event_dark_x1_r3.json | runs out_h_event_dark_x1_r1:11, out_h_event_dark_x1_r2:11, out_h_event_dark_x1_r3:10 | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## h_event [light_x1]
+sb_focused_enter_handle                     27/ 27 (worst 0; gap 10 ms) scrollbar.thumb | run11-pre/out_h_event_light_x1_r1.json | runs out_h_event_light_x1_r1:10, out_h_event_light_x1_r2:10, out_h_event_light_x1_r3:12 | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## h_event [test_x1]
+sb_focused_enter_handle                     27/ 27 (worst 0; gap 9 ms) scrollbar.thumb | run11-pre/out_h_event_test_x1_r1.json | runs out_h_event_test_x1_r1:9, out_h_event_test_x1_r2:16, out_h_event_test_x1_r3:11 | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## m1 [dark_x1]
+btn_enter                                   72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_leave                                   72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_press                                   72/ 72 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_release_long                            74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_click_30                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json | fewer probes out_h1_button_dark_x1_r1:5 (bg), out_h1_button_dark_x1_r2:11 (bg), out_h1_button_dark_x1_r3:5 (bg)
+btn_click_50                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json | fewer probes out_h1_button_dark_x1_r1:6 (bg), out_h1_button_dark_x1_r2:12 (bg), out_h1_button_dark_x1_r3:11 (bg) | r10 72, sh 2, dmax 12 ms
+btn_click_80                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json | fewer probes out_h1_button_dark_x1_r1:6 (bg), out_h1_button_dark_x1_r2:13 (bg), out_h1_button_dark_x1_r3:5 (bg) | r10 72, sh 2, dmax 12 ms
+btn_enter_press50                           84/ 84 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_release_leave50                         72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_leave_enter50                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_tab_in                                  54/ 54 (worst 0; gap 15 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_tab_out                                 56/ 56 (worst 0; gap 22 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_enter_tab50                             68/ 68 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_leave_focused_then_unfocus50            66/ 66 (worst 0; gap 13 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_space_press                             38/ 38 (worst 0; gap 80 ms) button.body | design-run-8/out_m1_dark_x1.json
+btn_space_release                           51/ 52 (worst 6; gap 24 ms) button.body | design-run-8/out_m1_dark_x1.json | fewer probes out_h1_button_dark_x1_r1:10 (bg), out_h1_button_dark_x1_r2:5 (bg), out_h1_button_dark_x1_r3:5 (bg)
+btn_space_50                                68/ 68 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_dark_x1.json | fewer probes out_h1_button_dark_x1_r1:7 (bg), out_h1_button_dark_x1_r2:5 (bg), out_h1_button_dark_x1_r3:5 (bg) | r10 65, sh 3, dmax 14 ms
+cb_enter                                    60/ 60 (worst 0; gap 17 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_enter_press50_release100                 78/ 78 (worst 0; gap 14 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_enter_click50                            68/ 68 (worst 0; gap 31 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_enter_leave50_enter80                    66/ 66 (worst 0; gap 15 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_enter_tab50                              62/ 62 (worst 0; gap 57 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_tab_enter50                              60/ 60 (worst 0; gap 10 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_hover_press                              74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_hover_release                            74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_checked_click_leave50                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_space_enter50                            62/ 62 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+ed_enter                                    34/ 34 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_leave                                    35/ 35 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_hover_click                              37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_focus_hover_unfocus                      37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_enter_click50                            36/ 36 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_tab_in                                   28/ 28 (worst 0; gap 13 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_tab_out                                  35/ 35 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_tab_enter50                              30/ 30 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_focus_hover_leave                        38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_leave_tab50                              32/ 32 (worst 0; gap 56 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+ed_unfocus_leave50                          38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_dark_x1.json
+sl_enter                                    38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_leave                                    38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_tab_in                                   31/ 31 (worst 0; gap 10 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_focus_enter                              36/ 36 (worst 0; gap 10 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_focus_leave                              37/ 37 (worst 0; gap 10 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_enter_tab50                              31/ 31 (worst 0; gap 60 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_tab_enter50                              32/ 32 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_dark_x1.json
+sl_focus_hover_leave_unfocus50              37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_dark_x1.json | runs out_m1_dark_x1:9, out_h_event_dark_x1_r1:9, out_h_event_dark_x1_r2:28, out_h_event_dark_x1_r3:12 | r10 36, sh 1, dmax 10 ms
+## m1 [light_x1]
+btn_enter                                   76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_leave                                   76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_press                                   60/ 60 (worst 0; gap 15 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_release_long                            68/ 68 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_click_30                                66/ 66 (worst 0; gap 12 ms) button.body | design-run-8/out_m1_light_x1.json | fewer probes out_h1_button_light_x1_r1:6 (bg), out_h1_button_light_x1_r2:5 (bg), out_h1_button_light_x1_r3:5 (bg) | r10 64, sh 2, dmax 10 ms
+btn_click_50                                66/ 66 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_light_x1.json | fewer probes out_h1_button_light_x1_r1:7 (bg), out_h1_button_light_x1_r2:7 (bg), out_h1_button_light_x1_r3:5 (bg) | r10 65, sh 1, dmax 12 ms
+btn_click_80                                70/ 70 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_light_x1.json | fewer probes out_h1_button_light_x1_r1:9 (bg), out_h1_button_light_x1_r2:8 (bg), out_h1_button_light_x1_r3:5 (bg) | r10 65, sh 5, dmax 14 ms
+btn_enter_press50                           76/ 76 (worst 0; gap 13 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_release_leave50                         66/ 66 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_leave_enter50                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_tab_in                                  62/ 62 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_tab_out                                 74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_enter_tab50                             72/ 72 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_leave_focused_then_unfocus50            72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_space_press                             56/ 56 (worst 0; gap 64 ms) button.body | design-run-8/out_m1_light_x1.json
+btn_space_release                           66/ 66 (worst 0; gap 12 ms) button.body | design-run-8/out_m1_light_x1.json | fewer probes out_h1_button_light_x1_r1:8 (bg), out_h1_button_light_x1_r2:5 (bg), out_h1_button_light_x1_r3:5 (bg)
+btn_space_50                                68/ 68 (worst 0; gap 12 ms) button.body | design-run-8/out_m1_light_x1.json | fewer probes out_h1_button_light_x1_r1:10 (bg), out_h1_button_light_x1_r2:7 (bg), out_h1_button_light_x1_r3:5 (bg) | r10 65, sh 3, dmax 14 ms
+cb_enter                                    62/ 62 (worst 0; gap 24 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_press50_release100                 82/ 82 (worst 0; gap 10 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_click50                            58/ 58 (worst 0; gap 85 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | r10 57, sh 1, dmax 14 ms | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_leave50_enter80                    66/ 66 (worst 0; gap 13 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_tab50                              62/ 62 (worst 0; gap 61 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_tab_enter50                              64/ 64 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_press                              74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_release                            74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_checked_click_leave50                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_space_enter50                            62/ 62 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+ed_enter                                    36/ 36 (worst 0; gap 12 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_leave                                    38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_hover_click                              38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_focus_hover_unfocus                      38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_enter_click50                            38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_tab_in                                   31/ 31 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_tab_out                                  38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_tab_enter50                              31/ 31 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_focus_hover_leave                        35/ 35 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_leave_tab50                              32/ 32 (worst 0; gap 56 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+ed_unfocus_leave50                          37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1.json
+sl_enter                                    36/ 36 (worst 0; gap 12 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_leave                                    38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_tab_in                                   32/ 32 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_focus_enter                              37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_focus_leave                              37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_enter_tab50                              32/ 32 (worst 0; gap 60 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_tab_enter50                              32/ 32 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json
+sl_focus_hover_leave_unfocus50              36/ 36 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1.json | runs out_m1_light_x1:9, out_h_event_light_x1_r1:9, out_h_event_light_x1_r2:10, out_h_event_light_x1_r3:11 | r10 35, sh 1, dmax 12 ms
+## m1 [light_x1_rtl]
+btn_enter                                   70/ 70 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:10, out_m1_light_x1_rtl:11
+btn_leave                                   72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:11
+btn_press                                   76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_release_long                            76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:10
+btn_click_30                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:11
+btn_click_50                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:10 | r10 73, sh 1, dmax 12 ms
+btn_click_80                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | r10 71, sh 3, dmax 12 ms
+btn_enter_press50                           86/ 86 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_release_leave50                         74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:11
+btn_leave_enter50                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_tab_in                                  62/ 62 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:27
+btn_tab_out                                 74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_enter_tab50                             74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_leave_focused_then_unfocus50            74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:10
+btn_space_press                             74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_space_release                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+btn_space_50                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | r10 73, sh 1, dmax 12 ms
+cb_enter                                    76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_press50_release100                 84/ 84 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_click50                            84/ 84 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_leave50_enter80                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_tab50                              62/ 62 (worst 0; gap 57 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:57, out_m1_light_x1_rtl:57 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_tab_enter50                              64/ 64 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:12, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_press                              76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:33, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_release                            76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:47, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_checked_click_leave50                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:50, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_space_enter50                            62/ 62 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:32, out_m1_light_x1_rtl:9 | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+ed_enter                                    34/ 34 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:10, out_m1_light_x1_rtl:10
+ed_leave                                    37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:12, out_m1_light_x1_rtl:9
+ed_hover_click                              36/ 36 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:11, out_m1_light_x1_rtl:19
+ed_focus_hover_unfocus                      28/ 28 (worst 0; gap 21 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:21, out_m1_light_x1_rtl:74
+ed_enter_click50                            35/ 35 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:17, out_m1_light_x1_rtl:10
+ed_tab_in                                   27/ 27 (worst 0; gap 12 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:12, out_m1_light_x1_rtl:44
+ed_tab_out                                  34/ 34 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:11, out_m1_light_x1_rtl:40
+ed_tab_enter50                              26/ 26 (worst 0; gap 22 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:47, out_m1_light_x1_rtl:22
+ed_focus_hover_leave                        30/ 30 (worst 0; gap 29 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:29, out_m1_light_x1_rtl:53
+ed_leave_tab50                              13/ 14 (worst 42; gap 86 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:86, out_m1_light_x1_rtl:108
+ed_unfocus_leave50                          37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:32 | r10 34, sh 3, dmax 2 ms
+sl_enter                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:10, out_m1_light_x1_rtl:9
+sl_leave                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+sl_tab_in                                   32/ 32 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl.json | runs out_m1_light_x1_rtl_run1:10, out_m1_light_x1_rtl:9
+sl_focus_enter                              38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+sl_focus_leave                              38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+sl_enter_tab50                              31/ 31 (worst 0; gap 57 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:57, out_m1_light_x1_rtl:61
+sl_tab_enter50                              32/ 32 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:9, out_m1_light_x1_rtl:9
+sl_focus_hover_leave_unfocus50              35/ 35 (worst 0; gap 12 ms) slider.thumb | design-run-8/out_m1_light_x1_rtl_run1.json | runs out_m1_light_x1_rtl_run1:12, out_m1_light_x1_rtl:12 | r10 34, sh 1, dmax 14 ms
+## m1 [light_x2]
+btn_enter                                   74/ 74 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_leave                                   74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_press                                   74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_release_long                            72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_click_30                                76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json | fewer probes out_h1_button_light_x2_r1:6 (bg), out_h1_button_light_x2_r2:5 (bg), out_h1_button_light_x2_r3:7 (bg)
+btn_click_50                                74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json | fewer probes out_h1_button_light_x2_r1:7 (bg), out_h1_button_light_x2_r2:5 (bg), out_h1_button_light_x2_r3:5 (bg) | r10 73, sh 1, dmax 12 ms
+btn_click_80                                74/ 74 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_light_x2.json | fewer probes out_h1_button_light_x2_r1:7 (bg), out_h1_button_light_x2_r2:5 (bg), out_h1_button_light_x2_r3:5 (bg) | r10 70, sh 4, dmax 14 ms
+btn_enter_press50                           86/ 86 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_release_leave50                         74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_leave_enter50                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_tab_in                                  62/ 62 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_tab_out                                 74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_enter_tab50                             72/ 72 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_leave_focused_then_unfocus50            74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_space_press                             74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json
+btn_space_release                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json | fewer probes out_h1_button_light_x2_r1:8 (bg), out_h1_button_light_x2_r2:5 (bg), out_h1_button_light_x2_r3:5 (bg)
+btn_space_50                                76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_light_x2.json | fewer probes out_h1_button_light_x2_r1:7 (bg), out_h1_button_light_x2_r2:5 (bg), out_h1_button_light_x2_r3:5 (bg) | r10 75, sh 1, dmax 12 ms
+cb_enter                                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_press50_release100                 84/ 84 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_click50                            86/ 86 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_leave50_enter80                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_enter_tab50                              58/ 58 (worst 0; gap 62 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_tab_enter50                              56/ 56 (worst 0; gap 12 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_press                              66/ 66 (worst 0; gap 11 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_hover_release                            72/ 72 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_checked_click_leave50                    74/ 74 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_space_enter50                            60/ 60 (worst 0; gap 10 ms) checkbox / radio | design-run-8/out_m1_light_x2.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+ed_enter                                    36/ 36 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_leave                                    36/ 36 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_hover_click                              34/ 34 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_focus_hover_unfocus                      37/ 37 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_enter_click50                            36/ 36 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_tab_in                                   30/ 30 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_tab_out                                  34/ 34 (worst 0; gap 11 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_tab_enter50                              30/ 30 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_focus_hover_leave                        34/ 34 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_leave_tab50                              30/ 30 (worst 0; gap 56 ms) input.field / list.container | design-run-8/out_m1_light_x2.json
+ed_unfocus_leave50                          37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_light_x2.json | r10 34, sh 3, dmax 2 ms
+sl_enter                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_leave                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_tab_in                                   28/ 28 (worst 0; gap 12 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_focus_enter                              34/ 34 (worst 0; gap 11 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_focus_leave                              36/ 36 (worst 0; gap 10 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_enter_tab50                              31/ 31 (worst 0; gap 56 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_tab_enter50                              31/ 31 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x2.json
+sl_focus_hover_leave_unfocus50              37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_light_x2.json | r10 36, sh 1, dmax 10 ms
+## m1 [test_x1]
+btn_enter                                   70/ 70 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_leave                                   70/ 70 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_press                                   74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_release_long                            74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_click_30                                64/ 64 (worst 0; gap 14 ms) button.body | design-run-8/out_m1_test_x1.json | fewer probes out_h1_button_test_x1_r1:6 (bg), out_h1_button_test_x1_r2:6 (bg), out_h1_button_test_x1_r3:5 (bg) | r10 63, sh 1, dmax 10 ms
+btn_click_50                                68/ 68 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_test_x1.json | fewer probes out_h1_button_test_x1_r1:5 (bg), out_h1_button_test_x1_r2:5 (bg), out_h1_button_test_x1_r3:5 (bg) | r10 65, sh 3, dmax 14 ms
+btn_click_80                                66/ 66 (worst 0; gap 14 ms) button.body | design-run-8/out_m1_test_x1.json | fewer probes out_h1_button_test_x1_r1:6 (bg), out_h1_button_test_x1_r2:6 (bg), out_h1_button_test_x1_r3:5 (bg) | r10 62, sh 4, dmax 14 ms
+btn_enter_press50                           86/ 86 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_release_leave50                         74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_leave_enter50                           74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_tab_in                                  64/ 64 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_tab_out                                 76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_enter_tab50                             74/ 74 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_leave_focused_then_unfocus50            74/ 74 (worst 0; gap 10 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_space_press                             74/ 74 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json
+btn_space_release                           76/ 76 (worst 0; gap 9 ms) button.body | design-run-8/out_m1_test_x1.json | fewer probes out_h1_button_test_x1_r1:6 (bg), out_h1_button_test_x1_r2:6 (bg), out_h1_button_test_x1_r3:5 (bg)
+btn_space_50                                70/ 70 (worst 0; gap 11 ms) button.body | design-run-8/out_m1_test_x1.json | fewer probes out_h1_button_test_x1_r1:6 (bg), out_h1_button_test_x1_r2:13 (bg), out_h1_button_test_x1_r3:5 (bg) | r10 69, sh 1, dmax 12 ms
+cb_enter                                    76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_enter_press50_release100                 86/ 86 (worst 0; gap 15 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_enter_click50                            88/ 88 (worst 0; gap 10 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_enter_leave50_enter80                    76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_enter_tab50                              64/ 64 (worst 0; gap 57 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_tab_enter50                              64/ 64 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_hover_press                              76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_hover_release                            76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_checked_click_leave50                    76/ 76 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_space_enter50                            62/ 62 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m1_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+ed_enter                                    37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_leave                                    38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_hover_click                              38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_focus_hover_unfocus                      37/ 37 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_enter_click50                            38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_tab_in                                   31/ 31 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_tab_out                                  38/ 38 (worst 0; gap 9 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_tab_enter50                              30/ 30 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_focus_hover_leave                        35/ 35 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_leave_tab50                              32/ 32 (worst 0; gap 57 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+ed_unfocus_leave50                          36/ 36 (worst 0; gap 10 ms) input.field / list.container | design-run-8/out_m1_test_x1.json
+sl_enter                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_leave                                    37/ 37 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_tab_in                                   14/ 15 (worst 20; gap 77 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_focus_enter                              35/ 35 (worst 0; gap 10 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_focus_leave                              29/ 29 (worst 0; gap 32 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_enter_tab50                              19/ 19 (worst 0; gap 74 ms) slider.thumb | design-run-8/out_m1_test_x1.json | r10 17, sh 2, dmax 10 ms
+sl_tab_enter50                              24/ 24 (worst 0; gap 20 ms) slider.thumb | design-run-8/out_m1_test_x1.json
+sl_focus_hover_leave_unfocus50              38/ 38 (worst 0; gap 9 ms) slider.thumb | design-run-8/out_m1_test_x1.json | runs out_m1_test_x1:9, out_h_event_test_x1_r1:14, out_h_event_test_x1_r2:34, out_h_event_test_x1_r3:12 | r10 36, sh 2, dmax 8 ms
+## m2 [dark_x1]
+cb_settled_leave_enter30                    44/ 44 (worst 0; gap 24 ms) checkbox / radio | design-run-8/out_m2_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+cb_settled_leave_enter60                    28/ 28 (worst 0; gap 56 ms) checkbox / radio | design-run-8/out_m2_dark_x1.json | fill Cdown #2c5065 (pressed-checks-2, H2)
+tool_flat_enter                             66/ 66 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_dark_x1.json
+tool_flat_leave                             64/ 64 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_dark_x1.json
+tool_flat_press_release150                 100/100 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_dark_x1.json
+tool_plain_enter                            64/ 64 (worst 0; gap 10 ms) button.body | design-run-8/out_m2_dark_x1.json
+tool_plain_leave                            64/ 64 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_dark_x1.json
+tool_plain_press_release150                100/100 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_dark_x1.json
+combo_enter                                 60/ 60 (worst 0; gap 10 ms) at once (combo) | design-run-8/out_m2_dark_x1.json
+combo_leave                                 64/ 64 (worst 0; gap 10 ms) at once (combo) | design-run-8/out_m2_dark_x1.json
+tab_enter                                   32/ 32 (worst 0; gap 9 ms) tab.tab | design-run-8/out_m2_dark_x1.json
+tab_leave                                   31/ 31 (worst 0; gap 11 ms) tab.tab | design-run-8/out_m2_dark_x1.json
+tog_setchecked_false                        99/ 99 (worst 0; gap 9 ms) button.body | run10-pre/out_m2_g7_dark_x1_r1.json | runs out_m2_g7_dark_x1_r1:9, out_m2_g7_dark_x1_r2:111, out_m2_g7_dark_x1_r3:40
+tog_setchecked_true                         84/ 84 (worst 0; gap 28 ms) button.body | run10-pre/out_m2_g7_dark_x1_r1.json | runs out_m2_g7_dark_x1_r1:28, out_m2_g7_dark_x1_r2:107, out_m2_g7_dark_x1_r3:32
+tog_click_on                               150/150 (worst 0; gap 9 ms) button.body | run10-pre/out_m2_g7_dark_x1_r2.json | runs out_m2_g7_dark_x1_r1:12, out_m2_g7_dark_x1_r2:9, out_m2_g7_dark_x1_r3:14
+tog_click_off                              147/147 (worst 0; gap 12 ms) button.body | run10-pre/out_m2_g7_dark_x1_r2.json | runs out_m2_g7_dark_x1_r1:17, out_m2_g7_dark_x1_r2:12, out_m2_g7_dark_x1_r3:105
+## m2 [light_x1]
+cb_settled_leave_enter30                    66/ 66 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m2_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_settled_leave_enter60                    66/ 66 (worst 0; gap 9 ms) checkbox / radio | design-run-8/out_m2_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+tool_flat_enter                             64/ 64 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_light_x1.json
+tool_flat_leave                             66/ 66 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_light_x1.json
+tool_flat_press_release150                  96/ 96 (worst 0; gap 10 ms) button.body | design-run-8/out_m2_light_x1.json
+tool_plain_enter                            66/ 66 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_light_x1.json
+tool_plain_leave                            64/ 64 (worst 0; gap 9 ms) button.body | design-run-8/out_m2_light_x1.json
+tool_plain_press_release150                 98/ 98 (worst 0; gap 10 ms) button.body | design-run-8/out_m2_light_x1.json
+combo_enter                                 60/ 60 (worst 0; gap 11 ms) at once (combo) | design-run-8/out_m2_light_x1.json
+combo_leave                                 62/ 62 (worst 0; gap 10 ms) at once (combo) | design-run-8/out_m2_light_x1.json
+tab_enter                                   32/ 32 (worst 0; gap 9 ms) tab.tab | design-run-8/out_m2_light_x1.json
+tab_leave                                   33/ 33 (worst 0; gap 9 ms) tab.tab | design-run-8/out_m2_light_x1.json
+tog_setchecked_false                        93/ 93 (worst 0; gap 9 ms) button.body | run10-pre/out_m2_g7_light_x1_r2.json | runs out_m2_g7_light_x1_r1:11, out_m2_g7_light_x1_r2:9, out_m2_g7_light_x1_r3:10
+tog_setchecked_true                         90/ 90 (worst 0; gap 11 ms) button.body | run10-pre/out_m2_g7_light_x1_r3.json | runs out_m2_g7_light_x1_r1:23, out_m2_g7_light_x1_r2:15, out_m2_g7_light_x1_r3:11
+tog_click_on                               141/141 (worst 0; gap 9 ms) button.body | run10-pre/out_m2_g7_light_x1_r3.json | runs out_m2_g7_light_x1_r1:11, out_m2_g7_light_x1_r2:69, out_m2_g7_light_x1_r3:9
+tog_click_off                              123/123 (worst 0; gap 23 ms) button.body | run10-pre/out_m2_g7_light_x1_r1.json | runs out_m2_g7_light_x1_r1:23, out_m2_g7_light_x1_r2:31, out_m2_g7_light_x1_r3:27
+## m3 [dark_x1]
+sb_enter_handle                             99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:10, out_m3_dark_x1:16, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:35, out_m3_dark_x1_r10_3:20 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_leave_handle                             96/ 96 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_m3_dark_x1_run1.json | runs out_m3_dark_x1_run1:9, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:15, out_m3_dark_x1_r10_3:30 | fewer probes out_h_event_dark_x1_r1:10 (h), out_h_event_dark_x1_r2:13 (h), out_h_event_dark_x1_r3:10 (h) | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_enter_groove                             99/ 99 (worst 0; gap 10 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:44, out_m3_dark_x1:19, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:10 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_groove_to_handle                         99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:53, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:11, out_m3_dark_x1_r10_3:14 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_handle_to_groove                         99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:59, out_m3_dark_x1:11, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:9 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_leave_groove                             99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_3.json | runs out_m3_dark_x1_run1:44, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:11, out_m3_dark_x1_r10_3:9 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_view_tab_in                              78/ 78 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_m3_dark_x1.json | runs out_m3_dark_x1_run1:80, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:18, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:10 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_view_tab_out                             96/ 96 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:30, out_m3_dark_x1:32, out_m3_dark_x1_r10_1:16, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:10 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_enter_tab50                              78/ 78 (worst 0; gap 56 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:99, out_m3_dark_x1:67, out_m3_dark_x1_r10_1:57, out_m3_dark_x1_r10_2:56, out_m3_dark_x1_r10_3:57 | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+sb_leave_unfocus50                          99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:52, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:11 | fewer probes out_h_event_dark_x1_r1:11 (h), out_h_event_dark_x1_r2:13 (h), out_h_event_dark_x1_r3:20 (h) | r10 97, sh 2, dmax 10 ms | h: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.971 k 0.030 over 4 looks (worst 0.5 steps); looks computed (H5)
+co_enter                                    66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_m3_dark_x1_run1.json | runs out_m3_dark_x1_run1:9, out_m3_dark_x1:9, out_m3_dark_x1_r10_1:13, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:18
+co_to_arrow                                 66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_m3_dark_x1_run1.json | runs out_m3_dark_x1_run1:9, out_m3_dark_x1:9, out_m3_dark_x1_r10_1:15, out_m3_dark_x1_r10_2:13, out_m3_dark_x1_r10_3:10
+co_arrow_to_field                           66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_m3_dark_x1_run1.json | runs out_m3_dark_x1_run1:9, out_m3_dark_x1:12, out_m3_dark_x1_r10_1:12, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:10
+co_leave                                    66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_m3_dark_x1_run1.json | runs out_m3_dark_x1_run1:9, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:16, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+co_tab_in                                   52/ 52 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:21, out_m3_dark_x1:13, out_m3_dark_x1_r10_1:11, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+co_tab_out                                  64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:37, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:11, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+co_enter_tab50                              54/ 54 (worst 0; gap 56 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_dark_x1_r10_3.json | runs out_m3_dark_x1_run1:61, out_m3_dark_x1:58, out_m3_dark_x1_r10_1:60, out_m3_dark_x1_r10_2:57, out_m3_dark_x1_r10_3:56
+co_tab_enter50                              52/ 52 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:12, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:13, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+co_unfocus_leave50                          60/ 60 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_dark_x1_r10_1.json | runs out_m3_dark_x1_run1:12, out_m3_dark_x1:12, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:10, out_m3_dark_x1_r10_3:10
+toolbutton_tab_in                           27/ 27 (worst 0; gap 9 ms) button.body | run10-pre/out_m3_dark_x1_r10_3.json | runs out_m3_dark_x1_run1:16, out_m3_dark_x1:11, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:12, out_m3_dark_x1_r10_3:9
+toolbutton_tab_out                          32/ 32 (worst 0; gap 9 ms) button.body | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:11, out_m3_dark_x1:10, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+tabbar_tab_in                               27/ 27 (worst 0; gap 9 ms) tab.tab | run10-pre/out_m3_dark_x1_r10_3.json | runs out_m3_dark_x1_run1:11, out_m3_dark_x1:11, out_m3_dark_x1_r10_1:16, out_m3_dark_x1_r10_2:22, out_m3_dark_x1_r10_3:9
+tabbar_tab_out                              32/ 32 (worst 0; gap 9 ms) tab.tab | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:85, out_m3_dark_x1:11, out_m3_dark_x1_r10_1:10, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+dis_button_disable                          99/ 99 (worst 0; gap 9 ms) at once (disable) | c7-open/out_m3_dark_x1.json | runs out_m3_dark_x1_run1:13, out_m3_dark_x1:9, out_m3_dark_x1_r10_1:9, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+dis_button_enable                           99/ 99 (worst 0; gap 9 ms) at once (disable) | c7-open/out_m3_dark_x1.json | runs out_m3_dark_x1_run1:22, out_m3_dark_x1:9, out_m3_dark_x1_r10_1:38, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+dis_edit_disable                            96/ 96 (worst 0; gap 9 ms) at once (disable) | c7-open/out_m3_dark_x1.json | runs out_m3_dark_x1_run1:10, out_m3_dark_x1:9, out_m3_dark_x1_r10_1:29, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+dis_edit_enable                             99/ 99 (worst 0; gap 9 ms) at once (disable) | run10-pre/out_m3_dark_x1_r10_2.json | runs out_m3_dark_x1_run1:10, out_m3_dark_x1:11, out_m3_dark_x1_r10_1:11, out_m3_dark_x1_r10_2:9, out_m3_dark_x1_r10_3:9
+hd_first_enter_section2                     90/ 90 (worst 0; gap 14 ms) list.header | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:21, out_m3_g7_dark_x1_r2:29, out_m3_g7_dark_x1_r3:14
+hd_enter                                    93/ 93 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:12, out_m3_g7_dark_x1_r2:23, out_m3_g7_dark_x1_r3:10
+hd_leave                                    84/ 84 (worst 0; gap 12 ms) list.header | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:12, out_m3_g7_dark_x1_r2:26, out_m3_g7_dark_x1_r3:12
+hd_section0_to_1                            90/ 90 (worst 0; gap 11 ms) list.header | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:12, out_m3_g7_dark_x1_r2:16, out_m3_g7_dark_x1_r3:11
+hd_section1_to_0_to_1_30                    90/ 90 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_dark_x1_r2.json | runs out_m3_g7_dark_x1_r1:15, out_m3_g7_dark_x1_r2:10, out_m3_g7_dark_x1_r3:13
+sp_enter                                    64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:9, out_m3_g7_dark_x1_r2:26, out_m3_g7_dark_x1_r3:12
+sp_to_arrow                                 62/ 62 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:10, out_m3_g7_dark_x1_r2:52, out_m3_g7_dark_x1_r3:19
+sp_arrow_to_field                           62/ 62 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:11, out_m3_g7_dark_x1_r2:12, out_m3_g7_dark_x1_r3:11
+sp_leave                                    60/ 60 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:10, out_m3_g7_dark_x1_r2:12, out_m3_g7_dark_x1_r3:13
+sp_tab_in                                   50/ 50 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:10, out_m3_g7_dark_x1_r2:11, out_m3_g7_dark_x1_r3:11
+sp_tab_out                                  62/ 62 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:12, out_m3_g7_dark_x1_r2:11, out_m3_g7_dark_x1_r3:10
+sp_enter_tab50                              50/ 50 (worst 0; gap 58 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:59, out_m3_g7_dark_x1_r2:59, out_m3_g7_dark_x1_r3:58
+sp_tab_enter50                              50/ 50 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r2.json | runs out_m3_g7_dark_x1_r1:39, out_m3_g7_dark_x1_r2:10, out_m3_g7_dark_x1_r3:11
+sp_unfocus_leave50                          60/ 60 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_dark_x1_r2.json | runs out_m3_g7_dark_x1_r1:14, out_m3_g7_dark_x1_r2:11, out_m3_g7_dark_x1_r3:11
+hd_press                                    56/ 56 (worst 0; gap 20 ms) list.header | run10-pre/out_m3_g7_dark_x1_r1.json | runs out_m3_g7_dark_x1_r1:20, out_m3_g7_dark_x1_r2:21, out_m3_g7_dark_x1_r3:26 | s1 left out: clicked while the reference pictures were taken, drawn sunken throughout (K200)
+hd_release                                  60/ 60 (worst 0; gap 11 ms) list.header | run10-pre/out_m3_g7_dark_x1_r3.json | runs out_m3_g7_dark_x1_r1:76, out_m3_g7_dark_x1_r2:17, out_m3_g7_dark_x1_r3:11 | s1 left out: clicked while the reference pictures were taken, drawn sunken throughout (K200)
+## m3 [light_x1]
+sb_enter_handle                             99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:11 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_leave_handle                             99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:10 | fewer probes out_h_event_light_x1_r1:9 (h), out_h_event_light_x1_r2:11 (h), out_h_event_light_x1_r3:63 (h) | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_enter_groove                             96/ 96 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_groove_to_handle                         99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_handle_to_groove                         99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_leave_groove                             96/ 96 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_view_tab_in                              81/ 81 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:10, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_view_tab_out                             99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:10, out_m3_light_x1:9 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_enter_tab50                              81/ 81 (worst 0; gap 56 ms) scrollbar.thumb | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:58, out_m3_light_x1:56 | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+sb_leave_unfocus50                          99/ 99 (worst 0; gap 9 ms) scrollbar.thumb | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:17 | fewer probes out_h_event_light_x1_r1:10 (h), out_h_event_light_x1_r2:11 (h), out_h_event_light_x1_r3:12 (h) | r10 95, sh 4, dmax 8 ms | h: C9.5 fit s 0.854 k 0.100 over 4 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 4 looks (worst 0.7 steps); looks computed (H5)
+co_enter                                    66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:22, out_m3_light_x1:9
+co_to_arrow                                 66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:93, out_m3_light_x1:9
+co_arrow_to_field                           60/ 60 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:66, out_m3_light_x1:11
+co_leave                                    62/ 62 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:76, out_m3_light_x1:11
+co_tab_in                                   54/ 54 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:21, out_m3_light_x1:9
+co_tab_out                                  66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:16, out_m3_light_x1:9
+co_enter_tab50                              54/ 54 (worst 0; gap 57 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:61, out_m3_light_x1:57
+co_tab_enter50                              48/ 48 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:12, out_m3_light_x1:11
+co_unfocus_leave50                          66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:18, out_m3_light_x1:9
+toolbutton_tab_in                           27/ 27 (worst 0; gap 9 ms) button.body | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:12, out_m3_light_x1:9
+toolbutton_tab_out                          33/ 33 (worst 0; gap 9 ms) button.body | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:13, out_m3_light_x1:9
+tabbar_tab_in                               27/ 27 (worst 0; gap 9 ms) tab.tab | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:15, out_m3_light_x1:9
+tabbar_tab_out                              33/ 33 (worst 0; gap 9 ms) tab.tab | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:12, out_m3_light_x1:9
+dis_button_disable                          96/ 96 (worst 0; gap 9 ms) at once (disable) | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:9, out_m3_light_x1:9
+dis_button_enable                           99/ 99 (worst 0; gap 9 ms) at once (disable) | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:10, out_m3_light_x1:9
+dis_edit_disable                            96/ 96 (worst 0; gap 10 ms) at once (disable) | design-run-8/out_m3_light_x1_run1.json | runs out_m3_light_x1_run1:10, out_m3_light_x1:10
+dis_edit_enable                             90/ 90 (worst 0; gap 11 ms) at once (disable) | design-run-8/out_m3_light_x1.json | runs out_m3_light_x1_run1:15, out_m3_light_x1:11
+hd_first_enter_section2                     96/ 96 (worst 0; gap 9 ms) list.header | run10-pre/out_m3_g7_light_x1_r2.json | runs out_m3_g7_light_x1_r1:11, out_m3_g7_light_x1_r2:9, out_m3_g7_light_x1_r3:11
+hd_enter                                    96/ 96 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:10, out_m3_g7_light_x1_r2:10, out_m3_g7_light_x1_r3:11
+hd_leave                                    90/ 90 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_light_x1_r2.json | runs out_m3_g7_light_x1_r1:11, out_m3_g7_light_x1_r2:10, out_m3_g7_light_x1_r3:11
+hd_section0_to_1                            96/ 96 (worst 0; gap 9 ms) list.header | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:9, out_m3_g7_light_x1_r3:13
+hd_section1_to_0_to_1_30                    93/ 93 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:10, out_m3_g7_light_x1_r2:18, out_m3_g7_light_x1_r3:16
+sp_enter                                    66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:12, out_m3_g7_light_x1_r3:9
+sp_to_arrow                                 64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:12, out_m3_g7_light_x1_r3:13
+sp_arrow_to_field                           64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:12, out_m3_g7_light_x1_r3:11
+sp_leave                                    66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:11, out_m3_g7_light_x1_r3:12
+sp_tab_in                                   52/ 52 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:10, out_m3_g7_light_x1_r2:10, out_m3_g7_light_x1_r3:17
+sp_tab_out                                  66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:11, out_m3_g7_light_x1_r3:10
+sp_enter_tab50                              48/ 48 (worst 0; gap 58 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r3.json | runs out_m3_g7_light_x1_r1:59, out_m3_g7_light_x1_r2:59, out_m3_g7_light_x1_r3:58
+sp_tab_enter50                              52/ 52 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:9, out_m3_g7_light_x1_r2:11, out_m3_g7_light_x1_r3:23
+sp_unfocus_leave50                          60/ 60 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run10-pre/out_m3_g7_light_x1_r2.json | runs out_m3_g7_light_x1_r1:16, out_m3_g7_light_x1_r2:11, out_m3_g7_light_x1_r3:16 | r10 57, sh 3, dmax 4 ms
+hd_press                                    62/ 62 (worst 0; gap 10 ms) list.header | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:10, out_m3_g7_light_x1_r2:14, out_m3_g7_light_x1_r3:22 | s1 left out: clicked while the reference pictures were taken, drawn sunken throughout (K200)
+hd_release                                  64/ 64 (worst 0; gap 12 ms) list.header | run10-pre/out_m3_g7_light_x1_r1.json | runs out_m3_g7_light_x1_r1:12, out_m3_g7_light_x1_r2:76, out_m3_g7_light_x1_r3:24 | s1 left out: clicked while the reference pictures were taken, drawn sunken throughout (K200)
+## m3 [test_x1]
+sb_leave_handle                             26/ 26 (worst 0; gap 10 ms) scrollbar.thumb | run11-pre/out_h_event_test_x1_r1.json | runs out_h_event_test_x1_r1:10, out_h_event_test_x1_r2:18, out_h_event_test_x1_r3:12 | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+sb_leave_unfocus50                          26/ 26 (worst 0; gap 10 ms) scrollbar.thumb | run11-pre/out_h_event_test_x1_r1.json | runs out_h_event_test_x1_r1:10, out_h_event_test_x1_r2:11, out_h_event_test_x1_r3:12 | r10 25, sh 1, dmax 12 ms | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## m4 [dark_x1]
+expanded_tab_in                             17/ 17 (worst 0; gap 34 ms) at once (expander) | design-run-8/out_m4_dark_x1.json
+expanded_tab_out                            26/ 26 (worst 0; gap 22 ms) at once (expander) | design-run-8/out_m4_dark_x1.json
+## m4 [dark_x2]
+collapsed_tab_in                            23/ 23 (worst 0; gap 19 ms) at once (expander) | c7-open/out_m4_dark_x2.json
+collapsed_tab_out                           16/ 16 (worst 0; gap 57 ms) at once (expander) | c7-open/out_m4_dark_x2.json
+expanded_tab_in                             22/ 22 (worst 0; gap 18 ms) at once (expander) | c7-open/out_m4_dark_x2.json
+expanded_tab_out                            30/ 30 (worst 0; gap 11 ms) at once (expander) | c7-open/out_m4_dark_x2.json
+## m4 [light_x1]
+expanded_tab_in                             22/ 22 (worst 0; gap 12 ms) at once (expander) | design-run-8/out_m4_light_x1.json
+expanded_tab_out                            29/ 29 (worst 0; gap 11 ms) at once (expander) | design-run-8/out_m4_light_x1.json
+## m4 [light_x2]
+collapsed_tab_in                            27/ 27 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_light_x2.json | runs out_m4_light_x2:9, out_m4_light_x2:11
+collapsed_tab_out                           33/ 33 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_light_x2.json | runs out_m4_light_x2:9, out_m4_light_x2:10
+expanded_tab_in                             27/ 27 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_light_x2.json | runs out_m4_light_x2:9, out_m4_light_x2:12
+expanded_tab_out                            33/ 33 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_light_x2.json | runs out_m4_light_x2:9, out_m4_light_x2:10
+## m4 [test_x1]
+expanded_tab_in                             27/ 27 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_test_x1.json
+expanded_tab_out                            33/ 33 (worst 0; gap 9 ms) at once (expander) | design-run-8/out_m4_test_x1.json
+## m4 [test_x2]
+collapsed_tab_in                            24/ 24 (worst 0; gap 18 ms) at once (expander) | c7-open/out_m4_test_x2.json
+collapsed_tab_out                           30/ 30 (worst 0; gap 11 ms) at once (expander) | c7-open/out_m4_test_x2.json
+expanded_tab_in                             23/ 23 (worst 0; gap 14 ms) at once (expander) | c7-open/out_m4_test_x2.json
+expanded_tab_out                            27/ 27 (worst 0; gap 14 ms) at once (expander) | c7-open/out_m4_test_x2.json
+## m5 [dark_x1]
+hd_enter_from_outside_1                     96/ 96 (worst 0; gap 10 ms) list.header | c7b/out_m5_dark_x1.json
+hd_leave_to_outside_1                       99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_enter_from_outside_2                     99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_leave_to_outside_2                       99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_s0_to_s1                                 99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_s1_to_s0                                 99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_s0_to_s1_to_s2_30                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_s0_to_s1_to_s0_30                        96/ 96 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_s0_to_s1_to_s0_60                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_enter_s1_leave_30                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_dark_x1.json
+hd_leave_enter_s1_30                        96/ 96 (worst 0; gap 10 ms) list.header | c7b/out_m5_dark_x1.json
+nav_enter                                   66/ 66 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_dark_x1.json
+nav_leave                                   64/ 64 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_dark_x1.json
+nav_focus_on                                64/ 64 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_dark_x1.json
+nav_focus_off                               66/ 66 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_dark_x1.json
+## m5 [light_x1]
+hd_enter_from_outside_1                     99/ 99 (worst 0; gap 10 ms) list.header | run10-pre/out_m5_light_x1_r10_2.json | runs out_m5_light_x1:68, out_m5_light_x1_r10_1:14, out_m5_light_x1_r10_2:10, out_m5_light_x1_r10_3:118
+hd_leave_to_outside_1                       96/ 96 (worst 0; gap 9 ms) list.header | run10-pre/out_m5_light_x1_r10_2.json | runs out_m5_light_x1:10, out_m5_light_x1_r10_1:24, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:20
+hd_enter_from_outside_2                     96/ 96 (worst 0; gap 9 ms) list.header | run10-pre/out_m5_light_x1_r10_2.json | runs out_m5_light_x1:10, out_m5_light_x1_r10_1:15, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:66
+hd_leave_to_outside_2                       99/ 99 (worst 0; gap 9 ms) list.header | run10-pre/out_m5_light_x1_r10_2.json | runs out_m5_light_x1:10, out_m5_light_x1_r10_1:10, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:56
+hd_s0_to_s1                                 99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:10, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:63
+hd_s1_to_s0                                 99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:32, out_m5_light_x1_r10_3:32
+hd_s0_to_s1_to_s2_30                        96/ 96 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:10, out_m5_light_x1_r10_2:12, out_m5_light_x1_r10_3:10
+hd_s0_to_s1_to_s0_30                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:11, out_m5_light_x1_r10_3:9
+hd_s0_to_s1_to_s0_60                        96/ 96 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:10, out_m5_light_x1_r10_3:11
+hd_enter_s1_leave_30                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:10, out_m5_light_x1_r10_2:11, out_m5_light_x1_r10_3:10
+hd_leave_enter_s1_30                        99/ 99 (worst 0; gap 9 ms) list.header | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:10, out_m5_light_x1_r10_2:28, out_m5_light_x1_r10_3:9
+nav_enter                                   64/ 64 (worst 0; gap 9 ms) at once (nav) | run10-pre/out_m5_light_x1_r10_1.json | runs out_m5_light_x1:10, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:9
+nav_leave                                   64/ 64 (worst 0; gap 9 ms) at once (nav) | run10-pre/out_m5_light_x1_r10_1.json | runs out_m5_light_x1:10, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:11, out_m5_light_x1_r10_3:9
+nav_focus_on                                66/ 66 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:9
+nav_focus_off                               66/ 66 (worst 0; gap 9 ms) at once (nav) | c7b/out_m5_light_x1.json | runs out_m5_light_x1:9, out_m5_light_x1_r10_1:9, out_m5_light_x1_r10_2:9, out_m5_light_x1_r10_3:11
+## q1 [dark_x1]
+A_out_to_handle#1                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+A_out_to_handle#2                           31/ 31 (worst 0; gap 26 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#1                 38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | r10 36, sh 2, dmax 6 ms | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#2                 25/ 25 (worst 0; gap 29 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#1                 36/ 36 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#2                 26/ 26 (worst 0; gap 23 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#1                   38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#2                   20/ 21 (worst 40; gap 132 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#1                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#2                           29/ 29 (worst 0; gap 29 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#1                           35/ 35 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#2                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#1                              37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#2                              30/ 30 (worst 0; gap 17 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#1                              34/ 34 (worst 0; gap 11 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#2                              37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_dark_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## q1 [light_x1]
+A_out_to_handle#1                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+A_out_to_handle#2                           36/ 36 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#1                 37/ 37 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | r10 35, sh 2, dmax 8 ms | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#2                 34/ 34 (worst 0; gap 16 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#1                 38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#2                 35/ 35 (worst 0; gap 12 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#1                   38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#2                   37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#1                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#2                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#1                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#2                           35/ 35 (worst 0; gap 12 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#1                              38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#2                              37/ 37 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#1                              36/ 36 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#2                              38/ 38 (worst 0; gap 10 ms) scrollbar.thumb | c7-open/out_q1_light_x1.json | probe: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## q1 [test_x1]
+A_out_to_handle#1                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:19, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:9 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+A_out_to_handle#2                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_2.json | runs out_q1_test_x1:38, out_q1_test_x1_r10_1:10, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:12 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#1                 37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:15, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:10 | r10 35, sh 2, dmax 6 ms | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_20#2                 37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:10, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:29 | r10 35, sh 2, dmax 8 ms | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#1                 37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:11, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:10 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_out_to_bar_to_handle_50#2                 38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:10, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:12 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#1                   38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:9 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+B_bar_settled_to_handle#2                   38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:27, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:72 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#1                           37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:10 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+C_handle_to_out#2                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:32, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:11 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#1                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:9 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_handle_to_bar#2                           38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:12, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:11 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#1                              37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:14, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:9 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_out_to_bar#2                              38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:10 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#1                              37/ 37 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q1_test_x1.json | runs out_q1_test_x1:9, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:11 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+x_bar_to_out#2                              38/ 38 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q1_test_x1_r10_1.json | runs out_q1_test_x1:11, out_q1_test_x1_r10_1:9, out_q1_test_x1_r10_2:9, out_q1_test_x1_r10_3:12 | probe: corners computed (measured three within 0 step); probe: C9.5 fit s 1.000 k 0.000 over 5 looks (worst 0.0 steps); looks computed (H5)
+## q10 [light_x1]
+btn_space                                   69/ 70 (worst 6; gap 45 ms) button.body | c7-open/out_q10_light_x1.json
+cb_space                                    45/ 45 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q10_light_x1.json
+quick_space                                left out: no family (c7-open/out_q10_light_x1.json)
+## q11 [dark_x1]
+sl_enter_tab50                              26/ 26 (worst 0; gap 11 ms) slider.thumb | run11-pre/out_h_event_dark_x1_r3.json | runs out_h_event_dark_x1_r1:12, out_h_event_dark_x1_r2:14, out_h_event_dark_x1_r3:11
+ed_tab_enter50                              26/ 26 (worst 0; gap 11 ms) input.field / list.container | run11-pre/out_h_event_dark_x1_r1.json | runs out_h_event_dark_x1_r1:11, out_h_event_dark_x1_r2:17, out_h_event_dark_x1_r3:13
+sb_enter_tab50                              27/ 27 (worst 0; gap 10 ms) scrollbar.thumb | run11-pre/out_h_event_dark_x1_r3.json | runs out_h_event_dark_x1_r1:16, out_h_event_dark_x1_r2:11, out_h_event_dark_x1_r3:10 | r10 26, sh 1, dmax 16 ms | h: looks from the sb lines' first and last frames; h: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## q11 [light_x1]
+btn_enter_tab50                             66/ 66 (worst 0; gap 20 ms) button.body | run9/out_q11_light_x1.json
+btn_tab_enter50                             62/ 62 (worst 0; gap 16 ms) button.body | run9/out_q11_light_x1.json
+cb_enter_tab50                              54/ 54 (worst 0; gap 18 ms) checkbox / radio | run9/out_q11_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+cb_tab_enter50                              72/ 72 (worst 0; gap 10 ms) checkbox / radio | run9/out_q11_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+ed_enter_tab50                              37/ 37 (worst 0; gap 11 ms) input.field / list.container | run9/out_q11_light_x1.json
+ed_tab_enter50                              38/ 38 (worst 0; gap 9 ms) input.field / list.container | run9/out_q11_light_x1.json | runs out_q11_light_x1:9, out_h_event_light_x1_r1:9, out_h_event_light_x1_r2:10, out_h_event_light_x1_r3:11
+sl_enter_tab50                              32/ 32 (worst 0; gap 14 ms) slider.thumb | run9/out_q11_light_x1.json | bar.txt: run 9's run, Qc's file list
+sl_tab_enter50                              32/ 32 (worst 0; gap 13 ms) slider.thumb | run9/out_q11_light_x1.json
+sb_enter_tab50                             102/102 (worst 0; gap 12 ms) scrollbar.thumb | run9/out_q11_light_x1.json | fewer probes out_h_event_light_x1_r1:51 (h), out_h_event_light_x1_r2:11 (h), out_h_event_light_x1_r3:13 (h) | h: C9.5 fit s 0.854 k 0.100 over 5 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.846 k 0.106 over 5 looks (worst 0.7 steps); looks computed (H5)
+sb_tab_enter50                             111/111 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q11_light_x1.json | h: C9.5 fit s 0.854 k 0.100 over 5 looks (worst 0.9 steps); looks computed (H5); f: C9.5 fit s 0.846 k 0.106 over 5 looks (worst 0.7 steps); looks computed (H5)
+ed_leave_tab50                              36/ 36 (worst 0; gap 10 ms) input.field / list.container | run9/out_q11_light_x1.json
+cb_space_enter50                            84/ 84 (worst 0; gap 10 ms) checkbox / radio | run9/out_q11_light_x1.json | fill Cdown #b2d4e6 (pressed-checks-2, H2)
+## q11 [test_x1]
+btn_enter_tab50                             66/ 66 (worst 0; gap 14 ms) button.body | run9/out_q11_test_x1.json
+btn_tab_enter50                             76/ 76 (worst 0; gap 9 ms) button.body | run9/out_q11_test_x1.json
+cb_enter_tab50                              76/ 76 (worst 0; gap 9 ms) checkbox / radio | run9/out_q11_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+cb_tab_enter50                              76/ 76 (worst 0; gap 9 ms) checkbox / radio | run9/out_q11_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+ed_enter_tab50                              31/ 31 (worst 0; gap 18 ms) input.field / list.container | run9/out_q11_test_x1.json
+ed_tab_enter50                              38/ 38 (worst 0; gap 9 ms) input.field / list.container | run9/out_q11_test_x1.json | runs out_q11_test_x1:9, out_h_event_test_x1_r1:13, out_h_event_test_x1_r2:10, out_h_event_test_x1_r3:14 | r10 36, sh 2, dmax 10 ms
+sl_enter_tab50                              34/ 34 (worst 0; gap 17 ms) slider.thumb | run9/out_q11_test_x1.json | r10 33, sh 1, dmax 12 ms | bar.txt: run 9's run, Qc's file list
+sl_tab_enter50                              32/ 32 (worst 0; gap 17 ms) slider.thumb | run9/out_q11_test_x1.json
+sb_enter_tab50                              94/ 96 (worst 2; gap 13 ms) scrollbar.thumb | run9/out_q11_test_x1.json | fewer probes out_h_event_test_x1_r1:10 (h), out_h_event_test_x1_r2:49 (h), out_h_event_test_x1_r3:10 (h) | r10 90, sh 4, dmax 10 ms | h: corners derived (measured three 4 steps from the fill's computation); f: corners derived (measured three 16 steps from the fill's computation); h: C9.5 fit s 0.981 k 0.022 over 5 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 5 looks (worst 0.8 steps); looks computed (H5)
+sb_tab_enter50                             114/114 (worst 0; gap 9 ms) scrollbar.thumb | run9/out_q11_test_x1.json | h: corners derived (measured three 4 steps from the fill's computation); f: corners derived (measured three 16 steps from the fill's computation); h: C9.5 fit s 0.981 k 0.022 over 5 looks (worst 0.5 steps); looks computed (H5); f: C9.5 fit s 0.848 k 0.105 over 5 looks (worst 0.8 steps); looks computed (H5)
+ed_leave_tab50                              36/ 36 (worst 0; gap 12 ms) input.field / list.container | run9/out_q11_test_x1.json
+cb_space_enter50                            82/ 82 (worst 0; gap 18 ms) checkbox / radio | run9/out_q11_test_x1.json | fill Cdown #a0a0ed (pressed-checks-2, H2)
+## q12 [dark_x1]
+cb_space                                    98/ 98 (worst 0; gap 9 ms) checkbox / radio | run10/out_q12_dark_x1_r1.json | runs out_q12_dark_x1_r1:9, out_q12_dark_x1_r2:57, out_q12_dark_x1_r3:20 | held left out: q10's maxdiff probe; in dark it is an antialiased pixel at the box's corner (focus/held 4 steps, checked #337296 between fill and line), no part's property; fill Cdown #2c5065 (pressed-checks-2, H2)
+rb_space                                   100/100 (worst 0; gap 9 ms) checkbox / radio | run10/out_q12_dark_x1_r1.json | runs out_q12_dark_x1_r1:9, out_q12_dark_x1_r2:33, out_q12_dark_x1_r3:13 | held left out: q10's maxdiff probe; in dark it is an antialiased pixel at the box's corner (focus/held 4 steps, checked #337296 between fill and line), no part's property; fill Cdown #2c5065 (pressed-checks-2, H2); line: the passes (C10.2) at s 0.451 (measured) k 0.951 (fitted over 2 looks, worst 0.4 steps)
+## q12 [light_x1]
+cb_space                                    96/ 96 (worst 0; gap 10 ms) checkbox / radio | run10/out_q12_light_x1_r1.json | runs out_q12_light_x1_r1:10, out_q12_light_x1_r2:10, out_q12_light_x1_r3:11 | held left out: q10's maxdiff probe; in dark it is an antialiased pixel at the box's corner (focus/held 4 steps, checked #337296 between fill and line), no part's property; fill Cdown #b2d4e6 (pressed-checks-2, H2)
+rb_space                                   100/100 (worst 0; gap 9 ms) checkbox / radio | run10/out_q12_light_x1_r1.json | runs out_q12_light_x1_r1:9, out_q12_light_x1_r2:11, out_q12_light_x1_r3:9 | held left out: q10's maxdiff probe; in dark it is an antialiased pixel at the box's corner (focus/held 4 steps, checked #337296 between fill and line), no part's property; fill Cdown #b2d4e6 (pressed-checks-2, H2); line: the passes (C10.2) at s 0.451 (measured) k 0.957 (fitted over 2 looks, worst 0.3 steps)
+## q2 [dark_x1]
+sp_field_to_up                              64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_up_to_field                              58/ 58 (worst 0; gap 13 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_out_to_up                                44/ 44 (worst 0; gap 35 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_up_to_out                                58/ 58 (worst 0; gap 13 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_up_to_down                               56/ 56 (worst 0; gap 14 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_field_up_field30                         64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_up_field_up30                            64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_tab_in_pointer_on_up                     52/ 52 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_press_up_release60                       62/ 62 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_click_up_to_limit                        62/ 62 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+sp_leave_limit_under_pointer                62/ 62 (worst 0; gap 22 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_field_to_arrow                           27/ 27 (worst 0; gap 16 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_arrow_to_field                           31/ 31 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_out_to_arrow                             33/ 33 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_arrow_to_out                             32/ 32 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_field_arrow_field30                      32/ 32 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_arrow_field_arrow30                      32/ 32 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+co_tab_in_pointer_on_arrow                  27/ 27 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_dark_x1.json
+tab_tab_in                                  52/ 52 (worst 0; gap 9 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_tab_out                                 52/ 52 (worst 0; gap 41 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_in_out30                                34/ 34 (worst 0; gap 14 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_out_in30                                44/ 44 (worst 0; gap 65 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_right_key                               38/ 38 (worst 0; gap 31 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_click_tab1_focused                      45/ 46 (worst 35; gap 57 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_hover_tab0_focused                      60/ 60 (worst 0; gap 12 ms) tab.tab | c7-open/out_q2_dark_x1.json
+tab_disable_focused                         46/ 46 (worst 0; gap 25 ms) tab.tab | c7-open/out_q2_dark_x1.json
+## q2 [light_x1]
+sp_field_to_up                              64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_up_to_field                              34/ 36 (worst 48; gap 64 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_out_to_up                                60/ 60 (worst 0; gap 15 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_up_to_out                                44/ 44 (worst 0; gap 35 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_up_to_down                               56/ 56 (worst 0; gap 20 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_field_up_field30                         56/ 56 (worst 0; gap 21 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_up_field_up30                            56/ 56 (worst 0; gap 28 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_tab_in_pointer_on_up                     46/ 46 (worst 0; gap 15 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_press_up_release60                       54/ 54 (worst 0; gap 14 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_click_up_to_limit                        60/ 60 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+sp_leave_limit_under_pointer                66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_field_to_arrow                           33/ 33 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_arrow_to_field                           32/ 32 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_out_to_arrow                             32/ 32 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_arrow_to_out                             31/ 31 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_field_arrow_field30                      29/ 29 (worst 0; gap 14 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_arrow_field_arrow30                      26/ 26 (worst 0; gap 23 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+co_tab_in_pointer_on_arrow                  24/ 24 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | c7-open/out_q2_light_x1.json
+tab_tab_in                                  44/ 44 (worst 0; gap 14 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_tab_out                                 56/ 56 (worst 0; gap 15 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_in_out30                                48/ 48 (worst 0; gap 12 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_out_in30                                46/ 46 (worst 0; gap 62 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_right_key                               62/ 62 (worst 0; gap 10 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_click_tab1_focused                      56/ 56 (worst 0; gap 14 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_hover_tab0_focused                      62/ 62 (worst 0; gap 11 ms) tab.tab | c7-open/out_q2_light_x1.json
+tab_disable_focused                         62/ 62 (worst 0; gap 10 ms) tab.tab | c7-open/out_q2_light_x1.json
+## q2 [test_x1]
+sp_field_to_up                              64/ 64 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_up_to_field                              64/ 64 (worst 0; gap 10 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_out_to_up                                66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_up_to_out                                48/ 48 (worst 0; gap 29 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_up_to_down                               60/ 60 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_field_up_field30                         38/ 38 (worst 0; gap 33 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_up_field_up30                            58/ 58 (worst 0; gap 12 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_tab_in_pointer_on_up                     46/ 46 (worst 0; gap 14 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_press_up_release60                       66/ 66 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_click_up_to_limit                        62/ 62 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+sp_leave_limit_under_pointer                56/ 56 (worst 0; gap 14 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_field_to_arrow                           33/ 33 (worst 0; gap 9 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_arrow_to_field                           28/ 28 (worst 0; gap 12 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_out_to_arrow                             30/ 30 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_arrow_to_out                             27/ 27 (worst 0; gap 15 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_field_arrow_field30                      29/ 29 (worst 0; gap 12 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_arrow_field_arrow30                      29/ 29 (worst 0; gap 11 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+co_tab_in_pointer_on_arrow                  23/ 23 (worst 0; gap 12 ms) input.step_arrow / combo_box.edit_chevron | run9/out_q2_test_x1.json
+tab_tab_in                                  46/ 46 (worst 0; gap 12 ms) tab.tab | run9/out_q2_test_x1.json
+tab_tab_out                                 62/ 62 (worst 0; gap 13 ms) tab.tab | run9/out_q2_test_x1.json
+tab_in_out30                                54/ 54 (worst 0; gap 9 ms) tab.tab | run9/out_q2_test_x1.json
+tab_out_in30                                50/ 50 (worst 0; gap 63 ms) tab.tab | run9/out_q2_test_x1.json
+tab_right_key                               60/ 60 (worst 0; gap 10 ms) tab.tab | run9/out_q2_test_x1.json
+tab_click_tab1_focused                      56/ 56 (worst 0; gap 11 ms) tab.tab | run9/out_q2_test_x1.json
+tab_hover_tab0_focused                      62/ 62 (worst 0; gap 12 ms) tab.tab | run9/out_q2_test_x1.json
+tab_disable_focused                         56/ 56 (worst 0; gap 12 ms) tab.tab | run9/out_q2_test_x1.json
+## q2b [dark_x1]
+in_out30                                    30/ 30 (worst 0; gap 10 ms) tab.tab | c7-open/out_q2b_dark_x1.json | runs out_q2b_dark_x1:10, out_q2b_dark_x1:12
+out_in30                                    30/ 30 (worst 0; gap 11 ms) tab.tab | c7-open/out_q2b_dark_x1.json | runs out_q2b_dark_x1:11, out_q2b_dark_x1:11
+in_out60                                    29/ 29 (worst 0; gap 13 ms) tab.tab | c7-open/out_q2b_dark_x1.json | runs out_q2b_dark_x1:13, out_q2b_dark_x1:13
+out_in60                                    28/ 28 (worst 0; gap 11 ms) tab.tab | c7-open/out_q2b_dark_x1.json | runs out_q2b_dark_x1:11, out_q2b_dark_x1:11
+hv_enter_leave30                            54/ 54 (worst 0; gap 30 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_leave_enter30                            58/ 58 (worst 0; gap 11 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_enter_leave60                            60/ 60 (worst 0; gap 11 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_leave_enter60                            60/ 60 (worst 0; gap 11 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_t1_t2_out40                              52/ 52 (worst 0; gap 18 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_out_t1_t2_30                             62/ 62 (worst 0; gap 9 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_t1_to_t2                                 60/ 60 (worst 0; gap 12 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_enter                                    60/ 60 (worst 0; gap 10 ms) tab.tab | run9/out_q2b_dark_x1.json
+hv_leave                                    64/ 64 (worst 0; gap 9 ms) tab.tab | run9/out_q2b_dark_x1.json
+## q2b [light_x1]
+in_out30                                    32/ 32 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r3.json | runs out_q2b_light_x1:45, out_q2b_light_x1:10, out_q2b_light_x1_r1:10, out_q2b_light_x1_r2:23, out_q2b_light_x1_r3:9
+out_in30                                    32/ 32 (worst 0; gap 9 ms) tab.tab | run9/out_q2b_light_x1.json | runs out_q2b_light_x1:11, out_q2b_light_x1:9, out_q2b_light_x1_r1:9, out_q2b_light_x1_r2:11, out_q2b_light_x1_r3:9
+in_out60                                    33/ 33 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r3.json | runs out_q2b_light_x1:12, out_q2b_light_x1:19, out_q2b_light_x1_r1:11, out_q2b_light_x1_r2:11, out_q2b_light_x1_r3:9
+out_in60                                    33/ 33 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r3.json | runs out_q2b_light_x1:11, out_q2b_light_x1:63, out_q2b_light_x1_r1:11, out_q2b_light_x1_r2:12, out_q2b_light_x1_r3:9
+hv_enter_leave30                            64/ 64 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r1.json | runs out_q2b_light_x1:13, out_q2b_light_x1_r1:9, out_q2b_light_x1_r2:11, out_q2b_light_x1_r3:9
+hv_leave_enter30                            64/ 64 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r1.json | runs out_q2b_light_x1:35, out_q2b_light_x1_r1:9, out_q2b_light_x1_r2:20, out_q2b_light_x1_r3:9
+hv_enter_leave60                            66/ 66 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r3.json | runs out_q2b_light_x1:12, out_q2b_light_x1_r1:10, out_q2b_light_x1_r2:16, out_q2b_light_x1_r3:9
+hv_leave_enter60                            64/ 64 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r3.json | runs out_q2b_light_x1:11, out_q2b_light_x1_r1:14, out_q2b_light_x1_r2:11, out_q2b_light_x1_r3:9
+hv_t1_t2_out40                              64/ 64 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r2.json | runs out_q2b_light_x1:43, out_q2b_light_x1_r1:22, out_q2b_light_x1_r2:9, out_q2b_light_x1_r3:9
+hv_out_t1_t2_30                             66/ 66 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r2.json | runs out_q2b_light_x1:52, out_q2b_light_x1_r1:17, out_q2b_light_x1_r2:9, out_q2b_light_x1_r3:14
+hv_t1_to_t2                                 64/ 64 (worst 0; gap 9 ms) tab.tab | run9/out_q2b_light_x1.json | runs out_q2b_light_x1:9, out_q2b_light_x1_r1:12, out_q2b_light_x1_r2:9, out_q2b_light_x1_r3:11
+hv_enter                                    64/ 64 (worst 0; gap 9 ms) tab.tab | run9/out_q2b_light_x1.json | runs out_q2b_light_x1:9, out_q2b_light_x1_r1:11, out_q2b_light_x1_r2:9, out_q2b_light_x1_r3:11
+hv_leave                                    60/ 60 (worst 0; gap 9 ms) tab.tab | run11-pre/out_q2b_light_x1_r1.json | runs out_q2b_light_x1:12, out_q2b_light_x1_r1:9, out_q2b_light_x1_r2:9, out_q2b_light_x1_r3:12
+## q5 [dark_x1]
+vf_enter                                    28/ 28 (worst 0; gap 13 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_leave                                    27/ 27 (worst 0; gap 14 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_tab_in                                   28/ 28 (worst 0; gap 11 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_tab_out                                  20/ 20 (worst 0; gap 46 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_click_in                                 26/ 26 (worst 0; gap 16 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_enter_tab50                              13/ 14 (worst 15; gap 140 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_tab_enter50                              19/ 19 (worst 0; gap 85 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_leave_tab50                              27/ 27 (worst 0; gap 13 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_unfocus_leave50                          29/ 29 (worst 0; gap 13 ms) input.field / list.container | c7-open/out_q5_dark_x1.json | r10 26, sh 3, dmax 16 ms
+vf_focus_hover_leave                        23/ 23 (worst 0; gap 32 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_focus_hover_unfocus                      14/ 14 (worst 0; gap 76 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_enter_leave30                            26/ 26 (worst 0; gap 13 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+vf_tab_in_out30                             29/ 29 (worst 0; gap 11 ms) input.field / list.container | c7-open/out_q5_dark_x1.json
+## q5 [light_x1]
+vf_enter                                    32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:42, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:10, out_q5_light_x1_r10_3:21
+vf_leave                                    29/ 29 (worst 0; gap 10 ms) input.field / list.container | c7-open/out_q5_light_x1.json | runs out_q5_light_x1:10, out_q5_light_x1_r10_1:10, out_q5_light_x1_r10_2:15, out_q5_light_x1_r10_3:112
+vf_tab_in                                   32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:19, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:13, out_q5_light_x1_r10_3:39
+vf_tab_out                                  32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:17, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:10, out_q5_light_x1_r10_3:10
+vf_click_in                                 31/ 31 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_3.json | runs out_q5_light_x1:17, out_q5_light_x1_r10_1:10, out_q5_light_x1_r10_2:41, out_q5_light_x1_r10_3:9
+vf_enter_tab50                              32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:12, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:18, out_q5_light_x1_r10_3:9
+vf_tab_enter50                              31/ 31 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:12, out_q5_light_x1_r10_1:10, out_q5_light_x1_r10_2:12, out_q5_light_x1_r10_3:11
+vf_leave_tab50                              28/ 28 (worst 0; gap 11 ms) input.field / list.container | c7-open/out_q5_light_x1.json | runs out_q5_light_x1:11, out_q5_light_x1_r10_1:15, out_q5_light_x1_r10_2:13, out_q5_light_x1_r10_3:11
+vf_unfocus_leave50                          32/ 32 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_3.json | runs out_q5_light_x1:12, out_q5_light_x1_r10_1:11, out_q5_light_x1_r10_2:13, out_q5_light_x1_r10_3:10
+vf_focus_hover_leave                        31/ 31 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:11, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:13, out_q5_light_x1_r10_3:9
+vf_focus_hover_unfocus                      31/ 31 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:11, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:25, out_q5_light_x1_r10_3:10
+vf_enter_leave30                            31/ 31 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:10, out_q5_light_x1_r10_1:9, out_q5_light_x1_r10_2:19, out_q5_light_x1_r10_3:9
+vf_tab_in_out30                             31/ 31 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_light_x1_r10_1.json | runs out_q5_light_x1:11, out_q5_light_x1_r10_1:10, out_q5_light_x1_r10_2:10, out_q5_light_x1_r10_3:10 | r10 30, sh 1, dmax 10 ms
+## q5 [test_x1]
+vf_enter                                    30/ 30 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_1.json | runs out_q5_test_x1:14, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:45, out_q5_test_x1_r10_3:53
+vf_leave                                    28/ 28 (worst 0; gap 11 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_1.json | runs out_q5_test_x1:13, out_q5_test_x1_r10_1:11, out_q5_test_x1_r10_2:16, out_q5_test_x1_r10_3:12
+vf_tab_in                                   29/ 29 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:16, out_q5_test_x1_r10_1:34, out_q5_test_x1_r10_2:10, out_q5_test_x1_r10_3:60
+vf_tab_out                                  30/ 30 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_3.json | runs out_q5_test_x1:11, out_q5_test_x1_r10_1:12, out_q5_test_x1_r10_2:12, out_q5_test_x1_r10_3:10
+vf_click_in                                 31/ 31 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_3.json | runs out_q5_test_x1:15, out_q5_test_x1_r10_1:17, out_q5_test_x1_r10_2:13, out_q5_test_x1_r10_3:10
+vf_enter_tab50                              29/ 29 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:12, out_q5_test_x1_r10_1:11, out_q5_test_x1_r10_2:10, out_q5_test_x1_r10_3:10
+vf_tab_enter50                              31/ 31 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_3.json | runs out_q5_test_x1:11, out_q5_test_x1_r10_1:24, out_q5_test_x1_r10_2:13, out_q5_test_x1_r10_3:10
+vf_leave_tab50                              30/ 30 (worst 0; gap 10 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_1.json | runs out_q5_test_x1:11, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:10, out_q5_test_x1_r10_3:57
+vf_unfocus_leave50                          32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:11, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:9, out_q5_test_x1_r10_3:14 | r10 29, sh 3, dmax 2 ms
+vf_focus_hover_leave                        32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:12, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:9, out_q5_test_x1_r10_3:20
+vf_focus_hover_unfocus                      32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:41, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:9, out_q5_test_x1_r10_3:14
+vf_enter_leave30                            32/ 32 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_2.json | runs out_q5_test_x1:60, out_q5_test_x1_r10_1:10, out_q5_test_x1_r10_2:9, out_q5_test_x1_r10_3:10
+vf_tab_in_out30                             31/ 31 (worst 0; gap 9 ms) input.field / list.container | run10-pre/out_q5_test_x1_r10_1.json | runs out_q5_test_x1:11, out_q5_test_x1_r10_1:9, out_q5_test_x1_r10_2:10, out_q5_test_x1_r10_3:23 | r10 30, sh 1, dmax 10 ms
+## q8 [dark_x1]
+QCheckBox_tab_in                            25/ 25 (worst 0; gap 13 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QCheckBox_tab_out                           27/ 27 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QCheckBox_tab_in_out30                      26/ 26 (worst 0; gap 10 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QCheckBox_click_in                          25/ 25 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QCheckBox_mouse_focus_in                    26/ 26 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QRadioButton_tab_in                         25/ 25 (worst 0; gap 15 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QRadioButton_tab_out                        18/ 18 (worst 0; gap 19 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QRadioButton_tab_in_out30                   25/ 25 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QRadioButton_click_in                       25/ 25 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+QRadioButton_mouse_focus_in                 21/ 21 (worst 0; gap 22 ms) checkbox / radio | c7-open/out_q8_dark_x1.json
+## q8 [dark_x2]
+QCheckBox_tab_in                            36/ 36 (worst 0; gap 42 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QCheckBox_tab_out                           50/ 50 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QCheckBox_tab_in_out30                      52/ 52 (worst 0; gap 10 ms) checkbox / radio | c7-open/out_q8_dark_x2.json | r10 51, sh 1, dmax 10 ms
+QCheckBox_click_in                          40/ 40 (worst 0; gap 22 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QCheckBox_mouse_focus_in                    50/ 50 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QRadioButton_tab_in                         52/ 52 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QRadioButton_tab_out                        50/ 50 (worst 0; gap 17 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QRadioButton_tab_in_out30                   50/ 50 (worst 0; gap 17 ms) checkbox / radio | c7-open/out_q8_dark_x2.json | r10 49, sh 1, dmax 10 ms
+QRadioButton_click_in                       52/ 52 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+QRadioButton_mouse_focus_in                 44/ 44 (worst 0; gap 29 ms) checkbox / radio | c7-open/out_q8_dark_x2.json
+## q8 [light_x1]
+QCheckBox_tab_in                            26/ 26 (worst 0; gap 14 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QCheckBox_tab_out                           26/ 26 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QCheckBox_tab_in_out30                      26/ 26 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QCheckBox_click_in                          26/ 26 (worst 0; gap 10 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QCheckBox_mouse_focus_in                    28/ 28 (worst 0; gap 9 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QRadioButton_tab_in                         27/ 27 (worst 0; gap 9 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QRadioButton_tab_out                        27/ 27 (worst 0; gap 9 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QRadioButton_tab_in_out30                   26/ 26 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QRadioButton_click_in                       25/ 25 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+QRadioButton_mouse_focus_in                 24/ 24 (worst 0; gap 15 ms) checkbox / radio | c7-open/out_q8_light_x1.json
+## q8 [light_x2]
+QCheckBox_tab_in                            34/ 34 (worst 0; gap 47 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QCheckBox_tab_out                           50/ 50 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QCheckBox_tab_in_out30                      44/ 44 (worst 0; gap 21 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QCheckBox_click_in                          50/ 50 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QCheckBox_mouse_focus_in                    50/ 50 (worst 0; gap 12 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QRadioButton_tab_in                         50/ 50 (worst 0; gap 11 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QRadioButton_tab_out                        44/ 44 (worst 0; gap 16 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QRadioButton_tab_in_out30                   52/ 52 (worst 0; gap 15 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QRadioButton_click_in                       48/ 48 (worst 0; gap 23 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+QRadioButton_mouse_focus_in                 48/ 48 (worst 0; gap 15 ms) checkbox / radio | c7-open/out_q8_light_x2.json
+## q9 [dark_x1]
+scrollbar_press_off40_release200            55/ 55 (worst 0; gap 9 ms) scrollbar.thumb | run11-pre/out_h4_q9_dark_x1_r3.json | runs out_h4_q9_dark_x1_r1:10, out_h4_q9_dark_x1_r2:10, out_h4_q9_dark_x1_r3:9 | hover: C9.5 fit s 1.000 k 0.000 over 4 looks (worst 0.0 steps); looks computed (H5)
+## q9 [light_x1]
+slider_press_off40_release200               76/ 76 (worst 0; gap 11 ms) slider.thumb | c7-open/out_q9_light_x1.json
+slider_press_off40_back200_release300       85/ 85 (worst 0; gap 11 ms) slider.thumb | c7-open/out_q9_light_x1.json
+slider_nofocus_press_off40_release200       72/ 72 (worst 0; gap 18 ms) slider.thumb | c7-open/out_q9_light_x1.json
+slider_nofocus_press_off40_back200_release300  84/ 84 (worst 0; gap 12 ms) slider.thumb | c7-open/out_q9_light_x1.json
+scrollbar_press_off40_release200            56/ 56 (worst 0; gap 9 ms) scrollbar.thumb | run11-pre/out_h4_q9_light_x1_r2.json | runs out_q9_light_x1:37, out_h4_q9_light_x1_r1:10, out_h4_q9_light_x1_r2:9, out_h4_q9_light_x1_r3:10 | hover: C9.5 fit s 1.000 k 0.000 over 4 looks (worst 0.0 steps); looks computed (H5)
+scrollbar_press_off40_back200_release300    25/ 25 (worst 0; gap 81 ms) scrollbar.thumb | c7-open/out_q9_light_x1.json | hover: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+## q9 [test_x1]
+slider_press_off40_release200               81/ 81 (worst 0; gap 9 ms) slider.thumb | run10-pre/out_q9_test_x1_run1.json | runs out_q9_test_x1:11, out_q9_test_x1_run1:9, out_q9_test_x1_run2:9, out_q9_test_x1_run3:10
+slider_press_off40_back200_release300       92/ 92 (worst 0; gap 9 ms) slider.thumb | run10-pre/out_q9_test_x1_run1.json | runs out_q9_test_x1:77, out_q9_test_x1_run1:9, out_q9_test_x1_run2:11, out_q9_test_x1_run3:53
+slider_nofocus_press_off40_release200       80/ 80 (worst 0; gap 9 ms) slider.thumb | run10-pre/out_q9_test_x1_run1.json | runs out_q9_test_x1:11, out_q9_test_x1_run1:9, out_q9_test_x1_run2:22, out_q9_test_x1_run3:11
+slider_nofocus_press_off40_back200_release300  91/ 91 (worst 0; gap 9 ms) slider.thumb | run10-pre/out_q9_test_x1_run1.json | runs out_q9_test_x1:24, out_q9_test_x1_run1:9, out_q9_test_x1_run2:16, out_q9_test_x1_run3:9
+scrollbar_press_off40_release200            55/ 55 (worst 0; gap 9 ms) scrollbar.thumb | run11-pre/out_h4_q9_test_x1_r1.json | runs out_q9_test_x1:10, out_q9_test_x1_run1:10, out_q9_test_x1_run2:17, out_q9_test_x1_run3:10, out_h4_q9_test_x1_r1:9, out_h4_q9_test_x1_r2:10, out_h4_q9_test_x1_r3:12 | hover: C9.5 fit s 1.000 k 0.000 over 4 looks (worst 0.0 steps); looks computed (H5)
+scrollbar_press_off40_back200_release300    56/ 56 (worst 0; gap 9 ms) scrollbar.thumb | run10-pre/out_q9_test_x1_run3.json | runs out_q9_test_x1:10, out_q9_test_x1_run1:10, out_q9_test_x1_run2:11, out_q9_test_x1_run3:9 | hover: C9.5 fit s 1.000 k 0.000 over 3 looks (worst 0.0 steps); looks computed (H5)
+# total over the chosen runs: 37042 of 37054 readings explained (36954 by run 10's rule, 88 by unequal shifts); 678 lines, 10 with a miss
+
+# run11b k3_check13.py: K178's and K179's lines against the stated indicator transition at 100 ms Steps(10) and C9.2's line (the radio's: C10.2's passes); per line the readings explained by ruling 10's criterion as amended (2 steps, ms - 34 <= t <= ms + 17) of those modelled; worst = steps left at the worst reading.
+## keys-and-marks-2/out_k3_dark_x1.txt [dark_x1]
+cb checked_to_unchecked (set)            247/247 (worst 0.8)
+cb unchecked_to_checked (set)            246/247 (worst 2.1)
+cb unchecked_to_partial (set)            152/152 (worst 0.8)
+cb checked_to_unchecked (space)          247/247 (worst 0.8)
+cb unchecked_to_checked (space)          246/247 (worst 2.1)
+cb unchecked_to_partial (space)          152/152 (worst 0.8)
+cb partial_to_unchecked (set)            152/152 (worst 0.8)
+cb checked_to_partial (set)               57/ 57 (worst 0.0)
+rb checked_to_unchecked (set)             55/ 55 (worst 0.8) | line: the passes at s 0.451 k 0.951 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 32:0.51/0.22,2.41/1.8, 49:0.22/0.12,1.82/1.5, 65:0.12/0.03,1.45/0.9, 82:0.03/0.00,1.14/0.3, 98:0.00/0.00,0.00/0.0
+rb unchecked_to_checked (set)             54/ 54 (worst 0.8) | line: the passes at s 0.451 k 0.951 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 32:0.00/0.03,0.00/0.9, 49:0.03/0.06,1.14/1.2, 65:0.06/0.22,1.20/1.8, 82:0.22/0.51,1.82/2.4, 98:0.51/0.73,2.41/2.7, 115:0.72/1.00,2.69/3.0
+rb checked_to_unchecked (space)           55/ 55 (worst 0.8) | line: the passes at s 0.451 k 0.951 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 32:0.51/0.22,2.41/1.8, 49:0.22/0.12,1.82/1.5, 65:0.12/0.03,1.45/0.9, 82:0.03/0.00,1.14/0.3, 98:0.00/0.00,0.00/0.0
+rb unchecked_to_checked (space)           54/ 54 (worst 0.8) | line: the passes at s 0.451 k 0.951 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 32:0.00/0.03,0.00/0.9, 49:0.03/0.06,1.14/1.2, 65:0.06/0.22,1.20/1.8, 82:0.22/0.51,1.82/2.4, 98:0.51/0.73,2.41/2.7, 115:0.72/1.00,2.69/3.0
+## keys-and-marks-2/out_k3_dark_x2.txt [dark_x2]
+cb checked_to_unchecked (set)            247/247 (worst 1.0)
+cb unchecked_to_checked (set)            247/247 (worst 1.0)
+cb unchecked_to_partial (set)            144/144 (worst 1.0)
+cb checked_to_unchecked (space)          247/247 (worst 1.0)
+cb unchecked_to_checked (space)          247/247 (worst 1.0)
+cb unchecked_to_partial (space)          152/152 (worst 1.0)
+cb partial_to_unchecked (set)            136/136 (worst 1.0)
+cb checked_to_partial (set)               54/ 54 (worst 0.0)
+rb checked_to_unchecked (set)             53/ 53 (worst 0.8) | line: the passes at s 0.000 k 0.956 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 33:0.50/0.22,2.38/1.8, 50:0.22/0.12,1.81/1.5, 68:0.13/0.03,1.51/0.9, 85:0.03/0.00,1.01/0.3
+rb unchecked_to_checked (set)             52/ 52 (worst 0.8) | line: the passes at s 0.000 k 0.956 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 33:0.00/0.03,0.00/0.9, 50:0.03/0.12,1.01/1.5, 68:0.13/0.22,1.51/1.8, 85:0.22/0.51,1.81/2.4, 103:0.72/1.00,2.68/3.0
+rb checked_to_unchecked (space)           52/ 52 (worst 0.8) | line: the passes at s 0.000 k 0.956 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 34:0.50/0.22,2.38/1.8, 51:0.22/0.06,1.81/1.2, 68:0.06/0.03,1.20/0.9, 87:0.03/0.00,1.01/0.3
+rb unchecked_to_checked (space)           52/ 52 (worst 0.8) | line: the passes at s 0.000 k 0.956 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 34:0.00/0.03,0.00/0.9, 51:0.03/0.12,1.01/1.5, 68:0.13/0.22,1.51/1.8, 87:0.22/0.51,1.81/2.4, 104:0.72/1.00,2.68/3.0
+## keys-and-marks-2/out_k3_light_x1.txt [light_x1]
+cb checked_to_unchecked (set)            247/247 (worst 1.4)
+cb unchecked_to_checked (set)            219/247 (worst 2.1)
+cb unchecked_to_partial (set)            152/152 (worst 1.4)
+cb checked_to_unchecked (space)          234/234 (worst 1.4)
+cb unchecked_to_checked (space)          216/234 (worst 2.1)
+cb unchecked_to_partial (space)          144/144 (worst 0.8)
+cb partial_to_unchecked (set)            152/152 (worst 1.4)
+cb checked_to_partial (set)               54/ 54 (worst 0.0)
+rb checked_to_unchecked (set)             49/ 49 (worst 1.4) | line: the passes at s 0.451 k 0.937 worst 0.6 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 34:0.51/0.22,2.41/1.8, 51:0.22/0.06,1.82/1.2, 68:0.06/0.03,1.20/0.9, 85:0.03/0.00,1.14/0.3, 102:0.00/0.00,0.00/0.0
+rb unchecked_to_checked (set)             50/ 52 (worst 2.1) | line: the passes at s 0.451 k 0.937 worst 0.6 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 34:0.00/0.03,0.00/0.9, 51:0.03/0.12,1.14/1.5, 68:0.12/0.22,1.44/1.8, 85:0.22/0.51,1.82/2.4, 102:0.51/1.00,2.41/3.0
+rb checked_to_unchecked (space)           53/ 54 (worst 2.1) | line: the passes at s 0.451 k 0.937 worst 0.6 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 33:0.51/0.22,2.41/1.8, 49:0.22/0.12,1.82/1.5, 66:0.12/0.03,1.44/0.9, 83:0.03/0.00,1.14/0.3, 100:0.00/0.00,0.00/0.0
+rb unchecked_to_checked (space)           52/ 53 (worst 2.1) | line: the passes at s 0.451 k 0.937 worst 0.6 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 33:0.00/0.03,0.00/0.9, 49:0.03/0.06,1.14/1.2, 66:0.06/0.22,1.20/1.8, 83:0.22/0.51,1.82/2.4, 100:0.51/1.00,2.41/3.0
+## keys-and-marks-2/out_k3_light_x2.txt [light_x2]
+cb checked_to_unchecked (set)            247/247 (worst 1.4)
+cb unchecked_to_checked (set)            229/247 (worst 2.1)
+cb unchecked_to_partial (set)            152/152 (worst 1.4)
+cb checked_to_unchecked (space)          234/234 (worst 1.4)
+cb unchecked_to_checked (space)          229/247 (worst 2.1)
+cb unchecked_to_partial (space)          152/152 (worst 1.4)
+cb partial_to_unchecked (set)            144/144 (worst 1.4)
+cb checked_to_partial (set)               54/ 54 (worst 0.0)
+rb checked_to_unchecked (set)             50/ 50 (worst 1.4) | line: the passes at s 0.000 k 0.952 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 34:0.50/0.22,2.38/1.8, 51:0.22/0.06,1.81/1.2, 68:0.06/0.03,1.21/0.9, 86:0.03/0.00,1.01/0.3
+rb unchecked_to_checked (set)             51/ 52 (worst 2.1) | line: the passes at s 0.000 k 0.952 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 34:0.00/0.03,0.00/0.9, 51:0.03/0.12,1.01/1.5, 68:0.13/0.22,1.51/1.8, 86:0.22/0.51,1.81/2.4, 103:0.72/1.00,2.68/3.0
+rb checked_to_unchecked (space)           50/ 51 (worst 2.1) | line: the passes at s 0.000 k 0.952 worst 0.4 | area/v^3, r/3v at the frame time: 16:1.00/0.51,3.00/2.4, 33:0.50/0.22,2.38/1.8, 51:0.22/0.06,1.81/1.2, 70:0.06/0.03,1.21/0.9, 87:0.00/0.00,0.00/0.3
+rb unchecked_to_checked (space)           51/ 52 (worst 2.1) | line: the passes at s 0.000 k 0.952 worst 0.4 | area/v^3, r/3v at the frame time: 16:0.00/0.00,0.00/0.3, 33:0.00/0.03,0.00/0.9, 51:0.03/0.12,1.01/1.5, 70:0.13/0.34,1.51/2.1, 87:0.50/0.51,2.38/2.4, 105:0.72/1.00,2.68/3.0
+## keys-and-marks/out_k2_{coverage,unchecked_to_partial_dots,}_light.txt [light_x1]
+cb unchecked_to_checked (set) coverage   279/279 (worst 0.0)
+cb unchecked_to_checked (space) coverage 279/279 (worst 0.0)
+cb partial_to_checked (set) coverage     279/279 (worst 0.0)
+cb partial_to_checked (space) coverage   279/279 (worst 0.0)
+cb unchecked_to_partial (set) dots        10/ 10 (squares only at v = 1)
+cb partial_to_checked (set) at once       17/ 17 (frames equal to the settled one)
+cb partial_to_checked (space) at once     18/ 18 (frames equal to the settled one)
