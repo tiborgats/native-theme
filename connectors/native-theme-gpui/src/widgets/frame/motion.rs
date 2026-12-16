@@ -120,6 +120,17 @@ impl Motion {
                 .ease(move |t| at(m.timing, t, m.duration)),
         }
     }
+
+    /// The share of the duration passed `elapsed` after the start, which
+    /// the delay puts off.
+    pub(super) fn passed(self, elapsed: Duration) -> f32 {
+        elapsed.saturating_sub(self.delay).as_secs_f32() / self.duration.as_secs_f32()
+    }
+
+    /// How far the look has gone at `t`, the share of the duration passed.
+    pub(super) fn curve(self, t: f32) -> f32 {
+        at(self.timing, t, self.duration)
+    }
 }
 
 /// How a panel comes and goes, in and out each with a motion of its own.

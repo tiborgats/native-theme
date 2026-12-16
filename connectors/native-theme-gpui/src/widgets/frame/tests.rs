@@ -12,6 +12,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod measured;
+
 use std::sync::Arc;
 
 use gpui::{AppContext as _, Context, HeadlessAppContext, NoopTextSystem, Render, canvas, size};
