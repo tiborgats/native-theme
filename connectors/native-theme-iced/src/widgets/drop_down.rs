@@ -603,7 +603,7 @@ pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
     color: Color,
     size: f32,
 ) {
-    let color = paint.color.map_or(color, ink);
+    let color = paint.over(color);
     match &look.arrow {
         Some(arrow) => arrow.draw(renderer, column.center(), color, paint.opacity, column),
         None => renderer.fill_text(

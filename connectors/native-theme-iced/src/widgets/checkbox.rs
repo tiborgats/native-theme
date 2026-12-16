@@ -463,10 +463,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             indicator: Look::of(&rounded(indicator, own_corners), home, None)?,
             mark: match control {
                 Control::Checkbox => MarkPaint::of(&r.checkbox.checkmark(q)),
-                Control::Radio => MarkPaint {
-                    color: None,
-                    opacity: None,
-                },
+                Control::Radio => MarkPaint::default(),
             },
             dot: match control {
                 Control::Checkbox => None,
@@ -1230,7 +1227,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     let changing = fades.check(state).map(|(_, c)| c);
     match (control, check) {
         (Control::Checkbox, 1) => {
-            let color = look.mark.color.map_or(text_color, ink);
+            let color = look.mark.over(text_color);
             match toggle.marks.first().and_then(Option::as_ref) {
                 Some(mark) => {
                     mark.draw(
@@ -1248,7 +1245,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             if changing.is_none()
                 && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
             {
-                let color = look.mark.color.map_or(text_color, ink);
+                let color = look.mark.over(text_color);
                 mark.draw(
                     renderer,
                     bounds.center(),

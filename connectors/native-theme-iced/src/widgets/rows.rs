@@ -19,6 +19,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 
 use super::button::{Icon, IconPaint};
 use super::drop_down::Reveal;
+use super::mark::MarkPaint;
 use super::row::{RowLook, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_with};
 use super::text_field::{state_mut, state_of};
@@ -1094,16 +1095,14 @@ where
                 );
             }
             if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
-                let ink = IconPaint {
-                    color: if icon.own_colors {
-                        None
-                    } else {
-                        Some(paint.icon.color.map_or(color, ink))
-                    },
+                let paint = MarkPaint {
+                    color: paint.icon.color,
                     opacity: paint.icon.opacity,
+                    ..MarkPaint::default()
                 };
+                let text = (!icon.own_colors).then_some(color);
                 let at = at.bounds();
-                renderer.draw_svg(ink.svg(&icon.handle), at, at);
+                paint.draw_icon(renderer, &icon.handle, text, at, at);
             }
         }
         let header_style = renderer::Style {

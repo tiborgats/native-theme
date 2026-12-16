@@ -945,7 +945,7 @@ impl Reading {
                     );
                     x.accessor(
                         &row("icon"),
-                        state.as_ref().map(|s| s.as_ref().map(|s| s.icon_color)),
+                        state.as_ref().map(|s| s.as_ref().map(|s| s.icon.color)),
                     );
                     x.accessor(
                         &row("shadow"),
