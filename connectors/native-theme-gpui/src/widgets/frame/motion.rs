@@ -64,7 +64,11 @@ impl Motion {
             return Some(None);
         };
         let drawn = match transition.timing {
-            Timing::Linear | Timing::SineInOut | Timing::ExpoOut | Timing::QuadInOut => true,
+            Timing::Linear
+            | Timing::SineInOut
+            | Timing::ExpoOut
+            | Timing::QuadInOut
+            | Timing::QuartOut => true,
             Timing::CubicBezier(x1, y1, x2, y2) => {
                 [x1, y1, x2, y2].iter().all(|v| v.is_finite())
                     && (0.0..=1.0).contains(&x1)
@@ -94,6 +98,14 @@ impl Motion {
             duration: Duration::from_millis(u64::from(transition.duration_ms)),
             timing: transition.timing,
         }))
+    }
+
+    /// The motion of `transition`, at once where [`Self::of`] refuses its
+    /// curve: a part keeps its look without a fade, and
+    /// [`transitions_unmapped`](super::super::transitions_unmapped) names
+    /// the transition.
+    pub(crate) fn drawn(transition: Option<Transition>) -> Option<Self> {
+        Self::of(transition).flatten()
     }
 
     /// The motion as gpui-base's value transition, which finishes at once
@@ -133,7 +145,8 @@ fn at(timing: Timing, t: f32, duration: Duration) -> f32 {
             (t * steps).floor() / steps
         }
         // Robert Penner's easing equations, as Qt's `QEasingCurve`
-        // implements them (`easeInOutSine`, `easeInOutQuad`).
+        // implements them (`easeInOutSine`, `easeInOutQuad`,
+        // `easeOutQuart`).
         Timing::SineInOut => (1.0 - (std::f32::consts::PI * t).cos()) / 2.0,
         // libadwaita's `ease_out_expo` (`src/adw-easing.c`), GNOME's curve.
         // Qt 6's `easeOutExpo` (`src/corelib/tools/easing.cpp`) is
@@ -143,6 +156,7 @@ fn at(timing: Timing, t: f32, duration: Duration) -> f32 {
         Timing::ExpoOut => 1.0 - 2f32.powf(-10.0 * t),
         Timing::QuadInOut if t < 0.5 => 2.0 * t * t,
         Timing::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
+        Timing::QuartOut => 1.0 - (1.0 - t).powi(4),
         _ => t,
     }
 }

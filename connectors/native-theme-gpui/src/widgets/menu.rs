@@ -1126,7 +1126,7 @@ impl Menu {
             _ if self.inline => return,
             "tab" => self.highlight(self.next(self.highlighted, held != back), cx),
             "escape" => self.escape(window, cx),
-            _ if keys::stays(key) => {}
+            _ if keys::stays(key, window) => {}
             _ => return,
         }
         cx.stop_propagation();

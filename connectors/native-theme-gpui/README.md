@@ -392,7 +392,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end |
 | `ColorField` | KDE's colour combo box over the application's own colours; it offers no free choice, for which gpui-component's `ColorSelect` stays, in its own frame |
-| `DateField`, `DateLocale` | The drop-down's trigger and, open, a calendar of `calendar.*` in `menu.panel`: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks; dates are `jiff::civil::Date` (jiff 1) |
+| `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*` in `menu.panel`: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks; dates are `jiff::civil::Date` (jiff 1) |
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
@@ -779,18 +779,26 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `show_toast` draw the theme's in a window whose `Root` was opened after the
   first `apply` (`widgets::has_overlay_host`); in one opened before, or where
   the theme states what cannot be drawn, gpui-component's opens in its place,
-  and in a window without a `Root` nothing does. gpui-component's overlays
-  lie below ours, one opened later too, so from a dialog of ours open another
-  of ours. A dialog opened with gpui-component's own `open_dialog` keeps its
-  close button, a ghost button no style reaches; its panel takes
-  `geometry::dialog` and its place `geometry::dialog_placement`. An entrance
-  stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
-  sheet reaches into the window is the application's to say, as no field of
-  the model states it, and gpui-component's own extent where it does not.
+  and in a window without a `Root` nothing does. gpui-component's overlays lie
+  below ours, one opened later too, so from a dialog of ours open another of
+  ours: gpui-component's, opened from one of ours, takes the focus while ours
+  covers it. Each of the three returns whose overlay it opened
+  (`widgets::Shown`). A toast goes where `Theme::notification`'s `delivery`
+  says, the system's notification centre through gpui-component. A dialog
+  opened with gpui-component's own `open_dialog` keeps its close button, a
+  ghost button no style reaches; its panel takes `geometry::dialog` and its
+  place `geometry::dialog_placement`. An entrance stated as `ScaleFade` is
+  drawn as a fade: gpui scales no element. How far a sheet reaches into the
+  window is the application's to say, as no field of the model states it, and
+  gpui-component's own extent where it does not.
 - **Date field:** its calendar follows KDE's date picker, measured left to
   right at scale 1; right to left it is mirrored and at other scales laid out
   alike, neither measured against KDE. The language is the application's
-  (`DateLocale`), English with the week from Monday by default.
+  (`DateLocale`, with `DateWords` for what a screen reader says), English with
+  the week from Monday by default.
+- **Transitions:** one whose parameters draw no curve leaves its part's look
+  as stated and changes it at once; `widgets::transitions_unmapped` names
+  each.
 - **A dock's small buttons** (zoom, the panel's menu, a tab's close button,
   the buttons that fold a dock) are gpui-component's ghost buttons, hovered in
   `accent`. Its tab groups build them with no hook, and a panel hands in
@@ -866,6 +874,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.
+- **A radio's ring:** GPUI anti-aliases its 1 px line in its own way: at scale
+  1 a pixel of an unchecked radio is up to 3 steps of 255 off Breeze's in the
+  light scheme and 4 in the dark. A path of two discs, the other way GPUI has,
+  is further off.
+- **No font at all:** GPUI panics where neither a text's family nor one of its
+  own fallback families is installed (`TextSystem::resolve_font`, on both
+  engines), and it has no form that reports it instead.
 - **A part's outer shadows:** `widgets::PartFrame` computes them per device
   pixel as a nine-slice (its four corners and four strips, built once for a
   look and the box's place within a device pixel, and laid out at any size),

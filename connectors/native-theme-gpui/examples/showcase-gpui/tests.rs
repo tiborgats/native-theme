@@ -7558,10 +7558,7 @@ fn two_buttons_of_different_variants_show_different_infos(cx: &mut TestAppContex
 
 /// Take the native theme out, so the showcase draws gpui-component's own
 /// controls under its gpui-component theme, and draw the frame that follows.
-#[cfg(any(
-    feature = "widgets",
-    all(feature = "svg-rasterize", feature = "lucide-icons")
-))]
+#[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
 fn without_native_theme(cx: &mut VisualTestContext) {
     cx.update(|_window, cx| {
         if cx.has_global::<native_theme_gpui::NativeTheme>() {
@@ -32259,8 +32256,8 @@ fn the_column_count_holds_the_segmented_control(cx: &mut TestAppContext) {
 /// label's shaped width rounded up, as gpui's text element rounds a line's
 /// width up (gpui-pre 0.3.12 `src/elements/text.rs:772`), with its padding,
 /// the lines between the segments and the frame's two edges (round 2-3
-/// review, item 15(3)).
-#[cfg(feature = "widgets")]
+/// review, item 15(3)); without the `widgets` feature, upstream's segmented
+/// `TabBar`'s.
 #[gpui::test]
 fn the_segmented_width_is_the_drawn_controls(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);

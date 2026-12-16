@@ -19,8 +19,8 @@ use gpui_base::{
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
 use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, StyledExt as _};
-use jiff::Span;
 use jiff::civil::{Date, Weekday};
+use jiff::{Span, ZonedDateTime};
 use native_theme::{ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
@@ -49,6 +49,7 @@ const NAMES_LINE: f32 = 1.0;
 /// named "Week 50".
 #[derive(Clone)]
 pub struct DateLocale {
+    words: DateWords,
     first_weekday: Weekday,
     day_names: [SharedString; 7],
     month_names: [SharedString; 12],
@@ -61,9 +62,46 @@ pub struct DateLocale {
 /// How a date the user types is read.
 type Parse = dyn Fn(&str) -> Option<Date>;
 
+/// What a screen reader calls the controls of a [`DateField`]'s calendar
+/// that show no text of their own. English by default; an application gives
+/// its own language's.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct DateWords {
+    /// The arrow a year back.
+    pub previous_year: SharedString,
+    /// The arrow a month back.
+    pub previous_month: SharedString,
+    /// The arrow a month forward.
+    pub next_month: SharedString,
+    /// The arrow a year forward.
+    pub next_year: SharedString,
+    /// The field to type a year in.
+    pub year: SharedString,
+    /// The button to today.
+    pub today: SharedString,
+    /// The list of the year's weeks.
+    pub week: SharedString,
+}
+
+impl Default for DateWords {
+    fn default() -> Self {
+        Self {
+            previous_year: "Previous year".into(),
+            previous_month: "Previous month".into(),
+            next_month: "Next month".into(),
+            next_year: "Next year".into(),
+            year: "Year".into(),
+            today: "Today".into(),
+            week: "Week".into(),
+        }
+    }
+}
+
 impl Default for DateLocale {
     fn default() -> Self {
         Self {
+            words: DateWords::default(),
             first_weekday: Weekday::Monday,
             day_names: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
                 .map(SharedString::new_static),
@@ -128,6 +166,14 @@ impl DateLocale {
     ) -> Self {
         self.format = Rc::new(format);
         self.parse = Rc::new(parse);
+        self
+    }
+
+    /// What a screen reader calls the calendar's controls; a day it calls
+    /// by its date, written as [`dates`](Self::dates) says.
+    #[must_use]
+    pub fn words(mut self, words: DateWords) -> Self {
+        self.words = words;
         self
     }
 
@@ -209,9 +255,14 @@ fn days_about(date: Date, first: Weekday) -> Vec<Option<Date>> {
 /// its calendar is at.
 pub struct DateFieldState {
     value: Option<Date>,
-    /// gpui-base's calendar: the date shown as chosen and the dates it
-    /// refuses.
+    /// The date the open calendar is at, one the user may not choose too;
+    /// `None` for today.
+    at: Option<Date>,
+    /// gpui-base's calendar, for the dates it refuses.
     calendar: Entity<CalendarState>,
+    /// The day it is, asked anew for every frame, since a field may be
+    /// shown past midnight.
+    today: fn() -> Date,
     locale: DateLocale,
     open: bool,
     disabled: bool,
@@ -257,7 +308,9 @@ impl DateFieldState {
         });
         Self {
             value: None,
+            at: None,
             calendar: cx.new(|cx| CalendarState::new(window, cx)),
+            today: || ZonedDateTime::now().date(),
             locale: DateLocale::default(),
             open: false,
             disabled: false,
@@ -308,9 +361,9 @@ impl DateFieldState {
         cx.notify();
     }
 
-    /// gpui-base's calendar behind it: give it a `disabled_matcher`
-    /// (`CalendarState::set_disabled_matcher`) for dates the user may not
-    /// choose.
+    /// The dates the user may not choose: gpui-base's calendar, given a
+    /// `disabled_matcher` (`CalendarState::set_disabled_matcher`). Its own
+    /// date is not read.
     #[must_use]
     pub fn calendar(&self) -> &Entity<CalendarState> {
         &self.calendar
@@ -323,9 +376,29 @@ impl DateFieldState {
     }
 
     /// The date the calendar is at: the one it was moved to, else today.
-    fn shown(&self, cx: &App) -> Date {
-        let calendar = self.calendar.read(cx);
-        calendar.date().start().unwrap_or_else(|| calendar.today())
+    pub(super) fn shown(&self) -> Date {
+        self.at.unwrap_or_else(self.today)
+    }
+
+    /// The day it is by `today`, in a test.
+    #[cfg(all(test, feature = "gpui-fast"))]
+    pub(super) fn set_today(&mut self, today: fn() -> Date) {
+        self.today = today;
+    }
+
+    /// The first date from `date` on, or back where not `forward`, that the
+    /// user may choose; `None` where the calendar ends first.
+    fn allowed_from(&self, date: Date, forward: bool, cx: &App) -> Option<Date> {
+        let mut day = Some(date);
+        while let Some(date) = day.filter(|date| !self.takes(*date, cx)) {
+            day = if forward {
+                date.tomorrow()
+            } else {
+                date.yesterday()
+            }
+            .ok();
+        }
+        day
     }
 
     /// Whether the user may choose `date`.
@@ -364,29 +437,22 @@ impl DateFieldState {
 
     /// Puts the calendar at `date`, or at today.
     fn enter(&mut self, date: Option<Date>, window: &mut Window, cx: &mut Context<Self>) {
-        self.calendar.update(cx, |calendar, cx| {
-            let date = date.unwrap_or_else(|| calendar.today());
-            calendar.set_date(date, window, cx);
-        });
+        self.at = Some(date.unwrap_or_else(self.today));
         self.follow(window, cx);
     }
 
-    /// Moves the calendar to `date` where there is such a date and the user
-    /// may choose it.
+    /// Moves the calendar to `date` where there is such a date, one the
+    /// user may not choose too: [`Self::accept`] refuses it.
     fn go(&mut self, date: Option<Date>, window: &mut Window, cx: &mut Context<Self>) {
-        let moved = date.is_some_and(|date| {
-            self.calendar
-                .update(cx, |calendar, _| calendar.apply_date(date.into()))
-        });
-        if moved {
-            self.follow(window, cx);
+        if date.is_some() {
+            self.enter(date, window, cx);
         }
         self.grid.focus(window, cx);
     }
 
     /// The bottom row's date and week after the calendar's.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let date = self.shown(cx);
+        let date = self.shown();
         let text = (self.locale.format)(date);
         self.line
             .update(cx, |line, cx| line.set_value(text, window, cx));
@@ -422,20 +488,26 @@ impl DateFieldState {
         cx.notify();
     }
 
-    /// Takes the date `date`, tells of it and closes the calendar.
+    /// Takes the date `date`, tells of it and closes the calendar, where
+    /// the user may choose it.
     fn accept(&mut self, date: Date, window: &mut Window, cx: &mut Context<Self>) {
-        if self.takes(date, cx) {
-            self.choose(date, cx);
+        if self.choose(date, cx) {
             self.close(window, cx);
         }
     }
 
-    fn choose(&mut self, date: Date, cx: &mut Context<Self>) {
+    /// Takes the date `date` and tells of it; `false` where the user may
+    /// not choose it.
+    fn choose(&mut self, date: Date, cx: &mut Context<Self>) -> bool {
+        if !self.takes(date, cx) {
+            return false;
+        }
         if self.value != Some(date) {
             self.value = Some(date);
             cx.emit(DateFieldEvent::Change(date));
         }
         cx.notify();
+        true
     }
 
     /// Takes the date typed in the bottom row, where it is one.
@@ -451,7 +523,7 @@ impl DateFieldState {
     /// Goes to the year typed, the day held within its month.
     fn take_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.year.read(cx).value().trim().parse::<i16>().ok();
-        let date = self.shown(cx);
+        let date = self.shown();
         let Some(first) = typed.and_then(|year| Date::new(year, date.month(), 1).ok()) else {
             return;
         };
@@ -461,14 +533,10 @@ impl DateFieldState {
         cx.notify();
     }
 
-    /// Opens the year's field, or closes it.
-    fn toggle_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.year_open {
-            self.leave_year(window, cx);
-            return;
-        }
+    /// Opens the year's field.
+    fn open_year(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.year_open = true;
-        let text = format!("{:04}", self.shown(cx).year());
+        let text = format!("{:04}", self.shown().year());
         self.year.update(cx, |year, cx| {
             year.set_value(text, window, cx);
             year.select_all(window, cx);
@@ -490,7 +558,7 @@ impl DateFieldState {
 
     /// Goes to the month numbered `month` from 0, the day held within it.
     fn go_month(&mut self, month: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let date = self.shown(cx);
+        let date = self.shown();
         let first = i8::try_from(month.saturating_add(1))
             .ok()
             .and_then(|month| Date::new(date.year(), month, 1).ok());
@@ -504,7 +572,7 @@ impl DateFieldState {
     /// Goes to the day of the week from `start` that the date's weekday is.
     fn go_week(&mut self, start: Date, window: &mut Window, cx: &mut Context<Self>) {
         let of = |date: Date| i64::from(date.weekday().to_monday_zero_offset());
-        let days = of(self.shown(cx)).saturating_sub(of(start));
+        let days = of(self.shown()).saturating_sub(of(start));
         self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
     }
 
@@ -522,14 +590,14 @@ impl DateFieldState {
         if m.control || m.alt || m.platform || m.function {
             return false;
         }
-        let date = self.shown(cx);
+        let date = self.shown();
         let plus = |days: i64| date.checked_add(Span::new().days(days)).ok();
         let target = match (stroke.key.as_str(), stroke.key_char.as_deref()) {
             ("up", _) => plus(-7),
             ("down", _) => plus(7),
             ("left" | "-", _) | (_, Some("-")) => plus(-1),
             ("right" | "+", _) | (_, Some("+")) => plus(1),
-            ("n", _) => Some(self.calendar.read(cx).today()),
+            ("n", _) => Some((self.today)()),
             ("enter", _) => {
                 self.accept(date, window, cx);
                 return true;
@@ -542,7 +610,9 @@ impl DateFieldState {
 
     /// A key on the closed field: Space, Alt+Down and F4 open the calendar
     /// as a combo box's list; Up and Down the day after and before, Page Up
-    /// and Page Down the month (kdatecombobox.cpp, `keyPressEvent`).
+    /// and Page Down the month (kdatecombobox.cpp, `keyPressEvent`), each
+    /// on to the first date that way the user may choose, where there is
+    /// one.
     fn field_key(
         &mut self,
         event: &KeyDownEvent,
@@ -557,18 +627,20 @@ impl DateFieldState {
             self.open(window, cx);
             return true;
         }
-        let by = match key {
-            "up" => Span::new().days(1),
-            "down" => Span::new().days(-1),
-            "pageup" => Span::new().months(1),
-            "pagedown" => Span::new().months(-1),
+        let (by, forward) = match key {
+            "up" => (Span::new().days(1), true),
+            "down" => (Span::new().days(-1), false),
+            "pageup" => (Span::new().months(1), true),
+            "pagedown" => (Span::new().months(-1), false),
             _ => return false,
         };
         if !plain {
             return false;
         }
-        if let Some(date) = self.value.and_then(|date| date.checked_add(by).ok())
-            && self.takes(date, cx)
+        if let Some(date) = self
+            .value
+            .and_then(|date| date.checked_add(by).ok())
+            .and_then(|date| self.allowed_from(date, forward, cx))
         {
             self.choose(date, cx);
         }
@@ -864,13 +936,13 @@ impl RenderOnce for DateField {
             })
         };
         let popup = Popup {
-            id: "native-calendar".into(),
+            id: (id.clone(), "calendar").into(),
             open,
             place: Place::Under(control.get()),
             close,
         }
         .drawn(
-            |window, cx| calendar(&state, window, cx).into_any_element(),
+            |window, cx| calendar(&state, &id, window, cx).into_any_element(),
             window,
             cx,
         );
@@ -883,16 +955,18 @@ impl RenderOnce for DateField {
     }
 }
 
-/// The calendar of `state`'s popup.
+/// The calendar of `state`'s popup, the popups of its own named after
+/// `field`, the id of the date field.
 fn calendar(
     state: &Entity<DateFieldState>,
+    field: &ElementId,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let look = ThemeSource::of(cx)
         .and_then(|t| t.look(CalendarLook::of))
         .unwrap_or_else(|| CalendarLook::upstream(window, cx));
-    let navigation = navigation(state, &look, window, cx).into_any_element();
+    let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, window, cx).into_any_element();
     let bottom = bottom(state, window, cx).into_any_element();
     let inside = state.read(cx).inside.clone();
@@ -950,12 +1024,14 @@ fn turn(
             }
         }
     };
+    let words = &state.read(cx).locale.words;
     let (id, name) = match (turn.back, turn.years) {
-        (true, true) => ("native-year-back", "Previous year"),
-        (true, false) => ("native-month-back", "Previous month"),
-        (false, true) => ("native-year-on", "Next year"),
-        (false, false) => ("native-month-on", "Next month"),
+        (true, true) => ("native-year-back", &words.previous_year),
+        (true, false) => ("native-month-back", &words.previous_month),
+        (false, true) => ("native-year-on", &words.next_year),
+        (false, false) => ("native-month-on", &words.next_month),
     };
+    let name = name.clone();
     let by = match (turn.back, turn.years) {
         (true, true) => Span::new().years(-1),
         (true, false) => Span::new().months(-1),
@@ -971,7 +1047,7 @@ fn turn(
             .accessibility_label(name)
             .on_click(move |_, window, cx| {
                 state.update(cx, |s, cx| {
-                    let target = s.shown(cx).checked_add(by).ok();
+                    let target = s.shown().checked_add(by).ok();
                     s.go(target, window, cx);
                 });
             }),
@@ -981,6 +1057,7 @@ fn turn(
 /// The top row.
 fn navigation(
     state: &Entity<DateFieldState>,
+    field: &ElementId,
     look: &CalendarLook,
     window: &mut Window,
     cx: &mut App,
@@ -990,10 +1067,12 @@ fn navigation(
     let (month_on, year_on) = (arrow(false, false), arrow(false, true));
 
     let s = state.read(cx);
-    let date = s.shown(cx);
+    let date = s.shown();
     let names = s.locale.month_names.to_vec();
     let at = usize::from(date.month().unsigned_abs()).saturating_sub(1);
     let (months, year, year_open) = (s.months.clone(), s.year.clone(), s.year_open);
+    let year_word = s.locale.words.year.clone();
+    let months_open = months.read(cx).is_open();
     let year_control = s.year_control.clone();
     let control = months.read(cx).control.clone();
     let width = control.get().size.width;
@@ -1002,7 +1081,7 @@ fn navigation(
         let state = state.clone();
         choice_menu(
             &months,
-            "native-months".into(),
+            (field.clone(), "months").into(),
             true,
             None,
             Rc::new(move |month, window, cx| {
@@ -1023,16 +1102,19 @@ fn navigation(
                 // As wide as the widest month, so the arrows stay where they
                 // are (kdatepicker.cpp, `setFontSize`).
                 .lettered(look.title.clone(), names.clone())
-                .on_click(move |_, window, cx| {
-                    let names = names.clone();
-                    months.update(cx, |months, cx| months.open(names, Some(at), window, cx));
+                // The press that closes the open menu is no press to open it.
+                .when(!months_open, |button| {
+                    button.on_click(move |_, window, cx| {
+                        let names = names.clone();
+                        months.update(cx, |months, cx| months.open(names, 0, Some(at), window, cx));
+                    })
                 }),
         )
         .children(menu);
 
     let leave = state.clone();
     let field = Popup {
-        id: "native-year-field".into(),
+        id: (field.clone(), "year-field").into(),
         open: year_open,
         place: Place::Under(year_control.get()),
         close: Rc::new(move |window, cx| leave.update(cx, |s, cx| s.leave_year(window, cx))),
@@ -1042,13 +1124,13 @@ fn navigation(
         |_, _| {
             div()
                 .w(width)
-                .child(TextField::number(&year).accessibility_label("Year"))
+                .child(TextField::number(&year).accessibility_label(year_word))
                 .into_any_element()
         },
         window,
         cx,
     );
-    let toggle = state.clone();
+    let opens = state.clone();
     let year = div()
         .flex_none()
         .on_prepaint(move |bounds, _, _| year_control.set(bounds))
@@ -1058,8 +1140,10 @@ fn navigation(
                 .label(format!("{:04}", date.year()))
                 .lettered(look.title.clone(), Vec::new())
                 .toggled(year_open)
-                .on_click(move |_, window, cx| {
-                    toggle.update(cx, |s, cx| s.toggle_year(window, cx));
+                .when(!year_open, |button| {
+                    button.on_click(move |_, window, cx| {
+                        opens.update(cx, |s, cx| s.open_year(window, cx));
+                    })
                 }),
         )
         .children(field);
@@ -1084,8 +1168,8 @@ fn grid(
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let s = state.read(cx);
-    let shown = s.shown(cx);
-    let today = s.calendar.read(cx).today();
+    let shown = s.shown();
+    let today = (s.today)();
     let locale = &s.locale;
     let focus = s.grid.clone();
     let days: Vec<(Option<Date>, bool)> = days_about(shown, locale.first_weekday)
@@ -1306,10 +1390,11 @@ impl Day {
                     .into_any_element(),
             ),
         };
+        let name = (state.read(cx).locale.format)(date);
         let state = state.clone();
         cell.debug_selector(move || format!("native-day-{date}"))
             .role(Role::GridCell)
-            .aria_label(date.to_string())
+            .aria_label(name)
             .aria_selected(self.chosen)
             .when(self.live, |cell| {
                 cell.child(pointer_area(&pointer))
@@ -1338,14 +1423,15 @@ fn bottom(
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let size = icon_size(false, window, cx);
+    let words = state.read(cx).locale.words.clone();
     let today = named_icon(Named::File(ByName("go-jump-today")), size, window, cx).map(|icon| {
         let state = state.clone();
         Button::new("native-today")
             .icon(icon)
-            .accessibility_label("Today")
+            .accessibility_label(words.today)
             .on_click(move |_, window, cx| {
                 state.update(cx, |s, cx| {
-                    let today = s.calendar.read(cx).today();
+                    let today = (s.today)();
                     s.go(Some(today), window, cx);
                 });
             })
@@ -1369,16 +1455,10 @@ fn bottom(
             div().flex_none().child(
                 DropDown::new(&weeks)
                     .id("native-weeks")
-                    .accessibility_label("Week")
+                    .accessibility_label(words.week)
                     .on_change(move |starts, window, cx| {
                         if let Some(start) = starts.first().copied() {
-                            // The Enter that chose it still goes to the
-                            // list's parents (K185), so the grid, which
-                            // takes one, has the focus only after it.
-                            let state = state.clone();
-                            window.defer(cx, move |window, cx| {
-                                state.update(cx, |s, cx| s.go_week(start, window, cx));
-                            });
+                            state.update(cx, |s, cx| s.go_week(start, window, cx));
                         }
                     }),
             ),

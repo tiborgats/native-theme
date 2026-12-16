@@ -7,7 +7,7 @@ use std::rc::Rc;
 use jiff::civil::{Date, Weekday, date};
 use native_theme::{Edges, ListQuery, ResolvedTheme};
 
-use super::overlay::{fill_on, fills, press, settle, shown};
+use super::overlay::{fill_on, fills, later, press, settle, shown};
 use super::*;
 use crate::widgets::{DateField, DateFieldEvent, DateFieldState, DateLocale};
 
@@ -32,7 +32,7 @@ impl Field {
 
     /// The date its calendar is at.
     fn at(&self, cx: &mut VisualTestContext) -> Option<Date> {
-        cx.update(|_, cx| self.state.read(cx).calendar().read(cx).date().start())
+        cx.update(|_, cx| Some(self.state.read(cx).shown()))
     }
 }
 
@@ -92,7 +92,7 @@ fn opened<'a>(
     let (cx, field) = closed(cx, r, locale);
     click(cx, "date");
     assert!(field.is_open(cx), "a press opens it");
-    assert!(shown(cx, "native-calendar"));
+    assert!(shown(cx, "date-calendar"));
     (cx, field)
 }
 
@@ -120,6 +120,105 @@ fn within(b: Bounds<Pixels>, by: Edges) -> Bounds<Pixels> {
 /// The highlight `list.highlight` states at `state`.
 fn highlight(r: &ResolvedTheme, state: WidgetState) -> Option<gpui::Hsla> {
     crate::fill_color(&r.list.highlight(ListQuery::new(state)))
+}
+
+/// The calendar is in `menu.panel`'s frame, its fill and its line; it leaves
+/// over `menu.exit_transition`, 600 ms ease-out quart (K59): half way its
+/// opacity is 1 - (1 - 0.5^4) = 0.0625. With a curve nothing can draw it
+/// keeps the frame and is gone at once, and the theme's transition is named.
+#[gpui::test]
+fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
+    let r = kde();
+    let want = crate::fill_color(&r.menu.panel(WidgetState::NONE));
+    assert!(want.is_some_and(|c| c.a == 1.0), "an opaque fill: {want:?}");
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let panel = bounds(cx, "date-calendar");
+    assert_eq!(fill_on(cx, panel), want, "the panel's fill");
+    let line = crate::stroke_color_of(&r.menu.panel(WidgetState::NONE));
+    assert!(line.is_some(), "kde-breeze states a line");
+    assert!(
+        quads_round(cx, panel, 0.)
+            .iter()
+            .any(|q| q.border_widths.top.0 > 0. && Some(q.border_color) == line),
+        "the panel's line"
+    );
+
+    activate_key(cx, "escape");
+    redraw(cx);
+    later(cx, 300);
+    let half = fill_on(cx, panel);
+    assert!(
+        half.is_some_and(|c| (c.a - 0.0625).abs() < 0.002),
+        "half way out: {half:?}"
+    );
+    later(cx, 300);
+    later(cx, 1);
+    assert!(!shown(cx, "date-calendar"), "gone after 600 ms");
+    assert!(crate::widgets::transitions_unmapped(&r).is_empty());
+}
+
+/// A leaving transition whose curve nothing can draw takes no look with it.
+#[gpui::test]
+fn an_undrawable_transition_keeps_the_panel(cx: &mut TestAppContext) {
+    let mut r = kde();
+    if let Some(t) = &mut r.menu.exit_transition {
+        t.timing = native_theme::Timing::Steps(0);
+    }
+    let homes: Vec<_> = crate::widgets::transitions_unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["menu.exit_transition"]);
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let panel = bounds(cx, "date-calendar");
+    assert_eq!(
+        fill_on(cx, panel),
+        crate::fill_color(&r.menu.panel(WidgetState::NONE))
+    );
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert!(!shown(cx, "date-calendar"), "gone at once");
+}
+
+/// Each of two fields in one parent has a fade of its own: the second opens
+/// visibly while the first leaves.
+#[gpui::test]
+fn two_fields_in_one_parent_open_on_their_own(cx: &mut TestAppContext) {
+    let r = kde();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|window, cx| {
+            let field = |name: &'static str, window: &mut Window, cx: &mut App| {
+                let state = window.use_keyed_state(name, cx, |window, cx| {
+                    DateFieldState::new(window, cx).with_date(CHOSEN)
+                });
+                DateField::new(&state).id(name)
+            };
+            div()
+                .size_full()
+                .pt(px(330.))
+                .flex()
+                .gap(px(400.))
+                .child(field("one", window, cx))
+                .child(field("two", window, cx))
+                .into_any_element()
+        }),
+    );
+    click(cx, "one");
+    assert!(shown(cx, "one-calendar"));
+    click(cx, "one");
+    assert!(!shown(cx, "one-calendar"));
+    click(cx, "two");
+    assert!(!shown(cx, "one-calendar"), "the other stays closed");
+    let panel = bounds(cx, "two-calendar");
+    assert_eq!(
+        fill_on(cx, panel),
+        crate::fill_color(&r.menu.panel(WidgetState::NONE)),
+        "opaque"
+    );
+    click(cx, "native-month");
+    assert!(shown(cx, "two-months"));
 }
 
 /// The names' row is filled as the window, the days as a view, and a line of
@@ -283,27 +382,27 @@ fn the_month_menu_and_the_year_field_set_the_date(cx: &mut TestAppContext) {
     });
     redraw(cx);
     click(cx, "native-month");
-    assert!(shown(cx, "native-months"), "the menu opens");
+    assert!(shown(cx, "date-months"), "the menu opens");
     let button = bounds(cx, "native-month");
-    let row = bounds(cx, "native-months-11");
+    let row = bounds(cx, "date-months-11");
     assert_eq!(row.top(), button.top(), "December lies over the button");
-    click(cx, "native-months-1");
-    assert!(!shown(cx, "native-months"));
+    click(cx, "date-months-1");
+    assert!(!shown(cx, "date-months"));
     assert!(field.is_open(cx), "the calendar stays");
     assert_eq!(field.at(cx), Some(date(2020, 2, 29)));
 
     click(cx, "native-year");
-    assert!(shown(cx, "native-year-field"), "the field opens");
+    assert!(shown(cx, "date-year-field"), "the field opens");
     press(cx, "backspace");
     press(cx, "enter");
-    assert!(shown(cx, "native-year-field"), "no year keeps it open");
+    assert!(shown(cx, "date-year-field"), "no year keeps it open");
     press(cx, "escape");
-    assert!(!shown(cx, "native-year-field"), "Escape leaves it");
+    assert!(!shown(cx, "date-year-field"), "Escape leaves it");
     assert!(field.is_open(cx), "and not the calendar");
     click(cx, "native-year");
     cx.simulate_input("2031");
     press(cx, "enter");
-    assert!(!shown(cx, "native-year-field"));
+    assert!(!shown(cx, "date-year-field"));
     assert_eq!(field.at(cx), Some(date(2031, 2, 28)));
     assert!(field.told.borrow().is_empty(), "no date was chosen");
 
@@ -312,15 +411,16 @@ fn the_month_menu_and_the_year_field_set_the_date(cx: &mut TestAppContext) {
     assert_eq!(field.date(cx), Some(date(2020, 12, 31)), "as it was");
 }
 
-/// A press on the month's button while its menu is open, and one beside the
-/// year's field, close those alone.
+/// A press beside the open month's menu or year's field, and one on the
+/// year's own button, close those alone; the next press on the button opens
+/// them again.
 #[gpui::test]
 fn a_press_beside_an_inner_popup_closes_it_alone(cx: &mut TestAppContext) {
     let r = kde();
     let (cx, field) = opened(cx, Some(&r), DateLocale::default());
     for (button, popup) in [
-        ("native-month", "native-months"),
-        ("native-year", "native-year-field"),
+        ("native-month", "date-months"),
+        ("native-year", "date-year-field"),
     ] {
         click(cx, button);
         assert!(shown(cx, popup));
@@ -328,6 +428,12 @@ fn a_press_beside_an_inner_popup_closes_it_alone(cx: &mut TestAppContext) {
         settle(cx);
         assert!(!shown(cx, popup), "{popup} is closed");
         assert!(field.is_open(cx), "{popup}: the calendar stays");
+    }
+    // The month's menu lies over its button.
+    for open in [true, false, true, false] {
+        click(cx, "native-year");
+        assert_eq!(shown(cx, "date-year-field"), open, "the year's button");
+        assert!(field.is_open(cx));
     }
     cx.simulate_click(gpui::point(px(900.), px(700.)), Modifiers::default());
     settle(cx);
@@ -424,26 +530,155 @@ fn the_grids_keys_move_and_enter_takes(cx: &mut TestAppContext) {
     assert!(!field.is_open(cx));
     assert_eq!(field.date(cx), Some(today));
 
+    refuse(cx, &field, |day| *day == date(2020, 12, 17));
+    press(cx, "space");
+    assert!(field.is_open(cx), "Space opens it");
+    press(cx, "right");
+    assert_eq!(field.at(cx), Some(date(2020, 12, 17)), "gone to");
+    press(cx, "enter");
+    assert!(field.is_open(cx), "and not taken");
+    press(cx, "right");
+    assert_eq!(field.at(cx), Some(date(2020, 12, 18)), "past it");
+    click(cx, "native-day-2020-12-17");
+    assert!(field.is_open(cx), "nor taken by a press");
+    assert_eq!(field.date(cx), Some(CHOSEN));
+    click(cx, "native-day-2021-01-02");
+    assert!(!field.is_open(cx));
+    assert_eq!(field.date(cx), Some(date(2021, 1, 2)));
+}
+
+/// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.
+fn refuse(
+    cx: &mut VisualTestContext,
+    field: &Field,
+    refused: impl Fn(&Date) -> bool + Send + Sync + 'static,
+) {
     cx.update(|window, cx| {
         field.state.update(cx, |s, cx| {
             s.set_date(Some(CHOSEN), window, cx);
             s.calendar().clone().update(cx, |calendar, cx| {
-                let refused = date(2020, 12, 17);
-                let matcher = gpui_base::Matcher::custom(move |day| *day == refused);
+                let matcher = gpui_base::Matcher::custom(refused);
                 calendar.set_disabled_matcher(matcher, window, cx);
             });
         });
     });
     redraw(cx);
+}
+
+/// With every date but a few refused, the calendar's arrows, its keys, the
+/// month's menu and the weeks still go anywhere; the closed field's keys go
+/// to the next date that way that may be chosen, and stay where there is
+/// none. A refused date typed is not taken.
+#[gpui::test]
+fn refused_dates_are_gone_past_and_never_taken(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, field) = closed(cx, Some(&r), DateLocale::default());
+    let taken = [date(2020, 11, 10), CHOSEN, date(2021, 3, 1)];
+    refuse(cx, &field, move |day| !taken.contains(day));
+    focus_next(cx);
+    for (key, want) in [
+        ("up", date(2021, 3, 1)),
+        ("up", date(2021, 3, 1)),
+        ("down", CHOSEN),
+        ("pagedown", date(2020, 11, 10)),
+        ("down", date(2020, 11, 10)),
+        ("pageup", CHOSEN),
+        ("pageup", date(2021, 3, 1)),
+        ("down", CHOSEN),
+    ] {
+        press(cx, key);
+        assert_eq!(field.date(cx), Some(want), "{key}");
+    }
     press(cx, "space");
-    assert!(field.is_open(cx), "Space opens it");
+    press(cx, "down");
+    assert_eq!(field.at(cx), Some(date(2020, 12, 23)));
+    click(cx, "native-month-on");
+    assert_eq!(field.at(cx), Some(date(2021, 1, 23)));
+    click(cx, "native-month");
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(field.at(cx), Some(date(2021, 2, 23)));
+    press(cx, "enter");
+    assert!(field.is_open(cx), "a refused day is not taken");
+    assert_eq!(field.date(cx), Some(CHOSEN));
+}
+
+/// Space is typed in the field of the bottom row.
+#[gpui::test]
+fn space_is_typed_in_the_date_line(cx: &mut TestAppContext) {
+    let locale = DateLocale::default().dates(
+        |date| date.strftime("%d %m %Y").to_string().into(),
+        |text| Date::strptime("%d %m %Y", text.trim()).ok(),
+    );
+    let (cx, field) = opened(cx, Some(&kde()), locale);
+    let line = bounds(cx, "native-date-line").center();
+    cx.simulate_click(line, Modifiers::default());
+    settle(cx);
+    press(cx, "ctrl-a");
+    cx.simulate_keystrokes("4 space 3 space 2 0 2 1");
+    press(cx, "enter");
+    assert_eq!(field.date(cx), Some(date(2021, 3, 4)));
+}
+
+/// The application's words name the controls, and its way to write a date
+/// the days.
+#[gpui::test]
+fn the_locale_names_every_control(cx: &mut TestAppContext) {
+    let words = crate::widgets::DateWords {
+        previous_month: "Vorheriger Monat".into(),
+        next_month: "Nächster Monat".into(),
+        week: "Woche".into(),
+        year: "Jahr".into(),
+        ..Default::default()
+    };
+    let locale = DateLocale::default().words(words).dates(
+        |date| date.strftime("%d.%m.%Y").to_string().into(),
+        |text| Date::strptime("%d.%m.%Y", text.trim()).ok(),
+    );
+    let (cx, _) = opened(cx, Some(&kde()), locale);
+    click(cx, "native-year");
+    let tree = a11y_tree(cx);
+    let named = |name: &str| {
+        tree.iter()
+            .any(|aria| aria.get("label").and_then(|l| l.as_str()) == Some(name))
+    };
+    for name in [
+        "Vorheriger Monat",
+        "Nächster Monat",
+        "Woche",
+        "Jahr",
+        "17.12.2020",
+    ] {
+        assert!(named(name), "{name}: {tree:?}");
+    }
+    for name in ["Previous month", "Next month", "Week", "Year", "2020-12-17"] {
+        assert!(!named(name), "{name}: {tree:?}");
+    }
+}
+
+/// Right to left the week runs from the right, and the arrow at the right
+/// edge goes a month back; Left still goes a day back.
+#[gpui::test]
+fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.icons.set = native_theme::icons::IconSet::Material;
+    let (cx, field) = opened(cx, Some(&r), DateLocale::default());
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    redraw(cx);
+    let monday = bounds(cx, "native-day-2020-12-14");
+    let sunday = bounds(cx, "native-day-2020-12-20");
+    let days = bounds(cx, "native-calendar-days");
+    assert_eq!(monday.right(), days.right());
+    assert_eq!(sunday.left(), days.left());
+    let back = bounds(cx, "native-month-back");
+    let on = bounds(cx, "native-month-on");
+    assert!(back.left() > on.right());
+    click(cx, "native-month-back");
+    assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
+    press(cx, "left");
+    assert_eq!(field.at(cx), Some(date(2020, 11, 15)));
     press(cx, "right");
-    assert_eq!(field.at(cx), Some(CHOSEN), "a refused day is not gone to");
-    click(cx, "native-day-2020-12-17");
-    assert!(field.is_open(cx), "nor taken by a press");
-    click(cx, "native-day-2021-01-02");
-    assert!(!field.is_open(cx));
-    assert_eq!(field.date(cx), Some(date(2021, 1, 2)));
+    assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
 /// The closed field's keys (kde-more.md K187, KDateComboBox).
@@ -583,6 +818,55 @@ mod text {
         all(cx, "native-calendar-names", window, true);
     }
 
+    /// The day after midnight is today at the next frame, and the key N
+    /// goes to it.
+    #[gpui::test]
+    fn today_is_asked_anew_for_every_frame(base: &mut TestAppContext) {
+        let r = kde();
+        let link = crate::text_color_of(&r.link.label(WidgetState::VISITED))
+            .expect("kde-breeze states a visited link's colour");
+        let plain = label(&r, WidgetState::NONE);
+        let mut app = painted(base);
+        let (cx, field) = opened(&mut app, Some(&r), DateLocale::default());
+        for (today, on, off) in [
+            (
+                (|| date(2020, 12, 10)) as fn() -> Date,
+                "native-day-2020-12-10",
+                "native-day-2020-12-11",
+            ),
+            (
+                || date(2020, 12, 11),
+                "native-day-2020-12-11",
+                "native-day-2020-12-10",
+            ),
+        ] {
+            cx.update(|_, cx| {
+                field.state.update(cx, |s, cx| {
+                    s.set_today(today);
+                    cx.notify();
+                });
+            });
+            redraw(cx);
+            all(cx, on, link, true);
+            all(cx, off, plain, false);
+        }
+        press(cx, "n");
+        assert_eq!(field.at(cx), Some(date(2020, 12, 11)));
+    }
+
+    /// The day under the pointer keeps its text's colour on the highlight.
+    #[gpui::test]
+    fn a_hovered_day_keeps_its_text_colour(base: &mut TestAppContext) {
+        let r = kde();
+        let mut app = painted(base);
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        let day = bounds(cx, "native-day-2020-12-15").center();
+        cx.simulate_mouse_move(day, None, Modifiers::default());
+        settle(cx);
+        let plain = label(&r, WidgetState::NONE);
+        all(cx, "native-day-2020-12-15", plain, false);
+    }
+
     /// Today is bold in a visited link's colour; chosen, in the chosen
     /// day's.
     #[gpui::test]
@@ -676,6 +960,19 @@ mod by_name {
             let today = cx.update(|_, cx| field.state.read(cx).calendar().read(cx).today());
             assert_eq!(field.at(cx), Some(today));
             assert!(field.is_open(cx), "today is gone to, not taken");
+            // Right to left the buttons are mirrored: the outer left one
+            // goes to the next year.
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+            redraw(cx);
+            let lefts = [
+                "native-year-on",
+                "native-month-on",
+                "native-month-back",
+                "native-year-back",
+            ]
+            .map(|button| bounds(cx, button).left());
+            assert!(lefts.is_sorted(), "{lefts:?}");
+            cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
         }
         let (cx, _) = opened(cx, Some(&naming("bare")), DateLocale::default());
         for gone in ["native-year-back", "native-year-on", "native-today"] {

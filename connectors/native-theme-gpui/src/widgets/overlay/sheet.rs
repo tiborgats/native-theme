@@ -1,24 +1,26 @@
 //! A panel along one edge of the window: `card.container` with its shadows
 //! (K15) on gpui-base's `Sheet`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Empty, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    AnyElement, App, Empty, Entity, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
     rems,
 };
 use gpui_base::motion::Presence;
-use gpui_base::{LayoutDirection, LogicalStyledExt as _, Placement};
+use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Placement};
 use gpui_component::sheet::Sheet as UpstreamSheet;
 use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use super::super::{PartFrame, ThemeSource, scroll_area};
 use super::{
-    Act, OverlayHost, close_button, give_back, host, padded, panel_sides, upstream_takes, within,
+    Act, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
+    panel_sides, upstream_takes, within,
 };
 use crate::Mapped;
 
@@ -53,8 +55,8 @@ impl Sheet {
         self
     }
 
-    /// How far it reaches into the window from its edge; gpui-component's
-    /// 350 px where not given.
+    /// How far it reaches into the window from its edge, at most across it;
+    /// gpui-component's 350 px where not given.
     #[must_use]
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
         self.size = Some(size.into());
@@ -98,6 +100,16 @@ pub(super) struct OpenSheet {
     focus: FocusHandle,
     before: Option<FocusHandle>,
     body: ScrollHandle,
+    /// Whether a drop-down or a menu was open as a press came down outside,
+    /// which the press closes then, and not the sheet.
+    popup: Rc<Cell<bool>>,
+}
+
+impl OpenSheet {
+    /// Its number and the focus that holds every other in it.
+    pub(super) fn held(&self) -> (u64, &FocusHandle) {
+        (self.id, &self.focus)
+    }
 }
 
 /// The sheet's part, where a [`PartFrame`] draws it.
@@ -114,26 +126,28 @@ fn part(r: &ResolvedTheme) -> Mapped<PartStyle> {
 /// trailing edge, mirrored from right to left, as gpui-component's.
 ///
 /// Where ours cannot be drawn, gpui-component's opens, as
-/// [`open_dialog`](super::open_dialog) says.
+/// [`open_dialog`](super::open_dialog) says; the answer tells whose did.
 pub fn open_sheet(
     placement: Placement,
     window: &mut Window,
     cx: &mut App,
     f: impl Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static,
-) {
+) -> Shown {
     let build: Build = Rc::new(f);
     let drawn = ThemeSource::of(cx).is_some_and(|t| t.look(part).is_some());
     let Some(host) = host(window, cx).filter(|_| drawn) else {
-        open_upstream(placement, build, window, cx);
-        return;
+        return open_upstream(placement, build, window, cx);
     };
     let focus = cx.focus_handle();
-    let focused = window.focused(cx);
+    let (asker, _) = host.read(cx).asker(window, cx);
     host.update(cx, |host, cx| {
         let id = host.number();
         let before = match host.sheet.take() {
-            Some(open) => open.before,
-            None => focused,
+            Some(open) => {
+                host.hand_on(open.id, &open.before, None);
+                open.before
+            }
+            None => asker,
         };
         host.sheet = Some(OpenSheet {
             id,
@@ -142,19 +156,23 @@ pub fn open_sheet(
             focus: focus.clone(),
             before,
             body: ScrollHandle::new(),
+            popup: Rc::default(),
         });
         cx.notify();
     });
     focus.focus(window, cx);
+    Shown::Ours
 }
 
 /// `build`'s sheet as gpui-component's.
-fn open_upstream(placement: Placement, build: Build, window: &mut Window, cx: &mut App) {
-    if upstream_takes(window) {
-        window.open_sheet_at(placement, cx, move |sheet, window, cx| {
-            build(Sheet::default(), window, cx).upstream(sheet)
-        });
+fn open_upstream(placement: Placement, build: Build, window: &mut Window, cx: &mut App) -> Shown {
+    if !upstream_takes(window) {
+        return Shown::Nowhere;
     }
+    window.open_sheet_at(placement, cx, move |sheet, window, cx| {
+        build(Sheet::default(), window, cx).upstream(sheet)
+    });
+    Shown::Component
 }
 
 /// Closes [`open_sheet`]'s sheet; where none of ours is open,
@@ -174,13 +192,15 @@ pub fn close_sheet(window: &mut Window, cx: &mut App) {
 fn close(host: &Entity<OverlayHost>, window: &mut Window, cx: &mut App) {
     let gone = host.update(cx, |host, cx| {
         cx.notify();
-        host.sheet.take()
+        let gone = host.sheet.take()?;
+        host.hand_on(gone.id, &gone.before, None);
+        Some(gone)
     });
     if let Some(gone) = gone {
         if gone.focus.contains_focused(window, cx) {
             window.blur(cx);
         }
-        give_back(gone.before, window, cx);
+        give_back(host, gone.before, window, cx);
     }
 }
 
@@ -210,7 +230,8 @@ impl SheetLayer {
                 if let Some(before) = open.before {
                     before.focus(window, cx);
                 }
-                open_upstream(open.placement, open.build, window, cx);
+                // The window has a `Root`, as it has a host.
+                let _: Shown = open_upstream(open.placement, open.build, window, cx);
             });
             return None;
         };
@@ -241,7 +262,15 @@ impl SheetLayer {
             (Placement::Right, LayoutDirection::Rtl) => Placement::Left,
             (placement, _) => placement,
         };
-        let size = sheet.size.unwrap_or(UPSTREAM_EXTENT);
+        // Beside the application's own title bar, as gpui-component's sheet,
+        // and never wider than the window.
+        let bar = own_bar(window);
+        let room = if placement.is_horizontal() {
+            view.width
+        } else {
+            px((f32::from(view.height) - f32::from(bar)).max(0.0))
+        };
+        let size = sheet.size.unwrap_or(UPSTREAM_EXTENT).min(room);
 
         let close_button = close_button("native-sheet-close", act.clone(), window, cx);
         // The title's row as gpui-component lays it (`sheet.rs`,
@@ -295,12 +324,27 @@ impl SheetLayer {
             .when_some(name, |surface, name| surface.aria_label(name))
             .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
             .map(|surface| match placement {
-                Placement::Top => surface.top(out).left_0().right_0().h(size),
+                Placement::Top => surface
+                    .top(px(f32::from(bar) + f32::from(out)))
+                    .left_0()
+                    .right_0()
+                    .h(size),
                 Placement::Bottom => surface.bottom(out).left_0().right_0().h(size),
-                Placement::Left => surface.left(out).top_0().bottom_0().w(size),
-                Placement::Right => surface.right(out).top_0().bottom_0().w(size),
+                Placement::Left => surface.left(out).top(bar).bottom_0().w(size),
+                Placement::Right => surface.right(out).top(bar).bottom_0().w(size),
             })
             .child(frame);
+        let below = px(f32::from(edge.top) + f32::from(bar));
+        let (before, popup) = (open.popup.clone(), open.popup);
+        let scrim = div()
+            .size_full()
+            .occlude()
+            .bg(cx.theme().overlay)
+            .capture_any_mouse_down(move |event, _, cx| {
+                let closes = event.button == MouseButton::Left && event.position.y >= below;
+                before.set(closes && GlobalState::is_in_deferred_context(cx));
+            })
+            .children(bar_strip(window));
         Some(
             gpui_base::Sheet::new(cx)
                 .focus_handle(open.focus)
@@ -308,8 +352,13 @@ impl SheetLayer {
                 .left(edge.left)
                 .w(view.width)
                 .h(view.height)
-                .request_close(move |window, cx| act(window, cx))
-                .overlay(div().size_full().occlude().bg(cx.theme().overlay))
+                .dismiss_before_y(below)
+                .request_close(move |window, cx| {
+                    if !popup.replace(false) {
+                        act(window, cx);
+                    }
+                })
+                .overlay(scrim)
                 .surface(surface)
                 .into_any_element(),
         )

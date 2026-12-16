@@ -3,7 +3,7 @@
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
 use gpui_component::{IconName, Placement, WindowExt, h_flex};
 #[cfg(feature = "widgets")]
-use native_theme_gpui::widgets::{open_dialog as open_dialog_with, open_sheet as open_sheet_with};
+use native_theme_gpui::widgets;
 
 use crate::app::Showcase;
 use crate::demo::{self, Overlay, SheetSide};
@@ -22,6 +22,27 @@ const MENU_ROWS: [(&str, IconName, &str); 3] = [
     ("overlays-menu-row-copy", IconName::Copy, "Copy"),
     ("overlays-menu-row-delete", IconName::Delete, "Delete"),
 ];
+
+/// Opens the page's Dialog, the connector's.
+#[cfg(feature = "widgets")]
+fn open_dialog_with(
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(widgets::Dialog, &mut Window, &mut gpui::App) -> widgets::Dialog + 'static,
+) {
+    demo::tell_unshown(widgets::open_dialog(window, cx, f));
+}
+
+/// Opens one of the page's Sheets, the connector's.
+#[cfg(feature = "widgets")]
+fn open_sheet_with(
+    placement: Placement,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(widgets::Sheet, &mut Window, &mut gpui::App) -> widgets::Sheet + 'static,
+) {
+    demo::tell_unshown(widgets::open_sheet(placement, window, cx, f));
+}
 
 /// Without `widgets` the page's Dialog is gpui-component's.
 #[cfg(not(feature = "widgets"))]

@@ -11,7 +11,9 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction};
+use gpui::{
+    App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction, Window,
+};
 
 /// A closed drop-down's trigger.
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
@@ -25,17 +27,23 @@ pub(super) const EDITABLE: &str = "NativeEditable";
 pub(super) const POPUP: &str = "NativePopup";
 /// An open list or menu, whose rows are one place for the focus.
 pub(super) const LIST: &str = "NativePopup NativePopupList";
+/// A drop-down's open list, which the keys that opened it close.
+pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 /// A menu laid in place, which leaves Tab and Escape to what lies round it.
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 8] = [
+const CLAIMED: [(&str, &[&str]); 9] = [
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
-    ("NativeEditable", &["alt-down", "f4", "pageup", "pagedown"]),
+    (
+        "NativeEditable",
+        &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
+    ),
+    ("NativeDropList", &["alt-down", "f4"]),
     (
         "NativePopup",
         &[
@@ -84,11 +92,16 @@ pub(super) fn claim(cx: &mut App) {
 
 /// Whether an open popup keeps `key` though nothing in it took it: on the
 /// desktop it is a window of its own that has the keyboard, so no key goes
-/// on to what lies under it.
-pub(super) fn stays(key: &str) -> bool {
+/// on to what lies under it. Space goes on while a text field in it has the
+/// focus, since gpui types only a key no listener stopped
+/// (`Window::dispatch_keystroke`).
+pub(super) fn stays(key: &str, window: &Window) -> bool {
+    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`).
+    let types = || window.context_stack().iter().any(|c| c.contains("Input"));
     CLAIMED
         .iter()
         .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
+        && !(key == "space" && types())
 }
 
 #[cfg(test)]

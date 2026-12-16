@@ -1051,6 +1051,97 @@ fn search_filters_and_highlights(cx: &mut TestAppContext) {
     assert_eq!(marks, 1, "one match, one mark");
 }
 
+/// Space is typed in the search field: "Breeze" holds "br" and no title
+/// "b r".
+#[gpui::test]
+fn space_is_typed_in_the_search(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    for (typed, found) in [("b r", true), ("backspace backspace b space r", false)] {
+        cx.simulate_keystrokes(typed);
+        settle(cx);
+        let row = cx.debug_bounds("native-drop-row-0-0").is_some();
+        assert_eq!(row, found, "{typed}");
+    }
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+}
+
+/// A search matching nothing leaves no current row: the keys move and
+/// choose nothing, and Escape brings every row and the choice back.
+#[gpui::test]
+fn a_search_without_a_match_chooses_nothing(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    let state = opened.state();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    let current = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).current(cx));
+    for close in ["escape", "alt-down", "f4"] {
+        open(cx);
+        cx.simulate_input("zzz");
+        settle(cx);
+        for key in ["down", "up", "home", "end", "enter"] {
+            press(cx, key);
+            assert_eq!(current(cx), None, "{key}");
+            assert!(is_open(cx), "{key}");
+        }
+        press(cx, close);
+        assert!(!is_open(cx), "{close} closes");
+        let chosen = cx.update(|_, cx| state.read(cx).selected_value().cloned());
+        assert_eq!(chosen, Some("Adwaita".into()), "{close}");
+        open(cx);
+        assert_eq!(current(cx), Some(IndexPath::default()), "every row is back");
+        press(cx, "escape");
+    }
+    assert!(opened.log.borrow().is_empty());
+}
+
+/// Alt+Down and F4 on the open list choose its current row and close it
+/// (K185), and no Enter follows; a disabled row or a multiple choice they
+/// leave as it was.
+#[gpui::test]
+fn the_keys_that_open_the_list_take_its_row_and_close_it(cx: &mut TestAppContext) {
+    for key in ["alt-down", "f4"] {
+        let (cx, opened) = drop_window(cx, Setup::kde());
+        settle(cx);
+        focus_next(cx);
+        let state = opened.state();
+        press(cx, key);
+        press(cx, "down");
+        press(cx, key);
+        assert!(!cx.update(|_, cx| state.read(cx).is_open()), "{key} closes");
+        assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
+        assert_eq!(opened.enters.get(), 0);
+    }
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            multiple: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    press(cx, "f4");
+    press(cx, "down");
+    press(cx, "f4");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    assert!(opened.log.borrow().is_empty());
+}
+
 /// What an editable combo box's window keeps.
 struct Edited {
     opened: Opened,
@@ -1179,8 +1270,11 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     assert_eq!(text(cx), "Cinnamon", "Page Down");
     press(cx, "pageup");
     assert_eq!(text(cx), "Breeze", "Page Up");
-    assert!(!is_open(cx), "the page keys open nothing");
-    assert_eq!(edited.opened.log.borrow().len(), 5, "one change per key");
+    press(cx, "down");
+    press(cx, "alt-up");
+    assert_eq!(text(cx), "Breeze", "Alt+Up");
+    assert!(!is_open(cx), "they open nothing");
+    assert_eq!(edited.opened.log.borrow().len(), 7, "one change per key");
     cx.simulate_input(" x");
     settle(cx);
     assert!(text(cx).ends_with(" x"), "Space types: {}", text(cx));

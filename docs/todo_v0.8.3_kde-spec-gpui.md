@@ -684,9 +684,10 @@ Ends 2229, 2990, 3290 (dialog), 3387 (dialog, sheet), 5182, L20, L168 (dialog).
 Built, `widgets/overlay.rs`:
 
 ```rust
-pub fn open_dialog(window: &mut Window, cx: &mut App, f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static);
+pub fn open_dialog(window: &mut Window, cx: &mut App, f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static) -> Shown;
 pub fn close_dialog(window: &mut Window, cx: &mut App);
-pub fn open_sheet(placement: Placement, …);  pub fn show_toast(toast: Toast, …);   // base's Placement
+pub fn open_sheet(placement: Placement, …) -> Shown;  pub fn show_toast(toast: Toast, …) -> Shown;   // base's Placement
+pub enum Shown { Ours, Component, Nowhere }   // must_use; Nowhere in a window without a `Root`
 pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
 ```
 
@@ -729,7 +730,11 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   `Fade`, as the model states no scale to start from (README *Limits*).
 - **Dismissing** (K189): Escape and a pointer release outside the panel close a dialog that can be closed
   (`closePolicy: CloseOnEscape | CloseOnReleaseOutside`). If base's `Dialog` closes on the press and offers no other
-  way, README *Limits* names it, `[toolkit]`.
+  way, README *Limits* names it, `[toolkit]`. In a window that draws its own title bar that strip closes neither a
+  dialog nor a sheet, as under component's; a press outside an open list in either closes the list alone.
+- **Focus:** an overlay gives it back to what had it, or, where that is gone, to the topmost overlay still open; one
+  opened while another leaves gives it to what the first would have. Where the focused control in an overlay is drawn
+  no more, its nearest ancestor there takes it.
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's
@@ -757,8 +762,9 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
   - *Grid,* 7 x 7: the weekday names bold in `colors.window.foreground` on `colors.window.background`, over a 1 px
     line in `colors.view.foreground` in the row's last pixel row; the days on `colors.view.background`, centred, in
     `list.item_label(NONE)`; other months' days in `list.item_label(DISABLED)`'s colour; today bold in
-    `link.label(VISITED)`'s colour; the chosen and the hovered day `list.highlight(SELECTED)` and `(HOVER)` with
-    `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not. Sundays and the
+    `link.label(VISITED)`'s colour; the chosen day `list.highlight(SELECTED)` with `list.item_label(SELECTED)`, the
+    hovered day `list.highlight(HOVER)` with its text's own colour, both asked without `UNFOCUSED_VIEW` whether the
+    grid has the focus or not. Sundays and the
     names of free days take `calendar.holiday` (the shown month's Sundays only, the chosen one too); the text's
     colour goes today, chosen, Sunday, the later winning. The highlight lies `calendar.highlight_margin` inside the
     cell; rows are `calendar.cell_min_height` high; a column is at least the widest bold name plus
@@ -769,7 +775,7 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
     January, `*` where the week belongs to another ISO year).
   - *Keys,* the grid focused: Up, Down a week; Left, Right, Minus, Plus a day; N today; Return, Enter accept.
   - *Locale:* the application's (first weekday, day and month names, free days, the date's format and reading, the
-    week's label); defaults Monday, English, Saturday and Sunday, ISO 8601, "Week {n}".
+    week's label, the controls' names for a screen reader); defaults Monday, English, Saturday and Sunday, ISO 8601, "Week {n}".
   - Unstated `calendar` fields: no holiday colour, the body text for month and year, the list row's height,
     `list.highlight`'s margin. Not measured: right to left, scale 2.
 
@@ -793,7 +799,7 @@ one without them; the space between body and buttons, 8 under kde-breeze and und
 distance and opacity after half the time, and the end state in the first frame with a time of 0. **A window opened
 before the first `apply`, and one without a theme: dialog, sheet and toast appear as component's, and `close_dialog`
 closes the dialog.** Under kde-breeze a panel as wide as a fixed 300 px body with its paddings and lines, centred,
-and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 448 and a tenth down. Leaving: 100 ms after
+and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 372 and a tenth down. Leaving: 100 ms after
 `close_dialog` opacity 0.5, 18 px low, the scrim at half its alpha, a click on a button under it not delivered; at
 200 ms gone and the earlier focus back. Escape and a release outside close it. `overlay` is K63's colour under
 kde-breeze and the default theme's `overlay` of its scheme under a preset whose scrim is `None`. The calendar: the
@@ -1061,14 +1067,20 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 
 1. **Rounding** (267, 493, 548, 615, 662, 723): gpui rounds a line's height (`style.rs`, `line_height_in_pixels`) and
    each box's edges in device pixels (`taffy.rs`). The trial: the label of one button with a stated `line_height` in
-   whole pixels, and one box at fractional places, read back at scale 1 and 1.25. If the text lies where Qt has it,
-   the keys' reason is the *other* toolkit's rounding; if not, the connector gives its labels a line height already
-   rounded as Qt's font metrics are. What is left is `[toolkit]` with the numbers.
+   whole pixels, and one box at fractional places, read back at scale 1 and 1.25. Qt's line boxes are whole logical
+   pixels at every scale and the theme states them (S §3.1, the text line); the connector lays each text at its
+   style's stated `line_height`. The trial is only whether the toolkit keeps that absolute line and where it snaps the
+   glyphs inside it. What is left is `[toolkit]` with the numbers.
 2. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
    `paint_path` is tried against the quad's border.
+   **Result (2026-12-16, both engines, scale 1; no picture of Breeze's at scale 2 was read):** unchecked, the quad is
+   at most 3 steps of 255 off in the light scheme and 4 in the dark, two discs 6, the fill and the line as two quads 5
+   and 8: the quad stays, `[toolkit]`. Checked it is 37 and 40 off, as the line is laid once where Breeze lays it twice
+   (K211): the connector's, ended by drawing `indicator_passes`, and measured again then.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
    since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
+   **Result:** with an empty font directory both engines have no font name at all and `resolve_font` panics.
 4. **Where a centred text's baseline falls** (K188, shared §3.1; part of item 1's question where gpui snaps the
    glyphs): Qt puts it `floor(H / 2 + centre_baseline + 0.5)` below the top of a box H high. The trial, on GPUI Fast
    where glyphs are read and on the hidden display for the default engine, kde-breeze, scale 1: G3's `Button` label
@@ -1079,6 +1091,10 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    and tab labels first, one test per widget; where component lays the text, the difference per size goes into the
    report and README *Limits*, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scale 1.25 is recorded, not
    asserted (K188 was measured at scale 1).
+   **Result (both engines, 7 to 14 pt, scale 1):** the labels of the push button, the toolbar button, the segment, the
+   list row, the check box, the radio and the switch stand on Qt's row. At 9 pt the tab's and the drop-down's stand 1 px
+   above it (row 19, Qt's 20): open, not built. A text field's, which component lays, stands on 18 at 9 pt where the
+   rule gives 19; K188 was not measured on a line edit, so which is Breeze's is open.
 
 ## How KDE's new properties are drawn here
 

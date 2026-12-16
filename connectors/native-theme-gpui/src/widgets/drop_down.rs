@@ -616,16 +616,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// Return it never takes. A multiple choice opens alone.
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let keystroke = &event.keystroke;
-        let m = keystroke.modifiers;
-        let plain = !(m.control || m.alt || m.platform || m.function);
+        let plain = unmodified(event);
         let key = keystroke.key.as_str();
-        if (key == "space" && plain) || (key == "down" && m.alt) || (key == "f4" && plain) {
+        if (key == "space" && plain) || opens(event) {
             self.set_open(true, window, cx);
             return true;
         }
-        // `QComboBox::keyPressEvent` (qcombobox.cpp) moves up on `Key_Up`
-        // without Control, so Alt+Up too; Alt+Down opens instead.
-        let alt_up = key == "up" && m.alt && !(m.control || m.platform || m.function);
+        let alt_up = alt_up(event);
         if self.multiple || !(plain || alt_up) {
             return false;
         }
@@ -714,9 +711,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// A key on an editable combo box's closed field (kde-more.md K185):
-    /// Alt+Down and F4 open the list, Page Up and Page Down choose the row
-    /// before or after as Up and Down do (`QComboBox::keyPressEvent`, which
-    /// takes them with a line edit too); whether it took the key. Up and
+    /// Alt+Down and F4 open the list, Page Up, Alt+Up and Page Down choose
+    /// the row before or after as Up and Down do (`QComboBox::keyPressEvent`,
+    /// which takes them with a line edit too); whether it took the key. Up and
     /// Down are the field's actions ([`Self::step`]); Space, Home, End,
     /// Enter and Return are the text's.
     fn edit_key(
@@ -725,15 +722,17 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let m = event.keystroke.modifiers;
-        let plain = !(m.control || m.alt || m.platform || m.function);
         let key = event.keystroke.key.as_str();
-        if (key == "down" && m.alt && !(m.control || m.platform)) || (key == "f4" && plain) {
+        if opens(event) {
             self.set_open(true, window, cx);
             return true;
         }
+        if alt_up(event) {
+            self.step(false, window, cx);
+            return true;
+        }
         match key {
-            "pageup" | "pagedown" if plain => {
+            "pageup" | "pagedown" if unmodified(event) => {
                 self.step(key == "pagedown", window, cx);
                 true
             }
@@ -786,9 +785,15 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return;
         }
         // As a key event alone: `Window::dispatch_keystroke` would type a
-        // line break into a focused field the key leaves unhandled.
+        // line break into a focused field the key leaves unhandled. It runs
+        // after `on_change`, and what that gave the focus to (a dialog, whose
+        // default button would take it) is not meant by the key.
+        let trigger = self.focus.clone();
         if let Ok(keystroke) = gpui::Keystroke::parse("enter") {
             window.defer(cx, move |window, cx| {
+                if !trigger.is_focused(window) {
+                    return;
+                }
                 window.dispatch_event(
                     gpui::PlatformInput::KeyDown(KeyDownEvent {
                         keystroke,
@@ -801,6 +806,20 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         }
     }
 
+    /// Alt+Down or F4 on the open list (K185): the list closes with its
+    /// current row chosen; with none, or a disabled one, as it was
+    /// (qcombobox.cpp, `QComboBoxPrivateContainer::eventFilter`). A multiple
+    /// choice, which Qt does not have, closes alone.
+    fn take_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let row = self
+            .current(cx)
+            .filter(|ix| self.rows(cx).iter().any(|(row, on)| *on && row == ix));
+        match row {
+            Some(ix) if !self.multiple => self.choose(ix, window, cx),
+            _ => self.dismiss(window, cx),
+        }
+    }
+
     /// What the trigger names: the chosen row's title, the titles of a
     /// multiple choice joined by ", ", or `None` where none is chosen.
     fn title(&self) -> Option<SharedString> {
@@ -810,6 +829,29 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let titles: Vec<SharedString> = self.selection.iter().map(|(_, i)| i.title()).collect();
         Some(titles.join(", ").into())
     }
+}
+
+/// Whether a key came without Control, Alt, the platform's key or Fn.
+fn unmodified(event: &KeyDownEvent) -> bool {
+    let m = event.keystroke.modifiers;
+    !(m.control || m.alt || m.platform || m.function)
+}
+
+/// Alt+Down or F4, which open and close a combo box's list (K185).
+fn opens(event: &KeyDownEvent) -> bool {
+    let m = event.keystroke.modifiers;
+    match event.keystroke.key.as_str() {
+        "down" => m.alt && !(m.control || m.platform),
+        "f4" => unmodified(event),
+        _ => false,
+    }
+}
+
+/// Alt+Up, which a combo box takes as Up: `QComboBox::keyPressEvent`
+/// (qcombobox.cpp) moves up on `Key_Up` without Control; Alt+Down opens.
+fn alt_up(event: &KeyDownEvent) -> bool {
+    let m = event.keystroke.modifiers;
+    event.keystroke.key == "up" && m.alt && !(m.control || m.platform || m.function)
 }
 
 /// The rows of a [`DropDown`]'s list: component's `ListDelegate` over the
@@ -2270,7 +2312,7 @@ fn panel<D: SearchableListDelegate>(
     let surface = div()
         .id((id.clone(), "popup"))
         .debug_selector(|| "native-drop-down-panel".into())
-        .key_context(keys::LIST)
+        .key_context(keys::DROP_LIST)
         .occlude()
         .capture_any_mouse_down(|_, window, _| window.prevent_default())
         .on_mouse_down_out(move |_, window, cx| {
@@ -2308,13 +2350,18 @@ fn panel<D: SearchableListDelegate>(
             let state = state.clone();
             move |event: &KeyDownEvent, window, cx| {
                 let m = event.keystroke.modifiers;
+                let key = event.keystroke.key.as_str();
+                if opens(event) {
+                    cx.stop_propagation();
+                    state.update(cx, |s, cx| s.take_current(window, cx));
+                    return;
+                }
                 if m.control || m.alt || m.platform || m.function {
                     return;
                 }
-                let key = event.keystroke.key.as_str();
                 let taken = matches!(key, "home" | "end")
                     && state.update(cx, |s, cx| s.list_key(key, window, cx));
-                if taken || key == "tab" || keys::stays(key) {
+                if taken || key == "tab" || keys::stays(key, window) {
                     cx.stop_propagation();
                 }
             }
