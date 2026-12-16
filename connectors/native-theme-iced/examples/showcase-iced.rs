@@ -1478,13 +1478,26 @@ fn context(
 /// (`native_theme_iced::to_theme`); both resolves serialised as a
 /// listed element's rows read their values ([`theme_json`]); and why
 /// its contrast is lower than asked, where it is.
+///
+/// The three themes are on the heap: each is some 30 KiB, and the main
+/// thread's stack is 1 MiB on Windows.
 struct Install {
-    theme: native_theme::Theme,
-    resolved: native_theme::ResolvedTheme,
-    inactive: native_theme::ResolvedTheme,
+    theme: Box<native_theme::Theme>,
+    resolved: Box<native_theme::ResolvedTheme>,
+    inactive: Box<native_theme::ResolvedTheme>,
     iced: Theme,
     json: (serde_json::Value, serde_json::Value),
     contrast_held: Option<ContrastHeld>,
+}
+
+/// `theme` resolved in `ctx`, on the heap. Its own call, so the room the
+/// resolve takes on the stack is given back before anything else runs.
+#[inline(never)]
+fn resolved_in(
+    theme: &native_theme::Theme,
+    ctx: &ThemeContext,
+) -> Box<native_theme::ResolvedTheme> {
+    Box::new(theme.resolve(ctx))
 }
 
 impl Install {
@@ -1494,14 +1507,14 @@ impl Install {
     /// where the connector cannot build an iced theme from it, or where a
     /// resolve does not serialise for Widget Info.
     fn new(
-        theme: native_theme::Theme,
+        theme: Box<native_theme::Theme>,
         alone: Option<&native_theme::Theme>,
         ctx: &ThemeContext,
     ) -> Result<Self, String> {
-        let resolved = native_theme::Theme::resolve(&theme, ctx);
+        let resolved = resolved_in(&theme, ctx);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
-        let inactive = theme.resolve(&inactive_ctx);
+        let inactive = resolved_in(&theme, &inactive_ctx);
         let iced = native_theme_iced::to_theme(&resolved).map_err(|e| {
             format!(
                 "Theme '{}' cannot be installed: it states no {}",
@@ -1518,7 +1531,7 @@ impl Install {
                 && alone.is_some_and(|alone| {
                     let mut in_scheme = ctx.clone();
                     in_scheme.scheme = resolved.context.scheme;
-                    alone.resolve(&in_scheme).context.contrast == Contrast::High
+                    resolved_in(alone, &in_scheme).context.contrast == Contrast::High
                 }),
         });
         Ok(Self {
@@ -2149,22 +2162,66 @@ struct State {
     watch_os_theme: bool,
 }
 
+#[cfg(test)]
 impl Default for State {
     fn default() -> Self {
-        Self::starting_with(native_theme::Theme::from_system)
+        *Self::starting_with(native_theme::Theme::from_system)
     }
 }
 
 impl State {
-    /// The showcase at startup, with the desktop's settings as the 0.8.0
+    /// The showcase at startup, its state on the heap, where the themes are
+    /// installed into it: the first state built ([`State::first`]), then the
+    /// theme of the choice it starts with installed through
+    /// [`State::install_in_mode`], as every later switch is. Where the
+    /// desktop's own cannot be installed, the platform's preset, as where
+    /// the read failed.
+    fn starting_with(read_system: fn() -> native_theme::Result<native_theme::Theme>) -> Box<Self> {
+        let (mut state, start_preset, initial_error) = Self::first(read_system);
+        let (start_choice, color_mode) = (state.current_choice.clone(), state.color_mode);
+        if state.install_in_mode(start_choice, color_mode) {
+            state.error_message = initial_error;
+        } else {
+            let failed = state.error_message.take();
+            let fallback = match &state.system {
+                Some(Err(_)) => start_preset,
+                _ => Preset::detect(),
+            };
+            let fallback_key = fallback.as_str();
+            if !state.install_in_mode(ThemeChoice::Preset(fallback_key.to_string()), color_mode) {
+                eprintln!(
+                    "Fatal: {} and the {fallback_key} fallback also failed ({}). Cannot start.",
+                    failed.as_deref().unwrap_or("the OS theme failed"),
+                    state
+                        .error_message
+                        .as_deref()
+                        .unwrap_or("no error reported"),
+                );
+                std::process::exit(1);
+            }
+            state.error_message = failed.map(|e| format!("{e}. Using {fallback_key} fallback."));
+        }
+
+        if let Some(cli) = CLI_ARGS.get() {
+            apply_cli_args(&mut state, cli);
+        }
+
+        state
+    }
+
+    /// The showcase's first state, with the desktop's settings as the 0.8.0
     /// model reads them through `read_system` installed in the scheme
     /// the read reports (the colour mode is System), the OS's preferences
     /// those of the read's context ([`preferences_of`]); where that read
     /// fails, the platform's preset (`Preset::detect`) with the
     /// OS's preferences as `detect::accessibility_preferences()` detects
-    /// them, and the failure in the banner. The theme is installed through
-    /// [`State::install_in_mode`], as every later switch is.
-    fn starting_with(read_system: fn() -> native_theme::Result<native_theme::Theme>) -> Self {
+    /// them, and the failure for the banner. With it the preset it is built
+    /// on. Its own call, so the room a whole state takes on the stack is
+    /// given back before a theme is installed.
+    #[inline(never)]
+    fn first(
+        read_system: fn() -> native_theme::Result<native_theme::Theme>,
+    ) -> (Box<Self>, Preset, Option<String>) {
         let color_mode = AppColorMode::System;
         let (start_preset, os_accessibility, initial_error, fallback_choice, system) =
             match read_system() {
@@ -2193,17 +2250,16 @@ impl State {
                 }
             };
         let system_preset = start_preset.as_str().to_string();
-        let read_failed = system.is_err();
         let is_dark = match &system {
             Ok(system) => system.context().scheme == Scheme::Dark,
             Err(_) => color_mode.is_dark(),
         };
         // The preset the showcase starts on, alone on the 0.8.0 model, so
-        // the state is whole before the install below replaces it with the
-        // 0.8.0 theme of the choice the showcase starts with: its iced
-        // theme, and its icon set and icon theme.
+        // the state is whole before `starting_with`'s install replaces it
+        // with the 0.8.0 theme of the choice the showcase starts with: its
+        // iced theme, and its icon set and icon theme.
         let start_next = match Install::new(
-            native_theme::Theme::preset(start_preset),
+            Box::new(native_theme::Theme::preset(start_preset)),
             None,
             &context(None, is_dark, &os_accessibility),
         ) {
@@ -2282,17 +2338,17 @@ impl State {
         )
         .ok();
 
-        let mut state = Self {
-            current_choice: start_choice.clone(),
+        let state = Box::new(Self {
+            current_choice: start_choice,
             current_theme: start_next.iced,
             color_mode,
             is_dark,
             theme_palette: None,
-            theme: start_next.theme,
+            theme: *start_next.theme,
             json: start_next.json,
             themes_seen: 0,
-            resolved: start_next.resolved,
-            inactive: start_next.inactive,
+            resolved: *start_next.resolved,
+            inactive: *start_next.inactive,
             contrast_held: start_next.contrast_held,
             system: Some(system),
             accessibility: os_accessibility.clone(),
@@ -2404,40 +2460,8 @@ impl State {
             detect_icon_theme: native_theme::detect::system_icon_theme,
             #[cfg(feature = "watch")]
             watch_os_theme,
-        };
-
-        // The choice, through the one install path; where the desktop's
-        // own cannot be installed, the platform's preset, as where the read
-        // failed.
-        if state.install_in_mode(start_choice, color_mode) {
-            state.error_message = initial_error;
-        } else {
-            let failed = state.error_message.take();
-            let fallback = if read_failed {
-                start_preset
-            } else {
-                Preset::detect()
-            };
-            let fallback_key = fallback.as_str();
-            if !state.install_in_mode(ThemeChoice::Preset(fallback_key.to_string()), color_mode) {
-                eprintln!(
-                    "Fatal: {} and the {fallback_key} fallback also failed ({}). Cannot start.",
-                    failed.as_deref().unwrap_or("the OS theme failed"),
-                    state
-                        .error_message
-                        .as_deref()
-                        .unwrap_or("no error reported"),
-                );
-                std::process::exit(1);
-            }
-            state.error_message = failed.map(|e| format!("{e}. Using {fallback_key} fallback."));
-        }
-
-        if let Some(cli) = CLI_ARGS.get() {
-            apply_cli_args(&mut state, cli);
-        }
-
-        state
+        });
+        (state, start_preset, initial_error)
     }
 }
 
@@ -2746,13 +2770,13 @@ impl State {
     /// Keep `next`, the 0.8.0 theme an install or a change of the
     /// preferences built, and install its iced theme.
     fn keep_next(&mut self, next: Install) {
-        if self.resolved != next.resolved {
+        if self.resolved != *next.resolved {
             self.themes_seen = self.themes_seen.wrapping_add(1);
         }
-        self.theme = next.theme;
+        self.theme = *next.theme;
         self.json = next.json;
-        self.resolved = next.resolved;
-        self.inactive = next.inactive;
+        self.resolved = *next.resolved;
+        self.inactive = *next.inactive;
         self.contrast_held = next.contrast_held;
         self.current_theme = next.iced;
     }
@@ -2783,7 +2807,7 @@ impl State {
         is_dark: bool,
         prefs: &AccessibilityPreferences,
     ) -> Result<Install, String> {
-        let alone = match choice {
+        let alone = Box::new(match choice {
             ThemeChoice::OsTheme(_) => self.system()?.clone(),
             ThemeChoice::Preset(name) => {
                 native_theme::Theme::preset(Preset::from_name(name).ok_or_else(|| {
@@ -2792,7 +2816,7 @@ impl State {
                     )
                 })?)
             }
-        };
+        });
         let base = self.system().ok().map(|system| system.context().clone());
         let ctx = context(base.as_ref(), is_dark, prefs);
         match self.theme_palette {
@@ -2801,7 +2825,9 @@ impl State {
                 let palette = Palette::from_name(name).ok_or_else(|| {
                     format!("Failed to load palette '{name}': no bundled palette")
                 })?;
-                Install::new(alone.clone().with_palette(palette), Some(&alone), &ctx)
+                let with_palette =
+                    Box::new(native_theme::Theme::clone(&alone).with_palette(palette));
+                Install::new(with_palette, Some(&alone), &ctx)
             }
         }
     }
@@ -5766,6 +5792,19 @@ fn menu_title(
     }
 }
 
+/// `own`'s side on a side `part` leaves unstated, none on one it states:
+/// what pads the content of a box the connector pads by the stated sides.
+fn unstated_sides(part: &PartStyle, own: Padding) -> Padding {
+    let [top, right, bottom, left] = native_theme_iced::padding_of(part);
+    let side = |stated: Option<f32>, own| stated.map_or(own, |_| 0.0);
+    Padding {
+        top: side(top, own.top),
+        right: side(right, own.right),
+        bottom: side(bottom, own.bottom),
+        left: side(left, own.left),
+    }
+}
+
 /// The padding sides `part` states, `own`'s side on a side it leaves
 /// unstated.
 fn stated_sides(part: &PartStyle, own: Padding) -> Padding {
@@ -6120,44 +6159,6 @@ fn separator_line<'a>(r: &native_theme::ResolvedTheme) -> Element<'a, Message> {
         .into()
 }
 
-/// A line the separator's style draws (`native_theme_iced::styles::rule`) in a
-/// widget's own colour.
-#[derive(Clone, Copy, Debug)]
-enum Line {
-    /// The status bar's top edge, `status_bar.bar.stroke.color`.
-    StatusBar,
-}
-
-impl Line {
-    #[cfg(test)]
-    const ALL: [Self; 1] = [Self::StatusBar];
-
-    /// The line's colour, where the theme states it.
-    fn colour(self, r: &native_theme::ResolvedTheme) -> Option<Color> {
-        match self {
-            Self::StatusBar => native_theme_iced::stroke_color_of(&r.status_bar.bar),
-        }
-    }
-}
-
-/// The separator's style (`native_theme_iced::styles::rule`) in `line`'s colour;
-/// iced's own rule (`rule::default`) where the theme leaves that colour
-/// unstated (spec §10, rule 0).
-fn line_style(
-    r: &native_theme::ResolvedTheme,
-    line: Line,
-) -> impl Fn(&Theme) -> rule::Style + use<> {
-    let separator = native_theme_iced::styles::rule(r);
-    let color = line.colour(r);
-    move |theme| match color {
-        Some(color) => rule::Style {
-            color,
-            ..separator(theme)
-        },
-        None => rule::default(theme),
-    }
-}
-
 /// A surface of the chrome: a container in a widget's own fill and text
 /// colour.
 #[derive(Clone, Copy, Debug)]
@@ -6170,18 +6171,11 @@ enum Surface {
     SidePanel,
     /// A tab row's strip, `tab.bar(NONE).fill` under `tab.label(NONE).color`.
     TabStrip,
-    /// The status bar, `status_bar.bar.fill` under `status_bar.label.color`.
-    StatusBar,
 }
 
 impl Surface {
     #[cfg(test)]
-    const ALL: [Self; 4] = [
-        Self::Window,
-        Self::SidePanel,
-        Self::TabStrip,
-        Self::StatusBar,
-    ];
+    const ALL: [Self; 3] = [Self::Window, Self::SidePanel, Self::TabStrip];
 }
 
 /// A container filled with `surface`'s fill, its text in its text colour;
@@ -6203,10 +6197,6 @@ fn surface(
         Surface::TabStrip => (
             drawn_fill(&r.tab.bar(WidgetState::NONE)),
             native_theme_iced::text_color_of(&r.tab.label(WidgetState::NONE)),
-        ),
-        Surface::StatusBar => (
-            drawn_fill(&r.status_bar.bar),
-            native_theme_iced::text_color_of(&r.status_bar.label),
         ),
     };
     move |_theme| container::Style {
@@ -6618,10 +6608,12 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// buttons in the gpui showcase's order -- the command palette, Reload
 /// System Theme and Preferences -- their icons of the chosen icon theme at
 /// `toolbar.button_icon(NONE).size` ([`tool_icon_size`]), their labels in
-/// `toolbar.button_label(NONE)`, in the connector's toolbar
-/// (`native_theme_iced::styles::toolbar`, filled with `toolbar.bar(NONE).fill`, its
-/// text `toolbar.button_label(NONE).color`; iced's own container where the
-/// theme leaves either unstated), laid out on
+/// `toolbar.button_label(NONE)`, in the connector's tool bar
+/// (`native_theme_iced::widgets::tool_bar`: `toolbar.bar(NONE)`'s fill and
+/// the line along its bottom edge, its text
+/// `toolbar.button_label(NONE).color`; iced's container and rule in
+/// `styles::toolbar` and `styles::toolbar_rule` where the connector cannot
+/// draw the bar), laid out on
 /// the installed 0.8.0 theme ([`ToolbarLayout`]): padded by
 /// `toolbar.bar(NONE).padding` where the theme states a side, by
 /// `layout.container_margin` where it does not and by [`TOOLBAR_PADDING`]
@@ -6630,14 +6622,7 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// where that is unstated too, as the gpui showcase's toolbar, at least
 /// `toolbar.bar(NONE).min_size[1]` tall where the theme states one, growing
 /// with its items above it, as gpui's `geometry::toolbar` takes it as a
-/// `min_h`. Under its padding the connector's rule
-/// (`native_theme_iced::styles::toolbar_rule`, `toolbar.bar(NONE).stroke.color`;
-/// iced's own rule where unstated, none where stated none), a line
-/// `toolbar.bar(NONE).stroke.width` high; a stroke stated per side and not
-/// reduced is not drawn, iced's rule being one line.
-/// §2.13 has no row for that border; Breeze draws no toolbar frame
-/// (`ToolBar_FrameWidth` 0, cited in §2.13's padding row); the showcase
-/// draws what the theme holds.
+/// `min_h`.
 fn toolbar(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let icons = &state.chrome_icons;
@@ -6663,61 +6648,59 @@ fn toolbar(state: &State) -> Element<'_, Message> {
             },
         )
     };
-    let items = row![
-        item(
-            (
-                "chrome.toolbar.command_palette",
-                "chrome.toolbar.command_palette.icon"
+    let items = || {
+        let items = row![
+            item(
+                (
+                    "chrome.toolbar.command_palette",
+                    "chrome.toolbar.command_palette.icon"
+                ),
+                &icons.palette,
+                "Command Palette",
+                Some("K"),
+                Message::Open(Overlay::CommandPalette),
             ),
-            &icons.palette,
-            "Command Palette",
-            Some("K"),
-            Message::Open(Overlay::CommandPalette),
-        ),
-        item(
-            (
-                "chrome.toolbar.reload_theme",
-                "chrome.toolbar.reload_theme.icon"
+            item(
+                (
+                    "chrome.toolbar.reload_theme",
+                    "chrome.toolbar.reload_theme.icon"
+                ),
+                &icons.reload,
+                "Reload System Theme",
+                None,
+                Message::ReloadSystemTheme,
             ),
-            &icons.reload,
-            "Reload System Theme",
-            None,
-            Message::ReloadSystemTheme,
-        ),
-        item(
-            (
-                "chrome.toolbar.preferences",
-                "chrome.toolbar.preferences.icon"
+            item(
+                (
+                    "chrome.toolbar.preferences",
+                    "chrome.toolbar.preferences.icon"
+                ),
+                &icons.preferences,
+                "Preferences",
+                Some(","),
+                Message::Open(Overlay::Preferences),
             ),
-            &icons.preferences,
-            "Preferences",
-            Some(","),
-            Message::Open(Overlay::Preferences),
-        ),
-    ]
-    .spacing(layout.gap)
-    .align_y(iced::Center);
-    let ToolbarLayout {
-        padding,
-        line,
-        floor,
-        ..
-    } = layout;
-    let bar = container(row![items, space().height(floor)].align_y(iced::Center))
-        .padding(padding)
-        .width(Fill)
-        .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
-            bar.style(style)
-        });
+        ]
+        .spacing(layout.gap)
+        .align_y(iced::Center);
+        container(row![items, space().height(layout.floor)].align_y(iced::Center)).width(Fill)
+    };
+    let part = r.toolbar.bar(WidgetState::NONE);
+    let beside = unstated_sides(&part, layout.padding);
     tagged(
         "chrome.toolbar",
-        column![
-            bar,
-            rule::horizontal(line)
+        native_theme_iced::widgets::tool_bar(r, items().padding(beside)).unwrap_or_else(|_| {
+            let bar = items()
+                .padding(layout.padding)
+                .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
+                    bar.style(style)
+                });
+            let line = rule::horizontal(layout.line)
                 .themed_style(native_theme_iced::styles::toolbar_rule(r), |line, style| {
                     line.style(style)
-                })
-        ],
+                });
+            column![bar, line].into()
+        }),
     )
     .into()
 }
@@ -6743,9 +6726,9 @@ struct ToolbarLayout {
     /// `layout.container_margin` on a side it leaves unstated,
     /// [`TOOLBAR_PADDING`] where that is unstated too.
     padding: Padding,
-    /// The rule's height under the bar: `toolbar.bar(NONE).stroke.width`
-    /// where stated as one stroke, iced's own border's width
-    /// (`Border::default`, no line) where not.
+    /// The height of the line along the bar's bottom edge
+    /// (`native_theme_iced::toolbar_border_line_width`); none where the
+    /// theme states none.
     line: f32,
     /// The least height of the row inside the padding:
     /// `toolbar.bar(NONE).min_size[1]`, the outer height, the line
@@ -6764,7 +6747,7 @@ impl ToolbarLayout {
             r,
             Padding::from(r.layout.container_margin.unwrap_or(TOOLBAR_PADDING)),
         );
-        let line = native_theme_iced::stroke_width_of(&r.toolbar.bar(WidgetState::NONE))
+        let line = native_theme_iced::toolbar_border_line_width(r)
             .unwrap_or(iced::Border::default().width);
         let floor = native_theme_iced::toolbar_bar_height(r)
             .map(|h| (h - line - padding.y()).max(0.0))
@@ -7861,46 +7844,37 @@ fn info_title(info: &str) -> Option<&str> {
 /// The window's status bar (showcase-app spec §2.7, platform-facts §2.14): at its left
 /// the side-panel toggle, then the environment joined by " · ", on one line
 /// cut at the room the rest leaves it; at its right the title of what Widget
-/// Info shows. On the installed 0.8.0 theme: filled with
-/// `status_bar.bar.fill` ([`Surface::StatusBar`]), lettered in
-/// `status_bar.label` ([`Typeset::text`]), padded by the sides
-/// `status_bar.bar.padding` states ([`status_bar_padding`] on a side it
-/// leaves unstated), its items `layout.widget_gap` apart (a row's own
-/// spacing, none, where that is unstated), its top edge a
-/// `status_bar.bar.stroke.width` line ([`Line::StatusBar`]; iced's own
-/// border width, none, where unstated) outside that padding: the bar is its
-/// line, its padding and its content, the model's box (padding lies inside
-/// the border).
+/// Info shows. On the installed 0.8.0 theme, in the connector's status bar
+/// (`native_theme_iced::widgets::status_bar`: `status_bar.bar`'s fill, the
+/// line along its top edge and the padding it states, its text
+/// `status_bar.label.color`; a container in no style where the connector
+/// cannot draw the bar), lettered in `status_bar.label` ([`Typeset::text`]),
+/// a side `status_bar.bar.padding` leaves unstated padded by
+/// [`status_bar_padding`], its items `layout.widget_gap` apart (a row's own
+/// spacing, none, where that is unstated).
 fn status_bar(state: &State) -> Element<'_, Message> {
-    // Drawn here, not by the connector's `widgets::status_bar`: a side
-    // `status_bar.bar.padding` leaves unstated takes gpui-component's
-    // StatusBar padding (a quarter of `typography.body.size_px` above and
-    // below, a half at the sides, gpui-component 0.9.1
-    // src/status_bar.rs:89-90), each side rounded to device pixels as gpui
-    // does, so the bar lies where the gpui showcase's does;
-    // `widgets::status_bar` pads such a side with nothing, as the connector
-    // takes no value the theme does not state. macos-*, windows-11,
-    // material-3 and ios-* state no status bar padding.
     let r = state.shown();
     let s = &r.status_bar;
     // A flat button padded as the toolbar's are, by the button's own sides.
     let pad = ghost_padding(r);
-    let toggle = icon_button(
-        state,
-        IconButton {
-            icon: &state.chrome_icons.panel,
-            size: state.shown().icons.sizes.small,
-            label: "Toggle Side Panel",
-            key: Some("B"),
-            font: state.shown().status_bar.label.clone(),
-            padding: pad,
-            selected: state.side_panel_visible,
-            toolbar: false,
-            action: Some(Message::ToggleSidePanel),
-            tags: Some(("chrome.status_bar.toggle", "chrome.status_bar.toggle.icon")),
-            tip: tooltip::Position::Top,
-        },
-    );
+    let toggle = || {
+        icon_button(
+            state,
+            IconButton {
+                icon: &state.chrome_icons.panel,
+                size: state.shown().icons.sizes.small,
+                label: "Toggle Side Panel",
+                key: Some("B"),
+                font: state.shown().status_bar.label.clone(),
+                padding: pad,
+                selected: state.side_panel_visible,
+                toolbar: false,
+                action: Some(Message::ToggleSidePanel),
+                tags: Some(("chrome.status_bar.toggle", "chrome.status_bar.toggle.icon")),
+                tip: tooltip::Position::Top,
+            },
+        )
+    };
     // The bar's text on the theme's line box rounded to a whole pixel, as
     // gpui lays a line of text out (gpui-pre 0.3.12 `src/style.rs:553-556`,
     // `TextStyle::line_height_in_pixels`), so it lies on the pixels gpui's
@@ -7913,57 +7887,62 @@ fn status_bar(state: &State) -> Element<'_, Message> {
     // lays its other items out first and gives a `Fill` item what they leave
     // (`src/layout/flex.rs:98-140`), so the bar keeps one line and the title
     // its width. Its Widget Info gives the whole text.
-    let environment = container(tagged(
-        "chrome.status_bar.environment",
-        text(status_environment(state).join(" · "))
-            .text(&s.label, &r.typography)
-            .line_height(status_line)
-            .wrapping(text::Wrapping::None),
-    ))
-    .width(Fill)
-    .clip(true);
-    let items = row![toggle, environment];
-    let mut items = match r.layout.widget_gap {
-        Some(gap) => items.spacing(gap),
-        None => items,
-    }
-    .align_y(iced::Center);
-    if let Some(title) = shown_title(state) {
-        items = items.push(tagged(
-            "chrome.status_bar.shown",
-            text(title)
+    let environment = || {
+        container(tagged(
+            "chrome.status_bar.environment",
+            text(status_environment(state).join(" · "))
                 .text(&s.label, &r.typography)
-                .line_height(status_line),
-        ));
-    }
-    // Each side rounded as gpui rounds its bar's, so the items land on the
-    // pixels gpui's do.
-    let padding = stated_sides(&s.bar, status_bar_padding(r));
-    let rounded = |side: f32| gpui_rounded(side, state.scale_factor);
-    let bar = container(items)
-        .padding(Padding {
-            top: rounded(padding.top),
-            right: rounded(padding.right),
-            bottom: rounded(padding.bottom),
-            left: rounded(padding.left),
-        })
+                .line_height(status_line)
+                .wrapping(text::Wrapping::None),
+        ))
         .width(Fill)
-        .style(surface(r, Surface::StatusBar));
+        .clip(true)
+    };
+    let items = || {
+        let items = row![toggle(), environment()];
+        let mut items = match r.layout.widget_gap {
+            Some(gap) => items.spacing(gap),
+            None => items,
+        }
+        .align_y(iced::Center);
+        if let Some(title) = shown_title(state) {
+            items = items.push(tagged(
+                "chrome.status_bar.shown",
+                text(title)
+                    .text(&s.label, &r.typography)
+                    .line_height(status_line),
+            ));
+        }
+        container(items).width(Fill)
+    };
+    // A side the bar leaves unstated rounded as gpui rounds its bar's, so
+    // the items land on the pixels gpui's do.
+    let own = status_bar_padding(r);
+    let rounded = |side: f32| gpui_rounded(side, state.scale_factor);
+    let own = Padding {
+        top: rounded(own.top),
+        right: rounded(own.right),
+        bottom: rounded(own.bottom),
+        left: rounded(own.left),
+    };
+    let beside = unstated_sides(&s.bar, own);
     tagged(
         "chrome.status_bar",
-        column![
-            rule::horizontal(status_line_width(r)).style(line_style(r, Line::StatusBar)),
-            bar,
-        ],
+        native_theme_iced::widgets::status_bar(r, items().padding(beside))
+            .unwrap_or_else(|_| items().padding(stated_sides(&s.bar, own)).into()),
     )
     .into()
 }
 
 /// The height of the status bar's top edge on the installed 0.8.0 theme:
-/// `status_bar.bar.stroke.width`, iced's own border width, none, where
-/// unstated.
+/// the top side of `status_bar.bar.stroke`, none where unstated.
+#[cfg(test)]
 fn status_line_width(r: &native_theme::ResolvedTheme) -> f32 {
-    native_theme_iced::stroke_width_of(&r.status_bar.bar).unwrap_or(iced::Border::default().width)
+    match &r.status_bar.bar.stroke {
+        native_theme::Stroke::Complex(sides) => sides.top.width,
+        native_theme::Stroke::Uniform { width, .. } => *width,
+        _ => 0.0,
+    }
 }
 
 /// The line box of the status bar's text on the installed 0.8.0 theme:
@@ -9204,7 +9183,12 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if id == DISABLED_TOOL => Drawing::only(TOOL_DISABLED, &["(false, Disabled)"], &[]),
         _ if tool_button(id) => Drawing::only(TOOL, &["(false, "], &["Disabled"]),
         // The toolbar's bar and its rule are the connector's.
-        _ if id == "chrome.toolbar" => Drawing::of(&["styles::toolbar.", "styles::toolbar_rule."]),
+        _ if id == "chrome.toolbar" => Drawing::of(&["crate::widgets::tool_bar"]),
+        // The status bar and the text in its label's colour; its toggle is a
+        // flat button.
+        "chrome.status_bar" | "chrome.status_bar.environment" | "chrome.status_bar.shown" => {
+            Drawing::of(&["crate::widgets::status_bar"])
+        }
         // The window's menus are the connector's `widgets::menu`: its
         // titles, entries and panel, in `styles::aw::menu`'s frame.
         _ if under("chrome.menu") || id.starts_with("chrome.menu_bar.") => {
@@ -12363,18 +12347,17 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         )
         .into(),
         "toolbar.bar(NONE).stroke.width" => {
-            "ToolbarLayout: toolbar.bar(NONE).stroke.width, the bottom rule's height, under \
-             the bar's padding; iced's own border width, no line, where unstated or stated \
-             none; a stroke stated per side and not reduced is not drawn, iced's rule being \
-             one line"
+            "widgets::tool_bar: the height of the line along the bar's bottom edge, the \
+             bottom side of toolbar.bar(NONE).stroke, under the bar's padding; none where \
+             unstated or stated none"
                 .into()
         }
         "toolbar.bar(NONE).padding.top"
         | "toolbar.bar(NONE).padding.right"
         | "toolbar.bar(NONE).padding.bottom"
         | "toolbar.bar(NONE).padding.left" => format!(
-            "ToolbarLayout: the side of toolbar.bar(NONE).padding (native_theme_iced::toolbar_padding), the \
-             bar container's padding; layout.container_margin where unstated, and \
+            "widgets::tool_bar: the side of toolbar.bar(NONE).padding; where unstated \
+             ToolbarLayout's round the items, layout.container_margin, and \
              TOOLBAR_PADDING, {TOOLBAR_PADDING}px, gpui's showcase constant, where that is \
              unstated too"
         )
@@ -12460,22 +12443,14 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         "splitter.handle(HOVER).fill" => "splitter: the line's background under the pointer \
                                           and while dragged, splitter.handle(HOVER).fill"
             .into(),
-        "status_bar.bar.fill" => {
-            "surface: the bar container's background, status_bar.bar.fill".into()
-        }
-        "status_bar.bar.stroke.color" => {
-            "line_style: the top edge's colour, status_bar.bar.stroke.color".into()
-        }
-        "status_bar.bar.stroke.width"
-            if native_theme_iced::stroke_width_of(&r.status_bar.bar).is_none() =>
-        {
-            "not drawn: status_bar.bar.stroke.width is unstated; the top edge rule is iced's \
-             own border width, none, high (status_line_width)"
+        "status_bar.bar.stroke.width" if !r.status_bar.bar.stated.contains(PartStated::STROKE) => {
+            "not drawn: status_bar.bar.stroke.width is unstated, and widgets::status_bar draws \
+             no line"
                 .into()
         }
         "status_bar.bar.stroke.width" => {
-            "status_line_width: the top edge rule's height, status_bar.bar.stroke.width, above \
-             the bar's padding"
+            "widgets::status_bar: the height of the line along the bar's top edge, the top \
+             side of status_bar.bar.stroke, above the bar's padding"
                 .into()
         }
         "status_bar.bar.padding.top"
@@ -12487,11 +12462,11 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
                 _ => "px_2, a half",
             };
             format!(
-                "the bar container's padding, the side of status_bar.bar.padding; where \
-                 unstated gpui-component's StatusBar padding, which gpui's status bar keeps: \
+                "widgets::status_bar: the side of status_bar.bar.padding; where unstated, round \
+                 the items, gpui-component's StatusBar padding, which gpui's status bar keeps: \
                  {upstream} of typography.body.size_px (status_bar_padding; gpui-component \
-                 status_bar.rs:89-90); each side rounded to whole device pixels as gpui rounds \
-                 a padding, a half toward zero (gpui_rounded)"
+                 status_bar.rs:89-90), rounded to whole device pixels as gpui rounds a \
+                 padding, a half toward zero (gpui_rounded)"
             )
             .into()
         }
@@ -12507,9 +12482,6 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         }
         "status_bar.label" if status_text => {
             "the text in status_bar.label (Typeset::text)".into()
-        }
-        "status_bar.label.color" if status_text => {
-            "surface: the bar's text_color, status_bar.label.color".into()
         }
         "typography.line_height_multiplier" if status_text => {
             "status_line_box: the text's LineHeight, status_bar.label's line box \
@@ -25299,7 +25271,7 @@ fn main() -> iced::Result {
         std::process::exit(code);
     }
     // The command line, kept globally before the iced application starts:
-    // State::default() applies it from CLI_ARGS (`apply_cli_args`).
+    // State::starting_with() applies it from CLI_ARGS (`apply_cli_args`).
     let cli = CliArgs::parse(args);
     if let Some(refused) = refusal(&cli) {
         cli::refuse(&refused);
@@ -25313,21 +25285,21 @@ fn main() -> iced::Result {
 
     // iced_aw draws its glyphs (the number input's step arrows) in a font of
     // its own, which the application loads (iced_aw 0.14.1 `src/lib.rs:174`).
-    let application = iced::application(boot, update, view)
+    let application = iced::application(boot, Running::update, Running::view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
-        .title(|_: &State| WINDOW_TITLE.to_string())
-        .theme(theme)
+        .title(|_: &Running| WINDOW_TITLE.to_string())
+        .theme(|running: &Running| theme(&running.0))
         .style(
             // The window's fill on the installed 0.8.0 theme, iced's own
             // application style where the connector cannot map it.
-            |state: &State, theme: &Theme| match native_theme_iced::styles::application(
-                state.shown(),
+            |running: &Running, theme: &Theme| match native_theme_iced::styles::application(
+                running.0.shown(),
             ) {
                 Ok(style) => style(theme),
                 Err(_) => iced::theme::default(theme),
             },
         )
-        .subscription(subscription)
+        .subscription(|running: &Running| subscription(&running.0))
         .window_size(WINDOW_SIZE)
         .centered();
     if capturing {
@@ -25358,11 +25330,28 @@ fn refusal(cli: &CliArgs) -> Option<String> {
 /// frame. On macOS the task also puts the menus into the system menu bar,
 /// from `update`, once the window is open (`system_menu`'s doc says why
 /// not here).
-fn boot() -> (State, iced::Task<Message>) {
+fn boot() -> (Running, iced::Task<Message>) {
     let focus = iced::widget::operation::focus(FOCUSED_INPUT_ID);
     #[cfg(all(target_os = "macos", not(test)))]
     let focus = iced::Task::batch([focus, iced::Task::done(Message::InstallSystemMenu)]);
-    (State::default(), focus)
+    let state = State::starting_with(native_theme::Theme::from_system);
+    (Running(state), focus)
+}
+
+/// The state iced runs the showcase on: iced moves it by value through the
+/// frames of its event loop, which last as long as the window, so the state
+/// is on the heap and no theme is on the main thread's stack (1 MiB on
+/// Windows).
+struct Running(Box<State>);
+
+impl Running {
+    fn update(&mut self, message: Message) -> iced::Task<Message> {
+        update(&mut self.0, message)
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        view(&self.0)
+    }
 }
 
 /// The window settings of a run that is captured (`--screenshot` or
@@ -27469,7 +27458,7 @@ mod tests {
             ),
             (
                 "a switch to default after the startup fallback".to_string(),
-                State::starting_with(failing_read),
+                *State::starting_with(failing_read),
                 Message::ThemeSelected(ThemeChoice::OsTheme(String::new())),
             ),
             (
@@ -27689,7 +27678,7 @@ mod tests {
             "{test}: the fake read did not install: {:?}",
             state.error_message
         );
-        state
+        *state
     }
 
     /// A fake 0.8.0 read of the desktop, the same on every host: the
@@ -29317,9 +29306,7 @@ mod tests {
     /// a role the connector has no class for -- a menu row, a row of the
     /// command palette -- wears the showcase's own style function for
     /// that role, built from that role's theme leaves alone: `menu_row`
-    /// (`menu_title`, a menu bar's title, is a menu row), `list_row`. A line
-    /// in a widget's own colour wears `line_style`, the separator's style in that
-    /// colour.
+    /// (`menu_title`, a menu bar's title, is a menu row), `list_row`.
     const DRESSED: &[Dressed] = &[
         Dressed {
             ctor: "button",
@@ -29394,7 +29381,7 @@ mod tests {
         },
         Dressed {
             ctor: "rule::horizontal",
-            styles: &[&["styles::rule", "styles::toolbar_rule", "line_style"]],
+            styles: &[&["styles::rule", "styles::toolbar_rule"]],
         },
         Dressed {
             ctor: "rule::vertical",
@@ -29760,16 +29747,6 @@ mod tests {
             "basic.icons",
             "native_theme_iced::styles::toolbar_button(r, spec.selected)",
             "toolbar_button",
-        ),
-        (
-            "chrome.toolbar",
-            "native_theme_iced::styles::toolbar(r)",
-            "toolbar",
-        ),
-        (
-            "chrome.toolbar",
-            "native_theme_iced::styles::toolbar_rule(r)",
-            "toolbar_rule",
         ),
         (
             "chrome.toolbar.command_palette",
@@ -37178,9 +37155,6 @@ mod tests {
         Some(match function {
             "surface" => Surface::ALL
                 .map(|s| format!("{:?}", surface(r, s)(&theme)))
-                .join(";"),
-            "line_style" => Line::ALL
-                .map(|l| format!("{:?}", line_style(r, l)(&theme)))
                 .join(";"),
             "info_inks" => format!("{:?}", info_inks(r)),
             "swatch_frame" => format!("{:?}", swatch_frame(r)),
@@ -48424,6 +48398,30 @@ thing(0);
         Ok(())
     }
 
+    /// The showcase starts, and draws each page, on half the main thread's
+    /// stack of Windows (1 MiB), where a resolved theme by value takes some
+    /// 30 KiB of each frame that holds it. A thread that needs more aborts
+    /// the test's process.
+    #[test]
+    fn every_page_draws_on_half_a_windows_stack() {
+        let drawn = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(|| {
+                let mut state = State::starting_with(failing_read);
+                for tab in Tab::ALL {
+                    let _ = update(&mut state, Message::TabSelected(*tab));
+                    let theme = theme(&state);
+                    let mut ui: Simulator<'_, Message> =
+                        Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
+                    if let Err(error) = ui.snapshot(&theme) {
+                        panic!("{}: {error}", tab.label());
+                    }
+                }
+            })
+            .map(std::thread::JoinHandle::join);
+        assert!(matches!(drawn, Ok(Ok(()))), "{drawn:?}");
+    }
+
     /// A read of the desktop by the 0.8.0 model that fails, as the test's
     /// does.
     fn failing_read() -> native_theme::Result<native_theme::Theme> {
@@ -48441,7 +48439,7 @@ thing(0);
             ThemeChoice::Preset("kde-breeze".to_owned()),
             AppColorMode::Light,
         ) {
-            Ok(state)
+            Ok(*state)
         } else {
             Err(format!(
                 "kde-breeze does not install: {:?}",
