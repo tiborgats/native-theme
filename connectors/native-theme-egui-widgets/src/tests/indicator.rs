@@ -504,6 +504,36 @@ fn checking_draws_the_mark_along_and_fades_it_in() {
     assert_eq!((end.fill(), end.line()), (fill(&on), line(&on)));
 }
 
+/// Half checked while the check still comes in, the box goes on with the running fade; at rest
+/// the one follows the other at once.
+#[test]
+fn half_checked_in_mid_fade_the_fade_goes_on() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let part = |state| fill(&r.checkbox.indicator(state));
+    let (off, mixed) = (part(S::NONE), part(S::INDETERMINATE));
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let _ = shot(&mut scene, &r, 10.0, vec![]);
+    let _ = shot(&mut scene, &r, 40.0, vec![]);
+    shown.set(Check::Mixed);
+    for ms in [41.0, 60.0, 90.0] {
+        let drawn = shot(&mut scene, &r, ms, vec![]);
+        let want = off.part_way(&mixed, ((ms - 10.0) / 100.0) as f32);
+        assert!(
+            apart(drawn.fill(), want) <= 2,
+            "{ms}: {:?} {want:?}",
+            drawn.fill()
+        );
+        assert!(drawn.mark().is_none(), "{ms}: the check is gone");
+    }
+    let end = shot(&mut scene, &r, 112.0, vec![]);
+    assert_eq!(end.fill(), mixed);
+    assert_eq!(squares(&end.shapes, end.place), 3);
+}
+
 /// K178: unchecked, the box has no mark from the first frame on while its fill fades out.
 #[test]
 fn unchecking_fades_the_fill_out_with_no_mark() {

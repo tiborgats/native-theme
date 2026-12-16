@@ -188,6 +188,51 @@ fn the_tooltip_is_framed_as_stated() -> TestResult {
     Ok(())
 }
 
+/// The text stands in `tooltip.panel`'s padding and inside its line: kde-breeze's 3 and 4 and a
+/// line of 1, so 4 above and below it and 5 beside it.
+#[test]
+fn the_text_stands_in_the_padding_and_the_line() -> TestResult {
+    let (ctx, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    let mut on = egui::Pos2::ZERO;
+    let mut places = None;
+    for (time, moves) in [(0.0, false), (0.1, true), (0.2, false)]
+        .into_iter()
+        .chain((1..=4).map(|n| (0.2 + show + f64::from(n), false)))
+    {
+        let events = if moves {
+            vec![egui::Event::PointerMoved(on)]
+        } else {
+            vec![]
+        };
+        let input = egui::RawInput {
+            time: Some(time),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let button = ui.button("First");
+            on = button.rect.center();
+            places = native_tooltip(&button)
+                .show(|ui| ui.label("A tip").rect)
+                .map(|tip| (tip.response.rect, tip.inner));
+        });
+        out.textures_delta.clear();
+    }
+    let (tip, text) = places.ok_or("never shown")?;
+    let sides = [
+        text.top() - tip.top(),
+        tip.bottom() - text.bottom(),
+        text.left() - tip.left(),
+        tip.right() - text.right(),
+    ];
+    for (side, want) in sides.into_iter().zip([4.0, 4.0, 5.0, 5.0]) {
+        assert!((side - want).abs() < 0.01, "{sides:?}");
+    }
+    Ok(())
+}
+
 /// The first tooltip waits `tooltip_show_ms`; the next, within `tooltip_reshow_ms` of the moment
 /// the first showed, `tooltip_reshow_delay_ms` after the pointer's last movement, opening in the
 /// pass after the one that closes the first; after that window, `tooltip_show_ms` again

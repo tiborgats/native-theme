@@ -224,6 +224,73 @@ fn the_handle_is_the_focused_view_s_or_not() {
     }
 }
 
+/// The bar of a disabled view is asked with `DISABLED`, its track and its handle, which still
+/// lightens under the pointer and takes no press.
+#[test]
+fn a_disabled_views_bar_is_the_disabled_one() -> Result<(), Box<dyn std::error::Error>> {
+    let mut patch = String::from("[widgets.scrollbar]\noverlay_mode = false\n");
+    for (states, track, thumb) in [
+        ("", "#101010", "#202020"),
+        ("\"hover\"", "#101010", "#303030"),
+        ("\"disabled\"", "#404040", "#505050"),
+        ("\"disabled\", \"hover\"", "#404040", "#606060"),
+    ] {
+        patch.push_str(&format!(
+            "[[widgets.scrollbar.rules]]\nstates = [{states}]\n\
+             track.fill = \"{track}\"\nthumb.fill = \"{thumb}\"\n"
+        ));
+    }
+    let patch = native_theme::ThemePatch::from_toml(&patch)?;
+    let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    let r = theme.resolve(&ThemeContext::light());
+    let ctx = installed(&r);
+    let pass = |ms: f64, events: Vec<Event>| {
+        let input = egui::RawInput {
+            time: Some(2.0 + ms / 1000.0),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.disable();
+            ui.scope_builder(egui::UiBuilder::new().max_rect(VIEW), |ui| {
+                let area = ScrollArea::vertical().auto_shrink(false);
+                ui.native_scroll(area, true, |ui| ui.allocate_space(vec2(100.0, 600.0)));
+            });
+        });
+        out.textures_delta.clear();
+        bars(&out.shapes).pop()
+    };
+    let grey = |drawn: &Drawn| (drawn.track.r(), drawn.fill.r());
+    for n in 0..4 {
+        let _ = pass(f64::from(n), to(AWAY));
+    }
+    let rest = pass(1000.0, vec![]).ok_or("no bar")?;
+    let stated = |state| {
+        let query = StyleQuery::new(state).orientation(Orientation::Vertical);
+        crate::fill_color(&r.scrollbar.thumb(query)).map(|fill| fill.r())
+    };
+    let off = stated(S::DISABLED).ok_or("no fill")?;
+    let over = stated(S::DISABLED | S::HOVER | S::HOVER_WITHIN).ok_or("no fill")?;
+    assert!(off != over, "the premise");
+    let faded = |of: u8, drawn: u8| of.abs_diff(drawn) <= 1;
+    assert!(
+        faded(0x40, grey(&rest).0) && faded(off, grey(&rest).1),
+        "{rest:?}"
+    );
+    let on = rest.handle.center();
+    let _ = pass(1100.0, to(on));
+    let _ = pass(1500.0, vec![]);
+    let hovered = pass(1600.0, vec![]).ok_or("no bar")?;
+    assert!(faded(over, grey(&hovered).1), "{hovered:?}");
+    let _ = pass(1700.0, button(on, true));
+    let _ = pass(1800.0, to(on + vec2(0.0, 40.0)));
+    let held = pass(2000.0, vec![]).ok_or("no bar")?;
+    assert_eq!(held.handle, rest.handle, "it does not scroll");
+    Ok(())
+}
+
 /// The fade of a part that states a transition and no fades: there and back over it.
 #[test]
 fn a_handle_with_a_transition_fades_both_ways() {

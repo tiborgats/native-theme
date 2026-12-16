@@ -1025,7 +1025,7 @@ fn beside_the_header(
 
 /// Where the columns end before the view, the header's row goes on to the view's edge in
 /// `list.header_rest`: its fill, its paler line, after the last section's own separator, disabled
-/// in a disabled view (kde-more.md K227); in `list.header`'s look where the theme states none.
+/// in a disabled view (kde-more.md K227).
 #[test]
 fn the_header_goes_on_beyond_its_last_section() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);
@@ -1084,8 +1084,7 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
 }
 
 /// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
-/// its columns has none, nor has one without a header; and a theme that states no
-/// `list.header_rest` draws its header on.
+/// its columns has none.
 #[test]
 fn the_headers_rest_ends_with_the_view() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);

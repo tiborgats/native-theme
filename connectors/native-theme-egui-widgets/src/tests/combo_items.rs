@@ -340,6 +340,31 @@ fn escape_closes_the_list_as_it_was() -> TestResult {
     Ok(())
 }
 
+/// The program choosing another row, or giving other rows, while the list is open ends the place
+/// the keys had come to: the highlight is on the chosen row.
+#[test]
+fn the_place_of_the_keys_goes_with_the_choice_and_the_rows() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana split"]);
+    combo.selected = 3;
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Cherry"], "another choice");
+    combo.press(egui::Key::Home);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Apple"]);
+    combo.rows = ["Fig", "Grape", "Kiwi", "Lemon"].map(Item::from).to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Lemon"], "other rows");
+    combo.press(egui::Key::Enter);
+    assert_eq!(combo.selected, 3);
+    Ok(())
+}
+
 #[test]
 fn a_resting_pointer_does_not_take_the_highlight_back() -> TestResult {
     let mut combo = Combo::breeze(false).focused();

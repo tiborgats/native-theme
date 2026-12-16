@@ -316,8 +316,19 @@ pub(super) fn open_keys(
     let mut current: Current = ctx
         .data(|d| d.get_temp(key))
         .unwrap_or_else(Current::opened);
-    let mut row = current.row.or(selected);
+    let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+    let of = egui::Id::unique((selected, texts));
     let (mut moved, mut done) = (false, Done::default());
+    if current.of != Some(of) {
+        // the program chose another row or gave other rows: the place the keys had come to ends
+        if current.of.is_some() {
+            current.row = None;
+            moved = true;
+        }
+        current.of = Some(of);
+        ctx.data_mut(|d| d.insert_temp(key, current.clone()));
+    }
+    let mut row = current.row.or(selected);
     let passes = enter_passes(ctx);
     taken(ctx, |event| {
         if done.closed {
