@@ -67,6 +67,8 @@ macro_rules! into_element {
 
 mod checkbox;
 mod frame;
+mod inert;
+mod own_icon;
 mod progress;
 mod separator;
 mod slider;

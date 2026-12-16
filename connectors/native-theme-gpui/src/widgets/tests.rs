@@ -41,6 +41,7 @@ mod overlay;
 mod pagination;
 
 mod date_field;
+mod disabled;
 mod part_frame;
 mod progress;
 mod radio_ring;

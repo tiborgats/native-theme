@@ -11,20 +11,26 @@ use gpui::{
     prelude::FluentBuilder as _, px, rems,
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
-use native_theme::icons::IconSet;
+use native_theme::icons::{IconData, IconSet};
 use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::frame::Fading;
+use super::own_icon::OwnIcon;
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
     focus_seen, keys, menu::ButtonMenu,
 };
+use crate::icons::OwnColours;
 use crate::{Mapped, text_color};
 
 /// A button's icon where `button.icon(state).size` states none:
 /// gpui-component's medium icon, 1 rem (`icon.rs`, `RenderOnce for Icon`,
 /// `Size::Medium => size_4`).
 pub const BUTTON_ICON_SIZE: Rems = rems(1.);
+
+/// A picture's side in gpui-component's own widget, [`BUTTON_ICON_SIZE`] at
+/// gpui's 16 px rem.
+const UPSTREAM_ICON: Pixels = px(16.);
 
 /// A button's height where `button.body(state).min_size` states none and
 /// no top or bottom padding is stated: gpui-component's medium button's,
@@ -50,8 +56,14 @@ pub(super) const GROUP: &str = "native-button";
 /// icons draw it (`WidgetIcons::icon`), a mask in
 /// `button.icon(state)`'s colour or, where the theme draws the name in
 /// several colours, in its own; gpui-component's `Icon`, sized and tinted
-/// the same way; or any element, drawn as it is in a square of the icon's
-/// size.
+/// the same way; a picture of the application's ([`IconData`]), in its own
+/// colours; or any element, in a square of the icon's size.
+///
+/// What keeps colours of its own follows the part's icon too: its opacity,
+/// and where that states `Grayscale`, as `kde-breeze` does of a disabled
+/// control's, each of its colours in its grey. An element the connector
+/// cannot draw anew takes the opacity alone: give a picture as [`IconData`]
+/// instead.
 pub struct ButtonIcon {
     source: IconSource,
 }
@@ -60,7 +72,16 @@ pub struct ButtonIcon {
 enum IconSource {
     Named(IconName),
     Icon(Box<gpui_component::Icon>),
+    Data(IconData),
     Element(AnyElement),
+}
+
+impl From<IconData> for ButtonIcon {
+    fn from(data: IconData) -> Self {
+        Self {
+            source: IconSource::Data(data),
+        }
+    }
 }
 
 impl From<IconName> for ButtonIcon {
@@ -90,23 +111,33 @@ impl From<AnyElement> for ButtonIcon {
 impl ButtonIcon {
     /// The icon at `size`.
     pub(super) fn drawn(self, size: Pixels) -> AnyElement {
+        self.drawn_as(size, OwnColours::default(), false)
+    }
+
+    /// The icon at `size`, what keeps colours of its own drawn as `own`
+    /// says, and on a selected row (`selected`) in the selection's colours
+    /// where the theme colours it. One of a single colour takes its
+    /// parent's.
+    pub(super) fn drawn_as(self, size: Pixels, own: OwnColours, selected: bool) -> AnyElement {
         match self.source {
-            #[cfg(feature = "svg-rasterize")]
-            IconSource::Named(name) => {
-                crate::icons::WidgetIcons::icon(name, size).into_any_element()
-            }
-            #[cfg(not(feature = "svg-rasterize"))]
-            IconSource::Named(name) => gpui_component::Icon::new(name)
-                .with_size(size)
-                .flex_shrink_0()
+            IconSource::Named(name) => crate::icons::WidgetIcons::icon(name, size)
+                .selected(selected)
+                .own_colours(own)
                 .into_any_element(),
             IconSource::Icon(icon) => icon.with_size(size).flex_shrink_0().into_any_element(),
+            IconSource::Data(data) => OwnIcon {
+                data,
+                size,
+                colours: own,
+            }
+            .into_any_element(),
             IconSource::Element(element) => div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
                 .size(size)
+                .when_some(own.opacity, |icon, opacity| icon.opacity(opacity))
                 .child(element)
                 .into_any_element(),
         }
@@ -118,6 +149,12 @@ impl ButtonIcon {
         match self.source {
             IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
             IconSource::Icon(icon) => Ok(*icon),
+            IconSource::Data(data) => Err(OwnIcon {
+                data,
+                size: UPSTREAM_ICON,
+                colours: OwnColours::default(),
+            }
+            .into_any_element()),
             IconSource::Element(element) => Err(element),
         }
     }
@@ -157,6 +194,8 @@ pub struct ButtonLook {
     /// unstated: gpui-component dims a disabled button by its colours alone.
     pub disabled_opacity: Option<f32>,
     font: LabelFont,
+    /// How an icon in its own colours is drawn at the state.
+    own: OwnColours,
 }
 
 /// The homes of a button's parts.
@@ -234,6 +273,7 @@ impl ButtonLook {
                 .disabled_opacity
                 .filter(|opacity| opacity.is_finite()),
             font,
+            own: OwnColours::of(&rest_icon),
         })
     }
 }
@@ -273,20 +313,6 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
     let sides = super::stroke_sides_of(part, home).unwrap_or_default();
     sides.map(|side| side.map(|(_, width)| width.max(0.0)))
-}
-
-impl ButtonIcon {
-    /// The icon at `size`, on a selected row in the selection's colours
-    /// where the theme colours it.
-    pub(super) fn drawn_on(self, size: Pixels, selected: bool) -> AnyElement {
-        match self.source {
-            #[cfg(feature = "svg-rasterize")]
-            IconSource::Named(name) => crate::icons::WidgetIcons::icon(name, size)
-                .selected(selected)
-                .into_any_element(),
-            source => Self { source }.drawn(size),
-        }
-    }
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -798,7 +824,7 @@ impl Button {
                     .into_any_element(),
             )
         } else {
-            icon.map(|icon| icon.drawn(icon_size))
+            icon.map(|icon| icon.drawn_as(icon_size, look.own, false))
         };
         let icon = icon.map(|icon| {
             colours(
@@ -912,7 +938,11 @@ impl Button {
                 base.min_w(BUTTON_HEIGHT)
             })
             .when_some(rest.min_size[1], |base, h| base.min_h(px(h)))
-            .when_some(rest.min_size[0], |base, w| base.min_w(px(w)))
+            // An icon alone takes no least width, as Breeze gives one to a
+            // button with text only.
+            .when_some(rest.min_size[0].filter(|_| labelled), |base, w| {
+                base.min_w(px(w))
+            })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {
                 super::tooltip::undescribed(base, text, window, cx)

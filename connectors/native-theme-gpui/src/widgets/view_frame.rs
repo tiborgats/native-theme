@@ -3,15 +3,16 @@
 //! colour of its own.
 
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement, RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px,
+    AnyElement, App, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement, RenderOnce, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
 use super::frame::{Fading, padding_inside};
+use super::inert::keep_focus_out;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
     ring_corners, states_own_focus,
@@ -86,7 +87,15 @@ impl ViewFrame {
     }
 
     /// Whether the view is disabled: its frame is then asked `DISABLED`, and
-    /// takes and shows no focus.
+    /// nothing in it takes a press or the focus, which goes on to the next
+    /// Tab stop where the view gets it ([`ViewFrame::of_view`]).
+    ///
+    /// gpui-component's `List`, `Tree` and `DataTable` have no disabled
+    /// state: the caller gives their rows, headers and scroll bars theirs
+    /// ([`ListRow::view_disabled`](super::ListRow::view_disabled),
+    /// [`TableParts::disabled`](super::TableParts::disabled),
+    /// [`ScrollBars::disabled`](super::ScrollBars::disabled)), and the wheel
+    /// still scrolls them.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -120,6 +129,14 @@ fn rounded<E: Styled>(element: E, radii: [f32; 4]) -> E {
         .rounded_tr(top_right)
         .rounded_br(bottom_right)
         .rounded_bl(bottom_left)
+}
+
+/// `content`, whose children get no press of any button.
+fn unpressed(content: Div) -> Div {
+    content.capture_any_mouse_down(|_, window, cx| {
+        window.prevent_default();
+        cx.stop_propagation();
+    })
 }
 
 /// Whether the theme states a line of its own for the focused frame.
@@ -225,7 +242,12 @@ impl RenderOnce for ViewFrame {
             None => WidgetState::NONE,
         };
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-            let parts = FrameParts::pointed(state, |state| container(r, state));
+            let part = |state| container(r, state);
+            let parts = if disabled {
+                FrameParts::inert(state, part)
+            } else {
+                FrameParts::pointed(state, part)
+            };
             // The id, and so what the view keeps in it, holds while the view
             // is disabled.
             let frame = PartFrame::answering((self.id.clone(), "frame"), &parts, HOME).ok()?;
@@ -244,11 +266,15 @@ impl RenderOnce for ViewFrame {
                 .flatten()
         });
         let name = self.id.clone();
+        if let Some(view) = &self.view {
+            keep_focus_out(view, disabled, window, cx);
+        }
         let view = self.view.filter(|_| !disabled);
         let Some((frame, room)) = framed else {
             return div()
                 .flex()
                 .flex_col()
+                .when(disabled, unpressed)
                 .children(self.children)
                 .refine_style(&self.style)
                 .into_any_element();
@@ -290,6 +316,7 @@ impl RenderOnce for ViewFrame {
                     .pr(right)
                     .pb(bottom)
                     .pl(left)
+                    .when(disabled, unpressed)
                     .when_some(room.cut, |content, radii| {
                         rounded(content.overflow_hidden(), radii)
                     })

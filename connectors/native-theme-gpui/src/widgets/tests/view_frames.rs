@@ -6,9 +6,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
 
-use gpui::{HeadlessAppContext, Modifiers, MouseButton};
+use gpui::{Modifiers, MouseButton};
 use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
 
 use super::*;
@@ -57,19 +56,6 @@ impl TableDelegate for Rows {
 /// right to left.
 fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    let mut cx = HeadlessAppContext::with_platform(
-        Arc::new(gpui::NoopTextSystem),
-        Arc::new(()),
-        gpui::platform::current_headless_renderer,
-    );
-    let applied = cx.update(|cx| {
-        gpui_component::init(cx);
-        if rtl {
-            gpui_base::LayoutDirection::Rtl.set_global(cx);
-        }
-        crate::apply(&r, cx)
-    });
-    assert_eq!(applied, Ok(()), "the theme maps");
     let build: Build = Box::new(move |window, cx| {
         use gpui_component::FocusableExt as _;
         let content = match held {
@@ -96,27 +82,8 @@ fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
             )
             .into_any_element()
     });
-    let handle = cx
-        .open_window(gpui::size(px(160.), px(120.)), move |_, cx| {
-            cx.new(|_| Harness { build })
-        })
-        .expect("a headless window");
-    cx.simulate_window_scale_factor_change(handle.into(), 1.0);
-    for _ in 0..2 {
-        cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        })
-        .expect("a drawn frame");
-    }
-    let image = cx
-        .capture_screenshot(handle.into())
-        .expect("the headless renderer needs a GPU adapter; NT_NO_GPU=1 skips this test");
-    move |x, y| {
-        let p = image.get_pixel(AT + x, AT + y).0;
-        [p[0], p[1], p[2]]
-    }
+    let at = disabled::pixels(&r, rtl, None, build);
+    move |x, y| at(AT + x, AT + y)
 }
 
 /// Under Adwaita, whose list frame has a radius of 9 and a line of 1 with no
@@ -125,8 +92,7 @@ fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
 /// and from right to left.
 #[test]
 fn a_view_stays_inside_its_frames_round_corners() {
-    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
-        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+    if disabled::no_gpu() {
         return;
     }
     let part = preset_resolved(Preset::Adwaita, &ThemeContext::light())

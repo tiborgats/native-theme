@@ -127,18 +127,20 @@ impl ExpanderLook {
     /// `expander.header` at rest, hovered or pressed states what a
     /// [`PartFrame`] cannot draw.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        Self::at(r, WidgetState::NONE)
+    }
+
+    /// [`ExpanderLook::of`] at `state`, `NONE` or `DISABLED`, which stands
+    /// in each home in place of `NONE`.
+    pub(super) fn at(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let e = &r.expander;
-        let container = e.container(WidgetState::NONE);
-        let header = e.header(WidgetState::NONE);
+        let container = e.container(state);
+        let header = e.header(state);
         PartFrame::new(&container, "expander.container")?;
-        PartFrame::answering(
-            "expander",
-            &FrameParts::of(WidgetState::NONE, |s| e.header(s)),
-            "expander.header",
-        )?;
-        let font = e.header_label(WidgetState::NONE);
-        let arrow = e.arrow(WidgetState::NONE);
-        let hovered = e.arrow(WidgetState::HOVER);
+        PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
+        let font = e.header_label(state);
+        let arrow = e.arrow(state);
+        let hovered = e.arrow(state | WidgetState::HOVER);
         Ok(Self {
             line: stated(
                 crate::stroke_color_of(&container),
@@ -168,7 +170,7 @@ impl ExpanderLook {
                 .flatten(),
             mark: r.marks.arrow.clone(),
             hover: crate::state_fill_of(
-                &e.header(WidgetState::HOVER),
+                &e.header(state | WidgetState::HOVER),
                 "expander.header(HOVER).fill",
             )?,
             header_height: header.min_size[1],
@@ -179,6 +181,17 @@ impl ExpanderLook {
             frame_enabled: e.frame_enabled,
             font,
         })
+    }
+}
+
+/// The looks of a title row, of a disabled expander's where `state` has
+/// DISABLED.
+fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FrameParts {
+    let part = |s| r.expander.header(s);
+    if state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(state, part)
+    } else {
+        FrameParts::of(state, part)
     }
 }
 
@@ -289,6 +302,7 @@ pub struct Expander {
     id: SharedString,
     items: Vec<ExpanderItem>,
     gap: Option<Pixels>,
+    disabled: bool,
     on_toggle: Option<OnToggle>,
     parts: Option<PartBounds>,
     style: StyleRefinement,
@@ -302,10 +316,21 @@ impl Expander {
             id: id.into(),
             items: Vec::new(),
             gap: None,
+            disabled: false,
             on_toggle: None,
             parts: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Whether the whole expander is disabled: its frame, title rows,
+    /// titles and arrows are asked `DISABLED`, the row under the pointer
+    /// `HOVER` too, and no row opens, closes or takes the focus. What its
+    /// items hold is the caller's to disable.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Adds `item`.
@@ -350,6 +375,7 @@ impl Expander {
         let was: Vec<bool> = self.items.iter().map(|item| item.open).collect();
         let accordion = gpui_component::accordion::Accordion::new(self.id.clone())
             .multiple(true)
+            .disabled(self.disabled)
             .on_toggle_click(move |open: &[usize], window, cx| {
                 let changed = was
                     .iter()
@@ -381,11 +407,16 @@ impl RenderOnce for Expander {
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let Some(look) = source.look(ExpanderLook::of) else {
+        let state = if self.disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let Some(look) = source.look(|r| ExpanderLook::at(r, state)) else {
             return self.fallback();
         };
         let ThemeSource::Next(r) = source;
-        let header_parts = FrameParts::of(WidgetState::NONE, |s| r.expander.header(s));
+        let header_parts = header_parts(r, state);
         // gpui-component's `py_2` and `px_3` on a side the theme leaves
         // unstated.
         let rem = window.rem_size();
@@ -393,9 +424,9 @@ impl RenderOnce for Expander {
             [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
         let [top, right, bottom, left] =
             super::frame::padding_inside(&header_parts.rest, own, "expander.header").map(px);
-        let container = r.expander.container(WidgetState::NONE);
+        let container = r.expander.container(state);
         let font = source.label_font(
-            |r| r.expander.header_label(WidgetState::NONE),
+            |r| r.expander.header_label(state),
             "expander.header_label(NONE)",
         );
         let t = cx.theme();
@@ -450,6 +481,7 @@ impl RenderOnce for Expander {
             id,
             items,
             gap,
+            disabled,
             on_toggle,
             parts,
             style,
@@ -476,9 +508,10 @@ impl RenderOnce for Expander {
                     )
                     .read(cx)
                     .clone();
+                super::inert::keep_focus_out(&focus, disabled, window, cx);
                 let seen = super::focus_seen(
                     SharedString::from(format!("{id}-focus-visible-{ix}")),
-                    focus.is_focused(window),
+                    !disabled && focus.is_focused(window),
                     window,
                     cx,
                 );
@@ -577,8 +610,9 @@ impl RenderOnce for Expander {
                 };
                 let on_toggle = on_toggle.clone();
                 let trigger = AccordionTrigger::new((id.clone(), ix))
-                    .track_focus(&focus)
+                    .track_focus(&focus.tab_stop(!disabled))
                     .open(open)
+                    .disabled(disabled)
                     .w_full()
                     .debug_selector({
                         let id = id.clone();
@@ -631,6 +665,7 @@ impl RenderOnce for Expander {
                 };
                 let base = BaseItem::new()
                     .open(open)
+                    .disabled(disabled)
                     .header(AccordionHeader::new(trigger).id(("header", ix)).w_full())
                     .panel(AccordionPanel::new().id(("panel", ix)).w_full().child(body))
                     .flex()

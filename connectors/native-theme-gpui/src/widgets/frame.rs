@@ -92,6 +92,18 @@ impl FrameParts {
         }
     }
 
+    /// The looks of a disabled part: at `state`, which has DISABLED, and
+    /// with HOVER added while the pointer is over it. A press changes
+    /// nothing of it.
+    pub(crate) fn inert(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        let hovered = part(state | WidgetState::HOVER);
+        Self {
+            rest: part(state),
+            pressed: hovered.clone(),
+            hovered,
+        }
+    }
+
     /// The looks of a part a key holds down, for an answering frame: at
     /// `state` with PRESSED and without HOVER while the pointer is away, as
     /// a key press sets no hover (Breeze draws its hover line on the

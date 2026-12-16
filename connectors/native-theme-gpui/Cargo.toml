@@ -34,8 +34,9 @@ default = ["gpui-pre", "widgets", "material-icons", "lucide-icons", "system-icon
 # `widgets`: the theme-drawn checkbox, radio, switch, slider, progress bar,
 # spinner, tab bar and separator (docs/archive/todo_gpui-widgets-spec.md), for the
 # parts gpui-component draws from literals of its own, and `jiff`, whose dates
-# the date field takes and gives.
-widgets = ["dep:jiff"]
+# the date field takes and gives; `svg-rasterize` for the pictures a widget
+# draws itself, a disabled one's in the greys of its colours.
+widgets = ["dep:jiff", "svg-rasterize"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
