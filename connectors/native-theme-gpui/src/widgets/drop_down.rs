@@ -257,6 +257,13 @@ pub enum DropDownEvent<D: SearchableListDelegate> {
 
 impl<D: SearchableListDelegate> gpui::EventEmitter<DropDownEvent<D>> for DropDownState<D> {}
 
+/// The trigger's focus handle; an editable combo box's field's.
+impl<D: SearchableListDelegate> gpui::Focusable for DropDownState<D> {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 impl<D: SearchableListDelegate> DropDownState<D> {
     /// A drop-down over `delegate`'s items, `selected` chosen; the list's
     /// current row is the first of them.
@@ -398,7 +405,6 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// The list's current row.
-    #[cfg(test)]
     pub(crate) fn current(&self, cx: &App) -> Option<IndexPath> {
         self.list.read(cx).selected_index()
     }
@@ -419,6 +425,17 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 list.set_query("", window, cx);
             }
         });
+    }
+
+    /// Puts each chosen value back on its row in the whole list: a multiple
+    /// choice made under a search holds the rows of the filtered one.
+    fn reindex(&mut self, cx: &App) {
+        let delegate = &self.list.read(cx).delegate().delegate;
+        for (ix, item) in &mut self.selection {
+            if let Some(at) = delegate.position(item.value()) {
+                *ix = at;
+            }
+        }
     }
 
     /// Watches the focus handles whose loss closes the list: the trigger's,
@@ -484,6 +501,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// chosen one, the search cleared.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_query(window, cx);
+        self.reindex(cx);
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.list
             .update(cx, |list, cx| list.set_selected_index(cursor, window, cx));
@@ -551,28 +569,43 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         cx.notify();
     }
 
-    /// The enabled rows, in order.
-    fn enabled_rows(&self, cx: &App) -> Vec<IndexPath> {
+    /// Every row in order, and whether it is enabled.
+    fn rows(&self, cx: &App) -> Vec<(IndexPath, bool)> {
         let delegate = &self.list.read(cx).delegate().delegate;
         (0..delegate.sections_count(cx))
             .flat_map(|section| {
                 (0..delegate.items_count(section))
                     .map(move |row| IndexPath::default().section(section).row(row))
             })
-            .filter(|ix| {
-                delegate
-                    .item(*ix)
-                    .is_some_and(|item| delegate.is_item_enabled(*ix, item, cx))
+            .map(|ix| {
+                let on = delegate
+                    .item(ix)
+                    .is_some_and(|item| delegate.is_item_enabled(ix, item, cx));
+                (ix, on)
             })
             .collect()
     }
 
+    /// The enabled rows, in order.
+    fn enabled_rows(&self, cx: &App) -> Vec<IndexPath> {
+        self.rows(cx)
+            .into_iter()
+            .filter_map(|(ix, on)| on.then_some(ix))
+            .collect()
+    }
+
+    /// Where the chosen row stands in `rows`, disabled or not.
+    fn chosen_at(&self, rows: &[(IndexPath, bool)]) -> Option<usize> {
+        let chosen = self.selection.first().map(|(ix, _)| *ix)?;
+        rows.iter().position(|(ix, _)| *ix == chosen)
+    }
+
     /// A key on the closed trigger, as `QComboBox` takes it (kde-more.md
-    /// K185): Down and Page Down choose the next row, Up and Page Up the one
-    /// before, Home and End the first and the last, a letter the next row
-    /// whose title starts with it, all without opening; Space, Alt+Down and
-    /// F4 open the list. Whether it took the key; Enter and Return it never
-    /// takes. A multiple choice opens alone.
+    /// K185): Down and Page Down choose the next row, Up, Alt+Up and Page
+    /// Up the one before, Home and End the first and the last, a letter the
+    /// next row whose title starts with it, all without opening; Space,
+    /// Alt+Down and F4 open the list. Whether it took the key; Enter and
+    /// Return it never takes. A multiple choice opens alone.
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let keystroke = &event.keystroke;
         let m = keystroke.modifiers;
@@ -582,17 +615,22 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.set_open(true, window, cx);
             return true;
         }
-        if self.multiple || !plain {
+        // `QComboBox::keyPressEvent` (qcombobox.cpp) moves up on `Key_Up`
+        // without Control, so Alt+Up too; Alt+Down opens instead.
+        let alt_up = key == "up" && m.alt && !(m.control || m.platform || m.function);
+        if self.multiple || !(plain || alt_up) {
             return false;
         }
+        let all = self.rows(cx);
         let rows = self.enabled_rows(cx);
         let current = self
             .selection
             .first()
             .and_then(|(ix, _)| rows.iter().position(|row| row == ix));
+        let chosen = self.chosen_at(&all);
         let target = match key {
-            "down" | "pagedown" => Self::neighbour(&rows, current, true),
-            "up" | "pageup" => Self::neighbour(&rows, current, false),
+            "down" | "pagedown" => Self::neighbour(&all, chosen, true),
+            "up" | "pageup" => Self::neighbour(&all, chosen, false),
             "home" => rows.first().copied(),
             "end" => rows.last().copied(),
             _ => {
@@ -624,13 +662,23 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
-    /// The enabled row after (`forward`) or before the one at `current` in
-    /// `rows`, the first where none is current.
-    fn neighbour(rows: &[IndexPath], current: Option<usize>, forward: bool) -> Option<IndexPath> {
-        match current {
-            Some(at) if forward => rows.get(at.saturating_add(1)).copied(),
-            Some(at) => at.checked_sub(1).and_then(|at| rows.get(at).copied()),
-            None => rows.first().copied(),
+    /// The first enabled row after (`forward`) or before the row at
+    /// `current` in `rows`, which may itself be disabled; with none current
+    /// the first enabled row forward and none backward, as `QComboBox`
+    /// steps its index from -1 (qcombobox.cpp, `keyPressEvent`, `MoveDown`
+    /// and `MoveUp`, which skip rows without `Qt::ItemIsEnabled`). No row
+    /// past either end: the list does not wrap.
+    fn neighbour(
+        rows: &[(IndexPath, bool)],
+        current: Option<usize>,
+        forward: bool,
+    ) -> Option<IndexPath> {
+        let enabled = |(ix, on): &(IndexPath, bool)| on.then_some(*ix);
+        match (current, forward) {
+            (Some(at), true) => rows.iter().skip(at.saturating_add(1)).find_map(enabled),
+            (None, true) => rows.iter().find_map(enabled),
+            (Some(at), false) => rows.iter().take(at).rev().find_map(enabled),
+            (None, false) => None,
         }
     }
 
@@ -652,19 +700,17 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// or after the chosen one is chosen, and its title is the text
     /// (kde-more.md K185).
     fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.enabled_rows(cx);
-        let current = self
-            .selection
-            .first()
-            .and_then(|(ix, _)| rows.iter().position(|row| row == ix));
-        let target = Self::neighbour(&rows, current, forward);
+        let rows = self.rows(cx);
+        let target = Self::neighbour(&rows, self.chosen_at(&rows), forward);
         self.choose_other(target, window, cx);
     }
 
     /// A key on an editable combo box's closed field (kde-more.md K185):
-    /// Alt+Down and F4 open the list; whether it took the key. Up and Down
-    /// are the field's actions ([`Self::step`]); Space, Home, End, Enter and
-    /// Return are the text's.
+    /// Alt+Down and F4 open the list, Page Up and Page Down choose the row
+    /// before or after as Up and Down do (`QComboBox::keyPressEvent`, which
+    /// takes them with a line edit too); whether it took the key. Up and
+    /// Down are the field's actions ([`Self::step`]); Space, Home, End,
+    /// Enter and Return are the text's.
     fn edit_key(
         &mut self,
         event: &KeyDownEvent,
@@ -678,26 +724,31 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.set_open(true, window, cx);
             return true;
         }
-        false
+        match key {
+            "pageup" | "pagedown" if plain => {
+                self.step(key == "pagedown", window, cx);
+                true
+            }
+            _ => false,
+        }
     }
 
-    /// Home and End on the open list: its current row to the first or the
-    /// last enabled one (K185); whether it took the key.
-    fn list_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let keystroke = &event.keystroke;
-        let m = keystroke.modifiers;
-        if m.control || m.alt || m.platform || m.function {
-            return false;
-        }
-        let rows = self.enabled_rows(cx);
-        let target = match keystroke.key.as_str() {
-            "home" => rows.first().copied(),
-            "end" => rows.last().copied(),
+    /// A key on the open list (K185): Up and Down move its current row to
+    /// the enabled row before or after, stopping at either end as
+    /// `QListView::moveCursor` does (qlistview.cpp, `MoveUp`, `MoveDown`:
+    /// at the end the current row stays), the first enabled row where none
+    /// is current; Home and End to the first or the last enabled one.
+    /// Whether it took the key.
+    fn list_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let current = self.current(cx);
+        let rows = self.rows(cx);
+        let at = current.and_then(|ix| rows.iter().position(|(row, _)| *row == ix));
+        let target = match key {
+            "home" => rows.iter().find_map(|(ix, on)| on.then_some(*ix)),
+            "end" => rows.iter().rev().find_map(|(ix, on)| on.then_some(*ix)),
+            "up" | "down" => Self::neighbour(&rows, at, key == "down")
+                .or(current)
+                .or_else(|| Self::neighbour(&rows, None, true)),
             _ => return false,
         };
         if let Some(ix) = target {
@@ -707,6 +758,39 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             });
         }
         true
+    }
+
+    /// Enter or Return on the open list (K185): the current row is chosen
+    /// and the list closes, as the list's own confirmation does, and the
+    /// key then goes on to the trigger's parent as a key the closed trigger
+    /// does not take: it is dispatched again once the focus is back on the
+    /// trigger. On a disabled row or none the list stays open and keeps the
+    /// key (qcombobox.cpp, `QComboBoxPrivateContainer::eventFilter`); a
+    /// multiple choice turns the current row on or off, stays open and
+    /// keeps the key.
+    fn list_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.current(cx);
+        let enabled = current.filter(|ix| self.rows(cx).iter().any(|(row, on)| *on && row == ix));
+        if let Some(ix) = enabled {
+            self.choose(ix, window, cx);
+        }
+        if self.open {
+            return;
+        }
+        // As a key event alone: `Window::dispatch_keystroke` would type a
+        // line break into a focused field the key leaves unhandled.
+        if let Ok(keystroke) = gpui::Keystroke::parse("enter") {
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(
+                    gpui::PlatformInput::KeyDown(KeyDownEvent {
+                        keystroke,
+                        is_held: false,
+                        prefer_character_input: false,
+                    }),
+                    cx,
+                );
+            });
+        }
     }
 
     /// What the trigger names: the chosen row's title, the titles of a
@@ -1499,17 +1583,23 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             })
             .unwrap_or_default();
         let toggle = state.clone();
-        let arrow = arrow
-            .when_some(column, |a, w| a.w(px(w)).h_full())
-            .when(!disabled, |a| {
-                a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    window.prevent_default();
-                    toggle.update(cx, |s, cx| s.toggle(window, cx));
-                })
-            });
+        // Only while closed: on an open list the press outside the panel
+        // has closed it already (`on_mouse_down_out`), as on the trigger of
+        // a `DropDown`.
+        let arrow =
+            arrow
+                .when_some(column, |a, w| a.w(px(w)).h_full())
+                .when(!disabled && !open, |a| {
+                    a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        window.prevent_default();
+                        toggle.update(cx, |s, cx| s.toggle(window, cx));
+                    })
+                });
+        // The arrow at the field's inner edge in either direction (K45).
         let suffix = div()
             .flex()
+            .map(|s| gpui_base::LogicalStyledExt::flex_row_dir(s, cx))
             .h_full()
             .items_center()
             .when(column.is_some(), |s| {
@@ -2135,13 +2225,47 @@ fn panel<D: SearchableListDelegate>(
         .occlude()
         .capture_any_mouse_down(|_, window, _| window.prevent_default())
         .on_mouse_down_out(move |_, window, cx| {
-            dismiss.update(cx, |s, cx| s.close(window, cx));
+            dismiss.update(cx, |s, cx| s.dismiss(window, cx));
         })
         .on_action(|_: &gpui_base::actions::Cancel, _, _| {})
+        // Before component's `List`, which wraps round at its ends
+        // (`RowsCache::prev`, `next`) and keeps Enter to itself
+        // (`on_action_confirm`).
+        .capture_action({
+            let state = state.clone();
+            move |_: &gpui_base::actions::SelectUp, window, cx| {
+                cx.stop_propagation();
+                state.update(cx, |s, cx| s.list_key("up", window, cx));
+            }
+        })
+        .capture_action({
+            let state = state.clone();
+            move |_: &gpui_base::actions::SelectDown, window, cx| {
+                cx.stop_propagation();
+                state.update(cx, |s, cx| s.list_key("down", window, cx));
+            }
+        })
+        .capture_action({
+            let state = state.clone();
+            move |confirm: &gpui_base::actions::Confirm, window, cx| {
+                if confirm.secondary {
+                    return;
+                }
+                cx.stop_propagation();
+                state.update(cx, |s, cx| s.list_enter(window, cx));
+            }
+        })
         .on_key_down({
             let state = state.clone();
             move |event: &KeyDownEvent, window, cx| {
-                if state.update(cx, |s, cx| s.list_key(event, window, cx)) {
+                let m = event.keystroke.modifiers;
+                if m.control || m.alt || m.platform || m.function {
+                    return;
+                }
+                let key = event.keystroke.key.as_str();
+                if matches!(key, "home" | "end")
+                    && state.update(cx, |s, cx| s.list_key(key, window, cx))
+                {
                     cx.stop_propagation();
                 }
             }

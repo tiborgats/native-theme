@@ -1506,12 +1506,15 @@ fn tab_bar_underline(
             );
         }
     };
-    info.config("focus line", underline_text(f, at, width, "tab", "label"))
+    info.config(
+        "focus line",
+        underline_text(f, at, width, "tab", "label", "tab"),
+    )
 }
 
 /// What a focus underline `f` stated at `at`, `width` wide, draws on the
-/// focused `widget` under its `text` (native-theme `FocusKind::Underline`,
-/// design run 9 ruling 5).
+/// focused `widget` under its `text`, clipped to the `clip`'s box
+/// (native-theme `FocusKind::Underline`, design run 9 ruling 5).
 #[cfg(feature = "widgets")]
 fn underline_text(
     f: &native_theme::FocusIndicator,
@@ -1519,6 +1522,7 @@ fn underline_text(
     width: f32,
     widget: &str,
     text: &str,
+    clip: &str,
 ) -> String {
     use native_theme::FocusTrigger;
     let trigger = match f.trigger {
@@ -1528,7 +1532,7 @@ fn underline_text(
         Some(_) => format!("on the focused {widget}"),
     };
     format!(
-        "{trigger}: a line under the {text} in {at}.stroke.color, {at}.stroke.width, {}px, thick, its centre {at}.offset, {}px, below the {text}'s box with each edge moved out to a whole logical pixel, reaching {}px past the box on either side, each edge times the window's scale rounded to a whole device pixel, halves up, and clipped to the {widget}'s box, in place of a ring (native-theme FocusKind::Underline; native-theme-gpui/widgets/underline.rs, Underline::rect)",
+        "{trigger}: a line under the {text} in {at}.stroke.color, {at}.stroke.width, {}px, thick, its centre {at}.offset, {}px, below the {text}'s box with each edge moved out to a whole logical pixel, reaching {}px past the box on either side, each edge times the window's scale rounded to a whole device pixel, halves up, and clipped to the {clip}'s box, in place of a ring (native-theme FocusKind::Underline; native-theme-gpui/widgets/underline.rs, Underline::rect)",
         px_text(width),
         px_text(f.offset),
         px_text(width / 2.)
@@ -1563,7 +1567,7 @@ fn expander_focus(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
                 {
                     info.config(
                         "focus line",
-                        underline_text(f, at, *width, "title row", "title"),
+                        underline_text(f, at, *width, "title row", "title", "item"),
                     )
                 }
                 _ => info.config(

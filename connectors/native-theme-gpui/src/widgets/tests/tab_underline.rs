@@ -137,6 +137,28 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
     }
 }
 
+/// kde-breeze's line on the boxes of K164's measured bar, at its scale 2:
+/// "First", 26 wide by the 18 of the default font's text line (K173),
+/// centred in the tab 255 by 30, its line on device rows 51 and 52, columns
+/// 227 to 282.
+#[gpui::test]
+fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(255.), px(30.)));
+    let label = Bounds::new(point(px(114.5), px(6.)), gpui::size(px(26.), px(18.)));
+    let rect = line.rect(label, tab, 2.).expect("the clip leaves the line");
+    let device = [rect.left(), rect.right(), rect.top(), rect.bottom()].map(|v| f32::from(v) * 2.);
+    assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
+}
+
 /// The tab's indicator the tab bar cannot draw is named at its home: an
 /// underline's stroke stated per side, and a fill; kde-breeze's underline
 /// is drawn, so nothing is named.

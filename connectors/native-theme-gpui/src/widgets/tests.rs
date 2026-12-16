@@ -3381,6 +3381,26 @@ fn a11y_node(
     node
 }
 
+/// The `aria` part of each node of the window's accessibility tree, as a
+/// screen reader gets it (`Window::debug_a11y_tree_json`); none where the
+/// window built no tree.
+fn a11y_tree(cx: &mut VisualTestContext) -> Vec<serde_json::Value> {
+    cx.simulate_accessibility_activation();
+    redraw(cx);
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|tree| {
+            let nodes = tree.get("nodes")?.as_object()?;
+            Some(
+                nodes
+                    .values()
+                    .filter_map(|n| n.get("aria").cloned())
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// The names a probe's three controls announce: the first labelled and
 /// named apart, the second labelled only, the third named only.
 fn three_names() -> Vec<Option<String>> {

@@ -244,12 +244,19 @@ fn open(cx: &mut VisualTestContext) {
     settle(cx);
 }
 
-/// The field is `combo_box.field` at rest, disabled and open, as tall as
-/// its least height; the arrow's column is `arrow_area_width` wide at the
-/// line's inner edge (K45).
+/// The field is `combo_box.field` at rest, disabled and open, in both
+/// schemes, as tall as its least height; the arrow's column is
+/// `arrow_area_width` wide at the line's inner edge (K45).
 #[gpui::test]
 fn the_trigger_is_the_field_part_with_its_arrow_column(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        check_trigger(cx, &ctx);
+    }
+}
+
+/// [`the_trigger_is_the_field_part_with_its_arrow_column`] in `ctx`.
+fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
+    let r = preset_resolved(Preset::KdeBreeze, ctx);
     let field = |s: WidgetState| r.combo_box.field(s);
     for (disabled, opened, state) in [
         (false, false, WidgetState::NONE),
@@ -259,6 +266,7 @@ fn the_trigger_is_the_field_part_with_its_arrow_column(cx: &mut TestAppContext) 
         let (cx, _) = drop_window(
             cx,
             Setup {
+                ctx: ctx.clone(),
                 disabled,
                 ..Setup::kde()
             },
@@ -408,8 +416,8 @@ fn the_list_opens_above_at_the_lower_edge(cx: &mut TestAppContext) {
     assert_eq!(panel.origin.y + panel.size.height, trigger.origin.y);
 }
 
-/// K185, closed: Down, Up, End, Home and a letter choose without opening;
-/// Enter reaches the parent; Space, Alt+Down and F4 open.
+/// K185, closed: Down, Up, Alt+Up, End, Home and a letter choose without
+/// opening; Enter reaches the parent; Space, Alt+Down and F4 open.
 #[gpui::test]
 fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     let (cx, opened) = drop_window(cx, Setup::kde());
@@ -427,6 +435,7 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
         ("home", "Adwaita"),
         ("n", "Nord"),
         ("pageup", "Moka"),
+        ("alt-up", "Gruvbox"),
     ] {
         press(cx, key);
         assert_eq!(chosen(cx).as_deref(), Some(want), "{key}");
@@ -435,7 +444,7 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
             "{key} opens nothing"
         );
     }
-    assert_eq!(opened.log.borrow().len(), 7, "one change per key");
+    assert_eq!(opened.log.borrow().len(), 8, "one change per key");
     press(cx, "enter");
     assert_eq!(opened.enters.get(), 1, "Enter reaches the parent");
     assert!(!cx.update(|_, cx| state.read(cx).is_open()));
@@ -450,7 +459,7 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     }
     assert_eq!(
         opened.log.borrow().len(),
-        7,
+        8,
         "opening and closing chose nothing"
     );
 }
@@ -495,8 +504,10 @@ fn the_open_keys_move_choose_and_close(cx: &mut TestAppContext) {
     assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
 }
 
-/// A disabled row: neither Enter nor a click chooses it, and the keys of
-/// the closed trigger pass over it.
+/// A disabled row: the open list's keys pass over it (`QListView`'s
+/// `moveCursor`), the pointer does not make it current
+/// (`QAbstractItemView::setCurrentIndex` takes enabled rows only), a click
+/// does not choose it, and the keys of the closed trigger pass over it.
 #[gpui::test]
 fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
     let (cx, opened) = drop_window(
@@ -509,11 +520,24 @@ fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
     settle(cx);
     focus_next(cx);
     let state = opened.state();
+    let current = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).current(cx));
     press(cx, "space");
     press(cx, "down");
-    press(cx, "enter");
-    assert!(cx.update(|_, cx| state.read(cx).is_open()), "still open");
+    assert_eq!(current(cx), Some(IndexPath::default().row(2)), "past it");
+    press(cx, "up");
+    assert_eq!(
+        current(cx),
+        Some(IndexPath::default().row(0)),
+        "back past it"
+    );
     let row = bounds(cx, "native-drop-row-0-1");
+    cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+    settle(cx);
+    assert_eq!(
+        current(cx),
+        Some(IndexPath::default().row(0)),
+        "not the pointer's"
+    );
     cx.simulate_click(centre(row), Modifiers::default());
     settle(cx);
     assert!(opened.log.borrow().is_empty(), "nothing chosen");
@@ -524,6 +548,152 @@ fn a_disabled_row_is_not_chosen(cx: &mut TestAppContext) {
             .as_deref(),
         Some("Cinnamon"),
         "Down passes over the disabled row"
+    );
+}
+
+/// With the disabled row chosen, the closed trigger's Down goes to the
+/// first enabled row after it and Up to the one before (`QComboBox` steps
+/// from its index); with nothing chosen Up chooses nothing and Down the
+/// first row (the index steps from -1).
+#[gpui::test]
+fn the_closed_keys_step_from_the_choice(cx: &mut TestAppContext) {
+    for (chosen, key, want) in [
+        (Some(1), "down", Some("Cinnamon")),
+        (Some(1), "up", Some("Adwaita")),
+        (None, "up", None),
+        (None, "down", Some("Adwaita")),
+    ] {
+        let (v, opened) = drop_window(
+            cx,
+            Setup {
+                off: Some(1),
+                chosen,
+                ..Setup::kde()
+            },
+        );
+        settle(v);
+        focus_next(v);
+        settle(v);
+        press(v, key);
+        let state = opened.state();
+        assert_eq!(
+            v.update(|_, cx| state.read(cx).selected_value().cloned())
+                .as_deref(),
+            want,
+            "{chosen:?} {key}"
+        );
+    }
+}
+
+/// The open list stops at its ends: Down on the last row and Up on the
+/// first keep it current (`QListView::moveCursor`), where component's
+/// `List` would wrap round.
+#[gpui::test]
+fn the_open_list_does_not_wrap(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    let current = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).current(cx));
+    press(cx, "space");
+    press(cx, "up");
+    assert_eq!(current(cx), Some(IndexPath::default().row(0)), "the first");
+    press(cx, "end");
+    press(cx, "down");
+    assert_eq!(current(cx), Some(IndexPath::default().row(10)), "the last");
+}
+
+/// Enter on the open list chooses the current row, closes, and still
+/// reaches the parent once (K185).
+#[gpui::test]
+fn enter_on_the_open_list_chooses_and_reaches_the_parent(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    focus_next(cx);
+    let state = opened.state();
+    press(cx, "space");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()), "closed");
+    assert_eq!(*opened.log.borrow(), [vec![SharedString::from("Breeze")]]);
+    assert_eq!(opened.enters.get(), 1, "Enter reaches the parent");
+    let trigger = cx.update(|_, cx| state.read(cx).focus_handle(cx));
+    assert!(
+        cx.update(|window, _| trigger.is_focused(window)),
+        "the trigger has the focus"
+    );
+}
+
+/// With no current row, a search matching nothing, Enter keeps the list
+/// open and reaches no parent (`QComboBoxPrivateContainer::eventFilter`).
+#[gpui::test]
+fn enter_on_no_row_keeps_the_list_open(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    cx.simulate_input("zzz");
+    settle(cx);
+    let state = opened.state();
+    assert_eq!(cx.update(|_, cx| state.read(cx).current(cx)), None);
+    press(cx, "enter");
+    assert!(cx.update(|_, cx| state.read(cx).is_open()), "still open");
+    assert_eq!(opened.enters.get(), 0, "Enter kept");
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+}
+
+/// A press outside the open list closes it and gives the trigger the
+/// focus back.
+#[gpui::test]
+fn a_press_outside_closes_and_focuses_the_trigger(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    open(cx);
+    let state = opened.state();
+    assert!(cx.update(|_, cx| state.read(cx).is_open()));
+    cx.simulate_click(point(px(400.), px(500.)), Modifiers::default());
+    settle(cx);
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()), "closed");
+    let trigger = cx.update(|_, cx| state.read(cx).focus_handle(cx));
+    assert!(
+        cx.update(|window, _| trigger.is_focused(window)),
+        "the trigger has the focus"
+    );
+    assert!(opened.log.borrow().is_empty(), "nothing chosen");
+}
+
+/// A multiple choice made under a search keeps each value's row in the
+/// whole list once the search is gone.
+#[gpui::test]
+fn a_multiple_choice_under_a_search_keeps_the_whole_lists_rows(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(
+        cx,
+        Setup {
+            multiple: true,
+            searched: true,
+            chosen: None,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    cx.simulate_input("nord");
+    settle(cx);
+    let row = bounds(cx, "native-drop-row-0-0");
+    cx.simulate_click(centre(row), Modifiers::default());
+    settle(cx);
+    press(cx, "escape");
+    let state = opened.state();
+    assert!(!cx.update(|_, cx| state.read(cx).is_open()));
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selected_index()),
+        Some(IndexPath::default().row(8)),
+        "Nord's row in the whole list"
     );
 }
 
@@ -687,6 +857,132 @@ fn the_focused_arrow_turns_with_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(centre(arrow), None, Modifiers::default());
     settle(cx);
     only(cx, hovered, "focused and hovered");
+}
+
+/// The trigger's text in both schemes: the title in `combo_box.label`'s
+/// colour, the placeholder in `input.placeholder`'s, disabled in the
+/// disabled ones', each once and with no fade on top. GPUI Fast alone, as the
+/// arrow's and the rows' colour tests: gpui's test API gives the painted
+/// quads and underlines, no glyph and no path.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_triggers_text_is_in_its_own_colours(base: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for (disabled, at) in [(false, WidgetState::NONE), (true, WidgetState::DISABLED)] {
+            let label = crate::text_color_of(&r.combo_box.label(at));
+            let placeholder = crate::text_color_of(&r.input.placeholder(at));
+            for (chosen, want) in [(Some(0), label), (None, placeholder)] {
+                let what = format!("{:?} {at:?} {chosen:?}", ctx.scheme);
+                let want = want.expect("kde-breeze states the text's colour");
+                let mut app = TestAppContext::build_with_text_system(
+                    base.dispatcher.clone(),
+                    None,
+                    std::sync::Arc::new(scene_read::PaintedGlyphs),
+                );
+                let (cx, _) = drop_window(
+                    &mut app,
+                    Setup {
+                        ctx: ctx.clone(),
+                        chosen,
+                        disabled,
+                        ..Setup::kde()
+                    },
+                );
+                settle(cx);
+                let trigger = bounds(cx, "dd");
+                let arrow = bounds(cx, "dd-arrow");
+                let glyphs = cx.update(|window, _| {
+                    let scale = window.scale_factor();
+                    let (b, arrow) = (trigger.scale(scale), arrow.scale(scale));
+                    scene_read::scene_glyphs(window)
+                        .into_iter()
+                        .filter(|(g, _)| b.contains(&g.center()) && !arrow.contains(&g.center()))
+                        .map(|(_, c)| c)
+                        .collect::<Vec<_>>()
+                });
+                assert!(!glyphs.is_empty(), "{what}: the text is painted");
+                assert!(glyphs.iter().all(|c| same(*c, want)), "{what}: {glyphs:?}");
+            }
+        }
+    }
+}
+
+/// The accessibility tree holds the trigger as a combo box with its value,
+/// closed and open, and the open list as a list of its rows.
+#[gpui::test]
+fn the_accessibility_tree_has_the_combo_box_and_its_list(cx: &mut TestAppContext) {
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    let of = |nodes: &[serde_json::Value], role: &str| -> Vec<serde_json::Value> {
+        nodes
+            .iter()
+            .filter(|n| n["role"] == role)
+            .cloned()
+            .collect()
+    };
+    let nodes = a11y_tree(cx);
+    let combo = of(&nodes, "ComboBox");
+    assert_eq!(combo.len(), 1, "{nodes:?}");
+    assert_eq!(combo[0]["value"], "Adwaita");
+    assert!(of(&nodes, "ListItem").is_empty(), "closed");
+    open(cx);
+    let nodes = a11y_tree(cx);
+    assert_eq!(of(&nodes, "ComboBox").len(), 1);
+    assert_eq!(of(&nodes, "List").len(), 1, "{nodes:?}");
+    assert!(!of(&nodes, "ListItem").is_empty(), "{nodes:?}");
+}
+
+/// The current row stands inside the panel when the list opens on a row
+/// past its end, and when End and Home move it there and back.
+#[gpui::test]
+fn the_current_row_is_in_view(cx: &mut TestAppContext) {
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            chosen: Some(10),
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    let inside = |cx: &mut VisualTestContext, row: &'static str| {
+        let panel = bounds(cx, "native-drop-down-panel");
+        let row = bounds(cx, row);
+        row.top() >= panel.top() && row.bottom() <= panel.bottom()
+    };
+    assert!(inside(cx, "native-drop-row-0-10"), "opened on the last row");
+    press(cx, "home");
+    assert!(inside(cx, "native-drop-row-0-0"), "Home");
+    press(cx, "end");
+    assert!(inside(cx, "native-drop-row-0-10"), "End");
+}
+
+/// A list open above its trigger keeps its height and its place while a
+/// search shortens it.
+#[gpui::test]
+fn a_list_above_keeps_its_height_under_a_search(cx: &mut TestAppContext) {
+    let height = {
+        let (v, _) = drop_window(cx, Setup::kde());
+        v.update(|window, _| f32::from(window.viewport_size().height))
+    };
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            top: height - 40.0,
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    let trigger = bounds(cx, "dd");
+    let before = bounds(cx, "native-drop-down-panel");
+    assert_eq!(before.bottom(), trigger.top(), "above");
+    cx.simulate_input("nord");
+    settle(cx);
+    assert!(cx.debug_bounds("native-drop-row-0-1").is_none(), "one row");
+    assert_eq!(bounds(cx, "native-drop-down-panel"), before);
 }
 
 /// K132: a row's text keeps `combo_box.item_label`'s colour on the current
@@ -858,9 +1154,10 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
     );
 }
 
-/// K185, editable: Up and Down choose and set the text without opening;
-/// Space types; Enter reaches the parent; Alt+Down and F4 open; a row
-/// chosen sets the text; a press on the arrow opens.
+/// K185, editable: Up, Down, Page Up and Page Down choose and set the text
+/// without opening; Space types; Enter reaches the parent; Alt+Down and F4
+/// open; a press on the arrow opens and a second one closes; a row chosen
+/// sets the text; Enter on the open list chooses and reaches the parent.
 #[gpui::test]
 fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     let (cx, edited) = edit_window(cx);
@@ -876,7 +1173,12 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     press(cx, "down");
     press(cx, "up");
     assert_eq!(text(cx), "Breeze");
-    assert_eq!(edited.opened.log.borrow().len(), 3, "one change per key");
+    press(cx, "pagedown");
+    assert_eq!(text(cx), "Cinnamon", "Page Down");
+    press(cx, "pageup");
+    assert_eq!(text(cx), "Breeze", "Page Up");
+    assert!(!is_open(cx), "the page keys open nothing");
+    assert_eq!(edited.opened.log.borrow().len(), 5, "one change per key");
     cx.simulate_input(" x");
     settle(cx);
     assert!(text(cx).ends_with(" x"), "Space types: {}", text(cx));
@@ -893,6 +1195,12 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     cx.simulate_click(centre(arrow), Modifiers::default());
     settle(cx);
     assert!(is_open(cx), "a press on the arrow opens");
+    cx.simulate_click(centre(arrow), Modifiers::default());
+    settle(cx);
+    assert!(!is_open(cx), "a second press closes");
+    cx.simulate_click(centre(arrow), Modifiers::default());
+    settle(cx);
+    assert!(is_open(cx), "a third opens again");
     let row = bounds(cx, "native-drop-row-0-4");
     cx.simulate_click(centre(row), Modifiers::default());
     settle(cx);
@@ -902,6 +1210,48 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
         cx.update(|window, cx| input.read(cx).focus_handle(cx).is_focused(window)),
         "the field has the focus back"
     );
+    press(cx, "alt-down");
+    press(cx, "down");
+    press(cx, "enter");
+    assert!(!is_open(cx), "Enter closes");
+    assert_eq!(text(cx), "Fluent", "Enter chose the current row");
+    assert_eq!(edited.opened.enters.get(), 2, "and reaches the parent");
+}
+
+/// Right to left the arrow's column is at the line's inner edge on the
+/// left, in a drop-down and in an editable combo box alike (K45).
+#[gpui::test]
+fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    {
+        let (v, _) = drop_window(cx, Setup::kde());
+        settle(v);
+        let trigger = bounds(v, "dd");
+        let arrow = bounds(v, "dd-arrow");
+        let band = crate::widgets::button::bands_inside(
+            &r.combo_box.field(WidgetState::NONE),
+            "combo_box.field",
+        )[3]
+        .unwrap_or_default();
+        assert_eq!(
+            Some(f32::from(arrow.size.width)),
+            r.combo_box.arrow_area_width
+        );
+        assert_eq!(arrow.origin.x, trigger.origin.x + px(band), "drop-down");
+    }
+    let (v, _) = edit_window(cx);
+    settle(v);
+    let field = bounds(v, "ec");
+    let arrow = bounds(v, "ec-arrow");
+    let band =
+        crate::widgets::button::bands_inside(&r.input.field(WidgetState::NONE), "input.field")[3]
+            .unwrap_or_default();
+    assert_eq!(
+        Some(f32::from(arrow.size.width)),
+        r.combo_box.arrow_area_width
+    );
+    assert_eq!(arrow.origin.x, field.origin.x + px(band), "editable");
 }
 
 /// Three colours a colour field offers.

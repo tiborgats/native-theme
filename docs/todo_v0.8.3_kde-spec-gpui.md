@@ -454,11 +454,15 @@ a sheet over the table none of them is painted above the sheet; grid on and off.
 Ends 2254 (the combo box's shadow), 2461, 3055, 3108 (`Select`, `Combobox`), 3564, 4562, 4867, L24 (the open
 drop-down), L38, L41, exception 831, the select's part of 3499, 4718, L169 and L170.
 
-Built, `widgets/drop_down.rs`. Two parts of the toolkit carry it. base's headless `Select` and `Combobox` are the
-trigger: opening, closing and confirming by key, the focus, the role `ComboBox`. component's `List` is the list in it:
-Up and Down from row to row, Enter, Escape, scrolling to the row, groups, only the visible rows built, the search, the
-roles `List` and `ListItem` with place and selection. base's two know nothing of rows; Up and Down only open the list
-and go on to it (`select.rs`).
+Built, `widgets/drop_down.rs`. The trigger is ours, with the role `ComboBox` and the keys of `QComboBox` (K185):
+closed, Down and Page Down, Up, Alt+Up and Page Up, Home, End and a letter choose a row without opening the list, Space,
+Alt+Down and F4 open it, and Enter goes on to the parent. base's headless `Select` and `Combobox` cannot carry that:
+they know nothing of rows, and Up and Down only open the list (`select.rs`). component's `List` is the list in the
+panel: scrolling to the row, groups, only the visible rows built, the search, Escape, the roles `List` and `ListItem`
+with place and selection. Five of its keys are taken before it: Up and Down, which stop at the ends and pass over a
+disabled row as `QListView::moveCursor` does, where component's wrap round; Home and End, which it lacks; and Enter,
+which chooses, closes and goes on to the parent (K185), where component's keeps it. A press outside the panel closes
+it and gives the trigger the focus back.
 
 ```rust
 pub struct DropDownState<D: SearchableListDelegate> { /* selection, open, component's ListState */ }
@@ -471,6 +475,7 @@ impl<D> DropDown<D> {
     pub fn placeholder(self, text: impl Into<SharedString>) -> Self;
     pub fn searchable(self, on: bool) -> Self;
     pub fn multiple(self, on: bool) -> Self;
+    pub fn highlight_matches(self, on: bool) -> Self;
     pub fn disabled(self, disabled: bool) -> Self;
     /// Runs after each choice the user makes, with all values that are chosen then.
     pub fn on_change(
@@ -486,27 +491,39 @@ impl<D> DropDown<D> {
 - **Panel:** `combo_box.list` in a `PartFrame`, the list laid in it at the part's padding from the line's inner edge.
   KDE's is -1 (K131): gpui has no negative padding, so the list is placed absolutely, 1 px further out, and as the
   frame paints its line before its child, a highlighted row lies over the line. Where a theme does not state the part,
-  `popover.panel`, which is what component's list is drawn from today. Base's `Positioner` places it, as wide as the
-  trigger. It is at most `combo_box.max_rows` rows high (`List`'s `max_h`), then it scrolls; where that is unstated
+  `popover.panel`, which is what component's list is drawn from today. Base's `Positioner` places it
+  touching the trigger's edge (offset 0, below or above), as wide as the trigger less `combo_box.list`'s side margins:
+  kde-breeze states -1, so the panel is 1 px wider at each side (measured 2026-12-15). It is at most `combo_box.max_rows` rows high (`List`'s `max_h`), then it scrolls; where that is unstated
   component's greatest height holds. It appears by the list's `transition` (`PartFrame::appearing`; K59).
-- **Rows:** `List` is given a `ListDelegate` of ours, which draws G7's `ListRow` and hands every question on to the
+- **Rows:** `List` is given a `ListDelegate` of ours, which draws a row from `combo_box.item` and
+  `combo_box.item_label` where the theme states `item`, else G7's `ListRow`, and hands every question on to the
   application's `SearchableListDelegate`; component's own such adapter is private (`searchable_list/adapter.rs`). The
   choice is reported from its `confirm`, which refuses a disabled row; `ListEvent::Confirm` comes for such a row too.
   A row's text stands at `combo_box.row_padding` from the row's outer edge, and the row has no margin; where that is
-  unstated, `list.row`'s own. Where `combo_box.list` is stated, K132 holds: the pointer moves the current row (`ListState::set_selected_index`),
-  which is drawn in `list.row`'s hovered look, and a single choice has no check mark.
+  unstated, `list.row`'s own. Where `combo_box.item` is stated, K132 holds: the
+  pointer moves the current row (`ListState::set_selected_index`), which is drawn as `combo_box.item(SELECTED)` with its
+  text in `combo_box.item_label`'s colour, and a single choice has no check mark. A multiple choice marks its chosen
+  rows with `marks.check` in the row's text colour.
 - **Bar:** `scrollbar_visible(false)`, and G6's bar with its room on `ListState::scroll_handle`.
 - **Above the trigger:** component keeps such a list at its first height while a search shortens it, through a private
   setting (`List::hold_items_height`). Ours measures the list when it opens and keeps that as its least height.
 - The search field in the list is component's.
 - **A match** (2461): K71 is a fill behind the text with the text in its own colour. `colors.find_highlight` exists
   and becomes the background of the matched letters. component's `highlight_matches` sets only a colour; `pub fn
-  match_highlighted(text, query, cx) -> StyledText` does it right, for our rows and for an application's
+  match_highlighted(text, query, cx) -> Div` does it right, for our rows (`DropDown::highlight_matches(true)`; off by
+  default; no mark where `colors.find_highlight` is unstated) and for an application's
   `SearchableListItem::render_highlighted` and command rows. `highlight_matches(true)` on component's widgets keeps
   the text's colour; the README names the function.
-- **Colour field** (4867): `widgets::ColorField` is the same trigger, with the colour as a box in it as KDE's
-  `KColorCombo` has (K133), on base's `ColorPicker`, whose state is component's `ColorPickerState`; the popup's content
-  stays component's.
+- **Colour field** (4867): `widgets::ColorField` is KDE's `KColorCombo` (K133): the same trigger with the chosen
+  colour as a box in the label's room, and the same panel with one row per colour the application gives, each a box in
+  the row. The box's insets and radius are `combo_box.swatch`'s; unstated, the box fills its room. It has no free
+  picker: component's `ColorSelect` stays the kit's own for that, and the showcase keeps one sample of it.
+- **Editable:** `widgets::EditableDropDown::new(&state, &input)`, the editable `QComboBox` (design run 9, ruling 12):
+  component's `Input` in `TextField`'s `input.field` frame, its trailing content the arrow's column at the line's inner
+  edge, on the left from right to left (K45), the arrow `marks.arrow` in `combo_box.edit_chevron`'s colour (K160); the
+  same panel, rows and state. A row chosen writes its title into the field. Its keys are K185's: Up, Down, Page Up and
+  Page Down choose the row before or after without opening, Alt+Down and F4 open, Space, Home and End are the text's,
+  Enter goes on to the parent. A press on the arrow opens the list and a second one closes it.
 
 **Decided.** Not component's `Select` with a layer. `appearance(false)` would take away its frame and ring, and
 `Combobox::render_trigger` gives the trigger's content away, but the list's surface is `popover_style` with a shadow
@@ -517,7 +534,8 @@ cannot be reached. Its delegates and items are kept: an application hands over t
 without a second fade; the arrow's column under kde-breeze (20) and windows-11 (38); the list's fill, line and shadow,
 a highlighted row over the line at the list's edge, rows 30 high with the text 3 from the edge, ten rows of eleven, and under adwaita the popover's panel; Up,
 Down, Enter and Escape, a disabled row, the row in view; `on_change` once for each choice, by key and by click;
-search, several choices, the list above a trigger at the window's lower edge; the roles in the accessibility tree.
+search, several choices, the list above a trigger at the window's lower edge, as high while a search
+shortens it; the arrow's column from right to left; the roles in the accessibility tree.
 
 ### G9. Menu, menu bar, context menu
 

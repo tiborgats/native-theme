@@ -29296,6 +29296,56 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
     );
 }
 
+/// The closed side-panel toggle's size note, theme-drawn: the resting framed
+/// button's line is the room added to each stated side, so the toggle keeps
+/// its box when its hovered and checked lines appear: under kde-breeze
+/// light the note names `button.body(NONE).stroke` and its width, and the
+/// toggle is as large closed, hovered and open.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_closed_toggles_size_note_adds_the_resting_line_to_its_padding(cx: &mut TestAppContext) {
+    use native_theme::ButtonQuery;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let width = theme(&mut cx, &showcase)
+        .and_then(|r| native_theme_gpui::stroke_width_of(&r.button.body(ButtonQuery::default())));
+    assert!(
+        width.is_some_and(|w| w > 0.),
+        "kde-breeze light states no framed button's line, so this test proves nothing"
+    );
+    let open_size = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size;
+    click(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    assert!(
+        !read(&mut cx, &showcase, |this, _| this.side_panel_visible),
+        "a click on the toggle did not close the side panel"
+    );
+    assert_eq!(
+        bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size,
+        open_size,
+        "the toggle under the pointer, closed, is not as large as open"
+    );
+    let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+    let note = shown_note(info.as_ref(), "size").unwrap_or_default();
+    let line = width.map(|w| {
+        format!(
+            "the resting framed button's line, button.body(NONE).stroke, {}px, the part inside the edge added to each stated side",
+            crate::info::px_text(w)
+        )
+    });
+    assert!(
+        line.as_ref().is_some_and(|line| note.contains(line)),
+        "the closed toggle's size note does not add the resting line to its padding: {note:?}"
+    );
+    hover(&mut cx, point(px(4.), px(4.)));
+    pass_transitions(&mut cx);
+    assert_eq!(
+        bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE).size,
+        open_size,
+        "the closed toggle at rest is not as large as open"
+    );
+}
+
 /// The open side panel's toggle claims the colours it is drawn in: under
 /// kde-breeze light with the flat button's checked fill patched to a
 /// gradient, which gpui cannot take, `demo::ghost_checked_variant` fails.
