@@ -14,10 +14,12 @@
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::tessellator::Path;
 use native_theme_egui::egui::epaint::{Mesh, PathStroke, RectShape};
-use native_theme_egui::native_theme::{IconStated, IconStyle, MarkShape, ResolvedTheme};
-use native_theme_egui::{Note, convert};
+use native_theme_egui::native_theme::{
+    IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState,
+};
+use native_theme_egui::{FlagFades, Motion, Note, convert};
 
-use crate::scope;
+use crate::{reads, scope};
 
 /// egui's default combo-box arrow is a downward triangle `0.7` of its box wide and `0.45` of it
 /// tall, centred in it (`egui/src/containers/combo_box.rs:472-486`, `paint_default_icon`); the
@@ -118,6 +120,55 @@ impl Arrow {
             .as_ref()
             .and_then(|mark| shape(ctx, square, mark, turn, stroke))
             .unwrap_or_else(|| chevron(rect, turn, stroke))
+    }
+}
+
+/// The colour of the arrow `id` at `state` in this pass: `look`'s at that state, its stated
+/// opacity in it, `own` where the theme states no colour; on its way there by the fades the arrow
+/// states at rest.
+///
+/// Call it once per pass for an `id`, in every pass the arrow is drawn in.
+pub(crate) fn color(
+    ctx: &egui::Context,
+    id: egui::Id,
+    r: &ResolvedTheme,
+    state: WidgetState,
+    look: impl Fn(WidgetState) -> IconStyle,
+    own: egui::Color32,
+) -> egui::Color32 {
+    let of = |state: WidgetState| {
+        let icon = look(state);
+        let color = reads::icon(&icon)?;
+        let faded = icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite();
+        Some(if faded {
+            color.gamma_multiply(icon.opacity.clamp(0.0, 1.0))
+        } else {
+            color
+        })
+    };
+    let rest = look(WidgetState::NONE);
+    match rest.stated_fades() {
+        Some(fades) => FlagFades::of(ctx, (id, None), r, fades, state).color(IconStated::COLOR, of),
+        None => of(state),
+    }
+    .unwrap_or(own)
+}
+
+/// A [`Note::Unmapped`] at `home`, the fades of the arrow `icon`, where one names a property
+/// other than its colour, which [`color`] changes at once, or a timing that draws no curve.
+pub(crate) fn noted_fades(
+    r: &ResolvedTheme,
+    icon: &IconStyle,
+    home: &'static str,
+    unmapped: &mut Vec<Note>,
+) {
+    let undrawn = icon.stated_fades().unwrap_or_default().iter().any(|fade| {
+        !IconStated::COLOR.contains(fade.properties)
+            || Motion::of(r, Some(fade.transition), home).is_err()
+    });
+    let note = Note::unmapped(home);
+    if undrawn && !unmapped.contains(&note) {
+        unmapped.push(note);
     }
 }
 

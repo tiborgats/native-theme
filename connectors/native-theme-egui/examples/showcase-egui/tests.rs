@@ -5994,7 +5994,7 @@ fn least_sizes_are_the_08_themes() -> Result<(), String> {
         "TextEdit (single line)",
         "TextEdit (disabled)",
         "TextEdit (focused)",
-        "DragValue",
+        "spin box",
     ] {
         let rect = rect_of(&basic, kind)?;
         assert!(
@@ -10992,7 +10992,7 @@ fn groups_and_columns_are_a_section_gap_apart() -> Result<(), String> {
     }
     for (kind, column) in [
         ("TextEdit (hint)", 1),
-        ("DragValue", 2),
+        ("spin box", 2),
         ("Label (typography)", 3),
         ("Table", 4),
     ] {
@@ -11135,7 +11135,7 @@ const BASIC_CONTROLS: [(&str, &[(&str, usize)]); 20] = [
             ("switch (disabled)", 1),
         ],
     ),
-    ("Number input", &[("DragValue", 1)]),
+    ("Number input", &[("spin box", 1)]),
     ("Spinner", &[("Spinner", 1)]),
     ("Segmented control", &[("segmented control", 1)]),
     ("Card", &[("card", 1), ("card label", 1)]),
@@ -11745,7 +11745,8 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
                 "{theme:?} {bar_id}: windows-11's outline"
             );
             let outline = outline.color;
-            let (x0, x1, y1) = (one.min.x, one.max.x, one.max.y);
+            let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
+            let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
             // (the square's left edge, the centre's x)
             let feet = [(x0 - 3.0, x0 - 3.0), (x1 - 1.0, x1 + 3.0)];
             let mut flares = Vec::new();
@@ -11922,7 +11923,8 @@ fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
             .get(one_id)
             .copied()
             .ok_or_else(|| format!("{one_id} is not placed"))?;
-        let (x0, x1, y1) = (one.min.x, one.max.x, one.max.y);
+        let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
+        let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         for (left, cx) in [(x0 - 4.0, x0 - 4.0), (x1, x1 + 4.0)] {
             let square =
                 egui::Rect::from_min_max(egui::pos2(left, y1 - 4.0), egui::pos2(left + 4.0, y1));
@@ -12043,7 +12045,8 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
             .get(one_id)
             .copied()
             .ok_or_else(|| format!("{one_id} is not placed"))?;
-        let (x0, x1, y1) = (one.min.x, one.max.x, one.max.y);
+        let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
+        let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         let strip =
             egui::Rect::from_min_max(egui::pos2(x0 + 1.0, y1 - 1.0), egui::pos2(x1 - 1.0, y1));
         assert!(
@@ -12051,7 +12054,7 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
                 egui::Shape::Rect(r) if r.fill == fill && near_rect(r.rect, strip))),
             "{one_id}: a strip under the bottom line"
         );
-        let line = egui::Rect::from_min_max(egui::pos2(x0, y1 - 2.0), one.max);
+        let line = egui::Rect::from_min_max(egui::pos2(one.min.x, one.max.y - 2.0), one.max);
         let lines: Vec<usize> = shapes
             .iter()
             .enumerate()

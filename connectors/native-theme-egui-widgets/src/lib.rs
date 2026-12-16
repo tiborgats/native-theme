@@ -51,6 +51,8 @@
 //!   both sides and draws a menu-bar title from the pointer alone.
 //! * [`group_box::group_box`]: a frame round related controls in the theme's group box, its title
 //!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
+//! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
+//!   `DragValue` is a number dragged in a button.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -80,7 +82,8 @@
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
 //! with its title and buttons as egui's own,
 //! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
-//! with its title as a label, the [`menu`] rows as egui's own
+//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the [`menu`] rows as
+//! egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
 //! ```rust,no_run
@@ -177,12 +180,12 @@ pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
 pub mod slider;
+pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
-#[cfg(feature = "datepicker")]
 mod field;
 mod focus_line;
 mod indicator;
@@ -238,6 +241,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     progress_bar::noted(r, &mut unmapped);
     motion::noted(r, &mut unmapped);
     group_box::noted(r, &mut unmapped);
+    spin_box::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {

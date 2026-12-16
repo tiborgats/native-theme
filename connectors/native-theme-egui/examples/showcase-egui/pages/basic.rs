@@ -25,6 +25,7 @@ use native_theme_egui_widgets::progress_bar::ProgressBar;
 use native_theme_egui_widgets::radio_button::RadioButton;
 use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::slider::Slider;
+use native_theme_egui_widgets::spin_box::SpinBox;
 use native_theme_egui_widgets::spinner::Spinner;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_egui_widgets::table::Table;
@@ -72,8 +73,9 @@ pub(crate) const LIST_VISIBLE: usize = 3;
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
 const AREA_ROWS: usize = 3;
 
-/// The number input's value and step: data of the page.
+/// The number input's value, range and step: data of the page.
 pub(crate) const NUMBER: f64 = 42.0;
+const NUMBER_RANGE: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 const NUMBER_STEP: f64 = 1.0;
 
 /// The table's header and rows, and the row shown selected (the second): data of the page.
@@ -298,7 +300,7 @@ fn group(
         // The companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2).
         6 => slider(reg, state, ui),
         7 => switches(reg, atlas, ui),
-        8 => number_input(reg, state, atlas, ui),
+        8 => number_input(reg, state, ui),
         9 => spinner(reg, ui),
         10 => segmented(reg, state, ui),
         11 => card(reg, atlas, ui),
@@ -1222,51 +1224,33 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
 
 /// The switches, the number input, the spinner, the segmented control, a card.
 /// The Number input group.
-fn number_input(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let [_, height] = atlas
-        .shown(ui.ctx())
-        .map_or([None, None], |r| r.input.field(NtState::NONE).min_size);
-    let normal = RoleVariant::Normal;
-
-    // A number input: egui's `DragValue`, the number field egui has, in the input role's
-    // scope, `BASIC_WIDTH` wide and `input.field(NONE).min_size[1]` tall (its `interact_size`,
-    // which `DragValue` sizes its button by, `egui/src/widgets/drag_value.rs`), the scope's own
-    // height where the installed 0.8.0 theme states none, stepping by 1. egui draws it as a
-    // button whose text a drag or a click edits: no step buttons.
+fn number_input(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
+    // the companion crate's spin box (egui's own number widget, `DragValue`, has no arrows),
+    // `BASIC_WIDTH` wide, stepping by 1
     heading(reg, ui, "basic.number_input.heading", "Number input");
-    let shown = format!("{}", state.basic_number);
-    let mut text = None;
-    let number = demo::scoped(reg, ui, Role::Input, normal, "DragValue", |ui| {
-        let interact = &mut ui.spacing_mut().interact_size;
-        interact.x = BASIC_WIDTH;
-        if let Some(height) = height {
-            interact.y = height;
-        }
-        // The field's frame as a text field's: `DragValue` is a `Button`, which pads by the
-        // scope's `button_padding` with its stroke inside (`egui-0.37.0/src/theme/default_style.rs`,
-        // `StyleProvider<ButtonStyle>`), as a plain `TextEdit` in the scope does
-        // (`StyleProvider<TextEditStyle>`): the «input» cell's, `input.field(NONE).padding` under
-        // the pair rule. A `Button` fills with the state's `weak_bg_fill`, where a `TextEdit`
-        // fills with `text_edit_bg_color`.
-        let fill = ui.visuals().text_edit_bg_color();
-        let widgets = &mut ui.visuals_mut().widgets;
-        for state in [
-            &mut widgets.inactive,
-            &mut widgets.hovered,
-            &mut widgets.active,
-        ] {
-            state.weak_bg_fill = fill;
-        }
-        let r = ui
-            .add(egui::DragValue::new(&mut state.basic_number).speed(NUMBER_STEP))
-            .accessible_name("DragValue");
-        text = Some(button_label(ui, &r, &shown));
-        r
-    });
+    let number = demo::widget(
+        reg,
+        ui,
+        Role::Input,
+        RoleVariant::Normal,
+        "spin box",
+        |ui| {
+            ui.add(
+                SpinBox::new(&mut state.basic_number, NUMBER_RANGE)
+                    .step(NUMBER_STEP)
+                    .width(BASIC_WIDTH),
+            )
+            .accessible_name("spin box")
+        },
+    );
     reg.tag("basic.number_input.field", &number);
-    if let Some(text) = text {
-        reg.place(ui, "basic.number_input.field.text", text);
-    }
+    place_parts(
+        reg,
+        ui,
+        "basic.number_input.field",
+        &number,
+        &[("text", "text")],
+    );
 }
 
 /// The Segmented control group: the companion crate's segmented control

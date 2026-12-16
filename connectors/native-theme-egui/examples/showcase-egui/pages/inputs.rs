@@ -4,6 +4,7 @@
 
 use native_theme_egui::{Role, RoleVariant};
 use native_theme_egui_widgets::date_picker::DatePickerButton;
+use native_theme_egui_widgets::spin_box::SpinBox;
 
 use super::{
     DemoState, Field, Framed, caption, field_frame, input_min_size, paint_field_edges,
@@ -224,6 +225,45 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         demo::scoped(reg, ui, Role::Input, normal, "ui.drag_angle_tau", |ui| {
             ui.drag_angle_tau(&mut state.angle)
         });
+    });
+
+    caption(
+        reg,
+        ui,
+        "SpinBox of native-theme-egui-widgets (Role::Input), egui having no number field with arrows",
+    );
+    ui.horizontal_wrapped(|ui| {
+        demo::widget(reg, ui, Role::Input, normal, "spin box", |ui| {
+            ui.add(SpinBox::new(&mut state.copies, 1.0..=99.0))
+                .accessible_name("spin box")
+        });
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            normal,
+            "spin box (two decimals)",
+            |ui| {
+                ui.add(
+                    SpinBox::new(&mut state.ratio, 0.0..=1.0)
+                        .step(0.05)
+                        .decimals(2),
+                )
+                .accessible_name("spin box (two decimals)")
+            },
+        );
+        let disabled = RoleVariant::Disabled;
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            disabled,
+            "spin box (disabled)",
+            |ui| {
+                ui.add(SpinBox::new(&mut state.copies, 1.0..=99.0).enabled(false))
+                    .accessible_name("spin box (disabled)")
+            },
+        );
     });
 
     caption(reg, ui, "DatePickerButton (the base style)");

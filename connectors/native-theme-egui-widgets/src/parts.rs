@@ -21,6 +21,7 @@ use native_theme_egui::egui::util::id_type_map::RawKey;
 /// | [`SegmentedControl`](crate::segmented_control::SegmentedControl) | `segment_<n>` from 0, `divider_<n>` between segment `n` and the next in its row |
 /// | [`Expander`](crate::expander::Expander) | `header`, `arrow`, `title`, `body` (when open), `frame` (when `frame_enabled` draws one) |
 /// | [`ComboBox`](crate::combo_box::ComboBox) | `text`, `arrow` |
+/// | [`SpinBox`](crate::spin_box::SpinBox) | `text`, `arrows` |
 ///
 /// A widget drawn with egui's own counterpart, where no atlas is installed or a size is not
 /// finite, records none.
