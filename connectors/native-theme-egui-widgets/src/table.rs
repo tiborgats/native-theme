@@ -590,7 +590,7 @@ impl Look {
         self.width
     }
 
-    /// The inner height of a body row, for `TableBody::row` and `rows`:`list.row`'s least
+    /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
     /// height in a table less the cell margin above and below and the row line (K152: 30, of
     /// which the line is 1), else the item's line box with the row's padding less the margin;
     /// grown above a text scale of 1 to hold its line. Without an atlas, `interact_size.y`.

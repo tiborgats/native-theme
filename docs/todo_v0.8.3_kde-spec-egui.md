@@ -328,9 +328,21 @@ pub mod table {
         pub fn new(ui: &'a mut egui::Ui) -> Self;
         pub fn focused(self, focused: bool) -> Self;
         pub fn striped(self, striped: bool) -> Self;
+        pub fn backdrop(self, backdrop: egui::Color32) -> Self;
         pub fn show<R>(self, add: impl FnOnce(egui_extras::TableBuilder<'_>, &Look) -> R) -> R;
     }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Sort { Ascending, Descending }
     impl Look {
+        /// The inner height of a body row, for `TableBody::row` and `rows`.
+        pub fn row_height(&self) -> f32;
+        /// The inner height of the header, for `TableBuilder::header`.
+        pub fn header_height(&self) -> f32;
+        /// How much taller than stated the header is drawn (egui_extras' one cell margin).
+        pub fn header_overrun(&self) -> f32;
+        /// The room inside the frame and its padding that the columns share.
+        pub fn width(&self) -> f32;
+        /// The inner width `title` takes for `text`, for `Column::at_least`.
+        pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32;
         pub fn title(&self, row: &mut egui_extras::TableRow<'_, '_>, text: &str, sorted: Option<Sort>)
             -> egui::Response;
         /// Called once, before the first row.
@@ -343,24 +355,40 @@ pub mod table {
 }
 ```
 
-- *Frame:* one `Frame` from `list.container(NONE)` round table and scroll bar; `visuals.table.corner_radius` is its
-  inner radius.
-- *The two lower corners of a scrolled table:* after the body, the corner outside the arc is filled with what lies behind the
-  frame (`UiStack::bg_color` of the caller, or `.backdrop(Color32)`), and the frame's line is stroked once more over it.
-  The band goes.
+- *Frame:* one `Frame` from `list.container(NONE)` (`FOCUSED` with `focused(true)`) round table and scroll bar, its
+  padding between the line and the table; `visuals.table.corner_radius` is its inner radius, less that padding, the top
+  right corner square while the vertical bar stands beside the header.
+- *The four corners of a scrolled table:* after the body, each corner outside the arc is filled with what lies behind the
+  frame (`UiStack::bg_color` of the caller, or `.backdrop(Color32)`), the part's outer shadow layers drawn there again,
+  and the frame's line is stroked once, over it. The band goes.
 - *Title:* `list.header_label`'s font (E2's method) and colour; a hovered or pressed section's `list.header` fill; the line between
-  two titles in `list.header_separator`; the header's own side padding. With `sorted` it gets `marks.arrow`, up for an
-  ascending sort where `list.ascending_arrow_up` is `Some(true)` (K47), in the combo box chevron's size and stroke and the
-  title's colour.
+  two titles in `list.header_separator`, on the last column of the title it ends, from the header's top to the line under the
+  header: in the column line's gap where there is one, else on the last `separator.width` of that title's cell; none
+  before the first title or after the last, with the grid shown or not. The title lays its content by `list.header`'s own
+  padding, counted from the cell's outer edge on all four sides, so a header padded otherwise than the rows is drawn as
+  stated. With `sorted` it gets `marks.arrow` in the combo box chevron's size and stroke, in `list.sort_arrow`'s colour
+  where the theme states one, else the title's: up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`
+  (K47), down where it is `Some(false)`, the descending one the other way. Where it is unstated no arrow is drawn, as
+  egui's header has none and no source says which way it points; the sort is reported to AccessKit in every case.
 - *Row:* egui_extras paints a cell's stripe, hover and selection when the cell is added (`StripLayout::add`), over anything reserved
   before the row. So in our table all three fills are transparent, and `row` draws them itself. `body` keeps a clone of
   the body's painter (`TableBody::ui_mut`), so `row` reserves one shape (`Shape::Noop`) before the first cell, under no cell's clip
   rectangle, and fills it after the last, when `TableRow::response` is known: first the stripe, in the caller's
   `table_stripe_fill`, then `list.row` and `list.highlight` with its margin, corners and outline, at `HOVER`, `PRESSED`, `SELECTED`
-  and, where `focused(false)`, `UNFOCUSED_VIEW`.
-- *Which rows are striped:* the odd ones, counted as egui_extras counts, with the header as row 0. `Table::striped` overrides the style for
-  one table, in place of `TableBuilder::striped`, which shows nothing here.
-- *The line under the header* gets the header's fill painted under it.
+  and, where `focused(false)`, `UNFOCUSED_VIEW`. It reports itself to AccessKit as a row with its chosen state, on the first
+  cell's node, the only one egui_extras lets it reach; the README names that limit.
+- *Heights:* `row_height` is `list.row`'s least height of a table less the cell margin above and below and the row line
+  (K152: 30, of which the line is 1), `header_height` the header's stated height less the margin and the line under the
+  header, else its line box with its own padding less the margin, the line drawn below that (kde.md B22: 6 + 18 + 5 and
+  the line 1); each at least 0, and `header_overrun` says by how much a header stated shorter than the margin and its
+  line is drawn taller. The showcase's `TableRows` goes.
+- *Which rows are striped:* the body's second, fourth and so on (an odd `TableRow::index`), with a header or
+  without, as Qt's views alternate (qtableview.cpp `QTableView::paintEvent`: `alternateBase = (top & 1) &&
+  alternate`; the header is no row there). A stock egui_extras table counts its header as row 0 and so stripes the
+  first body row; the README says so. `Table::striped` overrides the style for one table, in place of
+  `TableBuilder::striped`, which shows nothing here.
+- *The line under the header* gets the header's fill painted under it. Where the title draws the line between two
+  titles, the column line is kept out of the header (transparent there) and given back to the body.
 - *A resize line* takes `splitter.handle`'s colours. egui_extras draws these lines after the body, from `widgets.hovered.fg_stroke`
   and `active.fg_stroke` of the table's `Ui`, and the cells inherit that `Ui`. So `show` sets the two there, and `body` gives the caller's back
   to the body's own `Ui`. `title` does the same in its cell. A header cell an application fills without `title` keeps the splitter's

@@ -188,7 +188,14 @@ closure the builder and a `Look`:
 A stock egui_extras table counts its header as row 0 and so stripes the first
 body row; `TableRow::index` restarts with each `rows` call, so a body filled by
 `rows` after single `row`s restarts the stripes. The resize lines take
-`splitter.handle`'s colours; a header cell an application fills without
+`splitter.handle`'s colours and cross the header too, over the line between two
+titles, since egui_extras draws them after the body over the table's whole
+height; where a title draws that line, the column line is kept out of the
+header. `Look::header_overrun` says how much taller than stated a header is
+drawn whose stated height is less than the cell margin above and below and its
+line (egui_extras lays one margin round every cell). The frame's top right
+corner is square while the vertical scroll bar stands beside the header. A
+header cell an application fills without
 `title` keeps those colours for a widget under the pointer. A row speaks to
 AccessKit on its first cell's node, the only one egui_extras lets it reach.
 The frame's four corners are filled outside their arcs with the backdrop

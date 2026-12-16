@@ -669,6 +669,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To
   leave a part out, set its field of `ui.visuals_mut().table` inside the scope.
+  `native-theme-egui-widgets`' `table::Table` (feature `tables`) draws the
+  rest from the theme: the frame and its four corners, the heights, the
+  titles with their sections, lines and sort arrow, and every row state; that
+  crate's README lists what it still cannot draw, among them a column's resize
+  line, which crosses the header. The list below is a bare `TableBuilder`'s.
   - *Heights:* egui 0.38 takes inner heights. A row of the theme's height,
     `list.row(NONE).min_size[1]`, is that height less the top and bottom of
     `visuals.table.cell_margin`; a header's, `list_header_height`, is also less
