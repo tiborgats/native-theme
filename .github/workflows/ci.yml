@@ -330,14 +330,17 @@ jobs:
         run: |
           cargo test -p native-theme-iced --no-default-features
           cargo test -p native-theme-iced --features iced_aw,watch,native
+          cargo test -p native-theme-iced --features iced_aw --example showcase-iced
       # The showcase requires iced_aw: the runs above without it leave its
-      # tests out unasked, so the one with it is held to having listed them.
-      - name: The iced showcase's tests ran
+      # tests out unasked, so the one with it is held to listing them; where
+      # it lists none, cargo's own output says why.
+      - name: The iced showcase lists its tests
         if: matrix.package == 'native-theme-iced'
         run: |
-          listed=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>/dev/null | grep -c ': test$')
+          out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1) || true
+          listed=$(printf '%s\n' "$out" | grep -c ': test$' || true)
           echo "$listed showcase tests listed"
-          test "$listed" -gt 0
+          if [ "$listed" -eq 0 ]; then printf '%s\n' "$out"; exit 1; fi
       # The connector's other two supported configurations (spec §11), gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the egui connector's other configurations

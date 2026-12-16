@@ -95,7 +95,26 @@ pub(crate) fn state_of_index(i: usize) -> Option<(WidgetState, String)> {
 /// The index in a position's table of the state `flags`, as the control
 /// sets them ([`Segmented::flags`]).
 fn index_of(flags: WidgetState) -> Option<usize> {
-    table_states().iter().position(|(f, _)| *f == flags)
+    const ENABLED: usize = 2 * POINTER.len() * FOCUS.len();
+    let selected = flags & WidgetState::SELECTED;
+    let chosen = usize::from(!selected.is_empty());
+    if flags.contains(WidgetState::DISABLED) {
+        return (flags == WidgetState::DISABLED | selected)
+            .then(|| ENABLED.checked_add(chosen))
+            .flatten();
+    }
+    let pointer = flags & (WidgetState::HOVER | WidgetState::PRESSED);
+    let focus = flags & (WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE);
+    if flags != selected | pointer | focus {
+        return None;
+    }
+    let p = POINTER.iter().position(|f| *f == pointer)?;
+    let f = FOCUS.iter().position(|f| *f == focus)?;
+    chosen
+        .checked_mul(POINTER.len())?
+        .checked_add(p)?
+        .checked_mul(FOCUS.len())?
+        .checked_add(f)
 }
 
 /// What a segment draws in one state: its part and its label's colour,
@@ -148,6 +167,10 @@ pub(crate) struct SegmentedLook {
     /// The context's direction is right to left: the first segment stands
     /// right-most.
     pub(crate) rtl: bool,
+    /// `typography.font_whole_pixels`: a label is as wide as its advance
+    /// rounded up to a whole pixel, as Qt's font metrics give it (K180), so
+    /// every segment's edges fall on whole pixels.
+    pub(crate) whole_pixels: bool,
 }
 
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
@@ -256,6 +279,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             rings(GroupPosition::Last)?,
         ],
         rtl: r.context.direction == Direction::Rtl,
+        whole_pixels: r.typography.font_whole_pixels == Some(true),
     })
 }
 
@@ -483,7 +507,12 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
         let widths: Vec<f32> = labels
             .iter()
             .map(|label| {
-                let width = floored(label.width + pad.x(), min_w);
+                let label = if look.whole_pixels {
+                    label.width.ceil()
+                } else {
+                    label.width
+                };
+                let width = floored(label + pad.x(), min_w);
                 if look.square {
                     width.max(height)
                 } else {

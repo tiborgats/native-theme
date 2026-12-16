@@ -1263,3 +1263,81 @@ fn a_click_on_a_row_closes_the_menu() -> TestResult {
     assert_eq!(open(&mut window).len(), 2, "the submenu's row opens it");
     Ok(())
 }
+
+/// A click in an open menu on none of its items closes the menus without
+/// acting, as `QMenu::mouseReleaseEvent` (qtbase v6.12.1) does on a release
+/// over no action: in the panel's side padding beside a disabled row, a
+/// separator, a row that publishes and a submenu's row, in the panel's top
+/// padding, and above a submenu's first row; a click on a separator or a
+/// disabled row keeps them open, as Qt's over such an action.
+#[test]
+fn a_click_on_no_item_closes_the_menu() -> TestResult {
+    let mut r = kde();
+    r.menu.submenu_offset = Some([-4.0, 6.0]);
+    let look = menu_look(&r)?;
+    let [left, _] = look.inset;
+    assert!(left >= 2.0, "kde-breeze's side inset {left}");
+    let entries = || {
+        let mut rows = file_rows(&r);
+        rows.push(
+            Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        );
+        rows
+    };
+    let opened = |entries| -> Result<(Window<'static>, Open), Box<dyn std::error::Error>> {
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        Ok((window, menu))
+    };
+    let (mut window, menu) = opened(entries())?;
+    for (row, what) in [(2, "the separator"), (4, "the disabled row")] {
+        let bounds = *menu.rows.get(row).ok_or("no row")?;
+        assert_eq!(click(&mut window, bounds.center()), 0, "{what}");
+        assert_eq!(open(&mut window).len(), 1, "open after {what}");
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    }
+    for (row, what) in [
+        (4, "beside the disabled row"),
+        (2, "beside the separator"),
+        (0, "beside Open"),
+        (5, "beside the submenu's row"),
+    ] {
+        let (mut window, menu) = opened(entries())?;
+        let bounds = *menu.rows.get(row).ok_or("no row")?;
+        let point = Point::new(bounds.x + left / 2.0, bounds.center_y());
+        assert_eq!(click(&mut window, point), 0, "{what}");
+        assert_eq!(open(&mut window).len(), 0, "closed by a click {what}");
+    }
+    let (mut window, menu) = opened(entries())?;
+    let point = Point::new(menu.items.center_x(), menu.items.y - look.vertical[0] / 2.0);
+    assert_eq!(click(&mut window, point), 0, "the top padding");
+    assert_eq!(
+        open(&mut window).len(),
+        0,
+        "closed by a click in the top padding"
+    );
+    let (mut window, menu) = opened(entries())?;
+    let recent = *menu.rows.get(5).ok_or("no row")?;
+    let _ = click(&mut window, recent.center());
+    let sub = open(&mut window)
+        .get(1)
+        .map(|sub| sub.items)
+        .ok_or("no submenu")?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    // The submenu's panel 6 below the row's top, its first row 4 below that.
+    let point = Point::new(sub.x + sub.width - 10.0, recent.y + 8.0);
+    assert_eq!(
+        click(&mut window, point),
+        0,
+        "above the submenu's first row"
+    );
+    assert_eq!(
+        open(&mut window).len(),
+        0,
+        "closed above the submenu's first row"
+    );
+    Ok(())
+}

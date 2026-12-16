@@ -836,7 +836,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   taller than its window, is drawn without the theme's shadow (`bar` draws
   it, from the overlay's layout, which a `panel` alone cannot read); only
   `bar` waits before it opens a submenu, a `panel` in an
-  application's own bar opens it at once; a bar title at rest takes
+  application's own bar opens it at once; `bar` closes its menus on a click
+  on no item (beside the items in the panel's side padding, in its top or
+  bottom padding, above a submenu's first row), as Qt's menu does, where a
+  `panel` in an application's own bar closes them only beside a row that
+  publishes a message (`iced_aw` decides on an entry's whole box); a bar title at rest takes
   `menu.item_label(NONE)`'s colour where `menu_bar.item_label(NONE)` states
   none;
   iced's own `Button` does not pass its hovered and pressed states to an SVG

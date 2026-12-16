@@ -587,13 +587,17 @@ struct Shared {
     spots: Option<Spots>,
 }
 
-/// What a bar's open menus record as they are drawn: each row, and each
+/// What a bar's open menus record as they are drawn: each row, each
 /// open menu's entries' box as `iced_aw` laid it out, by depth, which the
-/// first of its entries drawn takes to paint the panel's shadow.
+/// first of its entries drawn takes to paint the panel's shadow, each open
+/// menu's panel, by depth, and each entry's item box with its menu's
+/// depth.
 #[derive(Debug, Default)]
 struct Record {
     rows: Vec<Spot>,
     panels: Vec<Option<Rectangle>>,
+    menus: Vec<Option<Rectangle>>,
+    items: Vec<(Rectangle, usize)>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
@@ -1269,12 +1273,35 @@ where
             if let Some(slot) = shared.drawn.get_mut(self.index) {
                 *slot = Some(item);
             }
-            if let (Drawn::Row { submenu, .. }, Some(spots)) = (&self.drawn, &shared.spots) {
-                spots.borrow_mut().rows.push(Spot {
-                    bounds: self.own(layout.bounds()),
-                    depth: shared.depth,
-                    submenu: *submenu,
-                });
+            if let Some(spots) = &shared.spots {
+                let mut record = spots.borrow_mut();
+                if let Drawn::Row { submenu, .. } = &self.drawn {
+                    record.rows.push(Spot {
+                        bounds: self.own(layout.bounds()),
+                        depth: shared.depth,
+                        submenu: *submenu,
+                    });
+                }
+                record.items.push((item, shared.depth));
+                let [above, below] = shared.pad;
+                let panel = record
+                    .panels
+                    .get(shared.depth)
+                    .copied()
+                    .flatten()
+                    .map(|items| Rectangle {
+                        y: items.y - above,
+                        height: items.height + above + below,
+                        ..items
+                    });
+                if record.menus.len() <= shared.depth {
+                    record.menus.resize(shared.depth.saturating_add(1), None);
+                }
+                if let Some(slot) = record.menus.get_mut(shared.depth)
+                    && slot.is_none()
+                {
+                    *slot = panel;
+                }
             }
         }
         let look = &*self.look;
@@ -1592,7 +1619,8 @@ fn title_style(
 /// drawn as the bar's current item whether or not the pointer is on it:
 /// `iced_aw` keeps its open title to itself, so the bar is wrapped in a
 /// widget that follows it by the bar's own rules and tells the titles
-/// through a cell they share.
+/// through a cell they share. A click in an open menu on none of its
+/// items closes the menus, as Qt's menu does.
 ///
 /// # Errors
 ///
@@ -1667,12 +1695,14 @@ struct Titles<'a, Message, Renderer> {
 }
 
 /// The wait of a bar's open menus: the submenu row the pointer rests on
-/// and the redraw at which it got there, and the submenu row last let
-/// open, with its menu's depth.
+/// and the redraw at which it got there, the submenu row last let open,
+/// with its menu's depth, and the depth of the menu the left button went
+/// down in.
 #[derive(Debug, Default)]
 struct Wait {
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
+    pressed: Option<usize>,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
@@ -1847,9 +1877,13 @@ where
 /// open. The wait starts at the first redraw after the pointer got there
 /// and ends at a redraw `delay` later, which reaches the menus with the
 /// pointer and opens the submenu; a press opens it at once. With no
-/// `delay` nothing is held. Each draw starts the bar's [`Record`] anew:
-/// the rows drawn, and each open menu's entries' box from the overlay's
-/// layout.
+/// `delay` nothing is held. A click that goes down and comes up in one
+/// open menu on none of its items (beside them in the panel's side padding
+/// or line, above a submenu's first row, in the panel's top or bottom
+/// padding) closes the menus without acting, as Qt's does
+/// ([`Delayed::misses`]). Each draw starts the bar's [`Record`] anew:
+/// the rows drawn, each open menu's entries' box from the overlay's
+/// layout, and the panels and items its entries record.
 struct Delayed<'b, Message, Renderer> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
     spots: Spots,
@@ -1858,6 +1892,47 @@ struct Delayed<'b, Message, Renderer> {
 }
 
 impl<Message, Renderer> Delayed<'_, Message, Renderer> {
+    /// Whether `event` ends a click that went down and comes up in one open
+    /// menu, the topmost under the pointer, on none of its items. Qt's menu
+    /// closes on it: `QMenu::mouseReleaseEvent` (qtbase v6.12.1
+    /// `src/widgets/widgets/qmenu.cpp`) hides the menus on a release over
+    /// no action after a press in the menu, and keeps them open over a
+    /// separator, a disabled action or one that opens a submenu.
+    /// `iced_aw` decides on the press and on an entry's whole box, its side
+    /// padding and a submenu's room above its first row included, and on
+    /// the panel's padding not at all.
+    fn misses(&mut self, event: &Event, cursor: mouse::Cursor) -> bool {
+        let under = |point: Point| {
+            let record = self.spots.borrow();
+            let depth = record
+                .menus
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(_, panel)| panel.is_some_and(|panel| panel.contains(point)))
+                .map(|(depth, _)| depth)?;
+            let on_item = record
+                .items
+                .iter()
+                .any(|(item, at)| *at == depth && item.contains(point));
+            Some((depth, on_item))
+        };
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                self.wait.pressed = cursor.position().and_then(under).map(|(depth, _)| depth);
+                false
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                let pressed = self.wait.pressed.take();
+                matches!(
+                    (pressed, cursor.position().and_then(under)),
+                    (Some(down), Some((up, false))) if down == up
+                )
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `event` reaches the menus without the pointer.
     fn holds(
         &mut self,
@@ -1958,6 +2033,8 @@ where
             // `Menu::layout`).
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
+            record.menus.clear();
+            record.items.clear();
             record.panels = layout
                 .children()
                 .nth(2)
@@ -1994,6 +2071,7 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        let misses = self.misses(event, cursor);
         let cursor = if self.holds(event, cursor, shell) {
             mouse::Cursor::Unavailable
         } else {
@@ -2002,6 +2080,16 @@ where
         self.inner
             .as_overlay_mut()
             .update(event, layout, cursor, renderer, clipboard, shell);
+        if misses {
+            // `iced_aw` closes its menus on a resize, once the button is up
+            // (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
+            // `update`; `menu_bar.rs`, `close`), the one way to close them
+            // from outside.
+            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+            self.inner
+                .as_overlay_mut()
+                .update(&resized, layout, cursor, renderer, clipboard, shell);
+        }
     }
 
     fn mouse_interaction(

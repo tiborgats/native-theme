@@ -1339,19 +1339,21 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: iced connector configurations
 #
-# The per-crate loops above run the connector with its default features only.
-# Its other three supported configurations are gated here:
-# `--no-default-features` (no icon or system-font support);
-# `--features iced_aw,watch,native`; and the showcase's required features
-# alone, linted (below). The second is the optional widget set the showcase's
-# `iced_aw` tab renders, `theme_changes()` with its tests and the showcase's
-# `watch` code, and the OS readers. Each is additive, so the one leg covers
-# `iced_aw` alone too. The `watch` tests start no OS watcher, and on Linux the
-# tests read the OS theme with or without `native` (the dev-dependencies turn
-# on native-theme's `linux`), a read that cannot fail there: with no reader it
-# is the platform preset. Same hard class as the connector's default test and
-# clippy checks. .github/workflows/ci.yml runs the same four commands, so no
-# configuration reaches a release that CI never saw.
+# The per-crate loops above run the connector with its default features only,
+# which leave the showcase out (it requires `iced_aw`). Its other supported
+# configurations are gated here: `--no-default-features` (no icon or
+# system-font support), tested; `--features iced_aw,watch,native`, tested,
+# the showcase's tests among them, and held to listing them; the showcase's
+# own tests in its default build, `--features iced_aw`; and the showcase's
+# required features alone, linted (below). `iced_aw,watch,native` is the
+# optional widget set the showcase renders, `theme_changes()` with its tests
+# and the showcase's `watch` code, and the OS readers. The `watch` tests start
+# no OS watcher, and on Linux the tests read the OS theme with or without
+# `native` (the dev-dependencies turn on native-theme's `linux`), a read that
+# cannot fail there: with no reader it is the platform preset. Same hard class
+# as the connector's default test and clippy checks. .github/workflows/ci.yml
+# runs the same test, listing and clippy commands, so no configuration
+# reaches a release that CI never saw.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "iced connector configurations"
 run_tests "test (native-theme-iced, no features)" \
@@ -1361,8 +1363,10 @@ run_tests "test (native-theme-iced, iced_aw, watch, native)" \
 # The showcase requires iced_aw (its window menus are `widgets::menu`): a
 # run without it leaves the showcase out unasked, so the leg above is held
 # to having run the showcase's own tests, counted from its test list.
+run_tests "test (iced showcase, default features, iced_aw)" \
+    cargo_tests -p native-theme-iced --features iced_aw --example showcase-iced
 run_check "test count (iced showcase, iced_aw, watch, native)" \
-    bash -c 'listed=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>/dev/null | grep -c ": test$"); printf "%s showcase tests listed\n" "$listed"; [ "$listed" -gt 0 ]'
+    bash -c 'out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1); listed=$(printf "%s\n" "$out" | grep -c ": test$"); printf "%s showcase tests listed\n" "$listed"; if [ "$listed" -eq 0 ]; then printf "%s\n" "$out"; exit 1; fi'
 run_check "clippy (native-theme-iced, iced_aw, watch, native)" \
     cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native -- -D warnings
 # The `Spinner` without the bundled icon sets: the showcase's required

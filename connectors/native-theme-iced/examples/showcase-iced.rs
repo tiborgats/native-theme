@@ -69,9 +69,7 @@ use iced::widget::{
 use iced::{Color, Element, Fill, Length, Padding, Theme};
 // The page tabs' menu and the Extra page's are iced_aw's `MenuBar`.
 use iced_aw::menu::{Item, Menu, MenuBar};
-#[cfg(feature = "iced_aw")]
 use iced_aw::sidebar::Sidebar;
-#[cfg(feature = "iced_aw")]
 use iced_aw::{Card, ContextMenu, SelectionList, Spinner, TabBar, TabLabel, Tabs};
 
 use iced::Subscription;
@@ -177,7 +175,7 @@ fn drawn_probe<'a>(
 /// iced_aw lays the bar out as, a `Row` per tab whose first child is the
 /// label's `Column` round its `Text` (iced_aw 0.14.1
 /// `src/widget/tab_bar.rs:406-512`).
-#[cfg(all(test, feature = "iced_aw"))]
+#[cfg(test)]
 fn aw_tab_bar_probe<'a>(bar: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     let [one, two, three] = probes::AW_TAB_BAR_TABS;
     let [first, second, third] = probes::AW_TAB_BAR_LABELS;
@@ -191,14 +189,14 @@ fn aw_tab_bar_probe<'a>(bar: impl Into<Element<'a, Message>>) -> Element<'a, Mes
         .into()
 }
 
-#[cfg(all(not(test), feature = "iced_aw"))]
+#[cfg(not(test))]
 fn aw_tab_bar_probe<'a>(bar: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     bar.into()
 }
 
 /// A [`drawn_probe`] of the Extra page's menu item labelled `label`, under
 /// its [`probes::aw_menu_item`] id where the tests measure it.
-#[cfg(all(test, feature = "iced_aw"))]
+#[cfg(test)]
 fn aw_menu_probe<'a>(
     label: &str,
     content: impl Into<Element<'a, Message>>,
@@ -209,7 +207,7 @@ fn aw_menu_probe<'a>(
     }
 }
 
-#[cfg(all(not(test), feature = "iced_aw"))]
+#[cfg(not(test))]
 fn aw_menu_probe<'a>(
     _label: &str,
     content: impl Into<Element<'a, Message>>,
@@ -319,59 +317,52 @@ mod probes {
         "probe-display-tip-left",
         "probe-display-tip-right",
     ];
-    #[cfg(feature = "iced_aw")]
     pub const SELECTION_LIST: &str = "probe-selection-list";
     /// The Extra page's `iced_aw` `Card`.
-    #[cfg(feature = "iced_aw")]
     pub const AW_CARD: &str = "probe-aw-card";
     /// The card's Dismiss button, and the button that brings the card back.
-    #[cfg(feature = "iced_aw")]
     pub const AW_CARD_DISMISS: &str = "probe-aw-card-dismiss";
-    #[cfg(feature = "iced_aw")]
     pub const AW_CARD_SHOW: &str = "probe-aw-card-show";
     /// The Extra page's `iced_aw` `Tabs` ([`super::drawn_probe`]).
-    #[cfg(feature = "iced_aw")]
     pub const AW_TABS: &str = "probe-aw-tabs";
     /// The Extra page's stand-alone `TabBar`, its three tabs and their
     /// labels' text boxes ([`super::aw_tab_bar_probe`]).
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_TAB_BAR: &str = "probe-aw-tab-bar";
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_TAB_BAR_TABS: [&str; 3] = [
         "probe-aw-tab-bar-tab-1",
         "probe-aw-tab-bar-tab-2",
         "probe-aw-tab-bar-tab-3",
     ];
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_TAB_BAR_LABELS: [&str; 3] = [
         "probe-aw-tab-bar-label-1",
         "probe-aw-tab-bar-label-2",
         "probe-aw-tab-bar-label-3",
     ];
     /// The Extra page's context menu's popup ([`super::drawn_probe`]).
-    #[cfg(feature = "iced_aw")]
     pub const AW_CONTEXT_MENU: &str = "probe-aw-context-menu";
     /// The Extra page's panel under the context menu and the panel beside
     /// its Sidebar, each drawn as a card.
-    #[cfg(feature = "iced_aw")]
     pub const AW_PANELS: [&str; 2] = ["probe-aw-context-panel", "probe-aw-sidebar-panel"];
     /// The Extra page's File title, the File menu's first row, its Recent
     /// row, the Recent submenu's first row and the context menu's first
     /// entry ([`super::aw_menu_probe`]).
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_FILE: &str = "probe-aw-menu-file";
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_NEW_WINDOW: &str = "probe-aw-menu-new-window";
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_RECENT: &str = "probe-aw-menu-recent";
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_RECENT_FIRST: &str = "probe-aw-menu-recent-first";
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub const AW_COPY: &str = "probe-aw-context-copy";
 
     /// The probe of the Extra page's menu item labelled `label`, where the
     /// tests measure it.
-    #[cfg(all(test, feature = "iced_aw"))]
+    #[cfg(test)]
     pub fn aw_menu_item(label: &str) -> Option<&'static str> {
         [
             ("File", AW_FILE),
@@ -415,7 +406,6 @@ struct Gaps {
     widget: f32,
     /// Padding inside a container, `layout.container_margin`: the Extra
     /// page's (`iced_aw`) alone reads it.
-    #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
     container: f32,
     /// Padding inside the main window, `layout.window_margin`.
     window: f32,
@@ -1157,7 +1147,6 @@ enum Tab {
     Graphics,
     /// The `iced_aw` widgets. Only when the connector's `iced_aw` feature is
     /// on, because `styles::aw` and the widgets themselves are behind it.
-    #[cfg(feature = "iced_aw")]
     Extra,
     Icons,
     ThemeMap,
@@ -1181,7 +1170,6 @@ impl Tab {
         Tab::Display,
         Tab::Layout,
         Tab::Graphics,
-        #[cfg(feature = "iced_aw")]
         Tab::Extra,
         Tab::Icons,
         Tab::ThemeMap,
@@ -1199,7 +1187,6 @@ impl Tab {
             Tab::Display => "display",
             Tab::Layout => "layout",
             Tab::Graphics => "graphics",
-            #[cfg(feature = "iced_aw")]
             Tab::Extra => "extra",
             Tab::Icons => "icons",
             Tab::ThemeMap => "theme-map",
@@ -1216,7 +1203,6 @@ impl Tab {
             Tab::Display => "Display",
             Tab::Layout => "Layout",
             Tab::Graphics => "Graphics",
-            #[cfg(feature = "iced_aw")]
             Tab::Extra => "Extra widgets (iced_aw)",
             Tab::Icons => "Icons",
             Tab::ThemeMap => "Theme Map",
@@ -2000,10 +1986,7 @@ struct State {
     /// while it is not ([`selection_pair`]).
     window_active: bool,
     /// The Basic tab's number input and focused input.
-    #[cfg(feature = "iced_aw")]
     basic_number: i32,
-    #[cfg(not(feature = "iced_aw"))]
-    basic_number_text: String,
     basic_focused: String,
 
     // Button tab
@@ -2049,25 +2032,18 @@ struct State {
 
     // Extra widgets tab (iced_aw)
     /// The selected tab of the stand-alone `TabBar`.
-    #[cfg(feature = "iced_aw")]
     aw_tab_bar_active: usize,
     /// The selected tab of the `Tabs` container, which owns its content.
-    #[cfg(feature = "iced_aw")]
     aw_tabs_active: usize,
     /// The selected item of the `Sidebar`.
-    #[cfg(feature = "iced_aw")]
     aw_sidebar_active: usize,
     /// The `SelectionList`'s options. It borrows them, so they live here.
-    #[cfg(feature = "iced_aw")]
     aw_list_options: Vec<String>,
     /// The index the `SelectionList` has selected, if any.
-    #[cfg(feature = "iced_aw")]
     aw_list_selected: Option<usize>,
     /// Whether the `Card` is on screen; its close button clears this.
-    #[cfg(feature = "iced_aw")]
     aw_card_open: bool,
     /// The last menu or context-menu entry chosen, echoed in the tab.
-    #[cfg(feature = "iced_aw")]
     aw_last_action: String,
 
     // Icons tab
@@ -2329,10 +2305,7 @@ impl State {
             basic_tab: 0,
             basic_list_selected: Some(BASIC_LIST_SELECTED),
             window_active: true,
-            #[cfg(feature = "iced_aw")]
             basic_number: BASIC_NUMBER,
-            #[cfg(not(feature = "iced_aw"))]
-            basic_number_text: BASIC_NUMBER.to_string(),
             basic_focused: "Focused".to_string(),
             button_press_count: 0,
             text_input_value: String::new(),
@@ -2357,13 +2330,9 @@ impl State {
             markdown_content: markdown::Content::parse(MARKDOWN_SAMPLE),
             markdown_link: None,
             qr_data: qr_code::Data::new(QR_PAYLOAD).ok(),
-            #[cfg(feature = "iced_aw")]
             aw_tab_bar_active: 0,
-            #[cfg(feature = "iced_aw")]
             aw_tabs_active: 0,
-            #[cfg(feature = "iced_aw")]
             aw_sidebar_active: 0,
-            #[cfg(feature = "iced_aw")]
             aw_list_options: vec![
                 "Adwaita".to_string(),
                 "Breeze".to_string(),
@@ -2374,11 +2343,8 @@ impl State {
                 "Solarized".to_string(),
                 "Tokyo Night".to_string(),
             ],
-            #[cfg(feature = "iced_aw")]
             aw_list_selected: Some(0),
-            #[cfg(feature = "iced_aw")]
             aw_card_open: true,
-            #[cfg(feature = "iced_aw")]
             aw_last_action: String::new(),
             icon_set_choice,
             icon_choice_follows_preset: true,
@@ -3071,7 +3037,6 @@ enum Message {
     /// A click on a section of the Basic table's header: a section sorts
     /// nothing here.
     HeaderSectionPressed,
-    #[cfg(feature = "iced_aw")]
     BasicNumberChanged(i32),
     BasicFocusedChanged(String),
 
@@ -3111,17 +3076,11 @@ enum Message {
     MarkdownLinkClicked(markdown::Uri),
 
     // Extra widgets tab (iced_aw)
-    #[cfg(feature = "iced_aw")]
     AwTabBarSelected(usize),
-    #[cfg(feature = "iced_aw")]
     AwTabsSelected(usize),
-    #[cfg(feature = "iced_aw")]
     AwSidebarSelected(usize),
-    #[cfg(feature = "iced_aw")]
     AwListSelected(usize, String),
-    #[cfg(feature = "iced_aw")]
     AwCardToggled,
-    #[cfg(feature = "iced_aw")]
     AwActionChosen(String),
 
     // Icons tab
@@ -3479,7 +3438,6 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicExpanderHovered(id) => state.basic_expander_hovered = id,
         Message::BasicTabSelected(i) => state.basic_tab = i,
         Message::BasicListSelected(i) => state.basic_list_selected = Some(i),
-        #[cfg(feature = "iced_aw")]
         Message::BasicNumberChanged(value) => state.basic_number = value,
         Message::BasicFocusedChanged(value) => state.basic_focused = value,
         Message::ButtonPressed => {
@@ -3534,20 +3492,14 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::MarkdownLinkClicked(uri) => state.markdown_link = Some(uri),
-        #[cfg(feature = "iced_aw")]
         Message::AwTabBarSelected(i) => state.aw_tab_bar_active = i,
-        #[cfg(feature = "iced_aw")]
         Message::AwTabsSelected(i) => state.aw_tabs_active = i,
-        #[cfg(feature = "iced_aw")]
         Message::AwSidebarSelected(i) => state.aw_sidebar_active = i,
-        #[cfg(feature = "iced_aw")]
         Message::AwListSelected(index, value) => {
             state.aw_list_selected = Some(index);
             state.aw_last_action = format!("SelectionList: {value}");
         }
-        #[cfg(feature = "iced_aw")]
         Message::AwCardToggled => state.aw_card_open = !state.aw_card_open,
-        #[cfg(feature = "iced_aw")]
         Message::AwActionChosen(what) => state.aw_last_action = what,
         Message::IconSetSelected(choice) => {
             // A pick closes the menu without its `on_close` message
@@ -3668,7 +3620,6 @@ fn content_panel(state: &State) -> Element<'_, Message> {
             Tab::Display => view_display(state),
             Tab::Layout => view_layout(state),
             Tab::Graphics => view_graphics(state),
-            #[cfg(feature = "iced_aw")]
             Tab::Extra => view_extra(state),
             Tab::Icons => view_icons(state),
             Tab::ThemeMap => view_theme_map(state),
@@ -9310,7 +9261,7 @@ fn contract_homes() -> Option<&'static ContractHomes> {
 fn row_built(cfg: Option<&str>) -> bool {
     match cfg {
         None | Some("spinner") => true,
-        Some("iced_aw") => cfg!(feature = "iced_aw"),
+        Some("iced_aw") => true,
         Some(_) => false,
     }
 }
@@ -9561,7 +9512,6 @@ const SEGMENT_MIDDLE: &[&str] = &[
     "crate::widgets::Segmented (ring)",
 ];
 const PALETTE: &[&str] = &["palette.", "extended."];
-#[cfg(feature = "iced_aw")]
 const AW_TAB_BAR: &[&str] = &[
     "styles::aw::tab_bar.",
     "crate::tab_indicator_line",
@@ -9578,7 +9528,6 @@ struct Shown<'a> {
     /// [`State::basic_edit`]: whether the edit-mode switch is checked.
     basic_edit: bool,
     /// [`State::basic_tab`]: the index of the open tab in [`BASIC_TABS`].
-    #[cfg(feature = "iced_aw")]
     basic_tab: usize,
 }
 
@@ -9587,7 +9536,6 @@ impl<'a> Shown<'a> {
         Self {
             resolved: state.shown(),
             basic_edit: state.basic_edit,
-            #[cfg(feature = "iced_aw")]
             basic_tab: state.basic_tab,
         }
     }
@@ -9599,7 +9547,6 @@ impl<'a> Shown<'a> {
         Self {
             resolved,
             basic_edit: true,
-            #[cfg(feature = "iced_aw")]
             basic_tab: 0,
         }
     }
@@ -9761,7 +9708,6 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         }
         // The number input's step arrows are `widgets::number_arrows`'s, in
         // the field's text colour.
-        #[cfg(feature = "iced_aw")]
         _ if under("basic.number_input") => {
             Drawing::enabled(&["styles::text_input.", "crate::widgets::number_arrows"])
         }
@@ -9799,19 +9745,16 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         // for another, `Hovered` for the one under the pointer
         // (iced_aw 0.14.1 `src/widget/tab_bar.rs:589-595`); the open one is
         // `basic_tab`'s.
-        #[cfg(feature = "iced_aw")]
         _ if basic_tab_index(id) == Some(shown.basic_tab) => Drawing::only(
             AW_TAB_BAR,
             &[],
             &["Disabled", "Pressed", "Focused", "Selected"],
         ),
-        #[cfg(feature = "iced_aw")]
         _ if basic_tab_index(id).is_some() => Drawing::only(
             AW_TAB_BAR,
             &[],
             &["Active", "Pressed", "Focused", "Selected"],
         ),
-        #[cfg(feature = "iced_aw")]
         _ if under("basic.tabs") => Drawing::of(AW_TAB_BAR),
         // The page's and the inspector's tabs are the showcase's
         // ([`tab_style`]); their line is the connector's.
@@ -12118,7 +12061,7 @@ fn ghost_icon<'a>(state: &'a State, id: &str) -> Option<&'a IconData> {
 /// closed tab's, in every status. `None` where the home is drawn as its
 /// route says.
 fn shown_tab_route(id: &str, home: &str, open: bool) -> Option<&'static str> {
-    let by_tab_style = !(cfg!(feature = "iced_aw") && basic_tab_index(id).is_some());
+    let by_tab_style = basic_tab_index(id).is_none();
     match home {
         "tab.indicator(SELECTED).fill"
         | "tab.indicator(SELECTED).min_size[1]"
@@ -12183,7 +12126,7 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
     if let Some(route) = tab_route(r, home) {
         return Some(route);
     }
-    let aw = cfg!(feature = "iced_aw") && id.starts_with("basic.tabs.");
+    let aw = id.starts_with("basic.tabs.");
     if !aw
         && let Some(route) = tab_layout_route(
             r,
@@ -13672,13 +13615,9 @@ fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
              field stating a reveal on scroll (scrolled); basic_column_count: the room a bar beside \
              the page takes"
         }
-        "tab.tab(NONE).min_size[0]" if cfg!(feature = "iced_aw") => {
+        "tab.tab(NONE).min_size[0]" => {
             "basic_tabs_width: the two tabs a column holds, each aw_tab_width wide, at \
              least tab.tab(NONE).min_size[0]"
-        }
-        "tab.tab(NONE).min_size[0]" => {
-            "basic_tabs_width: the two tabs a column holds, each tab_width wide, at least \
-             tab.tab(NONE).min_size[0]"
         }
         "tab.item_gap" => {
             "basic_widest: the gap between the two tabs a column holds, tab.item_gap \
@@ -13956,7 +13895,6 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 /// side by side rather than one over the other: its `DEFAULT_PADDING`,
 /// `Padding::new(5.0)` (iced_aw 0.14.1 `src/widget/number_input.rs:38`), which
 /// it keeps private.
-#[cfg(feature = "iced_aw")]
 const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 
 /// The Number input's "Not themeable" line on its step buttons: iced_aw's
@@ -13969,7 +13907,6 @@ const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 /// them. In them `widgets::number_arrows` draws `marks.arrow` where `r`
 /// states it at `combo_box.chevron(NONE)`'s size and line, and iced_aw's
 /// letters stay otherwise, "+" and "-" side by side, "▲" over "▼".
-#[cfg(feature = "iced_aw")]
 fn number_steps_line(r: &native_theme::ResolvedTheme, pad: Padding) -> String {
     let side_by_side = [pad.top, pad.bottom, pad.right]
         .iter()
@@ -14103,12 +14040,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             )
             .into(),
         ],
-        #[cfg(feature = "iced_aw")]
         "Number input" => {
             vec![number_steps_line(state.shown(), input_padding(state.shown())).into()]
         }
-        #[cfg(not(feature = "iced_aw"))]
-        "Number input" => vec!["step buttons: none, a plain text field without iced_aw".into()],
         _ => Vec::new(),
     }
 }
@@ -14696,17 +14630,11 @@ enum UnlistedKey {
     Canvas,
     QrCode,
     Markdown,
-    #[cfg(feature = "iced_aw")]
     AwCard,
-    #[cfg(feature = "iced_aw")]
     AwMenu,
-    #[cfg(feature = "iced_aw")]
     AwTabBar,
-    #[cfg(feature = "iced_aw")]
     AwSidebar,
-    #[cfg(feature = "iced_aw")]
     AwSpinner,
-    #[cfg(feature = "iced_aw")]
     AwSelectionList,
     BasePalette,
     /// One of the Theme Map's extended palette sections.
@@ -14754,17 +14682,11 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::Canvas => canvas_info(state),
         UnlistedKey::QrCode => qr_code_info(state),
         UnlistedKey::Markdown => markdown_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwCard => aw_card_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwMenu => aw_menu_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwTabBar => aw_tab_bar_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwSidebar => aw_sidebar_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwSpinner => aw_spinner_info(state),
-        #[cfg(feature = "iced_aw")]
         UnlistedKey::AwSelectionList => aw_selection_list_info(state),
         UnlistedKey::BasePalette => base_palette_info(state),
         UnlistedKey::ThemeMapPalette(section) => palette_section_info(state, section),
@@ -15256,7 +15178,6 @@ fn pane_grid_inks(s: &pane_grid::Style) -> Vec<(&'static str, Ink)> {
     ]
 }
 
-#[cfg(feature = "iced_aw")]
 fn aw_card_inks(s: &iced_aw::style::card::Style) -> Vec<(&'static str, Ink)> {
     vec![
         ("background", Ink::of(Some(s.background))),
@@ -15273,7 +15194,6 @@ fn aw_card_inks(s: &iced_aw::style::card::Style) -> Vec<(&'static str, Ink)> {
     ]
 }
 
-#[cfg(feature = "iced_aw")]
 fn aw_menu_inks(s: &iced_aw::style::menu_bar::Style) -> Vec<(&'static str, Ink)> {
     vec![
         ("bar_background", Ink::of(Some(s.bar_background))),
@@ -15285,7 +15205,6 @@ fn aw_menu_inks(s: &iced_aw::style::menu_bar::Style) -> Vec<(&'static str, Ink)>
     ]
 }
 
-#[cfg(feature = "iced_aw")]
 fn aw_tab_bar_inks(s: &iced_aw::style::tab_bar::Style) -> Vec<(&'static str, Ink)> {
     vec![
         ("background", Ink::of(s.background)),
@@ -15305,7 +15224,6 @@ fn aw_tab_bar_inks(s: &iced_aw::style::tab_bar::Style) -> Vec<(&'static str, Ink
     ]
 }
 
-#[cfg(feature = "iced_aw")]
 fn aw_sidebar_inks(s: &iced_aw::style::sidebar::Style) -> Vec<(&'static str, Ink)> {
     let mut inks = vec![
         ("background", Ink::of(s.background)),
@@ -15328,7 +15246,6 @@ fn aw_sidebar_inks(s: &iced_aw::style::sidebar::Style) -> Vec<(&'static str, Ink
     inks
 }
 
-#[cfg(feature = "iced_aw")]
 fn aw_selection_list_inks(s: &iced_aw::style::selection_list::Style) -> Vec<(&'static str, Ink)> {
     vec![
         ("background", Ink::of(Some(s.background))),
@@ -15466,20 +15383,11 @@ fn basic_segmented_in_last_column(columns: usize) -> bool {
 }
 
 /// The two Basic tabs' widths together, as the Basic page's tab row lays
-/// them out: with `iced_aw` one width each, [`aw_tab_width`], which
-/// fits the wider label and is never below `tab.tab(NONE).min_size[0]`
-/// where stated; without it each tab's
-/// own on the installed 0.8.0 theme, [`tab_width`].
+/// them out: one width each, [`aw_tab_width`], which fits the wider label
+/// and is never below `tab.tab(NONE).min_size[0]` where stated.
 fn basic_tabs_width(state: &State) -> f32 {
-    #[cfg(feature = "iced_aw")]
-    {
-        let padding = aw_tab_padding(state.shown());
-        aw_tab_width(state, &BASIC_TABS, padding) * BASIC_TABS.len() as f32
-    }
-    #[cfg(not(feature = "iced_aw"))]
-    {
-        BASIC_TABS.iter().map(|label| tab_width(state, label)).sum()
-    }
+    let padding = aw_tab_padding(state.shown());
+    aw_tab_width(state, &BASIC_TABS, padding) * BASIC_TABS.len() as f32
 }
 
 /// The Basic segmented control's geometry on the installed 0.8.0 theme.
@@ -15600,10 +15508,15 @@ fn gapped_segments_width(state: &State) -> f32 {
     BASIC_SEGMENTS
         .iter()
         .map(|text| {
-            let width = floor(
-                state.label_widths.width(text, font, label.size_px) + pad.x(),
-                segment.min_size[0],
-            );
+            // A label's advance rounded up to a whole pixel where the theme
+            // lays fonts on whole pixels, as `widgets::Segmented` does (K180).
+            let advance = state.label_widths.width(text, font, label.size_px);
+            let advance = if r.typography.font_whole_pixels == Some(true) {
+                advance.ceil()
+            } else {
+                advance
+            };
+            let width = floor(advance + pad.x(), segment.min_size[0]);
             if sc.segment_at_least_square == Some(true) {
                 width.max(height)
             } else {
@@ -15848,17 +15761,12 @@ fn px_text(px: f32) -> String {
     format!("{}px", tenths.strip_suffix(".0").unwrap_or(&tenths))
 }
 
-/// The Basic page's tab row: `iced_aw`'s `TabBar` in the `iced_aw` build,
-/// on the installed 0.8.0 theme with the Extra page's bar
-/// ([`aw_tab_width`]), with its outward corners where the theme states
-/// them (`native_theme_iced::tab_flares`) and the room for them at both ends
-/// ([`flare_room`]) outside the bar, which takes no padding of its own;
-/// otherwise the page tab strip's tabs on the installed 0.8.0 theme
-/// ([`tab_button`]), with their flares (`native_theme_iced::tab_flares`) and
-/// the room for them ([`flare_room`]) inside the strip; `basic_tab`
-/// open.
+/// The Basic page's tab row: `iced_aw`'s `TabBar` on the installed 0.8.0
+/// theme with the Extra page's bar ([`aw_tab_width`]), with its outward
+/// corners where the theme states them (`native_theme_iced::tab_flares`)
+/// and the room for them at both ends ([`flare_room`]) outside the bar,
+/// which takes no padding of its own; `basic_tab` open.
 fn basic_tab_row(state: &State) -> Element<'_, Message> {
-    #[cfg(feature = "iced_aw")]
     let tab_row: Element<'_, Message> = {
         let r = state.shown();
         let [one, two] = BASIC_TABS;
@@ -15945,44 +15853,6 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
             .padding(Padding::ZERO.left(room).right(room))
             .style(surface(r, Surface::TabStrip))
             .into()
-    };
-    // Without iced_aw, the page tab strip's tabs on the installed 0.8.0
-    // theme ([`tab_button`]), the chosen one open, tab.item_gap apart
-    // where stated (a row's own none otherwise), on a strip of
-    // `tab.bar(NONE).fill` as iced_aw's bar is.
-    #[cfg(not(feature = "iced_aw"))]
-    let tab_row: Element<'_, Message> = {
-        let r = state.shown();
-        let room = flare_room(r);
-        let row_of = || {
-            let tabs = BASIC_TABS.iter().enumerate().map(|(i, label)| {
-                tab_button(
-                    state,
-                    label,
-                    i == state.basic_tab,
-                    Message::BasicTabSelected(i),
-                )
-            });
-            match r.tab.item_gap {
-                Some(gap) => row(tabs).spacing(gap),
-                None => row(tabs),
-            }
-            .padding(Padding::ZERO.left(room).right(room))
-            .wrap()
-        };
-        // The open tab's flares over the row, which `tab_flares` passes
-        // through, so `[0, i]` still names the container's tabs; the row
-        // alone where the connector cannot map them.
-        let tabs = native_theme_iced::tab_flares(r, row_of(), &[state.basic_tab])
-            .unwrap_or_else(|_| row_of().into());
-        tagged(
-            "basic.tabs.bar",
-            container(tabs).style(surface(state.shown(), Surface::TabStrip)),
-        )
-        .loose()
-        .node("basic.tabs.one", &[0, 0])
-        .node("basic.tabs.two", &[0, 1])
-        .into()
     };
     tab_row
 }
@@ -16561,14 +16431,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // field's text node (`NumberInput::layout` lays the text input out
     // first, iced_aw 0.14.1 `src/widget/number_input.rs:584`). Its text, padding
     // and height as [`themed_text_field`] sets a field's.
-    #[cfg(feature = "iced_aw")]
     let input_field = next.input.field(WidgetState::NONE);
-    #[cfg(feature = "iced_aw")]
     let inp_pad = input_padding(next);
     // Its step buttons the connector's `widgets::number_arrows`:
     // `marks.arrow` up and down in the field's text colour, iced_aw's
     // letters where the theme states no arrow.
-    #[cfg(feature = "iced_aw")]
     let number = native_theme_iced::widgets::number_arrows(
         next,
         iced_aw::NumberInput::new(&state.basic_number, .., Message::BasicNumberChanged)
@@ -16589,7 +16456,6 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             .width(Length::Fixed(BASIC_WIDTH)),
     )
     .unwrap_or_else(|unmapped| text(unmapped.to_string()).body(next).into());
-    #[cfg(feature = "iced_aw")]
     let number = tagged("basic.number_input.field", number).text_part(
         "basic.number_input.field.text",
         input_text(&state.basic_number.to_string()),
@@ -16598,15 +16464,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // With the theme's focus ring round it while its field is focused: the
     // NumberInput hands an operation to its field (iced_aw 0.14.1
     // `src/widget/number_input.rs:587-602`).
-    #[cfg(feature = "iced_aw")]
     let number = focus_ring(next, RingPart::Input, field_radius(&input_field), number);
-    // Without iced_aw, the value in a plain field.
-    #[cfg(not(feature = "iced_aw"))]
-    let number = fielded(
-        "basic.number_input.field",
-        field("", &state.basic_number_text, None, None),
-        &state.basic_number_text,
-    );
     let number = group("basic.number_input.heading", "Number input", number);
 
     // The drop-down on the installed 0.8.0 theme: the connector's
@@ -23001,19 +22859,16 @@ fn menu_width<'a>(
 const AW_MENU_PADDING: f32 = 5.0;
 
 /// The labels of the Extra page's stand-alone `TabBar`'s three tabs.
-#[cfg(feature = "iced_aw")]
 const AW_TAB_BAR_LABELS: [&str; 3] = ["Overview", "Details", "About"];
 
 /// The padding `iced_aw` gives a `TabBar`'s tab round its label where the
 /// application sets none: `DEFAULT_PADDING`, `Padding::new(5.0)` (iced_aw
 /// 0.14.1 `src/widget/tab_bar.rs:41`), which it keeps private.
-#[cfg(feature = "iced_aw")]
 const AW_TAB_PADDING: f32 = 5.0;
 
 /// The padding `iced_aw` lays a text label of a `TabBar` out in, inside the
 /// tab's padding: a `Column` padded 5 (iced_aw 0.14.1
 /// `src/widget/tab_bar.rs:414-417`), which it keeps in no constant.
-#[cfg(feature = "iced_aw")]
 const AW_TAB_LABEL_PADDING: f32 = 5.0;
 
 /// The one width an `iced_aw` `TabBar` lays each of its tabs out at
@@ -23026,7 +22881,6 @@ const AW_TAB_LABEL_PADDING: f32 = 5.0;
 /// no minimum and a fixed width narrower than a label wraps it onto a
 /// second line its tab clips; `Length::Shrink`, the other sizing it offers,
 /// would drop the theme's minimum (material-3's 90, windows-11's 100).
-#[cfg(feature = "iced_aw")]
 fn aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -> f32 {
     let r = state.shown();
     let style = r.tab.label(WidgetState::NONE);
@@ -23053,7 +22907,6 @@ fn aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -> f32
 /// at its text size, centred in that node and clipped to it (`:696`,
 /// `:901-918`), so a height that leaves the laid-out line less room cuts
 /// the label.
-#[cfg(feature = "iced_aw")]
 fn aw_tab_height(r: &native_theme::ResolvedTheme, padding: Padding) -> f32 {
     let size = r.tab.label(WidgetState::NONE).size_px + 1.0;
     let line = f32::from(text::LineHeight::default().to_absolute(iced::Pixels(size)));
@@ -23070,7 +22923,6 @@ fn aw_tab_height(r: &native_theme::ResolvedTheme, padding: Padding) -> f32 {
 /// which iced_aw's offset of the rows alone would cover. The gpui showcase
 /// has no constant of this role: its menus are gpui-component's, placed by
 /// upstream. The menus' Widget Info names it.
-#[cfg(feature = "iced_aw")]
 const AW_MENU_GAP: f32 = 2.0;
 
 /// The padding of the window's menus' panels round their rows: each side
@@ -23112,7 +22964,6 @@ fn menu_popup_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// from the item that opens the menu, so the rows lie `facing` (the panel's
 /// padding on that side) and `gap` from it, and the panel's edge `gap` from
 /// it, clear of the item.
-#[cfg(feature = "iced_aw")]
 fn aw_menu<'a>(
     items: Vec<Item<'a, Message, Theme, iced::Renderer>>,
     width: Option<f32>,
@@ -23131,7 +22982,6 @@ fn aw_menu<'a>(
 /// lie, on the installed 0.8.0 theme: none where `menu.panel(NONE).padding`
 /// states its top and bottom, whose rows touch, as Breeze's do
 /// (platform-facts §2.6), and [`AW_MENU_GAP`] where it does not.
-#[cfg(feature = "iced_aw")]
 fn aw_menu_row_gap(r: &native_theme::ResolvedTheme) -> f32 {
     match native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE)) {
         [Some(_), _, Some(_), _] => 0.0,
@@ -23146,7 +22996,6 @@ fn aw_menu_row_gap(r: &native_theme::ResolvedTheme) -> f32 {
 /// connector cannot map the menu. `iced_aw`'s `ContextMenu` styles only its
 /// backdrop (`style/context_menu.rs:48-59`), and the popup is the page's
 /// own element.
-#[cfg(feature = "iced_aw")]
 fn menu_panel(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::Style + use<> {
     let menu = native_theme_iced::styles::aw::menu(r);
     move |theme| {
@@ -23177,7 +23026,6 @@ fn menu_panel(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::
 /// leaves it unstated, none where that is unstated too, alone. iced_aw's
 /// own padding, which it keeps private (`widget/card.rs:21`), is set aside
 /// on every side.
-#[cfg(feature = "iced_aw")]
 fn aw_card_padding(r: &native_theme::ResolvedTheme) -> (Padding, Padding, Padding) {
     let edge = card_padding(r);
     let margin = r
@@ -23214,7 +23062,6 @@ fn aw_card_padding(r: &native_theme::ResolvedTheme) -> (Padding, Padding, Paddin
 /// `native_theme_iced::styles::aw::tab_bar` maps it, else iced_aw's own,
 /// `tab_label_border_width` 1 (`src/style/tab_bar.rs:58`, which
 /// `tab_bar::primary` keeps, `:92-111`).
-#[cfg(feature = "iced_aw")]
 fn aw_tab_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let own = iced_aw::style::tab_bar::Style::default().tab_label_border_width;
     let line = match native_theme_iced::styles::aw::tab_bar(r) {
@@ -23245,7 +23092,6 @@ fn aw_tab_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// (`selection_list/list.rs:274`), so horizontal padding never reaches it,
 /// and the list's intrinsic width does read `padding.x()`
 /// (`selection_list.rs:237`, `:244`).
-#[cfg(feature = "iced_aw")]
 fn aw_list_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let pad = list_row_padding(r);
     let label = r.list.item_label(WidgetState::NONE).size_px;
@@ -23259,7 +23105,6 @@ fn aw_list_padding(r: &native_theme::ResolvedTheme) -> Padding {
 }
 
 /// The status `iced_aw` asks its widgets' style functions for.
-#[cfg(feature = "iced_aw")]
 type AwStatus = iced_aw::style::Status;
 
 /// [`style_paints`] of an `iced_aw` style function at each status of
@@ -23272,7 +23117,6 @@ type AwStatus = iced_aw::style::Status;
 /// The style is the 0.8.0 one as the connector maps it on the installed
 /// theme, `own`, iced_aw's own (`primary`, each widget's default class),
 /// where it cannot ([`status_paints`]).
-#[cfg(feature = "iced_aw")]
 fn aw_paints<O, F: Fn(&Theme, AwStatus) -> O + Clone>(
     state: &State,
     function: &str,
@@ -23299,7 +23143,6 @@ fn aw_paints<O, F: Fn(&Theme, AwStatus) -> O + Clone>(
         .collect()
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw Card.
 fn aw_card_info(state: &State) -> String {
     let next = state.shown();
@@ -23390,7 +23233,6 @@ fn aw_card_info(state: &State) -> String {
     )
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw MenuBar and context menu.
 fn aw_menu_info(state: &State) -> String {
     let next = state.shown();
@@ -23536,7 +23378,6 @@ fn aw_menu_info(state: &State) -> String {
     )
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw TabBar and Tabs.
 fn aw_tab_bar_info(state: &State) -> String {
     let next = state.shown();
@@ -23634,7 +23475,6 @@ fn aw_tab_bar_info(state: &State) -> String {
     )
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw Sidebar.
 fn aw_sidebar_info(state: &State) -> String {
     let next = state.shown();
@@ -23695,7 +23535,6 @@ fn aw_sidebar_info(state: &State) -> String {
     )
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw Spinner.
 fn aw_spinner_info(state: &State) -> String {
     widget_tooltip(
@@ -23726,7 +23565,6 @@ fn aw_spinner_info(state: &State) -> String {
     )
 }
 
-#[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw SelectionList.
 fn aw_selection_list_info(state: &State) -> String {
     let next = state.shown();
@@ -23804,7 +23642,6 @@ fn aw_selection_list_info(state: &State) -> String {
 
 /// The six `styles::aw::*` functions, on the eight `iced_aw` widgets the
 /// connector's feature enables.
-#[cfg(feature = "iced_aw")]
 fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
     let typography = &next.typography;
@@ -27256,7 +27093,6 @@ mod tests {
             "markdown link: the uri did not reach the state"
         );
 
-        #[cfg(feature = "iced_aw")]
         aw_controls_respond(&mut state);
 
         // ---- The sidebar selectors, last: they replace the theme ----
@@ -27264,7 +27100,6 @@ mod tests {
     }
 
     /// The `iced_aw` widgets of the Extra tab.
-    #[cfg(feature = "iced_aw")]
     fn aw_controls_respond(state: &mut State) {
         let _ = drive(state, |ui| click_text(ui, "Extra widgets (iced_aw)"));
         assert_eq!(state.active_tab, Tab::Extra);
@@ -28697,10 +28532,7 @@ mod tests {
             Ok(table) => table,
             Err(error) => panic!("{error}"),
         };
-        let wanted: Vec<&str> = table
-            .into_iter()
-            .filter(|label| cfg!(feature = "iced_aw") || *label != EXTRA)
-            .collect();
+        let wanted: Vec<&str> = table.into_iter().collect();
         let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
         assert_eq!(
             labels, wanted,
@@ -30150,14 +29982,12 @@ mod tests {
                 "native_theme_iced::styles::{function} has no call site in the showcase"
             );
         }
-        if cfg!(feature = "iced_aw") {
-            for function in public_functions(include_str!("../src/mapping/styles/aw.rs")) {
-                let next = format!("native_theme_iced::styles::aw::{function}");
-                assert!(
-                    !call_sites(&source, &next).is_empty(),
-                    "native_theme_iced::styles::aw::{function} has no call site in the showcase"
-                );
-            }
+        for function in public_functions(include_str!("../src/mapping/styles/aw.rs")) {
+            let next = format!("native_theme_iced::styles::aw::{function}");
+            assert!(
+                !call_sites(&source, &next).is_empty(),
+                "native_theme_iced::styles::aw::{function} has no call site in the showcase"
+            );
         }
     }
 
@@ -33914,13 +33744,10 @@ mod tests {
     /// each of its edges.
     #[test]
     fn nothing_inside_a_card_touches_its_edge() {
-        #[cfg(feature = "iced_aw")]
         let extra = Some((
             Tab::Extra,
             [probes::AW_PANELS.as_slice(), &[probes::AW_CARD]].concat(),
         ));
-        #[cfg(not(feature = "iced_aw"))]
-        let extra = None;
         let pages: Vec<(Tab, Vec<&str>)> = [
             (Tab::Basic, vec![probes::BASIC_CARD]),
             (
@@ -36031,7 +35858,7 @@ mod tests {
     /// Buttons page's are, on the installed 0.8.0 theme
     /// (`button.body(NONE).min_size`, each axis it states): the four
     /// tooltip buttons and the first pane's three controls, the Tooltip and
-    /// PaneGrid infos naming it, and, in the `iced_aw` build, the card's
+    /// PaneGrid infos naming it, and the card's
     /// Dismiss and the button that brings the card back, the Card info
     /// naming it. kde-breeze states 82 by 32, which "close" and "Dismiss"
     /// fall short of; windows-11 64 by 32.
@@ -36093,7 +35920,6 @@ mod tests {
                 faults.push(format!("{preset}: the PaneGrid info does not say {want:?}"));
             }
 
-            #[cfg(feature = "iced_aw")]
             {
                 state.active_tab = Tab::Extra;
                 state.aw_card_open = true;
@@ -36908,9 +36734,7 @@ mod tests {
             "More",
             "Card content",
         ];
-        if cfg!(feature = "iced_aw") {
-            labels.extend(["One", "Two", "Item 1", "Item 2"]);
-        }
+        labels.extend(["One", "Two", "Item 1", "Item 2"]);
         for label in labels {
             let _ = ui
                 .find(label)
@@ -37885,7 +37709,6 @@ mod tests {
                     let r = native_theme::Theme::preset(*preset).resolve(&ctx);
                     let at = format!("{}, dark {dark}, active {active}", preset.as_str());
                     let position = styles::SegmentPosition::of(0, BASIC_SEGMENTS.len());
-                    #[cfg_attr(not(feature = "iced_aw"), allow(unused_mut))]
                     let mut styles = vec![
                         ("button", s::button(&r).err()),
                         ("button_toggle", s::button_toggle(&r, true).err()),
@@ -37922,7 +37745,6 @@ mod tests {
                         ("dialog", s::dialog(&r).err()),
                         ("toolbar", s::toolbar(&r).err()),
                     ];
-                    #[cfg(feature = "iced_aw")]
                     styles.extend([
                         ("aw::card", s::aw::card(&r).err()),
                         ("aw::menu", s::aw::menu(&r).err()),
@@ -40111,9 +39933,6 @@ mod tests {
                 _ => {}
             }
         }
-        if cfg!(not(feature = "iced_aw")) && (route.contains("aw::") || route.contains("TabBar")) {
-            fault("this build has no iced_aw widget");
-        }
         // A flat button's icon is checked as its button, a tool button's is not.
         if let Some(&(id, icon)) = ICON_BUTTONS.iter().find(|(button, icon)| {
             *button == id || (*icon == id && flat_element(button) && !tool_button(button))
@@ -40156,7 +39975,7 @@ mod tests {
             }
         }
         if let Some(&open) = opens.get(id) {
-            let aw = cfg!(feature = "iced_aw") && id.starts_with("basic.tabs.");
+            let aw = id.starts_with("basic.tabs.");
             if !open
                 && (leaf.starts_with("tab.indicator")
                     || leaf.starts_with("tab.tab(SELECTED).stroke.")
@@ -41034,7 +40853,6 @@ mod tests {
     /// (iced_aw 0.14.1 `src/widget/number_input.rs:38`, `:544-563`): under
     /// macos-tahoe a side of `input_padding` is under 5, under windows-11 none
     /// of the three is.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_number_inputs_info_says_how_its_steppers_are_laid_out() {
         let Some(number) = elements::element("basic.number_input.field") else {
@@ -41526,11 +41344,7 @@ mod tests {
         let moved = into(&curved, "basic.tabs.one", "basic.tabs.bar")
             - into(&flat, "basic.tabs.one", "basic.tabs.bar");
         let bar = listed(&curved, "basic.tabs.bar").x - listed(&flat, "basic.tabs.bar").x;
-        let (want_tab, want_bar) = if cfg!(feature = "iced_aw") {
-            (0.0, 4.0)
-        } else {
-            (4.0, 0.0)
-        };
+        let (want_tab, want_bar) = (0.0, 4.0);
         assert!(
             (moved - want_tab).abs() < 0.01 && (bar - want_bar).abs() < 0.01,
             "the Basic tabs moved {moved}px into their bar, the bar {bar}px"
@@ -41615,89 +41429,6 @@ mod tests {
                 columns,
                 "radius {radius:?}"
             );
-        }
-    }
-
-    /// The Basic tabs without `iced_aw` follow the installed 0.8.0 theme
-    /// alone ([`basic_tab_row`], [`tab_button`], [`basic_tabs_width`]):
-    /// kde-breeze with, on the 0.8.0 theme only, a 60 px tab label, a 9 px
-    /// `tab.item_gap` and a 5 px `tab.active_outward_corner_radius` lays the
-    /// first tab 5 px into its bar, the second 9 px after it, each as wide as
-    /// [`tab_width`] has it (wider than at the label's own size), and
-    /// the column rule's widest control holds the row and the room for its
-    /// flares at both ends.
-    #[cfg(not(feature = "iced_aw"))]
-    #[test]
-    fn the_basic_tabs_take_the_0_8_0_theme() -> Result<(), String> {
-        let patch =
-            native_theme::ThemePatch::from_toml("[[widgets.tab.rules]]\nlabel.size_px = 60.0\n")
-                .map_err(|error| format!("the patch: {error:?}"))?;
-        let mut state = page_state("kde-breeze", Tab::Basic);
-        let before = tab_width(&state, "One");
-        splice_next(&mut state, |r| {
-            r.apply_patch(&patch);
-            r.tab.item_gap = Some(9.0);
-            r.tab.active_outward_corner_radius = Some(5.0);
-        });
-        state.label_widths.clear();
-        let widths = BASIC_TABS.map(|label| tab_width(&state, label));
-        if widths[0] <= before + 1.0 {
-            return Err(format!(
-                "tab_width is {}px at 60 px, {before}px before: the patch sizes no label",
-                widths[0]
-            ));
-        }
-        let mut faults = Vec::new();
-        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        let laid = recording(|| {
-            let iced_theme = super::theme(&state);
-            let mut ui: Simulator<'_, Message> =
-                Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
-            for _ in 0..2 {
-                if let Err(error) = ui.snapshot(&iced_theme) {
-                    faults.push(format!("the interface did not draw: {error}"));
-                }
-            }
-            drawn_layout()
-        });
-        let (Some(bar), Some(one), Some(two)) = (
-            laid.get("basic.tabs.bar"),
-            laid.get("basic.tabs.one"),
-            laid.get("basic.tabs.two"),
-        ) else {
-            return Err("the Basic tabs are not drawn".into());
-        };
-        if !near(one.x - bar.x, 5.0) {
-            faults.push(format!(
-                "the first tab is {}px into its bar, not 5",
-                one.x - bar.x
-            ));
-        }
-        if !near(two.x - (one.x + one.width), 9.0) {
-            faults.push(format!(
-                "the tabs are {}px apart, not 9",
-                two.x - (one.x + one.width)
-            ));
-        }
-        for (tab, width) in [(one, widths[0]), (two, widths[1])] {
-            if !near(tab.width, width) {
-                faults.push(format!(
-                    "a tab is {}px wide, tab_width {width}px",
-                    tab.width
-                ));
-            }
-        }
-        let row = two.x + two.width - one.x;
-        let widest = basic_widest(state.shown(), basic_tabs_width(&state));
-        if widest + 0.01 < row + 10.0 {
-            faults.push(format!(
-                "the column rule counts {widest}px for a {row}px row and 10px of flares"
-            ));
-        }
-        if faults.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{faults:#?}"))
         }
     }
 
@@ -41799,7 +41530,6 @@ mod tests {
             None => panic!("{id} is not listed"),
         };
         let mut state = curving_out(Some(4.0));
-        let aw = cfg!(feature = "iced_aw");
         for (id, want) in [
             (
                 "chrome.page_tabs.basic",
@@ -41811,14 +41541,10 @@ mod tests {
             ),
             (
                 "basic.tabs.one",
-                if aw {
-                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
-                     the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
-                     outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
-                     tab_bar_from, while its flares, their arcs and the strip stay)"
-                } else {
-                    "native_theme_iced::tab_flares, over the row"
-                },
+                "native_theme_iced::tab_flares, over the bar (the selected tab under \
+                 the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
+                 outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
+                 tab_bar_from, while its flares, their arcs and the strip stay)",
             ),
             (
                 "chrome.page_tabs",
@@ -41830,12 +41556,8 @@ mod tests {
             ),
             (
                 "basic.tabs.bar",
-                if aw {
-                    "a container's padding outside the bar at both ends, filled \
-                     tab.bar(NONE).fill as the bar is"
-                } else {
-                    "the row's padding at both ends (flare_room)"
-                },
+                "a container's padding outside the bar at both ends, filled \
+                 tab.bar(NONE).fill as the bar is",
             ),
             ("basic.page", "room for both flares in basic_column_count"),
         ] {
@@ -41853,28 +41575,25 @@ mod tests {
                 );
             }
         }
-        assert_eq!(
-            cfg!(feature = "iced_aw"),
+        assert!(
             drawing_rows("basic.tabs.one").is_some_and(|rows| rows.contains(&"crate::tab_flares")),
             "the iced_aw tabs' colours reach tab_flares' rows"
         );
         // A stated outline of the unselected tab is the hovered open tab's
         // under iced_aw (styles/aw.rs tab_bar_from), and the route says so.
-        if aw {
-            let patch = native_theme::ThemePatch::from_toml(
-                "[[widgets.tab.rules]]\ntab.stroke = { width = 1.0, color = \"#13579b\" }\n",
-            );
-            assert!(patch.is_ok(), "the patch: {patch:?}");
-            let mut outlined = curving_out(Some(4.0));
-            if let Ok(patch) = patch {
-                splice_next(&mut outlined, |r| r.apply_patch(&patch));
-            }
-            let line = route(&outlined, "basic.tabs.one", key);
-            assert!(
-                line.contains("drawn as an unselected tab, in tab.tab(NONE)'s outline"),
-                "a stated unselected outline: {line}"
-            );
+        let patch = native_theme::ThemePatch::from_toml(
+            "[[widgets.tab.rules]]\ntab.stroke = { width = 1.0, color = \"#13579b\" }\n",
+        );
+        assert!(patch.is_ok(), "the patch: {patch:?}");
+        let mut outlined = curving_out(Some(4.0));
+        if let Ok(patch) = patch {
+            splice_next(&mut outlined, |r| r.apply_patch(&patch));
         }
+        let line = route(&outlined, "basic.tabs.one", key);
+        assert!(
+            line.contains("drawn as an unselected tab, in tab.tab(NONE)'s outline"),
+            "a stated unselected outline: {line}"
+        );
         state.basic_tab = 1;
         assert!(
             route(&state, "basic.tabs.one", key).starts_with("not drawn: only the open tab"),
@@ -41927,7 +41646,6 @@ mod tests {
 
     /// A state showing the Extra page under `preset` in `mode`, the side
     /// panel hidden, at a text scale of 1.
-    #[cfg(feature = "iced_aw")]
     fn extra_state(preset: &str, mode: AppColorMode) -> State {
         let mut state = State {
             accessibility: native_theme_iced::AccessibilityPreferences::default(),
@@ -41944,17 +41662,14 @@ mod tests {
 
     /// A state's installed 0.8.0 themes, the active window's and the
     /// inactive one's, as a test keeps them to set them back.
-    #[cfg(feature = "iced_aw")]
     type Themes = (native_theme::ResolvedTheme, native_theme::ResolvedTheme);
 
     /// `state`'s installed 0.8.0 themes ([`Themes`]).
-    #[cfg(feature = "iced_aw")]
     fn themes(state: &State) -> Themes {
         (state.resolved.clone(), state.inactive.clone())
     }
 
     /// `state`'s installed 0.8.0 themes set back to `themes`.
-    #[cfg(feature = "iced_aw")]
     fn restored(state: &mut State, themes: &Themes) {
         state.resolved = themes.0.clone();
         state.inactive = themes.1.clone();
@@ -41963,7 +41678,6 @@ mod tests {
     /// `state`'s installed 0.8.0 themes set back to `themes` and patched by
     /// `toml`, a patch of the test's own, in the active window and the
     /// inactive one; an error where the patch does not parse.
-    #[cfg(feature = "iced_aw")]
     fn patched(state: &mut State, themes: &Themes, toml: &str) -> Result<(), String> {
         let patch = native_theme::ThemePatch::from_toml(toml)
             .map_err(|error| format!("the patch {toml:?}: {error:?}"))?;
@@ -41974,14 +41688,12 @@ mod tests {
 
     /// The TOML of a patch that states `colour` at `home`
     /// ([`home_patch_toml`]); an error where no patch reaches the home.
-    #[cfg(feature = "iced_aw")]
     fn home_toml(home: &str, colour: &str) -> Result<String, String> {
         home_patch_toml(home, colour).ok_or_else(|| format!("no patch reaches {home}"))
     }
 
     /// The window under `state`, at its width and tall enough for the Extra
     /// page's menus, drawn once `interaction` has run ([`frame_after`]).
-    #[cfg(feature = "iced_aw")]
     fn extra_frame<'a>(
         state: &'a State,
         interaction: impl FnOnce(&mut Simulator<'a, Message>),
@@ -41995,7 +41707,6 @@ mod tests {
     }
 
     /// Moves the pointer to `at`.
-    #[cfg(feature = "iced_aw")]
     fn move_to(ui: &mut Simulator<'_, Message>, at: Point) {
         ui.point_at(at);
         let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
@@ -42004,7 +41715,6 @@ mod tests {
     /// Opens the Extra page's File menu: a click on its title, the last
     /// "File" in the window, the window's own menu bar holding one above
     /// the page. The pointer stays on the title.
-    #[cfg(feature = "iced_aw")]
     fn open_extra_file_menu(ui: &mut Simulator<'_, Message>) {
         click_last_text(ui, "File");
     }
@@ -42013,7 +41723,6 @@ mod tests {
     /// centre, where `iced_aw` places the popup's corner
     /// (`overlay/context_menu.rs:84-105`). No selector runs once it is open
     /// (see `aw_controls_respond`).
-    #[cfg(feature = "iced_aw")]
     fn open_extra_context_menu(ui: &mut Simulator<'_, Message>) {
         let underlay = match ui.find("Right-click inside this panel") {
             Ok(target) => match target.visible_bounds() {
@@ -42046,7 +41755,6 @@ mod tests {
     /// menu's first entry, as gpui's context menu is a `PopupMenu` whose rows
     /// its drop-downs share (gpui-component 0.9.1 `menu/context_menu.rs`).
     /// Each is computed from the theme at test time.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_menus_hold_their_text_at_every_text_scale() {
         let mut faults = Vec::new();
@@ -42111,7 +41819,6 @@ mod tests {
     /// of the context menu's first entry sits 10 px lower in the taller row,
     /// where a label laid out from the row's top stays put. The label is
     /// found by its ink in a patched `menu.item_label(NONE).color`.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_menu_rows_centre_their_label() -> Result<(), String> {
         let state = extra_state("material-3", AppColorMode::Light);
@@ -42195,7 +41902,6 @@ mod tests {
     /// read from the homes (3 + 1 = 4 px). The context menu's popup is the
     /// menu's panel: `menu.panel(NONE).fill`, framed by the stroke of
     /// [`menu_frame`], its first entry that padding in from its corner.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_menus_are_the_themes_menus() -> Result<(), String> {
         let mut state = extra_state("kde-breeze", AppColorMode::Light);
@@ -42496,7 +42202,6 @@ mod tests {
     /// beside each bar, 3.5 left of the open tab at its middle, is that
     /// colour, the strip the bar lies on ([`surface`]), and beside the
     /// `Tabs`' content panel, below its bar, it is not.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_tab_bars_curve_out_at_the_open_tabs_feet() -> Result<(), String> {
         let [open_fill, bar_fill] = ["#13579b", "#579b13"].map(spliced_colour);
@@ -42594,7 +42299,6 @@ mod tests {
     /// least as wide as the label shaped on one line in the font it is
     /// drawn in, inside its tab, and each tab is at least
     /// `tab.tab(NONE).min_size[0]` wide where stated.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_tab_bar_labels_are_one_whole_line() {
         let mut faults = Vec::new();
@@ -42657,7 +42361,6 @@ mod tests {
     /// width and with it patched to 20 px, narrower than "One", each tab, as
     /// the layout dump records it, holds its label, `tab.label(NONE)` in the
     /// font it is drawn in, so and is at least the least width wide.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_basic_tab_labels_are_one_whole_line() -> Result<(), String> {
         let mut faults = Vec::new();
@@ -42730,7 +42433,6 @@ mod tests {
 
     /// The height the `iced_aw` bars are drawn at under `state`
     /// ([`aw_tab_height`]), at the padding they are drawn with.
-    #[cfg(feature = "iced_aw")]
     fn aw_bar_height(state: &State) -> f32 {
         let r = state.shown();
         let padding = aw_tab_padding(r);
@@ -42747,7 +42449,6 @@ mod tests {
     /// column's text (`[i, 0, 0]` under the bar), is at least its line,
     /// iced_aw's text size, `tab.label(NONE)`'s plus one, at iced's 1.3,
     /// tall.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_basic_tab_labels_keep_their_whole_line() {
         let mut faults = Vec::new();
@@ -42924,10 +42625,7 @@ mod tests {
     #[test]
     fn a_view_after_the_first_shapes_no_text() {
         let shaped = || TEXT_SHAPES.with(std::cell::Cell::get);
-        #[cfg(feature = "iced_aw")]
         let tabs = [Tab::Basic, Tab::Extra];
-        #[cfg(not(feature = "iced_aw"))]
-        let tabs = [Tab::Basic];
         for tab in tabs {
             let mut state = loaded("kde-breeze", false);
             state.active_tab = tab;
@@ -43023,7 +42721,6 @@ mod tests {
     /// open tab's content alone, iced_aw 0.14.1 `src/widget/tabs.rs:601-621`):
     /// the second's fill, a patched `tab.tab(NONE).fill`, starts 10 px
     /// further from the end of the open one's, `tab.tab(SELECTED).fill`.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_tab_bars_take_the_tab_gap() -> Result<(), String> {
         let centres = |state: &State| -> [f32; 2] {
@@ -43139,7 +42836,6 @@ mod tests {
     /// padding's four sides together). A patch stating the four sides (3, 5,
     /// 7, 9) and the open tab's stroke 2 wide gives 5, 7, 9, 11; with that
     /// stroke stated as none, 3, 5, 7, 9.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_aw_tab_padding_holds_the_open_tabs_outline() -> Result<(), String> {
         let sides = |p: Padding| (p.top, p.right, p.bottom, p.left);
@@ -43219,7 +42915,6 @@ mod tests {
     /// and bottom, the padding's left and right kept; a patch stating a
     /// 60 px least height makes the row 60 tall, one stating 1 px leaves the
     /// padding as [`list_row_padding`] gives it.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_aw_list_rows_take_the_least_row_height() -> Result<(), String> {
         let mut failures = Vec::new();
@@ -43269,7 +42964,6 @@ mod tests {
     /// kde-breeze, light and dark, with `card.container(NONE).stroke.color`
     /// patched to a colour of its own, the card's outermost column is that
     /// colour from below its top corner to above its bottom one.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_card_shows_its_border_at_its_sides() -> Result<(), String> {
         let hex = "#13579b";
@@ -43328,7 +43022,6 @@ mod tests {
     /// own `Border::default`, no line, where the card states no stroke),
     /// where iced_aw's own 10 px stood (`DEFAULT_PADDING`, iced_aw 0.14.1
     /// `src/widget/card.rs:21`). Each is read from the homes at test time.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_card_pads_inside_its_border() -> Result<(), String> {
         let mut faults = Vec::new();
@@ -43396,7 +43089,6 @@ mod tests {
     /// the panel's, with no `styles::button` named; the tabs' spacing is
     /// `tab.item_gap`; the Card's sections are padded inside
     /// `card.container(NONE).stroke.width`.
-    #[cfg(feature = "iced_aw")]
     #[test]
     fn the_extra_infos_say_what_the_page_draws() {
         let state = extra_state("kde-breeze", AppColorMode::Light);
@@ -43519,17 +43211,11 @@ mod tests {
         ),
         ("Tooltip", &["styles::tooltip"]),
         ("PaneGrid", &["styles::pane_grid"]),
-        #[cfg(feature = "iced_aw")]
         ("Card", &["styles::aw::card"]),
-        #[cfg(feature = "iced_aw")]
         ("MenuBar / Menu", &["styles::aw::menu"]),
-        #[cfg(feature = "iced_aw")]
         ("TabBar / Tabs", &["styles::aw::tab_bar"]),
-        #[cfg(feature = "iced_aw")]
         ("Sidebar", &["styles::aw::sidebar"]),
-        #[cfg(feature = "iced_aw")]
         ("Spinner", &["styles::aw::spinner"]),
-        #[cfg(feature = "iced_aw")]
         ("SelectionList", &["styles::aw::selection_list"]),
     ];
 
@@ -44309,7 +43995,6 @@ mod tests {
                 pane_grid_inks,
                 call,
             ),
-            #[cfg(feature = "iced_aw")]
             aw => {
                 use iced_aw::style::Status as S;
                 let statuses = [
@@ -44360,8 +44045,6 @@ mod tests {
                     _ => None,
                 }
             }
-            #[cfg(not(feature = "iced_aw"))]
-            _ => None,
         }
     }
 
@@ -46325,7 +46008,6 @@ mod tests {
             ));
         }
 
-        #[cfg(feature = "iced_aw")]
         {
             let info = aw_menu_info(&state);
             let named = info

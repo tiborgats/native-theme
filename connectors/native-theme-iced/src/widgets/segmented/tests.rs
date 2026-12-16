@@ -198,6 +198,46 @@ fn width_and_height_of_k28() -> TestResult {
     Ok(())
 }
 
+/// Plain text labels, whose advances are fractional: under kde-breeze's
+/// `font_whole_pixels` each label is its advance rounded up, as Qt's font
+/// metrics give it (K180), so every segment's left and right edges lie on
+/// whole pixels from the control's.
+#[test]
+fn segment_edges_lie_on_whole_pixels() -> TestResult {
+    let r = kde();
+    assert_eq!(r.typography.font_whole_pixels, Some(true));
+    let labels = ["Day", "Week", "Month", "Fortnight"]
+        .iter()
+        .map(|t| label(t))
+        .collect();
+    let control = Segmented::new(&r, labels, 0, |_| ())?;
+    let window = Window::new(framed(control, None), SIZE)?;
+    let origin = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    let s = segments(&window);
+    assert_eq!(s.len(), 4);
+    for segment in s {
+        for edge in [segment.x - origin.x, segment.x + segment.width - origin.x] {
+            assert_eq!(edge.fract(), 0.0, "{segment:?} in {origin:?}");
+        }
+    }
+    Ok(())
+}
+
+/// `index_of` finds each state of the table at its place, and no other
+/// flags.
+#[test]
+fn index_of_agrees_with_the_table() {
+    for (i, (flags, name)) in table_states().into_iter().enumerate() {
+        assert_eq!(index_of(flags), Some(i), "{name}");
+    }
+    assert_eq!(index_of(WidgetState::CHECKED), None);
+    assert_eq!(index_of(WidgetState::DISABLED | WidgetState::HOVER), None);
+}
+
 /// A segment narrower than high is square, where the theme says so.
 #[test]
 fn a_one_letter_segment_is_square() -> TestResult {
