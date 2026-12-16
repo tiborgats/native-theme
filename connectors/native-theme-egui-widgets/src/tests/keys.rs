@@ -375,8 +375,8 @@ fn a_segment_is_chosen_on_spaces_release_and_not_by_enter() -> TestResult {
 
 /// A focused segment at rest is drawn in its resting look, not in the fill the theme states for
 /// a hovered or pressed one (a focus is no press, where egui draws a focus in its pressed
-/// entry); while Space holds it, in that fill: on the first bundled preset that states one
-/// (kde-breeze draws its segments' states in E14's look, not yet built).
+/// entry); while Space holds it, in that fill: on the first bundled preset that states one for a
+/// control in one frame (kde-breeze's boxes: `tests/segments.rs`).
 #[test]
 fn a_focused_segment_is_drawn_pressed_only_while_held() -> TestResult {
     let (theme, hover) = Preset::ALL

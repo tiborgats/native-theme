@@ -98,7 +98,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             transitions: homes!(
                 "switch.thumb",
                 "",
-                [HOVER, PRESSED, FOCUSED, CHECKED, DISABLED]
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
             ),
             fades: "switch.thumb(NONE).fades",
             drawn: PartStated::default(),
@@ -164,7 +164,12 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
                 [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, SELECTED, DISABLED]
             ),
             fades: "segmented_control.segment(NONE).fades",
-            drawn: fill,
+            // a segment in one frame has no line of its own
+            drawn: if crate::segmented_control::boxes::stated(r) {
+                fill | line
+            } else {
+                fill
+            },
             with_fades: false,
         },
         Part {

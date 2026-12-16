@@ -60,11 +60,11 @@ fn painted_rect(shapes: &[egui::Shape], rect: egui::Rect) -> Option<egui::epaint
 fn a_switch_track_stated_as_none_has_no_outline_and_no_fill() -> TestResult {
     use crate::switch::Look;
     let stock = Look::of(&patched(Preset::Material3, "")?).ok_or("stock material-3")?;
-    assert!(stock.unchecked_track_border_color.is_some(), "{stock:?}");
+    assert!(stock.lines.at(false).0.is_some(), "{stock:?}");
     let none =
         "[[widgets.switch.rules]]\nstates = []\ntrack.stroke = \"none\"\ntrack.fill = \"none\"\n";
     let look = Look::of(&patched(Preset::Material3, none)?).ok_or("patched material-3")?;
-    assert_eq!(look.unchecked_track_border_color, None);
+    assert_eq!(look.lines.at(false).0, None);
     assert_eq!(look.unchecked_background, egui::Color32::TRANSPARENT);
     let (parts, shapes) = drawn_switch(&patched_installed(Preset::Material3, none)?);
     let track = parts.get("track").ok_or("no track")?;
@@ -657,8 +657,8 @@ fn a_checked_switch_reads_its_checked_disabled_and_outlined_thumb() -> TestResul
     assert_eq!(look.disabled_checked_background, Some(blue));
     assert_eq!(look.disabled_checked_thumb_color, Some(red));
     assert!(look.disabled_thumb_color != Some(red), "{look:?}");
-    assert_eq!(look.checked_thumb_border_color, Some(green));
-    assert!(look.thumb_border_color != Some(green), "{look:?}");
+    assert_eq!(look.lines.at(true).1, Some(green));
+    assert!(look.lines.at(false).1 != Some(green), "{look:?}");
     let g = Geometry::of(&r).ok_or("no geometry")?;
     assert_eq!(g.checked_thumb_border, Some(2.0));
     let ctx = patched_installed(Preset::KdeBreeze, patch)?;

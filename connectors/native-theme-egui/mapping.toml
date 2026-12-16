@@ -3311,18 +3311,120 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "segmented_control" }]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no corner radius of a segment; every corner of every segment's fill"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::corners): each segment is a Button the widget rounds itself (Button::corner_radius); egui's own row of buttons rounds each by the scope's one corner_radius, which segmented_control.track(NONE).corners writes"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::corners): each segment is a Button the widget rounds itself (Button::corner_radius); egui's own row of buttons rounds each by the scope's one corner_radius, which segmented_control.track(NONE).corners writes. Where segment_gap is stated, segmented_control::boxes rounds each corner by its own radius"
 
 ["segmented_control.segment(SELECTED).fill"]
 leaf    = "segmented_control.active_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "segmented_control" }]
 
+["segmented_control.label(DISABLED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled label; a disabled segment's label (kde-more.md K32)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
+
+["segmented_control.label(DISABLED|SELECTED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled label; a disabled chosen segment's label (kde-more.md K32)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
+
+["segmented_control.segment(DISABLED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled fill; a disabled segment's (kde-more.md K32)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
+
+["segmented_control.segment(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment; a disabled one's (kde-more.md K32), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(DISABLED|SELECTED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled fill; a disabled chosen segment's (kde-more.md K32)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
+
+["segmented_control.segment(DISABLED|SELECTED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment; a disabled chosen one's (kde-more.md K32), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(FOCUS_VISIBLE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment; that of one a key gave the focus to (kde-more.md K24, K33), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no resting segment's fill (kde-more.md K20), drawn where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(NONE).shadows"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no shadow of a segment; the layers of one at its state (kde-more.md K31), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes, layers): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment (kde-more.md K23), drawn where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment; its width (kde-more.md K23), which lies outside the padding (K27), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment(SELECTED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no line of a segment; the chosen one's (kde-more.md K24), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment_at_least_square"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] does not have it; whether a segment is at least as wide as it is high (kde-more.md K28), where segment_gap is stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): each segment is a box of its own there; egui has no such control"
+
+["segmented_control.segment_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] does not have it; the space between two segments, below 0 where they share a line (kde-more.md K19)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes): with it stated each segment is a box of its own; egui has no such control, and its item_spacing.x is the space of every row"
+
+["segmented_control.separator(DISABLED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled divider; the fill a rule states for DISABLED, else the resting one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::DisabledLook): the widget paints its dividers itself"
+
 ["segmented_control.separator_width"]
 leaf    = "segmented_control.separator_width"
 verdict = "scoped"
 sinks   = [{ path = "spacing.item_spacing.x", scope = "segmented_control" }]
 probe   = 2.0
+
+["segmented_control.track(DISABLED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled track; the fill a rule states for DISABLED, else the resting one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
+
+["segmented_control.track(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled track; the outline a rule states for DISABLED, else the resting one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::boxes and DisabledLook): egui draws a disabled widget in its resting look, faded"
 
 ["segmented_control.track(NONE).corners"]
 leaf    = "segmented_control.border.corner_radius"
@@ -3548,6 +3650,24 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1): the off thumb's size"
 
+["switch.thumb(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has one thumb outline; a disabled thumb's (kde.md D40)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (switch::Lines): the thumb's outline at the switch's state; egui has no switch"
+
+["switch.thumb(FOCUS_VISIBLE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has one thumb outline; the thumb's with a focus a key gave (kde.md D39)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (switch::Lines): the thumb's outline at the switch's state; egui has no switch"
+
+["switch.thumb(HOVER).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has one thumb outline; the thumb's under the pointer (kde.md D39)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (switch::Lines): the thumb's outline at the switch's state; egui has no switch"
+
 ["switch.thumb(NONE).stroke.color"]
 leaf    = "switch.thumb_border_color"
 verdict  = "unmappable"
@@ -3594,6 +3714,18 @@ leaf    = "switch.disabled_checked_track_border_color"
 verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1): a disabled on track's outline"
+
+["switch.track(FOCUS_VISIBLE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has no focused track's outline; the one with a focus a key gave (kde.md D39)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (switch::Lines): the track's outline at the switch's state; egui has no switch"
+
+["switch.track(HOVER).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [switch] has no hovered track's outline (kde.md D39)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (switch::Lines): the track's outline at the switch's state; egui has no switch"
 
 ["switch.track(HOVER).fill"]
 leaf    = "switch.hover_unchecked_background"

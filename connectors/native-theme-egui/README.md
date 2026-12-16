@@ -693,7 +693,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a
-  container, keep egui's own and are reported as a `Note::Unmapped`.
+  container, keep egui's own and are reported as a `Note::Unmapped`; the
+  segments of `native-theme-egui-widgets`' `SegmentedControl` that are boxes of
+  their own draw radii that differ per corner.
 - **Text rendering:** egui smooths every glyph in shades of grey: a theme that
   states no antialiasing (`typography.rendering.antialiasing`), or colour
   fringes for a display's subpixels, is drawn so too, as egui's renderers

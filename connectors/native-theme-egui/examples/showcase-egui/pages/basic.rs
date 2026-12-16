@@ -1256,7 +1256,8 @@ fn number_input(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 /// The Segmented control group: the companion crate's segmented control
 /// (docs/archive/todo_egui-widgets-spec.md §4.4): one control of joined buttons in one
 /// `Role::SegmentedControl` scope, whose cell carries the segment height, padding and colours;
-/// one outline in `border`, `separator_width` dividers between the segments; a radio group. Its
+/// one outline in `border`, `separator_width` dividers between the segments, or, where the theme
+/// states `segment_gap`, each segment a box of its own and no divider; a radio group. Its
 /// segments stay on one row at their own widths, as the platforms' segmented controls do; the
 /// page's column count gives the control a column it overruns by at most the section gap less
 /// `layout.widget_gap` ([`column_count`], M9-166).

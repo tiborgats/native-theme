@@ -6,7 +6,7 @@ use native_theme_egui::native_theme::{
     Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated,
     WidgetState,
 };
-use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, register_focus_shape};
+use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_shape};
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
@@ -42,10 +42,10 @@ use crate::{keys, layers, reads, scope};
 ///   are the new state's at once
 ///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
 ///   `context.direction` is `Rtl`, the track is mirrored: off at the right, on at the left.
-/// * The track is outlined inside its edge in `switch.track`'s stroke at the switch's state,
-///   and the thumb inside its edge in `switch.thumb(NONE)`'s or `switch.thumb(CHECKED)`'s
-///   stroke, where the theme states the colour and the width; a stroke stated as none is no
-///   outline (`docs/platform-facts.md` §2.21).
+/// * The track and the thumb are outlined inside their edges in `switch.track`'s and
+///   `switch.thumb`'s stroke colours, on or off, at rest, under the pointer, with a focus a key
+///   gave and disabled, each at once and as wide as at rest, where the theme states the colour
+///   and the width; a stroke stated as none is no outline (`docs/platform-facts.md` §2.21).
 /// * The label is in `switch.label`'s colour at the switch's state where the theme states it,
 ///   else in the body text's (`typography.body.color`); hovered and pressed, where no rule
 ///   for the state states one, in egui's own hovered and pressed label colours. Its size is
@@ -212,6 +212,38 @@ impl Geometry {
     }
 }
 
+/// The outline colours of the track and the thumb of an off and of an on switch at one state,
+/// each the resting one where no rule states it for the state; `None` where that is no line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Lines {
+    track: Option<egui::Color32>,
+    on_track: Option<egui::Color32>,
+    thumb: Option<egui::Color32>,
+    on_thumb: Option<egui::Color32>,
+}
+
+impl Lines {
+    fn of(r: &NtResolvedTheme, state: WidgetState) -> Self {
+        let sw = &r.switch;
+        let on = state | WidgetState::CHECKED;
+        Self {
+            track: reads::stroke_color_of(&sw.track(state)),
+            on_track: reads::stroke_color_of(&sw.track(on)),
+            thumb: reads::stroke_color_of(&sw.thumb(state)),
+            on_thumb: reads::stroke_color_of(&sw.thumb(on)),
+        }
+    }
+
+    /// The track's and the thumb's, of a switch that is on (`checked`) or off.
+    pub(crate) fn at(self, checked: bool) -> (Option<egui::Color32>, Option<egui::Color32>) {
+        if checked {
+            (self.on_track, self.on_thumb)
+        } else {
+            (self.track, self.thumb)
+        }
+    }
+}
+
 /// The colours a switch reads of a theme, every colour read in one place, so the crate's
 /// colour-leaf coverage test sees the widget's reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -231,13 +263,17 @@ pub(crate) struct Look {
     pub(crate) disabled_thumb_color: Option<egui::Color32>,
     /// A disabled checked switch's thumb: `switch.thumb(DISABLED|CHECKED)`'s fill.
     pub(crate) disabled_checked_thumb_color: Option<egui::Color32>,
-    pub(crate) unchecked_track_border_color: Option<egui::Color32>,
-    pub(crate) checked_track_border_color: Option<egui::Color32>,
-    pub(crate) disabled_unchecked_track_border_color: Option<egui::Color32>,
-    pub(crate) disabled_checked_track_border_color: Option<egui::Color32>,
-    pub(crate) thumb_border_color: Option<egui::Color32>,
-    /// A checked switch's thumb outline: `switch.thumb(CHECKED)`'s stroke colour.
-    pub(crate) checked_thumb_border_color: Option<egui::Color32>,
+    /// The outlines at rest.
+    pub(crate) lines: Lines,
+    /// Under the pointer.
+    pub(crate) hover_lines: Lines,
+    /// With a focus a key gave (`FOCUS_VISIBLE`).
+    pub(crate) focus_lines: Lines,
+    /// With both.
+    pub(crate) hover_focus_lines: Lines,
+    pub(crate) disabled_lines: Lines,
+    /// Disabled, under the pointer.
+    pub(crate) disabled_hover_lines: Lines,
     /// The label: `switch.label(NONE)`'s colour, else `typography.body.color`; `None`, egui's
     /// own.
     pub(crate) text: Option<egui::Color32>,
@@ -361,12 +397,12 @@ impl Look {
             unchecked_thumb_background,
             disabled_thumb_color,
             disabled_checked_thumb_color,
-            unchecked_track_border_color: reads::stroke_color_of(&track(WidgetState::NONE)),
-            checked_track_border_color: reads::stroke_color_of(&track(on)),
-            disabled_unchecked_track_border_color: reads::stroke_color_of(&track(off)),
-            disabled_checked_track_border_color: reads::stroke_color_of(&track(off_on)),
-            thumb_border_color: reads::stroke_color_of(&thumb(WidgetState::NONE)),
-            checked_thumb_border_color: reads::stroke_color_of(&thumb(on)),
+            lines: Lines::of(r, WidgetState::NONE),
+            hover_lines: Lines::of(r, WidgetState::HOVER),
+            focus_lines: Lines::of(r, WidgetState::FOCUS_VISIBLE),
+            hover_focus_lines: Lines::of(r, WidgetState::HOVER | WidgetState::FOCUS_VISIBLE),
+            disabled_lines: Lines::of(r, off),
+            disabled_hover_lines: Lines::of(r, off | WidgetState::HOVER),
             text,
             hover_text: reads::state_text_color_of(&sw.label(WidgetState::HOVER)),
             pressed_text: reads::state_text_color_of(&sw.label(WidgetState::PRESSED)),
@@ -558,6 +594,17 @@ fn switch_ui(
 
     let hovered = enabled && prepared.response.hovered();
     let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
+    let focused = enabled && prepared.response.has_focus();
+    let by_key = focused && focus_by_key(ui.ctx(), prepared.response.id);
+    let lines = match (enabled, hovered, by_key) {
+        (true, false, false) => sw.lines,
+        (true, true, false) => sw.hover_lines,
+        (true, false, true) => sw.focus_lines,
+        (true, true, true) => sw.hover_focus_lines,
+        // egui hovers no disabled widget, and the theme may state its line (K223)
+        (false, ..) if prepared.response.contains_pointer() => sw.disabled_hover_lines,
+        (false, ..) => sw.disabled_lines,
+    };
     let mut state = if enabled {
         let mut state = WidgetState::NONE;
         if hovered {
@@ -566,8 +613,12 @@ fn switch_ui(
         if pressed {
             state |= WidgetState::PRESSED;
         }
-        if prepared.response.has_focus() {
-            state |= WidgetState::FOCUSED;
+        if focused {
+            state |= if by_key {
+                WidgetState::FOCUS_VISIBLE
+            } else {
+                WidgetState::FOCUSED
+            };
         }
         state
     } else {
@@ -637,22 +688,13 @@ fn switch_ui(
         Some(hover) if hovered => hover,
         _ => fill,
     };
-    let rest_edge = if checked {
-        sw.checked_track_border_color
-    } else {
-        sw.unchecked_track_border_color
-    };
-    let edge = match (checked, enabled) {
-        (true, false) => sw.disabled_checked_track_border_color.or(rest_edge),
-        (false, false) => sw.disabled_unchecked_track_border_color.or(rest_edge),
-        _ => rest_edge,
-    };
+    let (edge, thumb_edge) = lines.at(checked);
     let edge = edge.zip(g.track_border);
-    let thumb_edge = if checked {
-        sw.checked_thumb_border_color.zip(g.checked_thumb_border)
+    let thumb_edge = thumb_edge.zip(if checked {
+        g.checked_thumb_border
     } else {
-        sw.thumb_border_color.zip(g.thumb_border)
-    };
+        g.thumb_border
+    });
     let (rest_thumb, disabled_thumb) = if checked {
         (sw.thumb_background, sw.disabled_checked_thumb_color)
     } else {
