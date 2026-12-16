@@ -39,10 +39,12 @@
 use std::borrow::Cow;
 
 use native_theme::ResolvedTheme;
+#[cfg(feature = "widgets")]
+use native_theme::icons::FreedesktopLoader;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconProvider, IconRole, RgbaData,
-    colorize_monochrome_svg, fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
+    AnimatedIcon, IconColors, IconData, IconProvider, IconRole, RgbaData, colorize_monochrome_svg,
+    fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
 };
 
 /// Converted animation frames with timing metadata.
@@ -192,6 +194,7 @@ pub fn themed_icon_to_svg_handle(
 /// stands, as [`themed_icon_to_svg_handle`] loads one; `None` in every other
 /// icon set, and where the theme has no such icon. A name alone is the plain
 /// icon's, which the loader comes to after the symbolic one.
+#[cfg(feature = "widgets")]
 pub(crate) fn named_icon_to_svg_handle(
     r: &ResolvedTheme,
     name: &str,
@@ -218,6 +221,7 @@ pub(crate) fn named_icon_to_svg_handle(
 
 /// The size an icon is asked at on a part that states `icon`, its own where
 /// the part states none a loader takes.
+#[cfg(feature = "widgets")]
 pub(crate) fn asked_size(icon: &native_theme::IconStyle) -> Option<u32> {
     icon.stated
         .contains(native_theme::IconStated::SIZE)
@@ -284,6 +288,7 @@ impl<'a> ThemedLoad<'a> {
 
     /// The loader of the freedesktop icon `name`, its style sheet in
     /// `colours`.
+    #[cfg(feature = "widgets")]
     fn freedesktop<'n>(&self, name: &'n str) -> FreedesktopLoader<'n>
     where
         'a: 'n,
