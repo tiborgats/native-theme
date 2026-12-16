@@ -522,8 +522,9 @@ where
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] as [`table_look`] gives it, and where the theme
-    /// states the scroll bar in a form iced cannot draw.
+    /// [`crate::Unmapped`] where the theme states the frame, a header, a row
+    /// or the scroll bar in a form iced cannot draw, or which way the sort
+    /// arrow points and not its shape or its size.
     pub fn new(
         r: &ResolvedTheme,
         columns: Vec<Column<'a, Message, Renderer>>,

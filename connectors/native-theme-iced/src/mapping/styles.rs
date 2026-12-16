@@ -816,7 +816,7 @@ pub fn link(
 /// neither (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
 /// `background` reads hovered and pressed, under the palette the connector
 /// installs, where `background.weak.color` is the theme's surface
-/// ([`crate::apply_overrides`]).
+/// (`extended::apply_overrides`).
 ///
 /// # Errors
 ///

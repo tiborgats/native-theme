@@ -176,7 +176,7 @@ pub fn role_icon_to_svg_handle(
 /// The theme's colours for the classes of a freedesktop icon's
 /// `current-color-scheme` style sheet ([`IconColors::from_theme`]), with
 /// which KDE recolours Breeze's icons in the user's colour scheme, are
-/// handed to the one place the icon is loaded ([`ThemedLoad::load`]), where
+/// handed to the one place the icon is loaded (`ThemedLoad::load`), where
 /// they colour an icon of a theme that follows the colour scheme.
 #[must_use]
 pub fn themed_icon_to_svg_handle(

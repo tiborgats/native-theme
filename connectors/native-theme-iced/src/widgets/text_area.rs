@@ -593,7 +593,7 @@ where
     /// iced's area. Each redraw request, while the area holds the focus and
     /// the window the OS's, reaches it with its caret hidden: iced's own
     /// caret clock restarted (a `window::Event::Focused` handed to it
-    /// alone), then the request [`ICED_HIDDEN`] later, in a shell of its own
+    /// alone), then the request `ICED_HIDDEN` later, in a shell of its own
     /// whose redraw request is dropped and whose input method is passed on;
     /// the area paints the caret itself where iced reports it. A
     /// layout is asked for where the focus or the window's focus changed

@@ -181,13 +181,16 @@ fn a_share_is_held_to_the_bar() -> TestResult {
     Ok(())
 }
 
-/// The bar's groove and its text's box in a window 280 wide, the bar under
-/// `label`, and the room a text of it takes.
+/// A bar's groove, its text's box, the room that text takes and the bar's
+/// height ([`laid`]).
+type Laid = (Rectangle, Option<Rectangle>, f32, f32);
+
+/// The bar of `value` and `label` in a window 280 wide.
 fn laid(
     r: &ResolvedTheme,
     value: Option<f32>,
     label: &str,
-) -> Result<(Rectangle, Option<Rectangle>, f32, f32), Box<dyn std::error::Error>> {
+) -> Result<Laid, Box<dyn std::error::Error>> {
     let bar = ProgressBar::new(r, value)?.label(label);
     let line = bar.look.label.clone();
     let window = Window::new(bar.into(), Size::new(280.0, 40.0))?;

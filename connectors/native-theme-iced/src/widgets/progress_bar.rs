@@ -66,13 +66,7 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
     Ok(ProgressBarLook {
-        // A part that states its fades, or that it has none, changes at
-        // once, its transition not read (S §2.5).
-        motion: Motion::of(
-            r,
-            fill.transition.filter(|_| fill.stated_fades().is_none()),
-            "progress_bar.fill(NONE).transition",
-        ),
+        motion: Motion::of_part(r, &fill, "progress_bar.fill(NONE).transition"),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
         busy: Look::of(&busy, "progress_bar.fill", None)?,
         label: OneLine::new(r, &bar.label(state), ""),
