@@ -100,15 +100,9 @@ themer = "replaces the theme of a subtree; it paints nothing of its own (themer.
 # are wrappers §3a's table does not mention, each with the reason its own
 # source gives.
 [iced_aw]
-badge = "native-theme models no badge (spec §3a); the feature is not enabled"
 custom_layout = "a wrapper with no visual surface: it places its children with a caller-supplied closure and draws only them, never a quad of its own (widget/custom_layout.rs:22-27, :75-94); the feature is not enabled"
-color_picker = "native-theme models no colour picker (spec §3a); the feature is not enabled"
-date_picker = "native-theme models no date picker (spec §3a); the feature is not enabled"
 drop_down = "native-theme models no drop-down surface (spec §3a); the feature is not enabled"
-labeled_frame = "native-theme models no labelled frame (spec §3a); the feature is not enabled"
 quad = "native-theme models no bare quad primitive (spec §3a); the feature is not enabled"
-slide_bar = "native-theme models no slide bar (spec §3a); the feature is not enabled"
-time_picker = "native-theme models no time picker (spec §3a); the feature is not enabled"
 typed_input = "a wrapper with no visual surface: it is a `TextInput` that parses its value into a type and delegates its whole `draw` to that input, which `styles::text_input` already covers (widget/typed_input.rs:39-47, :341-361). The connector does not enable the feature itself; `number_input` does (Cargo.toml.orig:29), and the showcase's `NumberInput` draws its field through one (widget/number_input.rs:80, :134)"
 wrap = "native-theme models no wrapping layout (spec §3a); the feature is not enabled"
 

@@ -18,6 +18,9 @@ mod button;
 mod checkbox;
 mod combo_box;
 mod drop_down;
+#[cfg(feature = "iced_aw")]
+mod frames;
+mod group_box;
 mod list;
 mod mark;
 #[cfg(test)]
@@ -52,6 +55,9 @@ pub use combo_box::ComboBox;
 pub use drop_down::DropDown;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+#[cfg(feature = "iced_aw")]
+pub use frames::{labeled_frame, slide_bar};
+pub use group_box::group_box;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};

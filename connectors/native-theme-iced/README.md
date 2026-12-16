@@ -278,6 +278,16 @@ let controls: Column<'_, Message> = column![
   under the pointer. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.
+- `widgets::group_box` — content under a title in `group_box.container`'s
+  box, the title on one line inside the line, at the side
+  `group_box.title_align` names (mirrored from right to left) and
+  `group_box.title_padding` in from it. Of a theme that states nothing of a
+  group box (every bundled preset but kde-breeze) it is `iced_aw`'s
+  `LabeledFrame` with the `iced_aw` feature, and the title over the content
+  with no box without it.
+- `widgets::labeled_frame` / `widgets::slide_bar` (feature `iced_aw`) —
+  `iced_aw`'s `LabeledFrame` with the group box's line, its width among it,
+  and its `SlideBar`, which has no style, with the slider's groove.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -480,7 +490,8 @@ fn popover(r: &ResolvedTheme) -> Mapped<Element<'_, Message>> {
 ### `iced_aw` support
 
 Enable feature `iced_aw` for `styles::aw::{card, menu, tab_bar, sidebar,
-selection_list, spinner}`:
+selection_list, spinner, badge, labeled_frame, date_picker, color_picker,
+time_picker}`:
 
 ```toml
 [dependencies]
@@ -496,6 +507,19 @@ use native_theme_iced::styles;
 Ok(container(iced_aw::Spinner::new()).style(styles::aw::spinner(resolved)))
 # }
 ```
+
+A `Badge` takes its fill, line, corners and label colour from
+`styles::aw::badge(r, kind)`; its padding (`badge.container`'s, 3 and 7 inside
+the line under kde-breeze, where `Badge::padding` takes one number for all
+four sides: wrap the label in a padded container) and its label's font are the
+application's. The pill is a badge's of one line: the style is told no height.
+The pickers are shown and closed by the application (`show_picker`): a second
+press on the button that opened one closes it where the application's message
+says so.
+
+The model's other parts of Kirigami's small controls (`message`, `tag`,
+`breadcrumb`) have no widget in iced or `iced_aw`; `widgets::part_box` draws
+their boxes.
 
 > Note: `iced_aw::Card::on_close` styles its built-in close button with the
 > default card class rather than `.style(..)`: put `widgets::close_button` in
@@ -982,6 +1006,27 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   passes: it filters nothing, as Qt's editable combo box keeps its list
   whole (`options.iter().filter(|o| o.to_lowercase().contains(&typed))`
   is one way an application filters).
+- **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
+  fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
+  lays and draws the rest itself, so that its calendar
+  - does not mirror from right to left;
+  - names the months and weekdays in English only;
+  - has no days that can't be chosen: every day is a choice;
+  - has no month menu and no year field: its arrows step a month or a year
+    at a time.
+
+  Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
+  names on their own row and line, today's look or a today button, the
+  theme's cell size and highlight inset (`calendar.cell_min_height`,
+  `cell_extra_width`, `highlight_margin`: each day is a pill), the month and
+  year in `calendar.title`, the theme's arrow icons or week numbers, and it
+  has no date field to type into. A picker's OK and Cancel are iced's own
+  primary buttons and the colour picker's text is in iced's own palette:
+  neither takes a style.
+  KDE has no clock face: its time picker is two number fields, which an
+  application builds from two `NumberInput`s
+  (`widgets::number_arrows`). `SlideBar` has no style and no status: it looks
+  the same at rest, under the pointer and held.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

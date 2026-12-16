@@ -4036,6 +4036,211 @@ fn an_aw_card_keeps_iced_aws_own_per_property() -> TestResult {
     Ok(())
 }
 
+#[cfg(feature = "iced_aw")]
+const AW_STATUSES: [iced_aw::style::Status; 6] = {
+    use iced_aw::style::Status;
+    [
+        Status::Active,
+        Status::Hovered,
+        Status::Pressed,
+        Status::Disabled,
+        Status::Focused,
+        Status::Selected,
+    ]
+};
+
+/// kde-breeze's badge of each kind: the parts' fill, line and label colour,
+/// a pill at any height, the same in every status (K123).
+#[cfg(feature = "iced_aw")]
+#[test]
+fn badge_style_for_every_kind() -> TestResult {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let mut fills = Vec::new();
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            let part = r.badge.container(kind);
+            let Stroke::Uniform { width, color, .. } = part.stroke else {
+                return Err("no one line".into());
+            };
+            let style = super::aw::badge(&r, kind)?;
+            for status in AW_STATUSES {
+                let s = style(&theme, status);
+                let at = format!("{kind:?} {status:?}");
+                assert_eq!(
+                    background_color(Some(s.background)),
+                    super::super::fill_of(&part, "badge")?,
+                    "{at}"
+                );
+                assert_eq!(s.border_color, Some(to_color(color)), "{at}");
+                assert_eq!(s.border_width, width, "{at}");
+                assert_eq!(s.text_color, to_color(r.badge.label(kind).color), "{at}");
+                assert!(
+                    s.border_radius.is_some_and(|radius| radius > 1000.0),
+                    "{at}"
+                );
+            }
+            fills.push(part.fill);
+        }
+        fills.dedup();
+        assert_eq!(fills.len(), 4, "each kind its own fill");
+    }
+    Ok(())
+}
+
+/// Where the theme states no group box and no badge, as every preset but
+/// kde-breeze does, the frame and the badge are `iced_aw`'s own in every
+/// status.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn every_function_with_the_parts_unstated() -> TestResult {
+    use iced_aw::widget::labeled_frame::Catalog as _;
+    let mut unstated = 0;
+    for (preset, r) in every_preset() {
+        if r.badge.container(StatusKind::Error).stated != PartStated::default() {
+            assert_eq!(preset, Preset::KdeBreeze);
+            continue;
+        }
+        unstated += 1;
+        let theme = to_theme(&r)?;
+        let own =
+            theme.style(&<iced_core::Theme as iced_aw::widget::labeled_frame::Catalog>::default());
+        let ours = super::aw::labeled_frame(&r)?(&theme);
+        assert_eq!(
+            (ours.color, ours.radius),
+            (own.color, own.radius),
+            "{preset:?}"
+        );
+        for status in AW_STATUSES {
+            let ours = super::aw::badge(&r, StatusKind::Error)?(&theme, status);
+            let own = iced_aw::style::badge::primary(&theme, status);
+            assert_eq!(format!("{ours:?}"), format!("{own:?}"), "{preset:?}");
+        }
+    }
+    assert!(unstated > 0);
+    Ok(())
+}
+
+/// The date picker's days are a list's rows on the menu's panel: the days in
+/// its label's colour, those of other months in the disabled one's
+/// (#aaabac in light, #606263 in dark, K187), the chosen and the hovered
+/// day on its highlights; the focus keeps `iced_aw`'s own line.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn date_picker_days_as_list_rows() -> TestResult {
+    use iced_aw::style::Status;
+    for (ctx, attenuated) in [
+        (ThemeContext::light(), [0xaa, 0xab, 0xac, 0xff]),
+        (ThemeContext::dark(), [0x60, 0x62, 0x63, 0xff]),
+    ] {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let style = super::aw::date_picker(&r)?;
+        let panel = r.menu.panel(WidgetState::NONE);
+        let Stroke::Uniform { width, color, .. } = panel.stroke else {
+            return Err("no one line".into());
+        };
+        let fill = super::super::fill_of(&panel, "menu")?.ok_or("no panel")?;
+        let line = crate::toolkit::styles::composite_over(to_color(color), fill);
+        for status in AW_STATUSES {
+            let s = style(&theme, status);
+            assert_eq!(background_color(Some(s.background)), Some(fill));
+            assert_eq!(s.text_attenuated_color.into_rgba8(), attenuated);
+            if status != Status::Focused {
+                assert_eq!(
+                    (s.border_width, s.border_color),
+                    (width, line),
+                    "{status:?}"
+                );
+            }
+        }
+        for (status, state) in [
+            (Status::Selected, WidgetState::SELECTED),
+            (Status::Hovered, WidgetState::HOVER),
+        ] {
+            let s = style(&theme, status);
+            assert_eq!(
+                background_color(Some(s.day_background)),
+                super::super::fill_of(&r.list.highlight(state), "highlight")?,
+                "{status:?}"
+            );
+            assert_eq!(s.text_color, to_color(r.list.item_label(state).color));
+        }
+        let rest = style(&theme, Status::Active);
+        assert_eq!(
+            background_color(Some(rest.day_background)),
+            Some(IcedColor::TRANSPARENT)
+        );
+        assert_eq!(
+            rest.text_color,
+            to_color(r.list.item_label(WidgetState::NONE).color)
+        );
+        let own = iced_aw::style::date_picker::primary(&theme, Status::Focused);
+        let focused = style(&theme, Status::Focused);
+        assert_eq!(
+            (focused.border_width, focused.border_color),
+            (own.border_width, own.border_color)
+        );
+    }
+    Ok(())
+}
+
+/// The colour picker's bars stand in the field's line and corners, its panel
+/// is the popover's.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn color_picker_bars_in_the_field_line() -> TestResult {
+    use iced_aw::style::Status;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let style = super::aw::color_picker(&r)?;
+    let field = r.input.field(WidgetState::NONE);
+    let (Stroke::Uniform { width, .. }, native_theme::CornerRadius::Uniform(radius)) =
+        (field.stroke, field.corners.radius)
+    else {
+        return Err("no one line or radius".into());
+    };
+    let panel = super::super::fill_of(&r.popover.panel, "popover")?;
+    for status in [Status::Active, Status::Hovered] {
+        let s = style(&theme, status);
+        assert_eq!((s.bar_border_width, s.bar_border_radius), (width, radius));
+        assert_eq!(background_color(Some(s.background)), panel);
+        assert_ne!(
+            s.bar_border_color,
+            iced_aw::style::color_picker::primary(&theme, status).bar_border_color
+        );
+    }
+    Ok(())
+}
+
+/// The clock's hand is the selection's background and its numbers the
+/// popover's text; the number chosen keeps `iced_aw`'s own pair.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn time_picker_hand_in_selection() -> TestResult {
+    use iced_aw::style::Status;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let style = super::aw::time_picker(&r)?;
+    let text = to_color(r.popover.text.color);
+    let rest = style(&theme, Status::Active);
+    assert_eq!(
+        rest.clock_hand_color,
+        to_color(r.colors.selection.background)
+    );
+    assert_eq!((rest.text_color, rest.clock_number_color), (text, text));
+    let own = iced_aw::style::time_picker::primary(&theme, Status::Selected);
+    let chosen = style(&theme, Status::Selected);
+    assert_eq!(chosen.clock_number_color, own.clock_number_color);
+    assert_eq!(chosen.clock_number_background, own.clock_number_background);
+    Ok(())
+}
+
 /// The `iced_aw` menu bar keeps `iced_aw`'s own look per property (spec
 /// §10, rule 0): with the bar's fill unstated, its own bar and the theme's
 /// menu panel; with the panel's fill unstated, its own panel and the

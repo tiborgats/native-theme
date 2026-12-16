@@ -43,6 +43,66 @@
 
 combinations = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"]
 
+[homes."badge.container(NONE; variant=Error).fill"]
+moves = [
+  { row = "styles::aw::badge(Error).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Error).stroke.color"]
+moves = [
+  { row = "styles::aw::badge(Error).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Information).fill"]
+moves = [
+  { row = "styles::aw::badge(Information).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Information).stroke.color"]
+moves = [
+  { row = "styles::aw::badge(Information).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Success).fill"]
+moves = [
+  { row = "styles::aw::badge(Success).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Success).stroke.color"]
+moves = [
+  { row = "styles::aw::badge(Success).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Warning).fill"]
+moves = [
+  { row = "styles::aw::badge(Warning).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.container(NONE; variant=Warning).stroke.color"]
+moves = [
+  { row = "styles::aw::badge(Warning).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.label(NONE; variant=Error).color"]
+moves = [
+  { row = "styles::aw::badge(Error).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.label(NONE; variant=Information).color"]
+moves = [
+  { row = "styles::aw::badge(Information).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.label(NONE; variant=Success).color"]
+moves = [
+  { row = "styles::aw::badge(Success).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
+[homes."badge.label(NONE; variant=Warning).color"]
+moves = [
+  { row = "styles::aw::badge(Warning).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+]
+
 [homes."button.body(CHECKED).fill"]
 leaves = ["button.checked_background"]
 moves = [
@@ -1137,8 +1197,22 @@ moves = [
 leaves = ["defaults.accent_color"]
 moves = [
   { row = "palette.primary" },
+  { row = "styles::aw::badge(Error).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Error).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Error).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Information).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Information).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Information).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Success).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Success).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Success).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Warning).background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Warning).border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::badge(Warning).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::sidebar.tab_label_background", statuses = ["Focused", "Pressed", "Selected"] },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Focused", "Pressed", "Selected"] },
+  { row = "styles::aw::time_picker.clock_number_background", statuses = ["Hovered", "Selected"] },
+  { row = "styles::aw::time_picker.clock_number_color", statuses = ["Selected"] },
   { row = "styles::checkbox.background", statuses = ["Hovered { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox_status(Accent).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Accent).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
@@ -1239,6 +1313,7 @@ moves = [
 leaves = ["defaults.selection_background"]
 moves = [
   { row = "crate::selection_background" },
+  { row = "styles::aw::time_picker.clock_hand_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."colors.selection.foreground"]
@@ -1377,7 +1452,12 @@ leaves = ["defaults.background_color"]
 moves = [
   { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "palette.background" },
+  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Focused"] },
+  { row = "styles::aw::color_picker.border_color", statuses = ["Focused"] },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::labeled_frame.color", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::selection_list.background", statuses = ["Focused", "Pressed"] },
+  { row = "styles::aw::time_picker.clock_number_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed"] },
   { row = "styles::button_background.background", statuses = ["Active", "Disabled", "Hovered", "Pressed"] },
   { row = "styles::checkbox.background", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1439,13 +1519,20 @@ moves = [
   { row = "extended.background.weak.text" },
   { row = "palette.text" },
   { row = "styles::application.text_color" },
+  { row = "styles::aw::badge(Error).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::badge(Information).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::badge(Success).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::badge(Warning).text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::card.body_text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.close_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.foot_text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.head_text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/dark", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::labeled_frame.color", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Focused", "Pressed"] },
   { row = "styles::aw::sidebar.text_color", statuses = ["Focused", "Pressed", "Selected"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Focused", "Pressed", "Selected"] },
+  { row = "styles::aw::time_picker.clock_number_color", statuses = ["Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_link.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::link(visited).text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::pick_list.handle_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
@@ -1742,6 +1829,22 @@ moves = [
   { row = "crate::widgets::Table (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
+[homes."group_box.container(NONE).fill"]
+moves = [
+  { row = "crate::widgets::group_box" },
+]
+
+[homes."group_box.container(NONE).stroke.color"]
+moves = [
+  { row = "crate::widgets::group_box" },
+  { row = "styles::aw::labeled_frame.color" },
+]
+
+[homes."group_box.title(NONE).color"]
+moves = [
+  { row = "crate::widgets::group_box" },
+]
+
 [homes."input.field(DISABLED).fill"]
 leaves = ["input.disabled_background"]
 moves = [
@@ -1764,6 +1867,7 @@ moves = [
 [homes."input.field(NONE).fill"]
 leaves = ["input.background_color"]
 moves = [
+  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::text_input.background", statuses = ["Active", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
   { row = "styles::text_input.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::text_input.border", statuses = ["Active"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
@@ -1775,6 +1879,7 @@ moves = [
 [homes."input.field(NONE).stroke.color"]
 leaves = ["input.border.color"]
 moves = [
+  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
   { row = "styles::text_input.border", statuses = ["Active"] },
   { row = "styles::text_input.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
@@ -1963,6 +2068,7 @@ moves = [
   { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+  { row = "styles::aw::date_picker.day_background", statuses = ["Hovered"] },
   { row = "styles::aw::selection_list.background", statuses = ["Hovered"] },
 ]
 
@@ -2016,12 +2122,14 @@ moves = [
   { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
+  { row = "styles::aw::date_picker.day_background", statuses = ["Selected"] },
   { row = "styles::aw::selection_list.background", statuses = ["Selected"] },
 ]
 
 [homes."list.item_label(DISABLED).color"]
 leaves = ["list.disabled_text_color"]
 moves = [
+  { row = "styles::aw::date_picker.text_attenuated_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Disabled"] },
 ]
 
@@ -2052,6 +2160,7 @@ moves = [
   { row = "crate::widgets::Table (cell, unselected, pressed, alternate)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view)" },
   { row = "crate::widgets::Table (cell, unselected, pressed, unfocused view, alternate)" },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Hovered"] },
 ]
 
@@ -2061,6 +2170,8 @@ moves = [
   { row = "crate::widgets::List (unselected, rest)" },
   { row = "crate::widgets::Table (cell, unselected, rest)" },
   { row = "crate::widgets::Table (cell, unselected, rest, alternate)" },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Active", "Disabled", "Focused", "Pressed"] },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/dark", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Active"] },
 ]
 
@@ -2085,6 +2196,7 @@ moves = [
   { row = "crate::widgets::Table (cell, selected, rest, alternate)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view)" },
   { row = "crate::widgets::Table (cell, selected, rest, unfocused view, alternate)" },
+  { row = "styles::aw::date_picker.text_color", statuses = ["Selected"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Selected"] },
 ]
 
@@ -2174,6 +2286,8 @@ moves = [
 leaves = ["menu.background_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::date_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.background" },
@@ -2183,6 +2297,7 @@ moves = [
 [homes."menu.panel(NONE).stroke.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.border" },
 ]
@@ -2242,6 +2357,10 @@ moves = [
 leaves = ["popover.background_color"]
 moves = [
   { row = "crate::widgets::popover" },
+  { row = "styles::aw::color_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::color_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::aw::time_picker.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::time_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."popover.panel.stroke.color"]
@@ -2249,7 +2368,10 @@ leaves = ["popover.border.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::popover" },
+  { row = "styles::aw::color_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::date_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::aw::time_picker.border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.border", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
@@ -2257,6 +2379,8 @@ moves = [
 leaves = ["popover.font.color"]
 moves = [
   { row = "crate::widgets::popover" },
+  { row = "styles::aw::time_picker.clock_number_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed"] },
+  { row = "styles::aw::time_picker.text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."progress_bar.fill(INDETERMINATE).fill"]
@@ -2876,6 +3000,7 @@ leaves = ["slider.fill_color"]
 moves = [
   { row = "crate::widgets::Slider (Horizontal, filled part, rest)" },
   { row = "crate::widgets::Slider (Vertical, filled part, rest)" },
+  { row = "crate::widgets::slide_bar" },
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Active"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Active"] },
 ]
@@ -3024,6 +3149,7 @@ leaves = ["slider.track_color"]
 moves = [
   { row = "crate::widgets::Slider (Horizontal, track, rest)" },
   { row = "crate::widgets::Slider (Vertical, track, rest)" },
+  { row = "crate::widgets::slide_bar" },
   { row = "styles::slider.rail.backgrounds.1", statuses = ["Active", "Dragged", "Hovered"] },
   { row = "styles::vertical_slider.rail.backgrounds.1", statuses = ["Active", "Dragged", "Hovered"] },
 ]
@@ -4779,6 +4905,9 @@ homes = ["dialog.body.color", "dialog.panel.fill", "dialog.panel.stroke.color"]
 [rows."crate::widgets::expander_arrow (rest)"]
 homes = ["expander.arrow(NONE).color"]
 
+[rows."crate::widgets::group_box"]
+homes = ["group_box.container(NONE).fill", "group_box.container(NONE).stroke.color", "group_box.title(NONE).color"]
+
 [rows."crate::widgets::menu (label, disabled)"]
 homes = ["menu.item_label(DISABLED).color"]
 
@@ -4894,6 +5023,10 @@ homes = ["scrollbar.thumb(HOVER).fill", "scrollbar.thumb(HOVER).stroke.color", "
 [rows."crate::widgets::scroll (unfocused view, vertical, handle, rest)"]
 homes = ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]
 
+[rows."crate::widgets::slide_bar"]
+cfg = "iced_aw"
+homes = ["slider.active_track(NONE).fill", "slider.track(NONE).fill"]
+
 [rows."crate::widgets::status_bar"]
 homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.label.color"]
 
@@ -4948,6 +5081,54 @@ homes = ["colors.warning.fill"]
 [rows."styles::application.text_color"]
 homes = ["colors.window.foreground"]
 
+[rows."styles::aw::badge(Error).background"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Error).fill", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Error).border_color"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Error).stroke.color", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Error).text_color"]
+cfg = "iced_aw"
+homes = ["badge.label(NONE; variant=Error).color", "colors.accent.fill", "colors.window.foreground"]
+
+[rows."styles::aw::badge(Information).background"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Information).fill", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Information).border_color"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Information).stroke.color", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Information).text_color"]
+cfg = "iced_aw"
+homes = ["badge.label(NONE; variant=Information).color", "colors.accent.fill", "colors.window.foreground"]
+
+[rows."styles::aw::badge(Success).background"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Success).fill", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Success).border_color"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Success).stroke.color", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Success).text_color"]
+cfg = "iced_aw"
+homes = ["badge.label(NONE; variant=Success).color", "colors.accent.fill", "colors.window.foreground"]
+
+[rows."styles::aw::badge(Warning).background"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Warning).fill", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Warning).border_color"]
+cfg = "iced_aw"
+homes = ["badge.container(NONE; variant=Warning).stroke.color", "colors.accent.fill"]
+
+[rows."styles::aw::badge(Warning).text_color"]
+cfg = "iced_aw"
+homes = ["badge.label(NONE; variant=Warning).color", "colors.accent.fill", "colors.window.foreground"]
+
 [rows."styles::aw::card.background"]
 cfg = "iced_aw"
 homes = ["card.container(NONE).fill"]
@@ -4971,6 +5152,42 @@ homes = ["colors.window.foreground"]
 [rows."styles::aw::card.head_text_color"]
 cfg = "iced_aw"
 homes = ["colors.window.foreground"]
+
+[rows."styles::aw::color_picker.background"]
+cfg = "iced_aw"
+homes = ["popover.panel.fill"]
+
+[rows."styles::aw::color_picker.bar_border_color"]
+cfg = "iced_aw"
+homes = ["colors.window.background", "input.field(NONE).fill", "input.field(NONE).stroke.color"]
+
+[rows."styles::aw::color_picker.border_color"]
+cfg = "iced_aw"
+homes = ["colors.window.background", "popover.panel.fill", "popover.panel.stroke.color"]
+
+[rows."styles::aw::date_picker.background"]
+cfg = "iced_aw"
+homes = ["menu.panel(NONE).fill"]
+
+[rows."styles::aw::date_picker.border_color"]
+cfg = "iced_aw"
+homes = ["menu.panel(NONE).fill", "menu.panel(NONE).stroke.color", "popover.panel.stroke.color"]
+
+[rows."styles::aw::date_picker.day_background"]
+cfg = "iced_aw"
+homes = ["list.highlight(HOVER).fill", "list.highlight(SELECTED).fill"]
+
+[rows."styles::aw::date_picker.text_attenuated_color"]
+cfg = "iced_aw"
+homes = ["list.item_label(DISABLED).color"]
+
+[rows."styles::aw::date_picker.text_color"]
+cfg = "iced_aw"
+homes = ["colors.window.background", "colors.window.foreground", "list.item_label(HOVER).color", "list.item_label(NONE).color", "list.item_label(SELECTED).color"]
+
+[rows."styles::aw::labeled_frame.color"]
+cfg = "iced_aw"
+homes = ["colors.window.background", "colors.window.foreground", "group_box.container(NONE).stroke.color"]
 
 [rows."styles::aw::menu.bar_background"]
 cfg = "iced_aw"
@@ -5047,6 +5264,30 @@ homes = ["tab.tab(NONE).stroke.color", "tab.tab(SELECTED).fill", "tab.tab(SELECT
 [rows."styles::aw::tab_bar.text_color"]
 cfg = "iced_aw"
 homes = ["colors.window.foreground", "tab.label(HOVER).color", "tab.label(NONE).color", "tab.label(SELECTED).color"]
+
+[rows."styles::aw::time_picker.background"]
+cfg = "iced_aw"
+homes = ["popover.panel.fill"]
+
+[rows."styles::aw::time_picker.border_color"]
+cfg = "iced_aw"
+homes = ["popover.panel.fill", "popover.panel.stroke.color"]
+
+[rows."styles::aw::time_picker.clock_hand_color"]
+cfg = "iced_aw"
+homes = ["colors.selection.background"]
+
+[rows."styles::aw::time_picker.clock_number_background"]
+cfg = "iced_aw"
+homes = ["colors.accent.fill", "colors.window.background"]
+
+[rows."styles::aw::time_picker.clock_number_color"]
+cfg = "iced_aw"
+homes = ["colors.accent.fill", "colors.window.foreground", "popover.text.color"]
+
+[rows."styles::aw::time_picker.text_color"]
+cfg = "iced_aw"
+homes = ["popover.text.color"]
 
 [rows."styles::button.background"]
 homes = ["button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(NONE).fill", "button.body(PRESSED).fill"]

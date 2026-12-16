@@ -323,6 +323,27 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     for (name, make) in boxes {
         check(name, make(r, iced_widget::Space::new().into()).map(drop));
     }
+    for title in [None, Some("")] {
+        let content: El<'_> = iced_widget::Space::new().into();
+        check(
+            "widgets::group_box",
+            crate::widgets::group_box(r, title, content).map(drop),
+        );
+    }
+    #[cfg(feature = "iced_aw")]
+    {
+        let space = || -> El<'_> { iced_widget::Space::new().into() };
+        let frame = iced_aw::widget::LabeledFrame::new(space(), space());
+        check(
+            "widgets::labeled_frame",
+            crate::widgets::labeled_frame(r, frame).map(drop),
+        );
+        let bar = iced_aw::widget::SlideBar::new(0.0..=1.0_f32, 0.0, |_| ());
+        check(
+            "widgets::slide_bar",
+            crate::widgets::slide_bar(r, bar).map(drop),
+        );
+    }
     check(
         "widgets::close_button",
         crate::widgets::close_button::<(), ()>(r, ()).map(drop),
@@ -432,6 +453,34 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         check(
             "styles::aw::selection_list",
             styles::aw::selection_list(r).map(drop),
+        );
+        use native_theme::StatusKind;
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            check(
+                &format!("styles::aw::badge({kind:?})"),
+                styles::aw::badge(r, kind).map(drop),
+            );
+        }
+        check(
+            "styles::aw::labeled_frame",
+            styles::aw::labeled_frame(r).map(drop),
+        );
+        check(
+            "styles::aw::date_picker",
+            styles::aw::date_picker(r).map(drop),
+        );
+        check(
+            "styles::aw::color_picker",
+            styles::aw::color_picker(r).map(drop),
+        );
+        check(
+            "styles::aw::time_picker",
+            styles::aw::time_picker(r).map(drop),
         );
         let _ = styles::aw::spinner(r);
     }

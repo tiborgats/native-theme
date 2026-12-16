@@ -950,7 +950,7 @@ pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
 /// `Stroke::None` no width, as is a stroke iced's one border cannot draw
 /// ([`border_stroke`]), and the width of iced's own border,
 /// `Border::default()`, where the theme states none (spec §10, rule 0).
-fn line_width(part: &PartStyle) -> f32 {
+pub(crate) fn line_width(part: &PartStyle) -> f32 {
     if !part.stated.contains(PartStated::STROKE) {
         return iced_core::Border::default().width;
     }

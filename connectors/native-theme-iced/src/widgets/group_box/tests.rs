@@ -1,0 +1,154 @@
+use iced_widget::Space;
+use native_theme::{Edges, Preset, ThemeContext};
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+/// The box of `group_box(r, title, ..)` round a content 100 x 18, the
+/// content's and the title's, laid out in a wide window.
+fn laid(
+    r: &ResolvedTheme,
+    title: Option<&'static str>,
+) -> Result<(Rectangle, Rectangle, Option<Rectangle>), Box<dyn std::error::Error>> {
+    let content = Space::new()
+        .width(Length::Fixed(100.0))
+        .height(Length::Fixed(18.0));
+    let element: El<'_> = group_box(r, title, content)?;
+    let window = Window::new(element, Size::new(400.0, 200.0))?;
+    let outer = Layout::new(&window.node);
+    let mut parts = outer.children().map(|part| part.bounds());
+    let content = parts.next().ok_or("no content laid")?;
+    Ok((outer.bounds(), content, parts.next()))
+}
+
+/// kde-breeze's group box of a content 18 high (K113, K114): 1 + 5 + 18 +
+/// 10 + 18 + 7 + 1 high, the content 34 below its top and 8 in from its left.
+#[test]
+fn group_box_vector_60() -> TestResult {
+    let (outer, content, title) = laid(&kde(), Some("Title"))?;
+    let title = title.ok_or("no title laid")?;
+    assert_eq!(outer.height, 60.0);
+    assert_eq!((content.x, content.y), (8.0, 34.0));
+    assert_eq!((title.y, title.height), (6.0, 18.0));
+    Ok(())
+}
+
+/// Without a title kde-breeze's padding goes round all four sides: 7 inside
+/// the line of 1.
+#[test]
+fn group_box_without_title_pads_all_four() -> TestResult {
+    let (outer, content, title) = laid(&kde(), None)?;
+    assert_eq!(title, None);
+    assert_eq!(
+        content,
+        Rectangle::new(Point::new(8.0, 8.0), Size::new(100.0, 18.0))
+    );
+    assert_eq!(outer.size(), Size::new(116.0, 34.0));
+    Ok(())
+}
+
+/// The title stands at the side the theme names, `title_padding` inside the
+/// line, and mirrored from right to left, its two side paddings swapped with
+/// it.
+#[test]
+fn group_box_title_at_three_places() -> TestResult {
+    let mut r = kde();
+    r.group_box.title_padding = Some(Edges {
+        top: 5.0,
+        right: 4.0,
+        bottom: 10.0,
+        left: 1.0,
+    });
+    for (direction, before, after) in [(Direction::Ltr, 2.0, 5.0), (Direction::Rtl, 5.0, 2.0)] {
+        r.context.direction = direction;
+        for align in [
+            None,
+            Some(TitleAlign::Start),
+            Some(TitleAlign::Center),
+            Some(TitleAlign::End),
+        ] {
+            r.group_box.title_align = align;
+            let (outer, _, title) = laid(&r, Some("Title"))?;
+            let title = title.ok_or("no title laid")?;
+            let free = outer.width - before - after - title.width;
+            let rtl = direction == Direction::Rtl;
+            let x = match align {
+                Some(TitleAlign::Center) => before + free / 2.0,
+                Some(TitleAlign::End) if rtl => before,
+                Some(TitleAlign::End) => before + free,
+                _ if rtl => before + free,
+                _ => before,
+            };
+            assert!(
+                (title.x - x).abs() < 0.01,
+                "{direction:?} {align:?}: {} for {x}",
+                title.x
+            );
+            assert_eq!(title.y, 6.0, "{direction:?} {align:?}");
+        }
+    }
+    Ok(())
+}
+
+/// A title the theme gives neither a side nor a padding is the first line
+/// inside the container's padding, the content directly under it.
+#[test]
+fn a_title_without_align_or_padding() -> TestResult {
+    let mut r = kde();
+    r.group_box.title_align = None;
+    r.group_box.title_padding = None;
+    let (_, content, title) = laid(&r, Some("Title"))?;
+    let title = title.ok_or("no title laid")?;
+    assert_eq!((title.x, title.y), (8.0, 8.0));
+    assert_eq!((content.x, content.y), (8.0, 26.0));
+    Ok(())
+}
+
+/// A title wider than the content widens the box, and one wider than the
+/// room ends inside it.
+#[test]
+fn a_long_title_keeps_inside_the_box() -> TestResult {
+    let long = "A title longer than the hundred pixels of the content under it";
+    let (outer, _, title) = laid(&kde(), Some(long))?;
+    let title = title.ok_or("no title laid")?;
+    assert!(title.width > 100.0, "{title:?}");
+    assert!(title.x >= 2.0 && title.x + title.width <= outer.width - 2.0);
+
+    let content = Space::new().width(Length::Fixed(50.0));
+    let element: El<'_> = group_box(&kde(), Some(long), content)?;
+    let window = Window::new(element, Size::new(120.0, 100.0))?;
+    assert!(Layout::new(&window.node).bounds().width <= 120.0);
+    Ok(())
+}
+
+/// A content that fills its room fills the box.
+#[test]
+fn a_filling_content_fills_the_box() -> TestResult {
+    let content = Space::new().width(Length::Fill).height(Length::Fill);
+    let element: El<'_> = group_box(&kde(), Some("Title"), content)?;
+    let window = Window::new(element, Size::new(300.0, 200.0))?;
+    let outer = Layout::new(&window.node).bounds().size();
+    assert_eq!(outer, Size::new(300.0, 200.0));
+    Ok(())
+}
+
+/// The box of a theme that states no group box: `iced_aw`'s frame, its line
+/// beside the title, with the `iced_aw` feature, and nothing drawn round the
+/// content without it.
+#[test]
+fn an_unstated_group_box_draws_as_the_feature_gives_it() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    for title in [Some(""), None] {
+        let content = Space::new()
+            .width(Length::Fixed(100.0))
+            .height(Length::Fixed(40.0));
+        let element: El<'_> = group_box(&r, title, content)?;
+        let mut window = Window::new(element, Size::new(200.0, 100.0))?;
+        let shot = window.shot(1.0);
+        let mut colours: Vec<_> = shot.as_chunks::<4>().0.iter().collect();
+        colours.sort_unstable();
+        colours.dedup();
+        assert_eq!(colours.len() > 1, cfg!(feature = "iced_aw"), "{title:?}");
+    }
+    Ok(())
+}

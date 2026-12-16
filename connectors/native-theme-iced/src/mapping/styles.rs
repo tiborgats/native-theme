@@ -44,7 +44,7 @@
 //! | `tooltip` | [`tooltip`] |
 //! | `container` | [`container_card`], [`dialog`], [`toolbar`], [`segmented_control`], [`segment_separator`], [`expander_frame`]: the surfaces iced has no widget for |
 //! | `iced::application(..).style(..)` | [`application`], the window's background |
-//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner` |
+//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner`, `aw::badge`, `aw::labeled_frame`, `aw::date_picker`, `aw::color_picker`, `aw::time_picker` |
 //!
 //! Each style captures the values it needs by value and is a `'static`
 //! closure a widget can store. Every closure is `Clone`: it captures only

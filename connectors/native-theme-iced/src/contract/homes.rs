@@ -22,12 +22,15 @@ use super::*;
 use crate::Mapped;
 use crate::styles;
 use crate::toolkit::styles::SegmentPosition;
-use iced_aw::style::{card, menu_bar, selection_list, sidebar, tab_bar};
+use iced_aw::style::{
+    badge, card, color_picker, date_picker, menu_bar, selection_list, sidebar, tab_bar, time_picker,
+};
+use iced_aw::widget::labeled_frame;
 use iced_core::Color;
 use iced_core::theme::Theme;
 use iced_widget::overlay::menu;
 use iced_widget::{container, pane_grid, progress_bar, rule};
-use native_theme::{Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
+use native_theme::{StatusKind, Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
 use native_theme_showcase_support::patch::home_patch_toml;
 
 /// The exported home-to-row map as committed: the iced showcase reads it to
@@ -48,10 +51,11 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// the primary button's hovered and pressed fills and labels, which
 /// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), the 4
 /// of a number input's arrows, `input.step_arrow`'s, which
-/// `widgets::number_arrows` reads since 0.8.3, and a progress bar's fill
-/// while its value is unknown, which `widgets::ProgressBar` reads since
-/// 0.8.3.
-const HOMES_LISTED: usize = 343;
+/// `widgets::number_arrows` reads since 0.8.3, a progress bar's fill while
+/// its value is unknown, which `widgets::ProgressBar` reads since 0.8.3, and
+/// the group box's 3 and the badge's 3 of each of its 4 kinds, which
+/// `widgets::group_box` and `styles::aw::badge` read since 0.8.3.
+const HOMES_LISTED: usize = 358;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -658,6 +662,89 @@ fn aw_selection_list_texts(s: &selection_list::Style) -> Texts {
     out
 }
 
+fn aw_badge_texts(s: &badge::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        badge::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color
+        }
+    );
+    out
+}
+
+fn aw_labeled_frame_texts(s: &labeled_frame::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(out, s, "", labeled_frame::Style { color, radius });
+    out
+}
+
+fn aw_date_picker_texts(s: &date_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        date_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color,
+            text_attenuated_color,
+            day_background
+        }
+    );
+    out
+}
+
+fn aw_color_picker_texts(s: &color_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        color_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            bar_border_radius,
+            bar_border_width,
+            bar_border_color
+        }
+    );
+    out
+}
+
+fn aw_time_picker_texts(s: &time_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        time_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color,
+            clock_number_color,
+            clock_number_background,
+            clock_dots_color,
+            clock_hand_color,
+            clock_hand_width
+        }
+    );
+    out
+}
+
 /// A style function that takes no status, as one whose status is `()`: its
 /// rows are recorded with none.
 fn statusless<O>(style: impl Fn(&Theme) -> O) -> impl Fn(&Theme, ()) -> O {
@@ -1193,8 +1280,16 @@ impl Reading {
             crate::widgets::StepColumn::of(r),
         );
         // What the boxes draw: each part's box and its text colour
-        // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`).
+        // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`),
+        // the group box with its title's.
+        let title = r.group_box.title(WidgetState::NONE);
         for (name, part, home, text) in [
+            (
+                "group_box",
+                r.group_box.container(WidgetState::NONE),
+                "group_box.container(NONE)",
+                Some(&title),
+            ),
             (
                 "popover",
                 r.popover.panel.clone(),
@@ -1231,6 +1326,14 @@ impl Reading {
                 crate::paint::Look::of(&part, home, text),
             );
         }
+        // What `iced_aw`'s slide bar is given: its groove and the part before
+        // its value.
+        let bar = iced_aw::widget::SlideBar::new(0.0..=1.0_f32, 0.0, |_| ());
+        x.accessor(
+            "crate::widgets::slide_bar",
+            crate::widgets::slide_bar(r, bar)
+                .map(|bar| (bar.background, bar.border_color, bar.color)),
+        );
         // What the scroll area's bars draw, by the view's focus and the
         // bar's orientation: the groove, the handle off the bar, on the
         // groove, on the handle and held, their thickness and the line's
@@ -1706,6 +1809,48 @@ impl Reading {
             styles::aw::selection_list(r),
             AW_STATUSES,
             aw_selection_list_texts,
+        );
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            x.style(
+                s,
+                &format!("styles::aw::badge({kind:?})"),
+                styles::aw::badge(r, kind),
+                AW_STATUSES,
+                aw_badge_texts,
+            );
+        }
+        x.style(
+            s,
+            "styles::aw::labeled_frame",
+            styles::aw::labeled_frame(r).map(statusless),
+            &[()],
+            aw_labeled_frame_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::date_picker",
+            styles::aw::date_picker(r),
+            AW_STATUSES,
+            aw_date_picker_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::color_picker",
+            styles::aw::color_picker(r),
+            AW_STATUSES,
+            aw_color_picker_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::time_picker",
+            styles::aw::time_picker(r),
+            AW_STATUSES,
+            aw_time_picker_texts,
         );
         x.style(
             s,

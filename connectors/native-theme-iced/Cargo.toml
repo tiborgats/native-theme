@@ -78,6 +78,12 @@ iced_aw = { version = "0.14", optional = true, default-features = false, feature
     "spinner",
     "selection_list",
     "number_input",
+    "badge",
+    "labeled_frame",
+    "date_picker",
+    "color_picker",
+    "time_picker",
+    "slide_bar",
 ] }
 
 # The showcase calls `styles::*`, which `widgets` gates, `Spinner`, which
@@ -131,6 +137,12 @@ iced_aw = { version = "0.14", default-features = false, features = [
     "spinner",
     "selection_list",
     "number_input",
+    "badge",
+    "labeled_frame",
+    "date_picker",
+    "color_picker",
+    "time_picker",
+    "slide_bar",
 ] }
 # The showcase's self-tests (spec §6.2) drive the real `view` headlessly.
 iced_test = "0.14"

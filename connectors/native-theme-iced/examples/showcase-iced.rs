@@ -70,7 +70,11 @@ use iced::{Color, Element, Fill, Length, Padding, Theme};
 // The page tabs' menu and the Extra page's are iced_aw's `MenuBar`.
 use iced_aw::menu::{Item, Menu, MenuBar};
 use iced_aw::sidebar::Sidebar;
-use iced_aw::{Card, ContextMenu, SelectionList, Spinner, TabBar, TabLabel, Tabs};
+use iced_aw::widget::{LabeledFrame, SlideBar};
+use iced_aw::{
+    Badge, Card, ColorPicker, ContextMenu, DatePicker, SelectionList, Spinner, TabBar, TabLabel,
+    Tabs, TimePicker,
+};
 
 use iced::Subscription;
 use native_theme::icons::{
@@ -2048,6 +2052,13 @@ struct State {
     aw_list_selected: Option<usize>,
     /// Whether the `Card` is on screen; its close button clears this.
     aw_card_open: bool,
+    /// The picker shown, if any; one at a time, as each covers the page.
+    aw_picker: Option<AwPicker>,
+    /// The dates of the two date fields, each with a `DatePicker` of its own.
+    aw_dates: [iced_aw::date_picker::Date; 2],
+    aw_colour: Color,
+    aw_time: iced_aw::time_picker::Time,
+    aw_slide_bar: f32,
     /// The last menu or context-menu entry chosen, echoed in the tab.
     aw_last_action: String,
 
@@ -2348,6 +2359,11 @@ impl State {
             ],
             aw_list_selected: Some(0),
             aw_card_open: true,
+            aw_picker: None,
+            aw_dates: AW_DATES,
+            aw_colour: AW_COLOUR,
+            aw_time: AW_TIME,
+            aw_slide_bar: 40.0,
             aw_last_action: String::new(),
             icon_set_choice,
             icon_choice_follows_preset: true,
@@ -3085,6 +3101,15 @@ enum Message {
     SideBarSelected(usize),
     AwListSelected(usize, String),
     AwCardToggled,
+    /// A press on a picker's button: shows it, or closes it where it is
+    /// shown.
+    AwPickerToggled(AwPicker),
+    /// The shown picker's cancel button.
+    AwPickerClosed,
+    AwDateChosen(usize, iced_aw::date_picker::Date),
+    AwColourChosen(Color),
+    AwTimeChosen(iced_aw::time_picker::Time),
+    AwSlideBarMoved(f32),
     AwActionChosen(String),
 
     // Icons tab
@@ -3463,6 +3488,25 @@ fn update_inner(state: &mut State, message: Message) {
             state.aw_last_action = format!("SelectionList: {value}");
         }
         Message::AwCardToggled => state.aw_card_open = !state.aw_card_open,
+        Message::AwPickerToggled(picker) => {
+            state.aw_picker = (state.aw_picker != Some(picker)).then_some(picker);
+        }
+        Message::AwPickerClosed => state.aw_picker = None,
+        Message::AwDateChosen(field, date) => {
+            if let Some(chosen) = state.aw_dates.get_mut(field) {
+                *chosen = date;
+            }
+            state.aw_picker = None;
+        }
+        Message::AwColourChosen(colour) => {
+            state.aw_colour = colour;
+            state.aw_picker = None;
+        }
+        Message::AwTimeChosen(time) => {
+            state.aw_time = time;
+            state.aw_picker = None;
+        }
+        Message::AwSlideBarMoved(value) => state.aw_slide_bar = value,
         Message::AwActionChosen(what) => state.aw_last_action = what,
         Message::IconSetSelected(choice) => {
             // A pick closes the menu without its `on_close` message
@@ -14096,6 +14140,12 @@ enum UnlistedKey {
     QrCode,
     Markdown,
     AwCard,
+    GroupBox,
+    AwBadge,
+    AwDatePicker,
+    AwColorPicker,
+    AwTimePicker,
+    AwSlideBar,
     AwMenu,
     AwTabBar,
     AwSidebar,
@@ -14149,6 +14199,12 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::QrCode => qr_code_info(state),
         UnlistedKey::Markdown => markdown_info(state),
         UnlistedKey::AwCard => aw_card_info(state),
+        UnlistedKey::GroupBox => group_box_info(state),
+        UnlistedKey::AwBadge => aw_badge_info(state),
+        UnlistedKey::AwDatePicker => aw_date_picker_info(state),
+        UnlistedKey::AwColorPicker => aw_color_picker_info(state),
+        UnlistedKey::AwTimePicker => aw_time_picker_info(state),
+        UnlistedKey::AwSlideBar => aw_slide_bar_info(state),
         UnlistedKey::AwMenu => aw_menu_info(state),
         UnlistedKey::AwTabBar => aw_tab_bar_info(state),
         UnlistedKey::AwSidebar => aw_sidebar_info(state),
@@ -14658,6 +14714,74 @@ fn aw_card_inks(s: &iced_aw::style::card::Style) -> Vec<(&'static str, Ink)> {
                 width: s.border_width,
             },
         ),
+    ]
+}
+
+/// `Badge` draws a line of no colour black (iced_aw 0.14.1
+/// `src/widget/badge.rs`, fn draw).
+fn aw_badge_inks(s: &iced_aw::style::badge::Style) -> Vec<(&'static str, Ink)> {
+    vec![
+        ("background", Ink::of(Some(s.background))),
+        (
+            "border_color",
+            Ink::Edge {
+                color: s.border_color.unwrap_or(Color::BLACK),
+                width: s.border_width,
+            },
+        ),
+        ("text_color", Ink::Fill(s.text_color)),
+    ]
+}
+
+fn aw_date_picker_inks(s: &iced_aw::style::date_picker::Style) -> Vec<(&'static str, Ink)> {
+    vec![
+        ("background", Ink::of(Some(s.background))),
+        (
+            "border_color",
+            Ink::Edge {
+                color: s.border_color,
+                width: s.border_width,
+            },
+        ),
+        ("text_color", Ink::Fill(s.text_color)),
+        ("text_attenuated_color", Ink::Fill(s.text_attenuated_color)),
+        ("day_background", Ink::of(Some(s.day_background))),
+    ]
+}
+
+fn aw_color_picker_inks(s: &iced_aw::style::color_picker::Style) -> Vec<(&'static str, Ink)> {
+    vec![
+        ("background", Ink::of(Some(s.background))),
+        (
+            "border_color",
+            Ink::Edge {
+                color: s.border_color,
+                width: s.border_width,
+            },
+        ),
+        (
+            "bar_border_color",
+            Ink::Edge {
+                color: s.bar_border_color,
+                width: s.bar_border_width,
+            },
+        ),
+    ]
+}
+
+fn aw_time_picker_inks(s: &iced_aw::style::time_picker::Style) -> Vec<(&'static str, Ink)> {
+    vec![
+        ("background", Ink::of(Some(s.background))),
+        (
+            "border_color",
+            Ink::Edge {
+                color: s.border_color,
+                width: s.border_width,
+            },
+        ),
+        ("text_color", Ink::Fill(s.text_color)),
+        ("clock_number_color", Ink::Fill(s.clock_number_color)),
+        ("clock_hand_color", Ink::Fill(s.clock_hand_color)),
     ]
 }
 
@@ -22665,6 +22789,347 @@ fn aw_card_info(state: &State) -> String {
     )
 }
 
+/// A picker of the Extra page, the date picker's two fields apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AwPicker {
+    Date(usize),
+    Colour,
+    Time,
+}
+
+/// What the Extra page's pickers show first, fixed so that every run draws
+/// the page alike.
+const AW_DATES: [iced_aw::date_picker::Date; 2] = [
+    iced_aw::date_picker::Date::from_ymd(2026, 12, 15),
+    iced_aw::date_picker::Date::from_ymd(2027, 1, 6),
+];
+const AW_COLOUR: Color = Color::from_rgb8(0x3d, 0xae, 0xe9);
+const AW_TIME: iced_aw::time_picker::Time = iced_aw::time_picker::Time::Hm {
+    hour: 10,
+    minute: 30,
+    period: iced_aw::time_picker::Period::H24,
+};
+
+/// The Widget Info of the Extra page's group boxes.
+fn group_box_info(state: &State) -> String {
+    let next = state.shown();
+    let g = &next.group_box;
+    let part = g.container(WidgetState::NONE);
+    let source = |home: &str| format!("crate::widgets::group_box — {home}");
+    let mut colours = Vec::new();
+    if let Some(fill) = drawn_fill(&part) {
+        colours.push(Paint::leaf(
+            "fill",
+            source("group_box.container(NONE).fill"),
+            fill,
+        ));
+    }
+    for (side, width, color) in box_lines(&part) {
+        colours.push(Paint {
+            role: "line",
+            source: source(&format!("group_box.container(NONE).stroke{side}")),
+            ink: Ink::Edge { color, width },
+            zero: String::new(),
+        });
+    }
+    if let Some(color) = native_theme_iced::text_color_of(&g.title(WidgetState::NONE)) {
+        colours.push(Paint::leaf(
+            "title",
+            source("group_box.title(NONE).color"),
+            color,
+        ));
+    }
+    let align = match g.title_align {
+        Some(align) => format!("{align:?}, group_box.title_align"),
+        None => "where reading starts: group_box.title_align unstated".to_owned(),
+    };
+    widget_tooltip(
+        "Group box (native_theme_iced::widgets::group_box)",
+        &colours,
+        &[
+            ("title's side", align.as_str()),
+            (
+                "title's room",
+                "group_box.title_padding inside the line, its bottom down to the content; \
+                 the container's padding where unstated",
+            ),
+            (
+                "content's room",
+                "group_box.container(NONE).padding inside the line, on all four sides \
+                 where there is no title",
+            ),
+            (
+                "unstated",
+                "a theme that states nothing of a group box gives iced_aw's LabeledFrame, \
+                 whose line the title stands in",
+            ),
+        ],
+        &[],
+    )
+}
+
+/// The Widget Info of the Extra page's iced_aw badges.
+fn aw_badge_info(state: &State) -> String {
+    let next = state.shown();
+    let container = next.badge.container(StatusKind::Information);
+    widget_tooltip(
+        "Badge",
+        &aw_paints(
+            state,
+            "styles::aw::badge(Information)",
+            native_theme_iced::styles::aw::badge(next, StatusKind::Information),
+            (
+                "iced_aw::style::badge::primary",
+                iced_aw::style::badge::primary,
+            ),
+            aw_badge_inks,
+            &[(
+                AwStatus::Active,
+                &[
+                    ("fill", "background"),
+                    ("line", "border_color"),
+                    ("label", "text_color"),
+                ],
+            )],
+            &stroke_zero(&container, "badge.container(NONE; variant=Information)"),
+        ),
+        &[
+            (
+                "corners",
+                "badge.container(..).corners, a pill at the badge's one line; iced_aw's \
+                 own where unstated",
+            ),
+            (
+                "label",
+                themed_font_row(
+                    "badge.label(NONE; variant=Information)",
+                    &next.badge.label(StatusKind::Information),
+                )
+                .as_str(),
+            ),
+            (
+                "padding",
+                "badge.container(..).padding inside the line, given by the page round the \
+                 label, as Badge::padding takes one number for four sides; none where \
+                 unstated",
+            ),
+        ],
+        &[(
+            "a badge of more lines",
+            "iced_aw's style is told no height, so it is a pill as well",
+        )],
+    )
+}
+
+/// Why the edge of a picker's panel drawn from `menu.panel`, or from
+/// `popover.panel` where that states no line, is 0 wide where it is.
+fn picker_panel_zero(r: &native_theme::ResolvedTheme) -> String {
+    let menu = r.menu.panel(WidgetState::NONE);
+    if menu.stated.contains(PartStated::STROKE) {
+        stroke_zero(&menu, "menu.panel(NONE)")
+    } else {
+        stroke_zero(&r.popover.panel, "popover.panel")
+    }
+}
+
+/// The Widget Info of the Extra page's iced_aw date pickers.
+fn aw_date_picker_info(state: &State) -> String {
+    let next = state.shown();
+    widget_tooltip(
+        "DatePicker",
+        &aw_paints(
+            state,
+            "styles::aw::date_picker",
+            native_theme_iced::styles::aw::date_picker(next),
+            (
+                "iced_aw::style::date_picker::primary",
+                iced_aw::style::date_picker::primary,
+            ),
+            aw_date_picker_inks,
+            &[
+                (
+                    AwStatus::Active,
+                    &[
+                        ("panel", "background"),
+                        ("panel line", "border_color"),
+                        ("day", "text_color"),
+                        ("day of another month", "text_attenuated_color"),
+                    ],
+                ),
+                (
+                    AwStatus::Selected,
+                    &[
+                        ("chosen day", "day_background"),
+                        ("chosen day's label", "text_color"),
+                    ],
+                ),
+                (
+                    AwStatus::Hovered,
+                    &[
+                        ("hovered day", "day_background"),
+                        ("hovered day's label", "text_color"),
+                    ],
+                ),
+            ],
+            &picker_panel_zero(next),
+        ),
+        &[
+            (
+                "keys",
+                "Left and Right the day before and after, Up and Down the week, once the \
+                 pointer has been over the days; a press on a day of another month shows \
+                 that month",
+            ),
+            (
+                "each field",
+                "has a date of its own: the picker keeps what it was moved to until OK \
+                 hands it to the page",
+            ),
+            ("text size", "typography.body.size, DatePicker::font_size"),
+        ],
+        &[
+            (
+                "names",
+                "English: iced_aw 0.14.1 writes the months and the weekdays itself, and \
+                 takes none from the application",
+            ),
+            (
+                "right to left",
+                "iced_aw never mirrors the columns or the arrows",
+            ),
+            (
+                "days that can't be chosen",
+                "iced_aw has none: every day is a choice",
+            ),
+            (
+                "month menu",
+                "none: the arrows step a month or a year at a time",
+            ),
+            (
+                "holidays, today, the cells",
+                "no colour for a Sunday or for today, and iced_aw lays the cells itself, \
+                 each filled as a pill (calendar.* has no receiver)",
+            ),
+            (
+                "OK and Cancel",
+                "iced's own button in the palette's primary colour: iced_aw takes no \
+                 style for them",
+            ),
+        ],
+    )
+}
+
+/// The Widget Info of the Extra page's iced_aw colour picker.
+fn aw_color_picker_info(state: &State) -> String {
+    let next = state.shown();
+    let panel = stroke_zero(&next.popover.panel, "popover.panel");
+    let bars = stroke_zero(&next.input.field(WidgetState::NONE), "input.field(NONE)");
+    let paints = |rows: &[(&'static str, &'static str)], zero: &str| {
+        aw_paints(
+            state,
+            "styles::aw::color_picker",
+            native_theme_iced::styles::aw::color_picker(next),
+            (
+                "iced_aw::style::color_picker::primary",
+                iced_aw::style::color_picker::primary,
+            ),
+            aw_color_picker_inks,
+            &[(AwStatus::Active, rows)],
+            zero,
+        )
+    };
+    let mut colours = paints(
+        &[("panel", "background"), ("panel line", "border_color")],
+        &panel,
+    );
+    colours.extend(paints(&[("bars' line", "bar_border_color")], &bars));
+    widget_tooltip(
+        "ColorPicker",
+        &colours,
+        &[(
+            "corners",
+            "popover.panel.corners, the bars' input.field(NONE).corners; iced_aw's own \
+             where unstated",
+        )],
+        &[(
+            "OK and Cancel, the text",
+            "iced's own button and text in the palette's colours: iced_aw takes no style \
+             for them",
+        )],
+    )
+}
+
+/// The Widget Info of the Extra page's iced_aw time picker.
+fn aw_time_picker_info(state: &State) -> String {
+    let next = state.shown();
+    widget_tooltip(
+        "TimePicker",
+        &aw_paints(
+            state,
+            "styles::aw::time_picker",
+            native_theme_iced::styles::aw::time_picker(next),
+            (
+                "iced_aw::style::time_picker::primary",
+                iced_aw::style::time_picker::primary,
+            ),
+            aw_time_picker_inks,
+            &[(
+                AwStatus::Active,
+                &[
+                    ("panel", "background"),
+                    ("panel line", "border_color"),
+                    ("text", "text_color"),
+                    ("clock's numbers", "clock_number_color"),
+                    ("clock's hand", "clock_hand_color"),
+                ],
+            )],
+            &stroke_zero(&next.popover.panel, "popover.panel"),
+        ),
+        &[],
+        &[(
+            "the clock",
+            "KDE shows none: its time picker is two number fields. The dots, the hand's \
+             width and the number chosen are iced_aw's own",
+        )],
+    )
+}
+
+/// The Widget Info of the Extra page's iced_aw slide bar.
+fn aw_slide_bar_info(state: &State) -> String {
+    let next = state.shown();
+    let track = next.slider.track(WidgetState::NONE);
+    let source = |home: &str| format!("crate::widgets::slide_bar — {home}");
+    let mut colours = Vec::new();
+    if let Some(fill) = drawn_fill(&track) {
+        colours.push(Paint::leaf(
+            "groove",
+            source("slider.track(NONE).fill"),
+            fill,
+        ));
+    }
+    if let Some(fill) = drawn_fill(&next.slider.active_track(WidgetState::NONE)) {
+        colours.push(Paint::leaf(
+            "part before the value",
+            source("slider.active_track(NONE).fill"),
+            fill,
+        ));
+    }
+    let height = match track.min_size[1] {
+        Some(height) => format!("{}, slider.track(NONE).min_size[1]", px_text(height)),
+        None => "iced_aw's own: slider.track(NONE).min_size[1] unstated".to_owned(),
+    };
+    widget_tooltip(
+        "SlideBar",
+        &colours,
+        &[("height", height.as_str())],
+        &[(
+            "states",
+            "SlideBar has no style and no status: the same at rest, under the pointer and \
+             held",
+        )],
+    )
+}
+
 /// The Widget Info of the Extra page's iced_aw MenuBar and context menu.
 fn aw_menu_info(state: &State) -> String {
     let next = state.shown();
@@ -23178,8 +23643,8 @@ fn aw_selection_list_info(state: &State) -> String {
     )
 }
 
-/// The six `styles::aw::*` functions, on the eight `iced_aw` widgets the
-/// connector's feature enables.
+/// The `styles::aw::*` functions, on the `iced_aw` widgets the connector's
+/// feature enables, and the connector's own group box and side bar.
 fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
     let typography = &next.typography;
@@ -23189,7 +23654,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     let header = section_header(
         "Extra widgets (iced_aw)",
-        "The six styles::aw functions, each through the setter its widget offers",
+        "The styles::aw functions, each through the setter its widget offers",
         state,
     );
 
@@ -23258,6 +23723,164 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         column![title("Card"), card_section]
             .spacing(gap.widget)
             .into(),
+    );
+
+    // ---- Group box, badges, pickers and slide bar ----
+
+    let boxed = |name: &'static str, body: &'static str| -> Element<'a, Message> {
+        let box_ = native_theme_iced::widgets::group_box(next, Some(name), caption(body));
+        box_.unwrap_or_else(|unmapped| {
+            text(format!("The group box is not drawn: {unmapped}"))
+                .body(next)
+                .into()
+        })
+    };
+    let labeled_frame = || {
+        LabeledFrame::new(
+            caption("LabeledFrame"),
+            caption("iced_aw's own frame in the group box's line, which its title stands in."),
+        )
+    };
+    let group_demo = hoverable(
+        UnlistedKey::GroupBox,
+        column![
+            title("Group box (native_theme_iced::widgets::group_box)"),
+            boxed(
+                "Group box",
+                "The title stands inside the line, where the theme puts it."
+            ),
+            native_theme_iced::widgets::labeled_frame(next, labeled_frame())
+                .unwrap_or_else(|_| labeled_frame()),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    let badge = |kind: StatusKind, label: &'static str| {
+        let part = next.badge.container(kind);
+        let line = native_theme_iced::stroke_width_of(&part).unwrap_or_default();
+        let sides = stated_sides(&part, Padding::ZERO);
+        Badge::new(
+            container(text(label).stated(&next.badge.label(kind), typography)).padding(Padding {
+                top: sides.top + line,
+                right: sides.right + line,
+                bottom: sides.bottom + line,
+                left: sides.left + line,
+            }),
+        )
+        .padding(0)
+        .themed_style(
+            native_theme_iced::styles::aw::badge(next, kind),
+            |badge, style| badge.style(style),
+        )
+    };
+    let badge_demo = hoverable(
+        UnlistedKey::AwBadge,
+        column![
+            title("Badge"),
+            row![
+                badge(StatusKind::Information, "New"),
+                badge(StatusKind::Success, "Saved"),
+                badge(StatusKind::Warning, "3 left"),
+                badge(StatusKind::Error, "Failed"),
+            ]
+            .spacing(gap.widget),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    // Each picker's underlay is the button that shows and closes it.
+    let picker_button = |picker: AwPicker, label: String| {
+        button(at_least(
+            text(label).text(&button_label, typography),
+            btn_min,
+        ))
+        .on_press(Message::AwPickerToggled(picker))
+        .themed_style(native_theme_iced::styles::button(next), |b, style| {
+            b.style(style)
+        })
+        .padding(button_pad)
+    };
+    let dates = state.aw_dates.iter().enumerate().map(|(field, &date)| {
+        let picker = AwPicker::Date(field);
+        DatePicker::new(
+            state.aw_picker == Some(picker),
+            date,
+            picker_button(picker, date.to_string()),
+            Message::AwPickerClosed,
+            move |date| Message::AwDateChosen(field, date),
+        )
+        .font_size(typography.body.size_px)
+        .themed_style(
+            native_theme_iced::styles::aw::date_picker(next),
+            |picker, style| picker.style(style),
+        )
+        .into()
+    });
+    let date_demo = hoverable(
+        UnlistedKey::AwDatePicker,
+        column![
+            title("DatePicker (two fields, each with its own date)"),
+            row(dates).spacing(gap.widget),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    let colour_demo = hoverable(
+        UnlistedKey::AwColorPicker,
+        column![
+            title("ColorPicker"),
+            ColorPicker::new(
+                state.aw_picker == Some(AwPicker::Colour),
+                state.aw_colour,
+                picker_button(AwPicker::Colour, color_to_hex(state.aw_colour)),
+                Message::AwPickerClosed,
+                Message::AwColourChosen,
+            )
+            .themed_style(
+                native_theme_iced::styles::aw::color_picker(next),
+                |picker, style| picker.style(style),
+            ),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    let time_demo = hoverable(
+        UnlistedKey::AwTimePicker,
+        column![
+            title("TimePicker"),
+            TimePicker::new(
+                state.aw_picker == Some(AwPicker::Time),
+                state.aw_time,
+                picker_button(AwPicker::Time, state.aw_time.to_string()),
+                Message::AwPickerClosed,
+                Message::AwTimeChosen,
+            )
+            .use_24h()
+            .themed_style(
+                native_theme_iced::styles::aw::time_picker(next),
+                |picker, style| picker.style(style),
+            ),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    let slide_bar = || SlideBar::new(0.0..=100.0, state.aw_slide_bar, Message::AwSlideBarMoved);
+    let slide_demo = hoverable(
+        UnlistedKey::AwSlideBar,
+        column![
+            title("SlideBar"),
+            native_theme_iced::widgets::slide_bar(next, slide_bar())
+                .unwrap_or_else(|_| slide_bar())
+                .width(Length::Fixed(260.0)),
+            caption_text(state, format!("{:.0} %", state.aw_slide_bar), None),
+        ]
+        .spacing(gap.widget)
+        .into(),
     );
 
     // ---- MenuBar and Menu ----
@@ -23738,6 +24361,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         spinner_demo,
         separator_line(next),
         list_demo,
+        separator_line(next),
+        group_demo,
+        badge_demo,
+        separator_line(next),
+        row![date_demo, colour_demo, time_demo].spacing(gap.section),
+        slide_demo,
     ]
     .spacing(gap.section)
     .width(Fill)
@@ -29481,6 +30110,10 @@ mod tests {
         ("toggler", "styles::toggler_over", "switch"),
     ];
 
+    /// The `styles::aw` functions a connector function applies, with it.
+    const AW_DRESSED: &[(&str, &str)] =
+        &[("labeled_frame", "native_theme_iced::widgets::labeled_frame")];
+
     /// Is the constructor at `site` the widget argument of the connector
     /// function that dresses it -- `<function>(resolved, <site>..`, or, on
     /// the 0.8.0 model, `<function>(next, || { <site>..`?
@@ -29596,8 +30229,12 @@ mod tests {
         }
         for function in public_functions(include_str!("../src/mapping/styles/aw.rs")) {
             let next = format!("native_theme_iced::styles::aw::{function}");
+            let applied_by = AW_DRESSED
+                .iter()
+                .filter(|(style, _)| *style == function)
+                .any(|(_, wrapper)| !call_sites(&source, wrapper).is_empty());
             assert!(
-                !call_sites(&source, &next).is_empty(),
+                !call_sites(&source, &next).is_empty() || applied_by,
                 "native_theme_iced::styles::aw::{function} has no call site in the showcase"
             );
         }
@@ -42503,6 +43140,10 @@ mod tests {
         ("Tooltip", &["styles::tooltip"]),
         ("PaneGrid", &["styles::pane_grid"]),
         ("Card", &["styles::aw::card"]),
+        ("Badge", &["styles::aw::badge"]),
+        ("DatePicker", &["styles::aw::date_picker"]),
+        ("ColorPicker", &["styles::aw::color_picker"]),
+        ("TimePicker", &["styles::aw::time_picker"]),
         ("MenuBar / Menu", &["styles::aw::menu"]),
         ("TabBar / Tabs", &["styles::aw::tab_bar"]),
         ("Sidebar", &["styles::aw::sidebar"]),
@@ -43304,6 +43945,30 @@ mod tests {
                         aw_card_inks,
                         call,
                     ),
+                    "styles::aw::badge(Information)" => at(
+                        native_theme_iced::styles::aw::badge(r, StatusKind::Information),
+                        &statuses,
+                        aw_badge_inks,
+                        call,
+                    ),
+                    "styles::aw::date_picker" => at(
+                        native_theme_iced::styles::aw::date_picker(r),
+                        &statuses,
+                        aw_date_picker_inks,
+                        call,
+                    ),
+                    "styles::aw::color_picker" => at(
+                        native_theme_iced::styles::aw::color_picker(r),
+                        &statuses,
+                        aw_color_picker_inks,
+                        call,
+                    ),
+                    "styles::aw::time_picker" => at(
+                        native_theme_iced::styles::aw::time_picker(r),
+                        &statuses,
+                        aw_time_picker_inks,
+                        call,
+                    ),
                     "styles::aw::menu" => at(
                         native_theme_iced::styles::aw::menu(r),
                         &statuses,
@@ -43874,7 +44539,8 @@ mod tests {
                 ("styles::toggler", "off") => Some("is_toggled: false"),
                 ("styles::aw::tab_bar" | "styles::aw::sidebar", "selected") => Some("Active"),
                 ("styles::aw::tab_bar" | "styles::aw::sidebar", "other") => Some("Disabled"),
-                ("styles::aw::selection_list", "selected") => Some("Selected"),
+                ("styles::aw::selection_list", "selected")
+                | ("styles::aw::date_picker", "chosen") => Some("Selected"),
                 _ => None,
             });
         }
