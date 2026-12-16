@@ -439,6 +439,9 @@ impl Showcase {
                 &self.date_picker_state,
                 "Select a date",
             ))
+            .when_some(self.date_field_sample(ui, cx), |page, samples| {
+                page.children(samples)
+            })
             .child(demo::heading(
                 ui,
                 cx,
@@ -542,6 +545,41 @@ impl Showcase {
                     cx,
                     "inputs-select-disabled",
                     &self.disabled_select,
+                    px(260.0),
+                )
+                .self_start()
+                .into_any_element(),
+            ])
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            let _ = (ui, cx);
+            None
+        }
+    }
+
+    /// The connector's date field (KDE's `KDateComboBox`) with its heading;
+    /// none without the theme-drawn widgets.
+    fn date_field_sample(
+        &self,
+        ui: &gpui::Entity<crate::info::InfoRegistry>,
+        cx: &Context<Self>,
+    ) -> Option<Vec<gpui::AnyElement>> {
+        #[cfg(feature = "widgets")]
+        {
+            Some(vec![
+                demo::heading(
+                    ui,
+                    cx,
+                    "inputs-heading-date-field",
+                    "DateField: the platform's date combo box",
+                )
+                .into_any_element(),
+                demo::date_field(
+                    ui,
+                    cx,
+                    "inputs-date-field",
+                    &self.date_field_state,
                     px(260.0),
                 )
                 .self_start()

@@ -2628,6 +2628,61 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
         .instance("groups", "2")
 }
 
+/// `info` with the colours of the closed field a `widgets::DropDown` and a
+/// `widgets::DateField` draw under `r`: its frame, label and arrow.
+#[cfg(feature = "widgets")]
+fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE));
+    info.colors(stated_claim(
+        "fill",
+        "combo_box.field(NONE).fill",
+        fill_of(
+            &r.combo_box.field(WidgetState::NONE),
+            "combo_box.field(NONE).fill",
+        ),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "combo_box.field(NONE).stroke.color",
+        stroke_color_of(&r.combo_box.field(WidgetState::NONE)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "hovered edge",
+        "combo_box.field(HOVER).stroke.color",
+        state_stroke_color_of(&r.combo_box.field(WidgetState::HOVER)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "open edge",
+        "combo_box.field(OPEN).stroke.color",
+        state_stroke_color_of(&r.combo_box.field(WidgetState::OPEN)),
+        width,
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "text",
+        "combo_box.label(NONE).color",
+        text_color_of(&r.combo_box.label(WidgetState::NONE)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "arrow",
+        "combo_box.chevron(NONE).color",
+        icon_color_of(&r.combo_box.chevron(WidgetState::NONE)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "focused arrow",
+        "combo_box.chevron(FOCUSED).color",
+        state_icon_color_of(&r.combo_box.chevron(WidgetState::FOCUSED)),
+        "showcase",
+    ))
+}
+
 /// What `widgets::DropDown` draws under `r` (`demo::select` and the theme
 /// settings' drop-downs): the field, its label and arrow, the open list's
 /// panel and rows; the home `DropDownLook::of` names where the trigger is
@@ -2635,61 +2690,12 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE)?;
-    let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE));
     let home = if r.combo_box.list(WidgetState::NONE).stated.is_empty() {
         "popover.panel"
     } else {
         "combo_box.list"
     };
-    let info = WidgetInfo::new("DropDown")
-        .colors(stated_claim(
-            "fill",
-            "combo_box.field(NONE).fill",
-            fill_of(
-                &r.combo_box.field(WidgetState::NONE),
-                "combo_box.field(NONE).fill",
-            ),
-            "showcase",
-        ))
-        .colors(edge_claim(
-            "edge",
-            "combo_box.field(NONE).stroke.color",
-            stroke_color_of(&r.combo_box.field(WidgetState::NONE)),
-            width,
-            "showcase",
-        ))
-        .colors(edge_claim(
-            "hovered edge",
-            "combo_box.field(HOVER).stroke.color",
-            state_stroke_color_of(&r.combo_box.field(WidgetState::HOVER)),
-            width,
-            "showcase",
-        ))
-        .colors(edge_claim(
-            "open edge",
-            "combo_box.field(OPEN).stroke.color",
-            state_stroke_color_of(&r.combo_box.field(WidgetState::OPEN)),
-            width,
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "text",
-            "combo_box.label(NONE).color",
-            text_color_of(&r.combo_box.label(WidgetState::NONE)),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "arrow",
-            "combo_box.chevron(NONE).color",
-            icon_color_of(&r.combo_box.chevron(WidgetState::NONE)),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "focused arrow",
-            "combo_box.chevron(FOCUSED).color",
-            state_icon_color_of(&r.combo_box.chevron(WidgetState::FOCUSED)),
-            "showcase",
-        ))
+    let info = drop_down_field(WidgetInfo::new("DropDown"), r)
         .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed)")
         .config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"))
         .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
@@ -3344,6 +3350,113 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
         .not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through (time/calendar.rs, Calendar)")
         .not_themeable("month navigation", "ChevronLeft and ChevronRight built inline with no setter (time/calendar.rs, Calendar)")
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
+}
+
+/// What `widgets::DateField` draws under `native`: its closed field, and the
+/// calendar it opens, put together from `calendar` and the parts of a list,
+/// a tool button, a field and a menu.
+#[cfg(feature = "widgets")]
+pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let drawn = native
+        .filter(|r| native_theme_gpui::widgets::DropDownLook::of(r, WidgetState::NONE).is_ok());
+    let info = match drawn {
+        Some(r) => drop_down_field(WidgetInfo::new("DateField"), r),
+        None => select(t, native).variant("DateField"),
+    };
+    let info = info
+        .config("drawn by", "native_theme_gpui::widgets::DateField over a DateFieldState: the closed field a DropDown's, the calendar ours over gpui-base's CalendarState in menu.panel's frame, appearing and leaving as a menu does (native-theme-gpui/widgets/date_field.rs, DateField; native-theme-gpui/widgets/popup.rs, Popup)")
+        .config("keys", "closed, Up and Down a day on and back, Page Up and Page Down a month, Space, Alt+Down and F4 open; in the grid the arrows a day and a week, N today, Enter takes the date; Escape closes and keeps the date there was (native-theme-gpui/widgets/date_field.rs, DateFieldState::field_key, DateFieldState::grid_key)")
+        .instance("locale", "this showcase's: DateLocale's default, the week from Monday, English names, ISO 8601 dates and weeks; an application gives its own");
+    let Some(r) = native else {
+        return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
+    };
+    let info = info
+        .colors(stated_claim(
+            "days' ground",
+            "colors.view.background",
+            r.colors.view.background.map(stated),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "weekday names",
+            "colors.window.foreground",
+            r.colors.window.foreground.map(stated),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "day",
+            "list.item_label(NONE).color",
+            text_color_of(&r.list.item_label(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "chosen day",
+            "list.item_label(SELECTED).color",
+            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "chosen day's highlight",
+            "list.highlight(SELECTED).fill",
+            fill_of(
+                &r.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's day",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today, in bold",
+            "link.label(VISITED).color",
+            text_color_of(&r.link.label(WidgetState::VISITED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "Sundays and free days' names",
+            "calendar.holiday",
+            r.calendar.holiday.map(stated),
+            "showcase",
+        ));
+    let metric = |v: Option<f32>, home: &str, own: &str| match v {
+        Some(v) => format!("{home}, {}px", px_text(v)),
+        None => format!("{own}: {home} is not stated"),
+    };
+    let info = info
+        .config("row height", metric(r.calendar.cell_min_height, "calendar.cell_min_height", "a list row's"))
+        .config("column width", format!("the seventh part of the calendar's, at least the widest weekday name in bold and {}", metric(r.calendar.cell_extra_width, "calendar.cell_extra_width", "nothing more")))
+        .config("highlight's inset", match &r.calendar.highlight_margin {
+            Some(m) => format!("calendar.highlight_margin, {}px above, {}px right, {}px below, {}px left", px_text(m.top), px_text(m.right), px_text(m.bottom), px_text(m.left)),
+            None => "list.highlight's margin: calendar.highlight_margin is not stated".to_owned(),
+        });
+    if r.calendar.holiday.is_some() {
+        info
+    } else {
+        info.not_themeable(
+            "free days",
+            "lettered as the other days: the theme states no calendar.holiday",
+        )
+    }
+}
+
+/// The time field `widgets::TextField::time` draws under `r`:
+/// [`framed_field`]'s frame, letters and ring round gpui-base's `TimeField`.
+#[cfg(feature = "widgets")]
+pub fn framed_time(r: &NtTheme) -> WidgetInfo {
+    framed_field(WidgetInfo::new("TimeField"), r, false)
+        .color(claim(
+            "edited part",
+            "colors.text_selection.background",
+            stated(r.colors.text_selection.background),
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::TextField::time: gpui-base's TimeField in input.field's frame, the part being edited filled and lettered as selected text (native-theme-gpui/widgets/text_field.rs, time_field)")
+        .not_themeable("figures", "tabular figures, a font feature the field sets itself, as gpui-component's does (native-theme-gpui/widgets/text_field.rs, tabular_figures)")
+        .instance("value", "none until one is typed: TimeFieldState::new holds no time (gpui-base/time_field.rs, TimeFieldState::new)")
 }
 
 /// The Inputs page's `TimeField` (GPUI Kit 0.7 spec §8.3), enabled and empty: a field of

@@ -271,6 +271,76 @@ fn the_field_ring_after_a_click_and_a_key(cx: &mut TestAppContext) {
     }
 }
 
+/// A time field has the single-line field's frame, line and height; the
+/// part being edited is filled as selected text, and the keys edit it.
+#[gpui::test]
+fn a_time_field_is_framed_as_a_text_field(cx: &mut TestAppContext) {
+    use gpui_component::time_field::TimeFieldState;
+
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let held: Rc<RefCell<Option<Entity<TimeFieldState>>>> = Rc::default();
+        let kept = held.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |window, cx| {
+                let time = window.use_keyed_state("time", cx, TimeFieldState::new);
+                let text = window.use_keyed_state("text", cx, InputState::new);
+                *kept.borrow_mut() = Some(time.clone());
+                let mut input = Input::new(&text);
+                if let Some(Ok(style)) =
+                    ThemeSource::of(cx).map(|ThemeSource::Next(r)| crate::geometry::input(r))
+                {
+                    gpui::Refineable::refine(gpui::Styled::style(&mut input), &style);
+                }
+                div()
+                    .w(px(200.))
+                    .child(
+                        div()
+                            .debug_selector(|| FIELD.into())
+                            .child(TextField::time(&time)),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "text".into())
+                            .child(TextField::input(&text, input)),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let state = held.borrow().clone().expect("the field was built");
+        let (field, text) = (bounds(cx, FIELD), bounds(cx, "text"));
+        assert_eq!(field.size, text.size, "as high as a text field");
+        let part = r.input.field(WidgetState::NONE);
+        let fill = crate::fill_color(&part);
+        let selection = crate::hsla(r.colors.text_selection.background);
+        let quads = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| {
+                let b = field.scale(window.scale_factor());
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| b.contains(&q.bounds.center()))
+                    .filter_map(|q| q.background.as_solid())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let rest = quads(cx);
+        assert!(rest.iter().any(|c| Some(*c) == fill), "{rest:?}");
+        assert!(!rest.contains(&selection), "no part is edited");
+
+        cx.simulate_click(centre(field), Modifiers::default());
+        redraw(cx);
+        assert!(quads(cx).contains(&selection), "the first part is edited");
+        cx.simulate_keystrokes("0 9 3 0");
+        assert_eq!(
+            cx.update(|_, cx| state.read(cx).time()),
+            jiff::civil::time(9, 30, 0, 0)
+        );
+    }
+}
+
 /// K162: kde-breeze shows a focused field by its line, in DecorationFocus
 /// (`input.field(FOCUSED)`'s stroke, #3daee9 in light, platform-facts.md
 /// §2.4), after a click and after a key, and draws no ring round it:

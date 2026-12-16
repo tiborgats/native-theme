@@ -861,6 +861,40 @@ fn current_page_fill(t: &Theme) -> ColorClaim {
     }
 }
 
+/// The page buttons `widgets::Pagination` draws under `r`, on `page` of
+/// `pages`, `compact` or not: the theme's flat buttons. Their colours are
+/// lines, not claims: the claim gates read no query with axis values.
+#[cfg(feature = "widgets")]
+pub fn drawn_pagination(r: &NtTheme, compact: bool, page: usize, pages: usize) -> WidgetInfo {
+    use native_theme::ButtonQuery;
+    let look = |state: WidgetState, at: &str| {
+        let body = r.button.body(ButtonQuery::flat().state(state));
+        let colour = |c: Option<gpui::Hsla>| match c {
+            Some(c) => super::as_rgba(c).to_string(),
+            None => "none".to_owned(),
+        };
+        let fill = fill_of(&body, "button.body.fill").ok().flatten();
+        format!(
+            "button.body({at}; variant=Flat): fill {}, edge {}",
+            colour(fill),
+            colour(stroke_color_of(&body))
+        )
+    };
+    let info = WidgetInfo::new("Pagination");
+    let info = if compact {
+        info.variant("compact")
+    } else {
+        info.config("current page", look(WidgetState::CHECKED, "CHECKED"))
+            .config("gap button", "lists the pages it stands for, at most 100 of them, in a menu of menu.panel and menu.item (native-theme-gpui/widgets/pagination.rs, Pagination; native-theme-gpui/widgets/popup.rs, choice_menu)")
+    };
+    info.config("drawn by", "native_theme_gpui::widgets::Pagination: native_theme_gpui::widgets::Button in the Flat variant for each page and arrow, the current page's checked, on gpui-base's PaginationState (native-theme-gpui/widgets/pagination.rs, Pagination)")
+        .config("other pages", look(WidgetState::NONE, "NONE"))
+        .config("hovered", look(WidgetState::HOVER, "HOVER"))
+        .not_themeable("own icons", "gpui-component's chevrons and its ellipsis, in each button's text colour: the model states no arrow for page buttons (native-theme-gpui/widgets/pagination.rs, Pagination)")
+        .instance("page", format!("{page} of {pages}"))
+        .instance("click", "a page or an arrow moves to that page; the showcase keeps it, and both Paginations follow it")
+}
+
 /// A `Pagination` on `page` of `pages`, `compact` or not. `gap` is whether
 /// the showcase refined its gap with `geometry::widget_gap`, whose line is
 /// recorded where `demo::pagination` applies it.

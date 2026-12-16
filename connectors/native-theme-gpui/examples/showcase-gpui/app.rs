@@ -580,6 +580,9 @@ pub(crate) struct Showcase {
     /// The Inputs page's colour field.
     #[cfg(feature = "widgets")]
     pub(crate) color_field_state: Entity<native_theme_gpui::widgets::ColorFieldState>,
+    /// The Inputs page's date field.
+    #[cfg(feature = "widgets")]
+    pub(crate) date_field_state: Entity<native_theme_gpui::widgets::DateFieldState>,
     pub(crate) input_group_state: Entity<InputState>,
     pub(crate) input_group_button_state: Entity<InputState>,
     pub(crate) input_group_textarea_state: Entity<TextareaState>,
@@ -1681,6 +1684,10 @@ impl Showcase {
             )
         });
 
+        #[cfg(feature = "widgets")]
+        let date_field_state =
+            cx.new(|cx| native_theme_gpui::widgets::DateFieldState::new(window, cx));
+
         let palette_state = cx.new(|cx| CommandState::new(window, cx));
 
         let input_group_state = cx.new(|cx| {
@@ -2135,6 +2142,8 @@ impl Showcase {
             disabled_select,
             #[cfg(feature = "widgets")]
             color_field_state,
+            #[cfg(feature = "widgets")]
+            date_field_state,
             input_group_state,
             input_group_button_state,
             input_group_textarea_state,

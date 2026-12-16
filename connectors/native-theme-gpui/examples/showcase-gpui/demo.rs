@@ -6504,14 +6504,43 @@ pub(crate) fn speech_indicator(
     InfoExt::info(button, ui, id, indicator_info).debug_selector(move || id.into())
 }
 
-/// A `TimeField` over `state` (GPUI Kit 0.7 spec §8.3), upstream's own: the theme states
-/// no time-field geometry, so its size and radius are upstream's.
+/// A date field over `state`, its calendar the theme's (`DateField`).
+#[cfg(feature = "widgets")]
+pub(crate) fn date_field(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<widgets::DateFieldState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    div()
+        .w(width)
+        .child(
+            widgets::DateField::new(state)
+                .placeholder("Select a date")
+                .accessibility_label("Date")
+                .w_full(),
+        )
+        .info(ui, id, info::inputs::date_field(cx.theme(), resolved(cx)))
+        .debug_selector(move || id.into())
+}
+
+/// A time field over `state` (GPUI Kit 0.7 spec §8.3): the connector's, framed by the
+/// theme's text field, where that frame can be drawn; else upstream's own,
+/// its size and radius upstream's.
 pub(crate) fn time_field(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     state: &Entity<TimeFieldState>,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx).filter(|r| framed(r, FramedField::Line)) {
+        return div()
+            .child(widgets::TextField::time(state))
+            .info(ui, id, info::inputs::framed_time(r).geometry("input"))
+            .debug_selector(move || id.into());
+    }
     TimeField::new(state)
         .info(ui, id, info::inputs::time_field(cx.theme()))
         .debug_selector(move || id.into())
@@ -6848,6 +6877,34 @@ pub(crate) fn pagination(
         compact,
         gap,
     } = spec;
+    // Under a native theme, the connector's page buttons: the theme's flat
+    // buttons, where gpui-component's take no look from outside.
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx).filter(|r| {
+        let flat = native_theme::ButtonQuery::flat();
+        widgets::ButtonLook::of(r, flat, false).is_ok()
+    }) {
+        let mut pagination_info = info::data::drawn_pagination(r, compact, page, pages);
+        let pagination = widgets::Pagination::new(id)
+            .current_page(page)
+            .total_pages(pages)
+            .on_change(move |page, window, cx| on_click(&page, window, cx));
+        let pagination = if compact {
+            pagination.compact()
+        } else {
+            pagination
+        };
+        let pagination = match gap {
+            Some(gap) => {
+                pagination_info = pagination_info.geometry("widget_gap");
+                pagination.gap(gap)
+            }
+            None => pagination,
+        };
+        return pagination
+            .info(ui, id, pagination_info)
+            .debug_selector(move || id.into());
+    }
     let mut pagination_info =
         info::data::pagination(cx.theme(), compact, page, pages, gap.is_some());
     let pagination = Pagination::new(id)
