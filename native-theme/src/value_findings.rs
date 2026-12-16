@@ -596,6 +596,7 @@ impl Within {
                 "blend_mode",
                 "defined_size",
                 "centre_baseline",
+                "line_gap",
             ],
             Self::Icon => &[
                 "size",

@@ -660,6 +660,8 @@ sparse! {
         /// `centre_baseline`, applied after every other property, so after
         /// those of the face and the size, which clear it.
         centre_baseline: opt f32,
+        /// `line_gap`, applied as `centre_baseline` is.
+        line_gap: opt f32,
     }
 }
 
@@ -679,6 +681,7 @@ impl TextPatch {
             self.decoration.map(TextProp::Decoration),
             self.blend_mode.map(TextProp::BlendMode),
             self.centre_baseline.map(TextProp::CentreBaseline),
+            self.line_gap.map(TextProp::LineGap),
         ]
         .into_iter()
         .flatten()
@@ -707,6 +710,9 @@ impl TextPatch {
         }
         if let Some(offset) = &self.centre_baseline {
             check::finite(&at("centre_baseline"), offset)?;
+        }
+        if let Some(gap) = &self.line_gap {
+            check::finite(&at("line_gap"), gap)?;
         }
         Ok(())
     }
@@ -2011,7 +2017,8 @@ impl Finite for TextProp {
             Self::SizePx(value)
             | Self::LineHeight(value)
             | Self::LetterSpacing(value)
-            | Self::CentreBaseline(value) => value.is_finite(),
+            | Self::CentreBaseline(value)
+            | Self::LineGap(value) => value.is_finite(),
             Self::OpticalSize(size) => size.all_finite(),
             Self::Decoration(decoration) => {
                 decoration.color.all_finite() && decoration.thickness.all_finite()
@@ -2297,6 +2304,7 @@ impl Rescale {
             if let Some((_, new)) = family {
                 if *new != slot.family {
                     slot.centre_baseline = None;
+                    slot.line_gap = None;
                 }
                 slot.family = new.clone();
                 slot.stated |= TextStated::FAMILY;
@@ -2431,17 +2439,20 @@ impl Rescaled for TextStyle {
 
     /// The family, where it is stated and one the walk replaces. A text that
     /// states none is drawn in the body's family: where the walk replaces
-    /// that, the baseline offset, which belongs to the old face, is cleared.
+    /// that, the baseline offset and the line gap, which belong to the old
+    /// face, are cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
             if rescale.ui.as_ref().is_some_and(|(old, new)| old != new) {
                 self.centre_baseline = None;
+                self.line_gap = None;
             }
             return;
         }
         if let Some(new) = rescale.family(&self.family) {
             if *new != self.family {
                 self.centre_baseline = None;
+                self.line_gap = None;
             }
             self.family = new.clone();
         }
@@ -2455,11 +2466,11 @@ impl Rescaled for TextStyle {
         }
     }
 
-    /// A rule's baseline offset goes where the walk replaces the face it
-    /// belongs to: the rule's own family, else the base's, else the body's
-    /// (in which a text that states no family is drawn).
+    /// A rule's baseline offset and line gap go where the walk replaces the
+    /// face they belong to: the rule's own family, else the base's, else the
+    /// body's (in which a text that states no family is drawn).
     fn kept(rescale: &Rescale, base: &Self, own: &[TextProp], prop: &TextProp) -> bool {
-        if !matches!(prop, TextProp::CentreBaseline(_)) {
+        if !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_)) {
             return true;
         }
         let family = own

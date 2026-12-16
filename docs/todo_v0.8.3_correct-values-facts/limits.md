@@ -246,7 +246,8 @@ D37).
 |---|---|---|---|---|---|---|---|---|
 | presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's; where the bold face of the UI or the menu font is not found or cannot be read, the breadcrumb's bold last part, the badge and the menu's bold section label are centred by the regular face (K184: the bold face's ascent and descent equal to the regular's at the eleven fonts measured) | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
 | presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
-| presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
+| the connectors' labels and text areas | Lines of a paragraph follow at the line height alone | E | In a face with a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open until each connector lays the labels of its own widgets and its text area by it | connectors | M | NEW | K175; design run 15, Q3 (measured) | 0.8.3 |
+| the connectors' toolkit-drawn text | A text of several lines that a toolkit's own widget lays keeps `line_height`, without `line_gap` | U | No toolkit of the three has a setting for what stands between two lines apart from the line itself; shows only in a face with a gap. Qt Quick's `Text` with a gap was not measured | gpui, egui, iced | - | K175 | design run 15, Q3 | - |
 
 ## The KDE specification's widget heights by font (design run 5, 2026-12-15)
 
@@ -326,10 +327,10 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | E | 134 | 84 | 35 | 37 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 4 | 1 | 0 | 0 | 0 |
+| U | 5 | 1 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 26 | 4 | 0 | 1 | 0 |
-| all | 206 | 110 | 51 | 42 | 12 |
+| all | 207 | 110 | 51 | 42 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

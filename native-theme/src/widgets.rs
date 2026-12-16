@@ -139,6 +139,9 @@ pub struct ButtonWidget {
     /// even number of logical pixels in height and in width; beside an icon
     /// the larger of the rounded box and the icon counts. `None` where no
     /// source states it: the box is as large as its lines.
+    ///
+    /// The lines' height before it is rounded is the label's `line_height` for
+    /// each line and its [`line_gap`](crate::TextStyle::line_gap) between two.
     pub even_label_box: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,

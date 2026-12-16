@@ -138,7 +138,8 @@
       "defined_size": {
         "pt": 13.5
       },
-      "centre_baseline": 6.984375
+      "centre_baseline": 6.984375,
+      "line_gap": 0.0
     },
     "title2": null,
     "title3": null,
@@ -150,7 +151,8 @@
       "defined_size": {
         "pt": 12.0
       },
-      "centre_baseline": 6.203125
+      "centre_baseline": 6.203125,
+      "line_gap": 0.0
     },
     "body": {
       "family": "Noto Sans",
@@ -162,7 +164,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "callout": null,
     "subheadline": null,
@@ -173,7 +176,8 @@
       "defined_size": {
         "pt": 8.0
       },
-      "centre_baseline": 4.265625
+      "centre_baseline": 4.265625,
+      "line_gap": 0.0
     },
     "monospace": {
       "family": "Hack",
@@ -185,7 +189,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 4.5
+      "centre_baseline": 4.5,
+      "line_gap": 0.0
     },
     "line_height_multiplier": 1.36,
     "fallbacks": [],
@@ -409,7 +414,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "caption_button": {
       "base": {}
@@ -811,7 +817,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1337,7 +1344,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1654,7 +1662,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1916,7 +1925,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -2216,7 +2226,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -2647,7 +2658,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4182,7 +4194,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4354,7 +4367,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4822,7 +4836,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5201,7 +5216,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "separator": {}
   },
@@ -5367,7 +5383,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5519,7 +5536,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5893,7 +5911,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6013,7 +6032,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6187,7 +6207,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     }
   },
   "dialog": {
@@ -6262,7 +6283,8 @@
       "defined_size": {
         "pt": 13.5
       },
-      "centre_baseline": 6.984375
+      "centre_baseline": 6.984375,
+      "line_gap": 0.0
     },
     "body": {
       "family": "Noto Sans",
@@ -6274,7 +6296,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "icon": {
       "size": 64.0
@@ -6340,7 +6363,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     }
   },
   "spinner": {
@@ -6455,7 +6479,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6551,7 +6576,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6693,7 +6719,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6834,7 +6861,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6995,7 +7023,8 @@
         "defined_size": {
           "pt": 8.0
         },
-        "centre_baseline": 4.265625
+        "centre_baseline": 4.265625,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -7253,7 +7282,8 @@
       "defined_size": {
         "pt": 11.0
       },
-      "centre_baseline": 5.8203125
+      "centre_baseline": 5.8203125,
+      "line_gap": 0.0
     },
     "cell_min_height": 24.0,
     "cell_extra_width": 2.0,

@@ -1146,7 +1146,9 @@ fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> boo
 /// ascender and descender where the table has 10 bytes and they are not
 /// both 0; then, where OS/2 has 78 bytes, its typo ascender and descender
 /// where `fsSelection` has `USE_TYPO_METRICS` (bit 7), else its win ascent
-/// and descent, each pair taken only where it is not 0 and 0. `None` where
+/// and descent, each pair taken only where it is not 0 and 0; the line gap
+/// is the one beside the pair taken, `hhea`'s `lineGap` or OS/2's
+/// `sTypoLineGap`, and 0 with the win pair. `None` where
 /// the face has embedded bitmaps (`bitmaps`: an `EBLC`, `CBLC` or `bdat`
 /// table, where Qt keeps FreeType's own metrics), where neither table gives
 /// a pair (FreeType's again), and where `head` gives no units per em or 0.
@@ -1165,25 +1167,25 @@ fn qt_line_metrics(
     let units_per_em = head
         .and_then(|head| be_u16(head, 18))
         .filter(|units| *units > 0)?;
-    let pair =
-        |ascent: i32, descent: i32| (ascent != 0 || descent != 0).then_some((ascent, descent));
+    let pair = |ascent: i32, descent: i32, line_gap: i32| {
+        (ascent != 0 || descent != 0).then(|| {
+            super::FaceLineMetrics::new(units_per_em, ascent, descent).with_line_gap(line_gap)
+        })
+    };
+    let signed = |table: &[u8], at: usize| be_i16(table, at).map(i32::from);
     let from_hhea = hhea.filter(|t| t.len() >= 10).and_then(|t| {
-        let ascent = be_i16(t, 4)?;
-        let descent = be_i16(t, 6)?;
-        pair(i32::from(ascent), i32::from(descent).saturating_neg())
+        let descender = signed(t, 6)?;
+        pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
     });
     let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
         if be_u16(t, 62)? & USE_TYPO_METRICS != 0 {
-            pair(
-                i32::from(be_i16(t, 68)?),
-                i32::from(be_i16(t, 70)?).saturating_neg(),
-            )
+            let descender = signed(t, 70)?;
+            pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
         } else {
-            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?))
+            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
         }
     });
-    let (ascent, descent) = from_os2.or(from_hhea)?;
-    Some(super::FaceLineMetrics::new(units_per_em, ascent, descent))
+    from_os2.or(from_hhea)
 }
 
 /// The big-endian `u16` at `at` in `table`.
