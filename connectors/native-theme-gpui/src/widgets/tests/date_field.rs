@@ -180,6 +180,57 @@ fn an_undrawable_transition_keeps_the_panel(cx: &mut TestAppContext) {
     assert!(!shown(cx, "date-calendar"), "gone at once");
 }
 
+/// Every way in and out a panel of ours plays is named by its home where
+/// nothing can draw its curve.
+#[gpui::test]
+fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
+    use native_theme::{ComboBoxRule, MenuRule, PartPatch, ResolvedTheme, ThemePatch, Transition};
+    type Spoil = fn(&mut ResolvedTheme, Transition);
+    fn fades(t: Transition) -> PartPatch {
+        PartPatch::new().transition(Some(t))
+    }
+    let cases: [(&str, Spoil); 8] = [
+        ("menu.panel.transition", |r, t| {
+            r.apply_patch(&ThemePatch::new().menu(MenuRule::new().panel(fades(t))));
+        }),
+        ("menu.exit_transition", |r, t| {
+            r.menu.exit_transition = Some(t)
+        }),
+        ("combo_box.list.transition", |r, t| {
+            r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().list(fades(t))));
+        }),
+        ("combo_box.list_exit_transition", |r, t| {
+            r.combo_box.list_exit_transition = Some(t);
+        }),
+        ("popover.panel.transition", |r, t| {
+            r.popover.panel.transition = Some(t);
+        }),
+        ("tooltip.panel.transition", |r, t| {
+            r.tooltip.panel.transition = Some(t);
+        }),
+        ("tooltip.exit_transition", |r, t| {
+            r.tooltip.exit_transition = Some(t);
+        }),
+        ("dialog.exit_transition", |r, t| {
+            r.dialog.exit_transition = Some(t);
+        }),
+    ];
+    let undrawable = Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Steps(0),
+    };
+    for (home, spoil) in cases {
+        let mut r = kde();
+        spoil(&mut r, undrawable);
+        let named: Vec<_> = crate::widgets::transitions_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect();
+        assert_eq!(named, [home]);
+    }
+}
+
 /// Nor does the panel's own: the calendar, a menu and a list's rows keep
 /// what the theme states of them, and the transitions are named.
 #[gpui::test]

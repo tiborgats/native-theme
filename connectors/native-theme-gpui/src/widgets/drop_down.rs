@@ -29,7 +29,8 @@ use native_theme::{
     ResolvedTheme, TextStyle, WidgetState,
 };
 
-use super::frame::{FramePointer, pointer_area};
+use super::frame::{Fade, FramePointer, Motion, pointer_area};
+use super::popup::Inert;
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
     ThemeSource, focus_seen, keys,
@@ -254,6 +255,10 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// The list's height when it opened above its trigger, kept as its
     /// least height while it is open.
     held: Rc<Cell<Option<Pixels>>>,
+    /// How the list comes and goes.
+    fade: Fade,
+    /// Closed, the list still on its way out.
+    leaving: bool,
     on_change: Option<ChangeHandler<D>>,
     takes: Option<TakesRow<D>>,
     /// What the items set anew take over from those before: a colour
@@ -325,6 +330,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             trigger: Bounds::default(),
             side: Rc::default(),
             held: Rc::default(),
+            fade: Fade::default(),
+            leaving: false,
             on_change: None,
             takes: None,
             keeps: None,
@@ -450,12 +457,15 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         });
     }
 
-    fn clear_query(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Clears the search; whether there was one.
+    fn clear_query(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.list.update(cx, |list, cx| {
-            if !list.delegate().query.is_empty() {
+            let searched = !list.delegate().query.is_empty();
+            if searched {
                 list.set_query("", window, cx);
             }
-        });
+            searched
+        })
     }
 
     /// Puts each chosen value back on its row in the whole list: a multiple
@@ -496,9 +506,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return;
         }
         self.open = open;
-        self.side.set(None);
-        self.held.set(None);
+        let left = std::mem::replace(&mut self.leaving, !open);
         if open {
+            if !left {
+                self.fade = Fade::default();
+            }
+            self.side.set(None);
+            self.held.set(None);
             self.popover = Some(GlobalState::register_deferred_popover(cx));
             let cursor = self.selection.first().map(|(ix, _)| *ix);
             self.list.update(cx, |list, cx| {
@@ -511,6 +525,31 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.popover = None;
         }
         cx.notify();
+    }
+
+    /// How much of the list is drawn in this frame, open or on its way out;
+    /// `None` where none of it is. It comes over its panel's `transition`
+    /// and goes over `combo_box.list_exit_transition`, gpui-component's
+    /// panel at once.
+    fn share(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<f32> {
+        if !(self.open || self.leaving) {
+            return None;
+        }
+        let motion = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+            let (part, home) = panel_part(r);
+            PartFrame::new(&part, home).ok()?;
+            Motion::drawn(if self.leaving {
+                r.combo_box.list_exit_transition
+            } else {
+                part.transition
+            })
+        });
+        let share = self.fade.sample(self.leaving, motion, window, cx);
+        if share.is_none() {
+            self.leaving = false;
+            self.current_on_choice(window, cx);
+        }
+        share
     }
 
     /// Opens the list, or closes it where it is open.
@@ -528,15 +567,25 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.focus.focus(window, cx);
     }
 
-    /// Closes the list without a choice: the current row back on the
-    /// chosen one, the search cleared.
+    /// Closes the list without a choice and clears the search. It goes as it
+    /// was drawn last, its current row too, which is the chosen one again
+    /// once it is gone ([`Self::share`]) or open anew ([`Self::set_open`]);
+    /// after a search, whose end brings other rows, it is gone at once.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.clear_query(window, cx);
+        let searched = self.clear_query(window, cx);
         self.reindex(cx);
+        self.set_open(false, window, cx);
+        if searched {
+            self.leaving = false;
+            self.current_on_choice(window, cx);
+        }
+    }
+
+    /// Puts the current row back on the first chosen one.
+    fn current_on_choice(&self, window: &mut Window, cx: &mut Context<Self>) {
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.list
             .update(cx, |list, cx| list.set_selected_index(cursor, window, cx));
-        self.set_open(false, window, cx);
     }
 
     /// The user chose the row `ix`: a single choice takes it alone and
@@ -576,7 +625,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if self.multiple {
             self.sync(Some(ix), window, cx);
         } else {
-            self.clear_query(window, cx);
+            let searched = self.clear_query(window, cx);
             let at = self
                 .list
                 .read(cx)
@@ -589,6 +638,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             }
             self.sync(Some(at), window, cx);
             self.set_open(false, window, cx);
+            self.leaving &= !searched;
             if let Some(input) = self.edit.clone() {
                 let title = item.title();
                 input.update(cx, |input, cx| input.set_value(title, window, cx));
@@ -1006,14 +1056,6 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             let _ = owner.update(cx, |state, cx| {
                 state.choose(ix, window, cx);
             });
-        });
-    }
-
-    fn cancel(&mut self, window: &mut Window, cx: &mut Context<ListState<Self>>) {
-        let owner = self.owner.clone();
-        window.defer(cx, move |window, cx| {
-            // As in `confirm`.
-            let _ = owner.update(cx, |state, cx| state.dismiss(window, cx));
         });
     }
 }
@@ -1548,6 +1590,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         });
         let id =
             id.unwrap_or_else(|| ElementId::from(("native-drop-down", state.entity_id().as_u64())));
+        let share = state.update(cx, |s, cx| s.share(window, cx));
         let (open, focus, title, bounds) = {
             let s = state.read(cx);
             (s.open, s.focus.clone(), s.title(), s.trigger)
@@ -1627,7 +1670,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             window,
             cx,
         );
-        let panel = open.then(|| panel(&state, &id, theme, search_placeholder, bounds, cx));
+        let panel =
+            share.map(|share| panel(&state, &id, theme, search_placeholder, (bounds, share), cx));
         div()
             .relative()
             .refine_style(&style)
@@ -1743,6 +1787,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let id = id.unwrap_or_else(|| {
             ElementId::from(("native-editable-drop-down", state.entity_id().as_u64()))
         });
+        let share = state.update(cx, |s, cx| s.share(window, cx));
         let (open, bounds, title) = {
             let s = state.read(cx);
             (s.open, s.trigger, s.title())
@@ -1856,7 +1901,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 })
             })
             .child(field);
-        let panel = open.then(|| panel(&state, &id, theme, None, bounds, cx));
+        let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
         div()
             .relative()
             .refine_style(&style)
@@ -2565,24 +2610,25 @@ fn fallback(
         .into_any_element()
 }
 
-/// The open list of the drop-down over `state`, placed by its trigger's
-/// `bounds`.
+/// The list of the drop-down over `state`, open or on its way out, placed by
+/// its trigger's bounds and drawn at a share of its opacity.
 fn panel<D: SearchableListDelegate>(
     state: &Entity<DropDownState<D>>,
     id: &ElementId,
     theme: Option<&ResolvedTheme>,
     search_placeholder: Option<SharedString>,
-    bounds: Bounds<Pixels>,
+    (bounds, share): (Bounds<Pixels>, f32),
     cx: &App,
 ) -> AnyElement {
     let s = state.read(cx);
+    let leaving = s.leaving;
     let (list, side, held) = (s.list.clone(), s.side.clone(), s.held.clone());
     let swatch = list.read(cx).delegate().swatch;
     let part = theme.map(panel_part);
     let frame = part
         .as_ref()
         .and_then(|(part, home)| PartFrame::new(part, home).ok())
-        .map(|frame| frame.appearing((id.clone(), "panel")));
+        .map(|frame| frame.shown_by(share));
     let (margin, inset) = match (&part, &frame) {
         (Some((part, home)), Some(_)) => {
             let side = |bit: PartStated, v: f32| {
@@ -2664,9 +2710,44 @@ fn panel<D: SearchableListDelegate>(
             .child(content)
             .into_any_element(),
     };
+    let popup = div().id((id.clone(), "popup"));
+    let surface = if leaving {
+        popup
+            .debug_selector(|| "native-drop-down-vanishing".into())
+            .child(Inert(surface))
+    } else {
+        answering(popup, state).child(surface)
+    };
+    let placement = side.get().unwrap_or(Placement::Bottom);
+    let offset = if placement == Placement::Top { mb } else { mt };
+    let positioner = Positioner::side(anchor)
+        .placement(placement)
+        .align(Align::Start)
+        .offset(px(offset))
+        .on_position(move |position| {
+            if side.get().is_none() {
+                side.set(position.placement);
+            }
+        })
+        .child(surface);
+    let layer = deferred(positioner).with_priority(gpui_base::POPUP_PRIORITY);
+    #[cfg(feature = "gpui-fast")]
+    let layer = if gpui_base::popups_beyond_window(cx) {
+        layer.beyond_window()
+    } else {
+        layer
+    };
+    layer.into_any_element()
+}
+
+/// `popup` as the surface of `state`'s open list, with its keys and what a
+/// press outside it does.
+fn answering<D: SearchableListDelegate>(
+    popup: gpui::Stateful<Div>,
+    state: &Entity<DropDownState<D>>,
+) -> gpui::Stateful<Div> {
     let dismiss = state.clone();
-    let surface = div()
-        .id((id.clone(), "popup"))
+    popup
         .debug_selector(|| "native-drop-down-panel".into())
         .key_context(keys::DROP_LIST)
         .occlude()
@@ -2674,10 +2755,17 @@ fn panel<D: SearchableListDelegate>(
         .on_mouse_down_out(move |_, window, cx| {
             dismiss.update(cx, |s, cx| s.dismiss(window, cx));
         })
-        .on_action(|_: &gpui_base::actions::Cancel, _, _| {})
-        // Before component's `List`, which wraps round at its ends
+        // Before component's `List`, which takes its current row away on
+        // Escape (`on_action_cancel`), wraps round at its ends
         // (`RowsCache::prev`, `next`) and keeps Enter to itself
         // (`on_action_confirm`).
+        .capture_action({
+            let state = state.clone();
+            move |_: &gpui_base::actions::Cancel, window, cx| {
+                cx.stop_propagation();
+                state.update(cx, |s, cx| s.dismiss(window, cx));
+            }
+        })
         .capture_action({
             let state = state.clone();
             move |_: &gpui_base::actions::SelectUp, window, cx| {
@@ -2722,25 +2810,4 @@ fn panel<D: SearchableListDelegate>(
                 }
             }
         })
-        .child(surface);
-    let placement = side.get().unwrap_or(Placement::Bottom);
-    let offset = if placement == Placement::Top { mb } else { mt };
-    let positioner = Positioner::side(anchor)
-        .placement(placement)
-        .align(Align::Start)
-        .offset(px(offset))
-        .on_position(move |position| {
-            if side.get().is_none() {
-                side.set(position.placement);
-            }
-        })
-        .child(surface);
-    let layer = deferred(positioner).with_priority(gpui_base::POPUP_PRIORITY);
-    #[cfg(feature = "gpui-fast")]
-    let layer = if gpui_base::popups_beyond_window(cx) {
-        layer.beyond_window()
-    } else {
-        layer
-    };
-    layer.into_any_element()
 }

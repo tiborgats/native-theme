@@ -675,6 +675,232 @@ fn a_press_outside_closes_and_focuses_the_trigger(cx: &mut TestAppContext) {
     assert!(opened.log.borrow().is_empty(), "nothing chosen");
 }
 
+/// A window under `r` drawing `field`, 150 wide, over a page whose clicks it
+/// counts.
+fn over_a_page(
+    cx: &mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    field: Build,
+) -> (VisualTestContext, Rc<Cell<usize>>) {
+    use gpui::StatefulInteractiveElement as _;
+    let clicks = Rc::new(Cell::new(0));
+    let count = clicks.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |window, cx| {
+            let count = count.clone();
+            let page = div().id("page").absolute().top_0().left_0().size_full();
+            div()
+                .size_full()
+                .relative()
+                .child(page.on_click(move |_, _, _| count.set(count.get() + 1)))
+                .child(div().p(px(20.)).w(px(190.)).child(field(window, cx)))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    (cx.clone(), clicks)
+}
+
+/// The three fields with a list, each by its name, the first of its rows
+/// chosen.
+fn fields_with_a_list() -> [(&'static str, Build); 3] {
+    fn names(window: &mut Window, cx: &mut App) -> State {
+        window.use_keyed_state("names", cx, |window, cx| {
+            let items = NAMES.map(|title| Item {
+                title: title.into(),
+                off: false,
+            });
+            let items = SearchableVec::new(items);
+            DropDownState::new(items, vec![IndexPath::default()], window, cx)
+        })
+    }
+    [
+        (
+            "dd",
+            Box::new(|window, cx| {
+                let state = names(window, cx);
+                DropDown::new(&state).id("dd").into_any_element()
+            }),
+        ),
+        (
+            "ec",
+            Box::new(|window, cx| {
+                let state = names(window, cx);
+                let input = window.use_keyed_state("text", cx, |window, cx| {
+                    gpui_component::input::InputState::new(window, cx).default_value(NAMES[0])
+                });
+                let field = EditableDropDown::new(&state, &input);
+                field.id("ec").into_any_element()
+            }),
+        ),
+        (
+            "cf",
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("colours", cx, |window, cx| {
+                    DropDownState::colors(colours(), Some(gpui::red()), window, cx)
+                });
+                ColorField::new(&state).id("cf").into_any_element()
+            }),
+        ),
+    ]
+}
+
+/// K59: a closed list vanishes over `combo_box.list_exit_transition`, 600 ms
+/// ease-out quart, as it was drawn last: half way its opacity is
+/// 1 - (1 - 0.5^4) = 0.0625. It takes no input: what lies under it is
+/// pressed, the wheel does not move it, no row follows the pointer, the field
+/// has the focus and a screen reader hears of no list.
+#[gpui::test]
+fn a_closed_list_vanishes_and_takes_no_input(cx: &mut TestAppContext) {
+    use super::overlay::{fill_on, later, shown};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (name, field) in fields_with_a_list() {
+        let mut app = cx.new_app();
+        let (mut cx, clicks) = over_a_page(&mut app, &r, field);
+        let cx = &mut cx;
+        cx.simulate_accessibility_activation();
+        focus_next(cx);
+        press(cx, "f4");
+        press(cx, "down");
+        let panel = bounds(cx, "native-drop-down-panel");
+        let row = bounds(cx, "native-drop-row-0-1");
+        let first = bounds(cx, "native-drop-row-0-0");
+        // A colour's highlight lies a little inside its row.
+        let alpha = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
+            super::overlay::fills(cx)
+                .into_iter()
+                .rfind(|(q, _)| {
+                    let wide = b.size.width - q.size.width;
+                    (px(-0.5)..px(5.)).contains(&wide) && b.contains(&q.center())
+                })
+                .map(|(_, fill)| fill.a)
+        };
+        let whole = |cx: &mut VisualTestContext| fill_on(cx, panel).map(|fill| fill.a);
+        let current = alpha(cx, row);
+        assert_eq!(whole(cx), Some(1.0), "{name}: whole");
+        assert!(current.is_some(), "{name}: the current row's highlight");
+
+        activate_key(cx, "escape");
+        redraw(cx);
+        assert!(!shown(cx, "native-drop-down-panel"), "{name}: still open");
+        assert_eq!(alpha(cx, row), current, "{name}: as it was drawn last");
+        let tree = super::a11y_tree(cx);
+        assert!(
+            !tree.iter().any(|aria| aria["role"] == "ListBoxOption"),
+            "{name}: a screen reader still hears the list"
+        );
+        later(cx, 300);
+        let half = whole(cx);
+        assert!(
+            half.is_some_and(|a| (a - 0.0625).abs() < 0.002),
+            "{name}, half way out: {half:?}"
+        );
+        assert!(alpha(cx, row).is_some(), "{name}: its rows too");
+        cx.simulate_mouse_move(centre(first), None, Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: centre(first),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        assert_eq!(bounds(cx, "native-drop-row-0-0"), first, "{name}: scrolled");
+        assert!(alpha(cx, first).is_none(), "{name}: a row took the pointer");
+        assert!(alpha(cx, row).is_some(), "{name}: the current row moved");
+        cx.simulate_click(centre(first), Modifiers::default());
+        assert_eq!(clicks.get(), 1, "{name}: the list took the press");
+        later(cx, 300);
+        later(cx, 1);
+        assert!(!shown(cx, "native-drop-down-vanishing"), "{name}: gone");
+        assert_eq!(whole(cx), None, "{name}: gone after 600 ms");
+    }
+}
+
+/// A row chosen, the list goes with that row current; opened again on its way
+/// out it turns round from where it stood, its current row the chosen one.
+#[gpui::test]
+fn a_list_opened_on_its_way_out_turns_round(cx: &mut TestAppContext) {
+    use super::overlay::{fill_on, later, shown};
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    open(cx);
+    let panel = bounds(cx, "native-drop-down-panel");
+    let row = bounds(cx, "native-drop-row-0-4");
+    cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+    settle(cx);
+    cx.simulate_click(centre(row), Modifiers::default());
+    redraw(cx);
+    assert!(fill_on(cx, row).is_some(), "the row chosen");
+    later(cx, 300);
+    activate_key(cx, "f4");
+    redraw(cx);
+    let turned = fill_on(cx, panel).map(|fill| fill.a);
+    assert!(
+        turned.is_some_and(|a| (a - 0.0625).abs() < 0.01),
+        "where it stood: {turned:?}"
+    );
+    assert_eq!(
+        cx.update(|_, cx| opened.state().read(cx).current(cx)),
+        Some(IndexPath::default().row(4))
+    );
+    settle(cx);
+    assert_eq!(fill_on(cx, panel).map(|fill| fill.a), Some(1.0));
+
+    // Closed without a choice the current row is the chosen one next time.
+    press(cx, "down");
+    press(cx, "escape");
+    assert!(!shown(cx, "native-drop-down-vanishing"));
+    press(cx, "f4");
+    assert_eq!(
+        cx.update(|_, cx| opened.state().read(cx).current(cx)),
+        Some(IndexPath::default().row(4))
+    );
+}
+
+/// Where the list cannot be drawn as stated, or there is no theme, the
+/// component's panel goes at once; so does a list that was searched, whose
+/// rows come back with the search's end.
+#[gpui::test]
+fn a_list_without_a_panel_of_ours_goes_at_once(cx: &mut TestAppContext) {
+    use super::overlay::shown;
+    let mut undrawn = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let far = native_theme::ShadowLayer {
+        blur: 1e6,
+        color: native_theme::Color::new(0.0, 0.0, 0.0, 1.0),
+        ..Default::default()
+    };
+    let part = native_theme::PartPatch::new().shadows(Some(vec![far].into()));
+    let rule = native_theme::ComboBoxRule::new().list(part);
+    undrawn.apply_patch(&native_theme::ThemePatch::new().combo_box(rule));
+    let [(_, field), ..] = fields_with_a_list();
+    let mut app = cx.new_app();
+    let (mut window, _) = over_a_page(&mut app, &undrawn, field);
+    focus_next(&mut window);
+    press(&mut window, "f4");
+    assert!(shown(&mut window, "native-drop-down-panel"));
+    activate_key(&mut window, "escape");
+    redraw(&mut window);
+    assert!(!shown(&mut window, "native-drop-down-panel"));
+    assert!(!shown(&mut window, "native-drop-down-vanishing"), "undrawn");
+
+    let (cx, _) = drop_window(
+        cx,
+        Setup {
+            searched: true,
+            ..Setup::kde()
+        },
+    );
+    settle(cx);
+    open(cx);
+    cx.simulate_input("mo");
+    settle(cx);
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert!(!shown(cx, "native-drop-down-panel"));
+    assert!(!shown(cx, "native-drop-down-vanishing"), "searched");
+}
+
 /// A multiple choice made under a search keeps each value's row in the
 /// whole list once the search is gone.
 #[gpui::test]

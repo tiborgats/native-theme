@@ -1829,7 +1829,7 @@ impl Render for Menu {
             let depth = self.depth;
             return menu
                 .debug_selector(move || format!("native-menu-vanishing-{depth}"))
-                .child(panel)
+                .child(super::popup::Inert(panel))
                 .children(vanishing)
                 .into_any_element();
         }

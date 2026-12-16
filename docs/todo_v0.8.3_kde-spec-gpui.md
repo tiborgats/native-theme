@@ -958,7 +958,13 @@ G14 in, what 3815 and 5858 name is complete.
   before that calls `hide` and then `request_show`, which takes the delay. Where the theme does not state it, base's
   rule holds.
 - **component's own tooltips** linger as long: `apply` gives `tooltip_linger_ms` to
-  `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none.
+  `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none. They wait
+  `tooltip_show_ms` always, after one of ours too, and ours after one of component's (`[toolkit]`, trial 7).
+- **Nested controls** (G15's review): the innermost control under the pointer that has a tooltip shows it; as the
+  pointer goes back to the outer one, that one's comes. What ends a tooltip (a press, a key, the wheel over a scroll
+  area too, another window made active) ends the delay of one to come as well.
+- **To a screen reader** the tooltip is a `Role::Tooltip` with its text as its name, and `hosted_tooltip` makes the text
+  the element's description; gpui does not tell whether an element has one, so an own one is given after the call.
 - **`widgets::hosted_tooltip<E>(element: E, text: impl Into<SharedString>, window: &Window, cx: &App) -> E`**, public,
   for an element that has an id and can be hovered; the window and the app are arguments, as only they say whether the
   window has a host and which theme is installed: with a host it asks the host as above, without one it is gpui's `.tooltip()` with
@@ -1229,6 +1235,8 @@ already.
    does `TooltipDelayWrite` not take the short delay for the application's? If it fails, these tooltips keep the one
    delay, as `[toolkit]`. *Result (G15):* both hold, and a test keeps them, after a tooltip of ours alone:
    component's showing gives no event, so ours waits the whole delay after one of component's, as `[toolkit]`.
+   *Decided after G15's review:* component's keep the long delay always. 20 ms after ours one of component's came while
+   ours still lingered or vanished, two tooltips at once, and nothing but its delay can hold it back.
 8. **31, hinting.** *Trial:* one word at 13 px with hinting off in fontconfig, in gpui and in a Qt application.
 9. **3077, the frame.** Component's plugin sets the window's inset to 20 px at every render
    (`Window::set_client_inset`), and nothing switches it off. *Trial:* a `RootPlugin` of ours outside it, with our
