@@ -100,6 +100,19 @@ impl<'a> TextLine<'a> {
         }
     }
 
+    /// This line's text in `style`, in no colour of its own.
+    pub(crate) fn styled(&self, r: &ResolvedTheme, style: &TextStyle) -> Self {
+        Self::new(r, style, self.content.clone())
+    }
+
+    /// How wide and high this line is where nothing cuts it.
+    pub(crate) fn whole_size<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &Renderer,
+    ) -> Size {
+        self.size_of(&self.content, renderer)
+    }
+
     /// `content` as this line is laid.
     fn line_of<'b, Renderer: text::Renderer<Font = Font>>(
         &self,

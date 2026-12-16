@@ -31,6 +31,8 @@ mod mark;
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
+#[cfg(test)]
+mod mirrored;
 mod popover;
 mod progress_bar;
 mod row;
@@ -38,6 +40,8 @@ mod rows;
 mod scroll;
 mod segmented;
 mod side_bar;
+#[cfg(test)]
+mod sizes;
 mod slider;
 mod tab_bar;
 mod table;

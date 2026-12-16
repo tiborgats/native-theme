@@ -13,7 +13,9 @@ use iced_core::{
     Background, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme,
     Widget, keyboard, mouse, touch, window,
 };
-use native_theme::{Corners, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
+use native_theme::{
+    Corners, Direction, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState,
+};
 use num_traits::FromPrimitive;
 
 use super::text_field::{state_mut, state_of};
@@ -142,6 +144,9 @@ pub(crate) struct SliderLook {
     /// slider is faded as one, and the window's colour it is faded over
     /// where the theme states one.
     fade: Option<(f32, Option<Color>)>,
+    /// A horizontal slider in a right-to-left context: its start is its
+    /// right end.
+    rtl: bool,
 }
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
@@ -267,6 +272,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         ),
         ring_on_handle,
         fade,
+        rtl: !vertical && r.context.direction == Direction::Rtl,
     })
 }
 
@@ -275,7 +281,8 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// Page Up and Page Down by `shift_step`, Home and End to the range's ends.
 /// The handle shows hovered while the pointer is over it, the other parts
 /// while it is over the slider. With [`Slider::ticks`] it draws marks
-/// beside the groove.
+/// beside the groove. From right to left a horizontal one starts at its
+/// right end.
 pub struct Slider<'a, T, Message> {
     range: RangeInclusive<T>,
     value: T,
@@ -292,7 +299,7 @@ pub struct Slider<'a, T, Message> {
     ticks: (Vec<f64>, TickSide),
     id: Option<widget::Id>,
     /// The looks along each orientation, horizontal first.
-    looks: [SliderLook; 2],
+    looks: [Box<SliderLook>; 2],
 }
 
 impl<'a, T, Message> Slider<'a, T, Message>
@@ -316,8 +323,8 @@ where
         on_change: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
         let looks = [
-            slider_look(r, Orientation::Horizontal)?,
-            slider_look(r, Orientation::Vertical)?,
+            Box::new(slider_look(r, Orientation::Horizontal)?),
+            Box::new(slider_look(r, Orientation::Vertical)?),
         ];
         if looks
             .iter()
@@ -414,11 +421,13 @@ where
     }
 }
 
-/// A slider's layout: its bounds, its orientation, the groove's centre
-/// across it from the top (the left) and its size across.
+/// A slider's layout: its bounds, its orientation, whether it starts at its
+/// right end, the groove's centre across it from the top (the left) and its
+/// size across.
 struct Geometry {
     bounds: Rectangle,
     vertical: bool,
+    rtl: bool,
     centre: f32,
     across: f32,
 }
@@ -437,6 +446,8 @@ impl Geometry {
     fn along(&self, point: Point) -> f32 {
         if self.vertical {
             self.bounds.y + self.bounds.height - point.y
+        } else if self.rtl {
+            self.bounds.x + self.bounds.width - point.x
         } else {
             point.x - self.bounds.x
         }
@@ -455,7 +466,11 @@ impl Geometry {
             }
         } else {
             Rectangle {
-                x: b.x + from,
+                x: if self.rtl {
+                    b.x + b.width - from - along
+                } else {
+                    b.x + from
+                },
                 y: b.y + over,
                 width: along,
                 height: across,
@@ -503,7 +518,9 @@ where
     }
 
     fn look(&self) -> Option<&SliderLook> {
-        self.looks.get(usize::from(self.vertical))
+        self.looks
+            .get(usize::from(self.vertical))
+            .map(|look| &**look)
     }
 
     /// The slider's geometry in `bounds`: across it, the handle's space,
@@ -540,6 +557,7 @@ where
         Some(Geometry {
             bounds,
             vertical: self.vertical,
+            rtl: look.rtl,
             centre: before - shift,
             across: before + extent(side.below()),
         })
@@ -587,10 +605,20 @@ where
     }
 
     /// The value a key gives, from `value`; `None` for a key that does not
-    /// move the slider.
+    /// move the slider. Right and Left go to where the handle then stands:
+    /// from right to left Right lowers.
     fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
         use keyboard::key::Named;
         let (start, end) = self.ends();
+        let key = match key {
+            keyboard::Key::Named(Named::ArrowRight) if self.look()?.rtl => {
+                &keyboard::Key::Named(Named::ArrowLeft)
+            }
+            keyboard::Key::Named(Named::ArrowLeft) if self.look()?.rtl => {
+                &keyboard::Key::Named(Named::ArrowRight)
+            }
+            key => key,
+        };
         let step = || self.step;
         let page = || self.shift_step.or(self.step);
         let moved = match key {
@@ -896,7 +924,11 @@ where
             if geometry.vertical {
                 bounds.y = start(b.y + b.height - at);
             } else {
-                bounds.x = start(b.x + at);
+                bounds.x = start(if geometry.rtl {
+                    b.x + b.width - at
+                } else {
+                    b.x + at
+                });
             }
             (length > 0.0).then_some(bounds)
         };

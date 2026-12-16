@@ -22,8 +22,8 @@ use iced_core::{
     Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg, touch, window,
 };
 use native_theme::{
-    Corners, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme, TextStyle,
-    WidgetState,
+    Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
+    TextStyle, WidgetState,
 };
 
 use super::baseline::{Baseline, line_top};
@@ -378,6 +378,9 @@ pub(crate) struct MenuLook {
     /// whole menu paints; `None` where the theme states no shadow.
     shadow: Option<Look>,
     submenu_offset: Option<[f32; 2]>,
+    /// The context's direction is right to left: a row's parts stand from
+    /// its right edge, and a bar's first title is at its right.
+    rtl: bool,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -528,6 +531,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let sized =
         |stated: bool, size: f32| Some(size).filter(|s| stated && s.is_finite() && *s > 0.0);
     let label = TextLook::of(r, &m.item_label(WidgetState::NONE));
+    let rtl = r.context.direction == Direction::Rtl;
     Ok(MenuLook {
         rows,
         labels: STATES.map(|q| text_color_of(&m.item_label(q))),
@@ -542,11 +546,10 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         gap: r.layout.widget_gap,
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
-        arrow: r
-            .marks
-            .arrow
-            .as_ref()
-            .and_then(|shape| Written::of(shape, &arrow_style, Turn::Right).ok()),
+        arrow: r.marks.arrow.as_ref().and_then(|shape| {
+            let turn = if rtl { Turn::Left } else { Turn::Right };
+            Written::of(shape, &arrow_style, turn).ok()
+        }),
         arrow_size: sized(
             arrow_style.stated.contains(IconStated::SIZE),
             arrow_style.size,
@@ -565,6 +568,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         section,
         shadow,
         submenu_offset: m.submenu_offset,
+        rtl,
     })
 }
 
@@ -646,6 +650,25 @@ struct Columns {
 }
 
 impl MenuLook {
+    /// The row's padding at its leading and at its trailing edge.
+    fn sides(&self) -> [f32; 2] {
+        if self.rtl {
+            [self.padding.right, self.padding.left]
+        } else {
+            [self.padding.left, self.padding.right]
+        }
+    }
+
+    /// The left edge of a part `width` wide that starts `from` the leading
+    /// edge of `item`.
+    fn part_x(&self, item: Rectangle, from: f32, width: f32) -> f32 {
+        if self.rtl {
+            item.x + item.width - from - width
+        } else {
+            item.x + from
+        }
+    }
+
     /// A submenu's padding above its entries, as `iced_aw` pads it, and the
     /// room above its first entry: its panel `submenu_offset`'s second
     /// number below the top of the row that opened it, its first row the
@@ -704,7 +727,7 @@ impl MenuLook {
         icons: bool,
         checks: bool,
     ) -> Columns {
-        let lead = self.padding.left;
+        let [lead, _] = self.sides();
         let (indicator, room) = match (checks, self.check_column) {
             (false, _) => (lead, 0.0),
             (true, Some([at, width])) => (at, width),
@@ -749,7 +772,8 @@ impl MenuLook {
         shared: &Shared,
     ) -> f32 {
         let columns = self.columns(renderer, shared.icons, shared.checks);
-        let trail = self.arrow_room(renderer, shared.submenus) + self.padding.right;
+        let [_, trailing] = self.sides();
+        let trail = self.arrow_room(renderer, shared.submenus) + trailing;
         let widest = shared
             .texts
             .iter()
@@ -1002,8 +1026,10 @@ impl<Message> EntryWidget<Message> {
     ) -> f32 {
         let look = &*self.look;
         let submenu = matches!(self.drawn, Drawn::Row { submenu: true, .. });
-        let trail = look.arrow_room(renderer, submenu) + look.padding.right;
-        item.x + item.width - trail - look.shortcut.width(renderer, shortcut)
+        let [_, trailing] = look.sides();
+        let trail = look.arrow_room(renderer, submenu) + trailing;
+        let width = look.shortcut.width(renderer, shortcut);
+        look.part_x(item, item.width - trail - width, width)
     }
 
     /// A row's label and shortcut, each with its line box as drawn.
@@ -1036,7 +1062,8 @@ impl<Message> EntryWidget<Message> {
                 content.to_owned(),
             )
         };
-        let mut texts = vec![boxed(item.x + text, label, &look.label)];
+        let x = look.part_x(item, text, look.label.width(renderer, label));
+        let mut texts = vec![boxed(x, label, &look.label)];
         if let Some(shortcut) = shortcut {
             texts.push(boxed(
                 self.shortcut_x(renderer, item, shortcut),
@@ -1096,7 +1123,8 @@ impl<Message> EntryWidget<Message> {
                 if check.checked()
                     && let Some(mark) = boxes.marks.first().and_then(Option::as_ref)
                 {
-                    let at = Point::new(item.x + columns.indicator + side / 2.0, centre);
+                    let x = look.part_x(item, columns.indicator, side);
+                    let at = Point::new(x + side / 2.0, centre);
                     mark.draw(renderer, at, color, None, *viewport);
                 }
             } else {
@@ -1111,7 +1139,7 @@ impl<Message> EntryWidget<Message> {
                     _ => on,
                 };
                 let at = Rectangle {
-                    x: item.x + columns.indicator,
+                    x: look.part_x(item, columns.indicator, toggle.size),
                     y: centre - toggle.size / 2.0,
                     width: toggle.size,
                     height: toggle.size,
@@ -1130,7 +1158,7 @@ impl<Message> EntryWidget<Message> {
         if let Some(icon) = icon {
             let side = look.icon_side(renderer);
             let at = Rectangle {
-                x: item.x + columns.icon,
+                x: look.part_x(item, columns.icon, side),
                 y: centre - side / 2.0,
                 width: side,
                 height: side,
@@ -1139,10 +1167,15 @@ impl<Message> EntryWidget<Message> {
             let text = (!icon.own_colors).then_some(color);
             paint.draw_icon(renderer, &icon.handle, text, at, clip);
         }
+        let width = if look.rtl {
+            look.label.width(renderer, label)
+        } else {
+            0.0
+        };
         look.label.draw(
             renderer,
             label,
-            Point::new(item.x + columns.text, centre),
+            Point::new(look.part_x(item, columns.text, width), centre),
             color,
             clip,
         );
@@ -1157,10 +1190,12 @@ impl<Message> EntryWidget<Message> {
         }
         if *submenu {
             let side = look.arrow_side(renderer);
-            let x = match look.arrow_column {
-                Some([from, width]) => item.x + item.width - from - width / 2.0,
-                None => item.x + item.width - look.padding.right - side / 2.0,
+            let [_, trailing] = look.sides();
+            let from_end = match look.arrow_column {
+                Some([from, width]) => from + width / 2.0,
+                None => trailing + side / 2.0,
             };
+            let x = look.part_x(item, item.width - from_end, 0.0);
             let paint = look.arrows.get(i).copied().unwrap_or_default();
             let arrow_color = paint.over(color);
             match &look.arrow {
@@ -1173,7 +1208,11 @@ impl<Message> EntryWidget<Message> {
                 ),
                 None => renderer.fill_text(
                     text::Text {
-                        content: Renderer::SCROLL_RIGHT_ICON.to_string(),
+                        content: if look.rtl {
+                            Renderer::SCROLL_LEFT_ICON.to_string()
+                        } else {
+                            Renderer::SCROLL_RIGHT_ICON.to_string()
+                        },
                         bounds: Size::new(side, side),
                         size: Pixels(side),
                         line_height: text::LineHeight::default(),
@@ -1442,16 +1481,18 @@ where
                 };
                 let centre = inner.center_y();
                 let color = s.color.map_or(style.text_color, ink);
-                s.text
-                    .draw(renderer, label, Point::new(inner.x, centre), color, clip);
-                let start = inner.x + s.text.width(renderer, label) + s.gap;
+                let width = s.text.width(renderer, label);
+                let at = Point::new(look.part_x(inner, 0.0, width), centre);
+                s.text.draw(renderer, label, at, color, clip);
+                let from = width + s.gap;
+                let long = (inner.width - from).max(0.0);
                 let line = look.separator.line;
                 renderer.fill_quad(
                     renderer::Quad {
                         bounds: Rectangle {
-                            x: start,
+                            x: look.part_x(inner, from, long),
                             y: centre - line / 2.0,
-                            width: (inner.x + inner.width - start).max(0.0),
+                            width: long,
                             height: line,
                         },
                         ..renderer::Quad::default()
@@ -1758,6 +1799,11 @@ fn title_style(
 /// through a cell they share. A click in an open menu on none of its
 /// items closes the menus, as Qt's menu does.
 ///
+/// From right to left the first title is the rightmost and the rows are
+/// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
+/// its submenus towards the window's wider side of the title, so they open
+/// to the left where the bar is in the window's right half.
+///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part of the menus or the
@@ -1793,7 +1839,7 @@ where
     let open = Rc::new(Cell::new(None));
     let [top, _] = look.vertical;
     let mut roots = Vec::with_capacity(menus.len());
-    for (index, (title, entries)) in menus.into_iter().enumerate() {
+    for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
         roots.push(Item::with_menu(
             title_button(r, &look, (index, &open), title, true)?,
             menu_of(&look, entries, Some(top), (0, Some(&spots))),
@@ -1809,6 +1855,15 @@ where
         close: wait(r.timings.menu_hover_close_ms),
         enabled: true,
     }))
+}
+
+/// A bar's `titles` as they stand from its left edge: the first one last in
+/// a right-to-left context (`rtl`).
+fn from_start<T>(mut titles: Vec<T>, rtl: bool) -> Vec<T> {
+    if rtl {
+        titles.reverse();
+    }
+    titles
 }
 
 /// A bar's title `title`, the `index`th, which reads the open one in
@@ -1855,7 +1910,7 @@ where
     let look = menu_look(r)?;
     let pointed = Rc::new(Cell::new(None));
     let mut roots = Vec::with_capacity(titles.len());
-    for (index, title) in titles.into_iter().enumerate() {
+    for (index, title) in from_start(titles, look.rtl).into_iter().enumerate() {
         let title = title_button(r, &look, (index, &pointed), title, false)?;
         roots.push(Item::new(title));
     }
@@ -1900,9 +1955,11 @@ struct Titles<'a, Message, Renderer> {
 /// The wait of a bar's open menus: the submenu row the pointer rests on
 /// and the redraw at which it got there, the submenu row last let open,
 /// with its menu's depth, the open submenu the pointer left, and the depth
-/// of the menu the left button went down in.
+/// of the menu the left button went down in. With it the title whose menu
+/// is open, which a bar built anew while it is open takes from here.
 #[derive(Debug, Default)]
 struct Wait {
+    title: Option<usize>,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -2007,6 +2064,9 @@ where
     }
 
     fn diff(&self, tree: &mut Tree) {
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            self.open.set(wait.title);
+        }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 
@@ -2108,7 +2168,10 @@ where
         if open != was {
             self.open.set(open);
             if let Some(wait) = state_mut::<Wait>(tree) {
-                *wait = Wait::default();
+                *wait = Wait {
+                    title: open,
+                    ..Wait::default()
+                };
             }
             shell.request_redraw();
         }

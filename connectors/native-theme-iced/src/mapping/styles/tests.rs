@@ -4677,10 +4677,9 @@ fn a_disabled_switch_fades_as_one_over_its_backdrop() -> TestResult {
 
 /// docs/platform-facts.md §2.21: the track is outlined in the stroke the
 /// theme states for its state (`switch.track(CHECKED)` on, `track(NONE)`
-/// off, at rest and hovered; `track(DISABLED | CHECKED)` and
-/// `track(DISABLED)` disabled), composited over the track's fill, which
-/// iced's quad paints the border in place of, and the thumb in its own
-/// state's stroke (`switch.thumb(CHECKED)`, `thumb(NONE)`) over the thumb;
+/// off, with `HOVER` or `DISABLED` too), composited over the track's fill,
+/// which iced's quad paints the border in place of, and the thumb in its own
+/// state's stroke (`switch.thumb` in the same states) over the thumb;
 /// a part whose stroke is unstated keeps iced's own, one stated as none is
 /// 0 wide in iced's own colour. Under kde-breeze
 /// (both tracks and the thumb outlined), windows-11 and material-3 (the off
@@ -4731,7 +4730,7 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
                 };
                 for (status, flags) in [
                     (Status::Active { is_toggled }, WidgetState::NONE),
-                    (Status::Hovered { is_toggled }, WidgetState::NONE),
+                    (Status::Hovered { is_toggled }, WidgetState::HOVER),
                     (Status::Disabled { is_toggled }, WidgetState::DISABLED),
                 ] {
                     let state = format!("{preset:?} {:?} {status:?}", ctx.scheme);
@@ -4749,7 +4748,7 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
                     assert_eq!(
                         (got.foreground_border_width, got.foreground_border_color),
                         over(
-                            &s.thumb(on),
+                            &s.thumb(flags | on),
                             got.foreground,
                             (iced.foreground_border_width, iced.foreground_border_color),
                         )?,

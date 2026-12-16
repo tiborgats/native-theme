@@ -109,9 +109,9 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// ```
 #[derive(Clone, Debug)]
 pub struct ProgressBar {
-    look: ProgressBarLook,
+    look: Box<ProgressBarLook>,
     /// [`Self::look`] disabled.
-    disabled: ProgressBarLook,
+    disabled: Box<ProgressBarLook>,
     enabled: bool,
     /// The share filled, from 0 to 1; `None` while unknown.
     value: Option<f32>,
@@ -131,8 +131,8 @@ impl ProgressBar {
     /// draw.
     pub fn new(r: &ResolvedTheme, value: Option<f32>) -> Mapped<Self> {
         Ok(Self {
-            look: progress_bar_look(r, true)?,
-            disabled: progress_bar_look(r, false)?,
+            look: Box::new(progress_bar_look(r, true)?),
+            disabled: Box::new(progress_bar_look(r, false)?),
             enabled: true,
             value: value.map(|value| {
                 if value.is_nan() {

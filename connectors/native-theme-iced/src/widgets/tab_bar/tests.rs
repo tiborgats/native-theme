@@ -210,18 +210,24 @@ fn shrink_width_is_the_laid_out_width() -> TestResult {
 }
 
 /// The selected tab is rounded on its top corners alone, by
-/// `tab.tab(SELECTED).corners` (5, B11): its frame's line reaches the
-/// bottom corners, not the top ones.
+/// `tab.tab(SELECTED).corners`, also where the theme states them and a line
+/// all round: the line reaches the bottom corners, not the top ones.
 #[test]
 fn the_selected_tab_is_rounded_on_top_only() -> TestResult {
-    let r = kde();
+    let blue = native_theme::Color::rgb(0.0, 0.0, 1.0);
+    let part = native_theme::PartPatch::new()
+        .stroke(Stroke::uniform(1.0, blue))
+        .corners(native_theme::Corners::uniform(5.0));
+    let rule = native_theme::TabRule::new()
+        .states(WidgetState::SELECTED)
+        .tab(part);
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().tab(rule))
+        .resolve(&ThemeContext::light());
     let (mut window, _) = three(&r, 1)?;
     let (_, tabs) = nodes(&window);
     let tab = *tabs.get(1).ok_or("no tab")?;
-    let frame = match &r.tab.tab(WidgetState::SELECTED).stroke {
-        Stroke::Uniform { color, .. } => crate::to_color(*color),
-        _ => return Err("no frame line".into()),
-    };
+    let frame = crate::to_color(blue);
     let shot = window.shot(1.0);
     let right = tab.x + tab.width - 1.0;
     let bottom = tab.y + tab.height - 1.0;
@@ -248,6 +254,204 @@ fn the_selected_tab_is_rounded_on_top_only() -> TestResult {
             "({x}, {y}) rounded"
         );
     }
+    Ok(())
+}
+
+/// The corner of kde-breeze's selected tab over its page's line at a scale:
+/// rows of physical pixels from the tab's top, their columns from 2 before
+/// the tab's first one, mirrored at its other end. As measured on Breeze
+/// (kde-more.md K249, `kde-measure/rtl/img/`
+/// `k249_qtabwidget_document_mode_1_light_*`): `.` the tab beside it, `A` the
+/// accent line, `a` the row it ends in at 1.25, `l` the line, `f` the fill,
+/// `~` an edge's mix, which two antialiasings give otherwise.
+const CORNERS: [(f32, &[(u32, &str)]); 3] = [
+    (
+        1.0,
+        &[
+            (0, "....~~~AAA"),
+            (1, "...~AAAAAA"),
+            (2, "..~AAAAAAA"),
+            (3, "..~~ffffff"),
+            (4, "..~~ffffff"),
+            (5, "..lfffffff"),
+            (29, "..lfffffff"),
+            (30, "lllfffffff"),
+        ],
+    ),
+    (
+        1.25,
+        &[
+            (0, ".....~~~AAAA"),
+            (1, "...~~AAAAAAA"),
+            (2, "...~AAAAAAAA"),
+            (3, "..~~~aaaaaaa"),
+            (4, "..~~ffffffff"),
+            (8, "..l~ffffffff"),
+            (36, "..l~ffffffff"),
+        ],
+    ),
+    (
+        2.0,
+        &[
+            (0, ".......~~~~~AAAAAA"),
+            (1, "......~~AAAAAAAAAA"),
+            (2, "....~~AAAAAAAAAAAA"),
+            (3, "....~AAAAAAAAAAAAA"),
+            (4, "...~AAAAAAAAAAAAAA"),
+            (5, "..~~AAAAAAAAAAAAAA"),
+            (6, "..~l~fffffffffffff"),
+            (9, "..~l~fffffffffffff"),
+            (10, "..llffffffffffffff"),
+            (59, "..llffffffffffffff"),
+            (60, "llllffffffffffffff"),
+            (61, "llllffffffffffffff"),
+        ],
+    ),
+];
+
+/// K249: kde-breeze's selected tab has its line on three sides and its two
+/// upper corners round, the accent line cut from the same outline, and it is
+/// open to its page: the page's line stops at its side lines.
+#[test]
+fn the_selected_tab_is_open_to_its_page() -> TestResult {
+    let r = kde();
+    let of = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
+        Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+    };
+    let selected = r.tab.tab(WidgetState::SELECTED);
+    let Stroke::Complex(sides) = &selected.stroke else {
+        return Err("not a line per side".into());
+    };
+    let native_theme::Paint::Solid(line) = sides.top.paint else {
+        return Err("no line".into());
+    };
+    let line = crate::to_color(line);
+    let (beside, fill) = (of(&r.tab.tab(WidgetState::NONE))?, of(&selected)?);
+    let indicator = r.tab.indicator(WidgetState::SELECTED);
+    let accent = of(&indicator)?;
+    let [_, thick] = indicator.min_size;
+    let thick = thick.ok_or("no thickness")?;
+    let mut wrong = Vec::new();
+    for (scale, rows) in CORNERS {
+        let bar = TabBar::new(&r, LABELS.iter().map(|text| label(text)).collect(), 1, drop)?
+            .width(Length::Fill)
+            .page_line(1.0);
+        let rule = iced_widget::container(iced_widget::Space::new().height(1.0))
+            .width(Length::Fill)
+            .style(move |_| iced_widget::container::background(line));
+        let page = framed(iced_widget::column![bar, rule], None);
+        let page = crate::widgets::window_scale(Some(scale), page);
+        let mut window = Window::new(page, SIZE)?;
+        let tab = Layout::new(&window.node)
+            .children()
+            .next()
+            .and_then(|column| column.children().next())
+            .and_then(|bar| bar.children().nth(1))
+            .ok_or("no tab")?
+            .bounds();
+        let shot = window.shot(scale);
+        let device = |at: f32| (at * scale).round() as u32;
+        let (left, right) = (device(tab.x), device(tab.x + tab.width));
+        let last = over(fill, accent.scale_alpha((thick * scale).fract()));
+        for (row, columns) in rows {
+            for (k, kind) in (0_u32..).zip(columns.chars()) {
+                let expected = match kind {
+                    '.' => beside,
+                    'A' => accent,
+                    'a' => last,
+                    'l' => line,
+                    'f' => fill,
+                    _ => continue,
+                };
+                for x in [left + k - 2, right + 1 - k] {
+                    let found = window.pixel(&shot, scale, x, device(tab.y) + row);
+                    if !near(found, expected, 2.0) {
+                        wrong.push(format!("{scale}: {x}, {row}: {found:?} for {kind}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Where a tab's side or foot lies across a physical pixel, the ground does
+/// not show between two resting tabs nor between one and its page's line, and
+/// nothing of that line is left under the open tab, as Breeze draws its own
+/// at 1.25 and 1.5 (measured).
+#[test]
+fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
+    let r = kde();
+    let of = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
+        Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+    };
+    let beside = of(&r.tab.tab(WidgetState::NONE))?;
+    let fill = of(&r.tab.tab(WidgetState::SELECTED))?;
+    let mut wrong = Vec::new();
+    for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+        for off in 0..4_u8 {
+            let labels = ["First", "Second", "Third", "Fourth"];
+            let bar = TabBar::new(&r, labels.iter().map(|text| label(text)).collect(), 0, drop)?
+                .width(Length::Fill)
+                .page_line(1.0);
+            let filled = |height: f32, color: Color| {
+                iced_widget::container(iced_widget::Space::new().height(height))
+                    .width(Length::Fill)
+                    .style(move |_| iced_widget::container::background(color))
+            };
+            // A line of a colour of its own, unlike any of the bar's.
+            let rule = filled(1.0, Color::BLACK);
+            let page = iced_widget::column![bar, rule, filled(20.0, fill)];
+            let page = iced_widget::container(page).padding(f32::from(off));
+            let page = crate::widgets::window_scale(Some(scale), page);
+            let mut window = Window::new(page.into(), SIZE)?;
+            let tabs: Vec<Rectangle> = Layout::new(&window.node)
+                .children()
+                .next()
+                .and_then(|column| column.children().next())
+                .ok_or("no bar")?
+                .children()
+                .map(|tab| tab.bounds())
+                .collect();
+            let (open, [.., third, fourth]) = (*tabs.first().ok_or("no tab")?, tabs.as_slice())
+            else {
+                return Err("not four tabs".into());
+            };
+            let shot = window.shot(scale);
+            let device = |at: f32| (at * scale) as u32;
+            // Inside the tabs' padding at the top, no label in the way.
+            let y = device(third.y + 5.0);
+            let seam = device(fourth.x);
+            for x in seam - 2..=seam + 2 {
+                let found = window.pixel(&shot, scale, x, y);
+                if !near(found, beside, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} at the seam"));
+                }
+            }
+            let foot = device(open.y + open.height);
+            for y in foot - 3..=foot + 4 {
+                let found = window.pixel(&shot, scale, device(open.center_x()), y);
+                if !near(found, fill, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} under the open tab"));
+                }
+            }
+            // Down from the resting tab: its fill up to the line's dark.
+            for y in foot - 3..=foot + 1 {
+                let found = window.pixel(&shot, scale, device(third.x + 5.0), y);
+                let Some([red, ..]) = found else {
+                    return Err("no pixel".into());
+                };
+                if f32::from(red) < beside.r * 255.0 - 1.0 {
+                    break;
+                }
+                if !near(found, beside, 1.0) {
+                    wrong.push(format!("{scale}, {off}: {found:?} over the page's line"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 
