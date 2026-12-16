@@ -281,7 +281,8 @@ const PARTED_HEADS: [&str; 2] = ["native-head-cell-0", "native-head-cell-1"];
 /// selected column's where `selected_head`; the row `selected_row`
 /// selected, in a view with the focus where `focused`; the header row
 /// `header_row_height` tall where given; the table without component's
-/// border where `borderless`. The table's state is kept in `held`.
+/// border where `borderless`; a filled box over each header's text where
+/// `boxed_head`. The table's state is kept in `held`.
 #[derive(Clone, Default)]
 struct PartedOptions {
     held: Rc<RefCell<Option<Entity<TableState<Parted>>>>>,
@@ -294,6 +295,7 @@ struct PartedOptions {
     focused: bool,
     header_row_height: Option<Pixels>,
     borderless: bool,
+    boxed_head: bool,
 }
 
 /// A table of three rows of two columns 120 wide drawn through
@@ -329,7 +331,12 @@ impl TableDelegate for Parted {
         let o = &self.options;
         let cell = self
             .parts
-            .head_cell(col_ix, div().underline().child(format!("Column {col_ix}")))
+            .head_cell(
+                col_ix,
+                div()
+                    .children(o.boxed_head.then(|| div().size(px(6.)).bg(gpui::red())))
+                    .child(format!("Column {col_ix}")),
+            )
             .sorted(o.sorted.filter(|_| col_ix == 0))
             .last(col_ix == 1)
             .selected(o.selected_head);
@@ -970,80 +977,42 @@ fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppCont
     }
 }
 
-/// G16 G9 review, must 1: inside a [`TableLayer`] a header cell's title is
-/// drawn after its fill, which lies in a layer of its own: gpui draws a
-/// later layer's shapes above an earlier one's, so a title painted in place
-/// would lie under the fill. The title's underline stands for its text; at
-/// one place in the order a quad is drawn before an underline (gpui
-/// `scene.rs`, `BatchIterator`).
+/// Inside a [`TableLayer`] what a header cell holds is drawn after the
+/// cell's fill, which lies in a layer of its own. gpui draws a later
+/// layer's shapes above an earlier one's, so a filled box (as a badge or an
+/// icon's) painted in place would lie under the fill. A line of text is a
+/// layer itself (gpui `text_system/line.rs`, `paint_line`) and cannot show
+/// this, so the header holds a box.
 #[gpui::test]
-fn in_a_table_layer_the_header_title_lies_over_its_fill(cx: &mut TestAppContext) {
-    let (r, cx) = parted_window(cx, |_| {}, sorting(None, false));
+fn in_a_table_layer_a_box_in_the_header_lies_over_its_fill(cx: &mut TestAppContext) {
+    let options = PartedOptions {
+        boxed_head: true,
+        ..sorting(None, false)
+    };
+    let (r, cx) = parted_window(cx, |_| {}, options);
     let rest = stated_fill(
         &r.list.header(table_query(native_theme::WidgetState::NONE)),
         "list.header",
     );
     let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
-    let (fill, title) = cx.update(|window, _| {
-        let b = head.scale(window.scale_factor());
-        let fill = scene_quads(window)
-            .into_iter()
-            .find(|q| q.background.as_solid() == Some(rest) && b.contains(&q.bounds.center()))
-            .map(|q| q.order);
-        let title: Vec<u32> = scene_read::scene_underlines(window)
-            .into_iter()
-            .filter(|u| b.contains(&u.bounds.center()))
-            .map(|u| u.order)
-            .collect();
-        (fill, title)
-    });
+    let quads = quads_within(cx, head);
+    // Two layers of quads alone may share an order on official GPUI, where
+    // the quads are then drawn as they are read (`scene_read::scene_quads`).
+    let order = |fill: Hsla| {
+        quads
+            .iter()
+            .enumerate()
+            .find(|(_, q)| q.background.as_solid() == Some(fill))
+            .map(|(at, q)| (q.order, if cfg!(feature = "gpui-fast") { 0 } else { at }))
+    };
+    let (fill, boxed) = (order(rest), order(gpui::red()));
     assert!(
-        fill.is_some() && !title.is_empty(),
-        "no header fill and title drawn: {fill:?} {title:?}"
+        fill.is_some() && boxed.is_some(),
+        "no header fill and box drawn: {fill:?} {boxed:?}"
     );
     assert!(
-        title.iter().all(|&t| Some(t) >= fill),
-        "the title {title:?} is drawn under the header's fill {fill:?}"
-    );
-}
-
-/// [`in_a_table_layer_the_header_title_lies_over_its_fill`] by the title's
-/// glyphs, each painted as a sprite ([`scene_read::PaintedGlyphs`]). GPUI
-/// Fast only.
-#[cfg(feature = "gpui-fast")]
-#[gpui::test]
-fn in_a_table_layer_the_header_glyphs_lie_over_its_fill(base: &mut TestAppContext) {
-    let mut app = TestAppContext::build_with_text_system(
-        base.dispatcher.clone(),
-        None,
-        std::sync::Arc::new(scene_read::PaintedGlyphs),
-    );
-    let (r, cx) = parted_window(&mut app, |_| {}, sorting(None, false));
-    let rest = stated_fill(
-        &r.list.header(table_query(native_theme::WidgetState::NONE)),
-        "list.header",
-    );
-    let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
-    let (fill, title) = cx.update(|window, _| {
-        let b = head.scale(window.scale_factor());
-        let fill = scene_quads(window)
-            .into_iter()
-            .find(|q| q.background.as_solid() == Some(rest) && b.contains(&q.bounds.center()))
-            .map(|q| q.order);
-        let title: Vec<u32> = scene_read::scene_glyph_orders(window)
-            .into_iter()
-            .filter(|(g, _)| b.contains(&g.center()))
-            .map(|(_, order)| order)
-            .collect();
-        (fill, title)
-    });
-    assert!(
-        fill.is_some() && !title.is_empty(),
-        "no header fill and title drawn: {fill:?} {title:?}"
-    );
-    assert!(
-        title.iter().all(|&t| Some(t) > fill),
-        "the title {title:?} is drawn under the header's fill {fill:?}"
+        boxed > fill,
+        "the box {boxed:?} is drawn under the header's fill {fill:?}"
     );
 }
 

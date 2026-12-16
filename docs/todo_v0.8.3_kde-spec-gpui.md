@@ -559,13 +559,23 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
   A menu with checkable rows is given by `MenuBar::menu`, as `gpui::Menu` cannot say that a row is checkable and off
   (K40). Escape closes one level; from a bar's menu it closes the menu, leaves no title current and hands the focus back
-  at once, and Alt alone does nothing, as QMenuBar does under Plasma (measured: Breeze 6.8.4, Qt 6.12.1).
+  at once, and Alt alone does nothing, as QMenuBar does under Plasma (measured: Breeze 6.8.4, Qt 6.12.1). A title's
+  font is `menu_bar.item_label`'s over the menus'; where the theme states no fill for a title under the pointer or
+  open, gpui-component's own ghost Button's fill and text stay (0.8.0 spec, §10 rule 0).
+- **Keys and pointer, as qmenu.cpp has them:** the menu binds its keys in a key context of its own, so a list, a
+  table, a dialog or `Root` round it takes none of them; Page Up and Page Down move by a view where the menu scrolls;
+  Right on a row without a submenu asks the bar for its next menu from any depth. The highlight goes where the pointer
+  rests on no row or leaves; the pointer anywhere on a submenu keeps every menu above it open. A wheel outside an open
+  context menu scrolls nothing. `Menu::inline` lays a menu in place: its submenu closes when the pointer leaves both or
+  presses outside them, and hands the focus back.
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our
   handler where component would draw a `PopupMenu` (not on macOS or Windows, where the menu is the system's): a
   `widgets::Menu` with component's rows, enabled by `InputContextMenuCapabilities`, labelled from `InputMenuLabels`
-  (English unless the application sets them: component's translations are private).
+  (English unless the application sets them: component's translations are private). Component's `Input::context_menu`
+  builds a `PopupMenu` from private rows, so it cannot be read; `TextField::context_menu(f)` hands the application
+  these rows to add to, or to replace.
 
 **Decided.** A menu of our own and not component's `PopupMenu` with rows of ours (`menu_element`): the row's height,
 padding, hover and the panel are set after or outside such a row (`popup_menu.rs`, `render_item`, `popover_style`).

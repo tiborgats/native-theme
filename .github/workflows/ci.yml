@@ -380,6 +380,13 @@ jobs:
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
         env:
           NT_NO_GPU: "1"
+      # The showcase's tests that read painted glyphs, which GPUI Fast alone
+      # gives, of the menus and the table it draws without `widgets`.
+      - name: Test the gpui showcase on GPUI Fast with the default features but widgets
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test -p native-theme-gpui --example showcase-gpui --no-default-features --features gpui-fast,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
+        env:
+          NT_NO_GPU: "1"
       # Reads the toolkits' sources through `cargo metadata` and fails when an
       # upstream release adds a widget that no showcase renders or
       # docs/showcase-exceptions.toml excepts. Runs here because this leg already

@@ -10856,7 +10856,8 @@ pub(crate) fn menu_rows(
 /// that stays where it is laid (`Menu::inline`), [`MENU_ROWS_WIDTH`] wide,
 /// each icon the chosen icon theme's at the menu's icon size, and a row
 /// whose icon that theme lacks shows its label alone. The rows are built
-/// again when the icon theme changes.
+/// again when one of their icons changes, as a light or dark theme's
+/// colours change it too.
 #[cfg(feature = "widgets")]
 pub(crate) fn menu_rows(
     ui: &Entity<InfoRegistry>,
@@ -10864,17 +10865,19 @@ pub(crate) fn menu_rows(
     cx: &mut App,
     rows: &[(&'static str, SampleIcon, &'static str)],
 ) -> Stateful<Div> {
-    let set = rows
-        .first()
-        .map(|(_, icon, _)| icon.set.clone())
-        .unwrap_or_default();
-    let built: Vec<(&'static str, Option<Glyph>)> = rows
-        .iter()
-        .map(|(_, icon, label)| (*label, icon.glyph()))
-        .collect();
-    let key = ElementId::Name(format!("{MENU_ROWS_FRAME}-{set}").into());
-    let menu = window.use_keyed_state(key, cx, move |_, cx| {
-        widgets::Menu::inline(cx, move |b| {
+    let icons: Vec<ChromeIcon> = rows.iter().map(|(_, icon, _)| icon.drawn.clone()).collect();
+    let held = window.use_keyed_state(MENU_ROWS_FRAME, cx, |_, _| None);
+    let menu = held
+        .read(cx)
+        .as_ref()
+        .filter(|(of, _)| *of == icons)
+        .map(|(_, menu): &(Vec<ChromeIcon>, Entity<widgets::Menu>)| menu.clone());
+    let menu = menu.unwrap_or_else(|| {
+        let built: Vec<(&'static str, Option<Glyph>)> = rows
+            .iter()
+            .map(|(_, icon, label)| (*label, icon.glyph()))
+            .collect();
+        let menu = widgets::Menu::inline(cx, move |b| {
             built.into_iter().fold(b, |b, (label, glyph)| {
                 let item = widgets::MenuItem::new(label).action(Box::new(gpui::NoAction));
                 b.item(match glyph {
@@ -10889,13 +10892,15 @@ pub(crate) fn menu_rows(
                     None => item,
                 })
             })
-        })
+        });
+        held.update(cx, |held, _| *held = Some((icons, menu.clone())));
+        menu
     });
     let t = cx.theme();
     div()
         .w(MENU_ROWS_WIDTH)
         .debug_selector(|| MENU_ROWS_FRAME.into())
-        .child(menu.read(cx).clone())
+        .child(menu)
         .info(
             ui,
             "overlays-menu-rows",

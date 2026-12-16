@@ -103,20 +103,6 @@ pub(super) fn scene_glyphs(
     glyphs
 }
 
-/// The monochrome sprites [`scene_glyphs`] reads, as their bounds and their
-/// places in the drawing order. GPUI Fast only.
-#[cfg(feature = "gpui-fast")]
-#[allow(dead_code, reason = "the showcase's tests read no glyph's order")]
-pub(super) fn scene_glyph_orders(
-    window: &gpui::Window,
-) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, u32)> {
-    let mut glyphs = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
-        glyphs.extend(scene.monochrome_sprites.iter().map(|s| (s.bounds, s.order)))
-    });
-    glyphs
-}
-
 /// A text system that lays text out as gpui's test one does and gives
 /// every glyph one device pixel to paint: gpui's test one gives every glyph
 /// empty raster bounds, so a frame laid out with it paints no glyph at all

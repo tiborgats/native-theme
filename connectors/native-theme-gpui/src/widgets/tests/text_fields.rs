@@ -1080,6 +1080,70 @@ fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppCont
     );
 }
 
+/// `TextField::context_menu`: the rows it adds follow component's in the
+/// themed menu and run their handlers; it may leave them out; and with no
+/// row left no menu opens.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn the_context_menu_hook_decides_the_fields_rows(cx: &mut TestAppContext) {
+    use crate::widgets::{MenuBuilder, MenuItem};
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Hook {
+        Adds,
+        Replaces,
+        Empties,
+    }
+    for hook in [Hook::Adds, Hook::Replaces, Hook::Empties] {
+        let ran = Rc::new(std::cell::Cell::new(0));
+        let count = ran.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("hooked", cx, InputState::new);
+                let count = count.clone();
+                let field =
+                    TextField::input(&state, Input::new(&state)).context_menu(move |rows, _, _| {
+                        let count = count.clone();
+                        let own =
+                            MenuItem::new("Own").on_click(move |_, _| count.set(count.get() + 1));
+                        match hook {
+                            Hook::Adds => rows.separator().item(own),
+                            Hook::Replaces => MenuBuilder::new().item(own),
+                            Hook::Empties => MenuBuilder::new(),
+                        }
+                    });
+                div()
+                    .debug_selector(|| FIELD.into())
+                    .child(field)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let at = bounds(cx, FIELD).center();
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        menu_shown(cx);
+        let (own, after) = match hook {
+            Hook::Adds => ("native-menu-row-0-6", "native-menu-row-0-7"),
+            Hook::Replaces => ("native-menu-row-0-0", "native-menu-row-0-1"),
+            Hook::Empties => {
+                assert!(
+                    cx.debug_bounds("native-menu-panel-0").is_none(),
+                    "a menu of no row opened"
+                );
+                continue;
+            }
+        };
+        assert!(cx.debug_bounds(after).is_none(), "{hook:?}: more rows");
+        let row = bounds(cx, own).center();
+        cx.simulate_mouse_move(row, None, gpui::Modifiers::default());
+        cx.simulate_click(row, gpui::Modifiers::default());
+        redraw(cx);
+        assert_eq!(ran.get(), 1, "{hook:?}: the row did not run");
+    }
+}
+
 /// The labels set are the ones a field's menu letters; English otherwise,
 /// as component's `en` labels.
 #[gpui::test]

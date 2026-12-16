@@ -859,7 +859,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   menu is a `widgets::Menu` with gpui-component's rows where the menu is not
   the system's (all but macOS and Windows), lettered in English unless the
   application sets `widgets::InputMenuLabels` (`InputMenuLabels::set_global`),
-  as gpui-component's translations of them are private.
+  as gpui-component's translations of them are private. A menu set on the
+  `Input` itself (`Input::context_menu`) does not show, as its rows cannot be
+  read: `TextField::context_menu` hands the application the menu's rows to
+  add to, or to replace.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor

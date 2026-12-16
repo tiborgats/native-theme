@@ -1345,9 +1345,15 @@ run_tests "test (native-theme-gpui, default features but widgets)" \
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch)${NC}\n"
     print_skipped "test (native-theme-gpui, gpui-fast, native, watch)"
+    printf "${DIM}test (gpui showcase, gpui-fast, default features but widgets)${NC}\n"
+    print_skipped "test (gpui showcase, gpui-fast, default features but widgets)"
 else
     run_tests "test (native-theme-gpui, gpui-fast, native, watch)" \
         cargo_tests -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+    # The showcase's tests that read painted glyphs, which GPUI Fast alone
+    # gives, of the menus and the table it draws without `widgets`.
+    run_tests "test (gpui showcase, gpui-fast, default features but widgets)" \
+        cargo_tests -p native-theme-gpui --example showcase-gpui --no-default-features --features "${GPUI_FEATURES_BUT_WIDGETS/gpui-pre/gpui-fast}"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────

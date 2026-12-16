@@ -354,11 +354,11 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
     widget_menu(info, t, native, false)
         .config(
             "titles",
-            "menu_bar.item(state) and menu_bar.item_label(state): at rest, under the pointer, and OPEN while its menu is open, under the pointer too; menu_bar.item_gap apart (widgets/menu.rs, MenuBar)",
+            "menu_bar.item(state) and menu_bar.item_label(state): at rest, under the pointer, and OPEN while its menu is open, under the pointer too; where the theme states no fill for the state, gpui-component's own ghost Button's: accent lettered accent_foreground under the pointer, at half its opacity in a dark theme, and secondary_active lettered secondary_foreground open; menu_bar.item_gap apart (widgets/menu.rs, MenuBar)",
         )
         .instance(
             "keyboard",
-            "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu; Escape closes the menu and hands the focus back, the bar keeping no title current (widgets/menu.rs, Menu, MenuBar)",
+            "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Page Up and Page Down move by a view in a menu that scrolls; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu, or out of and into a submenu; Escape closes the menu and hands the focus back, the bar keeping no title current (widgets/menu.rs, Menu, MenuBar)",
         )
         .not_themeable(
             "fill",
@@ -854,26 +854,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:1888",
+                "native-theme-gpui/widgets/menu.rs:2165",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:1895",
+                "native-theme-gpui/widgets/menu.rs:2172",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:1543"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:1820"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:1892",
+                "native-theme-gpui/widgets/menu.rs:2169",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:1896"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2173"))
             .config(
                 "look",
                 match look {
@@ -912,13 +912,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:1695",
+                "native-theme-gpui/widgets/menu.rs:1972",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:1745",
+                "native-theme-gpui/widgets/menu.rs:2022",
             ))
             .config(
                 "danger row",

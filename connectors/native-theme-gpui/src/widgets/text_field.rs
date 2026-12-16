@@ -18,8 +18,8 @@ use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::{
-    FocusRing, FrameParts, Mark, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen,
-    focus_state,
+    FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
+    focus_seen, focus_state,
 };
 
 /// A text field of gpui-component drawn by the installed theme: a single
@@ -68,9 +68,21 @@ use super::{
 /// frame cannot draw, the field is component's own.
 pub struct TextField {
     field: Field,
+    own: Own,
+}
+
+/// What the application set on a field beside component's own element.
+#[derive(Default)]
+struct Own {
     decorations: Vec<TextDecoration>,
     disabled: bool,
+    #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+    menu: Option<MenuRows>,
 }
+
+/// What an application makes of a field's context menu rows
+/// ([`TextField::context_menu`]).
+type MenuRows = Rc<dyn Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder>;
 
 enum Field {
     Input(Entity<InputState>, Input),
@@ -79,12 +91,17 @@ enum Field {
 }
 
 impl TextField {
-    /// The single-line `input` over `state`.
+    /// The single-line `input` over `state`. Its own `Input::context_menu`
+    /// opens only where the menu is the system's (macOS, Windows) or the
+    /// field is component's own; a themed field's rows are given by
+    /// [`context_menu`](Self::context_menu), as component hands out neither
+    /// the builder an `Input` holds nor the rows it builds.
     pub fn input(state: &Entity<InputState>, input: Input) -> Self {
         Self::of(Field::Input(state.clone(), input))
     }
 
-    /// The text area `area` over `state`, sized `Size::XSmall`.
+    /// The text area `area` over `state`, sized `Size::XSmall`; its own
+    /// `Textarea::context_menu` opens where [`input`](Self::input)'s does.
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self {
         Self::of(Field::Area(state.clone(), area))
     }
@@ -109,16 +126,28 @@ impl TextField {
     fn of(field: Field) -> Self {
         Self {
             field,
-            decorations: Vec::new(),
-            disabled: false,
+            own: Own::default(),
         }
+    }
+
+    /// The rows of the themed context menu (where the menu is not the
+    /// system's: every system but macOS and Windows): `f` is handed the
+    /// field's own ([`InputMenuLabels`]) to add to, or to leave for rows of
+    /// the application's. A menu `f` leaves without rows does not open.
+    #[must_use]
+    pub fn context_menu(
+        mut self,
+        f: impl Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder + 'static,
+    ) -> Self {
+        self.own.menu = Some(Rc::new(f));
+        self
     }
 
     /// The application's own decorations of the text, kept beside the
     /// selected text's.
     #[must_use]
     pub fn decorations(mut self, decorations: Vec<TextDecoration>) -> Self {
-        self.decorations = decorations;
+        self.own.decorations = decorations;
         self
     }
 
@@ -126,7 +155,7 @@ impl TextField {
     /// drawn disabled too.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+        self.own.disabled = disabled;
         self
     }
 
@@ -540,56 +569,37 @@ impl Steps {
 
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self {
-            field,
-            decorations,
-            disabled,
-        } = self;
+        let Self { field, own } = self;
+        let disabled = own.disabled;
         match field {
             Field::Input(state, input) => {
                 let input = input
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
-                layered(
-                    &state,
-                    Kind::Line,
-                    disabled,
-                    decorations,
-                    window,
-                    cx,
-                    |letters| {
-                        input
-                            .bg(gpui::transparent_black())
-                            .border_color(gpui::transparent_black())
-                            .when_some(letters.and_then(|l| l.text), |input, colour| {
-                                input.text_color(colour)
-                            })
-                            .into_any_element()
-                    },
-                )
+                layered(&state, Kind::Line, own, window, cx, |letters| {
+                    input
+                        .bg(gpui::transparent_black())
+                        .border_color(gpui::transparent_black())
+                        .when_some(letters.and_then(|l| l.text), |input, colour| {
+                            input.text_color(colour)
+                        })
+                        .into_any_element()
+                })
             }
             Field::Area(state, area) => {
                 let area = area
                     .with_size(Size::XSmall)
                     .bordered(false)
                     .disabled(disabled);
-                layered(
-                    &state,
-                    Kind::Area,
-                    disabled,
-                    decorations,
-                    window,
-                    cx,
-                    |letters| {
-                        area.bg(gpui::transparent_black())
-                            .border_color(gpui::transparent_black())
-                            .when_some(letters.and_then(|l| l.text), |area, colour| {
-                                area.text_color(colour)
-                            })
-                            .into_any_element()
-                    },
-                )
+                layered(&state, Kind::Area, own, window, cx, |letters| {
+                    area.bg(gpui::transparent_black())
+                        .border_color(gpui::transparent_black())
+                        .when_some(letters.and_then(|l| l.text), |area, colour| {
+                            area.text_color(colour)
+                        })
+                        .into_any_element()
+                })
             }
             Field::Number(state, label) => {
                 let off = disabled || state.read(cx).is_off();
@@ -608,51 +618,41 @@ impl RenderOnce for TextField {
                     .and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
                 let field = state.clone();
                 let rtl = LayoutDirection::global(cx).is_rtl();
-                layered(
-                    &state,
-                    Kind::Line,
-                    disabled,
-                    decorations,
-                    window,
-                    cx,
-                    move |letters| {
-                        let input = Input::new(&field)
-                            .appearance(false)
-                            .h_full()
-                            .gap_0()
-                            .rounded_none()
-                            .disabled(disabled)
-                            .when_some(refinement.as_ref(), |mut input, style| {
-                                input.style().refine(style);
-                                input
-                            })
-                            .when_some(letters.and_then(|l| l.text), |input, colour| {
-                                input.text_color(colour)
-                            });
-                        let spin = gpui_base::NumberInput::new(&field)
-                            .when_some(label, |spin, label| spin.accessibility_label(label))
-                            .size_full()
-                            .disabled(disabled);
-                        match steps {
-                            Some(steps) => {
-                                let room = steps.room();
-                                let value = div()
-                                    .debug_selector(|| "native-number-value".into())
-                                    .h_full()
-                                    .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
-                                    .child(input);
-                                let down = steps.clone();
-                                spin.input(value)
-                                    .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
-                                    .decrement_button(move |b| {
-                                        down.letter(b, Placement::Bottom, rtl)
-                                    })
-                                    .into_any_element()
-                            }
-                            None => spin.controls_right().input(input).into_any_element(),
+                layered(&state, Kind::Line, own, window, cx, move |letters| {
+                    let input = Input::new(&field)
+                        .appearance(false)
+                        .h_full()
+                        .gap_0()
+                        .rounded_none()
+                        .disabled(disabled)
+                        .when_some(refinement.as_ref(), |mut input, style| {
+                            input.style().refine(style);
+                            input
+                        })
+                        .when_some(letters.and_then(|l| l.text), |input, colour| {
+                            input.text_color(colour)
+                        });
+                    let spin = gpui_base::NumberInput::new(&field)
+                        .when_some(label, |spin, label| spin.accessibility_label(label))
+                        .size_full()
+                        .disabled(disabled);
+                    match steps {
+                        Some(steps) => {
+                            let room = steps.room();
+                            let value = div()
+                                .debug_selector(|| "native-number-value".into())
+                                .h_full()
+                                .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
+                                .child(input);
+                            let down = steps.clone();
+                            spin.input(value)
+                                .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
+                                .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
+                                .into_any_element()
                         }
-                    },
-                )
+                        None => spin.controls_right().input(input).into_any_element(),
+                    }
+                })
             }
         }
     }
@@ -764,7 +764,7 @@ mod field_menu {
     };
 
     use super::super::{Menu, MenuBuilder, MenuItem, menu::popup_at};
-    use super::InputMenuLabels;
+    use super::{InputMenuLabels, MenuRows};
 
     /// The rows component's field menu holds, in its order and enabled as
     /// it enables them (gpui-component input.rs, `spelling_context_menu` and
@@ -856,17 +856,25 @@ mod field_menu {
     }
 
     /// The handler that opens the menu, kept in `open`, with the misspelled
-    /// word `misspelling` reads where there is one.
+    /// word `misspelling` reads where there is one, its rows as the
+    /// application's `own` leaves them.
     pub(super) fn handler(
         open: Entity<Open>,
+        own: Option<MenuRows>,
         misspelling: impl Fn(&App) -> Option<gpui_base::input::Misspelling> + 'static,
     ) -> Handler {
         Rc::new(move |_, capabilities, at, window, cx| {
             let found = misspelling(cx);
             let labels = InputMenuLabels::global(cx);
-            let menu = Menu::build(window, cx, |b| {
-                rows(b, &labels, found.as_ref(), &capabilities)
-            });
+            let fields = rows(MenuBuilder::new(), &labels, found.as_ref(), &capabilities);
+            let built = match &own {
+                Some(own) => own(fields, window, cx),
+                None => fields,
+            };
+            if built.is_empty() {
+                return;
+            }
+            let menu = Menu::build(window, cx, |_| built);
             let held = open.clone();
             let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
                 held.update(cx, |open, cx| {
@@ -895,12 +903,12 @@ mod field_menu {
 fn layered<S: FieldState>(
     state: &Entity<S>,
     kind: Kind,
-    disabled: bool,
-    decorations: Vec<TextDecoration>,
+    own: Own,
     window: &mut Window,
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
+    let disabled = own.disabled;
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
@@ -915,7 +923,7 @@ fn layered<S: FieldState>(
             field_menu::Open::default()
         });
         let read = state.downgrade();
-        let handler = field_menu::handler(open.clone(), move |cx| {
+        let handler = field_menu::handler(open.clone(), own.menu, move |cx| {
             read.upgrade().and_then(|s| s.read(cx).misspelling(cx))
         });
         (handler, field_menu::drawn(&open, cx))
@@ -965,7 +973,7 @@ fn layered<S: FieldState>(
                 // handler on every frame (input.rs, `Input::render`).
                 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
                 s.menu_on_right_click(menu_handler);
-                let mut all = decorations;
+                let mut all = own.decorations;
                 let range = s.selected();
                 if s.selection_focused(window, cx) && !range.is_empty() {
                     all.push(TextDecoration::new(

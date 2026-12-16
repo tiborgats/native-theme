@@ -1263,6 +1263,717 @@ fn bar_stage(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<MenuBar
     (cx, bar, anchor)
 }
 
+#[gpui::test]
+fn every_menu_key_is_bound(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        for (tab, want) in [(true, 12), (false, 10)] {
+            let bound = crate::widgets::menu::key_bindings("Test", tab, cx);
+            assert!(
+                matches!(&bound, Ok(keys) if keys.len() == want),
+                "{bound:?}"
+            );
+        }
+    });
+}
+
+/// A menu under gpui-component's `Root`, where its `List` and `DataTable`
+/// bind their keys, and which of their actions ran.
+struct Rooted {
+    slot: Slot,
+    anchor: FocusHandle,
+    outer: Rc<RefCell<Vec<&'static str>>>,
+}
+
+impl Render for Rooted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use gpui_base::actions::{
+            Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown,
+            SelectPageUp, SelectPrevColumn, SelectUp,
+        };
+        macro_rules! outer {
+            ($el:expr, $($action:ident),*) => {{
+                let el = $el;
+                $(
+                    let log = self.outer.clone();
+                    let el = el.on_action(move |_: &$action, _, _| {
+                        log.borrow_mut().push(stringify!($action));
+                    });
+                )*
+                el
+            }};
+        }
+        outer!(
+            div()
+                .key_context("List DataTable")
+                .size_full()
+                .child(gpui_base::Button::new("before").child("before"))
+                .child(div().id("anchor").track_focus(&self.anchor).size(px(10.)))
+                .children(self.slot.borrow().clone())
+                .child(gpui_base::Button::new("after").child("after")),
+            Cancel,
+            Confirm,
+            SelectUp,
+            SelectDown,
+            SelectFirst,
+            SelectLast,
+            SelectPrevColumn,
+            SelectNextColumn,
+            SelectPageUp,
+            SelectPageDown
+        )
+    }
+}
+
+/// A window under `Root` drawing a [`Rooted`] with no menu yet, the focus on
+/// its anchor.
+fn rooted(cx: &mut TestAppContext) -> (VisualTestContext, Entity<Rooted>) {
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&kde(), cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let held: Rc<RefCell<Option<Entity<Rooted>>>> = Rc::default();
+    let keep = held.clone();
+    let handle = cx.add_window(|window, cx| {
+        let page = cx.new(|cx| Rooted {
+            slot: Rc::default(),
+            anchor: cx.focus_handle(),
+            outer: Rc::default(),
+        });
+        *keep.borrow_mut() = Some(page.clone());
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let page = held.borrow().clone().expect("the window was made");
+    cx.update(|window, cx| page.read(cx).anchor.clone().focus(window, cx));
+    redraw(&mut cx);
+    (cx, page)
+}
+
+/// Opens, in `slot`, a menu of Open, which counts its runs, a submenu and
+/// Last; how often it ran and how often the menu closed.
+fn counted(
+    cx: &mut VisualTestContext,
+    slot: &Slot,
+) -> (Entity<Menu>, Rc<Cell<usize>>, Rc<Cell<usize>>) {
+    let (ran, closed) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let (count, ends) = (ran.clone(), closed.clone());
+    let menu = cx.update(|window, cx| {
+        let menu = Menu::build(window, cx, |b| {
+            b.item(MenuItem::new("Open").on_click(move |_, _| count.set(count.get() + 1)))
+                .submenu("More", |b| b.item(MenuItem::new("Inner")))
+                .item(MenuItem::new("Last"))
+        });
+        window
+            .subscribe(&menu, cx, move |_, _: &gpui::DismissEvent, _, _| {
+                ends.set(ends.get() + 1);
+            })
+            .detach();
+        // In the same update: a frame without the menu would lose its focus.
+        *slot.borrow_mut() = Some(menu.clone());
+        window.refresh();
+        menu
+    });
+    redraw(cx);
+    redraw(cx);
+    (menu, ran, closed)
+}
+
+/// M1 of the G9 review: gpui runs the bindings round a menu before its key
+/// listeners, so the menu binds its keys in a context of its own: under
+/// `Root` and inside gpui-component's `List` and `DataTable`, each key is
+/// the menu's, and none of theirs runs.
+#[gpui::test]
+fn a_menu_in_a_list_under_root_keeps_its_keys(cx: &mut TestAppContext) {
+    let (mut cx, page) = rooted(cx);
+    let cx = &mut cx;
+    let (slot, outer, anchor) = page.read_with(cx, |p, _| {
+        (p.slot.clone(), p.outer.clone(), p.anchor.clone())
+    });
+    let (menu, ran, closed) = counted(cx, &slot);
+    let inside = cx.update(|window, cx| window.focused(cx));
+    for (key, want) in [
+        ("down", 0),
+        ("tab", 1),
+        ("down", 2),
+        ("shift-tab", 1),
+        ("up", 0),
+        ("end", 2),
+        ("home", 0),
+        ("pagedown", 0),
+        ("pageup", 0),
+        ("right", 0),
+        ("left", 0),
+    ] {
+        activate_key(cx, key);
+        redraw(cx);
+        assert_eq!(
+            menu.read_with(cx, |m, _| m.highlighted()),
+            Some(want),
+            "{key}"
+        );
+        assert!(
+            cx.update(|window, cx| window.focused(cx)) == inside,
+            "{key} moved the focus"
+        );
+    }
+    activate_key(cx, "enter");
+    assert_eq!((ran.get(), closed.get()), (1, 1), "Enter runs the row");
+    assert!(cx.update(|window, _| anchor.is_focused(window)));
+
+    let (_, _, closed) = counted(cx, &slot);
+    activate_key(cx, "escape");
+    assert_eq!(closed.get(), 1, "Escape closes the menu");
+    assert!(cx.update(|window, _| anchor.is_focused(window)));
+    assert_eq!(*outer.borrow(), Vec::<&str>::new(), "an outer action ran");
+}
+
+/// The same inside gpui-component's `Dialog`, which binds Escape and Enter:
+/// Escape closes the menu and not the dialog, Enter runs the row and not
+/// the dialog's OK.
+#[gpui::test]
+fn a_menu_in_a_dialog_keeps_its_keys(cx: &mut TestAppContext) {
+    use gpui_component::WindowExt as _;
+    let (mut cx, _) = rooted(cx);
+    let cx = &mut cx;
+    let slot: Slot = Rc::default();
+    let accepted = Rc::new(Cell::new(0));
+    let (shown, count) = (slot.clone(), accepted.clone());
+    cx.update(|window, cx| {
+        window.open_dialog(cx, move |dialog, _, _| {
+            let count = count.clone();
+            dialog
+                .title("Title")
+                .child(
+                    div()
+                        .debug_selector(|| "in-dialog".into())
+                        .size(px(200.))
+                        .children(shown.borrow().clone()),
+                )
+                .on_ok(move |_, _, _| {
+                    count.set(count.get() + 1);
+                    false
+                })
+        });
+    });
+    // The dialog takes the focus as it opens.
+    faded_in(cx);
+    let (menu, ran, closed) = counted(cx, &slot);
+    activate_key(cx, "tab");
+    assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(OPEN));
+    activate_key(cx, "enter");
+    assert_eq!((ran.get(), closed.get()), (1, 1), "Enter runs the row");
+    let (_, _, closed) = counted(cx, &slot);
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert_eq!(closed.get(), 1, "Escape closes the menu");
+    assert!(
+        cx.debug_bounds("in-dialog").is_some(),
+        "Escape closed the dialog too"
+    );
+    assert_eq!(accepted.get(), 0, "Enter reached the dialog's OK");
+}
+
+/// S3 of the G9 review (`QMenuSloppyState::childEnter`, qmenu.cpp): the
+/// pointer inside a submenu keeps every menu above it open, wherever in the
+/// submenu it is, a separator too, and from the third level as from the
+/// second.
+#[gpui::test]
+fn a_submenu_stays_open_under_the_pointer_at_any_depth(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(20.)));
+    let menu = open(cx, &stage, |b| {
+        b.submenu("A", |b| {
+            b.item(MenuItem::new("First"))
+                .separator()
+                .submenu("B", |b| b.item(MenuItem::new("Inner")))
+        })
+        .item(MenuItem::new("After"))
+    });
+    let second = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().cloned());
+    let third = |cx: &mut VisualTestContext| {
+        second(cx).and_then(|sub| sub.read_with(cx, |m, _| m.submenu().cloned()))
+    };
+    let (a, after) = (row(cx, 0, 0), row(cx, 0, 1));
+    move_and_wait(cx, centre(a), 200);
+    assert!(second(cx).is_some(), "the submenu did not open");
+    move_and_wait(cx, centre(after), 200);
+    let separator = row(cx, 1, 1);
+    move_and_wait(cx, centre(separator), 400);
+    assert!(
+        second(cx).is_some(),
+        "the submenu closed under the pointer on its separator"
+    );
+
+    let b = row(cx, 1, 2);
+    move_and_wait(cx, centre(b), 200);
+    assert!(third(cx).is_some(), "the third menu did not open");
+    move_and_wait(cx, centre(after), 200);
+    let inner = row(cx, 2, 0);
+    move_and_wait(cx, centre(inner), 400);
+    assert!(third(cx).is_some(), "a menu above the pointer's closed");
+    assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(0));
+}
+
+/// S8 of the G9 review: the highlight goes when the pointer rests on a
+/// separator or leaves the menu, as `QMenu` clears its current action; one
+/// the keys set stays while the pointer does not move.
+#[gpui::test]
+fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, rows(stage.pinged.clone()));
+    let lit = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.highlighted());
+    let (first, separator) = (row(cx, 0, OPEN), row(cx, 0, SEPARATOR));
+    let off = point(px(5.), px(5.));
+    move_and_wait(cx, centre(first), 0);
+    assert_eq!(lit(cx), Some(OPEN));
+    move_and_wait(cx, centre(separator), 0);
+    assert_eq!(lit(cx), None, "on the separator");
+    move_and_wait(cx, centre(first), 0);
+    move_and_wait(cx, off, 0);
+    assert_eq!(lit(cx), None, "off the menu");
+
+    move_and_wait(cx, centre(first), 0);
+    activate_key(cx, "down");
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(lit(cx), Some(WRAP), "the keys' own highlight");
+}
+
+/// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
+/// towards the next menu asks the bar for it on a row without a submenu,
+/// and the one back closes the submenu alone.
+#[gpui::test]
+fn right_in_a_submenu_asks_for_the_bars_next_menu(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, |b| {
+        b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+    });
+    let seen: Rc<RefCell<Vec<MenuEvent>>> = Rc::default();
+    let heard = seen.clone();
+    cx.update(|window, cx| {
+        window
+            .subscribe(&menu, cx, move |_, e: &MenuEvent, _, _| {
+                heard.borrow_mut().push(*e)
+            })
+            .detach();
+    });
+    let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+    for key in ["down", "right"] {
+        activate_key(cx, key);
+        redraw(cx);
+    }
+    assert!(is_open(cx), "Right did not open the submenu");
+    activate_key(cx, "left");
+    redraw(cx);
+    assert!(!is_open(cx), "Left did not close the submenu");
+    assert_eq!(*seen.borrow(), [], "Left closed it and asked the bar too");
+    for key in ["right", "right"] {
+        activate_key(cx, key);
+        redraw(cx);
+    }
+    assert_eq!(*seen.borrow(), [MenuEvent::Neighbour(true)]);
+}
+
+/// S7 of the G9 review: a submenu of a menu laid in place closes when the
+/// pointer leaves both, and on a press outside them, the focus back where
+/// it was.
+#[gpui::test]
+fn an_inline_menus_submenu_closes_and_hands_the_focus_back(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = cx.update(|window, cx| {
+        stage.anchor.focus(window, cx);
+        Menu::inline(cx, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+                .item(MenuItem::new("After"))
+        })
+    });
+    *stage.slot.borrow_mut() = Some(menu.clone());
+    renew(cx);
+    redraw(cx);
+    let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+    let more = row(cx, 0, 0);
+    let off = point(px(300.), px(350.));
+    for pressed in [false, true] {
+        move_and_wait(cx, centre(more), 200);
+        assert!(is_open(cx), "the submenu did not open");
+        let inner = row(cx, 1, 0);
+        move_and_wait(cx, centre(inner), 400);
+        assert!(is_open(cx), "the submenu closed under the pointer");
+        if pressed {
+            cx.simulate_mouse_down(off, gpui::MouseButton::Left, Modifiers::default());
+            redraw(cx);
+        } else {
+            move_and_wait(cx, off, 400);
+        }
+        assert!(!is_open(cx), "pressed outside {pressed}: still open");
+        assert!(
+            cx.update(|window, _| stage.anchor.is_focused(window)),
+            "pressed outside {pressed}: the focus was not handed back"
+        );
+        move_and_wait(cx, off, 400);
+    }
+}
+
+/// A click on a row with a submenu opens it with none of its rows
+/// highlighted, as `QMenu` does; a key highlights the first.
+#[gpui::test]
+fn a_click_opens_a_submenu_without_a_highlight(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    for by_key in [false, true] {
+        let menu = open(cx, &stage, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+        });
+        if by_key {
+            activate_key(cx, "down");
+            activate_key(cx, "enter");
+        } else {
+            let more = row(cx, 0, 0);
+            cx.simulate_click(centre(more), Modifiers::default());
+        }
+        redraw(cx);
+        let inner = menu.read_with(cx, |m, cx| m.submenu().map(|s| s.read(cx).highlighted()));
+        assert_eq!(inner, Some(by_key.then_some(0)), "by key {by_key}");
+    }
+}
+
+/// Page Down and Page Up in a menu that scrolls move the highlight to the
+/// farthest row that fits in view with the one it leaves
+/// (`QMenuPrivate::scrollMenu` by `QAction` pages, qmenu.cpp).
+#[gpui::test]
+fn the_page_keys_move_by_a_view_in_a_scrolling_menu(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, |b| {
+        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+    });
+    let lit = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        redraw(cx);
+        menu.read_with(cx, |m, _| m.highlighted())
+    };
+    let height = |b: Bounds<Pixels>| f32::from(b.size.height);
+    let page = {
+        let view = cx
+            .debug_bounds("native-menu-panel-0")
+            .map(height)
+            .expect("the panel was laid out");
+        (view / height(row(cx, 0, 0))) as usize
+    };
+    assert!(page > 2, "the view holds {page} rows");
+    activate_key(cx, "pagedown");
+    assert_eq!(lit(cx), None, "Page Down with none highlighted");
+    activate_key(cx, "home");
+    activate_key(cx, "pagedown");
+    let down = lit(cx);
+    assert!(
+        down == Some(page) || down == Some(page - 1),
+        "Page Down to {down:?}, with {page} rows in view"
+    );
+    activate_key(cx, "pageup");
+    assert_eq!(lit(cx), Some(0), "Page Up back");
+}
+
+/// A wheel notch over `at`.
+fn notch(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    redraw(cx);
+}
+
+/// S4 of the G9 review: while a context menu is open a wheel outside it
+/// scrolls nothing under it; and the menu stays open and drawn, where it
+/// opened, when the row it opened on goes.
+#[gpui::test]
+fn an_open_context_menu_holds_its_place(cx: &mut TestAppContext) {
+    use gpui::StatefulInteractiveElement as _;
+    let r = kde();
+    let scroll = gpui::ScrollHandle::new();
+    let shown = Rc::new(Cell::new(3_usize));
+    let (handle, count) = (scroll.clone(), shown.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let rows = (0..3_usize).rev().take(count.get()).map(|ix| {
+                div()
+                    .id(("context-row", ix))
+                    .h(px(24.))
+                    .debug_selector(move || format!("context-row-{ix}"))
+                    .child(format!("Row {ix}"))
+                    .native_context_menu(|b| b.item(MenuItem::new("Cut")))
+            });
+            div()
+                .id("scrolled")
+                .h(px(200.))
+                .w(px(200.))
+                .overflow_y_scroll()
+                .track_scroll(&handle)
+                .children(rows)
+                .child(div().flex_none().h(px(900.)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let aside = point(px(10.), px(190.));
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(-20.), "the area scrolls");
+    scroll.set_offset(point(px(0.), px(0.)));
+    renew(cx);
+
+    let at = centre(bounds(cx, "context-row-0"));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    let Some(drawn) = panel(cx, 0) else {
+        panic!("the context menu did not open");
+    };
+    assert!(!drawn.contains(&aside), "the menu lies over the wheel");
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(0.), "the wheel went through");
+
+    shown.set(1);
+    renew(cx);
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("context-row-0").is_none(),
+        "the row is still there"
+    );
+    assert_eq!(panel(cx, 0), Some(drawn), "the menu moved or vanished");
+    assert_eq!(panels_at(cx, &r, drawn), 1);
+    activate_key(cx, "escape");
+    redraw(cx);
+    notch(cx, aside);
+    assert_eq!(scroll.offset().y, px(-20.), "closed, the area scrolls");
+}
+
+/// Each node of the window's accessibility tree with `role`: its name and
+/// whether it is selected, by name.
+fn nodes(cx: &mut VisualTestContext, role: &str) -> Vec<(String, Option<bool>)> {
+    redraw(cx);
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("the tree is built");
+    let tree: serde_json::Value = serde_json::from_str(&json).expect("the tree is json");
+    let mut nodes: Vec<_> = tree["nodes"]
+        .as_object()
+        .expect("the tree has nodes")
+        .values()
+        .map(|node| &node["aria"])
+        .filter(|aria| aria["role"] == role)
+        .map(|aria| {
+            let name = aria["label"].as_str().unwrap_or_default().to_owned();
+            (name, aria["selected"].as_bool())
+        })
+        .collect();
+    nodes.sort();
+    nodes
+}
+
+/// S6 of the G9 review: a bar's menu is named by its title and a submenu by
+/// its row, and a row says whether it is highlighted, as gpui-component's
+/// `PopupMenu` says it.
+#[gpui::test]
+fn a_menu_names_itself_and_its_selected_row(cx: &mut TestAppContext) {
+    let r = kde();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| div().children(shown.borrow().clone()).into_any_element()),
+    );
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx).menu("File", |b| {
+                b.item(MenuItem::new("Quit"))
+                    .submenu("More", |b| b.item(MenuItem::new("Inner")))
+            })
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    cx.simulate_accessibility_activation();
+    renew(cx);
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+    redraw(cx);
+    assert_eq!(nodes(cx, "Menu"), [("File".to_owned(), None)]);
+    let rows = nodes(cx, "MenuItem");
+    for want in [
+        ("Quit".to_owned(), Some(true)),
+        ("More".to_owned(), Some(false)),
+    ] {
+        assert!(rows.contains(&want), "{want:?} in {rows:?}");
+    }
+    for key in ["down", "right"] {
+        activate_key(cx, key);
+        redraw(cx);
+    }
+    assert_eq!(
+        nodes(cx, "Menu"),
+        [("File".to_owned(), None), ("More".to_owned(), None)]
+    );
+}
+
+/// A title is laid in `menu_bar.item_label`'s font: one line of its size.
+#[gpui::test]
+fn the_titles_take_the_menu_bars_font(cx: &mut TestAppContext) {
+    use native_theme::{MenuBarRule, TextPatch, ThemePatch};
+    let mut r = kde();
+    let size = 23.0;
+    r.apply_patch(
+        &ThemePatch::new().menu_bar(MenuBarRule::new().item_label(TextPatch::new().size_px(size))),
+    );
+    let label = r.menu_bar.item_label(WidgetState::NONE);
+    let line = crate::stated_line(&label).unwrap_or(size * r.typography.line_height_multiplier);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|window, cx| {
+            let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                MenuBar::of(Vec::new(), cx).menu("File", |b| b)
+            });
+            div().child(bar).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let text = bounds(cx, "native-menu-title-label");
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert_eq!(
+        text.size.height,
+        px((line * scale).round() / scale),
+        "one line of the title's size"
+    );
+}
+
+/// M3 of the G9 review: where the theme states no fill for a title under
+/// the pointer or open (adwaita), and without a theme, the title is filled
+/// as gpui-component's own, its `AppMenuBar`'s ghost Button: `accent` under
+/// the pointer, at half its opacity in dark, and `secondary_active` open
+/// (0.8.0 spec §10, rule 0).
+#[gpui::test]
+fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
+    for ctx in [
+        Some(ThemeContext::light()),
+        Some(ThemeContext::dark()),
+        None,
+    ] {
+        let dark = ctx.as_ref() == Some(&ThemeContext::dark());
+        if let Some(ctx) = &ctx {
+            let r = preset_resolved(Preset::Adwaita, ctx);
+            for state in [WidgetState::HOVER, WidgetState::OPEN] {
+                let part = r.menu_bar.item(state);
+                assert_eq!(
+                    crate::state_fill_of(&part, "menu_bar.item").ok().flatten(),
+                    None,
+                    "adwaita states a title's fill"
+                );
+            }
+        }
+        let cx = window_with(
+            cx,
+            ctx.map(|ctx| (Preset::Adwaita, ctx)),
+            Box::new(|window, cx| {
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit")))
+                });
+                div().child(bar).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (hover, open) = cx.update(|_, cx| {
+            let t = gpui_component::Theme::global(cx);
+            let accent = t.accent.opacity(if dark { 0.5 } else { 1. });
+            (accent, t.secondary_active)
+        });
+        let title = bounds(cx, "native-menu-title-0");
+        cx.simulate_mouse_move(point(px(300.), px(300.)), None, Modifiers::default());
+        redraw(cx);
+        assert!(!filled(cx, title, hover), "filled at rest");
+        cx.simulate_mouse_move(centre(title), None, Modifiers::default());
+        redraw(cx);
+        assert!(filled(cx, title, hover), "dark {dark}: under the pointer");
+        cx.simulate_click(centre(title), Modifiers::default());
+        redraw(cx);
+        assert!(filled(cx, title, open), "dark {dark}: open");
+    }
+}
+
+/// The text on those fills: gpui-component's `accent_foreground` and
+/// `secondary_foreground` where the theme states no text for the state; and
+/// a title's stated text where it states one (kde-breeze). GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_titles_text_follows_its_fill(base: &mut TestAppContext) {
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|window, cx| {
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit")))
+                });
+                div().child(bar).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let title = bounds(cx, "native-menu-title-label");
+        let lettered = |cx: &mut VisualTestContext, want: Option<Hsla>, what: &str| {
+            let got: Vec<Hsla> = cx.update(|window, _| {
+                let b = title.scale(window.scale_factor());
+                // The test font's baseline may lie a little below the line; the
+                // open menu's first is a line further down.
+                let b = Bounds::new(b.origin, gpui::size(b.size.width, b.size.height * 1.25));
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, _)| b.contains(&g.center()))
+                    .map(|(_, c)| c)
+                    .collect()
+            });
+            assert!(
+                !got.is_empty() && got.iter().all(|&c| Some(c) == want),
+                "{preset:?} {what}: {got:?}, want {want:?}"
+            );
+        };
+        let want = |cx: &mut VisualTestContext, state: WidgetState| {
+            let stated = crate::state_text_color_of(&r.menu_bar.item_label(state));
+            stated.or_else(|| {
+                cx.update(|_, cx| {
+                    let t = gpui_component::Theme::global(cx);
+                    Some(if state == WidgetState::OPEN {
+                        t.secondary_foreground
+                    } else {
+                        t.accent_foreground
+                    })
+                })
+            })
+        };
+        cx.simulate_mouse_move(centre(title), None, Modifiers::default());
+        redraw(cx);
+        let hovered = want(cx, WidgetState::HOVER);
+        lettered(cx, hovered, "under the pointer");
+        cx.simulate_click(centre(title), Modifiers::default());
+        redraw(cx);
+        let open = want(cx, WidgetState::OPEN);
+        lettered(cx, open, "open");
+        app.update(|cx| cx.quit());
+    }
+}
+
 /// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it.
 #[gpui::test]
 fn an_unfilled_bar_draws_no_fill(cx: &mut TestAppContext) {

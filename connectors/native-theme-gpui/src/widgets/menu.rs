@@ -11,20 +11,81 @@ use gpui::Anchor;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, Context, DismissEvent, Element, ElementId,
     Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent,
+    InteractiveElement as _, IntoElement, InvalidKeystrokeError, KeyBinding,
+    KeyBindingContextPredicate, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Position, Render, RenderOnce, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled, Subscription, Task,
-    WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px, rems, svg,
+    ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled,
+    Subscription, Task, WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
+    rems, svg,
+};
+use gpui_base::actions::{
+    Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectPageDown, SelectPageUp,
+    SelectRight, SelectUp,
 };
 use gpui_base::{Align, LayoutDirection, LogicalStyledExt as _, Placement, Positioner};
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::{
     IconStated, MarkShape, MenuCheckStyle, MenuSection, PartStated, PartStyle, ResolvedTheme,
-    WidgetState,
+    TextStated, TextStyle, WidgetState,
 };
 
 use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
+
+/// The key contexts of a popup menu and of one laid in place
+/// ([`Menu::inline`]), which leaves Tab to the window.
+const CONTEXT: &str = "NativeMenu";
+const INLINE_CONTEXT: &str = "NativeMenuInline";
+
+/// Set once the menus' keys are bound.
+struct KeysBound;
+
+impl gpui::Global for KeysBound {}
+
+/// Binds a menu's keys in its own contexts, once, as gpui-component's
+/// `PopupMenu` does (`menu/popup_menu.rs`, `init`): gpui tries the bindings
+/// before the key listeners, so without them an ancestor's would take the
+/// keys (a `Root`'s Tab, a dialog's Escape and Enter, a list's Up, Down and
+/// Enter). Bound when the first menu or menu bar is built.
+fn bind_keys(cx: &mut App) {
+    if cx.has_global::<KeysBound>() {
+        return;
+    }
+    cx.set_global(KeysBound);
+    for (context, tab) in [(CONTEXT, true), (INLINE_CONTEXT, false)] {
+        // Every key parses: `tests::menu::every_menu_key_is_bound`.
+        if let Ok(bindings) = key_bindings(context, tab, cx) {
+            cx.bind_keys(bindings);
+        }
+    }
+}
+
+/// A menu's keys in `context`, Tab and Shift+Tab among them where `tab`.
+pub(super) fn key_bindings(
+    context: &'static str,
+    tab: bool,
+    cx: &App,
+) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
+    let keys: [(&str, Box<dyn Action>); 12] = [
+        ("enter", Box::new(Confirm { secondary: false })),
+        ("escape", Box::new(Cancel)),
+        ("up", Box::new(SelectUp)),
+        ("down", Box::new(SelectDown)),
+        ("left", Box::new(SelectLeft)),
+        ("right", Box::new(SelectRight)),
+        ("home", Box::new(SelectFirst)),
+        ("end", Box::new(SelectLast)),
+        ("pageup", Box::new(SelectPageUp)),
+        ("pagedown", Box::new(SelectPageDown)),
+        ("tab", Box::new(SelectDown)),
+        ("shift-tab", Box::new(SelectUp)),
+    ];
+    let context = Rc::new(KeyBindingContextPredicate::Identifier(context.into()));
+    keys.into_iter()
+        .filter(|(key, _)| tab || !key.ends_with("tab"))
+        .map(|(key, action)| KeyBinding::load(key, action, Some(context.clone()), false, None, cx))
+        .collect()
+}
 
 /// What a checkable row shows: a check box or a radio button, checked or
 /// not.
@@ -222,6 +283,11 @@ impl MenuBuilder {
         Self::default()
     }
 
+    /// Whether the menu has no row.
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
     /// A row labelled `label` that dispatches `action`.
     #[must_use]
     pub fn action(self, label: impl Into<SharedString>, action: Box<dyn Action>) -> Self {
@@ -306,17 +372,34 @@ impl MenuBuilder {
 /// `menu` opened at `at`, a press's place or an element's corner: its top
 /// start corner there, its top right corner right to left, as
 /// `QMenu::popup` moves the menu left by its width under a right-to-left
-/// layout (qmenu.cpp), kept `VIEWPORT_MARGIN` inside the window.
+/// layout (qmenu.cpp), kept `VIEWPORT_MARGIN` inside the window. While it is
+/// open a wheel outside it scrolls nothing, as under gpui-component's
+/// context menu (`DeferredMenu::scroll_blocker`, context_menu.rs).
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
     let anchor = if LayoutDirection::global(cx).is_rtl() {
         Anchor::TopRight
     } else {
         Anchor::TopLeft
     };
+    let open = menu.clone();
+    // Painted after the window's content, so its listener runs first.
+    let blocker = canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                if phase.bubble() && !open.read(cx).contains(event.position, cx) {
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0();
     deferred(
         Positioner::corner(anchor, at)
             .margin(px(VIEWPORT_MARGIN))
             .occlude()
+            .child(blocker)
             .child(menu),
     )
     .with_priority(1)
@@ -426,6 +509,32 @@ fn part_over(over: &PartStyle, under: &PartStyle) -> PartStyle {
     }
     part.stated |= over.stated;
     part
+}
+
+/// `over`'s stated font, property by property in place of `under`'s: a menu
+/// title's over the menu's. A size stated without a line leaves the line
+/// unstated, as `under`'s belongs to its own size.
+fn font_over(over: &TextStyle, under: &TextStyle) -> TextStyle {
+    let mut text = under.clone();
+    let has = |bit: TextStated| over.stated.contains(bit);
+    if has(TextStated::FAMILY) {
+        text.family = over.family.clone();
+    }
+    if has(TextStated::WEIGHT) {
+        text.weight = over.weight;
+    }
+    if has(TextStated::STYLE) {
+        text.style = over.style;
+    }
+    if has(TextStated::SIZE_PX) {
+        text.size_px = over.size_px;
+        text.stated = text.stated.difference(TextStated::LINE_HEIGHT);
+    }
+    if has(TextStated::LINE_HEIGHT) {
+        text.line_height = over.line_height;
+    }
+    text.stated |= over.stated;
+    text
 }
 
 /// `part`'s stated margin, top, right, bottom, left.
@@ -570,6 +679,10 @@ const KIT_ICON: f32 = 0.75;
 const KIT_TITLE_PADDING_X: f32 = 0.375;
 const KIT_TITLE_PADDING_Y: f32 = 0.125;
 
+/// A hovered ghost Button's accent in gpui-component's dark mode
+/// (`button/button.rs`, `ButtonVariant::hovered`).
+const KIT_TITLE_DARK_ALPHA: f32 = 0.5;
+
 /// How long an open submenu stays while the pointer is on another row of
 /// its menu without a submenu: `SH_Menu_SubMenuSloppyCloseTimeout`, 300 ms
 /// under Breeze, which KStyle sets (frameworkintegration kstyle.cpp,
@@ -641,8 +754,9 @@ fn reporter(observer: MenuPartBounds, part: MenuPart) -> impl IntoElement {
 /// What a menu tells the element that opened it, beside `DismissEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuEvent {
-    /// Left or Right on a top-level menu where it opens no submenu: the
-    /// neighbouring menu of a bar, `true` for the next one.
+    /// Left on a top-level menu, or Right on a row without a submenu in it
+    /// or any menu under it (mirrored right to left): the neighbouring menu
+    /// of a bar, `true` for the next one.
     Neighbour(bool),
     /// Escape closed the top-level menu.
     Escaped,
@@ -665,17 +779,25 @@ pub enum MenuEvent {
 /// round from the last to the first (`SH_Menu_SelectionWrap`), and scroll a
 /// menu higher than the window so the row is in view; Home and End go to
 /// the first and the last, as a scrollable menu does
-/// (`SH_Menu_Scrollable`); Enter chooses, or highlights the first row where
-/// none is; Space does nothing (`SH_Menu_SpaceActivatesItem` false; both
-/// measured 2026-12-16, `kde-measure/menubar-keys/menu_hints.py`); Right
-/// (Left right to left) opens a row's submenu and Left closes it; Escape
-/// closes the innermost menu alone. A submenu
-/// opens after `timings.menu_hover_open_ms` under the pointer (at once
-/// where unstated, as gpui-component's) and at once by key, at
-/// `submenu_offset` from its menu's edge and its row's top, on the other
-/// side where it does not fit. Choosing a row closes every level, hands the
-/// focus back to the element that had it, then dispatches the row's action
-/// from there. A press outside the menu and its submenus closes it.
+/// (`SH_Menu_Scrollable`), and Page Up and Page Down move the highlight by
+/// the height of a menu that scrolls; Enter chooses, or highlights the first
+/// row where none is; Space does nothing (`SH_Menu_SpaceActivatesItem`
+/// false; both measured 2026-12-16, `kde-measure/menubar-keys/menu_hints.py`);
+/// Right (Left right to left) opens a row's submenu and Left closes it;
+/// Escape closes the innermost menu alone. The keys are bound in the menu's
+/// own key context, `NativeMenu`, so no ancestor's binding takes them.
+///
+/// The row under the pointer is highlighted; the highlight goes, one a key
+/// set too, when the pointer leaves the menu or moves over a separator, a
+/// heading or a disabled row, and a key's stays while the pointer rests
+/// (`QMenu::leaveEvent`, `QMenu::mouseMoveEvent`). A submenu opens after
+/// `timings.menu_hover_open_ms` under the pointer (at once where unstated,
+/// as gpui-component's) and at once by key or a click, its first row
+/// highlighted by a key alone, at `submenu_offset` from its menu's edge and
+/// its row's top, on the other side where it does not fit. Choosing a row
+/// closes every level, hands the focus back to the element that had it, then
+/// dispatches the row's action from there. A press outside the menu and its
+/// submenus closes it.
 pub struct Menu {
     rows: Vec<Row>,
     highlighted: Option<usize>,
@@ -687,6 +809,9 @@ pub struct Menu {
     depth: usize,
     rows_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     panel_at: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    /// Where the pointer last moved over this menu's own panel, while it is
+    /// on it: a row's index, or none of the rows.
+    under: Option<Option<usize>>,
     hover_task: Option<Task<()>>,
     sloppy_task: Option<Task<()>>,
     scroll: ScrollHandle,
@@ -712,6 +837,7 @@ impl Menu {
         cx: &mut App,
         f: impl FnOnce(MenuBuilder) -> MenuBuilder,
     ) -> Entity<Self> {
+        bind_keys(cx);
         let restore = window.focused(cx);
         let rows = f(MenuBuilder::new()).rows;
         let menu = cx.new(|cx| Self::with(rows, cx.focus_handle(), restore, None, 0));
@@ -737,6 +863,7 @@ impl Menu {
             depth,
             rows_at: Rc::default(),
             panel_at: Rc::default(),
+            under: None,
             hover_task: None,
             sloppy_task: None,
             scroll: ScrollHandle::new(),
@@ -748,10 +875,13 @@ impl Menu {
 
     /// A menu of the rows `f` builds that stays where it is laid, among the
     /// application's own elements, as a sample of a menu's rows: it takes
-    /// the focus only when a row is pressed, a press outside it does not
-    /// close it, the pointer leaving a row takes its highlight away, and a
-    /// row chosen runs its action and handler with the menu left open.
+    /// the focus only when a row is pressed, Tab and Escape stay the
+    /// window's, a press outside it does not close it, and a row chosen runs
+    /// its action and handler with the menu left open. A submenu of it
+    /// closes when the pointer leaves both or presses outside them, and
+    /// hands the focus back.
     pub fn inline(cx: &mut App, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Entity<Self> {
+        bind_keys(cx);
         let rows = f(MenuBuilder::new()).rows;
         cx.new(|cx| {
             let mut menu = Self::with(rows, cx.focus_handle(), None, None, 0);
@@ -787,16 +917,20 @@ impl Menu {
         cx.notify();
     }
 
-    /// The next enabled row from `from`, forward or back, wrapping; the
-    /// first or the last where `from` is none.
-    fn next(&self, from: Option<usize>, forward: bool) -> Option<usize> {
-        let enabled: Vec<usize> = self
-            .rows
+    /// The indices of the enabled rows, in order.
+    fn enabled(&self) -> Vec<usize> {
+        self.rows
             .iter()
             .enumerate()
             .filter(|(_, row)| row.chosen().is_some())
             .map(|(ix, _)| ix)
-            .collect();
+            .collect()
+    }
+
+    /// The next enabled row from `from`, forward or back, wrapping; the
+    /// first or the last where `from` is none.
+    fn next(&self, from: Option<usize>, forward: bool) -> Option<usize> {
+        let enabled = self.enabled();
         let at = from.and_then(|from| enabled.iter().position(|&ix| ix == from));
         let count = enabled.len();
         let next = match (at, forward) {
@@ -834,10 +968,13 @@ impl Menu {
     }
 
     /// Escape: a submenu closes alone and its menu takes the keys again; a
-    /// top-level menu closes.
-    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// top-level menu closes; one laid in place closes its submenu, else
+    /// leaves the key to the elements round it.
+    fn escape(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
         match self.parent.as_ref().and_then(WeakEntity::upgrade) {
             Some(parent) => parent.update(cx, |parent, cx| parent.close_submenu(window, cx)),
+            None if self.inline && self.submenu.is_some() => self.close_submenu(window, cx),
+            None if self.inline => cx.propagate(),
             None => {
                 cx.emit(MenuEvent::Escaped);
                 self.dismiss(window, cx);
@@ -845,11 +982,19 @@ impl Menu {
         }
     }
 
-    /// Closes the open submenu and takes the keys back.
+    /// Closes the open submenu and takes the keys back; a menu laid in place
+    /// hands them back to the element that had them before the submenu.
     fn close_submenu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sloppy_task = None;
         if self.submenu.take().is_some() {
-            self.focus.focus(window, cx);
+            let before = if self.inline {
+                self.restore.take()
+            } else {
+                None
+            };
+            before
+                .unwrap_or_else(|| self.focus.clone())
+                .focus(window, cx);
             cx.notify();
         }
     }
@@ -875,18 +1020,24 @@ impl Menu {
             });
             return;
         }
-        let rows = match self.rows.get(ix) {
-            Some(Row::Submenu(item, build)) if !item.disabled => build(MenuBuilder::new()).rows,
+        let (rows, label) = match self.rows.get(ix) {
+            Some(Row::Submenu(item, build)) if !item.disabled => {
+                (build(MenuBuilder::new()).rows, item.label.clone())
+            }
             _ => {
-                self.submenu = None;
+                self.close_submenu(window, cx);
                 return;
             }
         };
+        if self.inline && self.submenu.is_none() {
+            self.restore = window.focused(cx);
+        }
         let parent = cx.entity().downgrade();
         let depth = self.depth.saturating_add(1);
         let restore = self.restore.clone();
         let menu = cx.new(|cx| {
             let mut menu = Self::with(rows, cx.focus_handle(), restore, Some(parent), depth);
+            menu.label = Some(label);
             if by_key {
                 menu.highlighted = menu.next(None, true);
             }
@@ -902,29 +1053,26 @@ impl Menu {
         cx.notify();
     }
 
-    /// Chooses row `ix`: opens its submenu, or closes the chain and runs its
-    /// action and handler from the focus handed back.
-    fn choose(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// Chooses row `ix`: opens its submenu, the first row highlighted where
+    /// `by_key`, or closes the chain and runs its action and handler from
+    /// the focus handed back.
+    fn choose(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let item = match self.rows.get(ix) {
             Some(Row::Submenu(..)) => {
-                self.open_submenu(ix, true, window, cx);
+                self.open_submenu(ix, by_key, window, cx);
                 return;
             }
             Some(Row::Item(item)) if !item.disabled => item.clone(),
             _ => return,
         };
         match self.root(cx) {
-            None if self.inline => {
-                self.submenu = None;
-                cx.notify();
-            }
+            None if self.inline => self.close_submenu(window, cx),
             None => self.dismiss(window, cx),
             Some(root) => {
                 self.restore = None;
                 root.update(cx, |root, cx| {
                     if root.inline {
-                        root.submenu = None;
-                        cx.notify();
+                        root.close_submenu(window, cx);
                     } else {
                         root.dismiss(window, cx);
                     }
@@ -965,71 +1113,181 @@ impl Menu {
         self.scroll.set_offset(Point::new(offset.x, px(y)));
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        let (opens, closes) = if rtl {
-            ("left", "right")
-        } else {
-            ("right", "left")
-        };
-        let key = match event.keystroke.key.as_str() {
-            "tab" if event.keystroke.modifiers.shift => "up",
-            "tab" => "down",
-            key => key,
-        };
-        match key {
-            "down" | "up" => {
-                self.highlighted = self.next(self.highlighted, key == "down");
-                self.reveal();
-                cx.notify();
-            }
-            "home" | "end" => {
-                self.highlighted = self.next(None, key == "home");
-                self.reveal();
-                cx.notify();
-            }
-            "enter" => match self.highlighted {
-                Some(ix) => self.choose(ix, window, cx),
-                None => {
-                    self.highlighted = self.next(None, true);
-                    self.reveal();
-                    cx.notify();
-                }
-            },
-            "escape" => self.escape(window, cx),
-            k if k == opens => match self.highlighted {
-                Some(ix) if matches!(self.rows.get(ix), Some(Row::Submenu(..))) => {
-                    self.open_submenu(ix, true, window, cx);
-                }
-                _ if self.parent.is_none() => cx.emit(MenuEvent::Neighbour(true)),
-                _ => {}
-            },
-            k if k == closes => match self.parent.as_ref().and_then(WeakEntity::upgrade) {
-                Some(parent) => parent.update(cx, |parent, cx| parent.close_submenu(window, cx)),
-                None => cx.emit(MenuEvent::Neighbour(false)),
-            },
-            _ => return,
-        }
-        cx.stop_propagation();
+    /// Highlights `row` for a key, in view.
+    fn highlight(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
+        self.highlighted = row;
+        self.reveal();
+        cx.notify();
     }
 
-    /// The pointer came onto row `ix`. With a submenu open, a row without
-    /// one takes the highlight and the submenu stays open for
-    /// [`SLOPPY_CLOSE`], so the pointer can cross other rows on its way into
-    /// it; once there, the submenu's row is highlighted again (Qt's sloppy
-    /// submenus, which Breeze turns on: `QMenuSloppyState`, qmenu.cpp).
-    fn hovered(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
-            parent.update(cx, |parent, cx| parent.child_entered(cx));
+    /// Page Up or Page Down: in a menu that scrolls, the highlight moves to
+    /// the farthest row that fits in view with the one it leaves; with none
+    /// highlighted nothing happens, as in `QMenu`.
+    fn page(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let view = f32::from(self.scroll.bounds().size.height);
+        let scrolls = f32::from(self.scroll.max_offset().y) > 0.;
+        let Some(from) = self.highlighted.filter(|_| scrolls) else {
+            return;
+        };
+        let span = |ix: usize| {
+            let row = self.rows_at.borrow().get(ix).copied().flatten()?;
+            Some((f32::from(row.top()), f32::from(row.bottom())))
+        };
+        let Some((top, bottom)) = span(from) else {
+            return;
+        };
+        let mut fits = self.enabled().into_iter().filter(|&ix| {
+            span(ix).is_some_and(|(to_top, to_bottom)| {
+                if forward {
+                    ix >= from && to_bottom - top <= view
+                } else {
+                    ix <= from && bottom - to_top <= view
+                }
+            })
+        });
+        let to = if forward {
+            fits.next_back()
+        } else {
+            fits.next()
+        };
+        if to.is_some() {
+            self.highlight(to, cx);
         }
-        let enabled = self.rows.get(ix).and_then(Row::chosen).is_some();
-        self.highlighted = enabled.then_some(ix);
-        if !self.inline && !self.focus.is_focused(window) {
+    }
+
+    fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        match self.highlighted {
+            Some(ix) => self.choose(ix, true, window, cx),
+            None => self.highlight(self.next(None, true), cx),
+        }
+    }
+
+    /// Left or Right: `opens` a submenu, or the bar's next menu where the
+    /// row has none, at any depth (`QMenu::keyPressEvent` sends the key it
+    /// has no use for to the bar); else closes a submenu, or asks for the
+    /// bar's menu before.
+    fn sideways(&mut self, opens: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !opens {
+            match self.parent.as_ref().and_then(WeakEntity::upgrade) {
+                Some(parent) => parent.update(cx, |parent, cx| parent.close_submenu(window, cx)),
+                None => cx.emit(MenuEvent::Neighbour(false)),
+            }
+            return;
+        }
+        match self.highlighted {
+            Some(ix) if matches!(self.rows.get(ix), Some(Row::Submenu(..))) => {
+                self.open_submenu(ix, true, window, cx);
+            }
+            _ => match self.root(cx) {
+                Some(root) => root.update(cx, |_, cx| cx.emit(MenuEvent::Neighbour(true))),
+                None => cx.emit(MenuEvent::Neighbour(true)),
+            },
+        }
+    }
+
+    /// The row laid at `at`, where it is in view.
+    fn row_at(&self, at: Point<Pixels>) -> Option<usize> {
+        if !self.scroll.bounds().contains(&at) {
+            return None;
+        }
+        self.rows_at
+            .borrow()
+            .iter()
+            .position(|row| row.is_some_and(|row| row.contains(&at)))
+    }
+
+    /// The pointer moved over the panel: it highlights the enabled row under
+    /// it, or none.
+    fn pointer_moved(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.row_at(event.position);
+        let row = at.filter(|ix| self.rows.get(*ix).and_then(Row::chosen).is_some());
+        if self.under == Some(at) && self.highlighted == row {
+            return;
+        }
+        self.under = Some(at);
+        self.hovered(row, window, cx);
+    }
+
+    /// The pointer came onto the panel, or left it for a submenu, for the
+    /// menu this one is a submenu of, or for neither.
+    fn pointer_crossed(&mut self, inside: &bool, window: &mut Window, cx: &mut Context<Self>) {
+        if *inside {
+            if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
+                parent.update(cx, |parent, cx| parent.child_entered(cx));
+            }
+            return;
+        }
+        self.under = None;
+        self.hover_task = None;
+        if self.submenu.is_none() {
+            if self.highlighted.take().is_some() {
+                cx.notify();
+            }
+        } else if !self.holds_pointer(cx) {
+            self.close_submenu_soon(window, cx);
+        }
+        if let Some(root) = self.root(cx).filter(|root| root.read(cx).inline) {
+            // After this update: the root reads the menus under it, this one
+            // among them.
+            window.defer(cx, move |window, cx| {
+                root.update(cx, |root, cx| {
+                    if !root.holds_pointer(cx) {
+                        root.close_submenu_soon(window, cx);
+                    }
+                });
+            });
+        }
+    }
+
+    /// Whether the pointer is on this menu or a menu under it.
+    fn holds_pointer(&self, cx: &App) -> bool {
+        self.under.is_some()
+            || self
+                .submenu
+                .as_ref()
+                .is_some_and(|(_, menu, _)| menu.read(cx).holds_pointer(cx))
+    }
+
+    /// Closes the open submenu after [`SLOPPY_CLOSE`], unless the pointer is
+    /// in it by then or back on its row.
+    fn close_submenu_soon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.submenu.is_none() || self.sloppy_task.is_some() {
+            return;
+        }
+        self.sloppy_task = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(SLOPPY_CLOSE).await;
+            this.update_in(cx, |this, window, cx| {
+                this.sloppy_task = None;
+                if this.under.is_none() {
+                    this.highlighted = None;
+                }
+                this.settle_hover(window, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// The pointer came onto the enabled row `row`, or onto none. With a
+    /// submenu open, a row without one takes the highlight and the submenu
+    /// stays open for [`SLOPPY_CLOSE`], so the pointer can cross other rows
+    /// on its way into it; once there, the submenu's row is highlighted
+    /// again (Qt's sloppy submenus, which Breeze turns on:
+    /// `QMenuSloppyState`, qmenu.cpp).
+    fn hovered(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.highlighted = row;
+        if row.is_some() && !self.inline && !self.focus.is_focused(window) {
             self.focus.focus(window, cx);
         }
         let open_at = self.submenu.as_ref().map(|(at, ..)| *at);
-        let wants = enabled && matches!(self.rows.get(ix), Some(Row::Submenu(..)));
-        if open_at == Some(ix) {
+        let wants = row
+            .and_then(|ix| self.rows.get(ix))
+            .is_some_and(|row| matches!(row, Row::Submenu(..)));
+        if row.is_some() && open_at == row {
             self.hover_task = None;
             self.sloppy_task = None;
             cx.notify();
@@ -1037,16 +1295,7 @@ impl Menu {
         }
         if !wants {
             self.hover_task = None;
-            if open_at.is_some() && self.sloppy_task.is_none() {
-                self.sloppy_task = Some(cx.spawn_in(window, async move |this, cx| {
-                    cx.background_executor().timer(SLOPPY_CLOSE).await;
-                    this.update_in(cx, |this, window, cx| {
-                        this.sloppy_task = None;
-                        this.settle_hover(window, cx);
-                    })
-                    .ok();
-                }));
-            }
+            self.close_submenu_soon(window, cx);
             cx.notify();
             return;
         }
@@ -1073,13 +1322,18 @@ impl Menu {
         }
     }
 
-    /// The pointer came into this menu's open submenu: what was waiting to
-    /// close it or open another is dropped, and its row is highlighted again.
+    /// The pointer came into this menu's open submenu, or a menu under it:
+    /// what was waiting to close it or open another is dropped, and its row
+    /// is highlighted again, up the whole chain
+    /// (`QMenuSloppyState::childEnter`, qmenu.cpp).
     fn child_entered(&mut self, cx: &mut Context<Self>) {
         self.hover_task = None;
         self.sloppy_task = None;
         if let Some((at, ..)) = &self.submenu {
             self.highlighted = Some(*at);
+        }
+        if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
+            parent.update(cx, |parent, cx| parent.child_entered(cx));
         }
         cx.notify();
     }
@@ -1093,7 +1347,7 @@ impl Menu {
                 self.open_submenu(ix, false, window, cx);
             }
             _ => {
-                self.submenu = None;
+                self.close_submenu(window, cx);
                 cx.notify();
             }
         }
@@ -1114,7 +1368,12 @@ impl Menu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.parent.is_none() && !self.inline && !self.contains(event.position, cx) {
+        if self.parent.is_some() || self.contains(event.position, cx) {
+            return;
+        }
+        if self.inline {
+            self.close_submenu(window, cx);
+        } else {
             self.dismiss(window, cx);
         }
     }
@@ -1328,6 +1587,7 @@ impl Render for Menu {
                         .aria_label(item.label.clone())
                         .aria_position_in_set(position)
                         .aria_size_of_set(set_size)
+                        .aria_selected(highlighted)
                         .when_some(item.check, |row, check| {
                             row.aria_toggled(if check.checked() {
                                 gpui::Toggled::True
@@ -1335,15 +1595,6 @@ impl Render for Menu {
                                 gpui::Toggled::False
                             })
                         })
-                        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            if *hovered {
-                                this.hovered(ix, window, cx);
-                            } else if this.inline && this.highlighted == Some(ix) {
-                                this.highlighted = None;
-                                this.pressed = None;
-                                cx.notify();
-                            }
-                        }))
                         .when(!item.disabled, |el| {
                             el.on_mouse_down(
                                 MouseButton::Left,
@@ -1362,7 +1613,7 @@ impl Render for Menu {
                                 cx.listener(move |this, _, window, cx| {
                                     this.pressed = None;
                                     if this.highlighted == Some(ix) {
-                                        this.choose(ix, window, cx);
+                                        this.choose(ix, false, window, cx);
                                     }
                                 }),
                             )
@@ -1456,8 +1707,34 @@ impl Render for Menu {
             .id(("native-menu", self.depth))
             .role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
+            .key_context(if self.inline { INLINE_CONTEXT } else { CONTEXT })
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::on_key))
+            .on_action(cx.listener(Self::confirm))
+            .on_action(cx.listener(Self::escape))
+            .on_action(cx.listener(|this, _: &SelectUp, _, cx| {
+                this.highlight(this.next(this.highlighted, false), cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectDown, _, cx| {
+                this.highlight(this.next(this.highlighted, true), cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| {
+                this.highlight(this.next(None, true), cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectLast, _, cx| {
+                this.highlight(this.next(None, false), cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectPageUp, _, cx| this.page(false, cx)))
+            .on_action(cx.listener(|this, _: &SelectPageDown, _, cx| this.page(true, cx)))
+            .on_action(cx.listener(move |this, _: &SelectLeft, window, cx| {
+                this.sideways(rtl, window, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &SelectRight, window, cx| {
+                this.sideways(!rtl, window, cx);
+            }))
+            .on_mouse_move(cx.listener(Self::pointer_moved))
+            // A key press must not count as the pointer leaving the panel.
+            .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
+            .on_hover(cx.listener(Self::pointer_crossed))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .capture_any_mouse_up(cx.listener(Self::released))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::released))
@@ -1974,9 +2251,12 @@ impl BarMenu {
 }
 
 /// A menu bar: `menu_bar.bar`'s fill, a title per menu in `menu_bar.item`
-/// and `menu_bar.item_label` (at rest, under the pointer, and `OPEN` while
-/// its menu is open, under the pointer too) `menu_bar.item_gap` apart, each
-/// opening its [`Menu`] under it. Left and Right move between the open
+/// and `menu_bar.item_label` (in the menus' font, `menu.item_label`'s, where
+/// the theme states none for the titles; at rest, under the pointer, and `OPEN` while
+/// its menu is open, under the pointer too; where the theme states no fill
+/// under the pointer or `OPEN`, gpui-component's own, as its `AppMenuBar`
+/// draws a title) `menu_bar.item_gap` apart, each opening its [`Menu`] under
+/// it. Left and Right move between the open
 /// menus. Escape closes the open menu and hands the focus back at once: the
 /// bar keeps no title current and takes no keys of its own, as Qt's menu bar
 /// under Plasma's platform theme, which states no menu-bar keyboard
@@ -2007,7 +2287,8 @@ impl MenuBar {
     /// The bar of [`new`](Self::new) before it is an entity, to add menus
     /// to by [`menu`](Self::menu): `cx.new(|cx| MenuBar::of(menus,
     /// cx).menu("View", view_menu))`.
-    pub fn of(menus: Vec<gpui::Menu>, _: &mut App) -> Self {
+    pub fn of(menus: Vec<gpui::Menu>, cx: &mut App) -> Self {
+        bind_keys(cx);
         let menus = menus
             .into_iter()
             .map(|menu| {
@@ -2074,7 +2355,7 @@ impl MenuBar {
 
     /// Opens menu `ix`, its first row highlighted where `by_key`.
     pub fn open(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(rows) = self.menus.get(ix).map(BarMenu::rows) else {
+        let Some((rows, title)) = self.menus.get(ix).map(|m| (m.rows(), m.title().clone())) else {
             return;
         };
         if self.open.is_none() {
@@ -2088,6 +2369,7 @@ impl MenuBar {
                 menu.highlighted = menu.next(None, true);
             }
             menu.parts = parts.map(|observer| (ix, observer));
+            menu.label = Some(title);
             menu
         });
         menu.read(cx).focus.clone().focus(window, cx);
@@ -2136,7 +2418,11 @@ impl MenuBar {
         cx.notify();
     }
 
-    /// Title `ix` at `state` under `r`.
+    /// Title `ix` at `state` under `r`. Where `r` states no fill for it
+    /// hovered or open, gpui-component's own stays (0.8.0 spec §10, rule 0):
+    /// its menu titles' ghost Button's, with the text it gives each where
+    /// `r` states none (`button/button.rs`, `ButtonVariant::hovered` and
+    /// `selected`).
     fn title(
         &self,
         ix: usize,
@@ -2146,30 +2432,59 @@ impl MenuBar {
         cx: &App,
     ) -> Option<gpui::Div> {
         let title = self.menus.get(ix)?.title().clone();
+        // With an id, as a text takes its colour in layout, where gpui knows
+        // a group's hover only from the state such an element keeps
+        // (`elements/div.rs`, `Interactivity::compute_style_internal`).
         let text = match font {
             Some(font) => font.text(),
             None => div().text_sm(),
         }
+        .id(("native-menu-title-label", ix))
         .debug_selector(|| "native-menu-title-label".into())
         .child(title);
+        let t = cx.theme();
+        let open = state == WidgetState::OPEN;
+        let hovered = if open { state } else { WidgetState::HOVER };
+        let (kit_fill, kit_text): (gpui::Background, Hsla) = if open {
+            (t.tokens.secondary_active.into(), t.secondary_foreground)
+        } else {
+            let accent: gpui::Background = t.tokens.accent.into();
+            let fill = if t.mode.is_dark() {
+                accent.opacity(KIT_TITLE_DARK_ALPHA)
+            } else {
+                accent
+            };
+            (fill, t.accent_foreground)
+        };
+        let kit = div().absolute().top_0().left_0().size_full().map(|kit| {
+            let kit = kit.rounded(t.radius);
+            if open {
+                kit.bg(kit_fill)
+            } else {
+                kit.group_hover(TITLE_GROUP, move |kit| kit.bg(kit_fill))
+            }
+        });
         let Some(r) = r else {
             return Some(
                 div()
+                    .relative()
                     .px(rems(KIT_TITLE_PADDING_X))
                     .py(rems(KIT_TITLE_PADDING_Y))
-                    .rounded(cx.theme().radius)
-                    .when(state != WidgetState::NONE, |t| {
-                        t.bg(cx.theme().secondary_active)
-                    })
-                    .child(text),
+                    .child(kit)
+                    .child(
+                        text.relative()
+                            .when(open, |text| text.text_color(kit_text))
+                            .when(!open, |text| {
+                                text.group_hover(TITLE_GROUP, move |s| s.text_color(kit_text))
+                            }),
+                    ),
             );
         };
         let bar = &r.menu_bar;
-        let hovered = if state == WidgetState::OPEN {
-            state
-        } else {
-            state | WidgetState::HOVER
-        };
+        let stated = matches!(
+            crate::state_fill_of(&bar.item(hovered), "menu_bar.item"),
+            Ok(Some(_))
+        );
         let parts = super::FrameParts {
             rest: bar.item(state),
             hovered: bar.item(hovered),
@@ -2179,8 +2494,18 @@ impl MenuBar {
             .ok()
             .map(|f| f.absolute().top_0().left_0().size_full());
         let [top, right, bottom, left] = crate::padding_of(&parts.rest);
-        let rest_text = crate::text_color_of(&bar.item_label(state));
-        let hover_text = crate::text_color_of(&bar.item_label(hovered));
+        // On gpui-component's fill, its own text unless the theme states one
+        // for the state.
+        let text_at = |state: WidgetState| {
+            let label = bar.item_label(state);
+            if stated || state == WidgetState::NONE {
+                crate::text_color_of(&label)
+            } else {
+                crate::state_text_color_of(&label).or(Some(kit_text))
+            }
+        };
+        let rest_text = text_at(state);
+        let hover_text = text_at(hovered);
         Some(
             div()
                 .relative()
@@ -2188,6 +2513,7 @@ impl MenuBar {
                 .pb(or_kit(bottom, KIT_TITLE_PADDING_Y))
                 .pr(or_kit(right, KIT_TITLE_PADDING_X))
                 .pl(or_kit(left, KIT_TITLE_PADDING_X))
+                .when(!stated, |title| title.child(kit))
                 .children(frame)
                 .child(
                     text.relative()
@@ -2206,11 +2532,17 @@ const TITLE_GROUP: &str = "native-menu-title";
 impl Render for MenuBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
-        let skin = Skin::of(cx);
         let open = self.open.as_ref().map(|(ix, ..)| *ix);
         let count = self.menus.len();
         self.titles_at.borrow_mut().resize(count, None);
-        let font = skin.look().map(|look| look.font.clone());
+        let font = theme.as_ref().and_then(|r| {
+            let title = font_over(
+                &r.menu_bar.item_label(WidgetState::NONE),
+                &r.menu.item_label(WidgetState::NONE),
+            );
+            let line = r.typography.line_height_multiplier;
+            LabelFont::of(&title, line, "menu_bar.item_label").ok()
+        });
         let mut titles: Vec<AnyElement> = Vec::with_capacity(count);
         for ix in 0..count {
             let state = if open == Some(ix) {
@@ -2266,15 +2598,19 @@ impl Render for MenuBar {
         let popup = self.open.as_ref().and_then(|(ix, menu, _)| {
             let title = self.titles_at.borrow().get(*ix).copied().flatten()?;
             Some(
-                deferred(
-                    Positioner::side(title)
-                        .placement(Placement::Bottom)
-                        .align(Align::Start)
-                        .margin(px(VIEWPORT_MARGIN))
-                        .occlude()
-                        .child(menu.clone()),
-                )
-                .with_priority(1),
+                // At the bar's corner, not centred in its row: gpui rounds
+                // each part of the menu at the place it is laid out at.
+                div().absolute().top_0().left_0().child(
+                    deferred(
+                        Positioner::side(title)
+                            .placement(Placement::Bottom)
+                            .align(Align::Start)
+                            .margin(px(VIEWPORT_MARGIN))
+                            .occlude()
+                            .child(menu.clone()),
+                    )
+                    .with_priority(1),
+                ),
             )
         });
         let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {
@@ -2300,34 +2636,34 @@ impl Render for MenuBar {
 // The context menu
 // ---------------------------------------------------------------------------
 
-/// The open context menu of a [`NativeContextMenu`]: the menu, where it
-/// opened, the bounds of the element it opened on, and its subscription.
-/// Elements built at one line of code share it; only the one it opened on
-/// draws it ([`OpenedOn`]).
+/// The open context menu of a [`NativeContextMenu`]. Elements built at one
+/// line of code share it; one of them draws it ([`OpenMenu`]).
 #[derive(Default)]
 struct ContextState {
     menu: Option<OpenContext>,
 }
 
-/// An open context menu, where it opened and the bounds of the element it
-/// opened on.
+/// An open context menu, where it opened, and which element draws it.
 struct OpenContext {
     menu: Entity<Menu>,
     at: Point<Pixels>,
-    on: Bounds<Pixels>,
+    drawn: Drawn,
     _dismissed: Subscription,
 }
 
-/// The open menu's layer, drawn by the element whose bounds hold the middle
-/// of the bounds it opened on, as gpui-component's context menu draws only
-/// the pressed trigger's (`DeferredMenu`, context_menu.rs), so rows built at
-/// one line of code show it once.
-struct OpenedOn {
-    draws: Rc<Cell<bool>>,
-    menu: Option<AnyElement>,
+/// What the element that draws a frame's context menu holds: gpui drops it
+/// with the frame's elements, so the next frame's first one takes it anew.
+type Drawn = Rc<RefCell<std::rc::Weak<()>>>;
+
+/// The open menu's layer, drawn by the first element of the frame that
+/// shares the menu, so rows built at one line of code show it once, and it
+/// stays where it opened however the rows under it move.
+struct OpenMenu {
+    menu: Option<(AnyElement, Drawn)>,
+    draws: Option<Rc<()>>,
 }
 
-impl Element for OpenedOn {
+impl Element for OpenMenu {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -2362,13 +2698,16 @@ impl Element for OpenedOn {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if !self.draws.get() {
-            self.menu = None;
+        let Some((menu, drawn)) = &mut self.menu else {
+            return;
+        };
+        if drawn.borrow().upgrade().is_some() {
             return;
         }
-        if let Some(menu) = &mut self.menu {
-            menu.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
-        }
+        let own = Rc::new(());
+        *drawn.borrow_mut() = Rc::downgrade(&own);
+        self.draws = Some(own);
+        menu.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
     }
 
     fn paint(
@@ -2381,7 +2720,7 @@ impl Element for OpenedOn {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(menu) = &mut self.menu {
+        if let Some((menu, _)) = self.menu.as_mut().filter(|_| self.draws.is_some()) {
             menu.paint(window, cx);
         }
     }
@@ -2439,12 +2778,11 @@ impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
     }
 }
 
-/// Opens `build`'s menu at `at` on the element at `on`, kept in `state`.
+/// Opens `build`'s menu at `at`, kept in `state`.
 fn open_context(
     state: &Entity<ContextState>,
     build: &Build,
     at: Point<Pixels>,
-    on: Bounds<Pixels>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -2461,7 +2799,7 @@ fn open_context(
         state.menu = Some(OpenContext {
             menu,
             at,
-            on,
+            drawn: Drawn::default(),
             _dismissed: subscription,
         });
         cx.notify();
@@ -2476,28 +2814,13 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .read(cx)
             .menu
             .as_ref()
-            .map(|open| (open.menu.clone(), open.at, open.on.center()));
-        // This element's bounds as last painted, and whether it draws the
-        // open menu: the one whose bounds hold the middle of those it
-        // opened on.
+            .map(|open| (open.menu.clone(), open.at, open.drawn.clone()));
+        // This element's bounds as last painted.
         let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
-        let draws: Rc<Cell<bool>> = Rc::default();
-        let (recorded, decides) = (bounds.clone(), draws.clone());
-        let opened_on = open.as_ref().map(|(.., middle)| *middle);
-        let record = canvas(
-            move |own, _, _| {
-                recorded.set(Some(own));
-                decides.set(opened_on.is_some_and(|middle| own.contains(&middle)));
-            },
-            |_, (), _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let recorded = bounds.clone();
+        let record = recorder(move |own| recorded.set(Some(own)));
         let (by_pointer, by_key) = (self.build.clone(), self.build);
         let (pointer_state, key_state) = (state.clone(), state);
-        let (pointer_bounds, key_bounds) = (bounds.clone(), bounds);
         div()
             .id(self.id)
             .relative()
@@ -2507,22 +2830,20 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    if let Some(on) = pointer_bounds.get() {
-                        open_context(&pointer_state, &by_pointer, event.position, on, window, cx);
-                    }
+                    open_context(&pointer_state, &by_pointer, event.position, window, cx);
                 },
             )
             .on_action(
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
-                    if let Some(on) = key_bounds.get() {
+                    if let Some(on) = bounds.get() {
                         let at = if rtl { on.top_right() } else { on.origin };
-                        open_context(&key_state, &by_key, at, on, window, cx);
+                        open_context(&key_state, &by_key, at, window, cx);
                     }
                 },
             )
-            .child(OpenedOn {
-                draws,
-                menu: open.map(|(menu, at, _)| popup_at(menu, at, cx)),
+            .child(OpenMenu {
+                menu: open.map(|(menu, at, drawn)| (popup_at(menu, at, cx), drawn)),
+                draws: None,
             })
     }
 }

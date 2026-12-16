@@ -8667,12 +8667,14 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
     without_motion(&mut cx);
     hover(&mut cx, title.center());
     draw(&mut cx);
-    // A `widgets::MenuBar` title's hover fill is menu_bar.item(HOVER).fill
-    // alone (G9), none where the theme states none, as material-3 does.
+    // A `widgets::MenuBar` title's: menu_bar.item(HOVER).fill where a rule
+    // states it, else gpui-component's own ghost Button's, `accent` at half
+    // its opacity in a dark theme, as material-3 states none.
     #[cfg(feature = "widgets")]
-    let title_hover = next
-        .as_ref()
-        .and_then(|r| drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER)));
+    let title_hover = next.as_ref().and_then(|r| {
+        drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
+            .or_else(|| cx.update(|_, cx| Some(Theme::global(cx).accent.opacity(0.5))))
+    });
     // The showcase's own title's: menu_bar.item(HOVER).fill where a rule
     // states it, else the menu row's (`MenuLook::of`).
     #[cfg(not(feature = "widgets"))]
@@ -8680,10 +8682,9 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
         drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
             .or_else(|| drawn_fill(&r.menu.item(native_theme::WidgetState::HOVER)))
     });
-    #[cfg(not(feature = "widgets"))]
     assert!(
         title_hover.is_some(),
-        "material-3 dark states no hover fill for a menu title or a menu row"
+        "no 0.8.0 theme is installed, or it gives a hovered menu title no fill"
     );
     assert_eq!(
         painted_fill(&mut cx, view),
@@ -14912,6 +14913,103 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     click(&mut cx, title);
 }
 
+/// The same for a `widgets::MenuBar`'s titles: open, the fill a rule states
+/// for `menu_bar.item(OPEN)`; hovered and closed, `HOVER`'s; the padding
+/// `menu_bar.item(NONE)`'s. Under adwaita light, whose menu bar states no
+/// item look, gpui-component's own ghost Button's: `accent` under the
+/// pointer, `secondary_active` open (0.8.0 spec §10 rule 0). The text is
+/// read in the connector's own tests (`a_titles_text_follows_its_fill`).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
+    use native_theme::{Edges, MenuBarRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::padding_of;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
+        r.colors.window.border.map(|border| {
+            ThemePatch::new().menu_bar(
+                MenuBarRule::new()
+                    .states(WidgetState::OPEN)
+                    .item(PartPatch::new().fill(Paint::Solid(border))),
+            )
+        })
+    });
+    let Some(mut r) = r else { return };
+    let open_fill = drawn_state_fill(&r.menu_bar.item(WidgetState::OPEN));
+    let hover_fill = drawn_state_fill(&r.menu_bar.item(WidgetState::HOVER));
+    assert!(
+        open_fill.is_some() && hover_fill.is_some() && open_fill != hover_fill,
+        "kde-breeze light no longer states the menu bar's hover fill, or the patched open fill is its hover fill"
+    );
+    let sides = padding_of(&r.menu_bar.item(WidgetState::NONE));
+    assert!(
+        sides.iter().all(Option::is_some),
+        "kde-breeze light no longer states every side of menu_bar.item(NONE)'s padding, which this test reads"
+    );
+    let [Some(top), Some(right), Some(bottom), Some(left)] = sides else {
+        return;
+    };
+    let far = point(px(1200.), px(700.));
+    let (title, closed) = ("native-menu-title-2", "native-menu-title-1");
+    without_motion(&mut cx);
+    hover(&mut cx, far);
+    draw(&mut cx);
+    open_menu(&mut cx, &showcase, "theme");
+    assert_eq!(
+        painted_fill(&mut cx, title),
+        open_fill,
+        "an open menu title is not filled with menu_bar.item(OPEN).fill"
+    );
+    let padded = bounds_of(&mut cx, title).size;
+    click(&mut cx, title);
+    let at = bounds_of(&mut cx, closed).center();
+    hover(&mut cx, at);
+    draw(&mut cx);
+    assert_eq!(
+        painted_fill(&mut cx, closed),
+        hover_fill,
+        "a hovered closed menu title is not filled with menu_bar.item(HOVER).fill"
+    );
+
+    r.apply_patch(
+        &ThemePatch::new().menu_bar(MenuBarRule::new().item(PartPatch::new().padding(Edges::ZERO))),
+    );
+    install_next(&mut cx, &r);
+    hover(&mut cx, far);
+    draw(&mut cx);
+    let bare = bounds_of(&mut cx, title).size;
+    assert_eq!(
+        (padded.width - bare.width, padded.height - bare.height),
+        (px(left + right), px(top + bottom)),
+        "a menu title padded {padded:?} is not its bare {bare:?} grown by menu_bar.item(NONE)'s padding"
+    );
+
+    use_light_preset(&mut cx, &showcase, "adwaita");
+    let a = theme(&mut cx, &showcase);
+    assert!(
+        a.is_some_and(
+            |a| drawn_state_fill(&a.menu_bar.item(WidgetState::HOVER)).is_none()
+                && drawn_state_fill(&a.menu_bar.item(WidgetState::OPEN)).is_none()
+        ),
+        "adwaita light now states a menu-bar item fill, which this test needs unstated"
+    );
+    let own = cx.update(|_, cx| {
+        let t = Theme::global(cx);
+        (Some(t.accent), Some(t.secondary_active))
+    });
+    let at = bounds_of(&mut cx, closed).center();
+    hover(&mut cx, at);
+    draw(&mut cx);
+    let hovered = painted_fill(&mut cx, closed);
+    hover(&mut cx, far);
+    open_menu(&mut cx, &showcase, "theme");
+    assert_eq!(
+        (hovered, painted_fill(&mut cx, title)),
+        own,
+        "with the bar's fills unstated, a title is not gpui-component's own hovered, or open"
+    );
+}
+
 /// Where the hovered row's outline is 0 wide, no row is outlined under the
 /// pointer, whatever its colour: under kde-breeze light, which outlines a
 /// hovered menu row (`menu.item(HOVER).stroke`) and a hovered list row
@@ -15527,6 +15625,10 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
         "chrome.menu.theme.preferences",
     ];
     let inset = at(rows[0]).top() - frame.top() - px(frame_width);
+    println!("frame {frame:?}");
+    for row in rows {
+        println!("{row}: {:?}", at(row));
+    }
     println!("first row below the frame's inner edge: {inset:?}");
     assert!(
         near(inset, 3.),
@@ -31896,7 +31998,6 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 /// for the hover state, the drop-down's fill and a table row's info each
 /// say "not mapped" with the home. A text field's frame draws a line per
 /// side (`widgets::PartFrame`).
-#[cfg(not(feature = "widgets"))]
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
     use crate::info::{WidgetInfo, data, inputs};
