@@ -307,6 +307,14 @@ upstream's widgets draw, inside the second row.
 | the connectors' part painters | They read `align` as the line's place against the box | E | A `Center` or `Outside` line is drawn half or wholly outside the part (windows-11 today; kde-breeze from core C12 on); closed when each painter draws the line inside the box and the fill to the extent `align` names | connectors | M (each) | NEW | design run 13 (read: iced `src/paint.rs`, gpui `src/widgets/frame.rs` and `button.rs`, egui `src/mapping.rs`) | 0.8.3 |
 | the connectors' toolkit-drawn parts | A part a toolkit's own widget draws ends its fill where the toolkit does | E | Under an opaque line the corner pixels it covers partly differ from Breeze. Fill under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own painters do not reach | connectors | by part | NEW | design run 13 (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`) | 0.8.3 |
 
+## The egui connector's texts (2026-12-16)
+
+Not read from a comment: what the trial of K188's row in egui's own widgets left.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui README, Limits | The row of a text egui's own `Button` or `Label` places | U | At scale 1 it stands 1 px low at 7 pt (Hack, Ubuntu Light) and at 13.5 pt (Hack), and on KDE's row (K188) at 9 and 10 pt; at 1.25, 1.5 and 2 it is 1 px off in some boxes. No setting of egui's moves a row inside its line, `[toolkit]`; the widgets crate's own texts stand on KDE's row | egui | - | NEW | the trial in boxes 30, 32 and 34 high, the figures in the README's entry | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
@@ -316,10 +324,10 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | E | 133 | 83 | 34 | 37 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 2 | 1 | 0 | 0 | 0 |
+| U | 3 | 2 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 24 | 2 | 0 | 0 | 0 |
-| all | 200 | 107 | 51 | 40 | 12 |
+| all | 201 | 108 | 51 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
