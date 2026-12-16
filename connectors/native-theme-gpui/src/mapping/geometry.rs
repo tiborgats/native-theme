@@ -140,6 +140,10 @@ builders! {
     /// the button keeps the toolkit's own height, or, where it states a top
     /// or bottom padding side, takes an automatic height, so layout grows the
     /// button around its label's line, that padding and its border.
+    ///
+    /// A plain button's: a primary, flat or link button has the line its own
+    /// variant states, and none where it states none, which
+    /// [`widgets::Button`](crate::widgets::Button) draws (4261).
     button -> StyleRefinement;
     /// The text of a `Button`'s label, passed as the button's child:
     /// `button.label(NONE)`'s family, size, weight and style, and the

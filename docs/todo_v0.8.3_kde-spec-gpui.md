@@ -256,6 +256,9 @@ impl Button {
 }
 ```
 
+`pub struct ButtonIcon { /* … */ }` with `From<IconName>`, `From<gpui_component::Icon>` (tinted by `button.icon(state)`,
+at its size) and `From<AnyElement>` (drawn as it is, at that size).
+
 - It reads `button.body`, `label`, `icon` (or `toolbar.button`, `button_label`, `button_icon`) at the state's query,
   `icon_text_gap`, `disabled_opacity`. `PartFrame::answering` draws the body, with CHECKED in its `state` where the
   button is down, so a checked button answers the pointer too (L33). The colours of label and icon go into base's
@@ -267,6 +270,8 @@ impl Button {
   `geometry::button` keeps its meaning for a plain button; its doc names the widget for the others.
 - The ring is `FocusRing`, the one the check box draws, its life `focus_seen`: it stays until the focus moves (5369).
   The trigger is the theme's.
+- **Loading:** `widgets::Spinner` in the icon's place, the button at rest and inert, the whole at 0.8, component's own way
+  (`button/button.rs`; 0.8.0 spec §10, rule 0a).
 - The tooltip is G1's `Tooltip` in gpui's own `.tooltip()`, with `tooltip_show_delay`. G15 puts its timing in front of
   it and keeps this one for a window that has no host of ours.
 - With `button_takes_focus` `Some(false)` a toolbar button gets `tab_stop(false)` and no focus at a press

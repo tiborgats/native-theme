@@ -373,6 +373,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Spinner` | Icon set's animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label where the theme states an underline (KDE's) |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
+| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -782,8 +783,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   it; GPUI puts a quad's straight edges on device pixels, so off the device
   grid such a pixel shows the fill wholly or not at all, and the two mix by
   area at the round corners only.
-- **Buttons:** gpui-component draws a `.primary()` Button without a border, so
-  the primary body's stroke is not drawn. It gives a selected Button no hover
+- **Buttons:** this is gpui-component's `Button` with `geometry::*` and
+  `variants::*`; `widgets::Button` draws each variant's line and a checked
+  button's hover and press. gpui-component draws a `.primary()` Button without
+  a border, so the primary body's stroke is not drawn. It gives a selected Button no hover
   or press style, so a checked button (`geometry::button_checked`,
   `toolbar_button_checked`, `ghost_button_checked`) keeps its checked look
   under the pointer and pressed; `button_checked` draws the checked edge at
@@ -812,7 +815,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   keyboard-only theme the 1 px line or the border in `ring` then, since the
   band is off for a focus that arrived by a click); and no longer once the
   pointer moves. Its `Tab` and `Slider` keep rings of their own that
-  `Theme::focus_ring` does not switch.
+  `Theme::focus_ring` does not switch. `widgets::Button` draws the theme's ring
+  in its place, kept from the focus's start until the focus moves.
 - **Expander edge:** `geometry::accordion` gives the edge's colour (and a width
   of 0 where the stroke is stated as none or `frame_enabled` is false, as
   under `kde-breeze`) but not a stated visible width: its one refinement lands
