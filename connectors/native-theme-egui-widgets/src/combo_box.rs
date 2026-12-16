@@ -9,7 +9,7 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{keys, layers, look as pass, motion, reads, scope};
+use crate::{keys, layers, look as pass, motion, reads, scope, text};
 
 mod bars;
 mod color;
@@ -420,11 +420,19 @@ impl ComboBox {
             };
             // Enter passes on from the closed drop-down alone: an open list's rows, and a field
             // in it, take it (K185: Enter chooses the highlighted row and closes)
-            let out = if closed_focus {
-                keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
-            } else {
-                combo.show_ui(ui, contents)
-            };
+            let words = resolved.map(|r| r.combo_box.label(state));
+            let (out, down) = text::settled_round(
+                ui,
+                words.as_ref(),
+                |own| own,
+                |ui| {
+                    if closed_focus {
+                        keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
+                    } else {
+                        combo.show_ui(ui, contents)
+                    }
+                },
+            );
             if let Some(list_bars) = list_bars {
                 list_bars.paint(&ctx, button_id);
             }
@@ -463,7 +471,7 @@ impl ComboBox {
             parts.push(
                 "text",
                 egui::Rect::from_min_size(
-                    egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y),
+                    egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y + down),
                     text_size,
                 ),
             );
@@ -581,7 +589,9 @@ fn list_row<'a>(
         let icon = r.list.item_icon(state);
         let mut atoms = atoms.into_atoms();
         atoms.map_images(|image| reads::picture(image, None, &icon));
-        reveal(ui.add(egui::Button::selectable(selected, atoms).frame_when_inactive(is_current)))
+        let button = egui::Button::selectable(selected, atoms).frame_when_inactive(is_current);
+        let words = r.list.item_label(state);
+        reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
     })
     .inner
 }

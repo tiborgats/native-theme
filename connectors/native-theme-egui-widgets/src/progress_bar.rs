@@ -532,9 +532,7 @@ fn determinate(
             Some(radius) => bar.corner_radius(radius),
             None => bar,
         };
-        let first = ui
-            .ctx()
-            .graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
+        let first = text::next_shape(ui);
         // The whole bar, where the groove is a part of it.
         let mut beside = None;
         let response = match &label {

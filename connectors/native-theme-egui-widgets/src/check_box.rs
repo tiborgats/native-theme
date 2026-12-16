@@ -7,7 +7,7 @@ use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{focus_line, keys, look, marks, reads, scope};
+use crate::{focus_line, keys, look, marks, reads, scope, text};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -227,7 +227,10 @@ fn add_box(
     } else if mark.is_some() {
         indicator::hide_mark(ui, label);
     }
-    let response = ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+    let words = checkbox.label(painted.state);
+    let response = text::settled(ui, Some(&words), |ui| {
+        ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
+    });
     // where egui placed the box: its icon atom first in the row, inside the layout's
     // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`)
     let margin = style.atom_layout.frame.total_margin();

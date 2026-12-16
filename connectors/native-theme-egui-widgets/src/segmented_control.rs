@@ -10,7 +10,7 @@ use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtl
 
 use crate::expander::Padding;
 use crate::parts::Parts;
-use crate::{keys, look, motion, reads};
+use crate::{keys, look, motion, reads, text};
 
 pub(crate) mod boxes;
 
@@ -975,7 +975,9 @@ fn row(
                     let ((fill, _), _) = motion::shown(ui.ctx(), (id, None), r, parts, state, fill);
                     button = button.fill(fill);
                 }
-                let response = ui.add(button);
+                let words = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+                let words = words.map(|r| r.segmented_control.label(state));
+                let response = text::settled(ui, words.as_ref(), |ui| ui.add(button));
                 ui.visuals_mut().widgets = kept;
                 response
             })

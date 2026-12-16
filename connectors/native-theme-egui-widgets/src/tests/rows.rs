@@ -41,24 +41,25 @@ pub(super) fn on_the_row(
     style: impl Fn(&Resolved) -> TextStyle,
     words: &str,
     mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
-    middle: impl Fn(&egui::Response) -> f32,
+    middle: impl Fn(&Resolved, &egui::Response) -> f32,
 ) -> TestResult {
     let mut moved = 0;
     for points in [9.0, 10.0, 13.5] {
         let theme = breeze(points);
-        let drawn = style(&theme.resolve(&ThemeContext::light()));
+        let resolved = light(&theme);
+        let drawn = style(&resolved);
         let below = drawn.centre_baseline.ok_or("no baseline stated")?;
         for ppp in SCALES {
             let (out, r) = settled(&theme, ppp, &mut add);
             let text = painted_text(&out, words)?;
             let size = text.galley.job.sections[0].format.font_id.size;
             assert_eq!(size, drawn.size_px, "{points} pt: not this style's text");
-            let middle = middle(&r);
+            let middle = middle(&resolved, &r);
             let want = (ppp * (middle + below) + 0.5).floor();
             let row = row_of(&text, ppp);
             assert!(
                 (row - want).abs() < 0.01,
-                "{points} pt at {ppp}: on row {row}, not {want}"
+                "{points} pt at {ppp}: on row {row}, not {want}; {middle} and {below}, {text:?}"
             );
             let own = middle - 0.5 * text.galley.size().y;
             moved += usize::from((text.pos.y - own).abs() * ppp > 0.51);
@@ -66,12 +67,12 @@ pub(super) fn on_the_row(
     }
     assert!(moved > 0, "egui's own rows all along");
     let theme = NtTheme::preset(Preset::Adwaita);
-    let drawn = style(&theme.resolve(&ThemeContext::light()));
-    assert_eq!(drawn.centre_baseline, None);
+    let resolved = light(&theme);
+    assert_eq!(style(&resolved).centre_baseline, None);
     for ppp in SCALES {
         let (out, r) = settled(&theme, ppp, &mut add);
         let text = painted_text(&out, words)?;
-        let own = middle(&r) - 0.5 * text.galley.size().y;
+        let own = middle(&resolved, &r) - 0.5 * text.galley.size().y;
         assert!(
             (text.pos.y - own).abs() * ppp < 0.51,
             "moved at {ppp}: {} from {own}",

@@ -394,6 +394,38 @@ fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
     Ok(())
 }
 
+/// The days and the two titles on the row of pixels Qt lays them on (K188), at
+/// 9, 10 and 13.5 pt.
+#[test]
+fn the_calendars_texts_are_on_their_rows() -> TestResult {
+    for points in [9.0, 10.0, 13.5] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        for ppp in [1.0, 1.5] {
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let chosen = date(2026, 12, 8);
+            let picker = Picker::of(ctx, chosen, |picker| picker);
+            let day = r.list.item_label(WidgetState::NONE);
+            let title = r.calendar.title.clone();
+            for (cell, style) in [
+                (picker.day(chosen)?.0, &day),
+                (picker.day(date(2026, 12, 16))?.0, &day),
+                (picker.named("December")?, &title),
+                (picker.named("2026")?, &title),
+            ] {
+                let text = picker.text_in(cell)?;
+                let below = style.centre_baseline.ok_or("no baseline stated")?;
+                let want = ((cell.center().y + below) * ppp + 0.5).floor();
+                let row = rows::row_of(&text, ppp);
+                let words = text.galley.text();
+                assert!((row - want).abs() < 0.01, "{words}, {points} pt at {ppp}");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn no_holiday_colour_where_unstated() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);

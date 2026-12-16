@@ -71,6 +71,8 @@ pub(super) struct Letters {
     font: egui::FontId,
     line: Option<f32>,
     pub(super) color: egui::Color32,
+    /// The style they are of.
+    pub(super) style: Option<TextStyle>,
 }
 
 impl Letters {
@@ -87,11 +89,13 @@ impl Letters {
                 font: text::font(ui, atlas, style),
                 line: text::line_height(style),
                 color: reads::text_color_of(style).unwrap_or(own),
+                style: Some(style.clone()),
             },
             None => Self {
                 font: egui::TextStyle::Body.resolve(ui.style()),
                 line: None,
                 color: own,
+                style: None,
             },
         }
     }
@@ -113,7 +117,8 @@ impl Letters {
         let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
         let size = galley.size();
         let centre = rect.center();
-        let at = egui::pos2(centre.x - 0.5 * size.x, centre.y - 0.5 * size.y);
+        let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
+        let at = egui::pos2(centre.x - 0.5 * size.x, top);
         ui.painter().galley(at, galley, color);
     }
 }

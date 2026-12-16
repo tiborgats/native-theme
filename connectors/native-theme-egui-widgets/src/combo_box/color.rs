@@ -132,6 +132,11 @@ fn swatch_row(
             egui::RichText::new(words).color(ink),
             room.right() - at.x,
         );
+        // the line as high as the room, `text_inset` lower ([`row_height`])
+        let middle = room.center().y + swatch.text_inset;
+        let label = r.list.item_label(state);
+        let row = text::on_row(ui.pixels_per_point(), &galley, at.y, middle, &label);
+        let at = egui::pos2(at.x, row.unwrap_or(at.y));
         ui.painter_at(rect).galley(at, galley, ink);
     }
     response
@@ -175,7 +180,9 @@ fn plain_row(
                     .text_color(),
             );
         let galley = text::line(ui, egui::RichText::new(words).color(ink), room.width());
-        let at = egui::pos2(room.left(), room.center().y - 0.5 * galley.size().y);
+        let label = r.map(|r| r.list.item_label(state));
+        let top = text::centred(ui.ctx(), &galley, room.center().y, label.as_ref());
+        let at = egui::pos2(room.left(), top);
         ui.painter_at(response.rect).galley(at, galley, ink);
     }
     response

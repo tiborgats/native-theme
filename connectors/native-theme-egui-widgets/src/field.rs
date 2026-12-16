@@ -8,6 +8,7 @@ use native_theme_egui::{
 };
 
 use crate::scope;
+use crate::text::{self, each_shape, next_shape};
 
 /// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +44,13 @@ impl Field {
                 .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
                 .and_then(scope::length)
                 .unwrap_or(ui.spacing().interact_size.y);
+            // the field's own line, where it states one beside the body's (K174)
+            if let Some(line) = r.and_then(|r| text::line_height(&r.input.text(WidgetState::NONE)))
+            {
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
+                ui.spacing_mut().extra_text_line_spacing = line - row;
+            }
             let mut frame = own.unwrap_or_else(|| stock_frame(ui, self.id));
             let total = frame.total_margin();
             // whole pixels as egui's margins are
@@ -85,9 +93,16 @@ impl Field {
                 .min_size(egui::vec2(width, least))
                 .align(align)
                 .frame(frame);
+            let first = next_shape(ui);
             let out = edit.show(ui);
-            let words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
+            let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
             let response = out.response.response;
+            let top = words.top();
+            if let Some(to) = r.and_then(|r| placed(ui, r, &out.galley, top, response.rect)) {
+                let down = to - top;
+                words = words.translate(egui::vec2(0.0, down));
+                lower(ui, first, down);
+            }
             if let Some(r) = r.filter(|_| own.is_some()) {
                 edges(ui, &response, r);
             }
@@ -95,6 +110,47 @@ impl Field {
             (response, fits)
         })
     }
+}
+
+/// Where the top of `galley`, which egui has put at `top` in a field at `field`, is for its text
+/// to stand where Qt puts a field's (kde-more.md K240): in a box `input.text_box_height` high, in
+/// the field's middle, its top on the next whole point, the baseline `input.text`'s
+/// `centre_baseline` below that box's middle, on a whole pixel. Round the field's own middle where
+/// the theme states no such height, and `None` where it states no baseline. An empty text is
+/// placed as a digit is, so that the caret stands still at the first letter.
+fn placed(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    galley: &egui::Galley,
+    top: f32,
+    field: egui::Rect,
+) -> Option<f32> {
+    let style = r.input.text(WidgetState::NONE);
+    let middle = match r.input.text_box_height.and_then(scope::length) {
+        Some(high) => field.top() + (0.5 * (field.height() - high)).ceil() + 0.5 * high,
+        None => field.center().y,
+    };
+    let ppp = ui.ctx().pixels_per_point();
+    if !galley.text().is_empty() {
+        return text::on_row(ppp, galley, top, middle, &style);
+    }
+    let format = galley.job.sections.first()?.format.clone();
+    let digit = egui::text::LayoutJob::single_section("0".to_owned(), format);
+    let digit = ui.fonts_mut(|fonts| fonts.layout_job(digit));
+    text::on_row(ppp, &digit, top, middle, &style)
+}
+
+/// Moves what egui's text field painted in its frame since `first` was the next shape, its text
+/// and the lines of its caret and of a composed text, `down`.
+fn lower(ui: &egui::Ui, first: egui::layers::ShapeIdx, down: f32) {
+    each_shape(ui, first, |shape| {
+        if matches!(
+            shape,
+            egui::Shape::Text(_) | egui::Shape::LineSegment { .. }
+        ) {
+            shape.translate(egui::vec2(0.0, down));
+        }
+    });
 }
 
 /// The field `id` of `text`, `width` wide, with nothing at its end.

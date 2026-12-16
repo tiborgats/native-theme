@@ -165,6 +165,6 @@ fn the_text_is_on_the_stated_row() -> TestResult {
         |r| r.progress_bar.label(WidgetState::NONE),
         "40%",
         forty,
-        |r| r.rect.center().y,
+        |_, r| r.rect.center().y,
     )
 }

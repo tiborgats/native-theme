@@ -103,7 +103,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
 | `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`, its colours at `DISABLED` too), `group_box.title` at rest and `DISABLED`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
-| `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron |
+| `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.text`'s line and baseline, `input.text_box_height`; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron |
 | `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size and colour, else `marks.arrow`; `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height |
 
 ### The theme's marks on egui's own widgets
@@ -149,6 +149,16 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   transition is drawn as a fade: the model states no scale to start from.
 - **Switch state glyphs:** `switch.show_state_glyphs` is not drawn (the model
   does not specify glyph artwork) and is reported via `Switch::glyphs_unmapped`.
+- **The row a text stands on:** where its text style states
+  `centre_baseline` (kde-breeze), a one-line text of these widgets is moved by
+  whole pixels onto the row Qt lays it on; a field's, a spin box's and an
+  editable drop-down's stands in `input.text_box_height` in the field's
+  middle, its line `input.text`'s. Elsewhere, and in a text lettered in a size
+  other than the style's (`ThemeAtlas::text_size_cap`), nothing moves. Texts
+  that are egui's `Label`, `Link` or menu bar button keep egui's row: a
+  slider's label, a dialog's title and message, a link, a menu bar's title, the
+  cells an application fills in a table (see
+  [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
 - **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
   size in the family the atlas draws that text style in
   (`ThemeAtlas::font_family`): its own face where it states another family,

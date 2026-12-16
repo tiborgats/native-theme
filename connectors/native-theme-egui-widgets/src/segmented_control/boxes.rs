@@ -10,13 +10,13 @@ use native_theme_egui::egui::accesskit;
 use native_theme_egui::egui::epaint::MarginF32;
 use native_theme_egui::native_theme::{
     CornerRadius, Direction, GroupPosition, PartStated, PartStyle,
-    ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, focus_by_key, padding_of, register_focus_shape};
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, motion, reads, scope};
+use crate::{keys, layers, motion, reads, scope, text};
 
 use super::{Look, margin_of};
 
@@ -216,6 +216,8 @@ struct Segment {
     line: egui::Stroke,
     label: egui::Color32,
     galley: Arc<egui::Galley>,
+    /// The style its label is laid in.
+    text: TextStyle,
     /// Whether it lies above its neighbours, its line whole (K25).
     on_top: bool,
 }
@@ -383,6 +385,7 @@ pub(super) fn show(
                 line: egui::Stroke::new(line.width, over(fill, line.color)),
                 label: over(fill, label),
                 galley,
+                text: sc.label(StyleQuery::new(state).position(place)),
                 on_top: state.intersects(
                     WidgetState::HOVER
                         | WidgetState::PRESSED
@@ -485,7 +488,11 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
     );
     layers::paint_inner(ui, &segment.part, drawn);
     let size = segment.galley.size();
-    let text = egui::Align2::CENTER_CENTER.align_size_within_rect(size, segment.rect);
-    ui.painter()
-        .galley(text.min, Arc::clone(&segment.galley), segment.label);
+    let middle = segment.rect.center();
+    let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
+    ui.painter().galley(
+        egui::pos2(middle.x - 0.5 * size.x, top),
+        Arc::clone(&segment.galley),
+        segment.label,
+    );
 }

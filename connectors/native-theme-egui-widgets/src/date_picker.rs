@@ -14,7 +14,7 @@ use native_theme_egui::{
 use crate::button::{Button, ButtonKind};
 use crate::combo_box::ComboBox;
 use crate::marks::Arrow;
-use crate::{dialog, field, menu, popups, reads, scope};
+use crate::{dialog, field, menu, popups, reads, scope, text};
 
 mod grid;
 
@@ -633,7 +633,7 @@ impl Parts<'_, '_> {
         let button = Button::new(title.rich(name))
             .kind(ButtonKind::Tool)
             .min_size(egui::vec2(padding + widest + padding, 0.0));
-        let button = ui.add(button);
+        let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
         let button = button.on_native_hover_text(&picker.labels.month);
         let width = button.rect.width();
@@ -702,8 +702,7 @@ impl Parts<'_, '_> {
         let button = Button::new(title.rich(year.as_str()))
             .kind(ButtonKind::Tool)
             .selected(state.year.is_some());
-        let button = ui
-            .add(button)
+        let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button))
             .on_native_hover_text(&self.picker.labels.year);
         let width = button.rect.width();
         let fresh = button.clicked() && state.year.is_none();

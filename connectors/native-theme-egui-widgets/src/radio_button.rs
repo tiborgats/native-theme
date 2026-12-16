@@ -6,7 +6,7 @@ use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{focus_line, keys, look, reads, scope};
+use crate::{focus_line, keys, look, reads, scope, text};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -76,12 +76,13 @@ impl RadioButton {
 /// Where egui's `RadioButton` painted its circle, its dot and its label
 /// (`egui/src/widgets/radio_button.rs`): its icon atom `Spacing::icon_width` wide at the start
 /// of its [`block`](crate::parts::block), the circle and the dot `Spacing::icon_rectangles` of that atom, the dot a third
-/// of the inner one in radius, the label `Spacing::icon_spacing` after the atom.
+/// of the inner one in radius, the label `Spacing::icon_spacing` after the atom, `down` from the
+/// row's middle.
 fn radio_parts(
     ui: &egui::Ui,
     response: &egui::Response,
     checked: bool,
-    label: egui::Vec2,
+    (label, down): (egui::Vec2, f32),
 ) -> Parts {
     let rect = crate::parts::block(ui, response, None, egui::epaint::MarginF32::ZERO);
     let atom = egui::Rect::from_x_y_ranges(
@@ -100,7 +101,8 @@ fn radio_parts(
     }
     parts.push(
         "label",
-        crate::parts::text_after(atom, ui.spacing().icon_spacing, label),
+        crate::parts::text_after(atom, ui.spacing().icon_spacing, label)
+            .translate(egui::vec2(0.0, down)),
     );
     parts
 }
@@ -137,9 +139,14 @@ fn add_circle(
     let radio = &r.radio;
     let rest = radio.indicator(WidgetState::NONE);
     let stated = (radio.checked_fill_alpha, radio.hover_line_over);
+    let words = radio.label(state);
+    let add = |ui: &mut egui::Ui, text: egui::WidgetText| {
+        let add = |ui: &mut egui::Ui| ui.add(egui::RadioButton::new(checked, text));
+        text::settled_round(ui, Some(&words), |own| own, add)
+    };
     if !indicator::stated(&rest, stated) {
-        let response = ui.add(egui::RadioButton::new(checked, text));
-        radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
+        let (response, down) = add(ui, text);
+        radio_parts(ui, &response, checked, (label, down)).store(ui.ctx(), response.id);
         return response;
     }
     // the entry egui draws this pass's circle from (`egui/src/widgets/radio_button.rs`)
@@ -149,10 +156,10 @@ fn add_circle(
         None => ui.visuals().widgets.inactive,
     };
     indicator::hide(ui, own.text_color());
-    let response = ui.add(egui::RadioButton::new(checked, text));
+    let (response, down) = add(ui, text);
     let now = radio.indicator(state);
     let drawn = Indicator::of(ui.ctx(), id, r, (&rest, &now), state, stated);
-    let parts = radio_parts(ui, &response, true, label);
+    let parts = radio_parts(ui, &response, true, (label, down));
     let (Some(circle), Some(dot)) = (parts.get("indicator"), parts.get("dot")) else {
         return response;
     };
@@ -179,7 +186,7 @@ fn add_circle(
         None if checked => dot_at(whole, None),
         _ => {}
     }
-    radio_parts(ui, &response, checked, label).store(ui.ctx(), response.id);
+    radio_parts(ui, &response, checked, (label, down)).store(ui.ctx(), response.id);
     response
 }
 
@@ -247,8 +254,8 @@ impl egui::Widget for RadioButton {
                     state |= WidgetState::CHECKED;
                 }
                 let response = add_circle(ui, id, (checked, text, label), (r, state, ground));
-                // the focus line under the label
-                let text = radio_parts(ui, &response, checked, label).get("label");
+                // the focus line under the label's box, in the row's middle
+                let text = radio_parts(ui, &response, checked, (label, 0.0)).get("label");
                 if let Some(text) = text.filter(egui::Rect::is_positive) {
                     let one_row = galley.rows.len() == 1;
                     let text =

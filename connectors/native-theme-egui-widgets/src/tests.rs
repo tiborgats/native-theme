@@ -61,6 +61,7 @@ mod spin_box;
 mod spinner;
 #[cfg(feature = "tables")]
 mod table;
+mod text_rows;
 mod ticks;
 
 // ---- harness ----------------------------------------------------------------------------------

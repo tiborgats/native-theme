@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use native_theme_egui::egui;
+use native_theme_egui::egui::layers::ShapeIdx;
 use native_theme_egui::native_theme::{TextStated, TextStyle};
 use native_theme_egui::{ThemeAtlas, text_color_of};
 
@@ -58,36 +59,89 @@ pub(crate) fn centred(
     text: Option<&TextStyle>,
 ) -> f32 {
     let top = middle - 0.5 * galley.size().y;
-    match text.and_then(|text| baseline(galley, text)) {
-        Some(below) => on_row(ctx, galley, top, middle + below),
-        None => top,
+    let on_row = text.and_then(|text| on_row(ctx.pixels_per_point(), galley, top, middle, text));
+    on_row.unwrap_or(top)
+}
+
+/// What `add` adds to `ui`, each line of text it paints there in `text`'s size moved by whole
+/// pixels onto the row of `text`'s `centre_baseline`, counted from the line's own middle, where
+/// egui has put the middle of the box it is in ([`centred`]); as egui paints it where `text`
+/// states none.
+pub(crate) fn settled<R>(
+    ui: &mut egui::Ui,
+    text: Option<&TextStyle>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    settled_round(ui, text, |middle| middle, add).0
+}
+
+/// [`settled`], counted from what `middle` makes of a line's own middle; and how far down the
+/// last line went.
+pub(crate) fn settled_round<R>(
+    ui: &mut egui::Ui,
+    text: Option<&TextStyle>,
+    middle: impl Fn(f32) -> f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> (R, f32) {
+    let first = next_shape(ui);
+    let out = add(ui);
+    let mut down = 0.0;
+    if let Some(text) = text.filter(|text| text.centre_baseline.is_some()) {
+        let ppp = ui.ctx().pixels_per_point();
+        each_shape(ui, first, |shape| {
+            if let egui::Shape::Text(line) = shape {
+                let top = line.pos.y;
+                let middle = middle(top + 0.5 * line.galley.size().y);
+                if let Some(to) = on_row(ppp, &line.galley, top, middle, text) {
+                    line.pos.y = to;
+                    down = to - top;
+                }
+            }
+        });
     }
+    (out, down)
 }
 
-/// `text`'s `centre_baseline` where stated and `galley` is one line drawn in `text`'s size, which
-/// the figure belongs to.
-fn baseline(galley: &egui::Galley, text: &TextStyle) -> Option<f32> {
-    let drawn = galley.job.sections.first()?.format.font_id.size;
-    text.centre_baseline
-        .filter(|below| below.is_finite() && drawn == text.size_px && galley.rows.len() == 1)
+/// The index of the next shape painted in `ui`'s layer.
+pub(crate) fn next_shape(ui: &egui::Ui) -> ShapeIdx {
+    ui.ctx()
+        .graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx())
 }
 
-/// `top`, where `galley` would be painted, moved by whole pixels so that its first line's baseline
-/// is on the pixel row `baseline` falls on, the nearest, a half the lower one.
-fn on_row(ctx: &egui::Context, galley: &egui::Galley, top: f32, baseline: f32) -> f32 {
-    let Some((row, glyph)) = galley
-        .rows
-        .first()
-        .and_then(|row| Some((row, row.glyphs.first()?)))
-    else {
-        return top;
+/// Hands `change` each shape painted in `ui`'s layer since `first` was the next.
+pub(crate) fn each_shape(ui: &egui::Ui, first: ShapeIdx, mut change: impl FnMut(&mut egui::Shape)) {
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(ShapeIdx(at), |clipped| change(&mut clipped.shape));
+        }
+    });
+}
+
+/// `top`, where `galley` would be painted, moved by whole pixels so that its baseline is on the
+/// pixel row `text`'s `centre_baseline` below `middle` falls on, the nearest, a half the lower
+/// one. `None` where `text` states none, or `galley` is not one line in `text`'s size, which the
+/// figure belongs to.
+pub(crate) fn on_row(
+    ppp: f32,
+    galley: &egui::Galley,
+    top: f32,
+    middle: f32,
+    text: &TextStyle,
+) -> Option<f32> {
+    let below = text.centre_baseline.filter(|below| below.is_finite())?;
+    let [row] = galley.rows.as_slice() else {
+        return None;
     };
-    let ppp = ctx.pixels_per_point();
+    let glyph = row.glyphs.first()?;
+    if galley.job.sections.first()?.format.font_id.size != text.size_px {
+        return None;
+    }
     // epaint paints a galley from the whole pixel its top is nearest to
     let from = (top * ppp).round();
     let own = from + (row.pos.y + glyph.pos.y) * ppp;
-    let wanted = (baseline * ppp + 0.5).floor();
-    (from + (wanted - own).round()) / ppp
+    let wanted = ((middle + below) * ppp + 0.5).floor();
+    Some((from + (wanted - own).round()) / ppp)
 }
 
 /// `rich` laid as one line, cut with an ellipsis at `width`.

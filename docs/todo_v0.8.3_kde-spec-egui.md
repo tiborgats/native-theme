@@ -912,6 +912,14 @@ buttons. *Waits for:* E2, E4, E5, E7's look, E12; the core's `calendar`. **L**
   the numbers. Unstated `centre_baseline`: nothing moves. Other scales are recorded, not asserted (K188 was measured at
   scale 1).
 
+  *Built:* `text::centred` for what our widgets paint, `text::settled` for what an egui widget inside one of ours paints (its
+  text shapes moved once they are painted), at every scale `floor(s x (H / 2 + centre_baseline) + 0.5)`. A menu row counts from
+  its line with the top on a whole point, a half the lower one (K181: at 8 pt row 19, where the row's own middle gives 18); a
+  colour list's row from its line 4 below the row's top (K214); a field's text, caret and composed text from the box of
+  `input.text_box_height` (K240), its line `input.text`'s, so that Breeze's field is 33 high at 10.5 pt, baseline on row 22. A
+  text in another size than its style's (a size cap) is not moved. What stays egui's, with the trial's numbers: README
+  *Limits*. Tests: `tests/text_rows.rs`, one per widget at 9, 10 and 13.5 pt and scales 1, 1.25, 1.5 and 2.
+
 *Waits for:* nothing; the core's `TextStyle::centre_baseline` for the baseline alone. **S**
 
 ## E21 — The busy progress bar
@@ -997,7 +1005,8 @@ group. *Waits for:* E10. **S**
 | `timings`: double click, drag distance | - | egui's `InputOptions` are the application's, as `Options` is; the README shows how to set `max_double_click_delay` and `max_click_dist` from the theme |
 | `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition` | E16 | `dialog::Dialog`, `dialog::buttons` |
 | `calendar` | E19 | `date_picker::DatePickerButton` |
-| `TextStyle::centre_baseline` | E20 | the labels our widgets paint |
+| `TextStyle::centre_baseline` | E20 | the labels our widgets paint, and those egui's own button, check box, radio button, drop-down or text field paints inside them |
+| `input.text_box_height` | E20 | the text and the caret of the spin box's, the editable drop-down's and the date picker's field |
 | `layout.overscroll`, `scroll_edge_fade` | E13 | `kinetic.rubber_band`, `fade.strength` |
 | `layout.scroll_chaining` | E13 | nothing to build: egui's own way |
 | `sidebar.width` | E8 | `Panel::default_size`, given by the application |

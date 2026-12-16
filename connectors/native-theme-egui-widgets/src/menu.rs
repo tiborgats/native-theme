@@ -20,7 +20,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
 use crate::indicator::{Outline, under_line};
-use crate::{look, marks, reads, scope};
+use crate::{look, marks, reads, scope, text};
 
 /// What a checkable item is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -623,7 +623,7 @@ fn section_in(
     }
     if let Some((r, room)) = r.and_then(|r| Some(r).zip(SectionRoom::of(r))) {
         let rtl = r.context.direction == Direction::Rtl;
-        return room.show(ui, rich, line, rtl);
+        return text::settled(ui, label, |ui| room.show(ui, rich, line, rtl));
     }
     let response = ui
         .horizontal(|ui| {
@@ -1118,15 +1118,21 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
             ui.set_opacity(outer);
-            let shown = egui::WidgetAtom::new(contents)
+            let contents = egui::WidgetAtom::new(contents)
                 .id(id)
                 .sense(egui::Sense::click())
                 .frame(frame)
                 .fallback_font(font)
                 .fallback_text_color(text_color)
                 .gap(menu.icon_text_gap)
-                .min_size(egui::vec2(0.0, height))
-                .show(ui);
+                .min_size(egui::vec2(0.0, height));
+            let words = menu.item_label(q);
+            // the line's top on a whole point, a half the lower one (K181's `centerRect`)
+            let middle = |own: f32| match text::line_height(&words) {
+                Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
+                None => own,
+            };
+            let (shown, _) = text::settled_round(ui, Some(&words), middle, |ui| contents.show(ui));
             let rect = shown.response.rect;
             if let Some(indicator) = &indicator {
                 let side = indicator.side(ui, r);
