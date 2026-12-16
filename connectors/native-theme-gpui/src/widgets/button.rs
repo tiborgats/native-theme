@@ -267,6 +267,30 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
     }
 }
 
+/// How deep each side's line of `part`, top, right, bottom, left, lies
+/// inside its edge: the whole width of a line inside it, half of one centred
+/// on it, none of one outside it; `None` on a side that draws no line, and on
+/// every side where the stroke is one gpui cannot paint (`home`).
+fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
+    use native_theme::{Stroke, StrokeAlign};
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => *align,
+        Stroke::Complex(sides) => sides.align,
+        _ => StrokeAlign::Inside,
+    };
+    let sides = super::stroke_sides_of(part, home).unwrap_or_default();
+    sides.map(|side| {
+        side.map(|(_, width)| {
+            let width = width.max(0.0);
+            match align {
+                StrokeAlign::Center => width / 2.0,
+                StrokeAlign::Outside => 0.0,
+                _ => width,
+            }
+        })
+    })
+}
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
@@ -717,11 +741,13 @@ impl Button {
                     .map(|o| super::part_bounds(Part::Label, o, px(0.))),
             )
         });
-        // The padding is the space inside the stroke (0.8.0 spec §2: the
-        // band lies inside the box), so a side's band, where it draws one, is
-        // added to it.
-        let bands = super::stroke_sides_of(
-            &rest,
+        // The padding is the space inside the stroke (0.8.0 spec §2), so the
+        // part of a side's band that lies inside the edge is added to it. The
+        // band is the resting framed button's (a push button's, or a toolbar
+        // button's at rest): a state's own line or a flat look never changes
+        // the box (the 0.8.3 spec, S §2, "Sizes and states"; K180).
+        let bands = bands_inside(
+            &body_at(r, ButtonQuery::default(), toolbar),
             if toolbar {
                 "toolbar.button"
             } else {
@@ -729,12 +755,9 @@ impl Button {
             },
         );
         let inside = |padding: Option<f32>, at: usize| {
-            let band = bands
-                .as_ref()
-                .ok()
-                .and_then(|sides| sides.get(at).copied().flatten());
+            let band = bands.get(at).copied().flatten();
             match (padding, band) {
-                (Some(padding), Some((_, width))) => Some(padding + width.max(0.0)),
+                (Some(padding), Some(width)) => Some(padding + width),
                 (padding, _) => padding,
             }
         };
@@ -843,7 +866,9 @@ fn space_held(base: gpui_base::Button, hold: &gpui::Entity<SpaceHold>) -> gpui_b
             return;
         }
         match key.key.as_str() {
-            "space" => {
+            // A key held down repeats its press; Qt takes the first alone
+            // (`QAbstractButton::keyPressEvent`, `!e->isAutoRepeat()`).
+            "space" if !event.is_held => {
                 down.update(cx, |hold, _| {
                     hold.held = true;
                     hold.armed = true;

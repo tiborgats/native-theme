@@ -151,7 +151,7 @@ fn inherited_font(info: WidgetInfo, t: &Theme, r: Option<&NtTheme>) -> WidgetInf
             format!("typography.body.style, {:?}", body.style)
         }
         Ok(_) => "unstated at typography.body.style, so gpui's default".to_owned(),
-        Err(unmapped) => format!("gpui's default: {unmapped}"),
+        Err(unmapped) => return info.config("font weight", format!("ambient: gpui's default weight and slant: the connector's root plugin sets neither on a gpui-base Root where the body's slant is one gpui cannot take ({unmapped}; native-theme-gpui/mapping.rs, root_text), label.rs states no weight and gpui-component's own root plugin sets none, so a Label that sets none, like these, renders at gpui's default weight")),
     };
     info.config("font weight", format!("ambient: the connector's root plugin sets the body's weight, {weight}, and its slant, {slant}, on the surface of every gpui-base Root at each render (native-theme-gpui/lib.rs, FocusBand::style; native-theme-gpui/mapping.rs, root_text), since label.rs states no weight and gpui-component's own root plugin sets none, so a Label that sets none, like these, renders at the platform's body weight"))
 }

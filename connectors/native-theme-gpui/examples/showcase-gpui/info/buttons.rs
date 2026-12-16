@@ -2422,10 +2422,10 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         ),
         (false, false, _) => info,
     };
-    if inert {
+    if disabled {
         return info.config(
             "focus ring",
-            "none: an inert button takes no focus (native-theme-gpui/widgets/button.rs, Button)",
+            "none: a disabled button takes no focus (native-theme-gpui/widgets/button.rs, Button)",
         );
     }
     let focused = query.state(query.state | WidgetState::FOCUSED);

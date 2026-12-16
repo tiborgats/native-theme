@@ -241,3 +241,55 @@ fn the_arrows_select_the_tab_beside_and_stop_at_the_ends(cx: &mut TestAppContext
         "Right at the last tab, no wrap"
     );
 }
+
+/// Review of G3b, item 4: right to left QTabBar mirrors the arrows
+/// (`QTabBar::keyPressEvent`, `isRightToLeft()`): under kde-breeze in a
+/// right-to-left layout Left selects the next tab and Right the previous,
+/// stopping at the ends.
+#[gpui::test]
+fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let s = selected.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = s.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    redraw(cx);
+    assert!(
+        bounds(cx, TAB_NAMES[0]).left() > bounds(cx, TAB_NAMES[1]).left(),
+        "the first tab does not stand right of the second right to left"
+    );
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Right at the first tab, right to left"
+    );
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Left selects the next, right to left"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Right selects the previous, right to left"
+    );
+}

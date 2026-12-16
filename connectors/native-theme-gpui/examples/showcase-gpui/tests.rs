@@ -23775,26 +23775,36 @@ fn a_toggle_buttons_info_claims_the_checked_look(cx: &mut TestAppContext) {
     ] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
+        // Read from the theme itself, not through the widget's ButtonLook.
         let expected = cx.update(|_window, cx| {
             crate::support::resolved(cx).and_then(|r| {
                 let query = ButtonQuery::default().state(WidgetState::CHECKED);
-                native_theme_gpui::widgets::ButtonLook::of(r, query, false)
-                    .ok()
-                    .map(|look| {
-                        (
-                            crate::support::drawn_fill(&r.button.body(query)),
-                            look.label.rest,
-                        )
-                    })
+                let pressed = ButtonQuery::default().state(WidgetState::PRESSED);
+                native_theme_gpui::text_color_of(&r.button.label(query)).map(|text| {
+                    (
+                        crate::support::drawn_fill(&r.button.body(query)),
+                        text,
+                        crate::support::drawn_fill(&r.button.body(pressed)),
+                        drawn_state_fill(&r.button.body(query)),
+                    )
+                })
             })
         });
         assert!(
             expected.is_some(),
-            "{preset}: no 0.8.0 theme is installed, or its checked button has no look"
+            "{preset}: no 0.8.0 theme is installed, or it states no checked button label colour"
         );
-        let Some((fill, text)) = expected else {
+        let Some((fill, text, pressed, stated)) = expected else {
             continue;
         };
+        // Never the pressed fill (0.8.0 spec §10, rule 0a), unless a rule
+        // states that very colour for the checked state.
+        if stated != pressed {
+            assert_ne!(
+                fill, pressed,
+                "{preset}: the checked button's fill is the pressed one, which no rule states for CHECKED"
+            );
+        }
         let info = settle_on(&mut cx, &showcase, ON);
         assert!(
             info.as_ref()

@@ -856,3 +856,167 @@ fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) 
         "Escape while held lifts it without acting"
     );
 }
+
+/// Review of G3b, item 4: under kde-breeze, Space held on a button focused
+/// by Tab, then the focus moved off it and Space released, acts nowhere, and
+/// the button is drawn at rest, not pressed (QAbstractButton's focus out
+/// lifts it).
+#[gpui::test]
+fn space_held_and_the_focus_moved_off_does_not_act(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CLICKS: AtomicUsize = AtomicUsize::new(0);
+    CLICKS.store(0, Ordering::SeqCst);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = r.button.body(ButtonQuery::default());
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b").label("B").on_click(|_, _, _| {
+                CLICKS.fetch_add(1, Ordering::SeqCst);
+            })
+        },
+    );
+    let b = bounds(cx, "b");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    let key = |name: &'static str| gpui::Keystroke::parse(name).expect("a keystroke");
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: key("space"),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    settle(cx);
+    cx.update(|window, cx| window.focus_next(cx));
+    settle(cx);
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: key("space"),
+    });
+    settle(cx);
+    assert_eq!(
+        CLICKS.load(Ordering::SeqCst),
+        0,
+        "Space released after the focus moved off acts"
+    );
+    check_body(
+        cx,
+        b,
+        &rest,
+        1.0,
+        "the focus moved off while Space was held",
+    );
+}
+
+/// Review of G3b, item 1 (S §2 "Sizes and states", K180): a button's box is
+/// laid out with the resting framed button's line, so under kde-breeze a
+/// standard, a flat and a checked flat button of one label are of one size.
+#[gpui::test]
+fn a_flat_and_a_checked_button_have_the_framed_size(cx: &mut TestAppContext) {
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .items_start()
+                .child(Button::new("s").label("Same"))
+                .child(Button::new("f").label("Same").variant(ButtonVariant::Flat))
+                .child(
+                    Button::new("c")
+                        .label("Same")
+                        .variant(ButtonVariant::Flat)
+                        .toggled(true),
+                )
+                .into_any_element()
+        }),
+    );
+    away(cx);
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(
+        crate::stroke_width_of(&r.button.body(ButtonQuery::default())).is_some_and(|w| w > 0.0)
+            && crate::stroke_width_of(&r.button.body(ButtonQuery::flat()))
+                != crate::stroke_width_of(&r.button.body(ButtonQuery::default())),
+        "kde-breeze's flat button no longer differs from the framed one at rest, so this proves nothing"
+    );
+    let standard = bounds(cx, "s").size;
+    assert_eq!(bounds(cx, "f").size, standard, "the flat button");
+    assert_eq!(bounds(cx, "c").size, standard, "the checked flat button");
+}
+
+/// Review of G3b, item 3: the part of a button's line inside its edge is
+/// added to its padding; windows-11's push button's line, one width on every
+/// side, lies outside the edge (`StrokeAlign::Outside`), so it adds nothing:
+/// the same line laid inside makes the button taller by both lines, and
+/// laid centred by one, with its least height patched off.
+#[gpui::test]
+fn only_the_line_inside_the_edge_is_added_to_the_padding(cx: &mut TestAppContext) {
+    use native_theme::{ButtonRule, Paint, PartPatch, Stroke, StrokeAlign, ThemePatch};
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let body = r.button.body(ButtonQuery::default());
+    let line = match &body.stroke {
+        Stroke::Uniform {
+            width,
+            color,
+            align: StrokeAlign::Outside,
+        } if *width > 0.0 => Some((*width, *color)),
+        Stroke::Complex(sides) if sides.align == StrokeAlign::Outside => {
+            let width = sides.top.width;
+            let even = [&sides.right, &sides.bottom, &sides.left]
+                .iter()
+                .all(|side| side.width == width);
+            match &sides.top.paint {
+                Paint::Solid(color) if even && width > 0.0 => Some((width, *color)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    assert!(
+        line.is_some(),
+        "windows-11's push button no longer has one line outside its edge: {:?}",
+        body.stroke
+    );
+    let Some((width, colour)) = line else { return };
+    let [top, _, bottom, _] = crate::padding_of(&body);
+    assert!(
+        top.is_some() && bottom.is_some(),
+        "windows-11 no longer states its push button's top and bottom padding"
+    );
+    let mut heights = Vec::new();
+    for align in [
+        StrokeAlign::Outside,
+        StrokeAlign::Center,
+        StrokeAlign::Inside,
+    ] {
+        // The least height off, so the padding alone sizes the button.
+        let cx = one_button_in(
+            cx,
+            Preset::Windows11,
+            ThemeContext::light(),
+            move |r| {
+                r.apply_patch(
+                    &ThemePatch::new().button(
+                        ButtonRule::new().body(
+                            PartPatch::new()
+                                .stroke(Stroke::uniform_aligned(width, colour, align))
+                                .min_size([None, Some(0.0)]),
+                        ),
+                    ),
+                );
+            },
+            || Button::new("b").label("B"),
+        );
+        heights.push(bounds(cx, "b").size.height.as_f32());
+    }
+    let [outside, centred, inside] = heights[..] else {
+        panic!("three heights: {heights:?}");
+    };
+    assert!(
+        (centred - outside - width).abs() < 0.01 && (inside - outside - 2.0 * width).abs() < 0.01,
+        "a {width}px line outside, centred and inside: {heights:?}"
+    );
+}
