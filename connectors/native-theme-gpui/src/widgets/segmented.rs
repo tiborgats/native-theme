@@ -292,6 +292,24 @@ impl RenderOnce for SegmentedControl {
                 state
             })
             .collect();
+        // Each segment's Space hold, and whether it is drawn pressed: a
+        // segment acts at Space's release and is held down until it, as
+        // kirigami-addons' segments, QQC2 `AbstractButton`s, are (all-lanes
+        // items 1 and 8).
+        let holds: Vec<_> = handles
+            .iter()
+            .zip(&states)
+            .enumerate()
+            .map(|(ix, (handle, state))| {
+                super::button::space_hold(
+                    format!("{}-segment-{ix}-space", self.id),
+                    handle.is_focused(window),
+                    !state.contains(WidgetState::DISABLED),
+                    window,
+                    cx,
+                )
+            })
+            .collect();
         // Read again: the keyed handles took `cx` mutably.
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -363,11 +381,14 @@ impl RenderOnce for SegmentedControl {
             .iter()
             .enumerate()
             .map(|(ix, d)| {
-                PartFrame::answering(
-                    ("native-segment-frame", ix),
-                    &d.parts,
-                    "segmented_control.segment",
-                )
+                let id = ("native-segment-frame", ix);
+                let home = "segmented_control.segment";
+                match holds.get(ix) {
+                    Some((_, true)) => {
+                        PartFrame::told(id, &d.parts, super::FrameLook::Pressed, home)
+                    }
+                    _ => PartFrame::answering(id, &d.parts, home),
+                }
             })
             .collect();
         if frames.iter().any(Result::is_err) {
@@ -455,40 +476,44 @@ impl RenderOnce for SegmentedControl {
                         })
                 });
             let on_change = on_change.clone();
-            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)))
-                .track_focus(&handle)
-                .map(|toggle| match isize::try_from(ix) {
-                    Ok(order) => toggle.tab_index(order),
-                    Err(_) => toggle,
-                })
-                .pressed(ix == self.selected)
-                .disabled(disabled)
-                .accessibility_label(segment.label)
-                .flex_none()
-                .text_color(d.text)
-                .when(!disabled, |toggle| {
-                    let hover = d.hover_text;
-                    toggle.hover(move |style| style.text_color(hover))
-                })
-                .block_mouse_except_scroll()
-                .when_some(look.gap.filter(|_| ix > 0), |toggle, gap| {
-                    if rtl {
-                        toggle.mr(px(gap))
-                    } else {
-                        toggle.ml(px(gap))
+            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)));
+            let toggle = match holds.get(ix) {
+                Some((hold, _)) if !disabled => super::button::space_held_row(toggle, hold),
+                _ => toggle,
+            }
+            .track_focus(&handle)
+            .map(|toggle| match isize::try_from(ix) {
+                Ok(order) => toggle.tab_index(order),
+                Err(_) => toggle,
+            })
+            .pressed(ix == self.selected)
+            .disabled(disabled)
+            .accessibility_label(segment.label)
+            .flex_none()
+            .text_color(d.text)
+            .when(!disabled, |toggle| {
+                let hover = d.hover_text;
+                toggle.hover(move |style| style.text_color(hover))
+            })
+            .block_mouse_except_scroll()
+            .when_some(look.gap.filter(|_| ix > 0), |toggle, gap| {
+                if rtl {
+                    toggle.mr(px(gap))
+                } else {
+                    toggle.ml(px(gap))
+                }
+            })
+            .when_some(segment.selector, |toggle, selector| {
+                toggle.debug_selector(|| selector)
+            })
+            .when_some(on_change, |toggle, on_change| {
+                toggle.on_change(move |chosen, _, window, cx| {
+                    if chosen {
+                        on_change(&ix, window, cx);
                     }
                 })
-                .when_some(segment.selector, |toggle, selector| {
-                    toggle.debug_selector(|| selector)
-                })
-                .when_some(on_change, |toggle, on_change| {
-                    toggle.on_change(move |chosen, _, window, cx| {
-                        if chosen {
-                            on_change(&ix, window, cx);
-                        }
-                    })
-                })
-                .child(frame);
+            })
+            .child(frame);
             let toggle = match ring {
                 Some(ring) => ring.draw(toggle, window),
                 None => toggle,

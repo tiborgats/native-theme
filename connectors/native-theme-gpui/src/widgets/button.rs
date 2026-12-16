@@ -851,16 +851,57 @@ impl Button {
 /// keyboard click already refuses (`ClickEvent::Keyboard` needs the press
 /// and the release under one focus).
 #[derive(Clone, Copy, Debug, Default)]
-struct SpaceHold {
+pub(super) struct SpaceHold {
     /// Space is held: the button is drawn pressed.
     held: bool,
     /// A Space press began and was not lifted by Escape: its release acts.
     armed: bool,
 }
 
+/// The Space hold of the control keyed `id` and whether it is drawn
+/// pressed: held while it has the focus (`focused`) and takes Space
+/// (`live`); a hold the focus left is let go ([`SpaceHold`]).
+pub(super) fn space_hold(
+    id: impl Into<ElementId>,
+    focused: bool,
+    live: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui::Entity<SpaceHold>, bool) {
+    let hold = window.use_keyed_state(id, cx, |_, _| SpaceHold::default());
+    if !focused && hold.read(cx).held {
+        hold.update(cx, |hold, _| *hold = SpaceHold::default());
+    }
+    let held = focused && live && hold.read(cx).held;
+    (hold, held)
+}
+
+/// `row`, a control whose click gpui fires at the release of Space, held
+/// down by Space as [`space_held`] holds a button; a release that Escape
+/// lifted, or that no press of Space on it began, has its default
+/// prevented in the capture phase, so no click follows (gpui
+/// `elements/div.rs`, `Interactivity::paint`, clicks only where the
+/// event's default is not prevented).
+pub(super) fn space_held_row<E: gpui::InteractiveElement>(
+    row: E,
+    hold: &gpui::Entity<SpaceHold>,
+) -> E {
+    let gate = hold.clone();
+    space_held(row, hold).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+        let stroke = &event.keystroke;
+        if stroke.key == "space" && !stroke.modifiers.modified() {
+            let armed = gate.read(cx).armed;
+            gate.update(cx, |hold, _| hold.armed = false);
+            if !armed {
+                window.prevent_default();
+            }
+        }
+    })
+}
+
 /// `base` held down by Space and lifted by its release or by Escape
 /// ([`SpaceHold`]).
-fn space_held(base: gpui_base::Button, hold: &gpui::Entity<SpaceHold>) -> gpui_base::Button {
+fn space_held<E: gpui::InteractiveElement>(base: E, hold: &gpui::Entity<SpaceHold>) -> E {
     let (down, up) = (hold.clone(), hold.clone());
     base.on_key_down(move |event: &KeyDownEvent, window, cx| {
         let key = &event.keystroke;
