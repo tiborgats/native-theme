@@ -393,6 +393,39 @@ mod baselines {
         ));
     }
 
+    /// kde-more.md K182 (measured): a tab is `max(font height + 8, 30)`
+    /// high, 30 up to 12 pt, 32 at 13.5 and 34 at 14, the selected one,
+    /// which alone has an outline, as the others; the label's line stands
+    /// in its middle.
+    #[gpui::test]
+    fn a_tab_is_as_high_as_breezes(base: &mut TestAppContext) {
+        for (points, high) in [
+            (9.0, 30.0),
+            (10.0, 30.0),
+            (12.0, 30.0),
+            (13.5, 32.0),
+            (14.0, 34.0),
+        ] {
+            let cx = window_with_preset_resolved(
+                base,
+                &breeze_at(points),
+                Box::new(|_, _| {
+                    TabBar::new("tabs")
+                        .children(
+                            ["tab-a", "tab-b"]
+                                .map(|name| Tab::new("L").debug_selector(move || name.into())),
+                        )
+                        .selected_index(0)
+                        .into_any_element()
+                }),
+            );
+            for name in ["tab-a", "tab-b"] {
+                let tab = bounds(cx, name);
+                assert_eq!(tab.size.height, px(high), "{name} at {points} pt");
+            }
+        }
+    }
+
     #[gpui::test]
     fn the_list_rows_baseline_is_qts(base: &mut TestAppContext) {
         on_qts(&rows(

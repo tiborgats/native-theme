@@ -485,8 +485,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// end tabs' flares show. Nothing else marks it: gpui-component's own
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
-/// least `tab.tab(NONE).min_size`'s width by its height, padded by its stated padding
-/// sides (gpui-component's 0.75 rem at the theme's font size on a side left
+/// least `tab.tab(NONE).min_size`'s width by its height, its label the stated padding
+/// from the tab's edges, the outline inside it, so a tab is no larger for an outline (inside
+/// the outline, gpui-component's 0.75 rem at the theme's font size at a side left
 /// unstated), in `tab.label`'s family, size, weight and style, `item_gap` from its neighbours (none
 /// where unstated, as gpui-component's). The tabs scroll sideways where they
 /// do not fit, a clicked tab into view
@@ -770,6 +771,7 @@ impl RenderOnce for TabBar {
         } else {
             (look.padding_left, look.padding_right)
         };
+        let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let total = self.tabs.len();
         let selected = self.selected;
         let observer = self.observer.clone();
@@ -797,6 +799,20 @@ impl RenderOnce for TabBar {
             }
             .filter(|_| focused == Some(ix));
             let label_box = super::underline::TextBox::default();
+            // The tab's border, as `edged` sets it and a selected tab that
+            // curves out clears its bottom.
+            let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
+            let under = if curves_out { px(0.) } else { edge };
+            // A stated padding is counted from the tab's edge, as a tab at
+            // rest has no line, so the outline lies inside it and makes no
+            // tab larger (kde-more.md K182); an unstated one is `own`, inside
+            // the outline. gpui takes no negative padding, so it is laid as a
+            // margin of the label.
+            let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
+            let clear = |stated: Option<Pixels>, own: Pixels, line: Pixels| match stated {
+                Some(padding) => less(padding, line),
+                None => own,
+            };
             BaseTab::new(ix)
                 .relative()
                 .selected(is_selected)
@@ -805,16 +821,6 @@ impl RenderOnce for TabBar {
                 .flex_none()
                 .min_w(look.min_width)
                 .min_h(look.min_height)
-                .map(|tab| match pad_left {
-                    Some(pad) => tab.pl(pad),
-                    None => tab.pl(TAB_PADDING),
-                })
-                .map(|tab| match pad_right {
-                    Some(pad) => tab.pr(pad),
-                    None => tab.pr(TAB_PADDING),
-                })
-                .when_some(look.padding_top, |tab, top| tab.pt(top))
-                .when_some(look.padding_bottom, |tab, bottom| tab.pb(bottom))
                 // Every tab keeps the outline's width, so a label sits where
                 // it sits whichever tab is selected; only the selected one's
                 // shows.
@@ -826,12 +832,7 @@ impl RenderOnce for TabBar {
                             .border_color(look.border)
                             .rounded_tl(look.radius)
                             .rounded_tr(look.radius)
-                            // The label stays where the bottom edge held it.
-                            .when(curves_out, |tab| {
-                                tab.border_b(px(0.))
-                                    .pb(px(f32::from(look.padding_bottom.unwrap_or(px(0.)))
-                                        + f32::from(look.border_width)))
-                            })
+                            .when(curves_out, |tab| tab.border_b(px(0.)))
                     } else {
                         let edge = |width: Pixels| px(-f32::from(width));
                         let fill =
@@ -857,18 +858,22 @@ impl RenderOnce for TabBar {
                         .border_color(transparent_black())
                     }
                 })
-                .child(font.text().child(tab.label).when(line.is_some(), |label| {
-                    label.relative().child(super::underline::text_box(
-                        label_box.clone(),
-                        TAB_FOCUS_UNDERLINE_SELECTOR,
-                    ))
-                }))
+                .child(
+                    font.text()
+                        .mt(clear(look.padding_top, px(0.), top))
+                        .mr(clear(pad_right, side_padding, right))
+                        // The label stays where the bottom edge held it.
+                        .mb(clear(look.padding_bottom, less(edge, under), under))
+                        .ml(clear(pad_left, side_padding, left))
+                        .child(tab.label)
+                        .when(line.is_some(), |label| {
+                            label.relative().child(super::underline::text_box(
+                                label_box.clone(),
+                                TAB_FOCUS_UNDERLINE_SELECTOR,
+                            ))
+                        }),
+                )
                 .when_some(line, |tab, line| {
-                    // The tab's border, as `edged` sets it and a selected
-                    // tab that curves out clears its bottom.
-                    let [top, right, edge, left] =
-                        look.border_sides.unwrap_or([look.border_width; 4]);
-                    let under = if curves_out { px(0.) } else { edge };
                     tab.child(line.painter(label_box, [top, right, under, left]))
                 })
                 .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
