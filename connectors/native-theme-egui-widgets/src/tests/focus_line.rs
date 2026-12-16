@@ -195,6 +195,46 @@ fn a_labels_focus_line_fades_both_ways() -> TestResult {
     Ok(())
 }
 
+/// K205: a control wider than its label shows the line whole, half a pixel beyond the label's box
+/// on each side, as the stretched `QCheckBox` measured does; one that ends with its label, as a
+/// `QCheckBox` at its own size, ends the line with it.
+#[test]
+fn a_labels_focus_line_goes_past_the_label_in_a_wider_control() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    for radio in [false, true] {
+        let colour = colour_of(&r.checkbox.container(S::FOCUSED))?;
+        for wide in [false, true] {
+            let mut control = labelled(radio);
+            let mut scene = Scene::new(&theme, move |ui| {
+                let align = if wide {
+                    egui::Layout::top_down_justified(egui::Align::Min)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.allocate_ui_with_layout(egui::vec2(240.0, 40.0), align, &mut control)
+                    .inner
+            });
+            scene.ctx.set_pixels_per_point(2.0);
+            let _ = scene.at(0.0, key(egui::Key::Tab));
+            let (out, widget) = scene.at(500.0, vec![]);
+            assert!(widget.has_focus());
+            let label = Parts::of(&widget).and_then(|parts| parts.get("label"));
+            let label = label.ok_or("a label")?;
+            let drawn = lines(&out, colour);
+            let [(line, _)] = drawn.as_slice() else {
+                return Err(format!("radio {radio}, wide {wide}: {drawn:?}").into());
+            };
+            let at = format!("radio {radio}, wide {wide}: {line:?}, {label:?}");
+            assert_eq!(widget.rect.width() == 240.0, wide, "{at}");
+            assert_eq!(line.left(), label.left().floor() - 0.5, "{at}");
+            let past = if wide { 0.5 } else { 0.0 };
+            assert_eq!(line.right(), label.right().ceil() + past, "{at}");
+        }
+    }
+    Ok(())
+}
+
 /// K205: at one pixel per point the line falls on the first row below the control.
 #[test]
 fn a_labels_focus_line_is_cut_to_the_control() -> TestResult {

@@ -459,6 +459,17 @@ fn with_kept<T: Clone + Send + Sync + 'static, R>(
     answer
 }
 
+/// What is kept of type `T` under `id`, where it was asked in this pass already.
+fn asked_now<T: Clone + Send + Sync + 'static>(ctx: &Context, id: Id) -> Option<T> {
+    let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+    let key = Id::unique("native_theme_egui::fades");
+    ctx.data(|data| {
+        let (_, by_id) = data.get_temp::<Kept<T>>(key)?.0.remove(&viewport)?;
+        let (asked, kept) = by_id.get(&id)?;
+        (*asked == pass).then(|| kept.clone())
+    })
+}
+
 /// `look`, or the look shown on the way to it: the one look of a widget's part, kept in `ctx`
 /// under `id`, goes to `look` by `motion` ([`Motion::of`] of the part's `transition` in the
 /// state it goes to), the next frame asked for while it runs; at once where `motion` is `None`.
@@ -609,6 +620,14 @@ impl<P: Copy + PartialEq + BitAnd<Output = P> + Into<u32>> Record<P> {
         }
     }
 
+    /// Whether the fade at `place` is drawn going off at `now` and [`Self::end_earlier`] ends it
+    /// once another part goes off by it.
+    fn ends(&self, place: usize, now: f64) -> bool {
+        let fade = self.fades.get(place).zip(self.progress.get(place));
+        fade.is_some_and(|(fade, progress)| fade.restarts && !progress.on)
+            && self.drawn(now).nth(place).flatten().is_some()
+    }
+
     /// Where each fade that is drawn at `now` stands: its motion, since when, and the curve of
     /// its progress.
     fn drawn(&self, now: f64) -> impl Iterator<Item = Option<(Motion, f64, f32)>> {
@@ -682,7 +701,9 @@ where
     ///
     /// `among` is the widget `id` is one of several parts of, all drawn from one part style (a
     /// header's sections, a bar's tabs), `None` for a part of its own: of those parts only the
-    /// one that went off last is drawn going off by a fade that restarts.
+    /// one that went off last is drawn going off by a fade that restarts. Where an earlier one was
+    /// drawn before it in the same pass, that pass is discarded (`Context::request_discard`); with
+    /// `Options::max_passes` 1 the earlier one is drawn a frame longer.
     ///
     /// Under less motion than full, and where a fade's timing draws no curve, the fade is at
     /// its end: its change is at once.
@@ -706,12 +727,22 @@ where
             (record.clone(), (record, off))
         });
         if let Some(among) = among {
-            let earlier = with_kept(ctx, among, |kept: Option<LastOff<P>>| {
+            let (before, earlier) = with_kept(ctx, among, |kept: Option<LastOff<P>>| {
                 let mut last = kept.unwrap_or_default();
+                let before = last.0.clone();
                 let earlier = last.earlier(id, &off);
-                (last, earlier)
+                (last, (before, earlier))
             });
             record.end_earlier(&earlier, now);
+            let mut went_off = before.into_iter().zip(&off).enumerate();
+            let drawn_before = went_off.any(|(place, (other, off))| {
+                *off && other.is_some_and(|other| {
+                    asked_now(ctx, other).is_some_and(|other: Record<P>| other.ends(place, now))
+                })
+            });
+            if drawn_before {
+                ctx.request_discard("a fade restarted in another part of its widget");
+            }
         }
         let mut drawn = Vec::with_capacity(fades.len());
         for shown in record.drawn(now) {

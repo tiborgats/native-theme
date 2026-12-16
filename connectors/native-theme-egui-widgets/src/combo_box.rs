@@ -418,6 +418,9 @@ impl ComboBox {
                 list_bars = Some(bars::ListBars::begin(ui));
                 contents(ui)
             };
+            let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+            let layer = ui.layer_id();
+            let first = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
             // Enter passes on from the closed drop-down alone: an open list's rows, and a field
             // in it, take it (K185: Enter chooses the highlighted row and closes)
             let out = if closed_focus {
@@ -425,6 +428,10 @@ impl ComboBox {
             } else {
                 combo.show_ui(ui, contents)
             };
+            let button = out.response.rect;
+            if rtl {
+                mirror(&ctx, layer, first, button);
+            }
             if let Some(list_bars) = list_bars {
                 list_bars.paint(&ctx, button_id);
             }
@@ -446,8 +453,9 @@ impl ComboBox {
             // frame's total margin, the arrow growing to fill the row, so the text starts flush
             // left; the block, as tall as the taller of the two, is placed by the `Ui` layout's
             // `align2`, and the text is centred in its cell the block's height
-            // (`egui-0.37.0/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`).
-            let button = out.response.rect;
+            // (`egui-0.37.0/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`). All
+            // of it is egui's place, from left to right, and mirrored last.
+            let placed = |rect| if rtl { mirrored(rect, button) } else { rect };
             let inner = egui::Rect::from_min_max(
                 egui::pos2(button.left() + margin.left, button.top() + margin.top),
                 egui::pos2(
@@ -462,14 +470,14 @@ impl ComboBox {
             let mut parts = Parts::default();
             parts.push(
                 "text",
-                egui::Rect::from_min_size(
+                placed(egui::Rect::from_min_size(
                     egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y),
                     text_size,
-                ),
+                )),
             );
             let arrow = arrow_box.get();
             if let Some(arrow) = arrow {
-                parts.push("arrow", arrow);
+                parts.push("arrow", placed(arrow));
             }
             if let Some(color) = color {
                 // the label's room: inside the field's padding, before the arrow's column
@@ -489,8 +497,7 @@ impl ComboBox {
                     egui::pos2(inner.left(), button.top() + inside(top, margin.top)),
                     egui::pos2(right, button.bottom() - inside(bottom, margin.bottom)),
                 );
-                let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
-                let place = color::in_field(room, swatch.as_ref(), rtl);
+                let place = placed(color::in_field(room, swatch.as_ref(), rtl));
                 color::paint(ui, place, swatch.as_ref(), color);
                 parts.push("color", place);
                 color::speak(ui, out.response.id, color);
@@ -499,6 +506,35 @@ impl ComboBox {
             out
         })
     }
+}
+
+/// `rect` mirrored in `field`.
+fn mirrored(rect: egui::Rect, field: egui::Rect) -> egui::Rect {
+    let across = field.left() + field.right();
+    rect.translate(egui::vec2(across - rect.left() - rect.right(), 0.0))
+}
+
+/// Mirrors what egui's `ComboBox` drew in `field` in the shapes of `layer` from `first` on, its
+/// text and the arrow: it has no side option. The field itself is its own mirror image.
+fn mirror(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    first: egui::layers::ShapeIdx,
+    field: egui::Rect,
+) {
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for i in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |drawn| {
+                let rect = match &drawn.shape {
+                    egui::Shape::Noop | egui::Shape::Rect(_) => return,
+                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+                    shape => shape.visual_bounding_rect(),
+                };
+                drawn.shape.translate(mirrored(rect, field).min - rect.min);
+            });
+        }
+    });
 }
 
 /// A row of the drop-down's open list, `atoms` its content and `selected` whether it is the
@@ -862,8 +898,8 @@ impl Sides {
     /// `combo_box.arrow_area_width`, each where stated and finite; a stroke unstated, or stated
     /// per side and not reduced (`Stroke::prevailing`), keeps egui's width. `None` where the
     /// field's stated stroke width is not finite. From right to left the theme states the sides
-    /// for an arrow at the left; egui's `ComboBox` keeps it at the right, and the sides go with
-    /// it.
+    /// for an arrow at the left; egui's `ComboBox` lays it at the right, the sides with it, and
+    /// [`mirror`] puts both where they belong.
     pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
         let c = &r.combo_box;
         let field = c.field(WidgetState::NONE);

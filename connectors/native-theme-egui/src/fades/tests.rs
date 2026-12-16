@@ -548,10 +548,16 @@ fn of_two_parts_the_last_to_go_off_is_drawn() {
     // b's hover comes on again, from 0; then a's goes off and b's is gone at once
     assert_close(pass(160.0, HOVER, HOVER), [0.0, 0.7, 0.0]);
     pass(260.0, HOVER, NONE);
-    let [_, _, b_gone] = pass(270.0, NONE, NONE);
-    assert!(b_gone > 0.0, "drawn before a in the pass a goes off in");
-    let [a_off, _, b_gone] = pass(271.0, NONE, NONE);
-    assert!(a_off > 0.9 && b_gone == 0.0, "{a_off} {b_gone}");
+    // b, drawn before a, is gone in the very frame a goes off in, whose first pass is discarded
+    assert_close(pass(270.0, NONE, NONE), [1.0, 0.0, 0.0]);
+    let passes = ctx.cumulative_pass_nr();
+    assert_close(pass(280.0, NONE, NONE), [0.9, 0.0, 0.0]);
+    assert_eq!(ctx.cumulative_pass_nr(), passes + 1, "nothing to discard");
+    // one that has come to its end is not waited for
+    pass(390.0, NONE, HOVER);
+    let passes = ctx.cumulative_pass_nr();
+    assert_close(pass(400.0, NONE, NONE), [0.0, 0.0, 1.0]);
+    assert_eq!(ctx.cumulative_pass_nr(), passes + 1, "nothing to discard");
 }
 
 /// The first fade of the list that runs and names a property draws it.

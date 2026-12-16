@@ -156,8 +156,7 @@ fn the_field_shows_the_colour_in_the_labels_room() -> TestResult {
     Ok(())
 }
 
-/// From right to left the box is the same, its arrow's side included: egui's `ComboBox` puts the
-/// arrow at the right both ways.
+/// From right to left the box is mirrored with its arrow.
 #[test]
 fn from_right_to_left_the_colour_stays_in_the_labels_room() -> TestResult {
     use native_theme_egui::native_theme::Direction;
@@ -184,9 +183,16 @@ fn from_right_to_left_the_colour_stays_in_the_labels_room() -> TestResult {
             .ok_or("no box")?
             .rect;
         assert!(field.contains_rect(place), "{place:?} in {field:?}");
-        places.push(place.translate(-field.min.to_vec2()));
+        let sides = [place.left() - field.left(), field.right() - place.right()];
+        places.push((sides, place.y_range()));
     }
-    assert_eq!(places.first(), places.last());
+    let [([left, right], down), (mirrored, down_too)] = places[..] else {
+        return Err("two directions".into());
+    };
+    assert!(right > left + 1.0, "the arrow's side: {left}, {right}");
+    let off = |a: f32, b: f32| (a - b).abs() > 1e-3;
+    assert!(!off(mirrored[0], right) && !off(mirrored[1], left));
+    assert_eq!(down, down_too);
     Ok(())
 }
 

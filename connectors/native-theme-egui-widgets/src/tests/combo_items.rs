@@ -525,6 +525,88 @@ fn the_arrow_of_an_editable_drop_down_stands_left_from_right_to_left() -> TestRe
     Ok(())
 }
 
+/// From right to left a drop-down is the mirror image of itself from left to right: its arrow at
+/// the left, its text's advance ending at the right where it began at the left, each as far from
+/// its side, at rest, open and cut to its room; `Parts` say so too.
+#[test]
+fn a_drop_down_is_mirrored_from_right_to_left() -> TestResult {
+    for (preset, text, width) in [
+        (Preset::KdeBreeze, "Medium", 160.0),
+        (Preset::Adwaita, "Medium", 160.0),
+        (Preset::KdeBreeze, "A text far too long for its room", 120.0),
+    ] {
+        let theme = NtTheme::preset(preset);
+        for open in [false, true] {
+            let case = format!("{preset:?}, {text}, open {open}");
+            let mut shown = Vec::new();
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+                let draw = |input: egui::RawInput| {
+                    response(&ctx, input, |ui| {
+                        ui.set_max_width(width);
+                        ComboBox::from_id_salt("mirrored")
+                            .selected_text(text)
+                            .width(width)
+                            .truncate()
+                            .show_ui(ui, |ui| ui.label("one"))
+                            .response
+                    })
+                };
+                let (_, combo) = draw(idle());
+                if open {
+                    let _ = draw(pointer(combo.rect.center(), true));
+                    let _ = draw(pointer(combo.rect.center(), false));
+                }
+                let _ = draw(idle());
+                let (out, combo) = draw(idle());
+                assert_eq!(egui::Popup::is_any_open(&ctx), open, "{case}");
+                let field = combo.rect;
+                let letters = flat(&out.shapes)
+                    .into_iter()
+                    .find_map(|s| match s {
+                        egui::Shape::Text(t) if field.contains(t.pos) => {
+                            Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+                        }
+                        _ => None,
+                    })
+                    .ok_or("no text")?;
+                let arrow = flat(&out.shapes)
+                    .into_iter()
+                    .filter_map(|s| match s {
+                        egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+                        egui::Shape::Path(p) => Some(egui::Rect::from_points(&p.points)),
+                        _ => None,
+                    })
+                    .find(|r| field.contains_rect(*r) && r.width() < 20.0)
+                    .ok_or("no arrow")?;
+                let parts = Parts::of(&combo).ok_or("no parts")?;
+                let part = |name: &str| parts.get(name).ok_or(format!("no part {name}"));
+                let [text_part, arrow_part] = [part("text")?, part("arrow")?];
+                assert!((text_part.left() - letters.left()).abs() < 1.0, "{case}");
+                assert!(
+                    (arrow_part.center().x - arrow.center().x).abs() < 1.0,
+                    "{case}"
+                );
+                shown.push([letters, arrow].map(|r| {
+                    let sides = [r.left() - field.left(), field.right() - r.right()];
+                    (sides, r.y_range())
+                }));
+            }
+            let [ltr, rtl] = shown[..] else {
+                return Err("two directions".into());
+            };
+            assert!(ltr[1].0[0] > ltr[1].0[1], "{case}: at the right");
+            for (a, b) in ltr.into_iter().zip(rtl) {
+                let ([left, right], [left_too, right_too]) = (a.0, b.0);
+                assert!((left - right_too).abs() < 0.01, "{case}: {a:?}, {b:?}");
+                assert!((right - left_too).abs() < 0.01, "{case}: {a:?}, {b:?}");
+                assert_eq!(a.1, b.1, "{case}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Without rows neither a press nor a key opens a list, and nothing of one is drawn.
 #[test]
 fn a_drop_down_without_rows_opens_nothing() {

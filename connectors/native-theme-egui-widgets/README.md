@@ -279,9 +279,6 @@ egui_extras' own `TableBuilder::striped`.
   Sunday are free, its names are English and its dates ISO 8601 unless the
   application says otherwise. KDE's calendar was not measured at scales other
   than 1.
-- `ComboBox` keeps its arrow at the right from right to left, as egui's does
-  (it has no side option), with the theme's paddings on the side they belong to;
-  `show_editable` has its arrow at the left there.
 - `SpinBox` steps once at each press of an arrow: holding one does not repeat,
   and the wheel does not step it.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
