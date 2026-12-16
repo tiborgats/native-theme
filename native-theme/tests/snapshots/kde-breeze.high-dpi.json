@@ -936,6 +936,7 @@
       20.0,
       20.0
     ],
+    "text_box_height": 18.0,
     "field": {
       "exclusive": [
         [
@@ -1075,7 +1076,7 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 4.890625
       },
       "rules": [
         {
@@ -1194,6 +1195,7 @@
     "origin": "native",
     "disabled_opacity": 1.0,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "exclusive": [
         [

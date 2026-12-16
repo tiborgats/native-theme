@@ -547,6 +547,7 @@
     "origin": "native",
     "disabled_opacity": 0.4,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -657,6 +658,7 @@
     "origin": "native",
     "disabled_opacity": 0.4,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",

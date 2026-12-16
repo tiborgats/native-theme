@@ -5863,6 +5863,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 // kde-more.md K174: `QLineEdit` and `QSpinBox` lay their text at
                 // `QFontMetrics::height()`, the font height
                 font_height_px(ui_face, typography.body.size_px),
+                Some(field_text_box_px(ui_face, typography.body.size_px)),
                 motion,
             ),
             c,
@@ -5877,6 +5878,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             None,
             // kde-more.md K174: `QPlainTextEdit`'s blocks are the text line
             typography.body.line_height,
+            None,
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -6170,6 +6172,20 @@ fn font_height_px(face: FaceLineMetrics, px: f32) -> f32 {
 fn centre_baseline_px(face: FaceLineMetrics, px: f32) -> f32 {
     let (ascent, descent) = qt_ascent_descent(face, px);
     ((ascent - descent) / 128.0) as f32
+}
+
+/// The box Qt stands a single-line field's text of `face` at the whole-pixel
+/// size `px` in: its height, the larger of the font height and the ascent
+/// plus the descent rounded, halves up, and how far below the box's centre
+/// the baseline lies, the ascent less half that height, in logical pixels
+/// (kde-more.md K240, measured, 3210 of 3210: 18 and 4.890625 for Noto Sans
+/// at 13 px, 25 at 18 px, where the font height is 24; qlineedit.cpp
+/// `QLineEdit::paintEvent` at qtbase v6.12.1).
+fn field_text_box_px(face: FaceLineMetrics, px: f32) -> (f32, f32) {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    let bounds = ((ascent + descent + 32.0) / 64.0).floor() as f32;
+    let height = font_height_px(face, px).max(bounds);
+    (height, (ascent / 64.0 - f64::from(height) / 2.0) as f32)
 }
 
 /// `line` rounded up to an even number of logical pixels: the height Qt
@@ -8135,10 +8151,11 @@ fn window(
 /// which wins (platform-facts.md (§2.4), `focus_border_color`: "takes
 /// precedence over hover"); disabled, the disabled view's background and
 /// text (0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where
-/// unstated). Its text is laid at `line_height`.
+/// unstated). Its text is laid at `line_height`, in the `text_box` of
+/// [`field_text_box_px`] where it has one.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the two fields differ in padding, least height and text line"
+    reason = "the two fields differ in padding, least height, text line and text box"
 )]
 fn input(
     c: &SchemeColors,
@@ -8148,6 +8165,7 @@ fn input(
     padding: Edges,
     min_height: Option<f32>,
     line_height: f32,
+    text_box: Option<(f32, f32)>,
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
@@ -8177,6 +8195,10 @@ fn input(
     // `pal.text().color()` in every state (qlineedit.cpp:1985 at qtbase v6.12.0).
     let mut text = label(&typography.body, Some(c.view_foreground));
     text.line_height = line_height;
+    // `input.text` baseline: kde-more.md K240 (measured): counted from the centre of the text's box
+    if let Some((_, offset)) = text_box {
+        text.centre_baseline = Some(offset);
+    }
     let text = RuleBuilder::new(text)
         .rules(
             [
@@ -8209,7 +8231,7 @@ fn input(
             [TextProp::Color(c.segment_disabled_foreground)],
         )
         .build();
-    InputWidget::new(
+    let mut input = InputWidget::new(
         WidgetOrigin::Native,
         field,
         text,
@@ -8218,7 +8240,10 @@ fn input(
         // `input.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44, B14: 1.0, a disabled
         // field is drawn in the Disabled group's colours, not faded
         Some(roles.disabled_opacity),
-    )
+    );
+    // `input.text_box_height`: kde-more.md K240 (measured)
+    input.text_box_height = text_box.map(|(height, _)| height);
+    input
 }
 
 /// `input` as a spin box's field too: Breeze's step buttons, one column at

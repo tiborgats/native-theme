@@ -847,7 +847,8 @@ fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
             theme.radio.label(rest),
             theme.tab.label(rest),
             theme.list.item_label(ListQuery::default()),
-            theme.input.text(rest),
+            theme.combo_box.label(rest),
+            theme.text_area.text(rest),
         ] {
             assert_eq!(text.centre_baseline, Some(offset), "{family} {px}");
         }
@@ -863,6 +864,194 @@ fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
     assert_eq!(theme.typography.body.centre_baseline, Some(5.046875));
     assert_eq!(theme.typography.monospace.centre_baseline, Some(4.5));
     Ok(())
+}
+
+/// kde-more.md K240 (`kde-measure/field-baseline/out_check.txt`): a single-line field's text
+/// stands in a box whose top is on a whole logical pixel, and the row of its baseline follows from
+/// `text_box_height` and `centre_baseline` alone. Each font: its size in px, the field's natural
+/// height, the box's, then the height and the baseline's row at scales 1, 1.25 and 2, of a
+/// `QLineEdit` at its natural height and one more, and of an editable `QComboBox` at its own and
+/// one more. At 18 px the box is 25 high and the field's line, which gives it its height, 24.
+#[test]
+fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
+    type Row = (f32, [f32; 3]);
+    type Font = (&'static str, f32, f32, f32, [Row; 4]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            28.0,
+            13.0,
+            [
+                (28.0, [18.0, 22.0, 35.0]),
+                (29.0, [18.0, 22.0, 35.0]),
+                (32.0, [20.0, 25.0, 39.0]),
+                (33.0, [20.0, 25.0, 39.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            29.0,
+            15.0,
+            [
+                (29.0, [19.0, 23.0, 38.0]),
+                (30.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            31.0,
+            17.0,
+            [
+                (31.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            32.0,
+            18.0,
+            [
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [22.0, 27.0, 44.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [22.0, 27.0, 44.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            33.0,
+            19.0,
+            [
+                (33.0, [22.0, 27.0, 44.0]),
+                (34.0, [23.0, 29.0, 46.0]),
+                (34.0, [23.0, 29.0, 46.0]),
+                (35.0, [23.0, 29.0, 46.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            34.0,
+            20.0,
+            [
+                (34.0, [23.0, 29.0, 46.0]),
+                (35.0, [24.0, 30.0, 48.0]),
+                (35.0, [24.0, 30.0, 48.0]),
+                (36.0, [24.0, 30.0, 48.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            36.0,
+            22.0,
+            [
+                (36.0, [24.0, 30.0, 48.0]),
+                (37.0, [25.0, 31.0, 50.0]),
+                (36.0, [24.0, 30.0, 48.0]),
+                (37.0, [25.0, 31.0, 50.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            38.0,
+            25.0,
+            [
+                (38.0, [26.0, 33.0, 52.0]),
+                (39.0, [26.0, 33.0, 52.0]),
+                (39.0, [26.0, 33.0, 52.0]),
+                (40.0, [27.0, 34.0, 54.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            40.0,
+            26.0,
+            [
+                (40.0, [27.0, 34.0, 55.0]),
+                (41.0, [28.0, 35.0, 57.0]),
+                (40.0, [27.0, 34.0, 55.0]),
+                (41.0, [28.0, 35.0, 57.0]),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            29.0,
+            15.0,
+            [
+                (29.0, [19.0, 24.0, 38.0]),
+                (30.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    for (family, px, natural, text_box, rows) in MEASURED {
+        let font = OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        );
+        let font = if family == MONO_FAMILY {
+            font.with_line_metrics(MONO_FACE)
+        } else {
+            font
+        };
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font),
+            ..SystemOverrides::default()
+        });
+        let at = format!("{family} {px}");
+        let (field, text) = (theme.input.field(rest), theme.input.text(rest));
+        let content = text.line_height + field.padding.top + field.padding.bottom + 2.0;
+        let [_, least] = field.min_size;
+        assert_eq!(
+            content.max(least.ok_or("no least height")?),
+            natural,
+            "{at}"
+        );
+        assert_eq!(theme.input.text_box_height, Some(text_box), "{at}");
+        let offset = text.centre_baseline.ok_or("no baseline offset")?;
+        for (height, baselines) in rows {
+            let top = ((height - text_box) / 2.0).ceil();
+            let baseline = top + text_box / 2.0 + offset;
+            let drawn = [1.0, 1.25, 2.0].map(|scale| (baseline * scale + 0.5).floor());
+            assert_eq!(drawn, baselines, "{at} in {height}");
+        }
+    }
+    Ok(())
+}
+
+/// The text's box is a single-line field's under kde-breeze alone (K240):
+/// the multi-line field and the other presets state none.
+#[test]
+fn only_the_single_line_field_states_its_text_s_box() {
+    for theme in both_schemes() {
+        assert_eq!(theme.input.text_box_height, Some(18.0));
+        assert_eq!(theme.text_area.text_box_height, None);
+    }
+    for preset in Preset::ALL {
+        if *preset != Preset::KdeBreeze {
+            let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
+            assert_eq!(theme.input.text_box_height, None, "{preset:?}");
+            assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
+        }
+    }
 }
 
 /// kde-more.md K184, the bold metrics (`kde-measure/bold-metrics/out_x1.txt`): the bold face's
@@ -2691,6 +2880,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         Edges::all(0.0),
         None,
         typography.body.line_height,
+        None,
         Motion::Scaled(1.0),
     );
     let stroke = |state| field.field(state).stroke;

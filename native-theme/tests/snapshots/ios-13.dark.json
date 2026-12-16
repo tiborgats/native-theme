@@ -537,6 +537,7 @@
     "origin": "native",
     "disabled_opacity": 0.3,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "#000000",
@@ -641,6 +642,7 @@
     "origin": "native",
     "disabled_opacity": 0.3,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "#000000",

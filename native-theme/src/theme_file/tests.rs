@@ -1150,6 +1150,7 @@ menu_hover_close_ms = 450
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
+text_box_height = 21.0
 
 [[widgets.input.rules]]
 states = ["hover"]
@@ -1348,6 +1349,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
 
     assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(resolved.input.text_box_height, Some(21.0));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
     assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
@@ -1570,6 +1572,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
+    differs_from_base!(input.text_box_height);
     differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
@@ -1793,6 +1796,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
             "widgets.input.step_column[2]",
+        ),
+        (
+            "[widgets.input]\ntext_box_height = -18.0",
+            "widgets.input.text_box_height",
         ),
         (
             "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",

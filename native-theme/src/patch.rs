@@ -1143,7 +1143,11 @@ widget_patch! {
             step_arrow: IconPatch,
         }
         set {}
-        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
+        opt {
+            disabled_opacity: f32 => unit,
+            step_column: [f32; 3] => sizes,
+            text_box_height: f32 => size,
+        }
     }
 }
 

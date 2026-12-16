@@ -989,6 +989,11 @@ pub struct TextStyle {
     /// it with [`TextProp::CentreBaseline`] after such a prop, where the
     /// metrics of the face it names are measured.
     ///
+    /// Where a text field states the box its text stands in, the field's text
+    /// states the distance from that box's centre, the ascent less half the
+    /// box's height: see
+    /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height).
+    ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline
     pub centre_baseline: Option<f32>,
     /// The decoration line.

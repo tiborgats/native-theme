@@ -24,6 +24,23 @@ pub struct InputWidget {
     /// each button's arrow centred in it; `None` where no source states it
     /// (the toolkit's own layout).
     pub step_column: Option<[f32; 3]>,
+    /// The height of the box a single-line field's text stands in, in
+    /// logical pixels. The box is centred in the field, its top rounded up to
+    /// a whole logical pixel: in a field `H` high it is at
+    /// `ceil((H - text_box_height) / 2)`, and the text's baseline half the
+    /// box's height plus the text's
+    /// [`centre_baseline`](TextStyle::centre_baseline) below that top; only
+    /// then is the baseline scaled and rounded to a device pixel. The two are
+    /// read together: where the text states no `centre_baseline`, the box
+    /// says nothing, and the toolkit centres the text its own way. The box
+    /// takes no part in the field's height, which comes from the text's
+    /// `line_height`.
+    ///
+    /// A number field and an editable combo box lay their text as this field
+    /// does; a plain combo box's label is centred by its own
+    /// `centre_baseline` alone. `None` where no source states such a box: the
+    /// text is centred as `centre_baseline` says.
+    pub text_box_height: Option<f32>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
@@ -61,6 +78,7 @@ impl InputWidget {
             origin,
             disabled_opacity,
             step_column: None,
+            text_box_height: None,
             field,
             text,
             placeholder,
