@@ -491,11 +491,13 @@ fn progress_bar_and_splitter_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(bar.track(query), track.eval(&query));
         assert_eq!(bar.fill(query), fill.eval(&query));
+        assert_eq!(bar.label(query), TextStyle::default());
         assert_eq!(
             bar.parts(query),
             ProgressBarParts {
                 track: bar.track(query),
                 fill: bar.fill(query),
+                label: bar.label(query),
             }
         );
         assert_eq!(splitter.handle(query), handle.eval(&query));

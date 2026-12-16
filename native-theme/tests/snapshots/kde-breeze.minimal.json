@@ -2534,6 +2534,8 @@
       "width": 14.0,
       "color": "#355a6f"
     },
+    "label_gap": 4.0,
+    "label_end_inset": 2.0,
     "track": {
       "base": {
         "fill": "#4b5055",
@@ -2621,6 +2623,30 @@
           "fill": {
             "fill": "#2f3338",
             "stroke": "none"
+          }
+        }
+      ]
+    },
+    "label": {
+      "base": {
+        "family": "Noto Sans",
+        "color": "#fcfcfc",
+        "size_px": 13.0,
+        "weight": 400,
+        "style": "normal",
+        "line_height": 18.0,
+        "defined_size": {
+          "pt": 10.0
+        },
+        "centre_baseline": 5.046875
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#606263"
           }
         }
       ]
@@ -5090,7 +5116,29 @@
       ]
     },
     "separator": {
-      "base": {}
+      "base": {
+        "fill": "#575b5f",
+        "margin": {
+          "top": 0.0,
+          "right": 3.0,
+          "bottom": 0.0,
+          "left": 4.0
+        },
+        "min_size": [
+          1.0,
+          "none"
+        ]
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "separator": {
+            "fill": "#3b4044"
+          }
+        }
+      ]
     }
   },
   "status_bar": {
@@ -7191,7 +7239,9 @@
       "right": 2.0,
       "bottom": 1.0,
       "left": 2.0
-    }
+    },
+    "refused_day_fill": "#131517",
+    "refused_day_hover_fill": "#151719"
   },
   "custom_colors": {},
   "custom_metrics": {}

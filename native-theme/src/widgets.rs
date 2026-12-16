@@ -1013,6 +1013,7 @@ impl ResolvedTheme {
             ("slider.tick", self.slider.tick.dead_rules()),
             ("progress_bar.track", self.progress_bar.track.dead_rules()),
             ("progress_bar.fill", self.progress_bar.fill.dead_rules()),
+            ("progress_bar.label", self.progress_bar.label.dead_rules()),
             ("splitter.handle", self.splitter.handle.dead_rules()),
         ];
         all.extend(self.tab.dead_rules());

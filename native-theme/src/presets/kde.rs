@@ -454,6 +454,9 @@ struct SchemeColors {
     /// A disabled toolbar button's label: the tools area's Disabled
     /// WindowText, the Header set's.
     toolbar_button_disabled_foreground: Color,
+    /// The separator of a disabled tool bar: `toolbar_border` from the
+    /// Disabled group.
+    toolbar_separator_disabled: Color,
     sidebar_hover: Color,
     sidebar_hover_frame: Color,
     popover_border: Color,
@@ -483,6 +486,9 @@ struct SchemeColors {
     list_selected_disabled_hover: Color,
     /// The grid of a disabled table: `list_grid` from the Disabled group.
     list_grid_disabled: Color,
+    /// A day a calendar refuses, under the pointer: the Disabled group's
+    /// Base, `lighter(110)`.
+    refused_day_hover: Color,
     /// The handle of a disabled view with the pointer off the bar, and with it
     /// anywhere on the bar: `scrollbar_thumb`'s and `scrollbar_thumb_bar_hover`'s
     /// overlays from the Disabled group.
@@ -1070,6 +1076,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // window's #a0a1a3 (measured, breeze 6.8.3 offscreen,
     // `docs/evidence/breeze-offscreen/2026-11-24/toolbar_disabled_light.txt`)
     toolbar_button_disabled_foreground: srgb8(0x9597_9aff),
+    // `toolbar.separator` DISABLED: kde-more.md K239 (measured): the Header set's separatorColor()
+    // from the Disabled group, in Qt's 16 bits (breezestyle.cpp
+    // `drawIndicatorToolBarSeparatorPrimitive` at breeze v6.8.4)
+    toolbar_separator_disabled: srgb8(0xc7c9_ccff),
     // `sidebar.hover_background`: kde.md U21: KDE's sidebars are item views, so a hovered row is
     // Highlight at 0.3 (kfileplacesview.cpp:161 at kio v6.31.0; DefaultListItemBackground.qml at
     // qqc2-desktop-style v6.31.0; breezestyle.cpp:4873-4874 at breeze v6.8.2; measured 2026-11-13,
@@ -1158,6 +1168,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // `QTableView::paintEvent` at qtbase v6.12.1; kcolorscheme.cpp `KColorScheme::shade` at
     // kcolorscheme 27066d4)
     list_grid_disabled: srgb8(0xbbc0_c5ff),
+    // `calendar.refused_day_hover_fill`: kde-more.md K236 (measured): the Disabled Base's
+    // `lighter(110)`, in Qt's 16 bits (kdatetable.cpp `KDateTable::paintCell` at kwidgetsaddons
+    // v6.33.0; breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+    refused_day_hover: srgb8(0xffff_ffff),
     // `scrollbar.thumb` DISABLED, the pointer off and on the bar: kde-more.md K222 (measured): the
     // Disabled WindowText at 0.175 and 0.25 over the Disabled Window, in Qt's 16 bits
     // (breezehelper.cpp `scrollBarHandleColor`, `renderScrollBarHandle`, breezestyle.cpp
@@ -1709,6 +1723,8 @@ const DARK: SchemeColors = SchemeColors {
     // Disabled WindowText, the Header set's: #6d6f72, not the window's #686a6c (measured, breeze
     // 6.8.3 offscreen, `docs/evidence/breeze-offscreen/2026-11-24/toolbar_disabled_dark.txt`)
     toolbar_button_disabled_foreground: srgb8(0x6d6f_72ff),
+    // `toolbar.separator` DISABLED: kde-more.md K239 (measured), as in the light scheme
+    toolbar_separator_disabled: srgb8(0x3538_3bff),
     // `sidebar.hover_background`, `sidebar.item` HOVER outline: kde.md U21, as in the light
     // scheme: Highlight at 0.3 and at 0.8
     sidebar_hover: srgb8(0x3dae_e94d),
@@ -1779,6 +1795,8 @@ const DARK: SchemeColors = SchemeColors {
     list_selected_disabled_hover: srgb8(0x2225_28ff),
     // `list.grid_color_disabled`: kde-more.md K222, K226 (measured), as in the light scheme
     list_grid_disabled: srgb8(0x1b1d_20ff),
+    // `calendar.refused_day_hover_fill`: kde-more.md K236 (measured), as in the light scheme
+    refused_day_hover: srgb8(0x1517_19ff),
     // `scrollbar.thumb` DISABLED, the pointer off and on the bar: kde-more.md K222 (measured), as
     // in the light scheme
     scrollbar_thumb_disabled: srgb8(0x2c2e_31ff),
@@ -2775,6 +2793,16 @@ const PROGRESS_BUSY_STRIPE_WIDTH: f32 = 14.0;
 // v6.8.4)
 const PROGRESS_BUSY_STRIPE_MIX: f64 = 0.7;
 
+/// Between a progress bar's groove and the box of its value's text.
+// `progress_bar.label_gap`: kde-more.md K237 (measured): `ProgressBar_ItemSpacing` 4
+// (breezemetrics.h, breezestyle.cpp `progressBarGrooveRect` at breeze v6.8.4)
+const PROGRESS_LABEL_GAP: f32 = 4.0;
+
+/// Between the box of a progress bar's text and the bar's edge.
+// `progress_bar.label_end_inset`: kde-more.md K237 (measured): `Frame_FrameWidth` 2
+// (breezemetrics.h, breezestyle.cpp `progressBarLabelRect` at breeze v6.8.4)
+const PROGRESS_LABEL_END_INSET: f32 = 2.0;
+
 /// The width of a splitter's divider.
 // `splitter.divider_width`: kde.md U57: 1 (breezemetrics.h:169, breezestyle.cpp:874 at breeze
 // v6.8.2; measured)
@@ -3063,6 +3091,17 @@ const TAB_FOCUS_LINE_OFFSET: f32 = 2.0;
 /// The gap between two toolbar items.
 // `toolbar.item_gap`: platform-facts.md (§2.13): ToolBar_ItemSpacing = 0
 const TOOLBAR_ITEM_GAP: f32 = 0.0;
+
+/// The tool bar separator's room beside its line, none above and below.
+// `toolbar.separator` margin: kde-more.md K239: `ToolBar_SeparatorWidth` 8 (measured), the line at
+// half of it, `rect.width() / 2` from the left in both directions, as high as the bar's items
+// (measured) (breezemetrics.h, breezehelper.cpp `Helper::renderSeparator` at breeze v6.8.4)
+const TOOLBAR_SEPARATOR_MARGIN: Edges = Edges::new(0.0, 3.0, 0.0, 4.0);
+
+/// The width of the tool bar separator's line.
+// `toolbar.separator` least width: kde-more.md K239: a pen of 1 without antialiasing (measured)
+// (breezehelper.cpp `Helper::renderSeparator` at breeze v6.8.4)
+const TOOLBAR_SEPARATOR_LINE_WIDTH: f32 = 1.0;
 
 /// The width of the toolbar's line, on its bottom edge alone.
 // `toolbar.border.line_width`: kde.md U69: 1, the bottom edge (breezestyle.cpp:1349-1350 at
@@ -5169,6 +5208,17 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.header_bg, s.header_fg])
             .map(|[bg, fg]| disabled(fg, bg, foreground, &fx)),
     );
+    // kde-more.md K239: the Header set's separatorColor() from the Disabled group.
+    replace(
+        &mut c.toolbar_separator_disabled,
+        rule.given([s.header_bg, s.header_fg]).map(|[bg, fg]| {
+            eight_bit(kcu_mix_qreal(
+                disabled_q(bg, bg, background, &fx),
+                disabled_q(fg, bg, foreground, &fx),
+                frame_contrast,
+            ))
+        }),
+    );
     replace(
         &mut c.arrow_disabled,
         rule.given([s.window_bg, s.window_fg])
@@ -5206,6 +5256,15 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.window_bg]).map(|[window]| {
             let window = disabled_q(window, window, background, &fx);
             eight_bit(kde_shade(window, KdeShadeRole::Mid, contrast))
+        }),
+    );
+    // kde-more.md K236: Breeze lightens the selected row's fill, here the Disabled Base.
+    replace(
+        &mut c.refused_day_hover,
+        rule.given([s.view_bg]).map(|[view]| {
+            let base = held(disabled_q(view, view, background, &fx));
+            let [r, g, b, a] = qt_lighter_stored(base, LIST_SELECTED_HOVER_LIGHTER);
+            Color::from_srgb8(r, g, b, a)
         }),
     );
     let disabled_handle = |alpha: f32| {
@@ -5822,7 +5881,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
-        progress_bar: progress_bar(c),
+        progress_bar: progress_bar(c, &typography),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c, motion),
@@ -8546,7 +8605,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
 /// breezehelper.cpp at breeze v6.8.4).
 /// Busy, Breeze's stripes move one pair in
 /// [`PROGRESS_BUSY_PERIOD_MS`] (K56).
-fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
+fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.groove),
@@ -8632,6 +8691,16 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
             PROGRESS_BUSY_STRIPE_MIX,
         ),
     ));
+    // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
+    // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)
+    bar.label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.view_disabled_foreground)],
+        )
+        .build();
+    bar.label_gap = Some(PROGRESS_LABEL_GAP);
+    bar.label_end_inset = Some(PROGRESS_LABEL_END_INSET);
     bar
 }
 
@@ -9333,6 +9402,21 @@ fn toolbar(
     let button_label = label(font, None);
     let (selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
+    // `toolbar.separator`: kde-more.md K239 (measured): separatorColor() of the bar's Header set,
+    // the colour of the line under the bar, from the Disabled group in a disabled bar; on by
+    // default, `ToolBarDrawItemSeparator` (breezestyle.cpp `drawIndicatorToolBarSeparatorPrimitive`
+    // at breeze v6.8.4)
+    let separator = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.toolbar_border),
+            PartProp::Margin(TOOLBAR_SEPARATOR_MARGIN),
+            PartProp::MinSize([Some(TOOLBAR_SEPARATOR_LINE_WIDTH), None]),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(c.toolbar_separator_disabled)],
+        )
+        .build();
     let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
@@ -9345,7 +9429,7 @@ fn toolbar(
             )
             .build(),
         button_icon,
-        RuleBuilder::new(PartStyle::default()).build(),
+        separator,
         Some(TOOLBAR_ITEM_GAP),
     );
     // backlog 2214; kde-more.md K140: Qt Widgets makes every tool bar button with
@@ -10562,14 +10646,20 @@ fn calendar(
     });
     let (ascent, descent) = qt_ascent_descent(face, body.size_px);
     let cell_min_height = ((ascent + descent) / 64.0 + CALENDAR_CELL_EXTRA_HEIGHT).round() as f32;
-    CalendarWidget::new(
+    let mut calendar = CalendarWidget::new(
         WidgetOrigin::Native,
         (!high_contrast).then_some(CALENDAR_HOLIDAY),
         title,
         Some(cell_min_height),
         Some(CALENDAR_CELL_EXTRA_WIDTH),
         Some(CALENDAR_HIGHLIGHT_MARGIN),
-    )
+    );
+    // `calendar.refused_day_fill`: kde-more.md K236 (measured): a day outside the date range is
+    // painted on the Disabled Base as the chosen day is on the Highlight, its text as it was
+    // (kdatetable.cpp `KDateTable::paintCell` at kwidgetsaddons v6.33.0)
+    calendar.refused_day_fill = Some(c.view_disabled_background);
+    calendar.refused_day_hover_fill = Some(c.refused_day_hover);
+    calendar
 }
 
 /// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and

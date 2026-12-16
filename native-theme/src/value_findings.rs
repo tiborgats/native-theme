@@ -803,6 +803,7 @@ fn ruled(
         ("slider", "tick") => style(theme.slider.tick(q.style()?)),
         ("progress_bar", "track") => style(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => style(theme.progress_bar.fill(q.style()?)),
+        ("progress_bar", "label") => style(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => style(theme.splitter.handle(q.style()?)),
         ("tab", "bar") => style(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => style(theme.tab.tab(q.tab()?)),
@@ -1539,7 +1540,7 @@ mod tests {
                 entry(
                     "a property a part leaves unstated",
                     "light",
-                    "toolbar.separator(NONE).fill",
+                    "tab.close_button(NONE).fill",
                     text("unstated"),
                 ),
                 "match",

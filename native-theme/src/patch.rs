@@ -1195,11 +1195,13 @@ widget_patch! {
 
 widget_patch! {
     ruled progress_bar: ProgressBarWidget, ProgressBarPatch, ProgressBarRule<()> {
-        parts { track: PartPatch, fill: PartPatch }
+        parts { track: PartPatch, fill: PartPatch, label: TextPatch }
         set {}
         opt {
             indeterminate_period_ms: u32 => none,
             indeterminate_stripes: ProgressStripes => stripes,
+            label_gap: f32 => size,
+            label_end_inset: f32 => size,
         }
     }
 }
@@ -1450,6 +1452,8 @@ widget_patch! {
             cell_min_height: f32 => size,
             cell_extra_width: f32 => size,
             highlight_margin: Edges => padding,
+            refused_day_fill: Color => color,
+            refused_day_hover_fill: Color => color,
         }
     }
 }

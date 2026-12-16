@@ -1179,6 +1179,8 @@ title.color = "#00ff00"
 cell_min_height = 30.0
 cell_extra_width = 4.0
 highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
+refused_day_fill = "#ff0000"
+refused_day_hover_fill = "#00ff00"
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1262,6 +1264,11 @@ fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+label_gap = 7.0
+label_end_inset = 3.0
+
+[[widgets.progress_bar.rules]]
+label.color = "#0000ff"
 
 [widgets.group_box]
 title_align = "start"
@@ -1390,6 +1397,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
         calendar.highlight_margin,
         Some(Edges::new(2.0, 3.0, 2.0, 3.0))
     );
+    assert_eq!(calendar.refused_day_fill, Some(RED));
+    assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
     assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
@@ -1476,6 +1485,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
     );
+    let bar = &resolved.progress_bar;
+    assert_eq!((bar.label_gap, bar.label_end_inset), (Some(7.0), Some(3.0)));
+    assert_eq!(bar.label(WidgetState::NONE).color, BLUE);
     assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
     assert_eq!(
         resolved.group_box.title_padding,
@@ -1579,6 +1591,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.cell_min_height);
     differs_from_base!(calendar.cell_extra_width);
     differs_from_base!(calendar.highlight_margin);
+    differs_from_base!(calendar.refused_day_fill);
+    differs_from_base!(calendar.refused_day_hover_fill);
+    differs_from_base!(progress_bar.label_gap);
+    differs_from_base!(progress_bar.label_end_inset);
     assert_ne!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         base.checkbox.container(WidgetState::NONE).padding

@@ -1369,7 +1369,10 @@ ruled_widget! {
         origin, tick_length, tick_length_above_only, disabled_opacity;
         track, active_track, thumb, tick
     }
-    ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
+    ProgressBarWidget {
+        origin, indeterminate_period_ms, indeterminate_stripes, label_gap, label_end_inset;
+        track, fill, label
+    }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;

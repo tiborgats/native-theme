@@ -1310,6 +1310,8 @@
     "origin": "native",
     "indeterminate_period_ms": null,
     "indeterminate_stripes": null,
+    "label_gap": null,
+    "label_end_inset": null,
     "track": {
       "base": {
         "fill": "#ffffff8c",
@@ -1339,6 +1341,9 @@
       "base": {
         "fill": "#e0383e"
       }
+    },
+    "label": {
+      "base": {}
     }
   },
   "scrollbar": {
@@ -2617,7 +2622,9 @@
     "title": {},
     "cell_min_height": null,
     "cell_extra_width": null,
-    "highlight_margin": null
+    "highlight_margin": null,
+    "refused_day_fill": null,
+    "refused_day_hover_fill": null
   },
   "custom_colors": {},
   "custom_metrics": {}

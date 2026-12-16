@@ -3610,6 +3610,7 @@ const KEPT: &[Field] = &[
         c.list_selected_disabled_hover
     }),
     ("list_grid_disabled", |c| c.list_grid_disabled),
+    ("refused_day_hover", |c| c.refused_day_hover),
     ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
     ("scrollbar_thumb_disabled_bar_hover", |c| {
         c.scrollbar_thumb_disabled_bar_hover
@@ -4132,6 +4133,7 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "list_selected_disabled_hover",
             "placeholder_disabled",
             "progress_fill_disabled",
+            "refused_day_hover",
             "scrollbar_thumb_disabled",
             "scrollbar_thumb_disabled_bar_hover",
             "segment_disabled_selected",
@@ -4329,6 +4331,9 @@ fn derivations_on_breeze_s_own_settings() {
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
         }),
+        ("toolbar_separator_disabled", |c| {
+            c.toolbar_separator_disabled
+        }),
         ("tab_background", |c| c.tab_background),
         ("tab_selected_background", |c| c.tab_selected_background),
         ("tab_text", |c| c.tab_text),
@@ -4346,6 +4351,7 @@ fn derivations_on_breeze_s_own_settings() {
             c.list_selected_disabled_hover
         }),
         ("list_grid_disabled", |c| c.list_grid_disabled),
+        ("refused_day_hover", |c| c.refused_day_hover),
         ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
         ("scrollbar_thumb_disabled_bar_hover", |c| {
             c.scrollbar_thumb_disabled_bar_hover
@@ -7783,6 +7789,9 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
         }),
+        ("toolbar_separator_disabled", |c| {
+            c.toolbar_separator_disabled
+        }),
         ("tab_background", |c| c.tab_background),
         ("tab_selected_background", |c| c.tab_selected_background),
         ("tab_text", |c| c.tab_text),
@@ -7800,6 +7809,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
             c.list_selected_disabled_hover
         }),
         ("list_grid_disabled", |c| c.list_grid_disabled),
+        ("refused_day_hover", |c| c.refused_day_hover),
         ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
         ("scrollbar_thumb_disabled_bar_hover", |c| {
             c.scrollbar_thumb_disabled_bar_hover
@@ -8596,6 +8606,71 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
     // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
     assert_eq!(calendar.cell_min_height, Some(31.0));
     Ok(())
+}
+
+/// A day outside the date range stands on the Disabled Base, lighter under
+/// the pointer, with the measured colours in Breeze's schemes and derived in
+/// another (kde-more.md K236, measured).
+#[test]
+fn a_refused_day_stands_on_the_disabled_base() {
+    for (theme, [rest, hovered]) in both_schemes()
+        .iter()
+        .zip([[0xf3f3f3, 0xffffff], [0x131517, 0x151719]])
+    {
+        assert_eq!(theme.calendar.refused_day_fill, Some(hex(rest)));
+        assert_eq!(theme.calendar.refused_day_hover_fill, Some(hex(hovered)));
+    }
+    let theme = light_with(unlike_breeze_system());
+    let base = theme.calendar.refused_day_fill;
+    assert_ne!(base, Some(hex(0xf3f3f3)));
+    assert_eq!(
+        base,
+        solid(&theme.list.container(WidgetState::DISABLED).fill)
+    );
+    assert_ne!(theme.calendar.refused_day_hover_fill, base);
+}
+
+/// The tool bar's separator is a line of 1 in a room of 8, in the Header
+/// set's separator colour, the Disabled group's in a disabled bar, derived in
+/// another scheme (kde-more.md K239, measured).
+#[test]
+fn a_tool_bar_s_separator_is_the_header_set_s_line() {
+    for (theme, [rest, disabled]) in both_schemes()
+        .iter()
+        .zip([[0xb9bbbd, 0xc7c9cc], [0x535659, 0x35383b]])
+    {
+        let line = theme.toolbar.separator(WidgetState::NONE);
+        assert_eq!(solid(&line.fill), Some(hex(rest)));
+        assert_eq!(line.min_size, [Some(1.0), None]);
+        assert_eq!(line.margin.left + 1.0 + line.margin.right, 8.0);
+        assert_eq!((line.margin.top, line.margin.bottom), (0.0, 0.0));
+        let line = theme.toolbar.separator(WidgetState::DISABLED);
+        assert_eq!(solid(&line.fill), Some(hex(disabled)));
+    }
+    let theme = light_with(unlike_breeze_system());
+    let line = |state| solid(&theme.toolbar.separator(state).fill);
+    assert_ne!(line(WidgetState::NONE), Some(hex(0xb9bbbd)));
+    assert_ne!(line(WidgetState::DISABLED), Some(hex(0xc7c9cc)));
+    assert_ne!(line(WidgetState::DISABLED), line(WidgetState::NONE));
+}
+
+/// The text beside a progress bar is the body text in the view's colour, the
+/// Disabled group's in a disabled bar, 4 from the groove and 2 from the
+/// bar's edge (kde-more.md K237, measured).
+#[test]
+fn a_progress_bar_s_value_is_body_text_beside_the_groove() {
+    for (theme, [text, disabled]) in both_schemes()
+        .iter()
+        .zip([[0x232629, 0xaaabac], [0xfcfcfc, 0x606263]])
+    {
+        let bar = &theme.progress_bar;
+        let label = bar.label(WidgetState::NONE);
+        assert_eq!(label.color, hex(text));
+        assert_eq!(label.size_px, theme.typography.body.size_px);
+        assert_eq!(label.line_height, theme.typography.body.line_height);
+        assert_eq!(bar.label(WidgetState::DISABLED).color, hex(disabled));
+        assert_eq!((bar.label_gap, bar.label_end_inset), (Some(4.0), Some(2.0)));
+    }
 }
 
 /// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area

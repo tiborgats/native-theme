@@ -29,6 +29,19 @@ pub struct CalendarWidget {
     /// The highlight's distance from the cell's edges, in place of
     /// `list.highlight`'s margin; `None` where no source states it.
     pub highlight_margin: Option<Edges>,
+    /// The fill behind a day that cannot be chosen, one outside the range
+    /// the application allows. The day keeps the text it would have, today's,
+    /// a day of rest's and another month's colour included; the fill has the
+    /// chosen day's shape, `list.highlight`'s corners at
+    /// [`highlight_margin`](Self::highlight_margin), and no line. Neither a
+    /// press nor a key chooses such a day. `None` where no source states it:
+    /// the toolkit's own look of a day that cannot be chosen.
+    pub refused_day_fill: Option<Color>,
+    /// The same fill with the pointer on that day, in place of the hovered
+    /// day's highlight; `None` where no source states it
+    /// ([`refused_day_fill`](Self::refused_day_fill)). Read only where
+    /// `refused_day_fill` is stated.
+    pub refused_day_hover_fill: Option<Color>,
 }
 
 impl CalendarWidget {
@@ -48,6 +61,8 @@ impl CalendarWidget {
             cell_min_height,
             cell_extra_width,
             highlight_margin,
+            refused_day_fill: None,
+            refused_day_hover_fill: None,
         }
     }
 
