@@ -2084,7 +2084,14 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
 /// A table of two `columns` titled "Name" and "Size", which does not shrink to them, in `ui`:
 /// the titles' rectangles in the application's order.
 fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
+    laid(ui, columns).0
+}
+
+/// [`titled`], and the columns' inner widths egui_extras laid them at, in the application's
+/// order.
+fn laid(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> ([egui::Rect; 2], Vec<f32>) {
     let mut titles = [egui::Rect::NOTHING; 2];
+    let mut widths = Vec::new();
     Table::new(ui).show(|builder, look| {
         look.columns(builder.auto_shrink(false), columns)
             .header(look.header_height(), |mut row| {
@@ -2097,6 +2104,10 @@ fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
                 });
             })
             .body(|mut body| {
+                widths = body.widths().to_vec();
+                if look.right_to_left() {
+                    widths.reverse();
+                }
                 let rows = look.body(&mut body);
                 body.row(look.row_height(), |row| {
                     let _ = rows.row(row, false, |row| {
@@ -2109,7 +2120,7 @@ fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
                 });
             });
     });
-    titles
+    (titles, widths)
 }
 
 /// A table of `columns` in kde-breeze, laid pass by pass.
@@ -2149,15 +2160,30 @@ impl Mirrored {
         self.pass(input).0
     }
 
+    /// The titles one pass with `input` lays, and the columns' inner widths.
+    fn laid(&self, input: egui::RawInput) -> ([egui::Rect; 2], Vec<f32>) {
+        let mut out = ([egui::Rect::NOTHING; 2], Vec::new());
+        let _ = pass(&self.ctx, input, |ui| out = laid(ui, self.columns));
+        out
+    }
+
     /// Presses at `from`, moves `by` across in three steps, and holds there: the titles of five
     /// passes while held. The pointer is released after.
     fn drag(&self, from: egui::Pos2, by: f32) -> Vec<[egui::Rect; 2]> {
+        self.drag_laid(from, by)
+            .into_iter()
+            .map(|(titles, _)| titles)
+            .collect()
+    }
+
+    /// [`Mirrored::drag`], with the columns' inner widths of each pass held.
+    fn drag_laid(&self, from: egui::Pos2, by: f32) -> Vec<([egui::Rect; 2], Vec<f32>)> {
         let _ = self.titles(moved(from));
         let _ = self.titles(pointer(from, true));
         for step in [1.0, 2.0, 3.0] {
             let _ = self.titles(moved(from + egui::vec2(by * step / 3.0, 0.0)));
         }
-        let held = (0..5).map(|_| self.titles(idle())).collect();
+        let held = (0..5).map(|_| self.laid(idle())).collect();
         let to = from + egui::vec2(by, 0.0);
         let _ = self.titles(pointer(to, false));
         for _ in 0..2 {
@@ -2222,6 +2248,47 @@ fn from_right_to_left_a_handle_keeps_its_column_in_its_range() {
     let narrow = held.last().map(|[one, _]| *one);
     assert_eq!(narrow.map(|one| one.width()), Some(first.width() - 20.0));
     assert_eq!(narrow.map(|one| one.right()), Some(first.right()));
+}
+
+/// From right to left a handle dragged far past its column's contents, a column without `clip`,
+/// narrows it as egui_extras narrows such a column dragged from left to right: while held to its
+/// allowance below what its cells use, let go back to them (egui_extras-0.38.0 `src/table.rs`,
+/// `Table::body`, `max_shrinkage_per_frame`), the column's right edge where it was all along
+/// (review D must-fix 1).
+#[test]
+fn from_right_to_left_a_column_narrowed_past_its_contents_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let narrowed = |direction: Direction| {
+        let table = Mirrored::read(direction, [column, other]);
+        let [first, second] = table.titles(idle());
+        let (line, by) = if direction == Direction::Rtl {
+            let x = 0.5 * (first.left() + second.right());
+            (egui::pos2(x, first.center().y), 55.0)
+        } else {
+            let x = 0.5 * (first.right() + second.left());
+            (egui::pos2(x, first.center().y), -55.0)
+        };
+        let held = table.drag_laid(line, by);
+        let rest = table.laid(idle());
+        (first, held, rest)
+    };
+    let (first, held, rest) = narrowed(Direction::Rtl);
+    for ([one, _], _) in &held {
+        assert_eq!(one.right(), first.right(), "the right edge, held");
+    }
+    assert_eq!(rest.0[0].right(), first.right(), "the right edge, let go");
+    let (_, ltr_held, ltr_rest) = narrowed(Direction::Ltr);
+    let width = |held: &[([egui::Rect; 2], Vec<f32>)]| {
+        held.last().and_then(|(_, widths)| widths.first().copied())
+    };
+    assert_eq!(width(&held), width(&ltr_held), "held");
+    assert_eq!(rest.1.first(), ltr_rest.1.first(), "let go");
+    assert!(
+        width(&held).is_some_and(|held| rest.1.first().is_some_and(|rest| held < *rest)),
+        "{held:?} {rest:?}"
+    );
 }
 
 /// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the

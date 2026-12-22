@@ -134,9 +134,10 @@ impl Column {
         self
     }
 
-    /// `width` within the column's range, where it states one.
+    /// `width` within the column's range, never below 0: where it states none, egui_extras'
+    /// own, 0 to infinity (egui_extras-0.38.0 `src/table.rs`, `Column::new`).
     pub(crate) fn within(&self, width: f32) -> f32 {
-        let width = self.least.map_or(width, |least| width.max(least));
+        let width = self.least.map_or(width, |least| width.max(least)).max(0.0);
         self.most.map_or(width, |most| width.min(most))
     }
 

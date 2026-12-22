@@ -9,6 +9,11 @@ use native_theme_egui::egui;
 
 use super::column::{Column, Initial};
 
+/// How much narrower than its cells used in the last pass a column without `clip` may be dragged
+/// in a pass: egui_extras' own allowance (egui_extras-0.38.0 `src/table.rs`, `Table::body`,
+/// `max_shrinkage_per_frame`), so that contents that shrink with their column can follow it.
+const MAX_SHRINKAGE_PER_FRAME: f32 = 8.0;
+
 /// What the table keeps of one resizable column from pass to pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Own {
@@ -40,6 +45,11 @@ pub(super) struct Sizes {
     own: Vec<Own>,
     /// The columns the application gave in the last pass.
     given: Vec<Column>,
+    /// How wide each column's cells laid by `Look::each_col` were in the last pass, their contents
+    /// without the cell margins, as egui_extras keeps its `max_used_widths`.
+    used: Vec<f32>,
+    /// The same of this pass, while its cells are laid.
+    using: Vec<f32>,
     drag: Option<Drag>,
 }
 
@@ -106,41 +116,61 @@ impl Sizes {
         ctx.data_mut(|d| d.insert_temp(Self::key(id), self));
     }
 
-    /// Follows a drag of one of the table `id`'s handles, before the table is laid: the column
-    /// the handle resizes is as wide as at the drag's start, and as much wider as the pointer
-    /// went left of where it was pressed, within the column's range. How much wider the columns
-    /// are than in the last pass.
+    /// Sizes the table `id`'s resizable columns for this pass, before it is laid, as egui_extras
+    /// sizes its own (egui_extras-0.38.0 `src/table.rs`, `Table::body`): the column a held
+    /// handle resizes as wide as at the drag's start and as much wider as the pointer went left
+    /// of where it was pressed, without `clip` at least as wide as its cells used in the last pass
+    /// less [`MAX_SHRINKAGE_PER_FRAME`]; every other one without `clip` at least as wide as its
+    /// cells used; each within its range. How much wider the columns are than in the last pass.
     pub(super) fn follow(&mut self, ctx: &egui::Context, id: egui::Id) -> f32 {
         let held = ctx
             .dragged_id()
             .and_then(|dragged| (0..self.given.len()).find(|&j| handle_id(id, j) == dragged));
-        let Some(column) = held else {
+        if held.is_none() {
             self.drag = None;
-            return 0.0;
-        };
-        let (Some(given), Some(Own::Laid(width)), Some(pointer)) = (
-            self.given.get(column).copied(),
-            self.own.get(column).copied(),
-            ctx.pointer_latest_pos(),
-        ) else {
-            return 0.0;
-        };
-        let drag = match self.drag {
-            Some(drag) if drag.column == column => drag,
-            _ => Drag {
-                column,
-                width,
-                from: ctx
-                    .input(|i| i.pointer.press_origin())
-                    .map_or(pointer.x, |at| at.x),
-            },
-        };
-        self.drag = Some(drag);
-        let wider = given.within(drag.width + drag.from - pointer.x);
-        if let Some(own) = self.own.get_mut(column) {
-            *own = Own::Laid(wider);
         }
-        wider - width
+        let pointer = ctx.pointer_latest_pos();
+        let count = self.given.len();
+        let mut grown = 0.0;
+        for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
+            let Own::Laid(width) = *own else {
+                continue;
+            };
+            if !resizes(given, j, count) {
+                continue;
+            }
+            let used = self.used.get(j).copied().filter(|_| !given.clip);
+            let wider = match (held == Some(j), pointer) {
+                (true, Some(pointer)) => {
+                    let drag = match self.drag {
+                        Some(drag) if drag.column == j => drag,
+                        _ => Drag {
+                            column: j,
+                            width,
+                            from: ctx
+                                .input(|i| i.pointer.press_origin())
+                                .map_or(pointer.x, |at| at.x),
+                        },
+                    };
+                    self.drag = Some(drag);
+                    let wider = drag.width + drag.from - pointer.x;
+                    used.map_or(wider, |used| wider.max(used - MAX_SHRINKAGE_PER_FRAME))
+                }
+                (true, None) => width,
+                (false, _) => used.map_or(width, |used| width.max(used)),
+            };
+            let wider = given.within(wider);
+            *own = Own::Laid(wider);
+            grown += wider - width;
+        }
+        grown
+    }
+
+    /// Keeps that the application's column `column`'s cell laid this pass used `width`.
+    pub(super) fn measured(&mut self, column: usize, width: f32) {
+        if let Some(using) = self.using.get_mut(column) {
+            *using = using.max(width);
+        }
     }
 
     /// The columns egui_extras takes for `columns`, the application's, in its order: each as
@@ -148,10 +178,12 @@ impl Sizes {
     pub(super) fn hand(&mut self, columns: Vec<Column>) -> Vec<egui_extras::Column> {
         if columns.len() != self.own.len() {
             self.own = vec![Own::Unknown; columns.len()];
+            self.used.clear();
             self.drag = None;
         }
         self.given = columns;
         let count = self.given.len();
+        self.using = vec![0.0; count];
         let mut handed = Vec::with_capacity(count);
         for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
             let resizes = resizes(given, j, count);
@@ -183,13 +215,14 @@ impl Sizes {
     }
 
     /// Takes the widths egui_extras laid the resizable columns at in `laid`, but in a pass that
-    /// measured them; a column sized by its contents in this pass is laid so in the next.
-    /// Whether a column waits for the next pass.
+    /// measured them, and how wide their cells were; a column sized by its contents in this pass
+    /// is laid so in the next. Whether a column waits for the next pass.
     pub(super) fn read(&mut self, laid: &Laid) -> bool {
         let count = self.given.len();
         if laid.widths.len() != count {
             return false;
         }
+        self.used = std::mem::take(&mut self.using);
         let mut waits = false;
         for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
             let width = mirrored(count, j).and_then(|k| laid.widths.get(k)).copied();

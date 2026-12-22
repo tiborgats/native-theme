@@ -899,6 +899,15 @@ fn order(rtl: bool, count: usize) -> Box<dyn Iterator<Item = usize>> {
     }
 }
 
+/// The widgets laid on `layer` this pass so far, in the order they were added.
+fn widgets_on(widgets: &egui::WidgetRects, layer: egui::LayerId) -> &[egui::WidgetRect] {
+    widgets
+        .layers()
+        .find(|(id, _)| **id == layer)
+        .map(|(_, laid)| laid)
+        .unwrap_or_default()
+}
+
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
 /// widgets at its right where they stood at its left.
 fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
@@ -1034,9 +1043,37 @@ impl Look {
     ) {
         for index in order(self.rtl, count) {
             self.current.set(Some(index));
-            add(row, index);
+            self.measured(index, || add(row, index));
         }
         self.current.set(None);
+    }
+
+    /// Runs `lay`, which lays the cell of the application's column `column`, and from right to
+    /// left keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`,
+    /// its used rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the
+    /// table's layer, together. A cell that holds none adds nothing to what its column used.
+    fn measured(&self, column: usize, lay: impl FnOnce()) {
+        if !self.rtl || self.sizes.borrow().is_none() {
+            lay();
+            return;
+        }
+        let ctx = self.measure.ctx();
+        let layer = self.measure.layer_id();
+        let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
+        lay();
+        let used = ctx.viewport(|v| {
+            let mut added = widgets_on(&v.this_pass.widgets, layer)
+                .get(before..)?
+                .iter();
+            let cell = added.next()?.id;
+            added
+                .filter(|widget| widget.parent_id == cell)
+                .map(|widget| widget.rect)
+                .reduce(egui::Rect::union)
+        });
+        if let (Some(used), Some(sizes)) = (used, self.sizes.borrow_mut().as_mut()) {
+            sizes.measured(column, used.width());
+        }
     }
 
     /// The width the table's columns share with their cell margins, the lines between them and
@@ -1556,9 +1593,9 @@ impl Rows<'_> {
         let text = r.and_then(|r| {
             reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
         });
-        let rtl = self.look.rtl;
+        let look = self.look;
         let mut response = self.lay(row, false, true, |row| {
-            add(&mut DisabledRow { row, text, rtl });
+            add(&mut DisabledRow { row, text, look });
         });
         for flag in [
             Flags::ENABLED,
@@ -1650,16 +1687,17 @@ pub struct DisabledRow<'r, 'a, 'b> {
     row: &'r mut TableRow<'a, 'b>,
     /// `list.item_label(DISABLED)`'s colour, where stated.
     text: Option<egui::Color32>,
-    /// Whether the theme reads from right to left.
-    rtl: bool,
+    /// The table's look, which reads from right to left or not and measures the cells.
+    look: &'r Look,
 }
 
 impl DisabledRow<'_, '_, '_> {
     /// The row's `count` cells, each laid by `add` with its column's index in the application's
     /// order, as [`Look::each_col`] lays them.
     pub fn each_col(&mut self, count: usize, mut add: impl FnMut(&mut Self, usize)) {
-        for index in order(self.rtl, count) {
-            add(self, index);
+        let look = self.look;
+        for index in order(look.rtl, count) {
+            look.measured(index, || add(self, index));
         }
     }
 
