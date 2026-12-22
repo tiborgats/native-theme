@@ -428,12 +428,14 @@ fn still_stripes_ask_no_redraw() -> TestResult {
 /// `bar` at `scale`, 2 below the window's top (off the pixel grid at 1.25),
 /// drawn once: the shot and its width in pixels.
 fn shot_of(bar: ProgressBar, scale: f32) -> Result<(Vec<u8>, usize), Box<dyn std::error::Error>> {
-    let placed = iced_widget::container(bar).padding(iced_core::Padding {
-        top: 2.0,
-        ..iced_core::Padding::ZERO
-    });
+    let placed: crate::widgets::text_field::tests::El<'_> = iced_widget::container(bar)
+        .padding(iced_core::Padding {
+            top: 2.0,
+            ..iced_core::Padding::ZERO
+        })
+        .into();
     let mut window = Window::new(
-        crate::window_scale(Some(scale), placed.into()),
+        crate::window_scale(Some(scale), placed),
         Size::new(WIDTH, 20.0),
     )?;
     let _ = window.redraw_at(Instant::now());
@@ -443,11 +445,8 @@ fn shot_of(bar: ProgressBar, scale: f32) -> Result<(Vec<u8>, usize), Box<dyn std
 
 /// The pixels of column `x` of `shot`, `width` wide, top to bottom.
 fn column(shot: &[u8], width: usize, x: usize) -> Vec<[u8; 4]> {
-    shot.chunks_exact(4)
-        .skip(x)
-        .step_by(width)
-        .map(|px| [px[0], px[1], px[2], px[3]])
-        .collect()
+    let (pixels, _) = shot.as_chunks::<4>();
+    pixels.iter().skip(x).step_by(width).copied().collect()
 }
 
 /// At scales 1 and 1.25, the groove off the pixel grid, every column of the
@@ -501,11 +500,14 @@ fn the_stripes_keep_the_bar_s_outline() -> TestResult {
 #[test]
 fn a_busy_bar_out_of_view_asks_no_frame() -> TestResult {
     let r = kde();
-    let below = iced_widget::container(ProgressBar::new(&r, None)?).padding(iced_core::Padding {
-        top: 100.0,
-        ..iced_core::Padding::ZERO
-    });
-    let mut window = Timed::new(below.into(), Size::new(WIDTH, 20.0))?;
+    let below: crate::widgets::text_field::tests::El<'_> =
+        iced_widget::container(ProgressBar::new(&r, None)?)
+            .padding(iced_core::Padding {
+                top: 100.0,
+                ..iced_core::Padding::ZERO
+            })
+            .into();
+    let mut window = Timed::new(below, Size::new(WIDTH, 20.0))?;
     let _ = window.at(0, AWAY);
     assert_eq!(window.asked, window::RedrawRequest::Wait);
     let (mut shown, _) = busy_of(&r)?;
