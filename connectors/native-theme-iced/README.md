@@ -427,10 +427,13 @@ let controls: Column<'_, Message> = column![
   the columns leave free goes to the `Fill` columns; where there are none
   it stays free, as a `QTableView`'s header and iced's own table leave it,
   unless `stretch_last(true)` gives it to the last column, as a
-  `QTreeView`'s header does. The rows then end at the last column (a theme
-  stating `list.rows_end_at_last_column` `false` is `Unmapped`), and the
-  headers' row beyond it is `list.header_rest`, the last section keeping
-  its line; columns that fill the view end at its edge.
+  `QTreeView`'s header does. The rows then end at the last column, as
+  Breeze's (K256), where the theme leaves `list.rows_end_at_last_column`
+  unstated or states it `true`; where it states `false` each row runs on
+  to the view's far edge, its stripe, its highlight and the grid's line at
+  its foot, nothing drawn below the last row. The headers' row beyond the
+  last column is `list.header_rest`, the last section keeping its line;
+  columns that fill the view end at its edge.
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
   drawn as the theme states it with `DISABLED`, the chosen and the hovered

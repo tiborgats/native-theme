@@ -219,6 +219,12 @@ pub(crate) struct TableLook {
     /// `list.grid_line_after_last_column`, else as iced's own table, which
     /// draws its lines between two columns alone.
     pub(crate) line_after_last: bool,
+    /// Whether each row runs on beside the last column to the view's far
+    /// edge, its stripe, its highlight and the grid's line at its foot:
+    /// `list.rows_end_at_last_column` `false`; else each row ends at the
+    /// last column, as Breeze's (K256) and iced's own table's, which is as
+    /// wide as its columns.
+    pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
     /// Each header state of [`header_states`].
@@ -263,15 +269,9 @@ pub(crate) struct TableLook {
 /// [`crate::Unmapped`] where the theme states the frame, a cell, a header
 /// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
 /// `combo_box.chevron(NONE).size` where the theme states which way the
-/// sort arrow points and leaves its shape or its size unstated; at
-/// `list.rows_end_at_last_column` where it states rows that run across the
-/// view (`false`): the table's rows end at its last column (K256), as iced's
-/// own table's, which is as wide as its columns.
+/// sort arrow points and leaves its shape or its size unstated.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
-    if l.rows_end_at_last_column == Some(false) {
-        return Err(Unmapped("list.rows_end_at_last_column"));
-    }
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
     let (frame_homes, header_homes) = if enabled {
@@ -398,6 +398,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         grid_color: crate::to_color(grid_color),
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
+        rows_across: l.rows_end_at_last_column == Some(false),
         stripes: l.alternate_rows.unwrap_or(false),
         headers,
         header_fades: FadedPart::of(
@@ -658,8 +659,11 @@ where
 /// keeps, where qtreeview.cpp `QTreeViewPrivate::initialize` sets it true,
 /// at qtbase v6.12.1) and iced's own table does; [`Table::stretch_last`]
 /// gives it to the last column. Each row then ends at the last column, the
-/// view beside it the frame's fill (`list.rows_end_at_last_column`; a theme
-/// that states `false` is `Unmapped`), and the headers' row beyond the last
+/// view beside it the frame's fill, as Breeze's (K256), where
+/// `list.rows_end_at_last_column` is unstated or `true`; where it is `false`
+/// each row runs on to the view's far edge, its stripe, its highlight and
+/// the grid's line at its foot drawn there as its cells' at rest, nothing
+/// below the last row. The headers' row beyond the last
 /// section is `list.header_rest`, the resting header's fill and stroke
 /// where it states none, the last section keeping its trailing line
 /// (K256, K227). From right to left the columns are mirrored, the first
@@ -697,9 +701,8 @@ where
     /// # Errors
     ///
     /// [`crate::Unmapped`] where the theme states the frame, a header, a row
-    /// or the scroll bar in a form iced cannot draw, which way the sort
-    /// arrow points and not its shape or its size, or rows that run across
-    /// the view (`list.rows_end_at_last_column` `false`).
+    /// or the scroll bar in a form iced cannot draw, or which way the sort
+    /// arrow points and not its shape or its size.
     pub fn new(
         r: &ResolvedTheme,
         columns: Vec<Column<'a, Message, Renderer>>,
@@ -1769,6 +1772,66 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (cell.height - line).max(0.0),
         }
     }
+
+    /// The part of a row beside its last column, laid out at `last`, up to
+    /// the far edge of the frame's inside `frame`, its right edge, its left
+    /// from right to left; none where the columns reach it.
+    fn rest_of_row(&self, last: Rectangle, frame: Rectangle) -> Option<Rectangle> {
+        let (from, to) = if self.look.rtl {
+            (frame.x, last.x)
+        } else {
+            (last.x + last.width, frame.x + frame.width)
+        };
+        (to > from)
+            .then(|| Rectangle::new(Point::new(from, last.y), Size::new(to - from, last.height)))
+    }
+
+    /// The part of a row beside its last column, `rest`, drawn as its cells
+    /// at rest in `paint`: its row's own part (a stripe), its highlight,
+    /// then the grid's line at its foot, inside the view `clip` and the
+    /// frame's inside `frame`.
+    fn draw_rest(
+        &self,
+        renderer: &mut Renderer,
+        rest: Rectangle,
+        clip: Rectangle,
+        frame: Rectangle,
+        paint: &RowPaint,
+    ) where
+        Renderer: iced_core::Renderer,
+    {
+        let look = &*self.look;
+        let line = self.grid.unwrap_or_default();
+        let inside = Rectangle {
+            height: (rest.height - line).max(0.0),
+            ..rest
+        };
+        if let Some(under) = &paint.under {
+            under.paint(renderer, inside, clip, frame, look.inner_radius);
+        }
+        paint_row(
+            renderer,
+            inside,
+            clip,
+            frame,
+            look.inner_radius,
+            &paint.look,
+        );
+        if let Some(line) = self.grid {
+            let foot = Rectangle::new(
+                Point::new(rest.x, rest.y + rest.height - line),
+                Size::new(rest.width, line),
+            );
+            fill_inside(
+                renderer,
+                foot,
+                clip,
+                frame,
+                look.inner_radius,
+                look.grid_color,
+            );
+        }
+    }
 }
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Body<'_, Message, Renderer>
@@ -2081,6 +2144,16 @@ where
                         );
                     }
                 }
+            }
+            let rest = node
+                .children()
+                .last()
+                .filter(|_| shown && look.rows_across)
+                .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
+            let paint = cell_index(alternate, self.selected == Some(r), 0, view)
+                .and_then(|i| look.cells.get(i));
+            if let (Some(rest), Some(paint)) = (rest, paint) {
+                self.draw_rest(renderer, rest, clip, frame, paint);
             }
         }
     }

@@ -1479,9 +1479,7 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
 /// last column's cells have the grid's line at their far edge, as every
 /// other column's; where a theme leaves it unstated (adwaita), the lines
 /// stand between two columns alone, as iced's own table's, the last
-/// column's far edge the row's fill; both ways. A theme stating rows that
-/// run across the view (`list.rows_end_at_last_column` `false`) is
-/// `Unmapped`.
+/// column's far edge the row's fill; both ways.
 #[test]
 fn the_last_columns_far_line_is_the_themes() -> TestResult {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
@@ -1525,12 +1523,77 @@ fn the_last_columns_far_line_is_the_themes() -> TestResult {
             );
         }
     }
-    let mut r = kde();
-    r.list.rows_end_at_last_column = Some(false);
-    assert_eq!(
-        table_look(&r, true).err(),
-        Some(Unmapped("list.rows_end_at_last_column"))
-    );
+    Ok(())
+}
+
+/// A theme stating rows that run across the view
+/// (`list.rows_end_at_last_column` `false`): beside the last column each
+/// row is drawn on to the view's far edge, a stripe, a selected row's
+/// highlight and the grid's line at its foot, the last column's far line
+/// still `list.grid_line_after_last_column`'s; nothing below the last row;
+/// both ways.
+#[test]
+fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.list.rows_end_at_last_column = Some(false);
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            selected: Some(1),
+            stripes: Some(true),
+            height: Length::Fixed(190.0),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (_, _, rows) = nodes(&window);
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+        let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let rtl = direction == Direction::Rtl;
+        for (i, row) in rows.iter().enumerate() {
+            let own = match i {
+                1 => selected,
+                _ if i % 2 == 1 => stripe,
+                _ => inside,
+            };
+            let last = row.last().ok_or("no cells")?;
+            let (from, to) = if rtl {
+                (view.x, last.x)
+            } else {
+                (last.x + last.width, view.x + view.width)
+            };
+            assert!(
+                to - from > 20.0,
+                "{direction:?}: no room beside the columns"
+            );
+            let foot = last.y + last.height - 1.0;
+            for x in [from + 2.0, (from + to) / 2.0, to - 3.0] {
+                assert!(
+                    near(px(&window, &shot, x, last.center_y()), own, 2.0),
+                    "{direction:?}: row {i} beside the last column at {x}"
+                );
+                assert!(
+                    near(px(&window, &shot, x, foot), grid, 2.0),
+                    "{direction:?}: row {i}'s foot beside the last column at {x}"
+                );
+            }
+        }
+        let last = rows.last().and_then(|row| row.first()).ok_or("no rows")?;
+        let below = last.y + last.height + 4.0;
+        assert!(below < view.y + view.height, "{direction:?}: no room below");
+        for x in [view.x + 2.0, view.center_x(), view.x + view.width - 3.0] {
+            assert!(
+                near(px(&window, &shot, x, below), inside, 2.0),
+                "{direction:?}: below the rows at {x}"
+            );
+        }
+    }
     Ok(())
 }
 
