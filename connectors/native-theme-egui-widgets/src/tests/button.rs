@@ -268,6 +268,46 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
     Ok(())
 }
 
+/// Tool buttons keep `toolbar.button(NONE).margin` round their boxes (kde-more.md K149: Breeze's
+/// is 1 a side): in a row with no gap between items the first stands its left margin in from
+/// the row's edge, the next its right and left margins from it, and the row is as tall as a
+/// button and its top and bottom margins.
+#[test]
+fn tool_buttons_keep_their_margin() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let m = crate::button::tool_margin(&r).map_err(|home| format!("{home} is not a length"))?;
+    assert!(
+        m.left > 0 && m.right > 0 && m.top > 0 && m.bottom > 0,
+        "kde-breeze states no tool button margin, so this proves nothing: {m:?}"
+    );
+    let ctx = installed(&theme);
+    let mut got = None;
+    for _ in 0..2 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let row = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let tool = || Button::new("Bold").kind(ButtonKind::Tool);
+                [ui.add(tool()), ui.add(tool())]
+            });
+            got = Some((ui.min_rect().left(), row.response.rect, row.inner));
+        });
+    }
+    let (left, row, [first, second]) = got.ok_or("no pass")?;
+    assert_eq!(first.rect.left() - left, f32::from(m.left), "{first:?}");
+    assert_eq!(
+        second.rect.left() - first.rect.right(),
+        f32::from(m.right + m.left),
+        "{first:?} {second:?}"
+    );
+    assert_eq!(
+        row.height(),
+        first.rect.height() + f32::from(m.top + m.bottom),
+        "{row:?} {first:?}"
+    );
+    Ok(())
+}
+
 /// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
 /// for which kde-breeze states no outline: it is drawn in the scope's own resting outline, the
 /// `inactive` entry (a focus is no press; egui would draw it in its pressed `active` entry), not

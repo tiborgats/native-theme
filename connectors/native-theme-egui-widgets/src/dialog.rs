@@ -1000,7 +1000,7 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
         Some(image) => Button::new(image),
         None => Button::new(()).min_size(egui::Vec2::splat(ui.spacing().interact_size.y)),
     };
-    let response = ui.add(button.kind(ButtonKind::Tool).tab_stop());
+    let response = ui.add(button.kind(ButtonKind::Tool).tab_stop().bare());
     if crossed {
         let pen = ui.style().interact(&response).fg_stroke;
         let side = egui::Vec2::splat(ui.spacing().icon_width_inner);

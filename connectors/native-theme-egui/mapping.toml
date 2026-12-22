@@ -6512,6 +6512,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has its hovered, pressed and checked fills and none at rest; where stated, egui fills a resting Button from inactive's weak_bg_fill (style::roles, the toolbar cell)"
 sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar" }]
 
+["toolbar.button(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+
+["toolbar.button(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+
+["toolbar.button(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+
+["toolbar.button(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+
 ["toolbar.button(NONE).padding.bottom"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"

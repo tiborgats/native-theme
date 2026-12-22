@@ -1494,8 +1494,8 @@ fn icon_buttons(
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
                     wrap_before(ui, id);
-                    let response = ui
-                        .scope(|ui| {
+                    let response = demo::in_tool_margin(ui, r, |ui| {
+                        ui.scope(|ui| {
                             // One line, as `text_button`'s label.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             filled = demo::toolbar_button(ui, r);
@@ -1514,7 +1514,8 @@ fn icon_buttons(
                                 r
                             })
                         })
-                        .inner;
+                        .inner
+                    });
                     demo::remember_state(ui, key, was, &response);
                     reg.tool_rest_last(filled);
                     unsized_note(reg);
@@ -1604,49 +1605,59 @@ fn icon_buttons(
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
                 wrap_before(ui, id);
-                let response = demo::scoped(
-                    reg,
-                    ui,
-                    Role::Toolbar,
-                    RoleVariant::Disabled,
-                    "icon button, disabled",
-                    |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::disabled_toolbar_button(ui, r);
-                        let tint = r.and_then(demo::disabled_tool_icon_color);
-                        // An OS icon theme's icon in the disabled colour the theme states, over
-                        // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
-                        let os_tint = r
-                            .and_then(demo::disabled_tool_tint)
-                            .filter(|_| *set == IconSet::Freedesktop);
-                        // In its greys where the theme draws a disabled icon so.
-                        let save = (IconRole::ActionSave, *set);
-                        let grey = r.zip(size).and_then(|(r, size)| {
-                            demo::disabled_tool_gray_image(ui, r, save, icon_theme.as_deref(), size)
-                        });
-                        let image = match (os_tint, size) {
-                            _ if grey.is_some() => grey,
-                            (Some(colour), Some(size)) => demo::role_image_in(
-                                ui,
-                                (IconRole::ActionSave, *set),
-                                icon_theme.as_deref(),
-                                size,
-                                colour,
-                            ),
-                            _ => demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave)),
-                        };
-                        drawn = image.is_some();
-                        let button = match image {
-                            Some(image) => Button::image(image),
-                            None => Button::new("Save"),
-                        };
-                        let r = ui.add_enabled(false, button);
-                        r.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
-                        });
-                        r
-                    },
-                );
+                let response = demo::in_tool_margin(ui, r, |ui| {
+                    demo::scoped(
+                        reg,
+                        ui,
+                        Role::Toolbar,
+                        RoleVariant::Disabled,
+                        "icon button, disabled",
+                        |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            filled = demo::disabled_toolbar_button(ui, r);
+                            let tint = r.and_then(demo::disabled_tool_icon_color);
+                            // An OS icon theme's icon in the disabled colour the theme states, over
+                            // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                            let os_tint = r
+                                .and_then(demo::disabled_tool_tint)
+                                .filter(|_| *set == IconSet::Freedesktop);
+                            // In its greys where the theme draws a disabled icon so.
+                            let save = (IconRole::ActionSave, *set);
+                            let grey = r.zip(size).and_then(|(r, size)| {
+                                demo::disabled_tool_gray_image(
+                                    ui,
+                                    r,
+                                    save,
+                                    icon_theme.as_deref(),
+                                    size,
+                                )
+                            });
+                            let image = match (os_tint, size) {
+                                _ if grey.is_some() => grey,
+                                (Some(colour), Some(size)) => demo::role_image_in(
+                                    ui,
+                                    (IconRole::ActionSave, *set),
+                                    icon_theme.as_deref(),
+                                    size,
+                                    colour,
+                                ),
+                                _ => demo::loaded_in(ui, tint, |ui| {
+                                    image_at(ui, IconRole::ActionSave)
+                                }),
+                            };
+                            drawn = image.is_some();
+                            let button = match image {
+                                Some(image) => Button::image(image),
+                                None => Button::new("Save"),
+                            };
+                            let r = ui.add_enabled(false, button);
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
+                            });
+                            r
+                        },
+                    )
+                });
                 if filled {
                     reg.note_last(
                         "border",

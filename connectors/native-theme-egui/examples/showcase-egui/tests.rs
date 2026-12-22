@@ -18574,7 +18574,8 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 }
 
 /// The Basic page's icon buttons on the 0.8.0 model, under every bundled preset in light: Copy,
-/// Paste and Delete stand the toolbar scope's item gap apart, `toolbar.item_gap` where the theme
+/// Paste and Delete stand their margins (`toolbar.button(NONE).margin`) and the toolbar scope's
+/// item gap apart, `toolbar.item_gap` where the theme
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
 /// gap of the showcase's own is needed (the 0.7.2 `demo::toolbar_gap`). Copy's label, in place
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
@@ -18629,10 +18630,18 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
             copy.is_positive() && paste.is_positive() && delete.is_positive(),
             "{preset}: an icon button is not placed"
         );
+        // and the room of each one's margin between them (kde-more.md K149)
+        let part = r.toolbar.button(WidgetState::NONE);
+        let margin = |bit: native_theme::PartStated, v: f32| {
+            if part.stated.contains(bit) { v } else { 0.0 }
+        };
+        let between = margin(native_theme::PartStated::MARGIN_RIGHT, part.margin.right)
+            + margin(native_theme::PartStated::MARGIN_LEFT, part.margin.left);
         if near(copy.top(), paste.top()) {
             assert!(
-                near(paste.left() - copy.right(), gap),
-                "{preset}: Copy and Paste {} apart, the toolbar's gap is {gap}",
+                near(paste.left() - copy.right(), gap + between),
+                "{preset}: Copy and Paste {} apart, the toolbar's gap is {gap} and the margins \
+                 {between}",
                 paste.left() - copy.right()
             );
         }

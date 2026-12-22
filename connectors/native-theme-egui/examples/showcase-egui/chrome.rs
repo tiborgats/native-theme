@@ -679,7 +679,7 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::toolbar_button`): filled at rest in `toolbar.button(NONE).fill` where the theme
+/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin` (`demo::in_tool_margin`): filled at rest in `toolbar.button(NONE).fill` where the theme
 /// states it, else Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
@@ -730,8 +730,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let key = egui::Id::unique(("chrome state", id));
                 let was = demo::previous_state(ui, key);
                 let (mut drawn, mut filled) = (None, false);
-                let response = ui
-                    .scope(|ui| {
+                let response = demo::in_tool_margin(ui, r, |ui| {
+                    ui.scope(|ui| {
                         filled = demo::toolbar_button(ui, r);
                         let tint = demo::tool_icon_color(r, was, false);
                         let image = demo::loaded_in(ui, tint, |ui| {
@@ -751,7 +751,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                             r
                         })
                     })
-                    .inner;
+                    .inner
+                });
                 demo::remember_state(ui, key, was, &response);
                 registry.tool_rest_last(filled);
                 if icon_size.is_none() {

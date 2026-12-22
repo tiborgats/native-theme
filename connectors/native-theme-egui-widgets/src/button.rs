@@ -30,7 +30,8 @@ pub enum ButtonKind {
     /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
     /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line where the
-    /// theme states it), and as tall as the calling `Ui` makes a button: the
+    /// theme states it), laid inside `toolbar.button(NONE).margin` where the theme states it,
+    /// and with that margin as tall as the calling `Ui` makes a button: the
     /// toolbar cell's height is the bar's (`toolbar.bar(NONE).min_size[1]`), not its buttons'.
     Tool,
 }
@@ -87,6 +88,7 @@ pub struct Button<'a> {
     image_disabled: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
+    bare: bool,
 }
 
 impl<'a> Button<'a> {
@@ -103,6 +105,7 @@ impl<'a> Button<'a> {
             image_disabled: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
+            bare: false,
         }
     }
 
@@ -110,6 +113,13 @@ impl<'a> Button<'a> {
     /// that stands in no tool bar.
     pub(crate) fn tab_stop(mut self) -> Self {
         self.tab_stop = true;
+        self
+    }
+
+    /// Lays a tool button without `toolbar.button(NONE).margin`, for one whose place its
+    /// container states, as the dialog's close button.
+    pub(crate) fn bare(mut self) -> Self {
+        self.bare = true;
         self
     }
 
@@ -316,6 +326,7 @@ impl egui::Widget for Button<'_> {
             image_disabled,
             image_tint_follows_icon_color,
             tab_stop,
+            bare,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -346,112 +357,185 @@ impl egui::Widget for Button<'_> {
             .ok()
             .flatten()
             .is_some();
+        // a tool button's margin round its box; one the theme states in a form egui cannot lay
+        // out is none, egui's own, and `crate::install` reports it
+        let margin = match kind {
+            ButtonKind::Tool if !bare => tool_margin(r).unwrap_or(egui::Margin::ZERO),
+            _ => egui::Margin::ZERO,
+        };
         let row = ui.spacing().interact_size.y;
-        let response = scope::open_selected(ui, role, on, enabled, |ui| {
-            if kind == ButtonKind::Tool {
-                // The toolbar cell's `interact_size.y` is the bar's height
-                // (`toolbar.bar(NONE).min_size[1]`), not its buttons': a tool button is as tall
-                // as the calling `Ui` makes a button, as an `egui::Button` added there is.
-                ui.spacing_mut().interact_size.y = row;
-            }
-            // The id egui's `Button::atom_ui` styles the button by: the scope's next.
-            let id = ui.next_auto_id();
-            keys::add(ui, id, enter, |ui, press| {
-                let mut state = look::pass_state(ui, id);
-                if press.held {
-                    state |= WidgetState::PRESSED;
+        let response = in_margin(ui, margin, |ui| {
+            scope::open_selected(ui, role, on, enabled, |ui| {
+                if kind == ButtonKind::Tool {
+                    // The toolbar cell's `interact_size.y` is the bar's height
+                    // (`toolbar.bar(NONE).min_size[1]`), not its buttons': a tool button and its
+                    // margin are as tall as the calling `Ui` makes a button, as an `egui::Button`
+                    // added there is.
+                    ui.spacing_mut().interact_size.y = (row - margin.sum().y).max(0.0);
                 }
-                if on {
-                    state |= WidgetState::CHECKED;
-                }
-                if kind == ButtonKind::Default {
-                    state |= WidgetState::DEFAULT;
-                }
-                if kind == ButtonKind::Flat {
-                    // the flat button's own look of each state, as the connector lays it
-                    let scheme = ui.ctx().theme();
-                    let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
-                }
-                let look = Look::of(r, kind, state, &mut Vec::new());
-                // at rest egui paints no frame of such a button (`Button::frame_when_inactive`)
-                let frameless = |state: WidgetState| {
-                    matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
-                        && !on
-                        && !filled_at_rest
-                        && !state.intersects(FRAMED)
-                };
-                let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
-                let ((fill, line), changing) =
-                    motion::shown(ui.ctx(), (id, None), r, (&rest, &look.body), state, |at| {
-                        if frameless(at) {
-                            return (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
-                        }
-                        let look = Look::of(r, kind, at, &mut Vec::new());
-                        look.frame(ui.visuals(), at, kind, on)
-                    });
-                look.lay(ui.visuals_mut(), state, kind, on);
-                if changing {
-                    let line = egui::Stroke {
-                        color: stroke_color_over(&look.body, line.color, Some(fill)),
-                        ..line
+                // The id egui's `Button::atom_ui` styles the button by: the scope's next.
+                let id = ui.next_auto_id();
+                keys::add(ui, id, enter, |ui, press| {
+                    let mut state = look::pass_state(ui, id);
+                    if press.held {
+                        state |= WidgetState::PRESSED;
+                    }
+                    if on {
+                        state |= WidgetState::CHECKED;
+                    }
+                    if kind == ButtonKind::Default {
+                        state |= WidgetState::DEFAULT;
+                    }
+                    if kind == ButtonKind::Flat {
+                        // the flat button's own look of each state, as the connector lays it
+                        let scheme = ui.ctx().theme();
+                        let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
+                    }
+                    let look = Look::of(r, kind, state, &mut Vec::new());
+                    // at rest egui paints no frame of such a button (`Button::frame_when_inactive`)
+                    let frameless = |state: WidgetState| {
+                        matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
+                            && !on
+                            && !filled_at_rest
+                            && !state.intersects(FRAMED)
                     };
-                    lay_frame(ui.visuals_mut(), on, (fill, line));
-                }
-                let (_, words, icon) = Look::parts(r, kind, state, WidgetState::NONE);
-                let white = egui::Color32::WHITE;
-                let ink = look.icon.or_else(|| {
-                    let faded = reads::at_icon_opacity(white, &icon) != white;
-                    let label = look.label.filter(|_| faded)?;
-                    Some(reads::at_icon_opacity(label, &icon))
-                });
-                let mut grey = image_disabled.filter(|_| state.contains(WidgetState::DISABLED));
-                atoms.map_images(|image| {
-                    let follows =
-                        image_tint_follows_icon_color && image.image_options().tint == white;
-                    match ink {
-                        Some(ink) if follows => image.tint(ink),
-                        None if follows => image,
-                        _ => reads::picture(image, grey.take(), &icon),
+                    let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
+                    let ((fill, line), changing) =
+                        motion::shown(ui.ctx(), (id, None), r, (&rest, &look.body), state, |at| {
+                            if frameless(at) {
+                                return (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
+                            }
+                            let look = Look::of(r, kind, at, &mut Vec::new());
+                            look.frame(ui.visuals(), at, kind, on)
+                        });
+                    look.lay(ui.visuals_mut(), state, kind, on);
+                    if changing {
+                        let line = egui::Stroke {
+                            color: stroke_color_over(&look.body, line.color, Some(fill)),
+                            ..line
+                        };
+                        lay_frame(ui.visuals_mut(), on, (fill, line));
                     }
-                });
-                if r.context.direction == Direction::Rtl {
-                    from_right(&mut atoms);
-                }
-                let framed = filled_at_rest || changing;
-                let min_size = match rest.min_size[0].and_then(scope::length) {
-                    Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
-                        min_size.max(egui::vec2(width, 0.0))
+                    let (_, words, icon) = Look::parts(r, kind, state, WidgetState::NONE);
+                    let white = egui::Color32::WHITE;
+                    let ink = look.icon.or_else(|| {
+                        let faded = reads::at_icon_opacity(white, &icon) != white;
+                        let label = look.label.filter(|_| faded)?;
+                        Some(reads::at_icon_opacity(label, &icon))
+                    });
+                    let mut grey = image_disabled.filter(|_| state.contains(WidgetState::DISABLED));
+                    atoms.map_images(|image| {
+                        let follows =
+                            image_tint_follows_icon_color && image.image_options().tint == white;
+                        match ink {
+                            Some(ink) if follows => image.tint(ink),
+                            None if follows => image,
+                            _ => reads::picture(image, grey.take(), &icon),
+                        }
+                    });
+                    if r.context.direction == Direction::Rtl {
+                        from_right(&mut atoms);
                     }
-                    _ => min_size,
-                };
-                let even =
-                    r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small;
-                if even || text::line_gap(Some(&words)).is_some() {
-                    own_label(ui, &mut atoms, min_size.x, (&words, even));
-                }
-                let (atoms, gapless) = in_the_middle(ui, atoms);
-                let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
-                    .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
-                if gapless {
-                    button = button.gap(0.0);
-                }
-                if skips_tab {
-                    button = button.sense(egui::Sense::CLICK);
-                }
-                // the body's outer layers under it, in the state it is drawn in (the 0.8.3
-                // spec, E10): egui draws its box `expansion` beyond the response, in the
-                // selectable look (`egui::Button::atom_ui`)
-                let slot = layers::Slot::take(ui);
-                let response = text::settled(ui, Some(&words), |ui| ui.add(button));
-                let visuals = ui.style().interact_selectable(&response, on);
-                let rect = response.rect.expand(visuals.expansion);
-                slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
-                response
+                    let framed = filled_at_rest || changing;
+                    let min_size = match rest.min_size[0].and_then(scope::length) {
+                        Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
+                            min_size.max(egui::vec2(width, 0.0))
+                        }
+                        _ => min_size,
+                    };
+                    let even =
+                        r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small;
+                    if even || text::line_gap(Some(&words)).is_some() {
+                        own_label(ui, &mut atoms, min_size.x, (&words, even));
+                    }
+                    let (atoms, gapless) = in_the_middle(ui, atoms);
+                    let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
+                        .image_tint_follows_text_color(
+                            image_tint_follows_icon_color && ink.is_none(),
+                        );
+                    if gapless {
+                        button = button.gap(0.0);
+                    }
+                    if skips_tab {
+                        button = button.sense(egui::Sense::CLICK);
+                    }
+                    // the body's outer layers under it, in the state it is drawn in (the 0.8.3
+                    // spec, E10): egui draws its box `expansion` beyond the response, in the
+                    // selectable look (`egui::Button::atom_ui`)
+                    let slot = layers::Slot::take(ui);
+                    let response = text::settled(ui, Some(&words), |ui| ui.add(button));
+                    let visuals = ui.style().interact_selectable(&response, on);
+                    let rect = response.rect.expand(visuals.expansion);
+                    slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+                    response
+                })
             })
         });
         dialog::keep_button(ui, kind, &response);
         response
     }
+}
+
+/// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
+/// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
+/// `add` alone.
+fn in_margin(
+    ui: &mut egui::Ui,
+    margin: egui::Margin,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    if margin == egui::Margin::ZERO {
+        return add(ui);
+    }
+    // laid out as a frame, but nothing painted for it
+    let mut room = egui::Frame::NONE.outer_margin(margin).begin(ui);
+    let response = add(&mut room.content_ui);
+    let _ = room.allocate_space(ui);
+    response
+}
+
+/// A tool button's margin, `toolbar.button(NONE).margin`: each side where the theme states it
+/// (kde-more.md K149: Breeze's widget box is 1 wider a side than the frame it draws), none where
+/// it does not, as egui's button has none; `Err(home)` at the first side stated as no length
+/// egui's whole-point margin holds, not finite or past its `i8`.
+pub(crate) fn tool_margin(r: &NtResolvedTheme) -> Result<egui::Margin, &'static str> {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let m = &part.margin;
+    let side = |bit: PartStated, v: f32, home: &'static str| {
+        if !part.stated.contains(bit) {
+            return Ok(None);
+        }
+        scope::length(v)
+            .filter(|v| *v <= f32::from(i8::MAX))
+            .map(Some)
+            .ok_or(home)
+    };
+    let sides = [
+        side(
+            PartStated::MARGIN_TOP,
+            m.top,
+            "toolbar.button(NONE).margin.top",
+        )?,
+        side(
+            PartStated::MARGIN_RIGHT,
+            m.right,
+            "toolbar.button(NONE).margin.right",
+        )?,
+        side(
+            PartStated::MARGIN_BOTTOM,
+            m.bottom,
+            "toolbar.button(NONE).margin.bottom",
+        )?,
+        side(
+            PartStated::MARGIN_LEFT,
+            m.left,
+            "toolbar.button(NONE).margin.left",
+        )?,
+    ];
+    Ok(native_theme_egui::convert::to_margin(
+        egui::Margin::ZERO,
+        sides,
+    ))
 }
 
 /// The theme's look of a button at one state: each value where the theme states it for that
@@ -689,6 +773,9 @@ impl Look {
             for state in [rest, rest | WidgetState::CHECKED] {
                 let _ = Self::of(r, kind, state, unmapped);
             }
+        }
+        if let Err(home) = tool_margin(r) {
+            unmapped.push(Note::unmapped(home));
         }
     }
 

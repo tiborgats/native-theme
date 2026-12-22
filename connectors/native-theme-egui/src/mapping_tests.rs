@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 341, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 993, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 345, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 997, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -428,7 +428,7 @@ fn verdict_totals_match_the_specification() {
         [17, 136, 46, 76],
         [3, 79, 45, 36],
         [5, 20, 27, 64],
-        [0, 85, 38, 35],
+        [0, 85, 38, 39],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -440,7 +440,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(189));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(193));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1449,8 +1449,9 @@ const HOMES: &[&str] = &[
 /// without the focus, the icon's size, inset and room, the gap to the text and between rows,
 /// unmappable widgets-crate, egui having no such rows; and the six of the lines round a slider's
 /// rail and its value (kde.md B1, B2) and the two of a progress bar's fill's own line (B3),
-/// unmappable widgets-crate, egui's Slider and ProgressBar drawing none. Each row has no `leaf`
-/// and notes why.
+/// unmappable widgets-crate, egui's Slider and ProgressBar drawing none; and the four of a tool
+/// button's margin (kde-more.md K149), unmappable widgets-crate, egui's button having none. Each
+/// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1809,4 +1810,9 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(DISABLED).stroke.color",
     "slider.track(NONE).stroke.color",
     "slider.track(NONE).stroke.width",
+    // a tool button's margin round its box (kde-more.md K149)
+    "toolbar.button(NONE).margin.bottom",
+    "toolbar.button(NONE).margin.left",
+    "toolbar.button(NONE).margin.right",
+    "toolbar.button(NONE).margin.top",
 ];

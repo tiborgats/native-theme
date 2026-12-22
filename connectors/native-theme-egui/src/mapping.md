@@ -13,10 +13,10 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
 | Inputs (input, text area, combo box, list) | 163 | 3 | 79 | 45 | 36 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
-| Chrome (tab, sidebar, toolbar, status bar, expander) | 158 | 0 | 85 | 38 | 35 |
-| **TOTAL** | **993** | **53** | **396** | **254** | **290** |
+| Chrome (tab, sidebar, toolbar, status bar, expander) | 162 | 0 | 85 | 38 | 39 |
+| **TOTAL** | **997** | **53** | **396** | **254** | **294** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 189.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 193.
 
 ## Rows
 
@@ -1020,6 +1020,10 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `toolbar.button(HOVER|CHECKED).stroke.color` | `toolbar.button_hover_border_color` | UNMAPPABLE |  | `egui-limited`: egui: one hovered entry in the toolbar cell for a checked and an unchecked button; the 0.8.0 build reads no checked tool button's hovered outline (mapping::build) |
 | `toolbar.button(NONE).corners` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `visuals.widgets.inactive.corner_radius`; «toolbar» `visuals.widgets.hovered.corner_radius`; «toolbar» `visuals.widgets.active.corner_radius`; «toolbar» `visuals.widgets.open.corner_radius` | a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no radius of its buttons, its border being the bar's; where stated, egui rounds a resting Button by its state's entry's corner_radius, one radius in every state (style::roles, the toolbar cell) |
 | `toolbar.button(NONE).fill` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `visuals.widgets.inactive.weak_bg_fill` | a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has its hovered, pressed and checked fills and none at rest; where stated, egui fills a resting Button from inactive's weak_bg_fill (style::roles, the toolbar cell) |
+| `toolbar.button(NONE).margin.bottom` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin; a home of the 0.8.0 model alone: the room below a tool button's box (kde-more.md K149) |
+| `toolbar.button(NONE).margin.left` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin; a home of the 0.8.0 model alone: the room left of a tool button's box (kde-more.md K149) |
+| `toolbar.button(NONE).margin.right` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin; a home of the 0.8.0 model alone: the room right of a tool button's box (kde-more.md K149) |
+| `toolbar.button(NONE).margin.top` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin; a home of the 0.8.0 model alone: the room above a tool button's box (kde-more.md K149) |
 | `toolbar.button(NONE).padding.bottom` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `spacing.button_padding.y` | a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell); probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `toolbar.button(NONE).padding.left` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `spacing.button_padding.x` | a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell); probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `toolbar.button(NONE).padding.right` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `spacing.button_padding.x` | a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell); probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
