@@ -9486,6 +9486,10 @@ fn tab(
     // `QTabBar::tabSizeHint` at qtbase v6.12.1; breezestyle.cpp `tabBarTabSizeFromContents`,
     // `drawTabBarTabLabelControl` at breeze v6.8.4): so the room above and below it is half of
     // what the height leaves, at 13.5 pt less than the inset (the line 25 in a tab of 32).
+    // kde-more.md K259 (measured, `kde-measure/tab-label-rows/`: 540 readings of 540): the label's
+    // baseline is centred on the unrounded ascent and descent, not on that line: the body's
+    // `centre_baseline` below the box's centre, the tab's centre (qpainter.cpp `qt_format_text`,
+    // qpaintengine_raster.cpp `drawCachedGlyphs` at qtbase v6.12.1).
     let height = TAB_MIN_HEIGHT.max(font_height + 2.0 * TAB_PADDING_VERTICAL);
     let room = (height - typography.body.line_height) / 2.0;
     let padding = Edges::symmetric(room, TAB_PADDING_HORIZONTAL);

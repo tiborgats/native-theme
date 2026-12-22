@@ -1020,6 +1020,123 @@ fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
 }
 
 /// The light kde-breeze theme under the preset's UI face at `points` pt.
+/// kde-more.md K259 (measured 2026-12-22, `kde-measure/tab-label-rows/`, 540 readings of 540):
+/// a tab's label is centred on the font's fractional ascent and descent, not on its text line,
+/// so its baseline's device row is floor(D x (y + (H + A - Ds) / 2) + 1/2), y the tab's top in the
+/// window, H its height, D the scale. The tab states it: its label's box is the text line centred
+/// in the tab, and the label's `centre_baseline`, (A - Ds) / 2, is the baseline's distance below
+/// that box's centre. The rows at the tab's tops 0, 37, 38, 39 and 40, at 7 to 14 pt and scales
+/// 1, 1.25, 1.5 and 2 (the three tabs alike), where the text line's top plus the ascent stands a
+/// row too high in 174 of K259's 540 readings.
+#[test]
+fn a_tab_s_label_baseline_falls_on_qt_s_row() -> TestResult {
+    let tops = [0.0, 37.0, 38.0, 39.0, 40.0];
+    let readings: [(f32, [[u32; 5]; 4]); 9] = [
+        (
+            7.0,
+            [
+                [18, 55, 56, 57, 58],
+                [23, 69, 71, 72, 73],
+                [28, 83, 85, 86, 88],
+                [37, 111, 113, 115, 117],
+            ],
+        ),
+        (
+            8.0,
+            [
+                [19, 56, 57, 58, 59],
+                [24, 70, 72, 73, 74],
+                [29, 84, 86, 87, 89],
+                [39, 113, 115, 117, 119],
+            ],
+        ),
+        (
+            9.0,
+            [
+                [20, 57, 58, 59, 60],
+                [25, 71, 72, 73, 75],
+                [29, 85, 86, 88, 89],
+                [39, 113, 115, 117, 119],
+            ],
+        ),
+        (
+            10.0,
+            [
+                [20, 57, 58, 59, 60],
+                [25, 71, 73, 74, 75],
+                [30, 86, 87, 89, 90],
+                [40, 114, 116, 118, 120],
+            ],
+        ),
+        (
+            10.5,
+            [
+                [20, 57, 58, 59, 60],
+                [26, 72, 73, 74, 76],
+                [31, 86, 88, 89, 91],
+                [41, 115, 117, 119, 121],
+            ],
+        ),
+        (
+            11.0,
+            [
+                [21, 58, 59, 60, 61],
+                [26, 72, 74, 75, 76],
+                [31, 87, 88, 90, 91],
+                [42, 116, 118, 120, 122],
+            ],
+        ),
+        (
+            12.0,
+            [
+                [21, 58, 59, 60, 61],
+                [27, 73, 74, 75, 77],
+                [32, 87, 89, 90, 92],
+                [42, 116, 118, 120, 122],
+            ],
+        ),
+        (
+            13.5,
+            [
+                [23, 60, 61, 62, 63],
+                [29, 75, 76, 77, 79],
+                [34, 90, 91, 93, 94],
+                [46, 120, 122, 124, 126],
+            ],
+        ),
+        (
+            14.0,
+            [
+                [24, 61, 62, 63, 64],
+                [30, 77, 78, 79, 80],
+                [37, 92, 94, 95, 97],
+                [49, 123, 125, 127, 129],
+            ],
+        ),
+    ];
+    for (points, by_scale) in readings {
+        let theme = ui_at_points(points);
+        let tab = theme.tab.tab(WidgetState::NONE);
+        let label = theme.tab.label(WidgetState::NONE);
+        let least = tab.min_size[1].ok_or("a tab states no least height")?;
+        let line = label.line_height;
+        let high = (tab.padding.top + line + tab.padding.bottom).max(least);
+        let centre = tab.padding.top + line / 2.0;
+        assert_eq!(centre, high / 2.0, "{points} pt: the box centred");
+        let below = label.centre_baseline.ok_or("no baseline offset")?;
+        for (scale, rows) in [1.0_f32, 1.25, 1.5, 2.0].into_iter().zip(by_scale) {
+            for (top, row) in tops.into_iter().zip(rows) {
+                let baseline = (scale * (top + centre + below) + 0.5).floor();
+                assert_eq!(
+                    baseline, row as f32,
+                    "{points} pt, scale {scale}, top {top}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn ui_at_points(points: f32) -> ResolvedTheme {
     light_with(SystemOverrides {
         ui_font: Some(OsFont::new(
