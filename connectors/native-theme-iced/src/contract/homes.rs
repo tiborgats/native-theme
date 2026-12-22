@@ -57,8 +57,11 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// badge's 3 of each of its 4 kinds, which `widgets::group_box` and
 /// `styles::aw::badge` read since 0.8.3, and the current item's fill and
 /// line, `list.item_focus(FOCUSED)`'s, which `widgets::List` and
-/// `widgets::Table` read since 0.8.3 (K267).
-const HOMES_LISTED: usize = 360;
+/// `widgets::Table` read since 0.8.3 (K267), and a disabled row's hovered
+/// fill, line and label, `list.highlight(HOVER|DISABLED)`'s and
+/// `list.item_label(HOVER|DISABLED)`'s, which the showcases list on the
+/// Basic list's disabled row since 0.8.3 (K275 (1)).
+const HOMES_LISTED: usize = 363;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

@@ -9029,6 +9029,13 @@ const LIST_ROW_OFF: &[&str] = &[
     "crate::widgets::List (current row)",
     "crate::widgets::List (frame)",
 ];
+/// [`LIST_ROW_ON`] of a disabled row of an enabled list
+/// ([`BASIC_LIST_DISABLED`]): its parts and its current row's frame asked
+/// with `DISABLED` (kde-more.md K275 (1)), over the frame's fill.
+const LIST_ROW_DISABLED: &[&str] = &[
+    "crate::widgets::List (disabled)",
+    "crate::widgets::List (frame)",
+];
 /// The rows of a `widgets::Table`'s row: its cells' states selected or
 /// not, the current cell's frame, their grid, over the frame's fill.
 const TABLE_ROW_ON: &[&str] = &[
@@ -9142,13 +9149,19 @@ fn basic_row_selected(shown: Shown<'_>, id: &str) -> Option<bool> {
     if let Some(i) = BASIC_TABLE_ROWS.iter().position(|(row, ..)| *row == id) {
         return Some(shown.basic_table == Some(i));
     }
-    let i = match id.strip_prefix("basic.list.row_")? {
-        "1" | "1.text" => 0,
-        "2" | "2.text" => 1,
-        "3" | "3.text" => 2,
-        _ => return None,
-    };
-    Some(shown.basic_list == Some(i))
+    let i = basic_list_row(id)?;
+    Some(shown.basic_list == Some(i) && i != BASIC_LIST_DISABLED)
+}
+
+/// The row of the Basic list the list's id `id` names, the row's or its
+/// label's; `None` for no row.
+fn basic_list_row(id: &str) -> Option<usize> {
+    match id.strip_prefix("basic.list.row_")? {
+        "1" | "1.text" => Some(0),
+        "2" | "2.text" => Some(1),
+        "3" | "3.text" => Some(2),
+        _ => None,
+    }
 }
 
 /// Whether the list's id `id` names a tool button, drawn in
@@ -9348,6 +9361,7 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         }
         _ if under("basic.list.scrollbar") => Drawing::of(LIST_BAR),
         _ if under("basic.table.header") => Drawing::of(TABLE_HEADER),
+        _ if basic_list_row(id) == Some(BASIC_LIST_DISABLED) => Drawing::of(LIST_ROW_DISABLED),
         _ if under("basic.list") => Drawing::of(match basic_row_selected(shown, id) {
             Some(true) => LIST_ROW_ON,
             Some(false) => LIST_ROW_OFF,
@@ -14899,10 +14913,12 @@ const BASIC_SEGMENT: usize = 1;
 const BASIC_TABS: [&str; 2] = ["One", "Two"];
 
 /// The Basic tab's list: how many rows it has (`Item 1` to `Item 8`), the one
-/// selected (`Item 2`), and how many rows it shows, fewer than it has, so its
-/// scrollbar is part of the page.
+/// selected (`Item 2`), the one disabled (`Item 3`, kde-more.md K275 (1)),
+/// and how many rows it shows, fewer than it has, so its scrollbar is part
+/// of the page.
 const BASIC_LIST_ITEMS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
+const BASIC_LIST_DISABLED: usize = 2;
 const BASIC_LIST_VISIBLE: f32 = 3.0;
 
 /// The Basic tab's number input: its value, stepped by 1 (R11 §D).
@@ -16399,7 +16415,8 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     let label = r.list.item_label(WidgetState::NONE);
     let rows = (0..BASIC_LIST_ITEMS).map(|i| {
         let item = format!("Item {}", i.saturating_add(1));
-        Element::from(TextLine::new(r, &label, item))
+        native_theme_iced::widgets::ListRow::new(TextLine::new(r, &label, item))
+            .enabled(i != BASIC_LIST_DISABLED)
     });
     let list = match native_theme_iced::widgets::List::new(
         r,
@@ -32552,7 +32569,8 @@ mod tests {
 
     /// A click on a header of the Basic table sorts by its column, first
     /// ascending, then the other way about, and a click on a row selects it
-    /// wherever the order shows it; the list's rows are selected likewise.
+    /// wherever the order shows it; the list's rows are selected likewise,
+    /// but its disabled third row.
     #[test]
     fn the_basic_table_sorts_and_both_select() -> Result<(), String> {
         let mut state = loaded("kde-breeze", false);
@@ -32599,8 +32617,12 @@ mod tests {
         click(&mut state, first);
         assert_eq!(state.basic_table_selected, Some(0));
 
+        click(&mut state, rect_of("basic.list.row_1")?.center());
+        assert_eq!(state.basic_list_selected, Some(0));
+        // The third row is disabled: a click on it chooses nothing
+        // (kde-more.md K274 (7), K275 (1)).
         click(&mut state, rect_of("basic.list.row_3")?.center());
-        assert_eq!(state.basic_list_selected, Some(2));
+        assert_eq!(state.basic_list_selected, Some(0), "the disabled row");
         Ok(())
     }
 
