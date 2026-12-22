@@ -46,6 +46,11 @@
 //! Dynamic Type table (the HIG's, no code), taken from rc1 at the same
 //! commit with its table `dynamic_type.tsv`, which rc1's
 //! `scripts/generate_dynamic_type.py` wrote from the same pages.
+//!
+//! The KDE icon engine's Active mode, `kde_icon_active`, which lightens a
+//! hovered tool button's icon, was written on this branch in the same clean
+//! room from a measured table alone, `tests/fixtures/kde-icon-active.txt`
+//! (kde-more.md K268).
 
 pub(crate) mod adw_standalone;
 pub(crate) mod android_non_linear;
@@ -60,6 +65,7 @@ pub(crate) mod kde_accent;
 )]
 mod kde_color_common;
 pub(crate) mod kde_effects;
+pub(crate) mod kde_icon_active;
 pub(crate) mod kde_selection_inactive;
 pub(crate) mod kde_shade;
 pub(crate) mod kirigami_lerp;

@@ -1230,6 +1230,10 @@ rows_end_at_last_column = false
 header_rest.fill = "#00ff00"
 
 [[widgets.list.rules]]
+states = ["focused"]
+item_focus = { fill = "#0000ff", margin = { top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 } }
+
+[[widgets.list.rules]]
 states = ["hover"]
 sort_arrow.color = "#0000ff"
 
@@ -1468,6 +1472,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
     let header_rest = resolved.list.header_rest(WidgetState::NONE);
     assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    let item_focus = resolved.list.item_focus(WidgetState::FOCUS_VISIBLE);
+    assert_eq!(item_focus.fill, Paint::Solid(BLUE));
+    assert_eq!(item_focus.margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(
+        resolved.list.item_focus(WidgetState::NONE).fill,
+        Paint::None
+    );
     assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));

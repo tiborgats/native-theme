@@ -187,6 +187,7 @@ pub(crate) mod reader_names {
         #[cfg_attr(not(feature = "svg-rasterize"), allow(dead_code))]
         SVG_RASTERIZER = "svg-rasterizer";
         SVG_GRAY = "svg-gray";
+        SVG_LIGHTENED = "svg-lightened";
         #[cfg_attr(
             not(all(feature = "watch", feature = "kde", target_os = "linux")),
             allow(dead_code)

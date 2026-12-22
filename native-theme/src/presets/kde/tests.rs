@@ -10169,8 +10169,9 @@ fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
 /// kde-more.md K133, K187 (measured, `kde-measure/design-run-6/` m2): `KDatePicker`'s month view:
 /// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
 /// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
-/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
-/// 2 inside its bottom and its sides (K242, measured). A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top, 2
+/// inside its bottom and its left and 3 inside its right, its size made whole (K242, K265,
+/// measured). A UI font of 13.5 pt gives a title of 15 pt (the whole points
 /// + 1) and rows of round(ascent + descent + 6).
 #[test]
 fn the_calendar_is_kdatepicker_s() -> TestResult {
@@ -10196,7 +10197,7 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         assert_eq!(calendar.cell_extra_width, Some(2.0));
         assert_eq!(
             calendar.highlight_margin,
-            Some(Edges::new(1.0, 2.0, 2.0, 2.0))
+            Some(Edges::new(1.0, 3.0, 2.0, 2.0))
         );
     }
     for contrast in [Contrast::Increased, Contrast::High] {
@@ -11914,4 +11915,147 @@ fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
         assert!(body.shadows.as_deref().is_none_or(<[_]>::is_empty));
     }
     Ok(())
+}
+
+/// The current item's focus rectangle (kde-more.md K267, measured): in a
+/// focused view, on an unselected current item alone, a 1 px line in
+/// Window.lighter(110), #23262a in dark, its corners rounded, the same in a
+/// list and a table; with `SELECTED` or without the focus, none.
+#[test]
+fn the_current_item_s_focus_rectangle_is_breeze_s() {
+    let [light, dark] = both_schemes();
+    for variant in [ListVariant::Plain, ListVariant::Table] {
+        let item_focus = |theme: &ResolvedTheme, state| {
+            theme.list.item_focus(ListQuery::from(variant).state(state))
+        };
+        let part = item_focus(&dark, WidgetState::FOCUSED);
+        assert_eq!(part.stroke, pen_line(1.0, hex(0x23262a)), "{variant:?}");
+        assert_eq!(part.fill, Paint::None);
+        assert!(part.stated.contains(PartStated::FILL));
+        assert_eq!(part.margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+        assert_eq!(part.corners, Corners::uniform(5.0));
+        for state in [
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::FOCUSED | WidgetState::HOVER,
+        ] {
+            assert_eq!(item_focus(&dark, state), part, "{variant:?} {state:?}");
+        }
+        for theme in [&light, &dark] {
+            for state in [
+                WidgetState::FOCUSED | WidgetState::SELECTED,
+                WidgetState::NONE,
+            ] {
+                let none = item_focus(theme, state);
+                assert_eq!(none.stroke, Stroke::None, "{variant:?} {state:?}");
+                assert!(none.stated.contains(PartStated::STROKE));
+            }
+        }
+        // In light the line is the view's Base, so nothing shows.
+        let line = outline_color(&item_focus(&light, WidgetState::FOCUSED).stroke);
+        assert_eq!(line, solid(&light.list.container(variant).fill));
+        assert_eq!(line, Some(hex(0xffffff)));
+    }
+}
+
+/// K267's cells, `[left, top, right, bottom]` inclusive, and the rectangle
+/// measured in each: a framed list's row 1, an unframed list's row 0, a
+/// tree's cell (1, 0) and a table's cell (1, 1).
+#[test]
+fn the_current_item_s_focus_rectangle_lies_where_k267_measured_it() {
+    let [_, dark] = both_schemes();
+    for (variant, cell, measured) in [
+        (ListVariant::Plain, [2, 26, 197, 49], [4, 27, 195, 48]),
+        (ListVariant::Plain, [0, 0, 199, 24], [2, 1, 197, 23]),
+        (ListVariant::Plain, [22, 56, 101, 79], [24, 57, 99, 78]),
+        (ListVariant::Table, [123, 62, 221, 90], [125, 63, 219, 89]),
+    ] {
+        let query = ListQuery::from(variant).state(WidgetState::FOCUSED);
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = dark.list.item_focus(query).margin;
+        let [x0, y0, x1, y1] = cell.map(|v: i16| f32::from(v));
+        let got = [x0 + left, y0 + top, x1 - right, y1 - bottom];
+        assert_eq!(got, measured.map(|v: i16| f32::from(v)), "{cell:?}");
+    }
+}
+
+/// Every other preset leaves the current item's focus rectangle unstated.
+#[test]
+fn only_kde_breeze_states_the_current_item_s_focus_rectangle() {
+    for preset in Preset::ALL {
+        if *preset == Preset::KdeBreeze {
+            continue;
+        }
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            for state in [
+                WidgetState::NONE,
+                WidgetState::FOCUSED,
+                WidgetState::FOCUS_VISIBLE | WidgetState::HOVER,
+                WidgetState::FOCUSED | WidgetState::SELECTED,
+            ] {
+                for variant in [ListVariant::Plain, ListVariant::Table] {
+                    let query = ListQuery::from(variant).state(state);
+                    assert_eq!(
+                        theme.list.item_focus(query),
+                        PartStyle::default(),
+                        "{preset:?} {state:?} {variant:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A hovered or pressed auto-raised tool button draws its icon in the KDE
+/// icon engine's Active mode, its checked one too, the label's #232629 as
+/// #595d61 in light and #fcfcfc as #fdfdfd in dark (kde-more.md K268,
+/// measured); disabled, the disabled icon wins; a push button, flat or not,
+/// keeps its icon under the pointer.
+#[test]
+fn a_hovered_tool_button_s_icon_is_lightened() {
+    for (theme, c, active) in both_schemes()
+        .iter()
+        .zip([(LIGHT, 0x595d61), (DARK, 0xfdfdfd)])
+        .map(|(theme, (c, active))| (theme, c, active))
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(lightened(c.window_foreground), hex(active));
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::HOVER | WidgetState::PRESSED,
+            WidgetState::CHECKED | WidgetState::HOVER,
+            WidgetState::CHECKED | WidgetState::PRESSED,
+        ] {
+            let icon = theme.toolbar.button_icon(state);
+            assert_eq!(icon.color, hex(active), "{scheme:?} {state:?}");
+            assert_eq!(icon.rendering_mode, IconRenderingMode::Lightened);
+            assert!(
+                icon.from_state
+                    .contains(IconStated::COLOR | IconStated::RENDERING_MODE)
+            );
+            let disabled = WidgetState::DISABLED;
+            assert_eq!(
+                theme.toolbar.button_icon(disabled | state),
+                theme.toolbar.button_icon(disabled),
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [WidgetState::NONE, WidgetState::CHECKED] {
+            let icon = theme.toolbar.button_icon(state);
+            assert_eq!(icon.rendering_mode, IconRenderingMode::Monochrome);
+            assert!(!icon.stated.contains(IconStated::COLOR), "{state:?}");
+        }
+        for query in [ButtonQuery::new, flat] {
+            assert_eq!(
+                theme.button.icon(query(WidgetState::HOVER)),
+                theme.button.icon(query(WidgetState::NONE)),
+                "{scheme:?}"
+            );
+        }
+    }
 }

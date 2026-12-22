@@ -1394,7 +1394,7 @@ ruled_widget! {
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
         grid_line_after_last_column, rows_end_at_last_column;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
-        item_icon, header_rest
+        item_icon, header_rest, item_focus
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room;

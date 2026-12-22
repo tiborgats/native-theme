@@ -14,11 +14,13 @@ use crate::detect::{system_icon_set, system_icon_theme};
 #[allow(unused_imports)]
 pub(crate) use bundled::{bundled_icon_by_name, bundled_icon_svg};
 pub use gray::{gray, gray_icon};
+pub use lightened::{lightened, lightened_icon};
 pub use theme_spec::{IconSizes, IconThemeSpec};
 pub use types::{IconData, IconProvider, IconRole, IconSet, RgbaData, icon_name};
 
 mod bundled;
 mod gray;
+mod lightened;
 mod theme_spec;
 pub(crate) mod types;
 
