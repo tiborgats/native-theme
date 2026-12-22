@@ -1014,10 +1014,11 @@ mod tests {
     }
 
     /// A format-2 subtable, which ttf-parser reads otherwise than FreeType where a high byte
-    /// has no sub-header of its own, gives `None`.
+    /// has no sub-header of its own, gives `None`, though FreeType keeps it: its length its
+    /// real 530 bytes (3 words, 256 keys, one sub-header and its 2 glyph ids).
     #[test]
     fn a_format_2_charmap_gives_none() {
-        let mut format_2 = vec![2, 0, 0];
+        let mut format_2 = vec![2, 530, 0];
         format_2.extend([0; 256]);
         format_2.extend([0x41, 2, 0, 2, 1, 2]);
         let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
