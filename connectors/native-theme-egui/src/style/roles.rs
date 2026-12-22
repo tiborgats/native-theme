@@ -2856,6 +2856,34 @@ mod tests {
         Ok(())
     }
 
+    /// kde-breeze with another font family: the core takes away the tab's padding above and below
+    /// that it derived from Breeze's face (core round 8), and the tab's cell keeps egui's own there,
+    /// the padding at its sides as unpatched, with no note of a missing row.
+    #[test]
+    fn after_a_face_patch_a_tab_keeps_egui_s_padding_above_and_below() -> TestResult {
+        let patch = native_theme::ThemePatch::new().font_family("Some Other Sans");
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let r = resolved(Preset::KdeBreeze, scheme);
+            let patched = Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch.clone())
+                .resolve(&match scheme {
+                    egui::Theme::Light => ThemeContext::light(),
+                    egui::Theme::Dark => ThemeContext::dark(),
+                });
+            let [top, _, bottom, _] = sides_of(&patched.tab.tab(S::NONE));
+            assert_eq!((top, bottom), (None, None), "{scheme:?}: the case");
+            let (c, base, notes) = cell(&patched, scheme, Role::Tab);
+            assert!(unknown(Preset::KdeBreeze, &notes).is_empty(), "{notes:?}");
+            let (rest, _, _) = cell(&r, scheme, Role::Tab);
+            assert_eq!(
+                c.spacing.button_padding,
+                egui::vec2(rest.spacing.button_padding.x, base.spacing.button_padding.y),
+                "{scheme:?}"
+            );
+        }
+        Ok(())
+    }
+
     /// §5.6's Tab rows: the resting fill, the hover as given in its place (C17's row highlight), the
     /// hover text colour into {hovered,active}, the border in all five, the selected tab on
     /// `selection.*` (§6.2), the bar on `panel_fill`.

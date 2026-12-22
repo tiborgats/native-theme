@@ -960,6 +960,52 @@ fn a_calendar_does_not_outlive_its_page() {
     assert!(!picker.is_open());
 }
 
+/// kde-breeze with another font family: the core takes away the lengths it derived from Breeze's
+/// faces (core round 8), the text field's text box and the calendar's least row; the calendar's
+/// row is then its day's line and the list row's padding, the year field the text's line inside
+/// the same frame, its text in the field, and a day is still taken.
+#[test]
+fn after_a_face_patch_the_calendar_keeps_its_own_lengths() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[typography]\nfont_family = \"Some Other Sans\"\n",
+    );
+    let r = light(&theme);
+    assert_eq!(r.input.text_box_height, None, "the case");
+    assert_eq!(r.calendar.cell_min_height, None, "the case");
+    let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let (cell, _) = picker.day(TODAY)?;
+    let line = picker.text_in(cell)?.galley.size().y;
+    let [top, _, bottom, _] = native_theme_egui::padding_of(&r.list.row(WidgetState::NONE));
+    let row = line + top.ok_or("the row's top")? + bottom.ok_or("the row's bottom")?;
+    assert!((cell.height() - row).abs() < 0.01, "{cell:?}, {row}");
+
+    // the frame round the field's text box, as kde-breeze lays it unpatched
+    let mut base = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    base.click_named("2026")?;
+    let boxed = light(&breeze())
+        .input
+        .text_box_height
+        .ok_or("Breeze's text box")?;
+    let frame = base.named("Select a year")?.height() - boxed;
+
+    picker.click_named("2026")?;
+    let field = picker.named("Select a year")?;
+    let text = crate::text::line_height(&r.input.text(WidgetState::NONE)).ok_or("no line")?;
+    assert!(
+        (field.height() - text - frame).abs() < 0.01,
+        "{field:?}: {text} and {frame}"
+    );
+    let shown = picker.text_in(field)?.visual_bounding_rect();
+    assert!(field.contains_rect(shown), "{shown:?} in {field:?}");
+    picker.press(egui::Key::Escape);
+
+    let (day, _) = picker.day(date(2026, 12, 21))?;
+    picker.click(day.center(), |picker| picker);
+    assert_eq!(picker.date, date(2026, 12, 21));
+    Ok(())
+}
+
 /// Under a theme that states nothing of a calendar it opens, moves and takes a day.
 #[test]
 fn under_adwaita_the_calendar_works() -> TestResult {
