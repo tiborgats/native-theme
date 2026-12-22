@@ -333,11 +333,15 @@ pub(crate) fn padding_with_lines(
 /// `part`'s line width on each side, top, right, bottom, left, as the theme states them, in the
 /// order the crate's padding sums take them: one stroke's width on every side, a per-side stroke's
 /// each side's own, `0` where the theme states the stroke as none or states no stroke. The
-/// stroke's alignment changes none of them: in every `StrokeAlign` the line lies inside the
-/// part's outline, the whole of its width, and the alignment says only where the fill under it
-/// ends. A width is passed on as stated, not finite included, for the caller to sanitise.
+/// stroke's alignment changes none of them, so none is read: the core's `StrokeAlign` lays the
+/// line as a band of its width inside the part's outline in every alignment, no alignment moves
+/// layout, and it says only where the fill under the line ends (`native-theme/src/geometry.rs`,
+/// `StrokeAlign`; kde-breeze's selected tab line is `Center`, kde-more.md K215). A width is
+/// passed on as stated, not finite included, for the caller to sanitise. Public for the widgets
+/// crate's tests alone, and not of the crate's documented API.
+#[doc(hidden)]
 #[must_use]
-pub fn line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
+pub fn part_line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
     use native_theme::{PartStated, Stroke};
     if !part.stated.contains(PartStated::STROKE) {
         return [0.0; 4];
@@ -556,14 +560,12 @@ mod tests {
         assert_eq!(p, [Some(3.0), None, None, Some(7.0)]);
     }
 
-    /// `line_widths` gives kde-breeze's selected tab its line at the top, the right and the left
-    /// and none at the bottom (K249), the same in every alignment of the line; a stroke stated as
-    /// none and one not stated give none.
+    /// `part_line_widths` gives kde-breeze's selected tab its line at the top, the right and the
+    /// left and none at the bottom (K249), a uniform line its width on every side; a stroke stated
+    /// as none and one not stated give none.
     #[test]
-    fn line_widths_are_each_sides_whatever_the_alignment() {
-        use native_theme::{
-            PartStated, Preset, Stroke, StrokeAlign, Theme, ThemeContext, WidgetState,
-        };
+    fn part_line_widths_are_each_sides() {
+        use native_theme::{Color, PartStated, Preset, Stroke, Theme, ThemeContext, WidgetState};
         let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let selected = r.tab.tab(WidgetState::SELECTED);
         let Stroke::Complex(sides) = &selected.stroke else {
@@ -571,26 +573,14 @@ mod tests {
         };
         let width = sides.top.width;
         assert!(width > 0.0, "the premise: a line, {width}");
-        assert_eq!(line_widths(&selected), [width, width, 0.0, width]);
-        for align in [
-            StrokeAlign::Inside,
-            StrokeAlign::Center,
-            StrokeAlign::Outside,
-        ] {
-            let mut part = selected.clone();
-            part.stroke = Stroke::sides(
-                sides.top.clone(),
-                sides.right.clone(),
-                sides.bottom.clone(),
-                sides.left.clone(),
-                align,
-            );
-            assert_eq!(line_widths(&part), [width, width, 0.0, width], "{align:?}");
-        }
-        assert_eq!(line_widths(&r.tab.tab(WidgetState::NONE)), [0.0; 4]);
+        assert_eq!(part_line_widths(&selected), [width, width, 0.0, width]);
+        let mut uniform = selected.clone();
+        uniform.stroke = Stroke::uniform(1.5, Color::BLACK);
+        assert_eq!(part_line_widths(&uniform), [1.5; 4]);
+        assert_eq!(part_line_widths(&r.tab.tab(WidgetState::NONE)), [0.0; 4]);
         let mut unstated = selected.clone();
         unstated.stated = unstated.stated.difference(PartStated::STROKE);
-        assert_eq!(line_widths(&unstated), [0.0; 4]);
+        assert_eq!(part_line_widths(&unstated), [0.0; 4]);
     }
 
     /// T17: `to_color32` premultiplies in gamma space with no transfer function.

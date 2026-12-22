@@ -3028,7 +3028,7 @@ mod tests {
             let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
             // every tab's padding counts from the inner edge of the selected tab's line, each
             // side with that line's own width (S §2, `TabWidget`)
-            let line = crate::convert::line_widths(&tb.tab(S::SELECTED));
+            let line = crate::convert::part_line_widths(&tb.tab(S::SELECTED));
             let padding = button_padding_outside(
                 base.spacing.button_padding,
                 padding_with_lines(sides_of(&rest), line),

@@ -1111,7 +1111,7 @@ fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], Stri
             };
             Ok(convert::padding_with_lines(
                 sides,
-                convert::line_widths(&selected),
+                convert::part_line_widths(&selected),
             ))
         }
     }

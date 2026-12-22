@@ -5518,14 +5518,93 @@ fn wrap_before_wraps_rows_only() {
     assert!(size.is_finite(), "{size:?}");
 }
 
+/// `demo::in_row` lays an item in the row's width, as egui's own widgets measure in a wrapping
+/// row, so a label the line leaves more room than its widest word but less than its whole text
+/// is not wrapped to that room but starts the next line on one line, both ways, from the first
+/// frame shown: its first pass is discarded.
+#[test]
+fn an_item_in_a_row_is_laid_in_the_row_s_width() {
+    let text = "Close the window";
+    let measured = |text: &str| {
+        let ctx = egui::Context::default();
+        let mut size = egui::Vec2::ZERO;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let layout = egui::Layout::left_to_right(egui::Align::Min);
+            size = ui
+                .with_layout(layout, |ui| ui.label(text))
+                .inner
+                .rect
+                .size();
+        });
+        out.textures_delta.clear();
+        size
+    };
+    let line = measured(text);
+    let widest = text
+        .split(' ')
+        .map(|word| measured(word).x)
+        .fold(0.0, f32::max);
+    for dir in [egui::Direction::LeftToRight, egui::Direction::RightToLeft] {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let first = 60.0;
+            let spacing = ui.spacing().item_spacing.x;
+            ui.set_max_width(first + spacing + 0.5 * (widest + line.x));
+            let layout = egui::Layout::from_main_dir_and_cross_align(dir, egui::Align::Min)
+                .with_main_wrap(true);
+            seen = ui
+                .with_layout(layout, |ui| {
+                    // a line as tall as `Ui::horizontal_wrapped` opens it
+                    ui.set_row_height(ui.spacing().interact_size.y);
+                    let first =
+                        ui.allocate_exact_size(egui::vec2(first, 10.0), egui::Sense::hover());
+                    let id = egui::Id::unique("label");
+                    let label = crate::demo::in_row(ui, id, |ui| ui.scope(|ui| ui.label(text)));
+                    [first.0, label.inner.rect]
+                })
+                .inner
+                .to_vec();
+        });
+        out.textures_delta.clear();
+        let [first, label] = [seen[0], seen[1]];
+        assert!(label.top() > first.bottom(), "{dir:?}: one line {seen:?}");
+        // on one line: as wide as its whole text, each edge on egui's rounding
+        assert!(
+            (label.width() - line.x).abs() < 1.0,
+            "{dir:?}: {label:?} not {line:?}"
+        );
+    }
+}
+
 /// At the window size `main` opens, under every preset this platform offers, without the
-/// system's fonts, no push button of a wrapping row runs past the page's right edge: a row wraps
-/// before a button that does not fit beside what its line holds, at the same place from one pass
-/// to the next.
+/// system's fonts, no push button of a wrapping row runs past the page's right edge, nor the box
+/// of a tool button of the Basic tool bar, its frame and `toolbar.button(NONE).margin` round it:
+/// a row wraps before a button that does not fit beside what its line holds, at the same place
+/// from one pass to the next.
 #[test]
 fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
+    use native_theme::{PartStated, WidgetState};
+    let wraps = |kind: &str| kind.starts_with("button") || kind.starts_with("icon button");
     for preset in native_theme::Preset::list_for_platform() {
         let key = preset.as_str();
+        let r = native_theme::Theme::preset(preset).resolve(&native_theme::ThemeContext::light());
+        let part = r.toolbar.button(WidgetState::NONE);
+        let side = |bit: PartStated, v: f32| if part.stated.contains(bit) { v } else { 0.0 };
+        let (left, right) = (
+            side(PartStated::MARGIN_LEFT, part.margin.left),
+            side(PartStated::MARGIN_RIGHT, part.margin.right),
+        );
+        let boxed = |kind: &str, frame: egui::Rect| {
+            if kind.starts_with("icon button") {
+                egui::Rect::from_x_y_ranges(
+                    frame.left() - left..=frame.right() + right,
+                    frame.y_range(),
+                )
+            } else {
+                frame
+            }
+        };
         for page in [Page::Basic, Page::Buttons] {
             let mut harness = open(
                 egui::Theme::Light,
@@ -5537,7 +5616,7 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 harness.run_steps(6);
                 let buttons = |harness: &Harness<'_, App>| -> Vec<egui::Rect> {
                     let records = harness.state().registry.records();
-                    let buttons = records.iter().filter(|r| r.info.kind.starts_with("button"));
+                    let buttons = records.iter().filter(|r| wraps(r.info.kind));
                     buttons.map(|r| r.whole).collect()
                 };
                 let settled = buttons(&harness);
@@ -5556,11 +5635,17 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 let edge = content.right();
                 let cut: Vec<(&str, egui::Rect)> = records
                     .iter()
-                    .filter(|r| r.info.kind.starts_with("button") && !r.container)
+                    .filter(|r| wraps(r.info.kind) && !r.container)
                     .filter(|r| content.y_range().contains(r.whole.center().y))
-                    .filter(|r| r.whole.right() > edge + 0.5)
-                    .map(|r| (r.info.kind, r.whole))
+                    .map(|r| (r.info.kind, boxed(r.info.kind, r.whole)))
+                    .filter(|(_, rect)| rect.right() > edge + 1e-3)
                     .collect();
+                let tools = records
+                    .iter()
+                    .filter(|r| r.info.kind.starts_with("icon button"));
+                if page == Page::Basic && tools.count() < 5 {
+                    return Err(format!("{key}, {share}: the premise: the tool bar's five"));
+                }
                 assert!(
                     cut.is_empty(),
                     "{key}, {page:?}, {share}: past {edge}: {cut:?}"

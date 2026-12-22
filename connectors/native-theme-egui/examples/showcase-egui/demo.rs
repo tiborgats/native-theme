@@ -479,14 +479,15 @@ pub(crate) fn scoped(
     kind: &'static str,
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
+    // in a wrapping row, wrapped before by the box the scope takes ([`in_row`]), a button's
+    // margin round its frame with it
     let wrap = ui.next_auto_id().with("showcase wrap");
-    wrap_before(ui, wrap);
-    let shown = ui.native_scope(role, variant, |ui| {
-        grow_rows(ui, role);
-        add(ui)
+    let shown = in_row(ui, wrap, |ui| {
+        ui.native_scope(role, variant, |ui| {
+            grow_rows(ui, role);
+            add(ui)
+        })
     });
-    // the box the scope took, a button's margin round its frame with it
-    remember_width(ui, wrap, shown.response.rect);
     let response = shown.inner;
     reg.record(
         &response,
@@ -494,6 +495,43 @@ pub(crate) fn scoped(
         false,
     );
     response
+}
+
+/// `add`, an item added through a scope of its own, laid at the cursor: in a wrapping row
+/// (`Ui::horizontal_wrapped`, or right to left with `main_wrap`), after [`wrap_before`] for the
+/// key `id`, in the row's whole width from the cursor, mirrored right to left, the room
+/// `Ui::available_size` gives there (`egui/src/layout.rs`, `Layout::available_size`) and egui's
+/// own button measures its label in, so a label is wrapped to the row, never to what the line
+/// leaves; then allocated in the row. Its width is kept for the next pass ([`remember_width`]),
+/// and a pass that finds it another width than the last one is discarded, so the pass shown
+/// wraps by the width it takes, as the widgets crate lays its own scopes. Elsewhere `add` alone.
+pub(crate) fn in_row<R>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    add: impl FnOnce(&mut egui::Ui) -> egui::InnerResponse<R>,
+) -> egui::InnerResponse<R> {
+    let layout = *ui.layout();
+    if !layout.main_wrap || !layout.is_horizontal() {
+        return add(ui);
+    }
+    wrap_before(ui, id);
+    let row = ui.max_rect().width();
+    let mut rect = ui.available_rect_before_wrap();
+    if layout.main_dir == egui::Direction::RightToLeft {
+        rect.min.x = rect.max.x - row;
+    } else {
+        rect.max.x = rect.min.x + row;
+    }
+    let shown = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(rect), add)
+        .inner;
+    let width = shown.response.rect.width();
+    if ui.ctx().data(|d| d.get_temp::<f32>(id)) != Some(width) {
+        remember_width(ui, id, shown.response.rect);
+        ui.ctx()
+            .request_discard("a showcase item is wrapped in a row by its width");
+    }
+    shown
 }
 
 /// In a wrapping row (`Ui::horizontal_wrapped`, or right to left with `main_wrap`), starts a new
@@ -513,13 +551,16 @@ pub(crate) fn wrap_before(ui: &mut egui::Ui, id: egui::Id) {
         return;
     };
     let room = ui.max_rect();
+    // what the widgets crate's own wrap lets a box overrun, half a physical pixel
+    // (`native_theme_egui_widgets`' `scope::wrap_before`), so the two decide alike
+    let slack = 0.5 / ui.pixels_per_point();
     // from right to left a line grows from the room's right edge
     let (begun, past) = if layout.main_dir == egui::Direction::RightToLeft {
         let at = ui.cursor().right();
-        (at < room.right() - 0.5, at - width < room.left() - 1e-3)
+        (at < room.right() - 0.5, at - width < room.left() - slack)
     } else {
         let at = ui.cursor().left();
-        (at > room.left() + 0.5, at + width > room.right() + 1e-3)
+        (at > room.left() + 0.5, at + width > room.right() + slack)
     };
     if begun && past {
         // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`

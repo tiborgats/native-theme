@@ -582,11 +582,12 @@ fn tool_row(row: f32, margin: egui::Margin) -> f32 {
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
 /// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
 /// `add` alone. In a row that wraps, a new line starts before the box where the width it took in
-/// the last pass no longer fits beside what the line holds ([`scope::wrap_before`]), as before
-/// egui's own widgets: egui lays a `Frame` where the cursor stands, its size not asked. The box
-/// is laid in the room the row leaves, so its content takes what it needs; a pass that finds the
-/// box another width than the last one (the first, or one after its label or font changed) is
-/// discarded, so the pass shown wraps by the width the box takes.
+/// the last pass no longer fits beside what the line holds, as before egui's own widgets: egui
+/// lays a `Frame` where the cursor stands, its size not asked. The box is laid in the row's
+/// width, the room egui's own button measures in ([`scope::Room::Row`]), so its content takes
+/// what it needs, never a label wrapped to what the line leaves; a pass that finds the box
+/// another width than the last one is discarded, so the pass shown wraps by the width the box
+/// takes ([`scope::in_row`]).
 pub(crate) fn in_margin<R>(
     ui: &mut egui::Ui,
     margin: egui::Margin,
@@ -595,17 +596,10 @@ pub(crate) fn in_margin<R>(
     if margin == egui::Margin::ZERO {
         return add(ui);
     }
-    let wrap = scope::wrap_before(ui);
-    let (inner, size) = framed(ui, margin, add);
-    if let Some(wrap) = wrap {
-        let before = ui.ctx().data(|d| d.get_temp::<f32>(wrap));
-        if before != Some(size.x) {
-            ui.ctx().data_mut(|d| d.insert_temp(wrap, size.x));
-            ui.ctx()
-                .request_discard("a box in its margin is wrapped in a row by its width");
-        }
-    }
-    inner
+    scope::in_row(ui, scope::Room::Row, |ui| {
+        let (inner, size) = framed(ui, margin, add);
+        (inner, size.x)
+    })
 }
 
 /// `add` laid out inside `margin`, as a frame of which nothing is painted, and the size of the

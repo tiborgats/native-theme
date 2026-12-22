@@ -198,7 +198,7 @@ impl<'a> Table<'a> {
         let at = egui::Rect::from_min_size(ui.available_rect_before_wrap().min, egui::Vec2::ZERO);
         ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
-        scope::open(ui, Role::List, enabled, |ui| {
+        scope::open_in_line(ui, Role::List, enabled, |ui| {
             show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)
         })
     }

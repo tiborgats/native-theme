@@ -331,17 +331,17 @@ impl Expander {
         let read = atlas.resolved(ui.ctx()).map(|r| (Layout::of(r), r));
         // An atlas with no theme for the scheme: the role's cell, egui's own header in it.
         let Some((layout, model)) = read else {
-            return scope::open(ui, Role::Expander, enabled, |ui| {
+            return scope::open_in_line(ui, Role::Expander, enabled, |ui| {
                 own(ui, self, Within::Scope(None), None, add_body)
             });
         };
         if !layout.lays_out() {
-            return scope::open(ui, Role::Expander, enabled, |ui| {
+            return scope::open_in_line(ui, Role::Expander, enabled, |ui| {
                 lay_disabled(ui, model);
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
-        scope::open(ui, Role::Expander, enabled, |ui| {
+        scope::open_in_line(ui, Role::Expander, enabled, |ui| {
             lay_disabled(ui, model);
             let look = Look::of(model, view_state(ui));
             painted(ui, self, (layout, look, model), add_body)

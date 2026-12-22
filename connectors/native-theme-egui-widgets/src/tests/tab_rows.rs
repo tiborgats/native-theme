@@ -12,7 +12,7 @@ use crate::tab::{label, label_on_row, least_width};
 /// side, the width of the selected tab's line, whose room every tab keeps (S §2, `TabWidget`).
 fn room(r: &ResolvedTheme) -> [f32; 4] {
     let padding = r.tab.tab(WidgetState::NONE).padding;
-    let line = native_theme_egui::convert::line_widths(&r.tab.tab(WidgetState::SELECTED));
+    let line = native_theme_egui::convert::part_line_widths(&r.tab.tab(WidgetState::SELECTED));
     let [top, right, bottom, left] = line;
     [
         padding.top + top,

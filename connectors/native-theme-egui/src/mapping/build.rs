@@ -1329,7 +1329,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
                 notes,
             ),
-            selected_line: crate::convert::line_widths(&tb.tab(S::SELECTED)),
+            selected_line: crate::convert::part_line_widths(&tb.tab(S::SELECTED)),
             state_border: [
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),

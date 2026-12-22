@@ -186,12 +186,14 @@ impl<'a> Sidebar<'a> {
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
         let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
-                scope::open(ui, Role::Sidebar, true, |ui| {
+                scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
                     self.painted(ui, id, (atlas, r), &metrics, moved)
                 })
             }
-            (_, Some(_), _) => scope::open(ui, Role::Sidebar, true, |ui| self.stock(ui, moved)),
+            (_, Some(_), _) => {
+                scope::open_in_line(ui, Role::Sidebar, true, |ui| self.stock(ui, moved))
+            }
             (_, None, _) => self.stock(ui, moved),
         };
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());

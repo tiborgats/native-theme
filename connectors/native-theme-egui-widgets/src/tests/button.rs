@@ -1331,6 +1331,143 @@ fn a_wrapping_row_lays_each_box_on_one_line_from_the_first_pass() {
     }
 }
 
+/// A push button in its margin (kde-breeze's `button.body(NONE).margin` 1) and a check box in a
+/// wrapping row whose line leaves the second widget more room than its widest word needs but
+/// less than its natural width move it to the next line, one line high, as egui's own widgets
+/// do, from the first pass shown on, and so where the theme's font grows between two passes:
+/// the box and the scope are laid in the row's width, the room egui's own widgets measure in,
+/// not in the room the line leaves, so a pass never keeps a label wrapped to that room. The
+/// row's width comes from widgets measured alone, with the font of the last pass: the first
+/// box, the spacing between, and halfway between the second's widest word and its natural
+/// width.
+#[test]
+fn a_widget_the_line_leaves_too_little_room_for_starts_the_next_one() -> TestResult {
+    type Add = fn(&mut egui::Ui, &str) -> egui::Rect;
+    let button: Add = |ui, text| ui.add(Button::new(text)).rect;
+    let check: Add = |ui, text| {
+        ui.add(crate::check_box::CheckBox::new(&mut false, text))
+            .rect
+    };
+    let (first, second) = ("Open the file", "Close the window");
+    for (kind, add) in [("button", button), ("check box", check)] {
+        for rtl in [false, true] {
+            for grown in [None, Some(14.0)] {
+                let last = super::rows::breeze(grown.unwrap_or(10.0));
+                let margin = match kind {
+                    "button" => {
+                        crate::button::box_margin(&light(&last), ButtonKind::Push)
+                            .map_err(|home| format!("{home} not laid out"))?
+                            .sum()
+                            .x
+                    }
+                    _ => 0.0,
+                };
+                let mut spacing = 0.0;
+                let mut alone = |text: &str| {
+                    let ctx = installed(&last);
+                    let mut width = 0.0;
+                    for at_time in [1.0, 2.0] {
+                        let _ = pass(&ctx, at(at_time), |ui| {
+                            spacing = ui.spacing().item_spacing.x;
+                            width = add(ui, text).width() + margin;
+                        });
+                    }
+                    width
+                };
+                let widest = second.split(' ').map(&mut alone).fold(0.0, f32::max);
+                let natural = alone(second);
+                let row = alone(first) + spacing + 0.5 * (widest + natural);
+                assert!(
+                    widest < natural,
+                    "the premise: {widest} not below {natural}"
+                );
+                let ctx = installed(&super::rows::breeze(10.0));
+                let mut wrong = Vec::new();
+                for (frame, at_time) in [1.0, 2.0, 3.0, 4.0, 5.0].into_iter().enumerate() {
+                    if let (Some(points), 2) = (grown, frame) {
+                        atlas_of(&super::rows::breeze(points), |ctx| ctx).install(&ctx);
+                    }
+                    let mut one_line = 0.0;
+                    let mut room = egui::Rect::NOTHING;
+                    let mut seen = Vec::new();
+                    let _ = pass(&ctx, at(at_time), |ui| {
+                        ui.set_max_width(row);
+                        one_line = add(ui, "Quit").height();
+                        let layout = if rtl {
+                            egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+                        } else {
+                            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                        };
+                        let laid = ui.with_layout(layout, |ui| {
+                            room = ui.max_rect();
+                            [first, second].map(|text| add(ui, text))
+                        });
+                        seen = laid.inner.to_vec();
+                    });
+                    let lines = seen.windows(2).all(|two| match two {
+                        [a, b] => b.top() > a.bottom(),
+                        _ => true,
+                    });
+                    for rect in &seen {
+                        if (rect.height() - one_line).abs() > 0.01 {
+                            wrong.push(format!("frame {frame}: {rect:?} not {one_line} high"));
+                        }
+                        if rect.right() > room.right() + 0.5 || rect.left() < room.left() - 0.5 {
+                            wrong.push(format!("frame {frame}: {rect:?} past {room:?}"));
+                        }
+                    }
+                    // in the font the row was measured in: before it grows both may fit
+                    let measured = grown.is_none() || frame >= 2;
+                    if measured && !lines {
+                        wrong.push(format!("frame {frame}: one line {seen:?} in {room:?}"));
+                    }
+                }
+                assert!(wrong.is_empty(), "{kind}, {rtl}, {grown:?}: {wrong:#?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A progress bar in a wrapping row fills the room its line leaves, as egui's own does
+/// (`ProgressBar` by `Ui::available_size_before_wrap`), on the line of the button before it, both
+/// ways: its scope is laid in that room, not in the row's width.
+#[test]
+fn a_progress_bar_in_a_wrapping_row_fills_its_line() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    for rtl in [false, true] {
+        let mut shown = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let mut room = egui::Rect::NOTHING;
+        for at_time in [1.0, 2.0, 3.0] {
+            let _ = pass(&ctx, at(at_time), |ui| {
+                ui.set_max_width(400.0);
+                let layout = if rtl {
+                    egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+                } else {
+                    egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+                };
+                ui.with_layout(layout, |ui| {
+                    room = ui.max_rect();
+                    let button = ui.add(Button::new("Open")).rect;
+                    let bar = ui.add(ProgressBar::new(0.5)).rect;
+                    shown = (button, bar);
+                });
+            });
+        }
+        let (button, bar) = shown;
+        assert!(
+            (bar.top() - button.top()).abs() < 2.0,
+            "{rtl}: {bar:?} not on the line of {button:?}"
+        );
+        let end = if rtl {
+            bar.left() - room.left()
+        } else {
+            room.right() - bar.right()
+        };
+        assert!(end.abs() < 0.5, "{rtl}: {bar:?} not to the end of {room:?}");
+    }
+}
+
 /// A text-only tool button under kde-breeze keeps two advances of the space beside its label,
 /// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
 /// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside

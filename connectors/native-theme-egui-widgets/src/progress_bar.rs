@@ -313,7 +313,7 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let track = r.progress_bar.track(look.state);
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
-    scope::open(ui, Role::ProgressBar, true, |ui| {
+    scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
         let width = desired_width.unwrap_or_else(|| {
             let available = ui.available_size_before_wrap().x;
             bar.min_width.map_or(available, |min| available.max(min))
@@ -556,7 +556,7 @@ fn determinate(
     });
     // The track where its stroke is stated per side and not reduced to one outline.
     let sided = Some(track).filter(sided);
-    scope::open(ui, Role::ProgressBar, true, |ui| {
+    scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
         let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
         let bar = match stated {
             Some(radius) => bar.corner_radius(radius),
