@@ -583,21 +583,42 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
             let colour = combo("colour").show_index(ui, &mut first, 5, red);
             let own = combo("own").width(210.0);
             let own = own.show_editable(ui, &mut text, 5, fruit);
-            let all = [plain, edit.response, colour, own.response];
+            let mut none = 0;
+            let empty = combo("empty").show_index(ui, &mut none, 0, fruit);
+            let empty_edit = combo("empty edit").show_editable(ui, &mut text, 0, fruit);
+            let letter = combo("letter").show_index(ui, &mut none, 1, |_| "H");
+            let all = [
+                plain,
+                edit.response,
+                colour,
+                own.response,
+                empty,
+                empty_edit.response,
+                letter,
+            ];
             shown = all.map(|response| response.rect.width()).to_vec();
         });
     }
-    let [plain, editable, colours, own] = shown[..] else {
-        return Err("four".into());
+    let [plain, editable, colours, own, empty, empty_edit, letter] = shown[..] else {
+        return Err("seven".into());
     };
-    let words = |words: &str| {
+    let laid = |words: &str| {
         let style = ctx.style_of(egui::Theme::Light);
         let font = crate::text::button_font(&style);
         let color = egui::Color32::BLACK;
         ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words.to_owned(), font, color))
-            .size()
-            .x
     };
+    // a text by its ink's box in whole pixels, as Qt's `QFontMetrics::boundingRect`
+    let words = |words: &str| laid(words).mesh_bounds.width().round();
+    // K250: "H" is narrower by its ink than by its advance
+    let advance = laid("H").size().x;
+    assert!(
+        advance - words("H") > 0.5,
+        "else this proves nothing: {advance} {}",
+        words("H")
+    );
+    // without a row, seven advances of an "x" in whole pixels (K250: 87 at 10 pt)
+    let none = 7.0 * laid("x").size().x.round();
     let r = light(&theme);
     let room = r.combo_box.text_end_room.ok_or("no room after the text")?;
     let field = r.combo_box.field(WidgetState::NONE);
@@ -614,6 +635,12 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
         "{colours}"
     );
     assert!((own - 210.0).abs() < 0.1, "{own}");
+    assert!((letter - words("H") - chrome).abs() < 0.1, "{letter} for H");
+    assert!((empty - none - chrome).abs() < 0.1, "{empty} without a row");
+    assert!(
+        (empty_edit - none - edit_chrome).abs() < 0.1,
+        "{empty_edit} without a row"
+    );
     // K250's measured frames
     assert!((chrome - 36.0).abs() < 0.1, "{chrome} round the words");
     assert!(

@@ -698,12 +698,21 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
 }
 
+/// How many advances of an "x" Qt's drop-down without a row takes for its text
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, measured; qcombobox.cpp
+/// `QComboBoxPrivate::recomputeSizeHint`, qtbase v6.12.1, read for behaviour alone).
+const EMPTY_TEXT: f32 = 7.0;
+
 /// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the
 /// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
-/// `leading`, else the theme's left padding and line as egui pads the button), the widest text
-/// and that room (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250); else as egui lays
-/// it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
-/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows.
+/// `leading`, else the theme's left padding and line as egui pads the button), the widest text's
+/// ink and that room, as Qt measures a row's text by its ink's box in whole pixels
+/// (`QFontMetrics::boundingRect`, the glyphs' raster box here, `Galley::mesh_bounds`) and takes
+/// [`EMPTY_TEXT`] advances of an "x" in whole pixels without a row
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250); else as egui lays it
+/// (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
+/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows
+/// where the theme states no `text_end_room`.
 fn rows_width(
     ui: &egui::Ui,
     style: &egui::Style,
@@ -711,15 +720,29 @@ fn rows_width(
     rows: &[String],
 ) -> Option<f32> {
     let font = text::button_font(style);
-    let words = rows
+    let laid = |row: &str| {
+        let color = egui::Color32::PLACEHOLDER;
+        ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.to_owned(), font.clone(), color))
+    };
+    let widest = rows
         .iter()
         .map(|row| {
-            let color = egui::Color32::PLACEHOLDER;
-            ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.clone(), font.clone(), color))
-                .size()
-                .x
+            let galley = laid(row);
+            if end.is_none() {
+                galley.size().x
+            } else if galley.mesh_bounds.is_positive() {
+                galley.mesh_bounds.width().round()
+            } else {
+                // a text without ink
+                0.0
+            }
         })
-        .reduce(f32::max)?;
+        .reduce(f32::max);
+    let words = match (widest, end) {
+        (Some(words), _) => words,
+        (None, Some(_)) => EMPTY_TEXT * laid("x").size().x.round(),
+        (None, None) => return None,
+    };
     let look = style.visuals.widgets.inactive;
     let mut padded = style.clone();
     if let Some(left) = sides.and_then(|s| s.left) {
