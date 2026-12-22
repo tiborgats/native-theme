@@ -1311,17 +1311,24 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   its widest row or placeholder as KDE's Qt measures a text
   (`QFontMetrics::boundingRect`: the glyphs' boxes in whole pixels on a pen
   in 1/64 px, read from the font by
-  `native_theme::fonts::qt_bounding_width`). Where that cannot be read, it
-  takes the text's advance, which can be a few pixels off Qt's: under a
+  `native_theme::fonts::qt_bounding_width`). Where the theme states
+  `typography.font_whole_pixels` (kde-breeze), a `TabBar`'s label and a
+  text-only tool button's are as wide as Qt's natural width of their text
+  (`QFontMetrics::size`, `fonts::qt_natural_width`), the tool button with
+  `toolbar.button_label_spaces` advances of the face's space beside it
+  (`fonts::qt_space_advance`; K257, K258). Where that cannot be read, a
+  text takes its advance (a tool button's rounded up to a whole pixel),
+  which can be a few pixels off Qt's: under a
   renderer whose paragraph is not iced's own, for a text with a glyph from
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font, a face
   with variation axes, whose varied outlines FreeType rounds in steps not
-  measured), and for a glyph the face lacks. A text is measured at the
-  scale the `widgets::window_scale` round the drop-down states at its last
-  event (a layout hears none), and at 1 before the first event and without
-  one: at 1 Qt hints the outlines lightly, so there a text holding a glyph
+  measured), and for a glyph the face lacks. A drop-down's text is measured
+  at the scale the `widgets::window_scale` round it states at its last
+  event, and at 1 before the first event and without one; a tab's and a
+  tool button's at the scale it states while it lays them out, and at 1
+  outside one. At 1 Qt hints the outlines lightly, so there a text holding a glyph
   FreeType's auto-hinter does not file under a Latin script (arrows, box
   drawing, Indic scripts) takes its advance too. cosmic-text shapes each
   word on its own, breaking the line at every break of UAX #14 (a space,
@@ -1332,7 +1339,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   pair counts kerned, as Qt counts it ("Pre-Test": 45 at 9 pt, 48 at
   10 pt, as Qt). A line whose characters belong to more than one script
   (Latin and Greek, say) takes its advance: Qt shapes it in runs of one
-  script each, which is not measured.
+  script each, which is not measured. The width is shaped in the language
+  KDE's Qt shapes in (`fonts::qt_shaping_language`, K260), but cosmic-text
+  0.15 shapes the glyphs it draws in none (its `shape.rs` sets no language
+  on the buffer, and harfrust's `guess_segment_properties` guesses none):
+  a face's `locl` forms, such as Noto Sans's Serbian and Macedonian б
+  under an `sr` or `mk` locale, are drawn in their general form, though
+  counted in Qt's.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
   them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
