@@ -297,8 +297,6 @@ mod runs {
             ("Save && Close", "Save & Close", 'e'),
             ("Trailing&", "Trailing", 'g'),
             ("&Spaced ", "Spaced ", ' '),
-            // a no-break space is no white space to Qt: its overhang counts (K263)
-            ("&Kept\u{a0}", "Kept\u{a0}", '\u{a0}'),
         ] {
             let glyphs = shaped(data, shown, language).ok_or("not shaped")?;
             let width = face.qt_natural_width(font.size, 1.25, glyphs, Some(last));

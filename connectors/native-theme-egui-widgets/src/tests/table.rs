@@ -4789,7 +4789,8 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
 
 /// Where the theme states `list.rows_end_at_last_column` `Some(false)`, only the lines between the
 /// table's own rows run across the view: a line the application draws in a cell in the rows' own
-/// stroke keeps its length (review H should-fix 4).
+/// stroke keeps its length (review H should-fix 4; seen failing where every level line a row
+/// drew ran across, review I minor 4).
 #[test]
 fn a_line_in_a_cell_keeps_its_length() -> TestResult {
     use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
@@ -4938,9 +4939,10 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         assert!(!lines.is_empty(), "{case}: a line between two rows");
         let (across, _) = fills.first().copied().ok_or("a fill")?;
         if ends {
+            // the frame's inside edge, where the last title ends
             assert!(
-                across.max < span.right() + 100.0,
-                "{case}: {across:?} runs past the columns {span:?}"
+                (across.max - span.right()).abs() < 0.5,
+                "{case}: {across:?} ends off the columns {span:?}"
             );
         } else {
             assert!(
