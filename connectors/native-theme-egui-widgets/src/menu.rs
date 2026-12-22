@@ -242,8 +242,15 @@ impl<'a> SubMenu<'a> {
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
         let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
-        // a click and a key are egui's in the pass they come in
-        let (clicked, focused) = (response.clicked(), response.has_focus());
+        // a click and a key are egui's in the pass they come in; the focus the moving pointer
+        // brings opens nothing before the wait
+        let keyed = native_theme_egui::focus_by_key(ui.ctx(), response.id)
+            || ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+            });
+        let (clicked, focused) = (response.clicked(), response.has_focus() && keyed);
         let mut call = open || clicked || focused || rested;
         let mut next = false;
         if !open {
@@ -482,14 +489,15 @@ impl<'a> BarTitle<'a> {
             }
             let words = r.menu_bar.item_label(state);
             let bar = Bar::of(ui);
+            let rtl = r.context.direction == Direction::Rtl;
             let way = last
-                .map(|last| (last.id, egui::Popup::default_response_id(&last)))
+                .map(|last| egui::Popup::default_response_id(&last))
                 .filter(|_| open)
-                .and_then(|(title, popup)| Bar::way(ui, title, popup));
+                .and_then(|popup| Bar::way(ui, popup, rtl));
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
             let popup = egui::Popup::default_response_id(&response);
-            bar.title(ui, popup, response.rect, response.enabled());
+            bar.title(ui, (response.id, popup), response.rect, response.enabled());
             if let Some(way) = way {
                 bar.go(ui, popup, way);
             }
@@ -1025,7 +1033,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
     let pass = if enabled {
-        current::state(ui, id, arrow, look::pass_state(ui, id))
+        current::state(ui, id, arrow, rtl, look::pass_state(ui, id))
     } else {
         WidgetState::DISABLED
     };

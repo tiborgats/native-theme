@@ -21,19 +21,27 @@ struct Bar {
     ran: RefCell<Vec<&'static str>>,
     /// The words of the text field under the bar.
     words: RefCell<String>,
+    /// Whether the bar ends in "Help", a menu of one disabled row.
+    help: bool,
 }
 
 const FIELD: &str = "field";
 
 impl Bar {
     fn new(theme: &NtTheme) -> Self {
+        Self::on(installed(theme), false)
+    }
+
+    /// The bar drawn in `ctx`, with "Help" at its end where `help`.
+    fn on(ctx: egui::Context, help: bool) -> Self {
         let bar = Self {
-            ctx: installed(theme),
+            ctx,
             t: Cell::new(0.0),
             titles: RefCell::default(),
             rows: RefCell::default(),
             ran: RefCell::default(),
             words: RefCell::default(),
+            help,
         };
         let _ = bar.step(vec![]);
         bar
@@ -76,7 +84,13 @@ impl Bar {
                     self.row(ui, "Paste", true);
                 });
                 let (view, _) = BarTitle::new("View").show(ui, |ui| self.row(ui, "Zoom", true));
-                self.titles.replace(vec![file, edit, view]);
+                let mut titles = vec![file, edit, view];
+                if self.help {
+                    let (help, _) =
+                        BarTitle::new("Help").show(ui, |ui| self.row(ui, "About", false));
+                    titles.push(help);
+                }
+                self.titles.replace(titles);
             });
             let mut words = self.words.borrow_mut();
             ui.add(egui::TextEdit::singleline(&mut *words).id(egui::Id::unique(FIELD)));
@@ -228,14 +242,153 @@ fn the_pointer_and_the_keys_share_one_highlight() -> TestResult {
 fn the_pointer_in_a_menu_takes_no_focus() -> TestResult {
     let bar = Bar::new(&NtTheme::preset(Preset::KdeBreeze));
     let field = egui::Id::unique(FIELD);
+    bar.open(1);
     bar.ctx.memory_mut(|m| m.request_focus(field));
     let _ = bar.step(vec![]);
-    bar.open(1);
-    let focus = bar.ctx.memory(|m| m.focused());
+    assert_eq!(bar.ctx.memory(|m| m.focused()), Some(field));
     let out = bar.to(bar.centre("Cut")?);
     assert_eq!(bar.lit(&out), ["Cut"]);
     let out = bar.to(bar.centre("Paste")?);
     assert_eq!(bar.lit(&out), ["Paste"]);
-    assert_eq!(bar.ctx.memory(|m| m.focused()), focus);
+    assert_eq!(bar.ctx.memory(|m| m.focused()), Some(field));
+    Ok(())
+}
+
+/// The row the moving pointer lights has the keys wherever no other widget has the focus: after
+/// the keys and a separator, in a menu a click opened, and in a submenu the pointer enters from
+/// its focused row; Enter runs it and the arrows go on from it (QMenu's one current action).
+#[test]
+fn the_pointers_row_has_the_keys() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let theme = NtTheme::preset(preset);
+        let bar = Bar::new(&theme);
+        bar.open(0);
+        let _ = bar.key(Key::ArrowDown);
+        let _ = bar.to(bar.centre("line")?);
+        let out = bar.to(bar.centre("Quit")?);
+        assert_eq!(bar.lit(&out), ["Quit"], "{preset:?}");
+        let _ = bar.key(Key::Enter);
+        assert_eq!(bar.ran.take(), ["Quit"], "{preset:?}: after a separator");
+
+        let bar = Bar::new(&theme);
+        bar.open(0);
+        let _ = bar.to(bar.centre("Quit")?);
+        let out = bar.key(Key::ArrowUp);
+        assert_eq!(
+            bar.lit(&out),
+            ["Recent"],
+            "{preset:?}: Up from the pointer's row"
+        );
+        let _ = bar.to(bar.centre("Quit")? + egui::vec2(1.0, 0.0));
+        let _ = bar.key(Key::Enter);
+        assert_eq!(
+            bar.ran.take(),
+            ["Quit"],
+            "{preset:?}: in a menu a click opened"
+        );
+
+        let bar = Bar::new(&theme);
+        bar.open(0);
+        let _ = bar.key(Key::ArrowDown);
+        let _ = bar.key(Key::ArrowDown);
+        let _ = bar.to(bar.centre("Recent")?);
+        for _ in 0..40 {
+            let _ = bar.step(vec![]);
+        }
+        let out = bar.to(bar.centre("One")?);
+        assert!(
+            bar.lit(&out).contains(&"One"),
+            "{preset:?}: {:?}",
+            bar.lit(&out)
+        );
+        let _ = bar.key(Key::Enter);
+        assert_eq!(bar.ran.take(), ["One"], "{preset:?}: in the submenu");
+    }
+    Ok(())
+}
+
+/// While a key has opened a submenu, the row the pointer rests on in the menu below is not lit
+/// beside the open submenu's row (one highlighted row, K225).
+#[test]
+fn a_resting_pointer_lights_nothing_beside_a_submenu_a_key_opened() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&NtTheme::preset(preset));
+        bar.open(0);
+        let _ = bar.to(bar.centre("Quit")?);
+        let out = bar.key(Key::ArrowUp);
+        assert_eq!(bar.lit(&out), ["Recent"], "{preset:?}");
+        let out = bar.key(Key::ArrowRight);
+        assert!(
+            bar.shown().contains(&"One"),
+            "{preset:?}: Right opens the submenu"
+        );
+        let lit = bar.lit(&out);
+        assert!(!lit.contains(&"Quit"), "{preset:?}: {lit:?}");
+    }
+    Ok(())
+}
+
+/// Down moves the one highlight in the pass it comes in: no pass lights the row the pointer rests
+/// on beside the one the focus has come to.
+#[test]
+fn down_moves_the_one_highlight_at_once() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&NtTheme::preset(preset));
+        bar.open(0);
+        let out = bar.to(bar.centre("Open")?);
+        assert_eq!(bar.lit(&out), ["Open"], "{preset:?}");
+        let mut seen = vec![bar.lit(&bar.step(pressed(Key::ArrowDown).events))];
+        for _ in 0..4 {
+            seen.push(bar.lit(&bar.step(vec![])));
+        }
+        assert!(
+            seen.iter().all(|lit| lit.len() <= 1),
+            "{preset:?}: {seen:?}"
+        );
+        assert_eq!(seen.last().map(Vec::as_slice), Some(&["Recent"][..]));
+    }
+    Ok(())
+}
+
+/// From right to left Left opens a submenu and Right closes it, back on its row (K246; QMenu
+/// swaps the two keys where the layout is mirrored).
+#[test]
+fn right_to_left_left_opens_a_submenu_and_right_closes_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let rtl = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let bar = Bar::on(rtl, false);
+    bar.open(0);
+    let _ = bar.key(Key::ArrowDown);
+    let _ = bar.key(Key::ArrowDown);
+    let _ = bar.key(Key::ArrowLeft);
+    assert!(
+        bar.shown().contains(&"One"),
+        "Left opens: {:?}",
+        bar.shown()
+    );
+    let first = bar.rows.borrow()[1].1.has_focus();
+    assert!(first, "its first row has the focus");
+    let out = bar.key(Key::ArrowRight);
+    assert_eq!(bar.shown(), FILE, "Right closes it");
+    assert_eq!(bar.lit(&out), ["Recent"], "back on its row");
+    Ok(())
+}
+
+/// Left into a menu whose rows are all disabled, which keeps the focus on a title, still goes on
+/// to the next menu with the next key.
+#[test]
+fn a_menu_of_disabled_rows_is_passed_through() -> TestResult {
+    let bar = Bar::on(installed(&NtTheme::preset(Preset::KdeBreeze)), true);
+    bar.open(0);
+    let _ = bar.key(Key::ArrowDown);
+    let _ = bar.key(Key::ArrowLeft);
+    assert_eq!(bar.shown(), ["About"]);
+    let _ = bar.key(Key::ArrowLeft);
+    assert_eq!(bar.shown(), ["Zoom"]);
+    let _ = bar.key(Key::ArrowRight);
+    assert_eq!(bar.shown(), ["About"]);
+    let _ = bar.key(Key::ArrowRight);
+    assert_eq!(bar.shown(), FILE);
     Ok(())
 }
