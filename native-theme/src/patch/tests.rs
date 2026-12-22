@@ -2,7 +2,7 @@ use super::*;
 
 use crate::geometry::StrokeAlign;
 use crate::preset::{Preset, Theme};
-use crate::query::{ButtonQuery, ListQuery, StatusQuery, StyleQuery};
+use crate::query::{ButtonQuery, InputQuery, ListQuery, StatusQuery, StyleQuery};
 use crate::style::{DecorationKind, FACE_PROPS, FocusKind, PartStated};
 use crate::window::WindowState;
 
@@ -1922,6 +1922,72 @@ fn a_placeholder_s_offsets_follow_its_field_s_text_family() -> Result<(), String
         );
         assert_eq!(offsets(&walked), (None, None));
         assert_eq!(offsets(&patched([monospace, new_mono])), (None, None));
+    }
+    Ok(())
+}
+
+/// A placeholder rule that states no family is judged by its field's text's family where the
+/// rule applies, not at rest: where an earlier patch puts the text in the monospace family only
+/// in a state, or only in a variant, and restates the placeholder's offsets there, a new UI family
+/// keeps them and a new monospace family takes them away, already in the walk over the families.
+/// Both text fields alike.
+#[test]
+fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies()
+-> Result<(), String> {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    type Field = fn(&ResolvedTheme) -> &InputWidget;
+    type Patch = fn(InputRule) -> ThemePatch;
+    let fields: [(Patch, Field); 2] = [
+        (|rule| ThemePatch::new().input(rule), |theme| &theme.input),
+        (
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ];
+    type Limit = fn(InputRule) -> InputRule;
+    let wheres: [(Limit, InputQuery); 2] = [
+        (
+            |rule| rule.states(WidgetState::FOCUSED),
+            InputQuery::new(WidgetState::FOCUSED),
+        ),
+        (
+            |rule| rule.variant(InputVariant::Search),
+            InputQuery::from(InputVariant::Search),
+        ),
+    ];
+    for (rule, field) in fields {
+        for (limit, query) in wheres {
+            let earlier = rule(limit(
+                InputRule::new()
+                    .text(TextPatch::new().family(mono.clone()))
+                    .placeholder(TextPatch::new().centre_baseline(7.5).line_gap(1.0)),
+            ));
+            let offsets = |theme: &ResolvedTheme, query: InputQuery| {
+                let placeholder = field(theme).placeholder(query);
+                (placeholder.centre_baseline, placeholder.line_gap)
+            };
+            let kept = (Some(7.5), Some(1.0));
+            assert_eq!(offsets(&patched([earlier.clone()]), query), kept);
+            let ui = patched([earlier.clone(), ThemePatch::new().font_family("Patch Sans")]);
+            assert_eq!(offsets(&ui, query), kept, "{query:?}");
+            let mono_patch = ThemePatch::new().monospace_family("Patch Mono");
+            let mut walked = patched([earlier.clone()]);
+            Rescale::new(&mono_patch, &walked.typography)
+                .ok_or("a family patch walks the theme")?
+                .theme(&mut walked);
+            let new_mono = patched([earlier, mono_patch]);
+            let at_rest = InputQuery::new(WidgetState::NONE);
+            for theme in [&walked, &new_mono] {
+                assert_eq!(&*field(theme).text(query).family, "Patch Mono");
+                assert_eq!(offsets(theme, query), offsets(theme, at_rest), "{query:?}");
+                assert_ne!(offsets(theme, query), kept, "{query:?}");
+            }
+        }
     }
     Ok(())
 }

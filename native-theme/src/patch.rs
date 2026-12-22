@@ -25,8 +25,8 @@ use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
-    ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
-    Surface, TabVariant, WidgetState,
+    ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputQuery, InputVariant, ListVariant,
+    Orientation, Surface, TabVariant, WidgetState,
 };
 use super::required::RequiredValue;
 use super::roles::{
@@ -2212,10 +2212,10 @@ impl Rescale {
         }
     }
 
-    /// The walk over a text field's placeholder, which is drawn in the
-    /// field's text's face but for the parts it states: where it states no
-    /// family, in `text`'s family, the text at rest before the walk, else
-    /// the body's.
+    /// The walk over a text field's placeholder where its field's text is
+    /// `text`: the placeholder is drawn in the text's face but for the parts
+    /// it states, so where it states no family, in `text`'s family where
+    /// `text` states one, else the body's.
     fn under(&self, text: &TextStyle) -> Self {
         Self {
             unstated: text
@@ -2224,6 +2224,31 @@ impl Rescale {
                 .then(|| text.family.clone()),
             ..self.clone()
         }
+    }
+
+    /// The walk over a text field's placeholder, as [`rules`](Self::rules)
+    /// walks a text's rules but for the family a part that states none is
+    /// drawn in: the base's is that of `text`, the field's text before the
+    /// walk, at rest; each rule's that of `text` where the rule applies, in
+    /// its required states and its variant and other axes where it states
+    /// them.
+    fn placeholder(
+        &self,
+        placeholder: &mut RuleSet<TextStyle, TextProp, Option<InputVariant>>,
+        text: &RuleSet<TextStyle, TextProp, Option<InputVariant>>,
+    ) {
+        if !TextStyle::touched(self) {
+            return;
+        }
+        placeholder.retain_selected(|selector, base, own, prop| {
+            let rescale = self.under(&text.eval(&least_query(selector)));
+            TextStyle::kept(&rescale, base, own, prop)
+        });
+        let at_rest = self.under(&text.eval(&InputQuery::new(WidgetState::NONE)));
+        placeholder.edit(
+            |base| base.rescale(&at_rest),
+            |prop| TextStyle::rescale_prop(prop, self),
+        );
     }
 
     fn corners(&self, corners: &mut Corners) {
@@ -2377,19 +2402,15 @@ impl Rescale {
         let list_container = theme.list.container.clone();
         // Its padding holds its frame's lines, and lines are not scaled (KDE spec §2).
         let year_popup_padding = theme.calendar.year_popup.padding;
-        let placeholders = [&theme.input, &theme.text_area].map(|field| {
-            (
-                field.placeholder.clone(),
-                self.under(&field.text(WidgetState::NONE)),
-            )
-        });
+        let placeholders = [&theme.input, &theme.text_area]
+            .map(|field| (field.placeholder.clone(), field.text.clone()));
         for_each_widget!(rescale_each);
-        for (field, (placeholder, rescale)) in [&mut theme.input, &mut theme.text_area]
+        for (field, (placeholder, text)) in [&mut theme.input, &mut theme.text_area]
             .into_iter()
             .zip(placeholders)
         {
             field.placeholder = placeholder;
-            rescale.rules(&mut field.placeholder);
+            self.placeholder(&mut field.placeholder, &text);
         }
         theme.list.container = list_container;
         self.frame(&mut theme.list.container);
@@ -2593,13 +2614,15 @@ impl ResolvedTheme {
     ///    text's `centre_baseline` is; a length the patch states itself stays
     ///    as it states it. A text field's placeholder is drawn in the text's
     ///    face but for the parts of it the placeholder states: where the
-    ///    patch changes that face, the placeholder's `centre_baseline` and
-    ///    `line_gap` are taken away too, and so are those an earlier rule
-    ///    restates without stating every part that changed; those the
-    ///    patch's own rules state stay. Of the lengths an earlier patch
-    ///    stated, a later one that changes the face takes a text field's
-    ///    `text_box_height` away and keeps an editable combo box's height, a
-    ///    calendar's `cell_min_height` and a tab's padding
+    ///    patch changes that face at rest, the placeholder's
+    ///    `centre_baseline` and `line_gap` are taken away too, and where it
+    ///    changes it where an earlier rule applies (the rule's required
+    ///    states, and its variant and other axes where it states them), so
+    ///    are those that rule restates without stating every part that
+    ///    changed; those the patch's own rules state stay. Of the lengths an
+    ///    earlier patch stated, a later one that changes the face takes a text
+    ///    field's `text_box_height` away and keeps an editable combo box's
+    ///    height, a calendar's `cell_min_height` and a tab's padding
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2864,6 +2887,21 @@ fn clamped_scale(scale: f32) -> f32 {
 /// `value` scaled by `k`, kept finite: clamped to `±f32::MAX`.
 fn scaled(value: f32, k: f32) -> f32 {
     (value * k).clamp(-f32::MAX, f32::MAX)
+}
+
+/// The least query a text field's rule of `selector` applies to: its
+/// required states, and each axis it states; the others as
+/// [`StyleQuery::new`](crate::query::StyleQuery::new) has them.
+fn least_query(selector: &RuleSelector<Option<InputVariant>>) -> InputQuery {
+    let query = InputQuery::new(selector.required_states);
+    InputQuery {
+        size: selector.size.unwrap_or(query.size),
+        surface: selector.surface.unwrap_or(query.surface),
+        position: selector.position.unwrap_or(query.position),
+        orientation: selector.orientation.unwrap_or(query.orientation),
+        variant: selector.matcher.unwrap_or(query.variant),
+        ..query
+    }
 }
 
 /// One shortcut per ruled widget: `ThemePatch::new().button(rule)` appends
