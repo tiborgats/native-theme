@@ -1266,6 +1266,42 @@ fn left_to_right_a_placed_table_ends_at_its_last_column(cx: &mut TestAppContext)
     );
 }
 
+/// K256 left to right under a resize: component's own handle changes a
+/// column's width on every move and tells it only at the release
+/// (`TableEvent::ColumnWidthsChanged`), and the application here never
+/// follows it ([`TableMirror::follow`]); the box still ends at the last
+/// column's right edge while the column is dragged narrower and after the
+/// release.
+#[gpui::test]
+fn left_to_right_a_placed_table_ends_at_its_last_column_under_a_resize(cx: &mut TestAppContext) {
+    let room = Room {
+        rtl: false,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(cx, room, Held::default());
+    redraw(cx);
+    let two = head(cx, 2);
+    let grip = point(two.right() - px(2.), two.center().y);
+    let to = point(grip.x - px(20.), grip.y);
+    cx.simulate_mouse_move(grip, None, Modifiers::default());
+    cx.simulate_mouse_down(grip, MouseButton::Left, Modifiers::default());
+    let half = point(grip.x - px(10.), grip.y);
+    cx.simulate_mouse_move(half, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    redraw(cx);
+    let during = head(cx, 2);
+    assert_eq!(during.size.width, px(WIDTHS[2] - 20.), "the drag");
+    let place = bounds(cx, "native-table-place-box");
+    assert_eq!(place.right(), during.right(), "the box during the drag");
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    redraw(cx);
+    let after = head(cx, 2);
+    assert_eq!(after.size.width, px(WIDTHS[2] - 20.), "the release");
+    let place = bounds(cx, "native-table-place-box");
+    assert_eq!(place.right(), after.right(), "the box after the release");
+}
+
 /// The debug selectors of the titles [`PartedThree`] lays.
 const TITLES: [&str; 3] = ["mirror-title-0", "mirror-title-1", "mirror-title-2"];
 

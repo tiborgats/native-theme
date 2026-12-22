@@ -289,12 +289,25 @@ impl TablePlace {
         let row = parts
             .given_header_row_height()
             .unwrap_or_else(|| size.table_row_height());
+        // The widths the table draws now (`TableState::col_width`), which
+        // follow a drag of component's handle on every move and a fit as it
+        // happens; the mirror's kept widths only where the table has not
+        // laid every column yet.
+        let laid: Option<Vec<Pixels>> = (0..mirror.source().columns_count(cx))
+            .map(|col| table_state.col_width(col))
+            .collect();
+        let columns = match laid {
+            Some(widths) => widths
+                .into_iter()
+                .fold(px(0.), |sum, width| px(f32::from(sum) + f32::from(width))),
+            None => mirror.columns_width(cx),
+        };
         Self {
             rtl,
             placed,
             ends: rtl && ends,
             row: row_selected,
-            columns: mirror.columns_width(cx),
+            columns,
             row_header: (table_state.cell_selectable && table_state.row_header)
                 .then(|| size.table_cell_padding()),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
