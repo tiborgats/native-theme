@@ -917,7 +917,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   with `DISABLED`, its selected row with `SELECTED` too, and with `HOVER` where
   the pointer is over it, as Qt draws a disabled view. `Sidebar`, `TabBar`,
   `Expander`, `ScrollBar`, `ScrollBars`, `scroll_area`, `ViewFrame` and
-  `TableParts` take `disabled`; a `ListRow` takes `view_disabled` for that and
+  `TableParts` take `disabled`, a `MenuBar` `disabled` and `set_disabled` (its
+  fill and every title, and no menu opens); a `ListRow` takes `view_disabled` for that and
   `disabled` where the row alone is. gpui-component's `List`, `Tree` and
   `DataTable` have no such state, so there the application draws the parts
   disabled in a disabled `ViewFrame`, which takes presses and the focus from

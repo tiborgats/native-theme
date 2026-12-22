@@ -2356,6 +2356,100 @@ fn a_titles_text_follows_its_fill(base: &mut TestAppContext) {
     }
 }
 
+/// A disabled bar asks every part with `DISABLED` (`WidgetState::DISABLED`'s
+/// contract): its fill `menu_bar.bar(DISABLED)`'s, a title under the pointer
+/// `menu_bar.item(DISABLED | HOVER)`, which kde-breeze fills with nothing
+/// (K222), and no gpui-component fill in its place; a press opens no menu.
+/// The title's text, `menu_bar.item_label(DISABLED)`'s, is read on GPUI
+/// Fast.
+#[gpui::test]
+fn a_disabled_bar_draws_its_disabled_parts_and_opens_nothing(base: &mut TestAppContext) {
+    #[cfg(feature = "gpui-fast")]
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    #[cfg(feature = "gpui-fast")]
+    let base = &mut app;
+    let r = kde();
+    let bar_fill = fill(
+        &r.menu_bar.bar(WidgetState::DISABLED),
+        "menu_bar.bar(DISABLED)",
+    );
+    let hovered = WidgetState::DISABLED | WidgetState::HOVER;
+    let under = crate::state_fill_of(&r.menu_bar.item(hovered), "menu_bar.item");
+    assert!(
+        matches!(under, Ok(None)) || matches!(under, Ok(Some(c)) if c.a == 0.),
+        "K222: no fill under the pointer: {under:?}"
+    );
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let slot = held.clone();
+    let cx = window_with_preset_resolved(
+        base,
+        &r,
+        Box::new(move |window, cx| {
+            let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                MenuBar::of(Vec::new(), cx)
+                    .menu("File", |b| b.item(MenuItem::new("Quit")))
+                    .disabled(true)
+            });
+            *slot.borrow_mut() = Some(bar.clone());
+            div().child(bar).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let fills = cx.update(|window, _| {
+        scene_quads(window)
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(bar_fill))
+            .count()
+    });
+    assert_eq!(fills, 1, "menu_bar.bar(DISABLED)'s fill");
+    let title = bounds(cx, "native-menu-title-0");
+    cx.simulate_mouse_move(centre(title), None, Modifiers::default());
+    redraw(cx);
+    let painted = quads_in(cx, title)
+        .iter()
+        .filter(|q| {
+            q.background
+                .as_solid()
+                .is_some_and(|c| c.a > 0. && c != bar_fill)
+        })
+        .count();
+    assert_eq!(painted, 0, "no fill under the pointer");
+    cx.simulate_click(centre(title), Modifiers::default());
+    redraw(cx);
+    let bar = held.borrow().clone();
+    assert!(
+        bar.is_some_and(|bar| cx.update(|_, cx| bar.read(cx).open_menu().is_none())),
+        "a press opens no menu"
+    );
+    #[cfg(feature = "gpui-fast")]
+    {
+        let want = crate::text_color_of(&r.menu_bar.item_label(WidgetState::DISABLED));
+        assert!(
+            want.is_some(),
+            "kde-breeze states the disabled title's text"
+        );
+        let label = bounds(cx, "native-menu-title-label");
+        let got: Vec<Hsla> = cx.update(|window, _| {
+            let b = label.scale(window.scale_factor());
+            let b = Bounds::new(b.origin, gpui::size(b.size.width, b.size.height * 1.25));
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect()
+        });
+        assert!(
+            !got.is_empty() && got.iter().all(|&c| Some(c) == want),
+            "the title's text: {got:?}, want {want:?}"
+        );
+        app.update(|cx| cx.quit());
+    }
+}
+
 /// A bar draws `menu_bar.bar`'s fill once, and none where its row draws it.
 #[gpui::test]
 fn an_unfilled_bar_draws_no_fill(cx: &mut TestAppContext) {

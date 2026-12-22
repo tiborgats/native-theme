@@ -30,7 +30,7 @@ use native_theme::{
 
 use super::button::bands_inside;
 use super::frame::{Fade, Motion, padding_inside};
-use super::{CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
+use super::{A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
 /// What a checkable row shows: a check box or a radio button, checked or
@@ -2636,6 +2636,7 @@ pub struct MenuBar {
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     parts: Option<MenuPartBounds>,
     unfilled: bool,
+    disabled: bool,
 }
 
 impl MenuBar {
@@ -2664,6 +2665,7 @@ impl MenuBar {
             titles_at: Rc::default(),
             parts: None,
             unfilled: false,
+            disabled: false,
         }
     }
 
@@ -2674,6 +2676,24 @@ impl MenuBar {
     pub fn unfilled(mut self) -> Self {
         self.unfilled = true;
         self
+    }
+
+    /// A bar disabled or not ([`MenuBar::set_disabled`]).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Disables the bar or enables it again. A disabled bar asks its fill
+    /// and every title with `DISABLED`, a title under the pointer with
+    /// `HOVER` too, and opens no menu; one open is closed.
+    pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if disabled && self.open.is_some() {
+            self.close(window, cx);
+        }
+        self.disabled = disabled;
+        cx.notify();
     }
 
     /// Reports, to `observer`, the bounds each title and, while one is open,
@@ -2812,7 +2832,12 @@ impl MenuBar {
         .child(title);
         let t = cx.theme();
         let open = state == WidgetState::OPEN;
-        let hovered = if open { state } else { WidgetState::HOVER };
+        let disabled = state.contains(WidgetState::DISABLED);
+        let hovered = if open {
+            state
+        } else {
+            state | WidgetState::HOVER
+        };
         let (kit_fill, kit_text): (gpui::Background, Hsla) = if open {
             (t.tokens.secondary_active.into(), t.secondary_foreground)
         } else {
@@ -2838,21 +2863,24 @@ impl MenuBar {
                     .relative()
                     .px(rems(KIT_TITLE_PADDING_X))
                     .py(rems(KIT_TITLE_PADDING_Y))
-                    .child(kit)
+                    .when(!disabled, |title| title.child(kit))
                     .child(
                         text.relative()
                             .when(open, |text| text.text_color(kit_text))
-                            .when(!open, |text| {
+                            .when(!open && !disabled, |text| {
                                 text.group_hover(TITLE_GROUP, move |s| s.text_color(kit_text))
                             }),
                     ),
             );
         };
         let bar = &r.menu_bar;
-        let stated = matches!(
-            crate::state_fill_of(&bar.item(hovered), "menu_bar.item"),
-            Ok(Some(_))
-        );
+        // A disabled title has no gpui-component fill to keep: its ghost
+        // Button does not answer the pointer disabled.
+        let stated = disabled
+            || matches!(
+                crate::state_fill_of(&bar.item(hovered), "menu_bar.item"),
+                Ok(Some(_))
+            );
         let parts = super::FrameParts {
             rest: bar.item(state),
             hovered: bar.item(hovered),
@@ -2882,7 +2910,11 @@ impl MenuBar {
             }
         };
         let rest_text = text_at(state);
-        let hover_text = text_at(hovered);
+        let hover_text = if disabled {
+            crate::state_text_color_of(&bar.item_label(hovered)).or(rest_text)
+        } else {
+            text_at(hovered)
+        };
         Some(
             div()
                 .relative()
@@ -2922,8 +2954,11 @@ impl Render for MenuBar {
             LabelFont::of(&title, line, "menu_bar.item_label").ok()
         });
         let mut titles: Vec<AnyElement> = Vec::with_capacity(count);
+        let disabled = self.disabled;
         for ix in 0..count {
-            let state = if open == Some(ix) {
+            let state = if disabled {
+                WidgetState::DISABLED
+            } else if open == Some(ix) {
                 WidgetState::OPEN
             } else {
                 WidgetState::NONE
@@ -2942,36 +2977,37 @@ impl Render for MenuBar {
                 .clone()
                 .map(|observer| reporter(observer, MenuPart::Title(ix)));
             let name = self.menus.get(ix).map(|m| m.title().clone());
-            titles.push(
-                div()
-                    .id(("native-menu-title", ix))
-                    .debug_selector(move || format!("native-menu-title-{ix}"))
-                    .group(TITLE_GROUP)
-                    .relative()
-                    .role(Role::MenuItem)
-                    .when_some(name, |t, name| t.aria_label(name))
-                    .child(title)
-                    .child(record)
-                    .children(reported)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            if open == Some(ix) {
-                                this.close(window, cx);
-                            } else {
+            let title = div()
+                .id(("native-menu-title", ix))
+                .debug_selector(move || format!("native-menu-title-{ix}"))
+                .group(TITLE_GROUP)
+                .relative()
+                .role(Role::MenuItem)
+                .when_some(name, |t, name| t.aria_label(name))
+                .child(title)
+                .child(record)
+                .children(reported)
+                .when(!disabled, |title| {
+                    title
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                window.prevent_default();
+                                cx.stop_propagation();
+                                if open == Some(ix) {
+                                    this.close(window, cx);
+                                } else {
+                                    this.open(ix, false, window, cx);
+                                }
+                            }),
+                        )
+                        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                            if *hovered && this.open.is_some() && open != Some(ix) {
                                 this.open(ix, false, window, cx);
                             }
-                        }),
-                    )
-                    .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                        if *hovered && this.open.is_some() && open != Some(ix) {
-                            this.open(ix, false, window, cx);
-                        }
-                    }))
-                    .into_any_element(),
-            );
+                        }))
+                });
+            titles.push(A11yDisabled::new(title, disabled).into_any_element());
         }
         let under = |ix: usize| {
             let title = self.titles_at.borrow().get(ix).copied().flatten()?;
@@ -2996,8 +3032,13 @@ impl Render for MenuBar {
         // of a menu at the place it is laid out at.
         let popups =
             (!popups.is_empty()).then(|| div().absolute().top_0().left_0().children(popups));
+        let at = if disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
         let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {
-            crate::fill_of(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar")
+            crate::fill_of(&r.menu_bar.bar(at), "menu_bar.bar")
                 .ok()
                 .flatten()
         });
