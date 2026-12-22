@@ -365,12 +365,36 @@ impl<T, P, M> RuleSet<T, P, M> {
         P: Clone,
         M: Clone,
     {
+        self.retain_entries(|index, _, base, own, prop| keep(index, base, own, prop));
+    }
+
+    /// As [`retain`](Self::retain), `keep` also told the selector of the
+    /// rule.
+    pub(crate) fn retain_selected(
+        &mut self,
+        mut keep: impl FnMut(&RuleSelector<M>, &T, &[P], &P) -> bool,
+    ) where
+        P: Clone,
+        M: Clone,
+    {
+        self.retain_entries(|_, selector, base, own, prop| keep(selector, base, own, prop));
+    }
+
+    /// As [`retain`](Self::retain), `keep` also told the index of the rule,
+    /// in evaluation order, and its selector.
+    fn retain_entries(
+        &mut self,
+        mut keep: impl FnMut(usize, &RuleSelector<M>, &T, &[P], &P) -> bool,
+    ) where
+        P: Clone,
+        M: Clone,
+    {
         let mut rebuilt: Option<(Vec<RuleEntry<M>>, Vec<P>)> = None;
         for (index, entry) in self.rules.iter().enumerate() {
             let own = self.own_props(entry);
             let mut start = rebuilt.as_ref().map(|(_, props)| props.len());
             for (at, prop) in own.iter().enumerate() {
-                let kept = keep(index, &self.base, own, prop);
+                let kept = keep(index, &entry.selector, &self.base, own, prop);
                 match &mut rebuilt {
                     Some((_, props)) => {
                         if kept {
@@ -434,9 +458,9 @@ impl<T, P, M> RuleSet<T, P, M> {
             .unwrap_or_default()
     }
 
-    /// The number of rules.
-    pub(crate) fn rule_count(&self) -> usize {
-        self.rules.len()
+    /// The rules' selectors, in evaluation order.
+    pub(crate) fn selectors(&self) -> impl Iterator<Item = &RuleSelector<M>> {
+        self.rules.iter().map(|entry| &entry.selector)
     }
 
     /// The base style.
