@@ -4333,6 +4333,70 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     }
 }
 
+/// Where the theme states `list.rows_end_at_last_column` `Some(false)`, only the lines between the
+/// table's own rows run across the view: a line the application draws in a cell in the rows' own
+/// stroke keeps its length (review H should-fix 4).
+#[test]
+fn a_line_in_a_cell_keeps_its_length() -> TestResult {
+    use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\nrows_end_at_last_column = false\n",
+    );
+    let ctx = installed(&theme);
+    let mut drawn = None;
+    let mut out = None;
+    for _ in 0..3 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            let stroke = ui
+                .native_scope(Role::List, RoleVariant::Normal, |ui| {
+                    ui.visuals().table.row_stroke
+                })
+                .inner;
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .column(Column::exact(80.0))
+                    .column(Column::exact(80.0))
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        for index in 0..3 {
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        let cell = ui.max_rect();
+                                        if index == 1 {
+                                            let y = cell.center().y;
+                                            ui.painter().hline(cell.x_range(), y, stroke);
+                                            drawn = Some((cell.x_range(), y));
+                                        }
+                                    });
+                                    row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                });
+                            });
+                        }
+                    });
+            });
+        }));
+    }
+    let (x, y) = drawn.ok_or("the line in the cell")?;
+    let lines: Vec<egui::Rangef> = flat(&out.ok_or("a pass")?.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::LineSegment { points, .. } if points[0].y == y && points[1].y == y => {
+                Some(egui::Rangef::new(
+                    points[0].x.min(points[1].x),
+                    points[0].x.max(points[1].x),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines, vec![x], "the line in the cell");
+    Ok(())
+}
+
 /// Where the theme states `list.rows_end_at_last_column` `Some(false)`, a table's rows run
 /// across the view: the stripe, the selected row's highlight and the line between two rows reach
 /// from the room inside the frame's line and padding to its other side, before the vertical
