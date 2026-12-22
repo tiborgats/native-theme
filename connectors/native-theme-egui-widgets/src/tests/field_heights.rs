@@ -13,18 +13,14 @@ const POINTS: [f32; 9] = [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0];
 /// (kde-more.md K253's table, every scale the same).
 const FIELD: [f32; 9] = [28.0, 29.0, 31.0, 32.0, 33.0, 34.0, 36.0, 38.0, 40.0];
 
-/// A `QComboBox`'s height at 9 pt and up (kde-more.md K174; 7 and 8 pt not measured), less the
-/// row Breeze leaves round its frame on each side (`combo_box.min_height`, kde.md U80: the frame
-/// drawn 1 inside the widget), which the theme's combo box is.
-const COMBO: [(f32, f32); 7] = [
-    (9.0, 30.0),
-    (10.0, 30.0),
-    (10.5, 32.0),
-    (11.0, 33.0),
-    (12.0, 34.0),
-    (13.5, 37.0),
-    (14.0, 38.0),
-];
+/// A `QComboBox`'s height at each of [`POINTS`], editable or not, max(ceil(float font height) +
+/// 2, 20) + 12 (kde-more.md K254's table, every scale the same; K174's figures at 9 pt and up).
+const COMBO_WIDGET: [f32; 9] = [32.0, 32.0, 32.0, 32.0, 34.0, 35.0, 36.0, 39.0, 40.0];
+
+/// A plain `QComboBox`'s drawn frame at each of [`POINTS`]: the widget less the row Breeze leaves
+/// round it on each side, h - 2 (kde-more.md K254; kde.md U80's 30 at 32), which the theme's
+/// combo box is.
+const COMBO: [f32; 9] = [30.0, 30.0, 30.0, 30.0, 32.0, 33.0, 34.0, 37.0, 38.0];
 
 /// The scales checked; Qt's rows are whole logical pixels at every scale (K176).
 const SCALES: [f32; 2] = [1.0, 1.25];
@@ -139,17 +135,44 @@ fn a_spin_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
-/// The combo box is K174's `QComboBox` less the row round its frame at 9 to 14 pt.
+/// The combo box is K254's plain `QComboBox`'s drawn frame, the widget less the row round it, at
+/// 7 to 14 pt.
 #[test]
 fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     let mut wrong = Vec::new();
-    for (points, want) in COMBO {
+    for ((points, want), widget) in POINTS.into_iter().zip(COMBO).zip(COMBO_WIDGET) {
+        assert_eq!(want, widget - 2.0, "{points} pt: K254's frame is h - 2");
         let theme = breeze(points);
         for ppp in SCALES {
             let (_, combo) = settled(&theme, ppp, |ui| {
                 ComboBox::from_id_salt("fruit")
                     .selected_text("Apple")
                     .show_ui(ui, |ui| ui.label("Banana"))
+                    .response
+            });
+            let got = combo.rect.height();
+            if !near(got, want, ppp) {
+                wrong.push(format!("{points} pt at {ppp}: {got}, want {want}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The editable combo box is K254's editable `QComboBox`, whose frame is the whole widget, at 7
+/// to 14 pt: `combo_box.edit_height`, a pixel taller than the text field at 10.5, 11 and 13.5 pt
+/// and the plain combo box's frame and its row on each side at every size.
+#[test]
+fn an_editable_combo_box_is_qts_height_at_every_size() -> TestResult {
+    let mut wrong = Vec::new();
+    for (points, want) in POINTS.into_iter().zip(COMBO_WIDGET) {
+        let theme = breeze(points);
+        for ppp in SCALES {
+            let (_, combo) = settled(&theme, ppp, |ui| {
+                let mut text = String::from("Apple");
+                ComboBox::from_id_salt("fruit")
+                    .show_editable(ui, &mut text, 2, |row| ["Apple", "Banana"][row % 2])
                     .response
             });
             let got = combo.rect.height();

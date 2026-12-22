@@ -30,7 +30,9 @@ impl ComboBox {
     /// Show the drop-down as a text field whose text the list's rows fill in, `len` rows of
     /// `get`: `text` may be any text, not a row's alone. It is `input.field`'s frame with
     /// `combo_box.edit_chevron` in its arrow's column, and the list [`Self::show_index`] shows; as
-    /// wide as that drop-down ([`Self::width`]), without rows egui's `Spacing::text_edit_width`.
+    /// wide as that drop-down ([`Self::width`]), without rows egui's `Spacing::text_edit_width`;
+    /// `combo_box.edit_height` high where the theme states it (kde-breeze: the whole
+    /// `QComboBox`, not the text field's height, kde-more.md K254), else as high as the text field.
     ///
     /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
     /// F4 open the list, whose keys are [`Self::show_index`]'s. [`Self::selected_text`] and
@@ -111,6 +113,10 @@ impl ComboBox {
             enabled: self.enabled,
             trailing: column.distance + column.width,
             bare: None,
+            // the whole widget, which an editable combo box's field is (kde-more.md K254)
+            least: r
+                .and_then(|r| r.combo_box.edit_height)
+                .and_then(scope::length),
         };
         let mut arrow = None;
         let mut show = || {
@@ -289,8 +295,16 @@ fn draw_arrow(
     response
 }
 
-/// A [`Note::Unmapped`] where `combo_box.edit_chevron` states a fade the arrow does not draw.
+/// A [`Note::Unmapped`] where `combo_box.edit_chevron` states a fade the arrow does not draw, and
+/// where `combo_box.edit_height` is stated as no length, so that the field is the text field's
+/// height.
 pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     let arrow = r.combo_box.edit_chevron(WidgetState::NONE);
     marks::noted_fades(r, &arrow, "combo_box.edit_chevron(NONE).fades", unmapped);
+    if r.combo_box
+        .edit_height
+        .is_some_and(|height| scope::length(height).is_none())
+    {
+        unmapped.push(Note::unmapped("combo_box.edit_height"));
+    }
 }

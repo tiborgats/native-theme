@@ -247,6 +247,7 @@ impl egui::Widget for SpinBox<'_> {
             enabled: self.enabled,
             trailing: column.distance + column.width,
             bare: None,
+            least: None,
         };
         let mut asked = Asked::default();
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {

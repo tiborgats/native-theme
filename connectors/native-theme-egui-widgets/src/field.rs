@@ -22,6 +22,9 @@ pub(crate) struct Field {
     pub(crate) trailing: f32,
     /// What it stands in instead of `input.field`'s frame.
     pub(crate) bare: Option<Bare>,
+    /// Its least height with the frame where it is not the text field's
+    /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
+    pub(crate) least: Option<f32>,
 }
 
 /// The ground of a field without a frame of its own.
@@ -60,6 +63,7 @@ impl Field {
                 .and_then(scope::length)
                 .unwrap_or(ui.spacing().interact_size.y);
             let least = bare.map_or(least, |bare| bare.height);
+            let least = self.least.unwrap_or(least);
             // the field's own line, where it states one beside the body's (K174)
             if let Some(line) = r.and_then(|r| text::line_height(&r.input.text(WidgetState::NONE)))
             {
@@ -190,6 +194,7 @@ pub(crate) fn single_line(
         enabled: true,
         trailing: 0.0,
         bare: None,
+        least: None,
     };
     field.show(ui, text, &[], |_, _, _| {})
 }
