@@ -1186,7 +1186,8 @@ where
                 } else {
                     let touches = look.gap <= 0.0;
                     let bounds = footed(bounds, self.page_line > 0.0);
-                    shared_sides(bounds, touches && i > 0, touches && i + 1 < count)
+                    let last = count.saturating_sub(1);
+                    shared_sides(bounds, touches && i > 0, touches && i < last)
                 };
                 match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {

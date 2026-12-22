@@ -62,7 +62,7 @@ mod tests;
 use std::fmt;
 use std::time::Duration;
 
-use iced_core::Color as IcedColor;
+use iced_core::{Color as IcedColor, Theme as IcedTheme};
 use native_theme::{
     Color, ComplexStroke, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint,
     PartStated, PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StrokeSide,
@@ -412,7 +412,7 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
     ))
 }
 
-/// `theme`, its lines between the cells of iced's own `table` in
+/// The theme `around`, its lines between the cells of iced's own `table` in
 /// `list.grid_color`. iced's `Table` has a `Catalog` and a `Style` but no
 /// setter for either, and draws its lines in the palette's
 /// `background.strong` (iced_widget 0.14.2 `src/table.rs`, `default`): give
@@ -420,10 +420,10 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
 /// reads that colour takes it too. [`widgets::Table`](crate::widgets::Table)
 /// draws the whole table as the theme states it.
 #[must_use]
-pub fn table_theme(r: &ResolvedTheme, theme: &iced_core::Theme) -> iced_core::Theme {
-    let mut extended = *theme.extended_palette();
+pub fn table_theme(r: &ResolvedTheme, around: &IcedTheme) -> IcedTheme {
+    let mut extended = *around.extended_palette();
     extended.background.strong.color = to_color(r.list.grid_color);
-    iced_core::Theme::custom_with_fn(theme.to_string(), theme.palette(), move |_| extended)
+    IcedTheme::custom_with_fn(around.to_string(), around.palette(), move |_| extended)
 }
 
 // ---------------------------------------------------------------------------

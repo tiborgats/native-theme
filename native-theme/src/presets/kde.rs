@@ -3478,6 +3478,20 @@ const SPIN_BOX_STEP_COLUMN: [f32; 3] = [2.0, 20.0, 20.0];
 // breezestyle.cpp:2996 at breeze v6.8.2)
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 20.0;
 
+/// From a drop-down's widest text to its field's trailing edge.
+// `combo_box.text_end_room`: kde-more.md K250 (measured 2026-12-16): the visible frame is the text
+// + 36 with the text 6 inside it, an editable one's the text + 38 with the text 8 inside it, so 30
+// in both (breezestyle.cpp `comboBoxSizeFromContents` at breeze v6.8.4; qcombobox.cpp
+// `recomputeSizeHint` at qtbase v6.12.1)
+const COMBO_BOX_TEXT_END_ROOM: f32 = 30.0;
+
+/// The distance of an editable combo box's arrow column from its field's
+/// trailing edge.
+// `combo_box.edit_arrow_inset`: kde-more.md K250, K160 (measured): the column ends 2 from the
+// widget's edge, which is the editable field's, the arrow's centre 12 from it (breezestyle.cpp
+// `comboBoxSubControlRect`, `Frame_FrameWidth` 2 at breeze v6.8.4)
+const COMBO_BOX_EDIT_ARROW_INSET: f32 = 2.0;
+
 /// A combo box's padding above and below.
 // `combo_box.border.padding.top`: kde.md U82: 5 inside the visible frame, (32 - 18) / 2 = 7 from the
 // widget's edge less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671
@@ -3708,6 +3722,11 @@ const MESSAGE_ICON_SIZE: f32 = 22.0;
 // kde-more.md K118, settled 2026-12-15 (design): the label's `leftMargin: Units.largeSpacing`, 8
 // (templates/InlineMessage.qml at kirigami v6.33.0)
 const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
+
+/// The radius of the corners of a message's fill, inside its line.
+// `message.fill_corners`: kde-more.md K220 (measured at scales 1 and 2, all four kinds: the fill 1 px
+// inside the container of radius 5; InlineMessage.qml at kirigami v6.33.0)
+const MESSAGE_FILL_RADIUS: f32 = 3.0;
 
 /// A tag's padding, from the line's inner edge.
 // kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
@@ -10597,6 +10616,8 @@ fn combo_box(
     combo_box.item = item;
     combo_box.item_label = item_label;
     combo_box.edit_chevron = edit_chevron;
+    combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
+    combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
@@ -11178,13 +11199,15 @@ fn message(
             ],
         )
         .build();
-    MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container,
         label,
         icon,
         Some(MESSAGE_ICON_TEXT_GAP),
-    )
+    );
+    message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
+    message
 }
 
 /// Kirigami's `Chip` as a tag with no icon and no remove button: the window's fill in Kirigami's

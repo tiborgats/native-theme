@@ -1253,7 +1253,7 @@ fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
             let (ascender, descender) = (signed(16)?, signed(17)?);
             let (ppem_x, ppem_y) = (*record.get(44)?, *record.get(45)?);
             (ppem_x == ppem_y && ascender > descender)
-                .then(|| StrikeLineMetrics::new(ppem_x, ascender, -descender))
+                .then(|| StrikeLineMetrics::new(ppem_x, ascender, descender.saturating_neg()))
         })
         .collect()
 }

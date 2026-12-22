@@ -1365,6 +1365,8 @@ widget_patch! {
         set {}
         opt {
             arrow_area_width: f32 => size,
+            text_end_room: f32 => size,
+            edit_arrow_inset: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
             max_rows: u32 => positive,

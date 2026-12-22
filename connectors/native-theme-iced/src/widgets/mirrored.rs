@@ -80,14 +80,13 @@ pub(crate) fn differing(
     missing(a, b) + missing(b, a)
 }
 
+/// Frames of a widget, and where it lies in them.
+type Drawn<Frames> = Result<(Frames, Rectangle), Box<dyn std::error::Error>>;
+
 /// `build`'s widget drawn in both directions, and its bounds, which are the
 /// same in both.
-fn drawn(
-    preset: Preset,
-    build: fn(&ResolvedTheme) -> Built,
-    open: bool,
-) -> Result<([Vec<u8>; 2], Rectangle), Box<dyn std::error::Error>> {
-    let one = |direction: Direction| -> Result<(Vec<u8>, Rectangle), Box<dyn std::error::Error>> {
+fn drawn(preset: Preset, build: fn(&ResolvedTheme) -> Built, open: bool) -> Drawn<[Vec<u8>; 2]> {
+    let one = |direction: Direction| -> Drawn<Vec<u8>> {
         let r = theme(preset, direction);
         let mut window = Window::new(framed(build(&r)?, None), SIZE)?;
         let mut area = field(&window).ok_or("no widget")?;
