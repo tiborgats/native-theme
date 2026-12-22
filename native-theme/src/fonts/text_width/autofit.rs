@@ -325,10 +325,10 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
 fn closures(characters: &[Option<u8>], gsub: Option<&[u8]>) -> Vec<bool> {
     let count = characters.len();
     let refused = vec![false; count];
-    let Some(gsub) = gsub.and_then(|data| Gsub::parse(data, u16::try_from(count).ok()?)) else {
+    let Some(mut gsub) = gsub.and_then(|data| Gsub::parse(data, u16::try_from(count).ok()?)) else {
         return refused;
     };
-    filed_by_closures(characters, &gsub).unwrap_or(refused)
+    filed_by_closures(characters, &mut gsub).unwrap_or(refused)
 }
 
 /// Where a glyph no character files stands in the passes that come after the characters'.
@@ -343,7 +343,7 @@ struct Unfiled {
 }
 
 /// [`closures`] for a `GSUB` that reads; `None` where a pass's lookups do not.
-fn filed_by_closures(characters: &[Option<u8>], gsub: &Gsub<'_>) -> Option<Vec<bool>> {
+fn filed_by_closures(characters: &[Option<u8>], gsub: &mut Gsub<'_>) -> Option<Vec<bool>> {
     // what each feature's style may take, at most: all it may output
     let mut features = Vec::new();
     for (style, &(tags, feature)) in STYLES.iter().enumerate() {

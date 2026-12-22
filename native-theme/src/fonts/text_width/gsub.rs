@@ -18,7 +18,9 @@
 //! The work is bounded by the table's size. A lookup or a subtable named more than once is
 //! read once, but what it holds is counted each time it is named, as the closures walk it each
 //! time, against a budget of HarfBuzz's own allowance for the work of reading a table of that
-//! size ([`budget`]); a table that asks for more does not read here (`None`).
+//! size ([`budget`]); a table that asks for more does not read here (`None`). What is left of
+//! the budget pays for the feature collections ([`Gsub::lookups`]), each record and index they
+//! read; a collection that asks for more gives `None`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -283,9 +285,9 @@ impl<'a> Gsub<'a> {
 
     /// The lookups of the features under the first of `scripts` found and each after it, in
     /// every language system: all features, or those of tag `feature`; `None` where the table
-    /// does not read.
+    /// does not read, or where the records and indices read pass what is left of the budget.
     pub(super) fn lookups(
-        &self,
+        &mut self,
         scripts: &[[u8; 4]],
         feature: Option<[u8; 4]>,
     ) -> Option<BTreeSet<u16>> {
@@ -293,6 +295,7 @@ impl<'a> Gsub<'a> {
         if let Some(tag) = feature {
             let mut filter = BTreeSet::new();
             let count = u16_at(self.data, self.features)?;
+            self.spend(u64::from(count))?;
             for index in 0..count {
                 let at = record(self.features, 6, index)?;
                 if self.data.get(at..at.checked_add(4)?)? == tag.as_slice() {
@@ -307,6 +310,7 @@ impl<'a> Gsub<'a> {
             }
         }
         let count = u16_at(self.data, self.features)?;
+        self.spend(u64::try_from(collection.features.len()).ok()?)?;
         // each feature table once, however many records name it
         let mut tables = BTreeSet::new();
         for &index in &collection.features {
@@ -323,6 +327,7 @@ impl<'a> Gsub<'a> {
         let mut lookups = BTreeSet::new();
         for feature in tables {
             let indices = u16_at(self.data, feature.checked_add(2)?)?;
+            self.spend(u64::from(indices))?;
             for i in 0..indices {
                 lookups.insert(u16_at(self.data, record(feature, 2, i)?.checked_add(2)?)?);
             }
@@ -546,11 +551,12 @@ impl<'a> Gsub<'a> {
 
     /// The script of tag `tag`, found as HarfBuzz finds it (a binary search of the script
     /// list); `Some(None)` where there is none.
-    fn script(&self, tag: [u8; 4]) -> Option<Option<usize>> {
+    fn script(&mut self, tag: [u8; 4]) -> Option<Option<usize>> {
         let key = u32::from_be_bytes(tag);
         let count = i64::from(u16_at(self.data, self.scripts)?);
         let (mut min, mut max) = (0_i64, count.checked_sub(1)?);
         while min <= max {
+            self.spend(1)?;
             let mid = min.checked_add(max)?.checked_div(2)?;
             let at = record(self.scripts, 6, u16::try_from(mid).ok()?)?;
             let found = u32_at(self.data, at)?;
@@ -567,7 +573,7 @@ impl<'a> Gsub<'a> {
 
     /// Collects the features of the script at `script`: its default language system and
     /// each other.
-    fn collect_script(&self, collection: &mut Collection, script: usize) -> Option<()> {
+    fn collect_script(&mut self, collection: &mut Collection, script: usize) -> Option<()> {
         let default = u16_at(self.data, script)?;
         let count = u16_at(self.data, script.checked_add(2)?)?;
         if default == 0 && count == 0 {
@@ -581,6 +587,7 @@ impl<'a> Gsub<'a> {
         if default != 0 {
             self.collect_language(collection, script.checked_add(usize::from(default))?)?;
         }
+        self.spend(u64::from(count))?;
         for index in 0..count {
             let at = record(script, 6, index)?.checked_add(2)?;
             if let Some(language) = self.link(script, at.checked_add(4)?)? {
@@ -591,7 +598,8 @@ impl<'a> Gsub<'a> {
     }
 
     /// Collects the features of the language system at `language`.
-    fn collect_language(&self, collection: &mut Collection, language: usize) -> Option<()> {
+    fn collect_language(&mut self, collection: &mut Collection, language: usize) -> Option<()> {
+        self.spend(1)?;
         let required = u16_at(self.data, language.checked_add(2)?)?;
         let count = u16_at(self.data, language.checked_add(4)?)?;
         if required == NO_REQUIRED_FEATURE && count == 0 {
@@ -602,14 +610,16 @@ impl<'a> Gsub<'a> {
         if visits > MAX_LANGSYS || !collection.languages.insert(language) {
             return Some(());
         }
+        let data = self.data;
         let index =
-            |i: u16| -> Option<u16> { u16_at(self.data, record(language, 2, i)?.checked_add(4)?) };
+            |i: u16| -> Option<u16> { u16_at(data, record(language, 2, i)?.checked_add(4)?) };
         match &mut collection.filter {
             None => {
                 if required != NO_REQUIRED_FEATURE && collection.add_feature_indices(1) {
                     collection.features.insert(required);
                 }
                 if collection.add_feature_indices(u64::from(count)) {
+                    self.spend(u64::from(count))?;
                     for i in 0..count {
                         collection.features.insert(index(i)?);
                     }
@@ -619,6 +629,7 @@ impl<'a> Gsub<'a> {
                 if filter.is_empty() {
                     return Some(());
                 }
+                self.spend(u64::from(count))?;
                 for i in 0..count {
                     let feature = index(i)?;
                     if filter.remove(&feature) {
@@ -635,6 +646,8 @@ impl<'a> Gsub<'a> {
         let kind = u16_at(self.data, at)?;
         let flag = u16_at(self.data, at.checked_add(2)?)?;
         let count = u16_at(self.data, at.checked_add(4)?)?;
+        // each subtable offset read, a null one or an extension skipped too
+        self.spend(u64::from(count))?;
         if flag & USE_MARK_FILTERING_SET != 0 {
             u16_at(self.data, record(at.checked_add(4)?, 2, count)?)?;
         }
@@ -1334,7 +1347,7 @@ mod tests {
             &[(*b"liga", &[0]), (*b"smcp", &[1, 3]), (*b"sups", &[2])],
             &[],
         );
-        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        let mut gsub = Gsub::parse(&table, GLYPHS).unwrap();
         assert_eq!(
             gsub.lookups(&[*b"latn"], None),
             Some(lookups(&[0, 1, 2, 3]))
@@ -1761,6 +1774,76 @@ mod tests {
         assert_eq!(
             glyphs(&gsub.reached_at_most(&lookups(&[0, 1, 7]), &set(&[1]))),
             [1, 2]
+        );
+    }
+
+    /// The review's table of a feature collection past its size: `cyrl`, `grek` and `latn` name
+    /// one script of 2,001 language systems at distinct offsets in an area of `0xFFFF`, each
+    /// listing 65,535 feature indices of `0xFFFF`; the nine feature tags exist and no system
+    /// lists them; the lookup list is empty.
+    #[test]
+    fn a_feature_collection_past_the_table_s_size_does_not_read() {
+        const SYSTEMS: u16 = 2_001;
+        // the header, the script list at 10, the feature list at 30, the lookup list at 90,
+        // the script at 92, the area after it
+        let mut table = words(&[1, 0, 10, 30, 90]);
+        table.extend(words(&[3]));
+        for tag in [b"cyrl", b"grek", b"latn"] {
+            table.extend_from_slice(tag);
+            table.extend(words(&[82]));
+        }
+        table.extend(words(&[9]));
+        for tag in [
+            b"c2cp", b"c2sc", b"ordn", b"pcap", b"sinf", b"smcp", b"subs", b"sups", b"titl",
+        ] {
+            table.extend_from_slice(tag);
+            table.extend(words(&[56]));
+        }
+        table.extend(words(&[0, 0]));
+        table.extend(words(&[0]));
+        let systems = 4 + 6 * SYSTEMS;
+        table.extend(words(&[0, SYSTEMS]));
+        for system in 0..SYSTEMS {
+            table.extend_from_slice(b"dflt");
+            table.extend(words(&[systems + 2 * system]));
+        }
+        table.resize(
+            table.len() + 2 * usize::from(SYSTEMS) + 6 + 2 * 65_535,
+            0xFF,
+        );
+        let mut gsub = Gsub::parse(&table, u16::MAX).unwrap();
+        let start = std::time::Instant::now();
+        assert_eq!(gsub.lookups(&[*b"cyrl"], Some(*b"smcp")), None);
+        println!(
+            "2001 language systems of 65,535 indices, {} bytes: {:?}",
+            table.len(),
+            start.elapsed()
+        );
+    }
+
+    /// The review's lookup list: 10,900 lookups, 7,000 of them distinct, each an extension of
+    /// 65,535 subtables whose offsets are null or name no extension of the first format.
+    #[test]
+    fn a_lookup_list_of_null_offsets_past_its_size_does_not_read() {
+        const NAMED: u16 = 10_900;
+        const DISTINCT: u16 = 7_000;
+        let mut table = words(&[1, 0, 10, 12, 14, 0, 0, NAMED]);
+        let first = 2 + 2 * NAMED;
+        table.extend(words(
+            &(0..NAMED)
+                .map(|named| first + 6 * (named % DISTINCT))
+                .collect::<Vec<_>>(),
+        ));
+        for _ in 0..DISTINCT {
+            table.extend(words(&[EXTENSION, 0, u16::MAX]));
+        }
+        table.resize(table.len() + 2 * 65_535, 0);
+        let start = std::time::Instant::now();
+        assert!(Gsub::parse(&table, u16::MAX).is_none());
+        println!(
+            "10,900 lookups of 65,535 null offsets, {} bytes: {:?}",
+            table.len(),
+            start.elapsed()
         );
     }
 
