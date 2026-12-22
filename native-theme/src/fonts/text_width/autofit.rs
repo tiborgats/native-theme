@@ -20,7 +20,8 @@
 //! one a character files under another stays there, or a feature's style takes it first, which
 //! is not told apart here (not Latin's). A glyph no character files is Latin's where the bounds
 //! of the closures ([`Gsub`]) show that the first style to take it is of the Latin system, and
-//! not Latin's otherwise, also where the face's charmap or `GSUB` does not read. Not followed:
+//! not Latin's otherwise, also where the face's charmap or `GSUB` does not read, and in a face
+//! with a `DMAP` table, whose subtables FreeType reads before the charmap's. Not followed:
 //! the checks FreeType makes of a charmap subtable before it takes it (`FT_VALIDATE_DEFAULT`;
 //! one it drops as broken that ttf-parser reads is taken here, but a format-13 one, read here,
 //! is checked as FreeType checks it) and those HarfBuzz makes of the
@@ -199,9 +200,13 @@ const RANGES: [(u32, u32, u8); 156] = [
     (0x2A700, 0x2EE5D, 86), (0x2F800, 0x2FA1F, 86), (0x30000, 0x3134A, 86), (0x31350, 0x33479, 86),
 ];
 
-// The `cmap` subtable formats FreeType reads (`tt_cmap_classes`); and the one ttf-parser does not.
-const CMAP_FORMATS: [u16; 9] = [0, 2, 4, 6, 8, 10, 12, 13, 14];
+// The `cmap` subtable formats FreeType 2.15.0 reads (`ttcmapc.h`, each of its
+// `TT_CONFIG_CMAP_FORMAT_*` set in `ftoption.h`); the one ttf-parser does not; and the two of
+// variation sequences, which map no character to a glyph (`tt_cmap14_char_index` gives 0, for
+// format 15 too).
+const CMAP_FORMATS: [u16; 10] = [0, 2, 4, 6, 8, 10, 12, 13, 14, 15];
 const CMAP_MIXED: u16 = 8;
+const CMAP_VARIATIONS: [u16; 2] = [14, 15];
 // The many-to-one format, read here: its header's bytes and a group's.
 const CMAP_MANY_TO_ONE: u16 = 13;
 const MANY_TO_ONE_HEADER: usize = 16;
@@ -211,6 +216,7 @@ const PLATFORM_UNICODE: u16 = 0;
 const PLATFORM_ISO: u16 = 2;
 const PLATFORM_WINDOWS: u16 = 3;
 const UNICODE_32: u16 = 4;
+const UNICODE_FULL: u16 = 6;
 const WINDOWS_UNICODE: u16 = 1;
 const WINDOWS_UCS_4: u16 = 10;
 
@@ -230,8 +236,13 @@ impl Coverage {
     pub(super) fn new(face: &Face<'_>) -> Self {
         let count = face.number_of_glyphs();
         let cmap = face.raw_face().table(Tag::from_bytes(b"cmap"));
+        // FreeType 2.15.0 maps characters through a `DMAP` table's subtables before the
+        // charmap's (`ttload.c` `tt_face_load_cmap`, `ttcmap.c` `tt_face_build_dmaps`), which
+        // this does not read
+        let dmap = face.raw_face().table(Tag::from_bytes(b"DMAP")).is_some();
         Self {
             characters: cmap
+                .filter(|_| !dmap)
                 .and_then(|cmap| characters(cmap, count))
                 .unwrap_or_default(),
             closures: OnceLock::new(),
@@ -260,10 +271,13 @@ fn latin_style(style: u8) -> bool {
 }
 
 /// The style a character files each of a face's `count` glyphs under, through the Unicode
-/// charmap of its `cmap` table `data` that FreeType chooses (`find_unicode_charmap`: from the
-/// last subtable back, the first of UCS-4, else the first of any Unicode encoding); `None`
-/// where the face has none or it does not read, or a subtable FreeType might take does not
-/// read.
+/// charmap of its `cmap` table `data` that FreeType 2.15.0 chooses (`ftobjs.c`
+/// `find_unicode_charmap`, among the subtables of a format it reads whose platform and encoding
+/// `sfobjs.c` `sfnt_find_encoding` gives as Unicode: from the last subtable back, the first of
+/// UCS-4, Windows' encoding 10, Unicode's encoding 4, or Unicode's encoding 6 of format 13, of
+/// any format; else, from the last back again, the first not of format 14 or 15); `None` where
+/// the face has none or it does not read, or a subtable FreeType might take does not read. A
+/// charmap of format 14 or 15 files no glyph.
 ///
 /// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
 /// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
@@ -292,7 +306,10 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
         };
         if is_unicode && CMAP_FORMATS.contains(&format) {
             let ucs_4 = (platform == PLATFORM_WINDOWS && encoding == WINDOWS_UCS_4)
-                || (platform == PLATFORM_UNICODE && encoding == UNICODE_32);
+                || (platform == PLATFORM_UNICODE && encoding == UNICODE_32)
+                || (platform == PLATFORM_UNICODE
+                    && encoding == UNICODE_FULL
+                    && format == CMAP_MANY_TO_ONE);
             unicode.push((index, ucs_4, format, offset));
         }
     }
@@ -300,9 +317,17 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
         .iter()
         .rev()
         .find(|&&(_, ucs_4, _, _)| ucs_4)
-        .or_else(|| unicode.last())?;
+        .or_else(|| {
+            unicode
+                .iter()
+                .rev()
+                .find(|&&(_, _, format, _)| !CMAP_VARIATIONS.contains(&format))
+        })?;
     if format == CMAP_MIXED {
         return None;
+    }
+    if CMAP_VARIATIONS.contains(&format) {
+        return Some(vec![None; usize::from(count)]);
     }
     if format == CMAP_MANY_TO_ONE {
         return many_to_one(data.get(offset..)?, count);
@@ -602,6 +627,88 @@ mod tests {
         // character 0xFFFF maps glyph 0x10000, past a 16-bit glyph id
         let wide = characters(&cmap, u16::MAX).unwrap();
         assert_eq!(wide.len(), usize::from(u16::MAX));
+    }
+
+    /// FreeType maps characters through a `DMAP` table before the charmap: a face with one
+    /// files no glyph by its characters here (Fira Mono, its `DSIG` table renamed).
+    #[test]
+    fn a_face_with_a_dmap_table_files_no_glyph_by_characters() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
+        let mut data = std::fs::read(path).expect("the fixture face");
+        assert_eq!(&data[12..16], b"DSIG");
+        data[12..16].copy_from_slice(b"DMAP");
+        let face = Face::parse(&data, 0).unwrap();
+        let coverage = Coverage::new(&face);
+        assert!(coverage.characters.is_empty());
+        let glyph = face.glyph_index('A').unwrap().0;
+        assert!(!coverage.latin(glyph, face.raw_face().table(Tag::from_bytes(b"GSUB"))));
+    }
+
+    /// A `cmap` of `subtables`, each its platform, its encoding and its bytes.
+    fn cmap_of(subtables: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
+        let count = u16::try_from(subtables.len()).unwrap();
+        let mut cmap = super::super::gsub::build::words(&[0, count]);
+        let mut offset = 4 + 8 * subtables.len();
+        for (platform, encoding, bytes) in subtables {
+            cmap.extend(super::super::gsub::build::words(&[*platform, *encoding]));
+            cmap.extend(u32::try_from(offset).unwrap().to_be_bytes());
+            offset += bytes.len();
+        }
+        for (_, _, bytes) in subtables {
+            cmap.extend(bytes);
+        }
+        cmap
+    }
+
+    /// A subtable of `format`, 12 or 13, mapping 'A' to `glyph`.
+    fn mapping_a(format: u16, glyph: u32) -> Vec<u8> {
+        let mut subtable = super::super::gsub::build::words(&[format, 0]);
+        for word in [28, 0, 1, 0x41, 0x41, glyph] {
+            subtable.extend(u32::to_be_bytes(word));
+        }
+        subtable
+    }
+
+    /// A subtable of variation sequences, of format 14 or 15, of none.
+    fn variations(format: u16) -> Vec<u8> {
+        let mut subtable = super::super::gsub::build::words(&[format]);
+        subtable.extend(u32::to_be_bytes(10));
+        subtable.extend(u32::to_be_bytes(0));
+        subtable
+    }
+
+    /// The charmap is the one FreeType 2.15.0's `find_unicode_charmap` chooses: from the last
+    /// subtable back the first of UCS-4, Unicode's encoding 6 counted as such only in format
+    /// 13; else from the last back the first not of format 14 or 15. Format 14 or 15 chosen as
+    /// UCS-4 files no glyph.
+    #[test]
+    fn the_charmap_is_the_one_freetype_chooses() {
+        let filed_a = |subtables: &[(u16, u16, Vec<u8>)]| {
+            let filed = characters(&cmap_of(subtables), 10).unwrap();
+            assert!(filed.iter().filter(|style| style.is_some()).count() <= 1);
+            filed.iter().position(|&style| style == Some(57))
+        };
+        let full_13 = (0, 6, mapping_a(13, 2));
+        let full_12 = (0, 6, mapping_a(12, 2));
+        let windows = (3, 1, mapping_a(12, 3));
+        let ucs_4 = (3, 10, mapping_a(12, 4));
+        assert_eq!(filed_a(&[full_13.clone(), windows.clone()]), Some(2));
+        assert_eq!(filed_a(&[full_12.clone(), windows.clone()]), Some(3));
+        assert_eq!(filed_a(&[windows.clone(), full_12]), Some(2));
+        assert_eq!(filed_a(&[ucs_4.clone(), full_13, windows.clone()]), Some(2));
+        assert_eq!(filed_a(&[ucs_4.clone(), windows.clone()]), Some(4));
+        for format in [14, 15] {
+            assert_eq!(
+                filed_a(&[windows.clone(), (0, 5, variations(format))]),
+                Some(3)
+            );
+            assert_eq!(
+                filed_a(&[(3, 10, variations(format)), windows.clone()]),
+                None
+            );
+        }
+        assert_eq!(characters(&cmap_of(&[(0, 5, variations(14))]), 10), None);
     }
 
     /// A `cmap` of one (3, 10) format-13 subtable of `groups`, each its first and last
