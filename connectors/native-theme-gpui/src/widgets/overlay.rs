@@ -30,7 +30,7 @@ use native_theme::{
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
 use super::frame::{Fade, Motion};
-use super::named_icon::{ByName, Named, icon_size, named_icon};
+use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area};
 use crate::{Mapped, Unmapped};
 
@@ -924,12 +924,13 @@ fn close_button(
     cx: &mut App,
 ) -> AnyElement {
     let size = icon_size(true, window, cx);
-    let mut named = |name| named_icon(Named::File(ByName(name)), size, window, cx);
+    let own = on_a_button(ButtonQuery::default(), true, cx);
+    let mut named = |name| named_icon(Named::File(ByName(name)), size, own, window, cx);
     let icon = match (named("window-close-symbolic"), named("window-close")) {
         (Some(rest), Some(over)) => Some(swapped(rest, over, size)),
         (one, other) => one
             .or(other)
-            .or_else(|| named_icon(Named::Role(IconRole::WindowClose), size, window, cx)),
+            .or_else(|| named_icon(Named::Role(IconRole::WindowClose), size, own, window, cx)),
     };
     let icon = match icon {
         Some(icon) => ButtonIcon::from(icon),
@@ -1408,7 +1409,8 @@ fn row_button(
             .and_then(|t| t.look(|r| ButtonLook::of(r, query, false)))
             .and_then(|look| look.icon_size)
             .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
-        named_icon(Named::File(ByName(name)), size, window, cx)
+        let own = on_a_button(query, false, cx);
+        named_icon(Named::File(ByName(name)), size, own, window, cx)
     });
     div()
         .flex_none()

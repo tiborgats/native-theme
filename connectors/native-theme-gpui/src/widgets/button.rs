@@ -298,7 +298,11 @@ fn label_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_them
 }
 
 /// The icon at `query`, as [`body_at`].
-fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::IconStyle {
+pub(super) fn icon_at(
+    r: &ResolvedTheme,
+    query: ButtonQuery,
+    toolbar: bool,
+) -> native_theme::IconStyle {
     if toolbar {
         r.toolbar.button_icon(query.state)
     } else {

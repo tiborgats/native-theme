@@ -450,6 +450,65 @@ mod icons {
             }
         }
     }
+
+    /// A message's icon in its own colours is drawn as `message.icon`
+    /// states: in the grey of each colour, at its opacity (K224's rule).
+    #[test]
+    fn a_messages_icon_takes_its_stated_greys_and_opacity() {
+        use native_theme::{
+            Color, IconPatch, IconRenderingMode, MessageRule, Paint, PartPatch, ThemePatch,
+        };
+
+        use super::super::disabled::{no_gpu, pixels};
+        const NAME: &str =
+            "widgets::tests::status::icons::a_messages_icon_takes_its_stated_greys_and_opacity";
+        if no_gpu() {
+            return;
+        }
+        if !in_child() {
+            let ran = run(NAME, Child::kde("dialogs"), |icons| {
+                write_scalable_theme(icons, "dialogs", &[("dialog-information", DIALOG)])
+            });
+            assert!(ran.is_ok(), "{ran:?}");
+            return;
+        }
+        let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
+        let red = Color::from_srgb8(0xda, 0x44, 0x53, 0xff);
+        let grey = native_theme::icons::gray(red).to_srgb8()[0];
+        let want = ((u16::from(grey) + 0xff) as f32 / 2.0).round() as u8;
+        let drawn = |greys: bool| {
+            let mut r = kde(&ThemeContext::light());
+            r.icons.theme = Some("dialogs".to_owned().into());
+            let icon = IconPatch::new()
+                .rendering_mode(IconRenderingMode::Grayscale)
+                .opacity(0.5);
+            let rule = MessageRule::new().container(PartPatch::new().fill(Paint::Solid(white)));
+            r.apply_patch(&ThemePatch::new().message(match greys {
+                true => rule.icon(icon),
+                false => rule,
+            }));
+            let at = pixels(
+                &r,
+                false,
+                None,
+                Box::new(|_, _| Message::new("m", StatusKind::Information, "").into_any_element()),
+            );
+            // The icon's middle column, 1 + 8 + 11 from the message's edge.
+            (0..120).map(|y| at(20, y)).collect::<Vec<_>>()
+        };
+        let reddish = |p: &[u8; 3]| p[0] > p[1].saturating_add(40);
+        assert!(
+            drawn(false).iter().any(reddish),
+            "the icon is red unpatched"
+        );
+        let column = drawn(true);
+        assert!(!column.iter().any(reddish), "{column:02x?}");
+        let close = |p: &&[u8; 3]| p.iter().all(|c| c.abs_diff(want) <= 2);
+        assert!(
+            column.iter().filter(close).count() >= 16,
+            "#{want:02x} grey at half: {column:02x?}"
+        );
+    }
 }
 
 /// A message's title stands above its text, and its close button, a Tab

@@ -16,8 +16,9 @@ use native_theme::icons::IconRole;
 use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
 
 use super::frame::padding_inside;
-use super::named_icon::{ByName, Named, icon_size, named_icon};
+use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{Button, ButtonIcon, LabelFont, PartFrame, ThemeSource};
+use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
 
 /// The padding a message's theme leaves unstated, top, right, bottom, left:
@@ -43,6 +44,8 @@ struct Look {
     colour: Hsla,
     font: LabelFont,
     icon: Pixels,
+    /// How the icon, in its own colours, is drawn.
+    own: OwnColours,
     gap: Pixels,
 }
 
@@ -70,6 +73,7 @@ impl Look {
             colour: crate::text_color(&label, "message.label.color")?,
             font: LabelFont::of(&label, r.typography.line_height_multiplier, "message.label")?,
             icon: size,
+            own: OwnColours::of(&icon),
             gap,
         })
     }
@@ -164,8 +168,9 @@ impl RenderOnce for Message {
             return self.fallback();
         };
         let role = IconRole::for_message(self.kind);
-        let icon = named_icon(Named::Role(role), look.icon, window, cx).or_else(|| {
-            crate::icons::icon_name(role).map(|name| ButtonIcon::from(name).drawn(look.icon))
+        let icon = named_icon(Named::Role(role), look.icon, look.own, window, cx).or_else(|| {
+            crate::icons::icon_name(role)
+                .map(|name| ButtonIcon::from(name).drawn_as(look.icon, look.own, false))
         });
         let close = self
             .on_close
@@ -251,8 +256,9 @@ pub(super) fn flat_tool(
     window: &mut Window,
     cx: &mut App,
 ) -> Button {
-    let icon = named_icon(Named::File(ByName(file)), size, window, cx)
-        .or_else(|| named_icon(Named::Role(IconRole::WindowClose), size, window, cx));
+    let own = on_a_button(ButtonVariant::Flat.into(), false, cx);
+    let icon = named_icon(Named::File(ByName(file)), size, own, window, cx)
+        .or_else(|| named_icon(Named::Role(IconRole::WindowClose), size, own, window, cx));
     let icon = match icon {
         Some(icon) => ButtonIcon::from(icon),
         None => ButtonIcon::from(gpui_component::IconName::WindowClose),

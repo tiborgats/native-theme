@@ -471,20 +471,11 @@ fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
 /// Component's chevron `name` at `side` where given: the theme's icon set's
 /// where an installed `WidgetIcons` handle serves it, a picture as an image
 /// in its own colours (`WidgetIcons::icon`), else component's glyph.
-#[cfg(feature = "svg-rasterize")]
 fn chevron(name: IconName, side: Option<f32>) -> gpui::AnyElement {
     match side {
         Some(side) => crate::icons::WidgetIcons::icon(name, px(side)).into_any_element(),
         None => Icon::new(name).into_any_element(),
     }
-}
-
-/// Component's chevron `name` at `side` where given.
-#[cfg(not(feature = "svg-rasterize"))]
-fn chevron(name: IconName, side: Option<f32>) -> gpui::AnyElement {
-    Icon::new(name)
-        .when_some(side, |icon, side| icon.with_size(Size::Size(px(side))))
-        .into_any_element()
 }
 
 impl Steps {

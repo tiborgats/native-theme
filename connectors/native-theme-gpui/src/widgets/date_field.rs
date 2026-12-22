@@ -21,13 +21,13 @@ use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
 use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, StyledExt as _};
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
-use native_theme::{ListQuery, ResolvedTheme, WidgetState};
+use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
 use super::frame::{FramePointer, pointer_area};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
-use super::named_icon::{ByName, Named, icon_size, named_icon};
+use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::popup::{Close, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
@@ -1048,7 +1048,8 @@ fn turn(
         (false, true) => "arrow-right-double",
         (false, false) => "arrow-right",
     };
-    let icon = match named_icon(Named::File(ByName(file)), size, window, cx) {
+    let own = on_a_button(ButtonQuery::default(), true, cx);
+    let icon = match named_icon(Named::File(ByName(file)), size, own, window, cx) {
         Some(icon) => ButtonIcon::from(icon),
         None if turn.years => return None,
         None => {
@@ -1466,7 +1467,9 @@ fn bottom(
 ) -> impl IntoElement + use<> {
     let size = icon_size(false, window, cx);
     let words = state.read(cx).locale.words.clone();
-    let today = named_icon(Named::File(ByName("go-jump-today")), size, window, cx).map(|icon| {
+    let own = on_a_button(ButtonQuery::default(), false, cx);
+    let today = named_icon(Named::File(ByName("go-jump-today")), size, own, window, cx);
+    let today = today.map(|icon| {
         let state = state.clone();
         Button::new("native-today")
             .icon(icon)
