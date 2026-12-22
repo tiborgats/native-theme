@@ -11678,6 +11678,79 @@ fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext)
     }
 }
 
+/// K269: under kde-breeze the Overlays page's Dialog stands at
+/// `Math.round((room − size) / 2)` in the window's room on each axis, a
+/// whole logical pixel with the half rounded up, and its title beside the
+/// close button at `Math.round((34 − 25) / 2)`, 5, below the button's top,
+/// at scales 1 and 2, in windows whose spare room is odd and even.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_overlays_dialog_stands_on_whole_pixels_as_kirigamis(app: &mut TestAppContext) {
+    let half_up = |spare: f32| (spare / 2.0 + 0.5).floor();
+    let mut odd = [false; 2];
+    for scale in [1.0_f32, 2.0] {
+        for extra in [0.0, 1.0] {
+            let area = size(
+                TALL_WINDOW.width + px(extra),
+                TALL_WINDOW.height + px(extra),
+            );
+            let (showcase, _root, mut cx) = open(app, area);
+            without_motion(&mut cx);
+            use_preset(&mut cx, &showcase, "kde-breeze");
+            cx.simulate_scale_factor_change(scale);
+            show(&mut cx, &showcase, Page::Overlays);
+            click(&mut cx, OVERLAYS_DIALOG_TRIGGER);
+            draw(&mut cx);
+            draw(&mut cx);
+            let panel = bounds_of(&mut cx, "native-dialog-0");
+            let room = cx.update(|window, _| {
+                let edge = gpui_component::window_paddings(window);
+                let view = window.viewport_size();
+                Bounds {
+                    origin: point(edge.left, edge.top),
+                    size: size(
+                        view.width - edge.left - edge.right,
+                        view.height - edge.top - edge.bottom,
+                    ),
+                }
+            });
+            let axes = [
+                (
+                    room.size.width,
+                    panel.size.width,
+                    panel.left() - room.left(),
+                ),
+                (
+                    room.size.height,
+                    panel.size.height,
+                    panel.top() - room.top(),
+                ),
+            ];
+            for (axis, (room, own, at)) in axes.into_iter().enumerate() {
+                let spare = f32::from(room) - f32::from(own);
+                if spare.rem_euclid(2.0) == 1.0 {
+                    odd[axis] = true;
+                }
+                assert_eq!(
+                    f32::from(at),
+                    half_up(spare),
+                    "at {scale} in {area:?}, axis {axis}: {panel:?}"
+                );
+            }
+            let close = bounds_of(&mut cx, "native-dialog-close");
+            let title = bounds_of(&mut cx, "native-dialog-title");
+            let spare = f32::from(close.size.height - title.size.height);
+            assert_eq!(spare, 9.0, "at {scale}: {close:?}, {title:?}");
+            assert_eq!(
+                f32::from(title.top() - close.top()),
+                half_up(spare),
+                "at {scale}"
+            );
+        }
+    }
+    assert_eq!(odd, [true, true], "an odd spare on each axis");
+}
+
 /// The showcase applies the theme's dialog entrance and tooltip delay, and
 /// says so: under kde-breeze, which states both, the Overlays page's Dialog
 /// and AlertDialog record `geometry::dialog_entrance` and a toolbar Button's

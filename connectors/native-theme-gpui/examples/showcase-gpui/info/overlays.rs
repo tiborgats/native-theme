@@ -948,7 +948,7 @@ pub fn drawn_dialog(
         .config(
             "placement",
             if look.centred {
-                "in the middle of the window, as dialog.placement states"
+                "in the middle of the window, as dialog.placement states, on a whole logical pixel with an odd spare pixel left of it and above it, as Kirigami places its panel; the title beside the close button likewise, its odd pixel above (kde-more.md K269)"
             } else {
                 "a tenth of the window down, as gpui-component's: the theme states no dialog.placement"
             },

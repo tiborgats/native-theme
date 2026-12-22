@@ -1420,6 +1420,93 @@ fn kdes_header_and_footer_count_from_the_panels_outer_edge(cx: &mut TestAppConte
     }
 }
 
+/// `Math.round(spare / 2)`: a whole logical pixel, the half rounded up.
+fn half_up(spare: f32) -> f32 {
+    (spare / 2.0 + 0.5).floor()
+}
+
+/// K269 (3): a centred panel stands at `Math.round((parent − size) / 2)`
+/// on each axis, a whole logical pixel with the half rounded up, at scales
+/// 1 and 2, in windows whose spare room is odd on each axis and even.
+#[gpui::test]
+fn a_centred_panel_stands_on_a_whole_pixel_the_half_rounded_up(cx: &mut TestAppContext) {
+    let r = kde();
+    assert_eq!(
+        r.dialog.placement,
+        Some(native_theme::DialogPlacement::Centered)
+    );
+    install(cx, &r);
+    let mut odd = [false; 2];
+    for scale in [1.0, 2.0] {
+        for area in [size(px(1000.), px(800.)), size(px(1001.), px(801.))] {
+            let (mut window, _) = root_window(cx, area);
+            window.simulate_scale_factor_change(scale);
+            open(&mut window, |dialog| sample(dialog, 40.));
+            settle(&mut window);
+            let panel = bounds(&mut window, "native-dialog-0");
+            let view = viewport(&mut window);
+            let axes = [
+                (
+                    view.size.width,
+                    panel.size.width,
+                    panel.left() - view.left(),
+                ),
+                (
+                    view.size.height,
+                    panel.size.height,
+                    panel.top() - view.top(),
+                ),
+            ];
+            for (axis, (room, own, at)) in axes.into_iter().enumerate() {
+                let spare = f32::from(room) - f32::from(own);
+                if spare.rem_euclid(2.0) == 1.0 {
+                    odd[axis] = true;
+                }
+                assert_eq!(
+                    f32::from(at),
+                    half_up(spare),
+                    "at {scale} in {area:?}, axis {axis}: {panel:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(odd, [true, true], "an odd spare on each axis");
+}
+
+/// K269 (4): beside the close button the title, 25 high in the close
+/// button's row of 34, stands with the odd pixel above it, at y 13 from the
+/// panel's outer top (8, then 5), at scales 1 and 2; K255's 8 without the
+/// close button.
+#[gpui::test]
+fn the_title_beside_the_close_button_has_the_odd_pixel_above(cx: &mut TestAppContext) {
+    for scale in [1.0, 2.0] {
+        for closable in [true, false] {
+            let (mut cx, _) = themed(cx, &kde());
+            cx.simulate_scale_factor_change(scale);
+            open(&mut cx, move |dialog| {
+                sample(dialog, 40.).closable(closable)
+            });
+            settle(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let title = bounds(&mut cx, "native-dialog-title");
+            assert_eq!(title.size.height, px(25.), "at {scale}");
+            let top = if closable {
+                let close = bounds(&mut cx, "native-dialog-close");
+                assert_eq!(close.size.height, px(34.), "at {scale}");
+                assert_eq!(close.top() - panel.top(), px(8.), "at {scale}");
+                13.0
+            } else {
+                8.0
+            };
+            assert_eq!(
+                title.top() - panel.top(),
+                px(top),
+                "at {scale}, closable {closable}"
+            );
+        }
+    }
+}
+
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right.
 #[gpui::test]

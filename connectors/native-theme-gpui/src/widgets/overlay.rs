@@ -4,6 +4,7 @@
 //! opened after it, and gpui-component's own overlays with the same title,
 //! body and buttons where there is none.
 
+mod centred;
 mod sheet;
 mod toast;
 
@@ -11,10 +12,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Context, Decorations, Div, Edges, Empty, Entity, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce,
-    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, WindowControlArea, div, point, prelude::FluentBuilder as _, px,
+    AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Div, Edges, Empty, Entity,
+    FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, Length, MouseButton,
+    ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size, Stateful,
+    StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
+    div, point, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::{GlobalState, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
@@ -27,6 +29,8 @@ use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonOrder, DialogEntranceStyle, DialogPlacement,
     PartStated, PartStyle, ResolvedTheme,
 };
+
+use centred::Centred;
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
 use super::frame::{Fade, Motion};
@@ -1191,6 +1195,15 @@ impl DialogLayer {
             })
             .backdrop(scrim);
         if look.centred {
+            // The window's room, the panel at its start until placed.
+            let room = Style {
+                display: Display::Flex,
+                align_items: Some(AlignItems::FlexStart),
+                size: gpui::size(relative(1.0).into(), relative(1.0).into()),
+                ..Style::default()
+            };
+            // Placed by its box at rest: its rise moves it from there.
+            let panel = Centred::new(div().flex().flex_none().child(panel), room, true, true);
             return Some(base.popup(panel).into_any_element());
         }
         let down = f32::from(view.height) / 10.0 + lower;
@@ -1304,39 +1317,48 @@ impl Panel<'_> {
             })
         };
 
-        let header =
-            header.then(|| {
-                let close = closes.then(|| {
-                    let (id, act) = ("native-dialog-close", self.reject.clone());
-                    div()
-                        .flex_none()
-                        .tab_group()
-                        .tab_index(2)
-                        .key_context(keys::CLOSE)
-                        .child(close_button(id, close_label, true, true, act, window, cx))
-                });
-                padded(div(), first)
-                    .relative()
+        let header = header.then(|| {
+            let close = closes.then(|| {
+                let (id, act) = ("native-dialog-close", self.reject.clone());
+                div()
                     .flex_none()
-                    .flex()
-                    .flex_row_dir(cx)
-                    .items_center()
-                    .child(
-                        look.title
-                            .text()
-                            .debug_selector(|| "native-dialog-title".into())
-                            .when_some(look.title_colour, |text, colour| text.text_color(colour))
-                            .flex_grow(1.0)
-                            .flex_shrink(1.0)
-                            .min_w_0()
-                            .truncate()
-                            .children(title.map(|title| {
-                                super::paragraph::paragraph(title, look.title.line_gap)
-                            })),
-                    )
-                    .children(close)
-                    .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
+                    .tab_group()
+                    .tab_index(2)
+                    .key_context(keys::CLOSE)
+                    .child(close_button(id, close_label, true, true, act, window, cx))
             });
+            let title = look
+                .title
+                .text()
+                .debug_selector(|| "native-dialog-title".into())
+                .when_some(look.title_colour, |text, colour| text.text_color(colour))
+                .min_w_0()
+                .truncate()
+                .children(
+                    title.map(|title| super::paragraph::paragraph(title, look.title.line_gap)),
+                );
+            // The title's own column, the row's height, as wide as the
+            // room beside the close button.
+            let column = Style {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Column,
+                align_items: Some(AlignItems::Stretch),
+                align_self: Some(AlignItems::Stretch),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_size: gpui::size(px(0.0).into(), Length::Auto),
+                ..Style::default()
+            };
+            padded(div(), first)
+                .relative()
+                .flex_none()
+                .flex()
+                .flex_row_dir(cx)
+                .items_center()
+                .child(Centred::new(title, column, false, true))
+                .children(close)
+                .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
+        });
         let content = look
             .body
             .text()
