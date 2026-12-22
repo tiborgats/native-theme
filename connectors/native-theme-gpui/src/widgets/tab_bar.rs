@@ -883,18 +883,13 @@ impl RenderOnce for TabBar {
         }
         super::inert::keep_focus_out(&row_focus, disabled, window, cx);
         let focused = focused.filter(|_| !disabled);
-        let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
-        if *last.read(cx) != focused {
-            last.update(cx, |v, _| *v = focused);
-            if let Some(ix) = focused {
-                scroll.scroll_to_item(ix);
-            }
-        }
         // The bar first shown, a change of the current tab, from anywhere,
         // of the strip's width or of the tabs scrolls the current tab just
         // into view, as `QTabBar` does in `setCurrentIndex`, `showEvent`,
         // `resizeEvent` and `QTabBarPrivate::refresh` (qtbase v6.12.1
-        // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`).
+        // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`); the focus moved to
+        // a tab in the same frame scrolls to that tab after it, the strip's
+        // first width being taken while it is laid out.
         let selected = self.selected;
         let shown = Shown {
             selected,
@@ -906,6 +901,13 @@ impl RenderOnce for TabBar {
             current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() {
                 scroll.scroll_to_item(selected);
+            }
+        }
+        let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
+        if *last.read(cx) != focused {
+            last.update(cx, |v, _| *v = focused);
+            if let Some(ix) = focused {
+                scroll.scroll_to_item(ix);
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
