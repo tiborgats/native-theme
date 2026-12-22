@@ -223,10 +223,12 @@ impl Element for Layered {
 /// device pixel, with a cell-selecting table's strip of row headers
 /// (`TableState::cell_selectable`, `TableState::row_header`), and the
 /// table's box after its last column (`TableDelegate::render_last_empty_col`)
-/// is none. The table is drawn as given: a border of its own
-/// (`DataTable::bordered`, on by default) would take room from the
-/// columns, so it is given none, and the place draws one round the room
-/// where asked ([`TablePlace::bordered`]).
+/// is none. The table is drawn as given, and the place cannot take a border
+/// of its own away: the caller gives it none, `DataTable::bordered(false)`
+/// (gpui-component's default is `true`). A bordered table lays its columns
+/// inside its 1 px line, so a box that ends at the last column is 2 px too
+/// narrow for them and the table scrolls by as much. The place draws component's border round the
+/// room where asked ([`TablePlace::bordered`]).
 ///
 /// Right to left, with a column or a cell selected, or nothing in a table
 /// that selects columns and not rows, Home moves to the application's
