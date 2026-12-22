@@ -11957,6 +11957,57 @@ fn the_current_item_s_focus_rectangle_is_breeze_s() {
     }
 }
 
+/// The focus rectangle on a disabled current item (kde-more.md K275 (1), (5), measured): in a
+/// focused view, on an unselected disabled item, K267's line in the Disabled group's
+/// Window.lighter(110), #222528 in dark and #fafcfe in light, in a list and a table alike; with
+/// `SELECTED`, or without the focus, none; an enabled item's line unchanged.
+#[test]
+fn a_disabled_current_item_s_focus_rectangle_is_breeze_s() {
+    // The line is the held `list_selected_disabled_hover`, lightened by the hover's factor.
+    assert_eq!(LIST_ITEM_FOCUS_LIGHTER, LIST_SELECTED_HOVER_LIGHTER);
+    let disabled = WidgetState::DISABLED;
+    for (theme, [enabled, measured]) in both_schemes()
+        .iter()
+        .zip([[0xffffff, 0xfafcfe], [0x23262a, 0x222528]])
+    {
+        let scheme = theme.context.scheme;
+        for variant in [ListVariant::Plain, ListVariant::Table] {
+            let item_focus = |state| theme.list.item_focus(ListQuery::from(variant).state(state));
+            let shown = item_focus(WidgetState::FOCUSED);
+            assert_eq!(shown.stroke, pen_line(1.0, hex(enabled)), "{scheme:?}");
+            let part = item_focus(WidgetState::FOCUSED | disabled);
+            let line = pen_line(1.0, hex(measured));
+            assert_eq!(part.stroke, line, "{scheme:?} {variant:?}");
+            assert_eq!(
+                part,
+                PartStyle {
+                    stroke: line,
+                    ..shown
+                },
+                "{scheme:?} {variant:?}"
+            );
+            for state in [
+                WidgetState::FOCUS_VISIBLE | disabled,
+                WidgetState::FOCUSED | disabled | WidgetState::HOVER,
+            ] {
+                assert_eq!(item_focus(state), part, "{scheme:?} {variant:?} {state:?}");
+            }
+            for state in [
+                WidgetState::FOCUSED | disabled | WidgetState::SELECTED,
+                disabled,
+            ] {
+                let none = item_focus(state);
+                assert_eq!(
+                    none.stroke,
+                    Stroke::None,
+                    "{scheme:?} {variant:?} {state:?}"
+                );
+                assert!(none.stated.contains(PartStated::STROKE));
+            }
+        }
+    }
+}
+
 /// K267's cells, `[left, top, right, bottom]` inclusive, and the rectangle
 /// measured in each: a framed list's row 1, an unframed list's row 0, a
 /// tree's cell (1, 0) and a table's cell (1, 1).
