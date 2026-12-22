@@ -1219,7 +1219,7 @@ mod menu;
 
 pub use menu::{
     ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
-    MenuPartBounds, NativeContextMenu,
+    MenuPartBounds, NativeContextMenu, RowIconPaint,
 };
 
 // Drop-down lists (0.8.3 spec, the gpui part, G8).

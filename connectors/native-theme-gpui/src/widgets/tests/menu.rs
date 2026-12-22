@@ -1139,9 +1139,9 @@ fn a_disabled_rows_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
         b.item(
             MenuItem::new("Gone")
                 .disabled(true)
-                .icon_drawn(move |size, colour| {
-                    seen.set(colour);
-                    div().size(size).into_any_element()
+                .icon_drawn(move |paint| {
+                    seen.set(paint.colour);
+                    div().size(paint.size).into_any_element()
                 }),
         )
     });
@@ -1159,6 +1159,52 @@ fn a_disabled_rows_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
             .all(|(got, want)| got.abs_diff(want) <= 1)),
         "{got:02x?} where {want:02x?} was measured"
     );
+}
+
+/// An icon the application draws is handed the whole of `menu.icon` at the
+/// row's state: on a disabled row of kde-breeze an icon in its own colours
+/// is drawn in its greys at the stated opacity (K224), on an enabled one as
+/// it is.
+#[gpui::test]
+fn a_drawn_icon_is_handed_its_rows_icon_style(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let off = r.menu.icon(WidgetState::DISABLED);
+    assert!(
+        off.stated
+            .contains(native_theme::IconStated::RENDERING_MODE)
+            && off.rendering_mode == native_theme::IconRenderingMode::Grayscale,
+        "K224: kde-breeze's disabled row's icon is grey"
+    );
+    for disabled in [true, false] {
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        let handed: Rc<RefCell<Option<crate::widgets::RowIconPaint>>> = Rc::default();
+        let seen = handed.clone();
+        open(cx, &stage, |b| {
+            b.item(
+                MenuItem::new("Gone")
+                    .disabled(disabled)
+                    .icon_drawn(move |paint| {
+                        *seen.borrow_mut() = Some(paint.clone());
+                        div().size(paint.size).into_any_element()
+                    }),
+            )
+        });
+        let paint = handed.borrow().clone();
+        let style = if disabled {
+            off.clone()
+        } else {
+            r.menu.icon(WidgetState::NONE)
+        };
+        assert!(
+            paint.as_ref().is_some_and(|paint| paint.style == style
+                && paint.gray == disabled
+                && paint.opacity
+                    == (style.stated.contains(native_theme::IconStated::OPACITY)
+                        && style.opacity.is_finite())
+                    .then_some(style.opacity)),
+            "disabled {disabled}: {paint:?}"
+        );
+    }
 }
 
 /// At text scale 1 and 2 each row holds its text: the text lies inside the

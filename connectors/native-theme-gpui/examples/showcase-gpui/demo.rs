@@ -12179,9 +12179,9 @@ pub(crate) fn menu_rows(
             built.into_iter().fold(b, |b, (label, glyph)| {
                 let item = widgets::MenuItem::new(label).action(Box::new(gpui::NoAction));
                 b.item(match glyph {
-                    Some(glyph) => item.icon_drawn(move |size, colour| {
-                        let glyph = glyph.clone().with_size(Size::Size(size));
-                        match colour {
+                    Some(glyph) => item.icon_drawn(move |paint| {
+                        let glyph = glyph.clone().with_size(Size::Size(paint.size));
+                        match paint.colour {
                             Some(colour) => glyph.text_color(colour),
                             None => glyph,
                         }

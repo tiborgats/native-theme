@@ -24,8 +24,8 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::{
-    IconStated, MarkShape, MenuCheckStyle, MenuSection, PartStated, PartStyle, ResolvedTheme,
-    TextStated, TextStyle, WidgetState,
+    IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated, PartStyle,
+    ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -53,23 +53,60 @@ impl Check {
     }
 }
 
-/// A row's icon: an svg [`Icon`], or what the application draws at the
-/// menu's icon size in the icon's colour.
+/// How a row's icon the application draws ([`MenuItem::icon_drawn`]) is
+/// painted at the row's state: `menu.icon` at that state.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct RowIconPaint {
+    /// The menu's icon size.
+    pub size: Pixels,
+    /// The colour of an icon of one colour: `menu.icon`'s where stated, else
+    /// the row's text's, in its grey where the icon states `Grayscale`, at
+    /// the icon's opacity; `None` where neither is known.
+    pub colour: Option<Hsla>,
+    /// Whether an icon in its own colours is drawn in its greys (the icon
+    /// states `Grayscale`, as kde-breeze's disabled row does, K224).
+    pub gray: bool,
+    /// The opacity an icon in its own colours is drawn at, where stated.
+    pub opacity: Option<f32>,
+    /// `menu.icon` at the row's state; the default style without a theme.
+    pub style: IconStyle,
+}
+
+impl RowIconPaint {
+    /// The paint of `style` at `size`, an icon of one colour taking `text`
+    /// where `style` states no colour.
+    fn of(style: IconStyle, size: Pixels, text: Option<Hsla>) -> Self {
+        let own = crate::icons::OwnColours::of(&style);
+        let colour = icon_colour(&style)
+            .or_else(|| text.map(|text| crate::mapping::at_icon_opacity(&style, text)));
+        Self {
+            size,
+            colour,
+            gray: own.gray,
+            opacity: own.opacity,
+            style,
+        }
+    }
+}
+
+/// A row's icon: an svg [`Icon`], or what the application draws as the
+/// row's [`RowIconPaint`] says.
 #[derive(Clone)]
 enum RowIcon {
     Icon(Box<Icon>),
-    Drawn(Rc<dyn Fn(Pixels, Option<Hsla>) -> AnyElement>),
+    Drawn(Rc<dyn Fn(&RowIconPaint) -> AnyElement>),
 }
 
 impl RowIcon {
-    fn at(&self, size: Pixels, colour: Option<Hsla>) -> AnyElement {
+    fn at(&self, paint: &RowIconPaint) -> AnyElement {
         match self {
             Self::Icon(icon) => (**icon)
                 .clone()
-                .size(size)
-                .when_some(colour, |icon, colour| icon.text_color(colour))
+                .size(paint.size)
+                .when_some(paint.colour, |icon, colour| icon.text_color(colour))
                 .into_any_element(),
-            Self::Drawn(draw) => draw(size, colour),
+            Self::Drawn(draw) => draw(paint),
         }
     }
 }
@@ -139,15 +176,12 @@ impl MenuItem {
         self
     }
 
-    /// Shows what `draw` gives before the label, handed the menu's icon size
-    /// and the icon's colour at the row's state where the theme states one:
-    /// an icon that is not an svg [`Icon`], such as an icon theme's raster
-    /// image.
+    /// Shows what `draw` gives before the label, handed how the row's icon
+    /// is painted at its state ([`RowIconPaint`]): an icon that is not an
+    /// svg [`Icon`], such as an icon theme's raster image, which draws itself
+    /// in its greys where `gray` and at `opacity`.
     #[must_use]
-    pub fn icon_drawn(
-        mut self,
-        draw: impl Fn(Pixels, Option<Hsla>) -> AnyElement + 'static,
-    ) -> Self {
+    pub fn icon_drawn(mut self, draw: impl Fn(&RowIconPaint) -> AnyElement + 'static) -> Self {
         self.icon = Some(RowIcon::Drawn(Rc::new(draw)));
         self
     }
@@ -592,7 +626,7 @@ struct RowState {
     text: Option<Hsla>,
     shortcut: Option<Hsla>,
     arrow: Option<Hsla>,
-    icon: Option<Hsla>,
+    icon: IconStyle,
 }
 
 /// What a [`Menu`] paints under a 0.8.0 theme, read from `menu.*`.
@@ -768,7 +802,7 @@ impl MenuLook {
             text: crate::text_color_of(&m.item_label(s)),
             shortcut: crate::text_color_of(&m.shortcut(s)),
             arrow: icon_colour(&m.submenu_arrow(s)),
-            icon: icon_colour(&m.icon(s)),
+            icon: m.icon(s),
         });
         for row in &rows {
             PartFrame::new(&row.frame, "menu.item")?;
@@ -2442,9 +2476,10 @@ impl RowParts<'_> {
             .zip(at.icon)
             .zip(icon_size)
             .map(|((icon, x), size)| {
-                let colour = state.and_then(|s| s.icon).or(text);
+                let style = state.map(|s| s.icon.clone()).unwrap_or_default();
+                let paint = RowIconPaint::of(style, px(size), text);
                 at_leading(div(), x, self.rtl)
-                    .child(icon.at(px(size), colour))
+                    .child(icon.at(&paint))
                     .into_any_element()
             });
         let arrow = self.submenu.then(|| self.arrow(look, state, text, cx));
@@ -2555,7 +2590,8 @@ impl RowParts<'_> {
                 )
             })
             .when_some(self.item.icon.clone(), |row, icon| {
-                row.child(icon.at(px(f32::from(self.rem) * KIT_ICON), Some(text)))
+                let size = px(f32::from(self.rem) * KIT_ICON);
+                row.child(icon.at(&RowIconPaint::of(IconStyle::default(), size, Some(text))))
             })
             .child(
                 div()
