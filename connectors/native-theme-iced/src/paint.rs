@@ -675,6 +675,9 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// A line on some sides alone that runs round a corner is the part's whole
 /// shape in the line's colour under the fill, the fill in by the line's
 /// width on the sides that have one: iced's border runs round all four.
+/// Below an opacity of 1, where its sides share one width, it is one quad
+/// of fill and border, its band along a side with no line laid over in the
+/// fill, so the line does not show through the fill.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -712,15 +715,42 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
     let one_shape = inner.is_empty() && look.line_is_fill();
     let round = match &look.line {
         Some(Lines::Sides { widths, colors, .. }) => match round_sides(*widths, *colors, radii) {
-            RoundSides::Round(color) => fill.map(|fill| (*widths, color, fill)),
+            RoundSides::Round(color) => fill.map(|fill| (*widths, *colors, color, fill)),
             _ => None,
         },
         _ => None,
     };
-    if let Some((widths, color, fill)) = round {
+    if let Some((widths, colors, color, fill)) = round {
         let bands = widths.map(|width| band(width, scale));
         let share = bands.iter().map(|(_, share)| *share).fold(1.0, f32::min);
         let line = composite_over(color.scale_alpha(share), fill);
+        let mut drawn = [false; 4];
+        for ((drawn, width), color) in drawn.iter_mut().zip(widths).zip(colors) {
+            *drawn = width > 0.0 && color.is_some();
+        }
+        let fading = crate::opacity::current() < 1.0;
+        if let Some(width) = one_quad(bands, drawn, radii).filter(|_| fading) {
+            // Fill and line one quad while a fade draws them: each pixel is
+            // laid over what is under the part once, so the line never shows
+            // through the fill; only the band along a side without a line
+            // has the line under its fill. Whole, the line's shape under the
+            // fill gives the corners' measured pixels.
+            let [top_left, top_right, bottom_right, bottom_left] = radii;
+            let border = Border {
+                width,
+                color: ink(line),
+                radius: Radius {
+                    top_left,
+                    top_right,
+                    bottom_right,
+                    bottom_left,
+                },
+            };
+            renderer.fill_quad(quad(bounds, border), ink(fill));
+            open_sides(renderer, bounds, width, drawn, fill);
+            shadows(renderer, bounds, &inner, under);
+            return;
+        }
         body(renderer, bounds, radii, [0.0; 4], line);
         body(renderer, bounds, radii, bands.map(|(width, _)| width), fill);
         shadows(renderer, bounds, &inner, under);
@@ -768,6 +798,84 @@ fn body<Renderer: iced_core::Renderer>(
         ..Border::default()
     };
     renderer.fill_quad(quad(shape, border), ink(fill));
+}
+
+/// The one width of the sides `drawn` of `bands` (top, right, bottom,
+/// left), where they share it and every rounded corner of `radii` (top left
+/// first) lies between two of them: the line is then a quad's own border
+/// all round, its band along a side without a line laid over in the fill
+/// ([`open_sides`]). `None` otherwise.
+fn one_quad(bands: [(f32, f32); 4], drawn: [bool; 4], radii: [f32; 4]) -> Option<f32> {
+    let mut widths = bands
+        .iter()
+        .zip(drawn)
+        .filter(|(_, drawn)| *drawn)
+        .map(|((width, _), _)| *width);
+    let width = widths.next()?;
+    let [top, right, bottom, left] = drawn;
+    let meets = [left && top, top && right, right && bottom, bottom && left];
+    let held = radii
+        .iter()
+        .zip(meets)
+        .all(|(radius, meets)| *radius <= 0.0 || meets);
+    (held && widths.all(|other| other == width)).then_some(width)
+}
+
+/// The band `width` wide along each side of `bounds` that `drawn` (top,
+/// right, bottom, left) says has no line, in `fill`, over a quad's border
+/// all round: the top and bottom bands between the sides that have a line,
+/// the left and right between the top and bottom bands, so no two overlap
+/// and no line's own band is covered.
+fn open_sides<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    width: f32,
+    drawn: [bool; 4],
+    fill: Color,
+) {
+    let [top, right, bottom, left] = drawn;
+    let along = |drawn: bool| if drawn { width } else { 0.0 };
+    let across = Rectangle {
+        x: bounds.x + along(left),
+        width: bounds.width - along(left) - along(right),
+        ..bounds
+    };
+    let down = Rectangle {
+        y: bounds.y + width,
+        height: bounds.height - 2.0 * width,
+        ..bounds
+    };
+    let strips = [
+        (
+            top,
+            Rectangle {
+                height: width,
+                ..across
+            },
+        ),
+        (
+            right,
+            Rectangle {
+                x: bounds.x + bounds.width - width,
+                width,
+                ..down
+            },
+        ),
+        (
+            bottom,
+            Rectangle {
+                y: bounds.y + bounds.height - width,
+                height: width,
+                ..across
+            },
+        ),
+        (left, Rectangle { width, ..down }),
+    ];
+    for (drawn, strip) in strips {
+        if !drawn && strip.width > 0.0 && strip.height > 0.0 {
+            renderer.fill_quad(quad(strip, Border::default()), ink(fill));
+        }
+    }
 }
 
 /// The stroke `line` of a part on `bounds` with corners of `radii`, over
