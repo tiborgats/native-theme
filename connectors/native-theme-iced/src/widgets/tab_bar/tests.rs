@@ -1305,3 +1305,46 @@ fn a_fading_selected_tab_keeps_its_label_over_it() -> TestResult {
     );
     Ok(())
 }
+
+/// While a dialog fades the whole bar, kde-breeze's tabs that are not open
+/// draw no line, so none is drawn in layers of its own: no such layer can
+/// lie over the open tab, whose sides lie over its neighbours'; the open
+/// tab is drawn in layers in every state, light and dark, enabled and
+/// disabled.
+#[test]
+fn only_the_open_tab_is_drawn_in_layers_while_kde_breeze_fades() -> TestResult {
+    let mut renderer = iced::futures::executor::block_on(<iced::Renderer>::new(
+        iced_core::Font::DEFAULT,
+        Pixels(16.0),
+        Some("tiny-skia"),
+    ))
+    .ok_or("no renderer")?;
+    let canvas = Rectangle::with_size(Size::new(80.0, 50.0));
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let mut checked = 0;
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let bar = TabBar::new(&r, LABELS.iter().map(|t| label(t)).collect(), 1, |_| ())?;
+        for look in &bar.looks {
+            for pointer in 0..POINTER.len() {
+                for focus in 0..FOCUS.len() {
+                    for open in [false, true] {
+                        let Some(tab) =
+                            index_of(open, pointer, focus).and_then(|at| look.tabs.get(at))
+                        else {
+                            continue;
+                        };
+                        renderer.reset(canvas);
+                        let layered = crate::opacity::with_opacity(0.5, || {
+                            paint_part_layered(&mut renderer, bounds, &tab.look, canvas)
+                        });
+                        assert_eq!(layered, open, "pointer {pointer}, focus {focus}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(checked > 0, "no tab look");
+    Ok(())
+}

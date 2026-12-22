@@ -778,9 +778,10 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
                 },
             };
             let whole = quad(bounds, border);
+            let depths = depths(bounds, width, drawn, scale);
             let Some(clip) = layers else {
                 renderer.fill_quad(whole, ink(fill));
-                for strip in open_strips(bounds, width, drawn) {
+                for strip in open_strips(bounds, depths, drawn) {
                     renderer.fill_quad(quad(strip, Border::default()), ink(fill));
                 }
                 shadows(renderer, bounds, radii, &inner, Over::default());
@@ -788,12 +789,12 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             };
             // The quad cut to the part less the open sides' bands, and each
             // band in the fill alone: no pixel has the line under its fill.
-            for cut in lined_cuts(bounds, width, drawn) {
+            for cut in lined_cuts(bounds, depths, drawn) {
                 if let Some(cut) = cut.intersection(&clip) {
                     renderer.with_layer(cut, |renderer| renderer.fill_quad(whole, ink(fill)));
                 }
             }
-            for strip in open_strips(bounds, width, drawn) {
+            for strip in open_strips(bounds, depths, drawn) {
                 if let Some(cut) = strip.intersection(&clip) {
                     renderer.with_layer(cut, |renderer| {
                         renderer.fill_quad(quad(strip, Border::default()), ink(fill));
@@ -881,49 +882,90 @@ fn one_quad(bands: [(f32, f32); 4], drawn: [bool; 4], radii: [f32; 4]) -> Option
     (held && widths.all(|other| other == width)).then_some(width)
 }
 
-/// The band `width` wide along each side of `bounds` that `drawn` (top,
-/// right, bottom, left) says has no line, laid in the fill over a quad's
-/// border all round: the top and bottom bands between the sides that have
-/// a line, the left and right between the top and bottom bands, so no two
-/// overlap and no line's own band is covered.
-fn open_strips(bounds: Rectangle, width: f32, drawn: [bool; 4]) -> Vec<Rectangle> {
+/// How far in from each side of `bounds` (top, right, bottom, left) the
+/// band of a quad's border `width` wide reaches: `width` along a side
+/// `drawn` says has a line; along one with none, on to the next whole
+/// physical pixel at `scale`, so that the pixel the border's inner edge
+/// crosses lies whole in that band ([`open_strips`]) and none of it in
+/// what [`lined_cuts`] cuts, as iced rounds a layer's bounds to whole
+/// physical pixels.
+fn depths(bounds: Rectangle, width: f32, drawn: [bool; 4], scale: f32) -> [f32; 4] {
+    let moved = crate::scale::scrolled();
+    // `at`, `moved` up from where it lies on the window, on a whole physical
+    // pixel: the one before it where `down`, else the one after it, unless
+    // it lies on one but for the rounding of its sums.
+    let on_pixel = |at: f32, moved: f32, down: bool| {
+        let pixels = (at - moved) * scale;
+        let whole = if (pixels - pixels.round()).abs() < crate::scale::WHOLE {
+            pixels.round()
+        } else if down {
+            pixels.floor()
+        } else {
+            pixels.ceil()
+        };
+        whole / scale + moved
+    };
     let [top, right, bottom, left] = drawn;
-    let along = |drawn: bool| if drawn { width } else { 0.0 };
+    let (far_x, far_y) = (bounds.x + bounds.width, bounds.y + bounds.height);
+    let depth = |drawn: bool, open: f32| if drawn { width } else { open };
+    [
+        depth(top, on_pixel(bounds.y + width, moved, false) - bounds.y),
+        depth(right, far_x - on_pixel(far_x - width, 0.0, true)),
+        depth(bottom, far_y - on_pixel(far_y - width, moved, true)),
+        depth(left, on_pixel(bounds.x + width, 0.0, false) - bounds.x),
+    ]
+}
+
+/// The band `depths` deep ([`depths`]) along each side of `bounds` that
+/// `drawn` (top, right, bottom, left) says has no line, laid in the fill
+/// over a quad's border all round: the top and bottom bands between the
+/// sides that have a line, the left and right between the top and bottom
+/// bands, so no two overlap and no line's own band is covered.
+fn open_strips(bounds: Rectangle, depths: [f32; 4], drawn: [bool; 4]) -> Vec<Rectangle> {
+    let [top, right, bottom, left] = drawn;
+    let [to_top, to_right, to_bottom, to_left] = depths;
+    let along = |drawn: bool, depth: f32| if drawn { depth } else { 0.0 };
     let across = Rectangle {
-        x: bounds.x + along(left),
-        width: bounds.width - along(left) - along(right),
+        x: bounds.x + along(left, to_left),
+        width: bounds.width - along(left, to_left) - along(right, to_right),
         ..bounds
     };
     let down = Rectangle {
-        y: bounds.y + width,
-        height: bounds.height - 2.0 * width,
+        y: bounds.y + to_top,
+        height: bounds.height - to_top - to_bottom,
         ..bounds
     };
     let strips = [
         (
             top,
             Rectangle {
-                height: width,
+                height: to_top,
                 ..across
             },
         ),
         (
             right,
             Rectangle {
-                x: bounds.x + bounds.width - width,
-                width,
+                x: bounds.x + bounds.width - to_right,
+                width: to_right,
                 ..down
             },
         ),
         (
             bottom,
             Rectangle {
-                y: bounds.y + bounds.height - width,
-                height: width,
+                y: bounds.y + bounds.height - to_bottom,
+                height: to_bottom,
                 ..across
             },
         ),
-        (left, Rectangle { width, ..down }),
+        (
+            left,
+            Rectangle {
+                width: to_left,
+                ..down
+            },
+        ),
     ];
     strips
         .into_iter()
@@ -933,31 +975,35 @@ fn open_strips(bounds: Rectangle, width: f32, drawn: [bool; 4]) -> Vec<Rectangle
 }
 
 /// The rectangles that cover `bounds` less its [`open_strips`]: `bounds`
-/// in by `width` from each side `drawn` (top, right, bottom, left) says has
-/// no line, and the square `width` large at each end of such a side where
-/// the side it meets has a line, whose line runs on through it.
-fn lined_cuts(bounds: Rectangle, width: f32, drawn: [bool; 4]) -> Vec<Rectangle> {
+/// in by its `depths` ([`depths`]) from each side `drawn` (top, right,
+/// bottom, left) says has no line, and the corner as deep as the two sides'
+/// bands at each end of such a side where the side it meets has a line,
+/// whose line runs on through it.
+fn lined_cuts(bounds: Rectangle, depths: [f32; 4], drawn: [bool; 4]) -> Vec<Rectangle> {
     let [top, right, bottom, left] = drawn;
-    let open = |drawn: bool| if drawn { 0.0 } else { width };
+    let [to_top, to_right, to_bottom, to_left] = depths;
+    let open = |drawn: bool, depth: f32| if drawn { 0.0 } else { depth };
     let inside = Rectangle {
-        x: bounds.x + open(left),
-        y: bounds.y + open(top),
-        width: bounds.width - open(left) - open(right),
-        height: bounds.height - open(top) - open(bottom),
+        x: bounds.x + open(left, to_left),
+        y: bounds.y + open(top, to_top),
+        width: bounds.width - open(left, to_left) - open(right, to_right),
+        height: bounds.height - open(top, to_top) - open(bottom, to_bottom),
     };
-    let (near_x, far_x) = (bounds.x, bounds.x + bounds.width - width);
-    let (near_y, far_y) = (bounds.y, bounds.y + bounds.height - width);
-    // Each corner, top left first, and the two sides it joins.
+    let (near_x, far_x) = (bounds.x, bounds.x + bounds.width - to_right);
+    let (near_y, far_y) = (bounds.y, bounds.y + bounds.height - to_bottom);
+    // Each corner, top left first, its two sides and their bands' depths.
     let corners = [
-        (near_x, near_y, top, left),
-        (far_x, near_y, top, right),
-        (far_x, far_y, bottom, right),
-        (near_x, far_y, bottom, left),
+        (near_x, near_y, (top, to_top), (left, to_left)),
+        (far_x, near_y, (top, to_top), (right, to_right)),
+        (far_x, far_y, (bottom, to_bottom), (right, to_right)),
+        (near_x, far_y, (bottom, to_bottom), (left, to_left)),
     ];
     let ends = corners
         .into_iter()
-        .filter(|(_, _, across, down)| across != down)
-        .map(|(x, y, _, _)| Rectangle::new(Point::new(x, y), Size::new(width, width)));
+        .filter(|(_, _, (across, _), (down, _))| across != down)
+        .map(|(x, y, (_, high), (_, wide))| {
+            Rectangle::new(Point::new(x, y), Size::new(wide, high))
+        });
     std::iter::once(inside)
         .chain(ends)
         .filter(|cut| cut.width > 0.0 && cut.height > 0.0)

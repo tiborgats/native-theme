@@ -1190,9 +1190,21 @@ fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
 /// drawn at half its opacity in layers ([`paint_part_layered`]) shows its
 /// inside as the fill at half over the ground, the band along its open
 /// side too, within a step: the line's colour does not show through it
-/// (light kde-breeze's tab line and fill).
+/// (light kde-breeze's tab line and fill). At scales 1.25 and 1.5 the line
+/// is 1.25 and 1.5 physical pixels wide, its inner edge across a pixel: the
+/// band along the open side takes that pixel whole, so it shows the fill
+/// alone too.
 #[test]
 fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
+    for scale in [1.0, 1.25, 1.5] {
+        crate::scale::with_scale(Some(scale), || fades_with_no_line_under_the_fill(scale))?;
+    }
+    Ok(())
+}
+
+/// [`a_line_round_its_corners_fades_with_no_line_under_the_fill`] at
+/// `scale`, stated.
+fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
     let (line, fill) = (
         Color::from_rgb8(0xc6, 0xc8, 0xc9),
         Color::from_rgb8(0xef, 0xf0, 0xf1),
@@ -1209,21 +1221,50 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     });
     let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
     let mut renderer = renderer();
-    let canvas = Rectangle::with_size(Size::new(80.0, 50.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
     renderer.reset(canvas);
     let layered = crate::opacity::with_opacity(0.5, || {
         paint_part_layered(&mut renderer, bounds, &look, canvas)
     });
-    assert!(layered, "not drawn in layers");
-    let rgba = renderer.screenshot(Size::new(80, 50), 1.0, Color::WHITE);
+    assert!(layered, "{scale}: not drawn in layers");
+    // The physical pixels from logical `from` to `to`, those `to` only
+    // crosses included where `cut`.
+    let pixels = |from: f32, to: f32, cut: bool| {
+        let end = if cut {
+            (to * scale).ceil()
+        } else {
+            (to * scale).floor()
+        };
+        (from * scale).ceil() as usize..end as usize
+    };
+    let wide = (80.0 * scale) as usize;
+    let rgba = renderer.screenshot(
+        Size::new(wide as u32, (48.0 * scale) as u32),
+        scale,
+        Color::WHITE,
+    );
     let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
     let mut wrong = Vec::new();
-    // Inside the line, down to the open side's band (row 39), and in the
-    // round corners inside its curve.
-    let inside = (12..68).flat_map(|x| (12..40).map(move |y| (x, y)));
-    let corners = [(12, 13), (13, 12), (67, 12), (66, 13)];
-    for (x, y) in inside.chain(corners) {
-        let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
+    // A pixel clear of the line, down to the open side's band (the pixels
+    // over logical row 39); the round corners' squares from the line's
+    // inside to the end of their curve are left out but at scale 1, where
+    // the pixels inside the curve next to the line are taken.
+    let (xs, ys) = (pixels(11.0, 69.0, false), pixels(11.0, 40.0, false));
+    let (left, right, top) = (
+        pixels(10.0, 15.0, true),
+        pixels(65.0, 70.0, true),
+        pixels(10.0, 15.0, true),
+    );
+    let inside = xs.flat_map(|x| ys.clone().map(move |y| (x, y)));
+    let inside =
+        inside.filter(|(x, y)| !(top.contains(y) && (left.contains(x) || right.contains(x))));
+    let corners: &[(usize, usize)] = if scale == 1.0 {
+        &[(12, 13), (13, 12), (67, 12), (66, 13)]
+    } else {
+        &[]
+    };
+    for (x, y) in inside.chain(corners.iter().copied()) {
+        let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
         let off = pixel.is_none_or(|pixel| {
             pixel
                 .iter()
@@ -1234,19 +1275,30 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
             wrong.push(((x, y), pixel.map(<[u8]>::to_vec)));
         }
     }
-    assert!(wrong.is_empty(), "not {want:?}: {wrong:?}");
-    // The line at half over the ground; tiny-skia strokes a quad's border
-    // over its whole fill, which leaves it 4 steps darker (222.5 for 226.5),
-    // and a step more as it is stored.
+    assert!(wrong.is_empty(), "{scale}: not {want:?}: {wrong:?}");
+    // The line at half over the ground, on a pixel it covers whole; tiny-skia
+    // strokes a quad's border over its whole fill, which leaves it 4 steps
+    // darker (222.5 for 226.5), and a step more as it is stored.
     let lined = [line.r, line.g, line.b].map(|c| 255.0 * (1.0 + c) / 2.0);
-    for (x, y) in [(10, 20), (69, 20), (40, 10), (10, 39), (69, 39)] {
-        let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
+    let (left, right, top) = (
+        pixels(10.0, 11.0, false),
+        pixels(69.0, 70.0, false),
+        pixels(10.0, 11.0, false),
+    );
+    let (middle, last) = ((20.0 * scale) as usize, (40.0 * scale) as usize - 1);
+    let mut on_line = Vec::new();
+    for x in left.chain(right) {
+        on_line.extend([(x, middle), (x, last)]);
+    }
+    on_line.extend(top.map(|y| ((40.0 * scale) as usize, y)));
+    for (x, y) in on_line {
+        let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
         assert!(
             pixel.is_some_and(|pixel| pixel
                 .iter()
                 .zip(lined)
                 .all(|(got, want)| (f32::from(*got) - want).abs() <= 5.0)),
-            "({x}, {y}): {pixel:?}, not {lined:?}"
+            "{scale}: ({x}, {y}): {pixel:?}, not {lined:?}"
         );
     }
     Ok(())
