@@ -129,9 +129,10 @@ pub fn bounding_width(
 /// says how). The text's end is the core's `native_theme::fonts::qt_text_end` of the text left.
 ///
 /// `None` where [`bounding_width`] would give none for the text left, and where the core's
-/// `qt_natural_width` refuses it: the text left ends in a character that joins the one before
-/// it (a combining mark, U+200D), or in one where Qt ends the line (U+000A, U+2028), its last
-/// glyph a mark.
+/// `qt_natural_width` refuses it (its documentation lists each case): the text left ends in
+/// U+0009 or U+000D, which Qt lays out as the space, or in U+000C or U+2029, which it gives no
+/// width, whatever their glyphs; in a character that joins the one before it (a combining mark,
+/// U+200D); or in one where Qt ends the line (U+000A, U+2028), its last glyph a mark.
 pub fn natural_width(
     defs: &FontDefinitions,
     font: &egui::FontId,
@@ -309,6 +310,12 @@ mod runs {
         assert_eq!(natural("&"), Some(0.0));
         // a text ending in a character that joins the one before it (fonts::qt_text_end)
         assert_eq!(natural("e\u{301}"), None);
+        // a text ending where Qt measures what the glyphs do not show, whatever they are
+        for end in ['\t', '\r', '\u{c}', '\u{2029}'] {
+            let text = format!("Wolf{end}");
+            let width = natural_width(&defs, &font, &text, 1.25);
+            assert_eq!(width, None, "{end:?}");
+        }
         assert!(natural("Wolf ") > natural("Wolf"));
         Ok(())
     }
