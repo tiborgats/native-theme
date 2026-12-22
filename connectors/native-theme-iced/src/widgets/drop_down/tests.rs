@@ -1836,3 +1836,42 @@ fn a_room_after_the_text_narrower_than_the_arrow_is_reported() -> TestResult {
     }
     Ok(())
 }
+
+/// Where the theme states neither the arrow's column, a written arrow, the
+/// chevron's size nor the label's, the arrow's column waits for the
+/// renderer's text size: a stated `combo_box.text_end_room` narrower than
+/// the field's trailing padding alone is reported, in both directions, and
+/// one as wide as that padding is taken. Every preset states the chevron's
+/// size, so the look is adwaita's (no column, no written arrow) with the
+/// chevron's and the label's sizes taken out.
+#[test]
+fn a_room_narrower_than_the_padding_is_reported_where_no_column_is_known() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+        let mut look = drop_down_look(&r)?;
+        look.column = None;
+        look.arrow = None;
+        look.arrow_size = None;
+        look.text_size = None;
+        assert_eq!(look.column_of(look.text_size), None, "{direction:?}");
+        let trailing = if direction == Direction::Rtl {
+            look.padding.left
+        } else {
+            look.padding.right
+        };
+        assert!(
+            trailing > 1.0,
+            "{direction:?}: a trailing padding of {trailing}"
+        );
+        look.text_end_room = Some(trailing - 1.0);
+        assert_eq!(
+            room_after_text(&look),
+            Err(crate::Unmapped("combo_box.text_end_room")),
+            "{direction:?}"
+        );
+        look.text_end_room = Some(trailing);
+        assert_eq!(room_after_text(&look), Ok(()), "{direction:?}");
+    }
+    Ok(())
+}

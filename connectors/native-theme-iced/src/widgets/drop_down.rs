@@ -326,6 +326,35 @@ fn padding_of(edges: Edges) -> Padding {
     }
 }
 
+/// Whether `look`'s `combo_box.text_end_room`, where stated, leaves the
+/// widest text clear of the arrow: it must be finite and as wide as the
+/// field's trailing padding and the arrow's column, or as the padding
+/// alone where the column waits for the renderer's text size
+/// ([`DropDownLook::column_of`]).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`]`("combo_box.text_end_room")` where it is not.
+fn room_after_text(look: &DropDownLook) -> Mapped<()> {
+    let Some(room) = look.text_end_room else {
+        return Ok(());
+    };
+    let trailing = if look.rtl {
+        look.padding.left
+    } else {
+        look.padding.right
+    };
+    let after = match look.column_of(look.text_size) {
+        Some(column) => trailing + column,
+        None => trailing,
+    };
+    if room.is_finite() && room >= after {
+        Ok(())
+    } else {
+        Err(crate::Unmapped("combo_box.text_end_room"))
+    }
+}
+
 /// The [`DropDownLook`] of `r`: the field (`combo_box.field`, `label`,
 /// `chevron`) in each state, its ring, padding, least size, arrow column
 /// and arrow; the open list ([`list_look`]).
@@ -1754,20 +1783,7 @@ where
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
-        if let Some(room) = look.text_end_room {
-            let trailing = if look.rtl {
-                look.padding.left
-            } else {
-                look.padding.right
-            };
-            let after = match look.column_of(look.text_size) {
-                Some(column) => trailing + column,
-                None => trailing,
-            };
-            if !(room.is_finite() && room >= after) {
-                return Err(crate::Unmapped("combo_box.text_end_room"));
-            }
-        }
+        room_after_text(&look)?;
         Ok(Self {
             options,
             texts: options.iter().map(ToString::to_string).collect(),
