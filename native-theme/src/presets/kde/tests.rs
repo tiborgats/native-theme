@@ -12081,6 +12081,104 @@ fn the_current_item_s_focus_rectangle_lies_where_k267_measured_it() {
     }
 }
 
+/// The sidebar's focus rectangle (kde-more.md K278, measured; K267, K275): KPageView's page list,
+/// a list view, draws K267's rectangle on its current, unselected item while it holds the focus,
+/// 1 px in #23262a in dark and Base #ffffff in light, where nothing shows; none on a selected item
+/// or without the focus; on a disabled current item K275's line, #222528 in dark and #fafcfe in
+/// light, measured on a list (the sidebar's not measured). The part is the list's.
+#[test]
+fn the_sidebar_s_current_item_s_focus_rectangle_is_breeze_s() {
+    let disabled = WidgetState::DISABLED;
+    for (theme, [enabled, measured]) in both_schemes()
+        .iter()
+        .zip([[0xffffff, 0xfafcfe], [0x23262a, 0x222528]])
+    {
+        let scheme = theme.context.scheme;
+        let item_focus = |state| theme.sidebar.item_focus(state);
+        let part = item_focus(WidgetState::FOCUSED);
+        assert_eq!(part.stroke, pen_line(1.0, hex(enabled)), "{scheme:?}");
+        for state in [
+            WidgetState::FOCUSED,
+            WidgetState::FOCUSED | disabled,
+            WidgetState::FOCUSED | WidgetState::SELECTED,
+        ] {
+            assert_eq!(
+                item_focus(state),
+                theme.list.item_focus(ListQuery::new(state)),
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::FOCUSED | WidgetState::HOVER,
+        ] {
+            assert_eq!(item_focus(state), part, "{scheme:?} {state:?}");
+        }
+        let line = pen_line(1.0, hex(measured));
+        for state in [
+            WidgetState::FOCUSED | disabled,
+            WidgetState::FOCUS_VISIBLE | disabled,
+            WidgetState::FOCUSED | disabled | WidgetState::HOVER,
+        ] {
+            assert_eq!(
+                item_focus(state),
+                PartStyle {
+                    stroke: line.clone(),
+                    ..part.clone()
+                },
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [
+            WidgetState::FOCUSED | WidgetState::SELECTED,
+            WidgetState::FOCUS_VISIBLE | WidgetState::SELECTED | WidgetState::HOVER,
+            WidgetState::FOCUSED | disabled | WidgetState::SELECTED,
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::UNFOCUSED_VIEW,
+            disabled,
+        ] {
+            let none = item_focus(state);
+            assert_eq!(none.stroke, Stroke::None, "{scheme:?} {state:?}");
+            assert!(none.stated.contains(PartStated::STROKE));
+        }
+    }
+}
+
+/// K278's cells, `[left, top, right, bottom]` inclusive, and the rectangle measured in each, in
+/// dark: the `FlatList` face's row 0 (x 0 to 298, y 0 to 25), whose item's box begins the item's
+/// leading margin and padding before the text, past the 16 px icon, so the rectangle's leading
+/// line stands at the cell + 24; the `List` face's row 0 (x 0 to 115, y 0 to 59), its icon above
+/// the text, the rectangle 2 inside both sides.
+#[test]
+fn the_sidebar_s_focus_rectangle_lies_where_k278_measured_it() -> TestResult {
+    let [_, dark] = both_schemes();
+    let sidebar = &dark.sidebar;
+    let Edges {
+        top,
+        right,
+        bottom,
+        left,
+    } = sidebar.item_focus(WidgetState::FOCUSED).margin;
+    let item = sidebar.item(WidgetState::NONE);
+    let icon = sidebar.item_icon(WidgetState::NONE).size;
+    let inset = sidebar.icon_inset.ok_or("no icon inset")?;
+    let gap = sidebar.icon_text_gap.ok_or("no icon text gap")?;
+    let [x0, y0, x1, y1] = [0.0, 0.0, 298.0, 25.0];
+    let text = x0 + item.margin.left + inset + icon + gap;
+    let start = text - item.margin.left - item.padding.left;
+    assert_eq!(
+        [start + left, y0 + top, x1 - right, y1 - bottom],
+        [24.0, 1.0, 296.0, 24.0]
+    );
+    let [x0, y0, x1, y1] = [0.0, 0.0, 115.0, 59.0];
+    assert_eq!(
+        [x0 + left, y0 + top, x1 - right, y1 - bottom],
+        [2.0, 1.0, 113.0, 58.0]
+    );
+    Ok(())
+}
+
 /// Every other preset leaves the current item's focus rectangle unstated.
 #[test]
 fn only_kde_breeze_states_the_current_item_s_focus_rectangle() {
@@ -12104,6 +12202,11 @@ fn only_kde_breeze_states_the_current_item_s_focus_rectangle() {
                         "{preset:?} {state:?} {variant:?}"
                     );
                 }
+                assert_eq!(
+                    theme.sidebar.item_focus(state),
+                    PartStyle::default(),
+                    "{preset:?} {state:?}"
+                );
             }
         }
     }

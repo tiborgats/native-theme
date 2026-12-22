@@ -36,6 +36,7 @@ pub struct SidebarWidget {
     pub(crate) item_label: TextRules,
     pub(crate) item_icon: IconRules,
     pub(crate) section_header: TextRules,
+    pub(crate) item_focus: PartRules,
 }
 
 /// The parts of a sidebar for one query.
@@ -77,6 +78,7 @@ impl SidebarWidget {
             item_label,
             item_icon,
             section_header,
+            item_focus: unstated_part(),
         }
     }
 
@@ -130,6 +132,27 @@ impl SidebarWidget {
         self.section_header.eval(&query.into())
     }
 
+    /// The style for `query` of the frame round the current item, the one the
+    /// keys act on, of a sidebar that holds the focus: its stroke, and its
+    /// fill where it states one, in the item's box inset by its `margin` and
+    /// rounded by its `corners`, drawn over the [`item`](Self::item)'s fill,
+    /// a hover's too. The item's box is the item's rectangle, its margin
+    /// included; in an item with a leading icon it begins the item's leading
+    /// margin and padding before the text, the icon outside it. It is asked
+    /// for the current item alone, with the flags the item is asked with and
+    /// `FOCUSED`, `FOCUS_VISIBLE` too where the keys gave the focus,
+    /// `DISABLED` where the item is disabled in a sidebar that is not; never
+    /// in a sidebar without the focus, a disabled one among them. Where it
+    /// states neither fill nor stroke, the toolkit's own way of showing the
+    /// current item. As [`ListWidget::item_focus`](crate::ListWidget::item_focus);
+    /// `kde-breeze`'s sidebar is a list view and states the list's frame,
+    /// the disabled item's too, which was measured on a list, not on the
+    /// sidebar.
+    #[must_use]
+    pub fn item_focus(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.item_focus.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SidebarParts {
@@ -152,6 +175,7 @@ impl SidebarWidget {
             ("sidebar.item_label", self.item_label.dead_rules()),
             ("sidebar.item_icon", self.item_icon.dead_rules()),
             ("sidebar.section_header", self.section_header.dead_rules()),
+            ("sidebar.item_focus", self.item_focus.dead_rules()),
         ]
     }
 }

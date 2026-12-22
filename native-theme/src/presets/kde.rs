@@ -7820,6 +7820,56 @@ fn row_highlight<M: Default>(
         )
 }
 
+/// The focus rectangle round an item view's current item, as Breeze's
+/// `drawFrameFocusRectPrimitive` draws it for a list's item and a side bar's:
+/// on an unselected current item of a focused view alone, a 1 px line 2
+/// inside the item's box at the sides and 1 above and below, rounded as the
+/// row's highlight, at once; on a disabled item in the Disabled group's
+/// colour.
+fn item_focus<M: Default>(
+    as_read: &SchemeColors,
+    layout: &LayoutMetrics,
+) -> RuleBuilder<PartStyle, PartProp, M> {
+    // kde-more.md K267 (measured 2026-12-22): drawn only while the view has the focus and only on
+    // an unselected current item, 2 inside the cell's sides and 1 inside its top and bottom in a
+    // list, a tree and a table alike, 1 px, its corners rounded, over a hover box; its colour the
+    // Normal group's Window `.lighter(110)`, #23262a in dark, Base #ffffff in light, where nothing
+    // shows (breezestyle.cpp `drawFrameFocusRectPrimitive`, breezehelper.cpp `renderFocusRect` and
+    // `itemViewItemMargins` at breeze v6.8.4; qcommonstyle.cpp `CE_ItemViewItem` at qtbase
+    // v6.12.1); kde-more.md K278 (measured 2026-12-23): the same on KPageView's page list, the
+    // side bar's (K167), a `QListView`
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Margin(Edges::symmetric(
+                LIST_ITEM_FOCUS_MARGIN_VERTICAL,
+                LIST_ITEM_FOCUS_MARGIN_HORIZONTAL,
+            )),
+            PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS)),
+            PartProp::Transition(Some(NO_TRANSITION)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::SELECTED),
+            [outline(
+                layout,
+                lighter(as_read.window_background, LIST_ITEM_FOCUS_LIGHTER),
+            )],
+        )
+        // On a disabled item: kde-more.md K275 (1), (5) (measured 2026-12-22): drawn on an
+        // unselected disabled current item in K267's place, #222528 in dark and #fafcfe in light,
+        // K267's rule read in the Disabled group: its Window lightened by
+        // `LIST_ITEM_FOCUS_LIGHTER` in Qt's 16 bits, held as `list_selected_disabled_hover` (the
+        // Disabled Highlight is the Disabled Window, the factor the same 110), not in 8 bits, which
+        // give #222428 in dark (breezestyle.cpp `drawFrameFocusRectPrimitive` at breeze v6.8.4);
+        // measured on a list, not on the side bar
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED | WidgetState::DISABLED)
+                .except(WidgetState::SELECTED),
+            [outline(layout, as_read.list_selected_disabled_hover)],
+        )
+}
+
 /// The list or table view: the view's background in the default frame
 /// (`list.background_color`: platform-facts.md (§2.15), `[Colors:View]`
 /// BackgroundNormal, the source of the view role; 0.7.2: `list.border.color`
@@ -8160,43 +8210,8 @@ fn list(
             ],
         )
         .build();
-    // `list.item_focus`: kde-more.md K267 (measured 2026-12-22): drawn only while the view has the
-    // focus and only on an unselected current item, 2 inside the cell's sides and 1 inside its
-    // top and bottom in a list, a tree and a table alike, 1 px, its corners rounded, over a hover
-    // box; its colour the Normal group's Window `.lighter(110)`, #23262a in dark, Base #ffffff in
-    // light, where nothing shows (breezestyle.cpp `drawFrameFocusRectPrimitive`, breezehelper.cpp
-    // `renderFocusRect` and `itemViewItemMargins` at breeze v6.8.4; qcommonstyle.cpp
-    // `CE_ItemViewItem` at qtbase v6.12.1)
-    let item_focus = RuleBuilder::new(PartStyle::default())
-        .base([
-            PartProp::Fill(Paint::None),
-            PartProp::Stroke(Stroke::None),
-            PartProp::Margin(Edges::symmetric(
-                LIST_ITEM_FOCUS_MARGIN_VERTICAL,
-                LIST_ITEM_FOCUS_MARGIN_HORIZONTAL,
-            )),
-            PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS)),
-            PartProp::Transition(Some(NO_TRANSITION)),
-        ])
-        .rule(
-            RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::SELECTED),
-            [outline(
-                layout,
-                lighter(as_read.window_background, LIST_ITEM_FOCUS_LIGHTER),
-            )],
-        )
-        // `list.item_focus` on a disabled item: kde-more.md K275 (1), (5) (measured 2026-12-22):
-        // drawn on an unselected disabled current item in K267's place, #222528 in dark and
-        // #fafcfe in light, K267's rule read in the Disabled group: its Window lightened by
-        // `LIST_ITEM_FOCUS_LIGHTER` in Qt's 16 bits, held as `list_selected_disabled_hover` (the
-        // Disabled Highlight is the Disabled Window, the factor the same 110), not in 8 bits, which
-        // give #222428 in dark (breezestyle.cpp `drawFrameFocusRectPrimitive` at breeze v6.8.4)
-        .rule(
-            RuleSelector::on(WidgetState::FOCUSED | WidgetState::DISABLED)
-                .except(WidgetState::SELECTED),
-            [outline(layout, as_read.list_selected_disabled_hover)],
-        )
-        .build();
+    // `list.item_focus`: kde-more.md K267, K275 (measured 2026-12-22), the rules of `item_focus`
+    let item_focus = item_focus(as_read, layout).build();
     let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
@@ -10209,6 +10224,12 @@ fn sidebar(
     // from x 28 after the icon's 5 to 20, rows of 26 with the 16 px icon, the list's (K154)
     sidebar.icon_text_gap = Some(LIST_ICON_TEXT_GAP);
     sidebar.icon_room = Some(LIST_ICON_ROOM);
+    // `sidebar.item_focus`: kde-more.md K278 (measured 2026-12-23): KPageView's page list draws
+    // K267's rectangle on its current, unselected item while it has the focus, #23262a in dark,
+    // nothing showing in light, 2 inside the cell's sides and 1 inside its top and bottom, the
+    // leading line at the cell + 24 past the 16 px icon in the `FlatList` face; the rules of
+    // `item_focus`, the list's
+    sidebar.item_focus = item_focus(as_read, layout).build();
     sidebar
 }
 

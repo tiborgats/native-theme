@@ -1328,6 +1328,7 @@ widget_patch! {
             item_label: TextPatch,
             item_icon: IconPatch,
             section_header: TextPatch,
+            item_focus: PartPatch,
         }
         set {}
         opt {
