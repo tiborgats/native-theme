@@ -21,11 +21,10 @@
 //! is not told apart here (not Latin's). A glyph no character files is Latin's where the bounds
 //! of the closures ([`Gsub`]) show that the first style to take it is of the Latin system, and
 //! not Latin's otherwise, also where the face's charmap or `GSUB` does not read, and in a face
-//! with a `DMAP` table, whose subtables FreeType reads before the charmap's. Not followed:
-//! the checks FreeType makes of a charmap subtable before it takes it (`FT_VALIDATE_DEFAULT`;
-//! one it drops as broken that ttf-parser reads is taken here, but a format-13 one, read here,
-//! is checked as FreeType checks it) and those HarfBuzz makes of the
-//! `GSUB` table (`sanitize`; a part it would drop or zero that this reads is read). The filing
+//! with a `DMAP` table, whose subtables FreeType reads before the charmap's, and where FreeType
+//! would drop the charmap subtable chosen here as broken (its checks at `FT_VALIDATE_DEFAULT`)
+//! and take another. Not followed: the checks HarfBuzz makes of the `GSUB` table (`sanitize`;
+//! a part it would drop or zero that this reads is read). The filing
 //! is FreeType's with HarfBuzz present, which it looks for at run time: without it no
 //! substitution files a glyph, and the glyphs no character files are CJK's.
 
@@ -276,8 +275,9 @@ fn latin_style(style: u8) -> bool {
 /// `sfobjs.c` `sfnt_find_encoding` gives as Unicode: from the last subtable back, the first of
 /// UCS-4, Windows' encoding 10, Unicode's encoding 4, or Unicode's encoding 6 of format 13, of
 /// any format; else, from the last back again, the first not of format 14 or 15); `None` where
-/// the face has none or it does not read, or a subtable FreeType might take does not read. A
-/// charmap of format 14 or 15 files no glyph.
+/// the face has none or it does not read, a subtable FreeType might take does not read, FreeType
+/// would drop the one chosen as broken ([`freetype_keeps`]) and so take another, or it is of
+/// format 14 or 15, which files no glyph.
 ///
 /// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
 /// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
@@ -323,12 +323,10 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
                 .rev()
                 .find(|&&(_, _, format, _)| !CMAP_VARIATIONS.contains(&format))
         })?;
-    if format == CMAP_MIXED {
+    if format == CMAP_MIXED || CMAP_VARIATIONS.contains(&format) {
         return None;
     }
-    if CMAP_VARIATIONS.contains(&format) {
-        return Some(vec![None; usize::from(count)]);
-    }
+    freetype_keeps(data.get(offset..)?, format)?;
     if format == CMAP_MANY_TO_ONE {
         return many_to_one(data.get(offset..)?, count);
     }
@@ -352,24 +350,131 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
     Some(styles)
 }
 
-/// [`characters`] through the format-13 subtable `table`, read as FreeType 2.15.0 reads it
-/// (`ttcmap.c`): its length and groups checked as `tt_cmap13_validate` checks them, `None` where
-/// FreeType would drop it (a length short of its groups or past the table, a group that ends
-/// before it starts or does not start after the one before ends); each character of a group
-/// gives the group's glyph (`tt_cmap13_char_map_binary`, a binary search of the groups in
-/// order). So the groups are walked once, each with the scripts' ranges it meets, however many
-/// characters they hold.
-fn many_to_one(table: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
+/// `Some` where FreeType 2.15.0 keeps the subtable of `format` that starts `table` (the `cmap`
+/// table from there to its end) as its default validation checks it (`ttcmap.c`
+/// `tt_face_build_cmaps_from_table`, the format's `tt_cmapN_validate` at `FT_VALIDATE_DEFAULT`);
+/// `None` where it drops it, and where it keeps a format-4 subtable whose segments overlap or
+/// are out of order, which it then searches otherwise than ttf-parser does
+/// (`tt_cmap4_char_index`).
+fn freetype_keeps(table: &[u8], format: u16) -> Option<()> {
+    let size = table.len();
+    let word = |at: usize| u16_at(table, at).map(usize::from);
+    let long = |at: usize| u32_at(table, at).and_then(|value| usize::try_from(value).ok());
+    match format {
+        0 => {
+            let length = word(2)?;
+            (length <= size && length >= 262).then_some(())
+        }
+        2 => high_byte_kept(table),
+        4 => segments_kept(table),
+        6 => {
+            let (length, count) = (word(2)?, word(8)?);
+            let least = count.checked_mul(2)?.checked_add(10)?;
+            (length <= size && length >= least).then_some(())
+        }
+        10 => {
+            let (length, count) = (long(4)?, long(16)?);
+            let room = length.checked_sub(20)?;
+            (length <= size && room.checked_div(2)? >= count).then_some(())
+        }
+        12 | CMAP_MANY_TO_ONE => groups(table).map(|_| ()),
+        _ => None,
+    }
+}
+
+/// [`freetype_keeps`] for a format-2 subtable (`tt_cmap2_validate`): its length within the
+/// table and over its keys, its sub-headers within the table, and each one's glyph ids within
+/// its length.
+fn high_byte_kept(table: &[u8]) -> Option<()> {
+    const KEYS: usize = 6;
+    const SUB_HEADERS: usize = KEYS + 2 * 256;
+    let length = usize::from(u16_at(table, 2)?);
+    if length > table.len() || length < SUB_HEADERS {
+        return None;
+    }
+    let mut last = 0;
+    for key in 0..256_usize {
+        let at = key.checked_mul(2)?.checked_add(KEYS)?;
+        last = last.max(usize::from(u16_at(table, at)? >> 3));
+    }
+    let glyph_ids = last
+        .checked_add(1)?
+        .checked_mul(8)?
+        .checked_add(SUB_HEADERS)?;
+    if glyph_ids > table.len() {
+        return None;
+    }
+    for sub_header in 0..=last {
+        let at = sub_header.checked_mul(8)?.checked_add(SUB_HEADERS)?;
+        let codes = usize::from(u16_at(table, at.checked_add(2)?)?);
+        let offset = usize::from(u16_at(table, at.checked_add(6)?)?);
+        if codes == 0 || offset == 0 {
+            continue;
+        }
+        let ids = at.checked_add(6)?.checked_add(offset)?;
+        if ids < glyph_ids || ids.checked_add(codes.checked_mul(2)?)? > length {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// [`freetype_keeps`] for a format-4 subtable (`tt_cmap4_validate`; its length taken, as
+/// FreeType corrects it, to the table's end): room for its segments, each starting before it
+/// ends and after the one before ends, each one's glyph ids within the table, and an offset of
+/// `0xFFFF` only in a last segment of the character `0xFFFF` alone.
+fn segments_kept(table: &[u8]) -> Option<()> {
+    let length = table.len();
+    let segments = usize::from(u16_at(table, 6)? >> 1);
+    if length < segments.checked_mul(8)?.checked_add(16)? {
+        return None;
+    }
+    let ends = 14;
+    let starts = segments.checked_mul(2)?.checked_add(16)?;
+    let offsets = segments.checked_mul(4)?.checked_add(starts)?;
+    let glyph_ids = segments.checked_mul(2)?.checked_add(offsets)?;
+    let mut last = None;
+    for segment in 0..segments {
+        let step = segment.checked_mul(2)?;
+        let start = u16_at(table, starts.checked_add(step)?)?;
+        let end = u16_at(table, step.checked_add(ends)?)?;
+        let at = offsets.checked_add(step)?;
+        let offset = u16_at(table, at)?;
+        if start > end || last.is_some_and(|last| start <= last) {
+            return None;
+        }
+        last = Some(end);
+        let alone = segment.checked_add(1) == Some(segments) && start == u16::MAX;
+        if offset == u16::MAX && !alone {
+            return None;
+        }
+        if offset != 0 && offset != u16::MAX && !alone {
+            let ids = at.checked_add(usize::from(offset))?;
+            let room = usize::from(end.checked_sub(start)?)
+                .checked_add(1)?
+                .checked_mul(2)?;
+            if ids < glyph_ids || ids.checked_add(room)? > length {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+/// The groups of a format-12 or format-13 subtable `table`, checked as `tt_cmap12_validate`
+/// and `tt_cmap13_validate` check them: `None` where FreeType would drop it (a length short of
+/// its groups or past the table, a group that ends before it starts or does not start after
+/// the one before ends).
+fn groups(table: &[u8]) -> Option<usize> {
     if table.len() < MANY_TO_ONE_HEADER {
         return None;
     }
     let length = usize::try_from(u32_at(table, 4)?).ok()?;
     let groups = usize::try_from(u32_at(table, 12)?).ok()?;
     let room = length.checked_sub(MANY_TO_ONE_HEADER)?;
-    if length > table.len() || room < groups.checked_mul(MANY_TO_ONE_GROUP)? {
+    if length > table.len() || room.checked_div(MANY_TO_ONE_GROUP)? < groups {
         return None;
     }
-    let mut styles = vec![None; usize::from(count)];
     let mut last = None;
     for group in 0..groups {
         let at = group
@@ -377,11 +482,28 @@ fn many_to_one(table: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
             .checked_add(MANY_TO_ONE_HEADER)?;
         let first = u32_at(table, at)?;
         let end = u32_at(table, at.checked_add(4)?)?;
-        let glyph = u32_at(table, at.checked_add(8)?)?;
         if first > end || last.is_some_and(|last| first <= last) {
             return None;
         }
         last = Some(end);
+    }
+    Some(groups)
+}
+
+/// [`characters`] through the format-13 subtable `table`, read as FreeType 2.15.0 reads it
+/// (`ttcmap.c`): its groups checked ([`groups`]); each character of a group gives the group's
+/// glyph (`tt_cmap13_char_map_binary`, a binary search of the groups in order). So the groups
+/// are walked once, each with the scripts' ranges it meets, however many characters they hold.
+fn many_to_one(table: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
+    let groups = groups(table)?;
+    let mut styles = vec![None; usize::from(count)];
+    for group in 0..groups {
+        let at = group
+            .checked_mul(MANY_TO_ONE_GROUP)?
+            .checked_add(MANY_TO_ONE_HEADER)?;
+        let first = u32_at(table, at)?;
+        let end = u32_at(table, at.checked_add(4)?)?;
+        let glyph = u32_at(table, at.checked_add(8)?)?;
         // glyph 0 is no glyph, and one past the face's none of its
         if glyph == 0 {
             continue;
@@ -681,7 +803,7 @@ mod tests {
     /// The charmap is the one FreeType 2.15.0's `find_unicode_charmap` chooses: from the last
     /// subtable back the first of UCS-4, Unicode's encoding 6 counted as such only in format
     /// 13; else from the last back the first not of format 14 or 15. Format 14 or 15 chosen as
-    /// UCS-4 files no glyph.
+    /// UCS-4 files no glyph: `None`.
     #[test]
     fn the_charmap_is_the_one_freetype_chooses() {
         let filed_a = |subtables: &[(u16, u16, Vec<u8>)]| {
@@ -704,7 +826,10 @@ mod tests {
                 Some(3)
             );
             assert_eq!(
-                filed_a(&[(3, 10, variations(format)), windows.clone()]),
+                characters(
+                    &cmap_of(&[(3, 10, variations(format)), windows.clone()]),
+                    10
+                ),
                 None
             );
         }
@@ -714,7 +839,12 @@ mod tests {
     /// A `cmap` of one (3, 10) format-13 subtable of `groups`, each its first and last
     /// character and its glyph.
     fn format_13_cmap(groups: &[(u32, u32, u32)]) -> Vec<u8> {
-        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 10, 0, 12, 13, 0]);
+        groups_cmap(13, groups)
+    }
+
+    /// A `cmap` of one (3, 10) subtable of `format`, 12 or 13, of `groups`.
+    fn groups_cmap(format: u16, groups: &[(u32, u32, u32)]) -> Vec<u8> {
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 10, 0, 12, format, 0]);
         let length = u32::try_from(16 + 12 * groups.len()).unwrap();
         let count = u32::try_from(groups.len()).unwrap();
         for word in [length, 0, count] {
@@ -803,6 +933,61 @@ mod tests {
         let mut short = format_13_cmap(&[(0x41, 0x42, 5)]);
         short[19] -= 1;
         assert!(characters(&short, 12).is_none());
+    }
+
+    /// FreeType's checks of a format-12 subtable (`tt_cmap12_validate`), those of format 13: a
+    /// (3, 10) subtable of a group out of order, which FreeType drops for the (3, 1) one before
+    /// it, gives `None`, not a filing by either.
+    #[test]
+    fn a_format_12_charmap_freetype_drops_gives_none() {
+        let with_windows = |groups: &[(u32, u32, u32)]| {
+            let ucs_4 = groups_cmap(12, groups);
+            cmap_of(&[(3, 1, mapping_a(12, 3)), (3, 10, ucs_4[12..].to_vec())])
+        };
+        let ordered = characters(&with_windows(&[(0x41, 0x41, 4), (0x42, 0x42, 5)]), 10).unwrap();
+        assert_eq!(
+            (ordered[4], ordered[5], ordered[3]),
+            (Some(57), Some(57), None)
+        );
+        assert_eq!(
+            characters(&with_windows(&[(0x42, 0x42, 5), (0x41, 0x41, 4)]), 10),
+            None
+        );
+        assert_eq!(
+            characters(&with_windows(&[(0x41, 0x42, 4), (0x42, 0x43, 5)]), 10),
+            None
+        );
+    }
+
+    /// FreeType's checks of a format-4 subtable (`tt_cmap4_validate`): segments that overlap,
+    /// which FreeType keeps but searches otherwise, and glyph ids past the table, which it drops,
+    /// give `None`; an offset of `0xFFFF` only in the closing segment.
+    #[test]
+    fn a_format_4_charmap_freetype_drops_or_searches_otherwise_gives_none() {
+        // segments A..C (delta 0xFFBF: A -> 0, B -> 1, C -> 2) and the closing 0xFFFF
+        let cmap = |format_4: [u16; 16]| {
+            let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
+            cmap.extend(super::super::gsub::build::words(&format_4));
+            characters(&cmap, 3)
+        };
+        let segments = [
+            4, 32, 0, 4, 4, 1, 0, 0x43, 0xFFFF, 0, 0x41, 0xFFFF, 0xFFBF, 1, 0, 0,
+        ];
+        assert!(cmap(segments).is_some());
+        let mut overlapping = segments;
+        overlapping[10] = 0x43;
+        overlapping[11] = 0x42;
+        overlapping[8] = 0x44;
+        assert!(cmap(overlapping).is_none());
+        let mut past = segments;
+        past[14] = 4;
+        assert!(cmap(past).is_none());
+        let mut missing = segments;
+        missing[14] = 0xFFFF;
+        assert!(cmap(missing).is_none());
+        let mut closing = segments;
+        closing[15] = 0xFFFF;
+        assert!(cmap(closing).is_some());
     }
 
     /// A character mapped to glyph 0 files nothing, as FreeType takes glyph 0 for no glyph: a

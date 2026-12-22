@@ -1400,7 +1400,7 @@ ruled_widget! {
         container, item, item_label, item_icon, section_header
     }
     ToolbarWidget {
-        origin, item_gap, button_takes_focus;
+        origin, item_gap, button_takes_focus, button_label_spaces;
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {

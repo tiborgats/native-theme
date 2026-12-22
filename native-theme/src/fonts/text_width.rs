@@ -1,6 +1,9 @@
-//! The width KDE's Qt gives a text, `QFontMetrics::boundingRect(text).width()`, computed from a
-//! shaped text and the face it is drawn in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md`
-//! K251; measured on Qt 6.12.1 against 21 600 strings in Noto Sans and 25 002 in Fira Mono).
+//! The widths KDE's Qt gives a text, computed from a shaped text and the face it is drawn in
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md`): its bounding width,
+//! `QFontMetrics::boundingRect(text).width()` (K251; measured on Qt 6.12.1 against 21 600
+//! strings in Noto Sans and 25 002 in Fira Mono), its natural width,
+//! `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257; 64 692 widths in Noto Sans and
+//! 8 100 in Fira Mono), and the space's advance, `QFontMetrics::horizontalAdvance(u' ')` (K258).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
@@ -9,6 +12,7 @@ mod autofit;
 mod glyf;
 mod gsub;
 
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
@@ -99,8 +103,10 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// Two adjustments the shaper made to one glyph's advance come here as one sum, rounded once,
 /// where HarfBuzz rounds each: at most 1/64 px apart, and met in none of the measured texts.
 ///
-/// `None` where the rule cannot be followed: a face that does not parse, has no `glyf` and
-/// `loca` tables (an outline the measurement did not cover), or has variation axes (`fvar`:
+/// `None` where the rule cannot be followed: a face that does not parse, whose table
+/// directory's tags do not rise strictly (FreeType and the reader here could find different
+/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
+/// or has variation axes (`fvar`:
 /// FreeType's varied outlines and advances are rounded in steps this does not follow, and
 /// whether it reads a face as varied at all depends on how Qt opens it); a size that does not
 /// round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale` that is
@@ -127,6 +133,97 @@ pub fn qt_bounding_width(
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
 ) -> Option<u32> {
     TextWidthFace::new(face, index)?.qt_bounding_width(size_px, scale, glyphs)
+}
+
+/// The natural width KDE's Qt gives a shaped text, `QFontMetrics::size(Qt::TextShowMnemonic,
+/// text).width()`, in whole pixels (K257): the width by which a tab and a text-only tool button
+/// size their label (a tab `max(80, W + 16)` wide under Breeze, a text-only tool button
+/// `W + 2s + 12` auto-raised, `s` from [`qt_space_advance`]).
+///
+/// `glyphs` is the text Qt shows, its mnemonics stripped ([`qt_strip_mnemonics`]: the caller
+/// strips them before it shapes the text), as the shaper laid it out in the face at `index` in
+/// `face`, in visual order, in font units; `size_px` and `scale` as for [`qt_bounding_width`].
+/// The text is taken as Qt lays out one line of one script, left to right: a text that holds a
+/// tab or a line break, mixes scripts, runs right to left or falls back to another face for a
+/// character is not what was measured.
+///
+/// The rule: the sum of every glyph's advance in 1/64 px, each its own advance scaled as FreeType
+/// scales it (its linear advance, cut to 1/64 px) plus the shaper's adjustment scaled and
+/// rounded as HarfBuzz does under Qt, as [`qt_bounding_width`] takes them, spaces wherever they
+/// stand, trailing ones too; plus the last glyph's overhang in whole pixels; the width is that
+/// sum rounded up to a whole pixel. The overhang is how far the right edge of the last glyph's
+/// box in whole pixels (its outline's control box scaled and widened outwards, as
+/// [`qt_bounding_width`] boxes it) stands past the glyph's own advance rounded to a whole pixel,
+/// halves up, without the shaper's adjustment; `0` where it stands within it, and for a glyph
+/// without an outline, as a space: Qt adds none after a text that ends in white space, and a
+/// space has no outline (a face whose white space has an outline reaching past its advance
+/// would come out wider here than in Qt). Glyphs the shaper sets on the one before, marks, add
+/// nothing. A text of no glyph is `0` wide (measured: `""` and `"&"`).
+///
+/// Hinting enters only the overhang: the advances are the linear ones at every `scale` (Qt reads
+/// the design metrics where it hints light or not at all), but the last glyph's box is the one
+/// FreeType loads, so at a `scale` of exactly `1` a text is refused whose last glyph has an
+/// outline that FreeType's auto-hinter does not file under a Latin script for certain
+/// ([`qt_bounding_width`]'s filing); the glyphs before it are not boxed, and their filing does
+/// not matter.
+///
+/// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
+/// the text for any reason but its filing; at a `scale` of `1`, as above; a text whose last glyph
+/// has no advance (a mark: Qt then takes the overhang of its cluster's first glyph, which was
+/// not measured); a sum beyond `i64` or a width beyond `u32`.
+///
+/// This reads the face anew on each call: a caller measuring more than one text in a face keeps a
+/// [`TextWidthFace`] for it.
+#[must_use]
+pub fn qt_natural_width(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    glyphs: impl IntoIterator<Item = ShapedGlyph>,
+) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_natural_width(size_px, scale, glyphs)
+}
+
+/// The space's advance as KDE's Qt gives it, `QFontMetrics::horizontalAdvance(u' ')`, in whole
+/// pixels (K258): the space's own advance scaled as FreeType scales it (its linear advance, cut
+/// to 1/64 px), rounded to a whole pixel, halves up. A text-only tool button adds two of it to
+/// its label's natural width ([`qt_natural_width`]); Noto Sans gives 2, 3, 3, 3, 4, 4, 4, 5 and 5
+/// at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt.
+///
+/// `space` is the glyph of U+0020 in the face at `index` in `face`, as the shaper that shapes
+/// the texts gives it (Qt takes it from the charmap it shapes with); `size_px` as for
+/// [`qt_bounding_width`]. The advance does not depend on the device-pixel ratio (measured at
+/// 1, 1.25 and 2), as Qt reads the design metrics where it hints light or not at all.
+///
+/// `None` where [`qt_bounding_width`] refuses the face or the size, or would refuse `space` as a
+/// glyph of a text at a ratio other than `1`.
+#[must_use]
+pub fn qt_space_advance(face: &[u8], index: u32, size_px: f32, space: u16) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_space_advance(size_px, space)
+}
+
+/// The text Qt shows of a label written with mnemonics, as `Qt::TextShowMnemonic` lays it out
+/// (K257): each `&` is dropped and the character after it kept, so `&&` gives `&`; a `&` at the
+/// end is dropped. The text a caller shapes for [`qt_natural_width`]; borrowed where it holds no
+/// `&`.
+#[must_use]
+pub fn qt_strip_mnemonics(text: &str) -> Cow<'_, str> {
+    if !text.contains('&') {
+        return Cow::Borrowed(text);
+    }
+    let mut shown = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            if let Some(next) = chars.next() {
+                shown.push(next);
+            }
+        } else {
+            shown.push(c);
+        }
+    }
+    Cow::Owned(shown)
 }
 
 /// A face read once for [`qt_bounding_width`]'s rule: kept by a caller that measures more than
@@ -160,10 +257,23 @@ const _: () = {
 
 impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
-    /// it: a face that does not parse, has no `glyf` and `loca` tables, or has variation axes.
+    /// it: a face that does not parse, whose table directory's tags do not rise strictly, has
+    /// no `glyf` and `loca` tables, or has variation axes.
     #[must_use]
     pub fn new(data: D, index: u32) -> Option<Self> {
         let face = Face::parse(data.as_ref(), index).ok()?;
+        // FreeType finds a table by a scan of the directory, the first record of a tag winning
+        // (FreeType 2.15.0 `ttload.c` `tt_face_lookup_table`, `tt_face_load_font_dir`), and
+        // ttf-parser by halves, the last of a tag kept: the two find the same tables where the
+        // tags rise strictly
+        let records = face.raw_face().table_records;
+        if records
+            .into_iter()
+            .zip(records.into_iter().skip(1))
+            .any(|(before, after)| before.tag >= after.tag)
+        {
+            return None;
+        }
         if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
             return None;
         }
@@ -184,51 +294,27 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         scale: f32,
         glyphs: impl IntoIterator<Item = ShapedGlyph>,
     ) -> Option<u32> {
-        let px = pixel_size(size_px)?;
-        let load = load(scale)?;
-        let face = Face::parse(self.data.as_ref(), self.index).ok()?;
-        let outlines = Outlines::new(&face)?;
-        let scale = Scale::new(px, i64::from(face.units_per_em()))?;
-        let count = face.number_of_glyphs();
-        let gsub = face.raw_face().table(Tag::from_bytes(b"GSUB"));
-
+        let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
         let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
         for glyph in glyphs {
-            if glyph.glyph_id == 0 || glyph.glyph_id >= count {
-                return None;
-            }
+            text.known(glyph.glyph_id)?;
             if glyph.x_advance == 0 {
                 // a mark, which takes no room
                 continue;
             }
-            let id = GlyphId(glyph.glyph_id);
-            let own = face.glyph_hor_advance(id)?;
-            let outline = outlines.glyph(glyph.glyph_id, load, scale.x_scale)?;
-            if outline.metrics != glyph.glyph_id
-                && face.glyph_hor_advance(GlyphId(outline.metrics))? != own
-            {
-                return None;
-            }
-            let own = i64::from(own);
-            let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
-            let advance = scale.advance(own)?.checked_add(scale.shaped(kerning)?)?;
-            if advance != 0 {
-                if load == Load::FontUnits
-                    && !self
-                        .coverage
-                        .get_or_init(|| Coverage::new(&face))
-                        .latin(glyph.glyph_id, gsub)
-                {
+            let read = text.read(glyph)?;
+            if read.advance != 0 {
+                if !self.hinted_as_latin(&text, glyph.glyph_id) {
                     return None;
                 }
-                let (low, high) = whole_pixels(outline.extent)?;
-                let at = pen.checked_add(scale.shaped(i64::from(glyph.x_offset))?)?;
+                let (low, high) = whole_pixels(read.extent)?;
+                let at = pen.checked_add(text.scale.shaped(i64::from(glyph.x_offset))?)?;
                 let start = at.checked_add(low.checked_mul(PIXEL)?)?;
                 let end = ceil_pixel(at)?.checked_add(high.checked_mul(PIXEL)?)?;
                 left = Some(left.map_or(start, |left| left.min(start)));
                 right = right.max(end);
             }
-            pen = pen.checked_add(advance)?;
+            pen = pen.checked_add(read.advance)?;
         }
         let Some(left) = left else {
             return Some(0);
@@ -238,6 +324,151 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             .checked_add(HALF_PIXEL)?
             .checked_div_euclid(PIXEL)?;
         u32::try_from(width).ok()
+    }
+
+    /// The natural width of a shaped text in this face as KDE's Qt gives it:
+    /// [`qt_natural_width`]'s rule, its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_natural_width(
+        &self,
+        size_px: f32,
+        scale: f32,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<u32> {
+        let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
+        let (mut sum, mut end) = (0_i64, End::Nothing);
+        for glyph in glyphs {
+            text.known(glyph.glyph_id)?;
+            if glyph.x_advance == 0 {
+                end = End::Mark;
+                continue;
+            }
+            let read = text.read(glyph)?;
+            sum = sum.checked_add(read.advance)?;
+            end = End::Glyph(glyph.glyph_id, read);
+        }
+        let overhang = match end {
+            End::Nothing => 0,
+            End::Mark => return None,
+            End::Glyph(id, read) => match read.extent {
+                None => 0,
+                Some(_) if !self.hinted_as_latin(&text, id) => return None,
+                Some(_) => {
+                    let (_, right) = whole_pixels(read.extent)?;
+                    let own = mul_fix(read.own, text.scale.x_scale)?
+                        .checked_add(HALF_PIXEL)?
+                        .checked_div_euclid(PIXEL)?;
+                    right.checked_sub(own)?.max(0)
+                }
+            },
+        };
+        let width = ceil_pixel(sum.checked_add(overhang.checked_mul(PIXEL)?)?)?;
+        u32::try_from(width.checked_div_euclid(PIXEL)?).ok()
+    }
+
+    /// The space's advance in this face as KDE's Qt gives it: [`qt_space_advance`]'s rule, its
+    /// arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_space_advance(&self, size_px: f32, space: u16) -> Option<u32> {
+        // the load decides how an outline is scaled, not whether it reads
+        let text = AtSize::new(self.data.as_ref(), self.index, size_px, Load::Scaled)?;
+        text.known(space)?;
+        let (own, _) = text.own(space)?;
+        let advance = text
+            .scale
+            .advance(own)?
+            .checked_add(HALF_PIXEL)?
+            .checked_div_euclid(PIXEL)?;
+        u32::try_from(advance).ok()
+    }
+
+    /// Whether `glyph` is boxed as the rule boxes it where `text` is loaded: at a device-pixel
+    /// ratio of `1`, where the auto-hinter files it under a Latin script for certain.
+    fn hinted_as_latin(&self, text: &AtSize<'_>, glyph: u16) -> bool {
+        text.load != Load::FontUnits
+            || self
+                .coverage
+                .get_or_init(|| Coverage::new(&text.face))
+                .latin(glyph, text.face.raw_face().table(Tag::from_bytes(b"GSUB")))
+    }
+}
+
+/// A face read for the texts of one pixel size at one device-pixel ratio.
+struct AtSize<'a> {
+    face: Face<'a>,
+    outlines: Outlines<'a>,
+    scale: Scale,
+    load: Load,
+}
+
+/// One glyph with an advance, as the rules read it.
+#[derive(Clone, Copy, Debug)]
+struct Read {
+    /// The glyph's own advance, in font units.
+    own: i64,
+    /// Its advance in the text, its own scaled and the shaper's adjustment, in 1/64 px.
+    advance: i64,
+    /// Its outline's horizontal extent in 1/64 px; `None` for a glyph without an outline.
+    extent: Option<(i64, i64)>,
+}
+
+/// What a text ends in, for its natural width.
+enum End {
+    /// No glyph.
+    Nothing,
+    /// A glyph without an advance.
+    Mark,
+    /// A glyph with an advance.
+    Glyph(u16, Read),
+}
+
+impl<'a> AtSize<'a> {
+    /// The face at `index` in `data` at `size_px`, its outlines loaded as `load`; `None` where
+    /// the rules refuse the face or the size.
+    fn new(data: &'a [u8], index: u32, size_px: f32, load: Load) -> Option<Self> {
+        let px = pixel_size(size_px)?;
+        let face = Face::parse(data, index).ok()?;
+        let outlines = Outlines::new(&face)?;
+        let scale = Scale::new(px, i64::from(face.units_per_em()))?;
+        Some(Self {
+            face,
+            outlines,
+            scale,
+            load,
+        })
+    }
+
+    /// `Some` for a glyph of the face other than glyph `0`.
+    fn known(&self, glyph: u16) -> Option<()> {
+        (glyph != 0 && glyph < self.face.number_of_glyphs()).then_some(())
+    }
+
+    /// The own advance of `glyph` in font units and its outline's extent in 1/64 px; `None`
+    /// where its advance is not in `hmtx`, its outline does not read as FreeType reads it, or it
+    /// takes another glyph's advance of another length than its own.
+    fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
+        let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
+        let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
+        if outline.metrics != glyph && self.face.glyph_hor_advance(GlyphId(outline.metrics))? != own
+        {
+            return None;
+        }
+        Some((i64::from(own), outline.extent))
+    }
+
+    /// `glyph` read as the rules read a glyph with an advance; `None` as [`Self::own`].
+    fn read(&self, glyph: ShapedGlyph) -> Option<Read> {
+        let (own, extent) = self.own(glyph.glyph_id)?;
+        let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
+        let advance = self
+            .scale
+            .advance(own)?
+            .checked_add(self.scale.shaped(kerning)?)?;
+        Some(Read {
+            own,
+            advance,
+            extent,
+        })
     }
 }
 
@@ -654,6 +885,34 @@ mod tests {
         assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
     }
 
+    /// A face whose table directory's tags do not rise strictly is `None`, as FreeType finds a
+    /// table there (by a scan, the first record of a tag winning) where ttf-parser may not (by
+    /// halves): a `DMAP` as the last record, which FreeType reads before the charmap and
+    /// ttf-parser misses. In its place in the order, the `DMAP` is found: the glyphs' filing is
+    /// not known (`None` at scale 1), the rest is measured.
+    #[test]
+    fn a_face_whose_directory_is_out_of_order_is_none() {
+        let renamed = |record: usize, from: &[u8; 4]| {
+            let mut face = fira_mono();
+            let directory = 12 + 16 * record;
+            assert_eq!(&face[directory..directory + 4], from);
+            face[directory..directory + 4].copy_from_slice(b"DMAP");
+            face
+        };
+        let last = renamed(17, b"prep");
+        assert!(TextWidthFace::new(last.as_slice(), 0).is_none());
+        for scale in [1.0, 1.25] {
+            assert_eq!(
+                qt_bounding_width(&last, 0, 13.0, scale, [H]),
+                None,
+                "{scale}"
+            );
+        }
+        let first = renamed(0, b"DSIG");
+        assert_eq!(qt_bounding_width(&first, 0, 13.0, 1.0, [H]), None);
+        assert!(qt_bounding_width(&first, 0, 13.0, 1.25, [H]).is_some());
+    }
+
     /// A kept face gives what each call that reads the face anew gives, at each scale and again
     /// once its glyphs are filed; it is none for a face no text can be measured in.
     #[test]
@@ -721,5 +980,83 @@ mod tests {
             );
         }
         assert!(qt_bounding_width(&face, 0, 12.6, 1.0, [H]).is_some());
+    }
+
+    /// Fira Mono's box drawing "─" (U+2500, glyph 1232, its control box to 605 units, its
+    /// advance 600), which FreeType's auto-hinter files under no Latin script.
+    const BOX: ShapedGlyph = ShapedGlyph {
+        glyph_id: 1232,
+        x_advance: 600,
+        x_offset: 0,
+    };
+
+    /// The natural width is the advances' sum and the last glyph's overhang, rounded up: at 12
+    /// px each advance is 460/64 px (floor(MulDiv(600, 50332, 64) / 1024)); "─" reaches
+    /// MulFix(605) = 465/64, 8 px, past its advance rounded, (461 + 32) >> 6 = 7, so "H─" is
+    /// ceil((920 + 64) / 64) = 16 where its advances alone are 15; "─H" ends in "H", whose box
+    /// (to 406/64, 7 px) stays within its advance, and "─ " in a space: 15. At a scale of 1 the
+    /// overhang of "─", which the auto-hinter files under no Latin script, is refused; before
+    /// the last glyph it is not boxed.
+    #[test]
+    fn the_last_glyph_s_overhang_is_added() {
+        let face = fira_mono();
+        for scale in [1.25, 2.0] {
+            assert_eq!(qt_natural_width(&face, 0, 12.0, scale, [H, BOX]), Some(16));
+        }
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [H, BOX]), None);
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [BOX, H]), Some(15));
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, SPACE]),
+            Some(15)
+        );
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [SPACE]), Some(8));
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, []), Some(0));
+    }
+
+    /// A text that ends in a mark is refused, its overhang not measured; a mark before the end
+    /// adds nothing. What the bounding width refuses the natural width refuses, the filing
+    /// apart.
+    #[test]
+    fn a_natural_width_refuses_what_it_cannot_follow() {
+        let face = fira_mono();
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [H, ACUTE]), None);
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE]), None);
+        assert_eq!(
+            qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE, H]),
+            qt_natural_width(&face, 0, 13.0, 2.0, [H])
+        );
+        assert_eq!(qt_natural_width(b"not a face", 0, 13.0, 1.0, [H]), None);
+        let notdef = ShapedGlyph { glyph_id: 0, ..H };
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [notdef, H]), None);
+        let beyond = ShapedGlyph {
+            glyph_id: 1485,
+            ..H
+        };
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [beyond]), None);
+        assert_eq!(qt_natural_width(&face, 0, 0.4, 1.0, [H]), None);
+        assert_eq!(qt_natural_width(&face, 0, 13.0, f32::NAN, [H]), None);
+        let kept = TextWidthFace::new(&face[..], 0).expect("the face");
+        assert_eq!(kept.qt_natural_width(13.0, 1.0, [H, SPACE]), Some(16));
+    }
+
+    /// The space's advance at 13 px: floor(MulDiv(600, 54526, 64) / 1024) = 499/64 px, 8 px
+    /// rounded; glyph 0 and a glyph beyond the face's are refused.
+    #[test]
+    fn the_space_s_advance_is_rounded_halves_up() {
+        let face = fira_mono();
+        assert_eq!(qt_space_advance(&face, 0, 13.0, SPACE.glyph_id), Some(8));
+        assert_eq!(qt_space_advance(&face, 0, 13.0, 0), None);
+        assert_eq!(qt_space_advance(&face, 0, 13.0, 1485), None);
+        assert_eq!(qt_space_advance(&face, 0, 0.4, SPACE.glyph_id), None);
+        let kept = TextWidthFace::new(&face[..], 0).expect("the face");
+        assert_eq!(kept.qt_space_advance(13.0, SPACE.glyph_id), Some(8));
+    }
+
+    /// A label's mnemonics stripped, borrowed where it holds none.
+    #[test]
+    fn mnemonics_are_stripped() {
+        assert!(matches!(qt_strip_mnemonics("Wolf"), Cow::Borrowed("Wolf")));
+        assert_eq!(qt_strip_mnemonics("&Datei && Öffnen&"), "Datei & Öffnen");
+        assert_eq!(qt_strip_mnemonics("&&&"), "&");
     }
 }
