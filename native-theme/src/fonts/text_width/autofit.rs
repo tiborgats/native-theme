@@ -29,7 +29,7 @@
 
 use std::sync::OnceLock;
 
-use ttf_parser::{Face, Tag};
+use ttf_parser::{Face, Tag, cmap};
 
 use super::gsub::{Gsub, u16_at, u32_at};
 
@@ -224,8 +224,11 @@ impl Coverage {
     /// The filing of `face`'s glyphs by their characters; the closures' wait for [`Self::latin`].
     pub(super) fn new(face: &Face<'_>) -> Self {
         let count = face.number_of_glyphs();
+        let cmap = face.raw_face().table(Tag::from_bytes(b"cmap"));
         Self {
-            characters: characters(face, count).unwrap_or_default(),
+            characters: cmap
+                .and_then(|cmap| characters(cmap, count))
+                .unwrap_or_default(),
             closures: OnceLock::new(),
         }
     }
@@ -251,21 +254,17 @@ fn latin_style(style: u8) -> bool {
     style < NOT_LATIN_FROM && style != DUMMY_STYLE
 }
 
-/// The style of character `c`: the first whose script's ranges hold it.
-fn character_style(c: u32) -> Option<u8> {
-    let at = RANGES.partition_point(|&(_, last, _)| last < c);
-    match RANGES.get(at) {
-        Some(&(first, _, style)) if first <= c => Some(style),
-        _ => None,
-    }
-}
-
-/// The style a character files each of the face's `count` glyphs under, through the Unicode
-/// charmap FreeType chooses (`find_unicode_charmap`: from the last subtable back, the first of
-/// UCS-4, else the first of any Unicode encoding); `None` where the face has none or it does not
-/// read, or a subtable FreeType might take does not read.
-fn characters(face: &Face<'_>, count: u16) -> Option<Vec<Option<u8>>> {
-    let data = face.raw_face().table(Tag::from_bytes(b"cmap"))?;
+/// The style a character files each of a face's `count` glyphs under, through the Unicode
+/// charmap of its `cmap` table `data` that FreeType chooses (`find_unicode_charmap`: from the
+/// last subtable back, the first of UCS-4, else the first of any Unicode encoding); `None`
+/// where the face has none or it does not read, or a subtable FreeType might take does not
+/// read.
+///
+/// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
+/// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
+/// `FT_Get_Next_Char`, which give a glyph only where it is not glyph 0): [`RANGES`]' 129,509
+/// characters, whatever the charmap's own ranges hold.
+fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
     let records = u16_at(data, 2)?;
     let mut unicode = Vec::new();
     for index in 0..records {
@@ -299,18 +298,23 @@ fn characters(face: &Face<'_>, count: u16) -> Option<Vec<Option<u8>>> {
     if format == CMAP_MIXED {
         return None;
     }
-    let subtable = face.tables().cmap?.subtables.get(index)?;
+    let subtable = cmap::Table::parse(data)?.subtables.get(index)?;
     let mut styles = vec![None; usize::from(count)];
-    subtable.codepoints(|c| {
-        let (Some(style), Some(glyph)) = (character_style(c), subtable.glyph_index(c)) else {
-            return;
-        };
-        // glyph 0 is no glyph (ttf-parser gives none), and one past the face's none of its
-        if let Some(slot) = styles.get_mut(usize::from(glyph.0)) {
-            let first = slot.map_or(style, |filed: u8| filed.min(style));
-            *slot = Some(first);
+    for &(first, last, style) in &RANGES {
+        for c in first..=last {
+            let Some(glyph) = subtable.glyph_index(c) else {
+                continue;
+            };
+            // glyph 0 is no glyph, and one past the face's none of its
+            if glyph.0 == 0 {
+                continue;
+            }
+            if let Some(slot) = styles.get_mut(usize::from(glyph.0)) {
+                let earliest = slot.map_or(style, |filed: u8| filed.min(style));
+                *slot = Some(earliest);
+            }
         }
-    });
+    }
     Some(styles)
 }
 
@@ -456,6 +460,15 @@ mod tests {
     use super::super::gsub::build::{chained, gsub, lookup, single};
     use super::*;
 
+    /// The style of character `c`: the first whose script's ranges hold it.
+    fn character_style(c: u32) -> Option<u8> {
+        let at = RANGES.partition_point(|&(_, last, _)| last < c);
+        match RANGES.get(at) {
+            Some(&(first, _, style)) if first <= c => Some(style),
+            _ => None,
+        }
+    }
+
     #[test]
     fn a_character_s_style_is_the_first_whose_script_holds_it() {
         for (c, style) in [
@@ -484,7 +497,8 @@ mod tests {
             .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
         let data = std::fs::read(path).expect("the fixture face");
         let face = Face::parse(&data, 0).unwrap();
-        let characters = characters(&face, face.number_of_glyphs()).unwrap();
+        let cmap = face.raw_face().table(Tag::from_bytes(b"cmap")).unwrap();
+        let characters = characters(cmap, face.number_of_glyphs()).unwrap();
         assert_eq!(characters.len(), 1485);
         let glyph = |c: char| usize::from(face.glyph_index(c).unwrap().0);
         assert_eq!(characters[glyph('A')], Some(57));
@@ -501,6 +515,45 @@ mod tests {
         assert_eq!(latin('→'), Some(false));
         assert!(!coverage.latin(0, gsub));
         assert!(!coverage.latin(1485, gsub));
+    }
+
+    /// Only the scripts' characters are looked up, 129,509 of them, however many the charmap
+    /// maps: a format-12 group of every 32-bit code point, from glyph 1 up, files glyph `c + 1`
+    /// under the style of character `c` and is read at once; glyph 0 is no glyph.
+    #[test]
+    fn only_the_scripts_characters_are_looked_up() {
+        let characters_in_ranges: u32 = RANGES
+            .iter()
+            .map(|&(first, last, _)| last - first + 1)
+            .sum();
+        assert_eq!(characters_in_ranges, 129_509);
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 10, 0, 12, 12, 0, 0, 28]);
+        cmap.extend([0, 0, 0, 0, 0, 0, 0, 1]);
+        cmap.extend([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]);
+        let start = std::time::Instant::now();
+        let filed = characters(&cmap, 200).unwrap();
+        println!("a cmap of every code point read in {:?}", start.elapsed());
+        assert_eq!(filed[0x21], Some(57));
+        assert_eq!(filed[0xAB], Some(59));
+        assert_eq!(filed[0x20], None);
+        assert_eq!(filed[0], None);
+        // character 0xFFFF maps glyph 0x10000, past a 16-bit glyph id
+        let wide = characters(&cmap, u16::MAX).unwrap();
+        assert_eq!(wide.len(), usize::from(u16::MAX));
+    }
+
+    /// A character mapped to glyph 0 files nothing, as FreeType takes glyph 0 for no glyph: a
+    /// format-4 segment of `A` to `C` whose delta maps `A` to glyph 0.
+    #[test]
+    fn a_character_of_glyph_zero_files_nothing() {
+        // segments A..C (delta 0xFFBF: A -> 0, B -> 1, C -> 2) and the closing 0xFFFF
+        let format_4 = [
+            4, 32, 0, 4, 4, 1, 0, 0x43, 0xFFFF, 0, 0x41, 0xFFFF, 0xFFBF, 1, 0, 0,
+        ];
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
+        cmap.extend(super::super::gsub::build::words(&format_4));
+        let filed = characters(&cmap, 3).unwrap();
+        assert_eq!(filed, [None, Some(57), Some(57)]);
     }
 
     /// Glyphs 1 and 11 of Latin characters, 3 of a CJK one; under `latn`, 1 to 2 and 7, 1 to 6
