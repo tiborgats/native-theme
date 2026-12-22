@@ -932,7 +932,8 @@ fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
 
 /// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
 /// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
-/// page's item is filled as another page's, and paints more than it, its box.
+/// page's item is filled as another page's, every item is a check box item, and the page shown
+/// is the one checked.
 #[test]
 fn the_page_menu_checks_the_page_shown() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -952,31 +953,40 @@ fn the_page_menu_checks_the_page_shown() -> Result<(), String> {
             .map(|r| r.rect)
             .ok_or_else(|| format!("no item {}", page.label()))
     };
-    let shapes = |rect: egui::Rect| -> (Vec<egui::Color32>, usize) {
-        let inside: Vec<&egui::Shape> = harness
+    let fills = |rect: egui::Rect| -> Vec<egui::Color32> {
+        harness
             .output()
             .shapes
             .iter()
-            .map(|c| &c.shape)
-            .filter(|s| rect.contains_rect(s.visual_bounding_rect().shrink(0.5)))
-            .collect();
-        let fills = inside
-            .iter()
-            .filter_map(|s| match s {
+            .filter_map(|c| match &c.shape {
                 egui::Shape::Rect(r) if near_rect(r.rect, rect) => Some(r.fill),
                 _ => None,
             })
-            .collect();
-        (fills, inside.len())
+            .collect()
     };
-    let (shown, other) = (
-        shapes(item_rect(Page::Basic)?),
-        shapes(item_rect(Page::Buttons)?),
+    assert_eq!(
+        fills(item_rect(Page::Basic)?),
+        fills(item_rect(Page::Buttons)?),
+        "the page shown is filled as another"
     );
-    assert_eq!(shown.0, other.0, "the page shown is filled as another");
-    assert!(
-        shown.1 > other.1,
-        "the page shown paints no box: {shown:?} {other:?}"
+    // each item a check box item, the page shown the one checked
+    let checked: Vec<(String, bool)> = harness
+        .query_all(By::new().role(egui::accesskit::Role::MenuItemCheckBox))
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            let on = node.toggled() == Some(egui::accesskit::Toggled::True);
+            node.label().map(|label| (label, on))
+        })
+        .collect();
+    assert_eq!(checked.len(), Page::ALL.len(), "{checked:?}");
+    assert_eq!(
+        checked
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(label, _)| label.as_str())
+            .collect::<Vec<_>>(),
+        [Page::Basic.label()],
+        "{checked:?}"
     );
     Ok(())
 }
