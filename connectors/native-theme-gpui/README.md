@@ -1023,7 +1023,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a suffix that take the field's text colour; with a part of it selected it
   keeps the text's colour. The number field's step column is placed by
   `TextField` itself, at the trailing end, so it is mirrored right to left
-  (gpui-base lays its own column in a row it does not mirror). Its context
+  (gpui-base lays its own column in a row it does not mirror).
+  `TextField::number_field` takes a notch of the wheel as 3 of gpui's lines,
+  what gpui's Linux platform sends; on Windows a wheel setting other than
+  3 lines steps more or less than once a notch, and macOS was not read
+  (limits.md's row of gpui's number field on macOS and Windows, for 0.8.4).
+  A text field's context
   menu is a `widgets::Menu` with gpui-component's rows where the menu is not
   the system's (all but macOS and Windows), lettered in English unless the
   application sets `widgets::InputMenuLabels` (`InputMenuLabels::set_global`),
