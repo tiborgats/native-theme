@@ -1711,13 +1711,9 @@ struct State<P: text::Paragraph> {
     /// and again as its paragraph changes.
     widths: Vec<Option<Option<f32>>>,
     /// The scale [`Self::widths`] were measured at: the one a
-    /// [`crate::widgets::window_scale`] round the drop-down stated at its
-    /// last event, which its layout does not hear; as drawn without one
-    /// ([`crate::scale::current`]) before the first.
+    /// [`crate::widgets::window_scale`] round the drop-down states while it
+    /// lays it out ([`crate::scale::current`]), 1 without one.
     measured_at: Option<f32>,
-    /// The scale stated at the last event, where it differs from
-    /// [`Self::measured_at`]: the widths are measured again at it.
-    drawn_at: Option<f32>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
     list: ListState<P>,
@@ -1732,7 +1728,6 @@ impl<P: text::Paragraph> State<P> {
             measured: Vec::new(),
             widths: Vec::new(),
             measured_at: None,
-            drawn_at: None,
             drawn: None,
             list: ListState::new(),
         }
@@ -2072,7 +2067,8 @@ where
         let count = self.texts.len().saturating_add(1);
         state.measured.resize_with(count, paragraph::Plain::default);
         state.widths.resize(count, None);
-        let scale = state.drawn_at.unwrap_or_else(crate::scale::current);
+        // Qt measures a text at the scale it is drawn at (K251).
+        let scale = crate::scale::current();
         if state.measured_at != Some(scale) {
             state.widths.fill(None);
             state.measured_at = Some(scale);
@@ -2156,16 +2152,6 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        // Qt measures a text at the scale it is drawn at (K251), which an
-        // event under a `window_scale` states and a layout does not.
-        let scale = crate::scale::current();
-        if self.look.text_end_room.is_some()
-            && state.measured_at.is_some_and(|at| at != scale)
-            && state.drawn_at != Some(scale)
-        {
-            state.drawn_at = Some(scale);
-            shell.invalidate_layout();
-        }
         if let Some(key) = key_or_pointer(event) {
             state.focus.key_last = key;
         }

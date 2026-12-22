@@ -1326,11 +1326,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font, a face
   with variation axes, whose varied outlines FreeType rounds in steps not
-  measured), and for a glyph the face lacks. A drop-down's text is measured
-  at the scale the `widgets::window_scale` round it states at its last
-  event, and at 1 before the first event and without one; a tab's and a
-  tool button's at the scale it states while it lays them out, and at 1
-  outside one. At 1 Qt hints the outlines lightly, so there a text holding a glyph
+  measured), and for a glyph the face lacks. A drop-down's, a tab's and a
+  tool button's text is measured at the scale the `widgets::window_scale`
+  round it states while it lays them out, and at 1 outside one. At 1 Qt hints the outlines lightly, so there a text holding a glyph
   FreeType's auto-hinter does not file under a Latin script (arrows, box
   drawing, Indic scripts) takes its advance too. cosmic-text shapes each
   word on its own, breaking the line at every break of UAX #14 (a space,

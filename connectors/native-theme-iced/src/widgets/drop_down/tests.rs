@@ -2263,31 +2263,20 @@ fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
     Ok(())
 }
 
-/// A drop-down laid out before any event measures its texts as drawn
-/// without a [`crate::widgets::window_scale`], at 1; an event under one
-/// that states 1.25 has the next layout measure them again at 1.25, and
-/// one at 1 again at 1; while the scale stays, nothing is measured again.
+/// A drop-down laid out without a [`crate::widgets::window_scale`]
+/// measures its texts at 1; laid out under one that states 1.25, again at
+/// 1.25, and under one at 1 again at 1; while the scale stays, nothing is
+/// measured again.
 #[test]
-fn a_drop_down_measures_its_texts_again_at_the_scale_its_events_state() -> TestResult {
+fn a_drop_down_measures_its_texts_again_at_the_scale_its_layout_states() -> TestResult {
     let r = kde();
     let picked = Picked::default();
     let rows = vec!["Echo".to_owned()];
     let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
     let measured_at = |window: &Window<'_>| state(window).map(|state| state.measured_at);
     assert_eq!(measured_at(&window), Some(Some(1.0)));
-    let moved = Event::Mouse(mouse::Event::CursorMoved {
-        position: Point::ORIGIN,
-    });
     for scale in [1.25, 1.0] {
-        let _ = crate::scale::with_scale(Some(scale), || {
-            window.event(moved.clone(), mouse::Cursor::Unavailable)
-        });
-        assert_eq!(
-            state(&window).and_then(|state| state.drawn_at),
-            Some(scale),
-            "asked at {scale}"
-        );
-        window.relayout();
+        crate::scale::with_scale(Some(scale), || window.relayout());
         assert_eq!(measured_at(&window), Some(Some(scale)));
         let widths = state(&window).map(|state| state.widths.clone());
         assert!(
@@ -2298,10 +2287,7 @@ fn a_drop_down_measures_its_texts_again_at_the_scale_its_events_state() -> TestR
         if let Some(state) = state_mut::<State<Paragraph>>(&mut window.tree) {
             state.widths = vec![Some(None), Some(None)];
         }
-        let _ = crate::scale::with_scale(Some(scale), || {
-            window.event(moved.clone(), mouse::Cursor::Unavailable)
-        });
-        window.relayout();
+        crate::scale::with_scale(Some(scale), || window.relayout());
         assert_eq!(
             state(&window).map(|state| state.widths.clone()),
             Some(vec![Some(None), Some(None)]),
