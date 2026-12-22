@@ -8,7 +8,9 @@ use std::hash::{Hash, Hasher as _};
 use native_theme_egui::convert::{clamp_length, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::egui::AtomExt as _;
-use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
+use native_theme_egui::icons::{
+    IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
+};
 use native_theme_egui::native_theme::{
     DialogButtonOrder, DialogEntranceStyle, Direction, Edges, IconStated, IconStyle, ResolvedTheme,
     Stroke, TextStated, WidgetState,
@@ -1172,8 +1174,10 @@ pub enum Choice {
 /// each, the same gap between the rows.
 ///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
-/// `dialog-cancel` (K67) in `button.icon`'s size and colour; an icon set or theme without them
-/// gives them none. The one [`Dialog::default_button`] names is the dialog's default button. In a
+/// `dialog-cancel` (K67) in `button.icon`'s size and its colour of the button's state: an icon
+/// drawn in one colour, a Breeze icon among them, is loaded white and tinted by the button
+/// ([`Button::image_tint_follows_icon_color`]), another drawn in its own colours, untinted; an
+/// icon set or theme without them gives them none. The one [`Dialog::default_button`] names is the dialog's default button. In a
 /// dialog that leaves, none answers.
 pub fn buttons(
     ui: &mut egui::Ui,
@@ -1187,9 +1191,17 @@ pub fn buttons(
         let r = r.filter(|r| r.dialog.button_icons == Some(true))?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = stated_size(&icon).unwrap_or(ui.spacing().icon_width);
+        let mut key = IconKey::name(name, atlas.icon_set()).size(size);
+        if let Some(theme) = atlas.icon_theme(ui.ctx().theme()) {
+            key = key.icon_theme(theme);
+        }
+        let white = egui::Color32::WHITE;
+        if let Some(image) = custom_icon_to_image_in(ui.ctx(), &Named(name), &key, white) {
+            return Some((image.fit_to_exact_size(egui::Vec2::splat(size)), true));
+        }
         let color = reads::icon_ink_or(&icon, ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
-        load(ui, atlas, &Named(name), key, (size, color))
+        load(ui, atlas, &Named(name), key, (size, color)).map(|image| (image, false))
     };
     let mut row = [
         (Choice::Accept, accept.into(), icon("dialog-ok")),
@@ -1230,7 +1242,9 @@ pub fn buttons(
         let (mut choice, mut width) = (None, 0.0);
         for (n, (this, text, icon)) in row.into_iter().enumerate() {
             let button = match icon {
-                Some(icon) => Button::new((icon, text)),
+                Some((icon, tinted)) => {
+                    Button::new((icon, text)).image_tint_follows_icon_color(tinted)
+                }
                 None => Button::new(text),
             };
             let kind = match within.and_then(|within| within.default) {
