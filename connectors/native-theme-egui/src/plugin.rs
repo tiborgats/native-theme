@@ -256,6 +256,57 @@ fn focus_key_of(viewport: egui::ViewportId) -> Id {
     Id::unique(("native-theme-egui/focus", viewport))
 }
 
+/// The key under which a pass of `viewport` keeps the focused text field of a `Role::Input`
+/// scope for the next pass's input (K264).
+fn field_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/focused field", viewport))
+}
+
+/// Records for the next pass the focused widget where it is a text field (a `TextEdit`, which
+/// keeps its state under its id) inside `ui`, a `Role::Input` scope's `Ui` whose contents were
+/// added: at an Escape in that pass's input, which egui takes the focus away on (egui-0.38.0
+/// `src/memory/mod.rs`, `Focus::begin_pass`) where the field does not take the key itself (its
+/// `EventFilter::escape`), the plugin gives the field the focus back before the pass's widgets
+/// run, so the field keeps it with its text, cursor and selection, the key not reaching it,
+/// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
+/// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
+pub(crate) fn mark_focused_field(ui: &egui::Ui) {
+    let ctx = ui.ctx();
+    let Some(id) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    if egui::TextEdit::load_state(ctx, id).is_none() {
+        return;
+    }
+    // the field's place as this pass registered it, read without `Context::read_response`,
+    // which lets go of a focus that a press elsewhere in the pass asks off
+    let (layer, scope) = (ui.layer_id(), ui.min_rect());
+    let inside = ctx.viewport(|viewport| {
+        viewport
+            .this_pass
+            .widgets
+            .get(id)
+            .is_some_and(|field| field.layer_id == layer && scope.contains_rect(field.rect))
+    });
+    if inside {
+        let key = field_key_of(ctx.viewport_id());
+        ctx.data_mut(|d| d.insert_temp(key, id));
+    }
+}
+
+/// A press of Escape with no modifier, the key egui takes the focus away on.
+fn is_escape(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.any()
+    )
+}
+
 /// `write` on the current viewport's entry of this pass, an earlier pass's lists emptied. The pass
 /// number and the key are read before `data_mut` is entered: no `Context` accessor inside
 /// another (spec §10.3).
@@ -723,6 +774,9 @@ pub(crate) struct NativeThemePlugin {
     /// Per viewport whose input this plugin saw, whether its latest pass ran with the click
     /// limit set aside (`input_hook`, K193).
     lifted: egui::ViewportIdMap<bool>,
+    /// Per viewport, the text field whose focus egui lets go of at an Escape in the pass's
+    /// input, given back to it before the pass's widgets run (`on_begin_pass`, K264).
+    escaped: egui::ViewportIdMap<Id>,
     /// The font provider `setup` registered, kept here so that an install after the
     /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
     /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
@@ -784,10 +838,12 @@ impl NativeThemePlugin {
             self.focus_origin.remove(viewport);
             self.lifted.remove(viewport);
             self.popups.remove(viewport);
+            self.escaped.remove(viewport);
         }
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
+                data.remove::<Id>(field_key_of(viewport));
             }
         });
     }
@@ -909,6 +965,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     ///
     /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`).
     ///
+    /// Then the text field a `Role::Input` scope held focused in the last pass, where the field
+    /// still has the focus and the pass's input holds an Escape, which egui's `begin_pass` lets
+    /// go of the focus on: `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
+    /// focus is read as egui's memory holds it, that of the last pass it ran.
+    ///
     /// Last, the base styles become the pair of the window the pass is for, active where its
     /// `RawInput::focused` holds (E9), where they are still the atlas's own.
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
@@ -956,6 +1017,22 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         ));
         self.forget_closed_viewports(ctx, input.viewport_id);
         self.set_click_limit(ctx, input, atlas.as_ref());
+        let field = ctx.data_mut(|d| {
+            let key = field_key_of(input.viewport_id);
+            let field = d.get_temp::<Id>(key);
+            d.remove::<Id>(key);
+            field
+        });
+        let focused = ctx.memory(|m| m.focused());
+        let escape = input.events.iter().any(is_escape);
+        match field.filter(|id| escape && focused == Some(*id)) {
+            Some(id) => {
+                self.escaped.insert(input.viewport_id, id);
+            }
+            None => {
+                self.escaped.remove(&input.viewport_id);
+            }
+        }
         if let Some(atlas) = atlas {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
             follow_window(ctx, &atlas, input.focused);
@@ -971,6 +1048,12 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// follows a zoom change one pass late.
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // the text field egui let go of at the pass's Escape (K264, `input_hook`)
+        if let Some(id) = self.escaped.remove(&ctx.viewport_id())
+            && ctx.memory(|m| m.focused().is_none())
+        {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         let live: Vec<egui::ViewportId> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
         crate::shadow::next_pass(ctx.viewport_id(), &live);
         // after `begin_pass`, which drops the fonts a change of them replaced

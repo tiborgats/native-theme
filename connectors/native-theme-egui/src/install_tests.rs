@@ -13,6 +13,7 @@ use native_theme::{
     Preset, ResolvedTheme as NtResolved, Scheme, Theme as NtTheme, ThemeContext, ThemePatch,
 };
 
+mod escape;
 mod tabs;
 mod text;
 

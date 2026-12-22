@@ -45,6 +45,11 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// inside it takes the role's corners: the plugin uses the innermost recorded `Ui` whose
     /// final rect contains the focused widget's `interact_rect` on its layer (spec §6.18).
     ///
+    /// In `Role::Input` a focused text field (a `TextEdit`) inside it keeps the focus at Escape,
+    /// with its text, cursor and selection, and the key passes on to what is around it, a
+    /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
+    /// lets the focus go.
+    ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from
     /// the `Context`'s style (spec §1.5). Popups and menus take [`ThemeAtlas::role_modifier`](crate::ThemeAtlas::role_modifier)
@@ -163,7 +168,11 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
-            add_contents(child)
+            let inner = add_contents(child);
+            if role == Role::Input {
+                crate::plugin::mark_focused_field(child);
+            }
+            inner
         })
     }
 
