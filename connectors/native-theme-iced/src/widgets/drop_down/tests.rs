@@ -1921,6 +1921,40 @@ fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResul
     Ok(())
 }
 
+/// cosmic-text breaks a word after a hyphen-minus and shapes each word
+/// apart, so the pairs Noto Sans kerns across one ("-T", -40 units, in
+/// Regular and Bold) lose their kerning, which Qt, shaping the whole line,
+/// keeps: a text with such a pair across a break is not measured by K251's
+/// rule (`None`, the drop-down keeps its advance). A pair the face does not
+/// kern there ("-t"), the hyphen U+2010, which it kerns with nothing, and
+/// the non-breaking hyphen U+2011, which breaks no word, are measured.
+/// Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_pair_kerned_across_a_word_break_is_not_measured_by_k251s_rule() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let measured = |text: &str| -> Result<Option<f32>, Box<dyn std::error::Error>> {
+        let (paragraph, families) = noto_sans(text)?;
+        assert!(
+            !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
+            "{text}: {families:?}"
+        );
+        Ok(bounding::text_width(&paragraph))
+    };
+    assert_eq!(measured("Pre-Test")?, None, "Pre-Test");
+    for text in [
+        "Pre-test",
+        "Pre\u{2010}Test",
+        "Pre\u{2011}Test",
+        "Echo Test",
+    ] {
+        assert!(measured(text)?.is_some(), "{text}: not measured");
+    }
+    Ok(())
+}
+
 /// Each text is measured as Qt measures it (K251) once while its paragraph
 /// stays: a later layout keeps what was found, a refused text's `None`
 /// included, and takes the advance for that; a text that changed is

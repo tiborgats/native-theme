@@ -1305,13 +1305,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a glyph the face lacks. A face with variation axes is measured at the
   weight cosmic-text shaped it at, its other axes at their defaults: Qt
   measures the varied outline, which follows from Qt's source and was not
-  measured. cosmic-text shapes each word on its own, so a pair of glyphs
-  the face kerns across a space is not kerned as Qt, which shapes the
-  whole text, kerns it; Noto Sans kerns no character with the space
-  (Noto Sans Regular: each of the 2666 characters it draws left to right
-  with an advance, before and after a space, shaped by harfrust,
-  cosmic-text's shaper), so its texts with spaces come out as Qt's; in a
-  face that does, such a text can be off Qt's by that kerning.
+  measured. cosmic-text shapes each word on its own, breaking a word at a
+  space and after a hyphen, so a pair of glyphs the face kerns across such
+  a break is not kerned as Qt, which shapes the whole text, kerns it: a
+  text with such a pair takes its advance. Noto Sans kerns no character
+  with the space (Noto Sans Regular: each of the 2666 characters it draws
+  left to right with an advance, before and after a space, shaped by
+  harfrust, cosmic-text's shaper) and none with the hyphen U+2010 or the
+  non-breaking hyphen U+2011, which breaks no word; it kerns the
+  hyphen-minus with 41 letters after it (Regular and Bold, each of the 2963
+  characters they map: "-T" by 40 units in 1000, Cyrillic "-Т" and "-У"
+  among them), so "Pre-Test" takes its advance and "Pre-test" is measured.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
   them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
