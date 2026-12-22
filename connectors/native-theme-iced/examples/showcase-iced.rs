@@ -6475,17 +6475,19 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         Some(tint) => tinted_icon(icon, spec.size, tint),
         None => chrome_icon(icon, spec.size, state.chrome_icons.system, color),
     });
-    let shows_icon = icon.is_some();
+    // A tool button's content, an icon or a text, in the tool button's own
+    // padding (K149: a QToolButton is its content and 6 a side, whatever
+    // the content).
+    let padding = if spec.toolbar {
+        native_theme_iced::widgets::tool_button_padding(r)
+    } else {
+        spec.padding
+    };
     let button = match icon {
         Some(icon) => {
             let icon: Element<'a, Message> = match spec.tags {
                 Some((_, icon_id)) => tagged(icon_id, icon).into(),
                 None => icon,
-            };
-            let padding = if spec.toolbar {
-                native_theme_iced::widgets::tool_button_padding(r)
-            } else {
-                spec.padding
             };
             let button = button(icon).padding(padding);
             if spec.toolbar {
@@ -6501,7 +6503,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             }
         }
         None => {
-            let button = button(TextLine::new(r, &spec.font, spec.label)).padding(spec.padding);
+            let button = button(TextLine::new(r, &spec.font, spec.label)).padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -6516,12 +6518,13 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         }
     }
     .on_press_maybe(spec.action);
-    // A tool button's icon inside its margin, as the connector's tool
-    // button lays itself (K149); where the theme states a margin iced
-    // cannot hold (`Unmapped`), the button is not drawn and a line naming
-    // why stands in its place.
-    let margin =
-        (spec.toolbar && shows_icon).then(|| native_theme_iced::widgets::tool_button_margin(r));
+    // A tool button, its icon's or its text's, inside its margin, as the
+    // connector's tool button lays itself (K149); where the theme states a
+    // margin iced cannot hold (`Unmapped`), the button is not drawn and a
+    // line naming why stands in its place.
+    let margin = spec
+        .toolbar
+        .then(|| native_theme_iced::widgets::tool_button_margin(r));
     let button: Element<'a, Message> = match margin {
         Some(Ok(margin)) => container(button).padding(margin).into(),
         Some(Err(unmapped)) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
@@ -31998,6 +32001,45 @@ mod tests {
             }
             assert!(failures.is_empty(), "{failures:#?}");
         })
+    }
+
+    /// A tool button without an icon, its label alone, takes the tool
+    /// button's padding and margin as the icon one does (K149: a
+    /// `QToolButton` is its content and 6 a side): under kde-breeze light
+    /// at 10 pt, the label's line 18 and 2 x 6, 30 high, as Breeze's
+    /// text-only tool buttons measured (kde-measure/dialog-header,
+    /// `textbtn_light_x1.txt`: "Save", "Open file", "W", "i" all 30); under
+    /// the pointer its box changes 1 inside the widget's edge, not on it.
+    #[test]
+    fn a_text_tool_button_takes_the_tool_buttons_padding_and_margin() {
+        let mut state = loaded("kde-breeze", false);
+        state.chrome_icons.palette = None;
+        let control = "chrome.toolbar.command_palette";
+        let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+        let (rest, rects, scale) = frame_of(&state, view(&state), size);
+        let Some(button) = rects.get(control).copied() else {
+            panic!("{control} is not drawn");
+        };
+        assert_eq!(button.height, 30.0, "{button:?}");
+        let (over, _, _) = frame_after(&state, view(&state), size, |ui| {
+            ui.point_at(button.center());
+            let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved {
+                position: button.center(),
+            })]);
+        });
+        let row = |image: &image::RgbaImage, y: f32| {
+            pixels_in(
+                image,
+                Rectangle::new(Point::new(button.center_x() - 2.0, y), Size::new(4.0, 1.0)),
+                scale,
+            )
+        };
+        assert_eq!(row(&rest, button.y), row(&over, button.y), "the margin");
+        assert_ne!(
+            row(&rest, button.y + 1.0),
+            row(&over, button.y + 1.0),
+            "the box's line"
+        );
     }
 
     /// The chrome's tooltips stand [`tooltip_gap`] from their control too
