@@ -88,7 +88,6 @@ pub struct Button<'a> {
     image_disabled: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
-    bare: bool,
 }
 
 impl<'a> Button<'a> {
@@ -105,7 +104,6 @@ impl<'a> Button<'a> {
             image_disabled: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
-            bare: false,
         }
     }
 
@@ -113,13 +111,6 @@ impl<'a> Button<'a> {
     /// that stands in no tool bar.
     pub(crate) fn tab_stop(mut self) -> Self {
         self.tab_stop = true;
-        self
-    }
-
-    /// Lays a tool button without `toolbar.button(NONE).margin`, for one whose place its
-    /// container states, as the dialog's close button.
-    pub(crate) fn bare(mut self) -> Self {
-        self.bare = true;
         self
     }
 
@@ -326,7 +317,6 @@ impl egui::Widget for Button<'_> {
             image_disabled,
             image_tint_follows_icon_color,
             tab_stop,
-            bare,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -360,7 +350,7 @@ impl egui::Widget for Button<'_> {
         // a tool button's margin round its box; one the theme states in a form egui cannot lay
         // out is none, egui's own, and `crate::fills_unmapped` notes it (`Look::noted`)
         let margin = match kind {
-            ButtonKind::Tool if !bare => tool_margin(r).unwrap_or(egui::Margin::ZERO),
+            ButtonKind::Tool => tool_margin(r).unwrap_or(egui::Margin::ZERO),
             _ => egui::Margin::ZERO,
         };
         let row = ui.spacing().interact_size.y;

@@ -1,12 +1,13 @@
 //! [`Dialog`]: egui's modal in the theme's three areas, with its way in and out, and
 //! [`buttons`], its button row (the 0.8.3 spec, E16; kde-more.md K62, K63, K66, K67, K135, K136,
-//! K189).
+//! K189, K255).
 
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher as _};
 
 use native_theme_egui::convert::{clamp_length, to_margin};
 use native_theme_egui::egui;
+use native_theme_egui::egui::AtomExt as _;
 use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
 use native_theme_egui::native_theme::{
     DialogButtonOrder, DialogEntranceStyle, Direction, Edges, IconStated, IconStyle, ResolvedTheme,
@@ -30,10 +31,12 @@ use width::{Needs, Width};
 ///
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
 /// `dialog.panel`'s frame. Where the theme states both `dialog.header_padding` and
-/// `dialog.footer_padding`, each area has its own padding, the body `dialog.panel`'s, whose lower
-/// side is not applied above a footer; else one `dialog.panel` padding goes round the whole. The
-/// title is in `dialog.title`, cut off with an ellipsis; after it stands the close button where
-/// `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]. While the body
+/// `dialog.footer_padding`, each area has its own padding, the header's from the panel's outer
+/// edge, the panel's line inside it on its top and sides, as Kirigami lays it (kde-more.md K255),
+/// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
+/// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
+/// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
+/// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]. While the body
 /// scrolls, `dialog.area_line` is drawn under the header and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
@@ -283,6 +286,23 @@ impl Areas {
             ..one
         }
     }
+}
+
+/// The header's padding `header` counted from the panel's outer edge, the panel's line of `width`
+/// inside it on the top and the two sides, as Kirigami lays a dialog's header (kde-more.md K255:
+/// the close button's box 8 below the outer top and 8 in from the outer end edge), where egui lays
+/// the areas inside the frame's line: each of those sides less the line, at least none.
+fn from_outer_edge(header: egui::Margin, width: f32) -> egui::Margin {
+    let less = |side: i8| Some(clamp_length(f32::from(side) - width));
+    to_margin(
+        header,
+        [
+            less(header.top),
+            less(header.right),
+            None,
+            less(header.left),
+        ],
+    )
 }
 
 /// How the dialog enters and leaves: the distance it rises, and its two motions; `None` where
@@ -674,6 +694,7 @@ impl Panel<'_> {
     ) -> (egui::InnerResponse<(R, F)>, bool) {
         if self.areas.split {
             frame.inner_margin = egui::Margin::ZERO;
+            self.areas.header = from_outer_edge(self.areas.header, frame.stroke.width);
         }
         let chrome = frame.total_margin().sum();
         let most = egui::vec2(
@@ -975,10 +996,13 @@ fn title_line(
 /// The flat tool button that closes a dialog (K136), in the Tab order whatever a tool bar's
 /// buttons are: `window-close-symbolic` at rest,
 /// `window-close` while it is `hot`, of a freedesktop icon theme that has them, else the icon
-/// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by.
+/// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by. A tool button
+/// in its margin (kde-more.md K255: Kirigami's close button is K149's 34 x 34 tool button box),
+/// its content the icon's side, the tool button icon's, the image or the cross, whether the image
+/// has loaded yet or not.
 fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let image = atlas.as_ref().and_then(|atlas| {
+    let shown = atlas.as_ref().and_then(|atlas| {
         let r = atlas.resolved(ui.ctx())?;
         let (named, state) = if hot {
             (Named("window-close"), WidgetState::HOVER)
@@ -992,15 +1016,17 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
         let color = reads::icon_ink(&r.toolbar.button_icon(state));
         let look = (size, color.unwrap_or_else(|| ui.visuals().text_color()));
         let (role, set) = (IconRole::WindowClose, atlas.icon_set());
-        load(ui, atlas, &named, IconKey::name(named.0, set), look)
-            .or_else(|| load(ui, atlas, &role, IconKey::role(role, set), look))
+        let image = load(ui, atlas, &named, IconKey::name(named.0, set), look)
+            .or_else(|| load(ui, atlas, &role, IconKey::role(role, set), look));
+        Some((image, egui::Vec2::splat(size)))
     });
-    let crossed = image.is_none();
-    let button = match image {
-        Some(image) => Button::new(image),
+    let crossed = !matches!(shown, Some((Some(_), _)));
+    let button = match shown {
+        Some((Some(image), side)) => Button::new(egui::Atom::from(image).atom_size(side)),
+        Some((None, side)) => Button::new(egui::Atom::default().atom_size(side)),
         None => Button::new(()).min_size(egui::Vec2::splat(ui.spacing().interact_size.y)),
     };
-    let response = ui.add(button.kind(ButtonKind::Tool).tab_stop().bare());
+    let response = ui.add(button.kind(ButtonKind::Tool).tab_stop());
     if crossed {
         let pen = ui.style().interact(&response).fg_stroke;
         let side = egui::Vec2::splat(ui.spacing().icon_width_inner);

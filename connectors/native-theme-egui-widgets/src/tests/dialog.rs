@@ -186,9 +186,10 @@ fn close_to(a: f32, b: f32) -> bool {
     (a - b).abs() < 0.01
 }
 
-/// K135, K136, K142: the header's padding is 8, 8, 9, 8, the body's and the footer's 8, with the
-/// footer's alone between the body and the buttons; the title's line is 25 (K173); the panel is
-/// centred, as wide as its widest area, in a 1 px line.
+/// K135, K136, K142: the header's padding is 8, 8, 9, 8 from the panel's outer edge (K255), the
+/// body's and the footer's 8, with the footer's alone between the body and the buttons; the
+/// title's line is 25 (K173); the panel is centred, to the half point an odd height leaves on
+/// whole points, as wide as its widest area, in a 1 px line.
 #[test]
 fn the_three_areas_have_their_own_paddings() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -200,14 +201,15 @@ fn the_three_areas_have_their_own_paddings() -> TestResult {
     let title = shown.text("Title").ok_or("no title")?;
     let yes = shown.button("Yes")?;
     let no = shown.button("No")?;
-    assert_eq!(panel.center(), egui::pos2(400.0, 300.0));
+    assert_eq!(panel.center().x, 400.0);
+    assert!((panel.center().y - 300.0).abs() <= 0.5, "{panel:?}");
     assert_eq!(panel.width(), 1.0 + 8.0 + 300.0 + 8.0 + 1.0);
     assert!(
-        close_to(title.left(), panel.left() + 9.0),
+        close_to(title.left(), panel.left() + 8.0),
         "{title:?} {panel:?}"
     );
     assert!(
-        close_to(title.top(), panel.top() + 9.0),
+        close_to(title.top(), panel.top() + 8.0),
         "{title:?} {panel:?}"
     );
     assert!(close_to(title.height(), 25.0), "{title:?}");
@@ -230,6 +232,75 @@ fn the_three_areas_have_their_own_paddings() -> TestResult {
         close_to(no.right(), panel.right() - 9.0),
         "{no:?} {panel:?}"
     );
+    Ok(())
+}
+
+/// K255: Kirigami's header counts its padding from the panel's outer edge, the panel's 1 px line
+/// inside it: kde-breeze's close button, a flat tool button whose box is 34 x 34 (K149: its frame
+/// 32 x 32, 1 in from the box a side), stands 8 below the panel's outer top and 8 in from its
+/// outer end edge, the icon or the cross alike, the title 8 in from the outer start edge,
+/// and the header is 8 + 34 + 9 = 51 high, the body's own 8 under it; with no close button, the
+/// title's line 25 high, the header is 8 + 25 + 9 = 42; left to right and right to left.
+#[test]
+fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut wrong = Vec::new();
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let atlas = atlas_of(&theme, |ctx| ctx.with_direction(direction));
+        for closes in [true, false] {
+            let at = format!("{direction:?}, close button {closes}");
+            let mut stage = Stage::on(installed_atlas(&atlas));
+            stage.closes = closes;
+            let shown = stage.settled();
+            let panel = shown.place()?;
+            let body = stage.body_at.get();
+            let title = shown.text("Title").ok_or("no title")?;
+            let rtl = direction == Direction::Rtl;
+            // from the panel's outer start and end edges
+            let start = |rect: egui::Rect| {
+                if rtl {
+                    panel.right() - rect.right()
+                } else {
+                    rect.left() - panel.left()
+                }
+            };
+            let end = |rect: egui::Rect| {
+                if rtl {
+                    rect.left() - panel.left()
+                } else {
+                    panel.right() - rect.right()
+                }
+            };
+            let mut check = |what: &str, got: f32, want: f32| {
+                if !close_to(got, want) {
+                    wrong.push(format!("{at}: {what} {got}, want {want}"));
+                }
+            };
+            check("the title from the start edge", start(title), 8.0);
+            let header = if closes {
+                // the button's own rectangle is its visible frame, 32 x 32, 1 in from its box on
+                // each side (K149)
+                let close = shown.button("Close")?;
+                check("the close button's width", close.width(), 32.0);
+                check("the close button's height", close.height(), 32.0);
+                check(
+                    "the close button from the top",
+                    close.top() - panel.top(),
+                    8.0 + 1.0,
+                );
+                check("the close button from the end edge", end(close), 8.0 + 1.0);
+                51.0
+            } else {
+                42.0
+            };
+            check(
+                "the body from the top",
+                body.top() - panel.top(),
+                header + 8.0,
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 
@@ -308,7 +379,8 @@ fn a_tall_body_scrolls_between_two_lines() -> TestResult {
             assert!(close_to(over.top(), yes.top() - 8.0), "{over:?} {yes:?}");
             let title = shown.text("Title").ok_or("no title")?;
             let close = shown.button("Close")?;
-            assert!(close_to(under.bottom(), title.bottom() + 9.0), "{under:?}");
+            // the header's last row: 8 + 34 + 9 = 51 from the panel's outer top (K255)
+            assert!(close_to(under.bottom(), panel.top() + 51.0), "{under:?}");
             assert!((close.center().y - title.center().y).abs() <= 0.5);
             assert_eq!(panel.height(), 600.0 - 16.0, "8 to each edge");
         }
@@ -618,11 +690,16 @@ fn the_buttons_mirror_right_to_left() -> TestResult {
     assert!(close_to(no.left(), panel.left() + 9.0), "{no:?} {panel:?}");
     assert!(close_to(yes.left(), no.right() + 6.0), "{yes:?} {no:?}");
     let title = shown.text("Title").ok_or("no title")?;
+    // the header's padding from the panel's outer edge (K255); the close button's frame 1 in
+    // from its box (K149)
     assert!(
-        close_to(title.right(), panel.right() - 9.0),
+        close_to(title.right(), panel.right() - 8.0),
         "{title:?} {panel:?}"
     );
-    assert!(close_to(shown.button("Close")?.left(), panel.left() + 9.0));
+    assert!(close_to(
+        shown.button("Close")?.left(),
+        panel.left() + 8.0 + 1.0
+    ));
     Ok(())
 }
 
