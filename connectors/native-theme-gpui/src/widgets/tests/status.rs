@@ -6,7 +6,7 @@ use gpui_component::group_box::GroupBox;
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::{Direction, ResolvedTheme, StatusKind};
 
-use super::button::{away, check_body, quads_on, quads_within, same, settle};
+use super::button::{away, check_frame as check_body, quads_on, quads_within, same, settle};
 use super::*;
 use crate::widgets::{
     Badge, Breadcrumb, BreadcrumbItem, Message, SIDEBAR_WIDTH, Sidebar, SidebarItem, Tag,

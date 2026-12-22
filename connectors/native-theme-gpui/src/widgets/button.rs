@@ -823,10 +823,10 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
-        let margin = if toolbar && !self.bare {
-            tool_margin(r)
-        } else {
-            Ok([0.0; 4])
+        let margin = match (toolbar, self.bare) {
+            (true, false) => tool_margin(r),
+            (true, true) => Ok([0.0; 4]),
+            (false, _) => crate::mapping::builders::button_body_margin(r),
         };
         let Ok([margin_top, margin_right, margin_bottom, margin_left]) = margin else {
             return Err(self.fallback(menu));
@@ -1077,9 +1077,9 @@ impl Button {
             .when(!height_stated && !labelled, |base| {
                 base.min_w(BUTTON_HEIGHT)
             })
-            // A toolbar's button's margin is its own room, round its box: a
-            // press there presses it, as Qt counts the margin in the widget's
-            // size (kde-more.md K149).
+            // A button's margin is its own room, round its frame: a press
+            // there presses it, as Qt counts the margin in the widget's size
+            // (kde-more.md K149; a push button's, K180, K262).
             .pt(px(margin_top))
             .pr(px(margin_right))
             .pb(px(margin_bottom))

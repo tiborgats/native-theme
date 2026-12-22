@@ -377,9 +377,10 @@ pub(super) mod baselines {
     }
 
     /// kde-more.md K180 (measured): the size hint of a push button with one
-    /// line and with two, whose visible frame, our button, is 1 inside it at
-    /// the top and at the bottom, and the box of three lines, whose height is
-    /// the next even number; its width is even too.
+    /// line and with two, our button's box, its visible frame 1 inside it at
+    /// the top and at the bottom (`button.body`'s margin), and the box of
+    /// three lines, whose height is the next even number; its width is even
+    /// too.
     #[gpui::test]
     fn a_push_buttons_label_stands_in_an_even_box(base: &mut TestAppContext) {
         for (points, one, two, box_of_three) in [
@@ -404,8 +405,8 @@ pub(super) mod baselines {
                 }),
             );
             let high = |cx: &mut VisualTestContext, name| bounds(cx, name).size.height;
-            assert_eq!(high(cx, "one"), px(one - 2.0), "one line at {points} pt");
-            assert_eq!(high(cx, "two"), px(two - 2.0), "two lines at {points} pt");
+            assert_eq!(high(cx, "one"), px(one), "one line at {points} pt");
+            assert_eq!(high(cx, "two"), px(two), "two lines at {points} pt");
             let boxed = high(cx, "three-label");
             assert_eq!(boxed, px(box_of_three), "three at {points} pt");
             for name in ["one-label", "two-label", "three-label"] {

@@ -6515,8 +6515,22 @@ fn the_open_side_panel_toggle_is_edged_in_the_checked_flat_pen(cx: &mut TestAppC
     let middle = bounds_of(&mut cx, CHROME_STATUS_BAR).center();
     hover(&mut cx, middle);
     pass_transitions(&mut cx);
+    // The frame: the theme-drawn Button's box less its margin (K262);
+    // gpui-component's Button's bounds, its margin outside them.
+    let b = bounds_of(&mut cx, CHROME_SIDE_PANEL_TOGGLE);
+    #[cfg(feature = "widgets")]
+    let frame = theme(&mut cx, &showcase)
+        .map(|r| r.button.body(ButtonQuery::flat()).margin)
+        .map_or(b, |m| {
+            Bounds::from_corners(
+                point(b.left() + px(m.left), b.top() + px(m.top)),
+                point(b.right() - px(m.right), b.bottom() - px(m.bottom)),
+            )
+        });
+    #[cfg(not(feature = "widgets"))]
+    let frame = b;
     assert_eq!(
-        painted_edge(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
+        edges_over(&mut cx, frame).first().copied(),
         pen,
         "the open side-panel toggle is not edged in button.body(CHECKED; variant=Flat).stroke.color"
     );
@@ -7374,8 +7388,8 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
         let labelled = bounds_of(&mut cx, selector);
         // The theme-drawn flat Button, checked while the panel is open: its
         // label in `button.label`'s font at that query, padded by its own
-        // padding, else gpui-component's medium button's, and the part of
-        // the resting framed button's line inside the edge.
+        // padding, else gpui-component's medium button's, the part of the
+        // resting framed button's line inside the edge and its margin.
         #[cfg(feature = "widgets")]
         let expected = {
             use native_theme::{ButtonQuery, WidgetState};
@@ -7412,7 +7426,9 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
                 (Some(v), None) => px(v),
                 (None, _) => upstream,
             };
-            text + side(left, band_left) + side(right, band_right)
+            // The margin round the frame, part of the box (K262).
+            let margin = r.button.body(query).margin;
+            text + side(left, band_left) + side(right, band_right) + px(margin.left + margin.right)
         };
         #[cfg(not(feature = "widgets"))]
         let expected = {
@@ -7840,7 +7856,7 @@ fn basic_body_text_takes_the_themes_line_height(cx: &mut TestAppContext) {
 
 /// The Basic page's push button under kde-breeze light, which states no
 /// button height (issue #4, Z1) and a top and bottom padding, is as tall as
-/// its label's line box, that padding and its border
+/// its label's line box, that padding, its border and its margin
 /// (`geometry::button_from`'s automatic height), not upstream's fixed
 /// `Size::Medium` height (`h_8`, two rems), in which the stated padding
 /// would not be drawn.
@@ -7872,13 +7888,19 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
     let (Some(top), Some(bottom), Some(border)) = (top, bottom, border) else {
         return;
     };
-    let expected = crate::demo::line_box(&r.typography, &label) + top + bottom + 2.0 * border;
+    // The box: the frame and the margin round it (K262).
+    let expected = crate::demo::line_box(&r.typography, &label)
+        + top
+        + bottom
+        + 2.0 * border
+        + body.margin.top
+        + body.margin.bottom;
     let drawn = bounds_of(&mut cx, "basic-button").size.height.as_f32();
     // gpui lays the button out on whole pixels.
     assert!(
         (drawn - expected).abs() <= 1.0,
-        "the push button is {drawn}px tall; its line box, stated padding and border are \
-         {expected}px"
+        "the push button is {drawn}px tall; its line box, stated padding, border and margin \
+         are {expected}px"
     );
 }
 

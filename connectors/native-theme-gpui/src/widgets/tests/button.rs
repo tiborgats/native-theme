@@ -146,7 +146,18 @@ fn fill_inset(part: &native_theme::PartStyle) -> f32 {
     }
 }
 
-/// Checks the quads on `b` against `part`, faded by `whole`.
+/// The frame of a part whose box is `b`: the box less the part's margin
+/// (`button.body`'s, kde-more.md K180, K262).
+pub(super) fn inside_margin(b: Bounds<Pixels>, part: &native_theme::PartStyle) -> Bounds<Pixels> {
+    let m = part.margin;
+    Bounds::from_corners(
+        point(b.left() + px(m.left), b.top() + px(m.top)),
+        point(b.right() - px(m.right), b.bottom() - px(m.bottom)),
+    )
+}
+
+/// Checks the quads on `b`, the part's box, against `part`, faded by
+/// `whole`.
 pub(super) fn check_body(
     cx: &mut VisualTestContext,
     b: Bounds<Pixels>,
@@ -160,6 +171,31 @@ pub(super) fn check_body(
 /// [`check_body`] of a focused button whose ring, a line in `ring`, may lie
 /// on the body's box: that line is not read as the body's.
 fn check_body_ringed(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    part: &native_theme::PartStyle,
+    whole: f32,
+    what: &str,
+    ring: Option<Hsla>,
+) {
+    check_quads(cx, inside_margin(b, part), part, whole, what, ring);
+}
+
+/// Checks the quads on `b`, the part's frame, against `part`, faded by
+/// `whole`: for a part whose widget lays its margin outside the box it is
+/// read by.
+pub(super) fn check_frame(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    part: &native_theme::PartStyle,
+    whole: f32,
+    what: &str,
+) {
+    check_quads(cx, b, part, whole, what, None);
+}
+
+/// [`check_frame`], a line in `ring` not read as the part's.
+fn check_quads(
     cx: &mut VisualTestContext,
     b: Bounds<Pixels>,
     part: &native_theme::PartStyle,
@@ -564,16 +600,20 @@ fn a_focus_by_key_draws_the_focused_body(cx: &mut TestAppContext) {
                 "{what}: a click focuses it"
             );
             check_body(cx, b, &rest, 1.0, &format!("{what} clicked"));
+            let frame = inside_margin(b, &rest);
             if let Some(line) = focus_line {
                 assert!(
-                    !lined_on(cx, b, line),
+                    !lined_on(cx, frame, line),
                     "{what}: no focused line after a click"
                 );
             }
             tab_onto_first(cx);
             check_body(cx, b, &shown, 1.0, &format!("{what} by Tab"));
             if let Some(line) = focus_line {
-                assert!(lined_on(cx, b, line), "{what}: the focused line after Tab");
+                assert!(
+                    lined_on(cx, frame, line),
+                    "{what}: the focused line after Tab"
+                );
             }
         }
     }

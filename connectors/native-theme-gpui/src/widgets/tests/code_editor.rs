@@ -154,15 +154,17 @@ fn the_options_are_checked_flat_buttons(cx: &mut TestAppContext) {
     keys(cx, KEYS[0]);
     cx.simulate_input("foo");
     settle(cx);
+    let flat = r.button.body(ButtonQuery::from(ButtonVariant::Flat));
     for (name, after) in [("search-case", "1/3"), ("search-whole-word", "1/2")] {
         let rest = bounds(cx, name);
-        assert_ne!(fill_on(cx, rest), checked, "{name} is off");
+        let frame = super::button::inside_margin(rest, &flat);
+        assert_ne!(fill_on(cx, frame), checked, "{name} is off");
         click(cx, name);
         cx.simulate_mouse_move(point(px(790.), px(290.)), None, Modifiers::default());
         settle(cx);
         assert_eq!(count(cx, &state), after, "{name}");
         assert_eq!(bounds(cx, name), rest, "{name}");
-        assert_eq!(fill_on(cx, rest), checked, "{name} is on");
+        assert_eq!(fill_on(cx, frame), checked, "{name} is on");
     }
     click(cx, "search-case");
     click(cx, "search-whole-word");

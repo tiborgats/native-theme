@@ -135,7 +135,9 @@ macro_rules! builders {
 builders! {
     /// `Button` (gpui-component `src/button/button.rs:751-782` → refined at
     /// `:828`): `button.body(NONE)`'s least width (`min_size[0]`), stated
-    /// padding sides, corners and stroke, and `button.label(NONE).weight`.
+    /// padding sides, corners and stroke, and `button.label(NONE).weight`;
+    /// its margin round the frame, so the box is the frame and the margin
+    /// (kde-more.md K180, K262: Breeze draws the frame 1 inside its box).
     /// The label's text size is set on an inner element (`:852-861`):
     /// upstream work.
     ///

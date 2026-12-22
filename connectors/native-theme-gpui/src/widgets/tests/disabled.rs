@@ -944,7 +944,8 @@ fn a_disabled_view_hands_on_the_focus(cx: &mut TestAppContext) {
     assert_eq!(set(cx, [false; 4]), Some(2));
 }
 
-/// An icon alone takes no least width, a label does.
+/// An icon alone takes no least width, a label does: the frame's, and the
+/// margin round it (kde-more.md K262: a box 84, its frame 82).
 #[gpui::test]
 fn an_icon_alone_takes_no_least_width(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -963,6 +964,8 @@ fn an_icon_alone_takes_no_least_width(cx: &mut TestAppContext) {
         }),
     );
     let [icon, label] = ["icon", "label"].map(|name| bounds(cx, name).size);
-    assert_eq!(label.width, px(least));
+    let margin = r.button.body(native_theme::ButtonQuery::default()).margin;
+    assert_eq!(label.width, px(least + margin.left + margin.right));
+    assert_eq!(label.width, px(84.), "K262");
     assert!(icon.width < px(least), "{icon:?}");
 }

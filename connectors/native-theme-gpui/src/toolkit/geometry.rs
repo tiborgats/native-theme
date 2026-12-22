@@ -175,6 +175,8 @@ pub(crate) struct ButtonFrame {
     /// The line's width and colour ([`bordered`]).
     pub(crate) border: Option<(f32, Hsla)>,
     pub(crate) weight: u16,
+    /// The margin round the frame, top, right, bottom, left.
+    pub(crate) margin: [f32; 4],
 }
 
 /// [`crate::geometry::button`] of `b`. Where the theme states no height
@@ -183,7 +185,8 @@ pub(crate) struct ButtonFrame {
 /// upstream fixes a `Size::Medium` Button's height (`h_8`, button/button.rs,
 /// `RenderOnce for Button`) and pads it at the sides alone (`px_2p5`), so a
 /// stated top or bottom padding would lie inside upstream's height and not be
-/// drawn.
+/// drawn. The margin lies round the frame, so the button's box is the frame
+/// and the margin.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = height_rule(
         line_height_of(StyleRefinement::default(), b.line, b.line_height),
@@ -200,6 +203,12 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
         Some(w) => r.min_w(px(w)),
         None => r,
     };
+    let [m_top, m_right, m_bottom, m_left] = b.margin;
+    let r = r
+        .mt(px(m_top))
+        .mr(px(m_right))
+        .mb(px(m_bottom))
+        .ml(px(m_left));
     bordered(padding(r, b.padding).rounded(px(b.radius)), b.border)
         // The weight, and deliberately not the size. This refinement lands on
         // the button's outer element (`button/button.rs:828`), and GPUI
@@ -3255,6 +3264,7 @@ mod tests {
             radius: 1.0,
             border: None,
             weight: label.weight,
+            margin: [0.0; 4],
         });
         assert_eq!(button.min_size.width, None, "button");
         assert_eq!(
@@ -3354,6 +3364,7 @@ mod tests {
                     radius: 1.0,
                     border: Some((1.0, ink)),
                     weight: label.weight,
+                    margin: [0.0; 4],
                 }),
             ),
             ("input", input_from(&field, &font, lh, 1.0)),

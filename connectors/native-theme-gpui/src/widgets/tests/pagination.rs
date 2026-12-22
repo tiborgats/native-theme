@@ -44,9 +44,12 @@ fn fill_of(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
     crate::fill_color(part).filter(|c| c.a > 0.0)
 }
 
-/// The visible fill painted over `b`.
+/// The visible fill painted over the frame of the kde-breeze page whose box
+/// is `b`, inside the flat button's margin.
 fn seen_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
-    fill_on(cx, b).filter(|c| c.a > 0.0)
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let flat = r.button.body(ButtonQuery::from(ButtonVariant::Flat));
+    fill_on(cx, super::button::inside_margin(b, &flat)).filter(|c| c.a > 0.0)
 }
 
 /// A page is a flat button: filled as one under the pointer, the current

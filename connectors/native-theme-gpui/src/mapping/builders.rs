@@ -50,6 +50,7 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         radius: radius(&body, "button.body(NONE).corners")?,
         border: line_of(&body, "button.body(NONE).stroke.color"),
         weight: label.weight,
+        margin: button_body_margin(r)?,
     }))
 }
 
@@ -69,10 +70,9 @@ pub(crate) fn toggle(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::button_disabled`], and the border colour
-/// `button.body(DISABLED).stroke.color` where a rule states it for
-/// `DISABLED` (module doc of `next`), else unset, so [`button`]'s border at
-/// rest, which upstream replays over its disabled style, stands (0.8.0 spec §10,
-/// rule 0).
+/// `button.body(DISABLED).stroke.color` where a rule states it for `DISABLED`
+/// (module doc of `next`), else unset, so [`button`]'s border at rest, which
+/// upstream replays over its disabled style, stands (0.8.0 spec §10, rule 0).
 pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let b = &r.button;
     let disabled = b.body(WidgetState::DISABLED);
@@ -1323,6 +1323,27 @@ pub(crate) fn combo_field_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
     )
 }
 
+/// The room round a push button's frame inside its box, top, right,
+/// bottom, left: `button.body(NONE).margin`, 0 on a side unstated, as Breeze
+/// draws a push button's frame 1 inside the box Qt lays (kde-more.md K180,
+/// K261, K262).
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
+pub(crate) fn button_body_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    super::margin_of(
+        &r.button.body(WidgetState::NONE),
+        [
+            "button.body(NONE).margin.top",
+            "button.body(NONE).margin.right",
+            "button.body(NONE).margin.bottom",
+            "button.body(NONE).margin.left",
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -1600,6 +1621,32 @@ mod tests {
             "kde-breeze states one dialog shadow"
         );
         assert_eq!(style.box_shadow, shadows_of(&r.dialog.panel));
+        Ok(())
+    }
+
+    /// `geometry::button` lays `button.body(NONE).margin` round the frame,
+    /// 1 a side under kde-breeze (K180, K262), and none where a preset
+    /// states none.
+    #[test]
+    fn the_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
+        let margin = |preset| -> Mapped<_> {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            Ok(button(&r)?.margin)
+        };
+        let one = StyleRefinement::default()
+            .mt(px(1.))
+            .mr(px(1.))
+            .mb(px(1.))
+            .ml(px(1.))
+            .margin;
+        let none = StyleRefinement::default()
+            .mt(px(0.))
+            .mr(px(0.))
+            .mb(px(0.))
+            .ml(px(0.))
+            .margin;
+        assert_eq!(margin(Preset::KdeBreeze)?, one);
+        assert_eq!(margin(Preset::Adwaita)?, none);
         Ok(())
     }
 }

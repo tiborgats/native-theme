@@ -1153,7 +1153,8 @@ fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppCo
 /// outer left; the buttons' boxes 8 above the outer bottom and 8 in from
 /// the outer right. Right to left the close button and the buttons stand 8
 /// in from the outer left. The body keeps its padding from the line's inner
-/// edge.
+/// edge. The buttons' boxes are 34 high and `button_gap` apart, each frame
+/// 1 inside its box (K261, K262).
 #[gpui::test]
 fn kdes_header_and_footer_count_from_the_panels_outer_edge(cx: &mut TestAppContext) {
     for rtl in [false, true] {
@@ -1221,6 +1222,28 @@ fn kdes_header_and_footer_count_from_the_panels_outer_edge(cx: &mut TestAppConte
                 panel.right() - accept.right().max(reject.right())
             };
             assert_eq!(inset, px(8.), "{what}");
+            // The boxes are the push button's (K261, K262): 34 high at 10
+            // pt, `button_gap` apart, each button's frame 1 inside its box.
+            assert_eq!(accept.size.height, px(34.), "{what}");
+            let between = if accept.left() < reject.left() {
+                reject.left() - accept.right()
+            } else {
+                accept.left() - reject.right()
+            };
+            assert_eq!(between, px(r.dialog.button_gap), "{what}");
+            let body = r.button.body(native_theme::ButtonQuery::default());
+            let m = body.margin;
+            assert_eq!([m.top, m.right, m.bottom, m.left], [1.0; 4], "{what}");
+            for b in [accept, reject] {
+                let frame = super::button::inside_margin(b, &body);
+                let edged = cx.update(|window, _| {
+                    let frame = frame.scale(window.scale_factor());
+                    super::scene_read::scene_quads(window)
+                        .into_iter()
+                        .any(|q| q.bounds == frame && q.border_widths.top.0 > 0.)
+                });
+                assert!(edged, "{what}: no frame drawn 1 inside the box {b:?}");
+            }
         }
     }
 }
