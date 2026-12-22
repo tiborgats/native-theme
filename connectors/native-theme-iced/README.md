@@ -1319,17 +1319,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   event (a layout hears none), and at 1 before the first event and without
   one: at 1 Qt hints the outlines lightly, so there a text holding a glyph
   FreeType's auto-hinter does not file under a Latin script (arrows, box
-  drawing, Indic scripts) takes its advance too. cosmic-text shapes each word on its own, breaking a word at a
-  space and after a hyphen, so a pair of glyphs the face kerns across such
-  a break is not kerned as Qt, which shapes the whole text, kerns it: a
-  text with such a pair takes its advance. Noto Sans kerns no character
-  with the space (Noto Sans Regular: each of the 2666 characters it draws
-  left to right with an advance, before and after a space, shaped by
-  harfrust, cosmic-text's shaper) and none with the hyphen U+2010 or the
-  non-breaking hyphen U+2011, which breaks no word; it kerns the
-  hyphen-minus with 41 letters after it (Regular and Bold, each of the 2963
-  characters they map: "-T" by 40 units in 1000, Cyrillic "-Т" and "-У"
-  among them), so "Pre-Test" takes its advance and "Pre-test" is measured.
+  drawing, Indic scripts) takes its advance too. cosmic-text shapes each
+  word on its own, breaking the line at every break of UAX #14 (a space,
+  after a hyphen, a dash, a slash, between ideographs), so a pair of
+  glyphs the face kerns across such a break ("-T" in Noto Sans) is drawn
+  unkerned; the width is read from the whole line shaped again in the
+  same face by harfrust, cosmic-text's shaper, as Qt shapes it, so such a
+  pair counts kerned, as Qt counts it ("Pre-Test": 45 at 9 pt, 48 at
+  10 pt, as Qt). A line whose characters belong to more than one script
+  (Latin and Greek, say) takes its advance: Qt shapes it in runs of one
+  script each, which is not measured.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
   them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text

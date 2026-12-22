@@ -1,0 +1,36 @@
+# Qt's QFontMetrics::boundingRect(text).width() (K251) of texts with a pair Noto Sans kerns across a break
+# cosmic-text shapes the words of apart ("-T", -40 units in 1000), and of two without one ("Pre-test",
+# "Echo Test"), for native-theme-iced's drop-down (src/widgets/drop_down/bounding.rs).
+# Measured 2026-12-22: Qt 6.12.1 (PySide6), offscreen Breeze 6.8.4, K251's harness
+# (kde-measure/text-bounding-width, run.sh, the probe kerned.py, outputs out_kerned_x1.txt and
+# out_kerned_x1.25.txt), Noto Sans Regular as fontconfig gives it, QFont::setPointSizeF at 96 dpi
+# (9 pt 12 px, 10 pt 13 px), QT_SCALE_FACTOR 1 and 1.25, hinting preference default.
+# Columns, tab-separated: points; pixel size; scale; Qt's width in px; the text.
+9	12	1	45	Pre-Test
+9	12	1	44	Re-Type
+9	12	1	61	Pre-Test Yo
+9	12	1	63	Wolf-Tango
+9	12	1	17	T-T
+9	12	1	44	Pre-test
+9	12	1	53	Echo Test
+10	13	1	48	Pre-Test
+10	13	1	47	Re-Type
+10	13	1	66	Pre-Test Yo
+10	13	1	69	Wolf-Tango
+10	13	1	19	T-T
+10	13	1	47	Pre-test
+10	13	1	57	Echo Test
+9	12	1.25	45	Pre-Test
+9	12	1.25	44	Re-Type
+9	12	1.25	61	Pre-Test Yo
+9	12	1.25	63	Wolf-Tango
+9	12	1.25	17	T-T
+9	12	1.25	44	Pre-test
+9	12	1.25	53	Echo Test
+10	13	1.25	48	Pre-Test
+10	13	1.25	47	Re-Type
+10	13	1.25	66	Pre-Test Yo
+10	13	1.25	69	Wolf-Tango
+10	13	1.25	19	T-T
+10	13	1.25	47	Pre-test
+10	13	1.25	57	Echo Test

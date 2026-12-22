@@ -1821,9 +1821,19 @@ fn shaped_in(
     text: &str,
     family: &'static str,
 ) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
-    use iced_widget::graphics::text as graphics;
     let look = drop_down_look(&kde())?;
     let size = look.text_size.ok_or("no label size")?;
+    shaped_at(text, family, size)
+}
+
+/// [`shaped_in`] at the size `size`, in pixels.
+fn shaped_at(
+    text: &str,
+    family: &'static str,
+    size: f32,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    let look = drop_down_look(&kde())?;
     let paragraph = Paragraph::with_text(line_text(
         text,
         size,
@@ -1936,37 +1946,68 @@ fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResul
     Ok(())
 }
 
+/// Qt's widths of texts with a pair Noto Sans kerns across a break
+/// cosmic-text shapes the words of apart ("-T", -40 units in 1000), and of
+/// two without one, at 9 and 10 pt and scales 1 and 1.25.
+const KERNED_ACROSS: &str = include_str!("../../../tests/fixtures/qt-bounding-width-kerned.txt");
+
 /// cosmic-text breaks a word after a hyphen-minus and shapes each word
-/// apart, so the pairs Noto Sans kerns across one ("-T", -40 units, in
-/// Regular and Bold) lose their kerning, which Qt, shaping the whole line,
-/// keeps: a text with such a pair across a break is not measured by K251's
-/// rule (`None`, the drop-down keeps its advance). A pair the face does not
-/// kern there ("-t"), the hyphen U+2010, which it kerns with nothing, and
-/// the non-breaking hyphen U+2011, which breaks no word, are measured.
+/// apart, so the pairs Noto Sans kerns across one lose their kerning there;
+/// the width is read from the whole line shaped again, as Qt shapes it, and
+/// is Qt's for each text of [`KERNED_ACROSS`] at its size and scale.
 /// Skipped where the face is not static Noto Sans Regular.
 #[test]
-fn a_pair_kerned_across_a_word_break_is_not_measured_by_k251s_rule() -> TestResult {
+fn a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it() -> TestResult {
     if let Some(reason) = not_static_noto_sans()? {
         println!("skipped: {reason}");
         return Ok(());
     }
-    let measured = |text: &str| -> Result<Option<f32>, Box<dyn std::error::Error>> {
-        let (paragraph, families) = noto_sans(text)?;
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for row in KERNED_ACROSS
+        .lines()
+        .filter(|row| !row.starts_with('#') && !row.is_empty())
+    {
+        let [points, px, scale, qt, text] = row.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(format!("not a row: {row:?}").into());
+        };
+        let (px, scale, qt): (f32, f32, f32) = (px.parse()?, scale.parse()?, qt.parse()?);
+        let (paragraph, families) = shaped_at(text, "Noto Sans", px)?;
         assert!(
             !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
             "{text}: {families:?}"
         );
-        Ok(bounding::text_width(&paragraph, 1.0))
-    };
-    assert_eq!(measured("Pre-Test")?, None, "Pre-Test");
-    for text in [
-        "Pre-test",
-        "Pre\u{2010}Test",
-        "Pre\u{2011}Test",
-        "Echo Test",
-    ] {
-        assert!(measured(text)?.is_some(), "{text}: not measured");
+        let measured = bounding::text_width(&paragraph, scale);
+        if measured != Some(qt) {
+            wrong.push(format!(
+                "{text:?} at {points} pt, {scale}: {measured:?}, Qt {qt}"
+            ));
+        }
+        read += 1;
     }
+    assert_eq!(read, 28, "the fixture's rows");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A line whose characters belong to more than one script is not measured
+/// by K251's rule, which Qt shapes in runs of one script each: Latin and
+/// Greek, both in Noto Sans; Latin with Common characters (digits, a space,
+/// punctuation) is.
+#[test]
+fn a_line_of_two_scripts_is_not_measured_by_k251s_rule() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (paragraph, families) = noto_sans("Echo \u{3b1}\u{3b2}\u{3b3}")?;
+    assert!(
+        families.iter().all(|family| family == "Noto Sans"),
+        "{families:?}"
+    );
+    assert_eq!(bounding::text_width(&paragraph, 1.25), None);
+    let (paragraph, _) = noto_sans("Echo 12, (3).")?;
+    assert!(bounding::text_width(&paragraph, 1.25).is_some());
     Ok(())
 }
 
