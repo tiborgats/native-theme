@@ -262,7 +262,11 @@ fn pair_of(width: f32, scale: f32) -> u32 {
 /// `period` have moved `elapsed` after they set off: `elapsed · pair /
 /// period`, down to a whole one.
 fn steps_in(elapsed: Duration, period: Duration, pair: u32) -> u128 {
-    elapsed.as_nanos().saturating_mul(u128::from(pair)) / period.as_nanos().max(1)
+    elapsed
+        .as_nanos()
+        .saturating_mul(u128::from(pair))
+        .checked_div(period.as_nanos().max(1))
+        .unwrap_or_default()
 }
 
 /// When stripes that set off at `start` move their `steps + 1`-th pixel:
@@ -315,7 +319,7 @@ fn paint_stripes<Renderer: iced_core::Renderer>(
     let edge = |i: i64| (offset + i as f32 * pair / 2.0).round();
     let mut i: i64 = -2;
     while edge(i) < long {
-        let (from, to) = (edge(i).max(0.0), edge(i + 1).min(long));
+        let (from, to) = (edge(i).max(0.0), edge(i.saturating_add(1)).min(long));
         if to > from {
             let look = if i.rem_euclid(2) == 0 {
                 first
@@ -347,7 +351,7 @@ fn paint_stripes<Renderer: iced_core::Renderer>(
                 renderer.with_layer(clip, |renderer| paint_part(renderer, room, look));
             }
         }
-        i += 1;
+        i = i.saturating_add(1);
     }
 }
 
@@ -550,7 +554,10 @@ where
                 ) => {
                     let pair = pair_of(stripes.width, crate::scale::current());
                     let steps = steps_in(now.saturating_duration_since(*start), period, pair);
-                    u32::try_from(steps % u128::from(pair)).unwrap_or_default()
+                    steps
+                        .checked_rem(u128::from(pair))
+                        .and_then(|step| u32::try_from(step).ok())
+                        .unwrap_or_default()
                 }
                 _ => 0,
             };
