@@ -1345,7 +1345,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `cell_extra_width`, `highlight_margin`: each day is a pill), the month and
   year in `calendar.title`, the theme's arrow icons or week numbers, and it
   has no date field to type into; the hovered and the chosen day have
-  `list.highlight`'s fill but not its line. A picker's OK and Cancel are
+  `list.highlight`'s fill but not its line. Its month's and year's arrows
+  and names are not the tool buttons KDE's are (K272): `iced_aw` draws the
+  arrows as its icon font's glyphs in the style's text colour, a pixel
+  larger under the pointer, and the names as text, with no line under the
+  pointer and no fill pressed (`toolbar.button`) and the arrows not
+  lightened (`toolbar.button_icon`); its style has no field for them. A
+  picker's OK and Cancel are
   iced's own primary buttons and the colour picker's text is in iced's own
   palette: neither takes a style. No picker's style has a shadow, so
   `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
