@@ -163,6 +163,10 @@ impl<'a> Table<'a> {
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
         let keep = keep_id(ui, id_salt);
+        // two tables of one key would share what they keep: egui reports it, as egui_extras
+        // reports its own (egui_extras-0.38.0 `src/table.rs`, `TableState::load`)
+        let at = egui::Rect::from_min_size(ui.available_rect_before_wrap().min, egui::Vec2::ZERO);
+        ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open(ui, Role::List, enabled, |ui| {
             show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)

@@ -3151,6 +3151,38 @@ fn a_table_keeps_its_widths_by_its_scope_and_salt() {
     assert_eq!(other.width(), first.width());
 }
 
+/// Two tables in one `Ui` without salts share the key they keep their columns by, and egui
+/// reports it as it reports egui_extras' own clash; with salts of their own neither is reported
+/// (review E minor 2).
+#[test]
+fn two_unsalted_tables_in_one_ui_are_reported() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let column = tables::Column::initial(60.0);
+    for (salts, reported) in [([None, None], true), ([Some("a"), Some("b")], false)] {
+        let mut keep = egui::Id::NULL;
+        let out = pass(&ctx, idle(), |ui| {
+            keep = tables::keep_id(ui, None);
+            for salt in salts {
+                let setup = Setup {
+                    salt,
+                    ..Setup::default()
+                };
+                let _ = laid_as(ui, [column, column], setup, false);
+            }
+        });
+        let id = format!("ID {}", keep.short_debug_format());
+        let texts = flat(&out.shapes)
+            .into_iter()
+            .filter(|shape| match shape {
+                egui::Shape::Text(text) => text.galley.text().contains(&id),
+                _ => false,
+            })
+            .count();
+        assert_eq!(texts > 0, reported, "{salts:?}: {texts}");
+    }
+}
+
 /// A column's width goes on where the reading direction turns, both ways (review D minor).
 #[test]
 fn a_tables_widths_go_on_where_the_direction_turns() {
