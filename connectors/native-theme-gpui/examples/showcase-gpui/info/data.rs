@@ -633,37 +633,79 @@ pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
 /// `native_theme_gpui::geometry::list_header_height`.
 pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> WidgetInfo {
     let (homes, state) = (head.homes(), head.state());
-    let info = WidgetInfo::new("Table header")
-        .variant("drawn by the showcase")
-        .colors(stated_claim(
-            "bg",
-            homes.fill,
-            fill_of(&r.list.header(state), homes.fill),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "text",
-            homes.colour,
-            text_color_of(&r.list.header_label(state)),
-            "showcase",
-        ));
-    let hover_fill = state_fill_of(&r.list.header(state | WidgetState::HOVER), homes.hover);
-    let pressed_fill = state_fill_of(&r.list.header(state | WidgetState::PRESSED), homes.pressed);
-    let hovered = hover_fill.as_ref().is_ok_and(|fill| fill.is_some());
-    let pressed = pressed_fill.as_ref().is_ok_and(|fill| fill.is_some());
-    let info = info
-        .colors(stated_claim(
-            "hovered section bg",
-            homes.hover,
-            hover_fill,
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "pressed section bg",
-            homes.pressed,
-            pressed_fill,
-            "showcase",
-        ));
+    let info = WidgetInfo::new("Table header").variant("drawn by the showcase");
+    let info = match head {
+        HeadState::Rest => info
+            .colors(stated_claim(
+                "bg",
+                "list.header(NONE).fill",
+                fill_of(&r.list.header(WidgetState::NONE), "list.header(NONE).fill"),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.header_label(NONE).color",
+                text_color_of(&r.list.header_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered section bg",
+                "list.header(HOVER).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::HOVER),
+                    "list.header(HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "pressed section bg",
+                "list.header(PRESSED).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::PRESSED),
+                    "list.header(PRESSED).fill",
+                ),
+                "showcase",
+            )),
+        HeadState::Selected => info
+            .colors(stated_claim(
+                "bg",
+                "list.header(SELECTED).fill",
+                fill_of(
+                    &r.list.header(WidgetState::SELECTED),
+                    "list.header(SELECTED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.header_label(SELECTED).color",
+                text_color_of(&r.list.header_label(WidgetState::SELECTED)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered section bg",
+                "list.header(SELECTED|HOVER).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::SELECTED | WidgetState::HOVER),
+                    "list.header(SELECTED|HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "pressed section bg",
+                "list.header(SELECTED|PRESSED).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::SELECTED | WidgetState::PRESSED),
+                    "list.header(SELECTED|PRESSED).fill",
+                ),
+                "showcase",
+            )),
+    };
+    let stated = |s: WidgetState, home| {
+        state_fill_of(&r.list.header(state | s), home).is_ok_and(|fill| fill.is_some())
+    };
+    let hovered = stated(WidgetState::HOVER, homes.hover);
+    let pressed = stated(WidgetState::PRESSED, homes.pressed);
     let info = if !pressed && hovered {
         info.config(
             "pressed section bg",
