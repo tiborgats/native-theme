@@ -2,7 +2,8 @@
 //! computed from the system's face of the text's family
 //! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K251). The text is
 //! shaped here by harfrust, the shaper both engines' cosmic-text shapes
-//! with; the rule is the core's, `native_theme::fonts::qt_bounding_width`.
+//! with; the rule is the core's, `native_theme::fonts::TextWidthFace`, one
+//! kept per face.
 //! gpui gives no face's bytes, so the face is the one
 //! `native_theme::fonts::system_face` chooses for the family, weight and
 //! slant gpui is asked for.
@@ -12,11 +13,21 @@ use std::sync::{Arc, Mutex};
 
 use harfrust::{BufferFlags, FontRef, ShaperData, UnicodeBuffer};
 use native_theme::FontStyle;
-use native_theme::fonts::{ShapedGlyph, SystemFace, qt_bounding_width, system_face};
+use native_theme::fonts::{ShapedGlyph, TextWidthFace, system_face};
+
+/// A system face kept for measuring: its file, its index in it, and the
+/// core's reading of it, which keeps what it computed from the face from one
+/// text to the next.
+struct Kept {
+    data: Arc<[u8]>,
+    index: u32,
+    width: TextWidthFace<Arc<[u8]>>,
+}
 
 /// The system's faces asked for so far, by family, weight and slant: `None`
-/// where the system has none of them, or one of another weight or slant.
-type Faces = HashMap<(Arc<str>, u16, FontStyle), Option<Arc<SystemFace>>>;
+/// where the system has none of them, or one of another weight or slant, or
+/// one the core measures no text in.
+type Faces = HashMap<(Arc<str>, u16, FontStyle), Option<Arc<Kept>>>;
 
 /// The width of `text` in the system's face of `family`, `weight` and
 /// `style` at `size_px` logical pixels, as Qt's `QFontMetrics::boundingRect`
@@ -68,16 +79,17 @@ pub(super) fn bounding_width(
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let width = qt_bounding_width(&face.data, face.index, size_px, scale, glyphs)?;
+    let width = face.width.qt_bounding_width(size_px, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     #[allow(clippy::cast_precision_loss)]
     Some(width as f32)
 }
 
 /// The system's face of `family`, `weight` and `style`, asked of the system
-/// once per process: `None` where it has none, or where the face it chooses
-/// is of another weight or slant.
-fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<SystemFace>> {
+/// and read by the core once per process: `None` where it has none, where
+/// the face it chooses is of another weight or slant, or where the core
+/// measures no text in it (`TextWidthFace::new`).
+fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<Kept>> {
     static FACES: Mutex<Option<Faces>> = Mutex::new(None);
     let key = (family.clone(), weight, style);
     if let Some(kept) = FACES
@@ -90,7 +102,13 @@ fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<SystemFa
     }
     let found = system_face(family, weight, style)
         .filter(|face| face.weight == weight && face.style == style)
-        .map(Arc::new);
+        .and_then(|face| {
+            Some(Arc::new(Kept {
+                width: TextWidthFace::new(face.data.clone(), face.index)?,
+                data: face.data,
+                index: face.index,
+            }))
+        });
     FACES
         .lock()
         .ok()?
@@ -184,13 +202,14 @@ mod tests {
         let label = r.combo_box.label(WidgetState::NONE);
         let family: Arc<str> = Arc::from(crate::font_family(&label.family).as_ref());
         let asked = (&family, label.weight, label.style);
-        let found = face(&family, label.weight, label.style);
-        let named = found.as_ref().and_then(|face| {
-            let font = FontRef::from_index(&face.data, face.index).ok()?;
-            Some((face.family.clone(), static_face(&font)))
-        });
-        // `face` keeps a face only of the weight and slant asked for.
-        let measured = matches!(&named, Some((family, true)) if family.as_ref() == "Noto Sans")
+        let named = system_face(&family, label.weight, label.style)
+            .filter(|face| face.weight == label.weight && face.style == label.style)
+            .and_then(|face| {
+                let font = FontRef::from_index(&face.data, face.index).ok()?;
+                Some((face.family.clone(), static_face(&font)))
+            });
+        let measured = face(&family, label.weight, label.style).is_some()
+            && matches!(&named, Some((family, true)) if family.as_ref() == "Noto Sans")
             && (label.weight, label.style) == (400, FontStyle::Normal)
             && label.size_px == 13.0;
         if !measured {
