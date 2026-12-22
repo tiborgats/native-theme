@@ -684,6 +684,9 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// A line on some sides alone that runs round a corner is the part's whole
 /// shape in the line's colour under the fill, the fill in by the line's
 /// width on the sides that have one: iced's border runs round all four.
+/// That shape stops short of the physical pixel a side without a line
+/// crosses, the lines it meets running on through it, so that pixel is the
+/// fill alone.
 /// Below an opacity of 1, where its sides share one width, it is one quad
 /// of fill and border, its band along a side with no line laid over in the
 /// fill, so the line does not show through the fill.
@@ -812,8 +815,22 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             }
             return true;
         }
-        body(renderer, bounds, radii, [0.0; 4], line);
-        body(renderer, bounds, radii, bands.map(|(width, _)| width), fill);
+        // The line's shape under the fill, short of the pixel each side
+        // without a line crosses, the lines it meets run on through it, so
+        // that pixel is the fill alone.
+        let open = open_edges(bounds, drawn, scale);
+        let widths = bands.map(|(width, _)| width);
+        body(renderer, bounds, radii, open, line);
+        for end in line_ends(bounds, open, widths, drawn) {
+            renderer.fill_quad(quad(end, Border::default()), ink(line));
+        }
+        let mut insets = widths;
+        for (inset, drawn) in insets.iter_mut().zip(drawn) {
+            if !drawn {
+                *inset = 0.0;
+            }
+        }
+        body(renderer, bounds, radii, insets, fill);
         shadows(renderer, bounds, radii, &inner, Over::default());
         return false;
     }
@@ -903,6 +920,120 @@ fn depths(bounds: Rectangle, width: f32, drawn: [bool; 4], scale: f32) -> [f32; 
         depth(bottom, far_y - on_pixel(far_y - width, moved, true)),
         depth(left, on_pixel(bounds.x + width, 0.0, false) - bounds.x),
     ]
+}
+
+/// How far in from each side of `bounds` (top, right, bottom, left) that
+/// `drawn` says has no line the first whole physical pixel at `scale` lies,
+/// the scroll areas' move taken off y as [`depths`] does: nothing where the
+/// side lies on one, and nothing along a side with a line.
+fn open_edges(bounds: Rectangle, drawn: [bool; 4], scale: f32) -> [f32; 4] {
+    let moved = crate::scale::scrolled();
+    let on_pixel = |at: f32, moved: f32, down: bool| on_pixel(at, moved, down, scale);
+    let [top, right, bottom, left] = drawn;
+    let (far_x, far_y) = (bounds.x + bounds.width, bounds.y + bounds.height);
+    let open = |drawn: bool, depth: f32| if drawn { 0.0 } else { depth.max(0.0) };
+    [
+        open(top, on_pixel(bounds.y, moved, false) - bounds.y),
+        open(right, far_x - on_pixel(far_x, 0.0, true)),
+        open(bottom, far_y - on_pixel(far_y, moved, true)),
+        open(left, on_pixel(bounds.x, 0.0, false) - bounds.x),
+    ]
+}
+
+/// The ends of the lines of `widths` on the sides `drawn` (top, right,
+/// bottom, left) of `bounds` through the band `open` deep ([`open_edges`])
+/// along each side without one, where the two meet.
+fn line_ends(
+    bounds: Rectangle,
+    open: [f32; 4],
+    widths: [f32; 4],
+    drawn: [bool; 4],
+) -> Vec<Rectangle> {
+    let [to_top, to_right, to_bottom, to_left] = open;
+    let [top, right, bottom, left] = widths;
+    let (far_x, far_y) = (bounds.x + bounds.width, bounds.y + bounds.height);
+    // Each side's band and its two ends: the line it meets at each, as wide
+    // as that line and as deep as the band.
+    let ends = [
+        (
+            to_top,
+            [
+                (
+                    3,
+                    Rectangle::new(Point::new(bounds.x, bounds.y), Size::new(left, to_top)),
+                ),
+                (
+                    1,
+                    Rectangle::new(
+                        Point::new(far_x - right, bounds.y),
+                        Size::new(right, to_top),
+                    ),
+                ),
+            ],
+        ),
+        (
+            to_right,
+            [
+                (
+                    0,
+                    Rectangle::new(
+                        Point::new(far_x - to_right, bounds.y),
+                        Size::new(to_right, top),
+                    ),
+                ),
+                (
+                    2,
+                    Rectangle::new(
+                        Point::new(far_x - to_right, far_y - bottom),
+                        Size::new(to_right, bottom),
+                    ),
+                ),
+            ],
+        ),
+        (
+            to_bottom,
+            [
+                (
+                    3,
+                    Rectangle::new(
+                        Point::new(bounds.x, far_y - to_bottom),
+                        Size::new(left, to_bottom),
+                    ),
+                ),
+                (
+                    1,
+                    Rectangle::new(
+                        Point::new(far_x - right, far_y - to_bottom),
+                        Size::new(right, to_bottom),
+                    ),
+                ),
+            ],
+        ),
+        (
+            to_left,
+            [
+                (
+                    0,
+                    Rectangle::new(Point::new(bounds.x, bounds.y), Size::new(to_left, top)),
+                ),
+                (
+                    2,
+                    Rectangle::new(
+                        Point::new(bounds.x, far_y - bottom),
+                        Size::new(to_left, bottom),
+                    ),
+                ),
+            ],
+        ),
+    ];
+    ends.into_iter()
+        .filter(|(depth, _)| *depth > 0.0)
+        .flat_map(|(_, ends)| ends)
+        .filter(|(side, end)| {
+            drawn.get(*side).copied().unwrap_or(false) && end.width > 0.0 && end.height > 0.0
+        })
+        .map(|(_, end)| end)
+        .collect()
 }
 
 /// `at`, `moved` up from where it lies on the window, on a whole physical

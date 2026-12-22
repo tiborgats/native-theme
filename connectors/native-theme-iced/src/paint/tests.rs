@@ -1507,6 +1507,122 @@ fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) ->
     Ok(())
 }
 
+/// The tab of [`a_selected_tabs_look`] open on each side, at rest, as the
+/// tab bar draws it ([`paint_part_layered`]), at logical 11, 11, 58 wide
+/// and 28 high, at scales 1, 1.25 and 1.5, so at the last two each of its
+/// sides lies across a physical pixel: the pixel the open side crosses is,
+/// within a step, the tab's fill alone there, KDE drawing no line on the
+/// selected tab's open side (K249), its fill joining the page; the lined
+/// sides' lines run on through that pixel. wgpu needs a GPU adapter:
+/// `NT_NO_GPU=1` leaves it out.
+#[test]
+fn a_tabs_open_side_at_rest_is_its_fill_alone() -> Mapped<()> {
+    let backends: &[&str] = if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        &["tiny-skia"]
+    } else {
+        &["wgpu", "tiny-skia"]
+    };
+    let mut wrong = Vec::new();
+    for backend in backends {
+        let mut renderer = renderer_of(backend).unwrap_or_else(|| panic!("no {backend} renderer"));
+        for (open, scale) in [0, 1, 2, 3]
+            .into_iter()
+            .flat_map(|open| [1.0, 1.25, 1.5].map(|scale| (open, scale)))
+        {
+            wrong.extend(
+                open_side_at_rest(&mut renderer, open, scale)?
+                    .into_iter()
+                    .map(|wrong| (*backend, open, scale, wrong)),
+            );
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "(backend, open, scale, (pixel, drawn, fill alone)): {wrong:?}"
+    );
+    Ok(())
+}
+
+/// A pixel found wrong, its colour as drawn and as the fill alone draws it.
+type WrongPixel = ((usize, usize), [f32; 3], [f32; 3]);
+
+/// [`a_tabs_open_side_at_rest_is_its_fill_alone`] for the side `open` at
+/// `scale` on `renderer`: the pixels found wrong.
+fn open_side_at_rest(
+    renderer: &mut iced::Renderer,
+    open: usize,
+    scale: f32,
+) -> Mapped<Vec<WrongPixel>> {
+    let look = a_selected_tabs_look(open)?;
+    let mut fill_alone = look.clone();
+    fill_alone.line = None;
+    let bounds = Rectangle::new(Point::new(11.0, 11.0), Size::new(58.0, 28.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let (wide, high) = ((80.0 * scale) as usize, (48.0 * scale) as usize);
+    let mut shot = |look: &Look| {
+        renderer.reset(canvas);
+        crate::scale::with_scale(Some(scale), || {
+            paint_part_layered(renderer, bounds, look, canvas)
+        });
+        renderer.screenshot(Size::new(wide as u32, high as u32), scale, Color::WHITE)
+    };
+    let (drawn, alone) = (shot(&look), shot(&fill_alone));
+    let rgb = |rgba: &[u8], (x, y): (usize, usize)| {
+        let at = (y * wide + x) * 4;
+        rgba.get(at..at + 3)
+            .map(|pixel| [0, 1, 2].map(|i| pixel.get(i).copied().map_or(f32::NAN, f32::from)))
+            .unwrap_or([f32::NAN; 3])
+    };
+    // The physical pixel at logical `at`, and the one a near and a far side
+    // at logical `at` crosses or ends on.
+    let pixel = |at: f32| (at * scale) as usize;
+    let near_side = |at: f32| (at * scale).floor() as usize;
+    let far_side = |at: f32| ((at * scale).ceil() as usize).saturating_sub(1);
+    // The open side's pixel row or column, and the pixels along it: clear
+    // of the lines, and in the middle of each line it meets.
+    let edge = match open {
+        0 => near_side(11.0),
+        1 => far_side(69.0),
+        2 => far_side(39.0),
+        _ => near_side(11.0),
+    };
+    let across = open.is_multiple_of(2);
+    let (clear, lined): (Vec<f32>, [f32; 2]) = if across {
+        (vec![14.0, 40.0, 66.0], [11.5, 68.5])
+    } else {
+        (vec![14.0, 25.0, 36.0], [11.5, 38.5])
+    };
+    let at = |along: f32| {
+        if across {
+            (pixel(along), edge)
+        } else {
+            (edge, pixel(along))
+        }
+    };
+    let mut wrong = Vec::new();
+    for at in clear.into_iter().map(at) {
+        let (drawn, alone) = (rgb(&drawn, at), rgb(&alone, at));
+        let near = drawn
+            .iter()
+            .zip(alone)
+            .all(|(drawn, alone)| (drawn - alone).abs() <= 1.0);
+        if !near || alone.iter().all(|c| *c >= 255.0) {
+            wrong.push((at, drawn, alone));
+        }
+    }
+    for at in lined.map(at) {
+        let (drawn, alone) = (rgb(&drawn, at), rgb(&alone, at));
+        if !drawn
+            .iter()
+            .zip(alone)
+            .all(|(drawn, alone)| *drawn < alone - 5.0)
+        {
+            wrong.push((at, drawn, alone));
+        }
+    }
+    Ok(wrong)
+}
+
 /// [`out_to_pixels`] inside a scroll area moved 0.5 up
 /// ([`crate::scale::with_scrolled`]), at 1.25: a part at logical 10, 10.5,
 /// 60 wide and 29 high lies as drawn at physical 12.5 to 87.5 across and
