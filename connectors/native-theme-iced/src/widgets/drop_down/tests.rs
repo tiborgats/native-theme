@@ -42,6 +42,11 @@ fn drop_down<'a>(
 
 /// kde-breeze light in a general font of `points`.
 pub(crate) fn kde_at_points(points: f32) -> ResolvedTheme {
+    kde_at_points_with(points, native_theme::ThemePatch::new())
+}
+
+/// [`kde_at_points`] with `patch` laid over it.
+fn kde_at_points_with(points: f32, patch: native_theme::ThemePatch) -> ResolvedTheme {
     use native_theme::{FontSize, OsFont, SystemOverrides};
     let mut system = SystemOverrides::default();
     system.ui_font = Some(OsFont::new(
@@ -53,6 +58,7 @@ pub(crate) fn kde_at_points(points: f32) -> ResolvedTheme {
     ));
     native_theme::Theme::preset(Preset::KdeBreeze)
         .with_system_overrides(system)
+        .with_patch(patch)
         .resolve(&ThemeContext::light())
 }
 
@@ -85,6 +91,53 @@ fn a_drop_down_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
         let found = field(&window).ok_or("no field")?.height;
         if found != height {
             wrong.push(format!("{points} pt: {found}, not {height}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K254, K250: a plain `QComboBox` is h high, its frame h - 2 drawn 1
+/// inside the widget at every side. With `combo_box.field`'s margin of 1 a
+/// side, which the two measure and the kde-breeze preset does not state
+/// yet, the drop-down's box is h high at 7 to 14 pt and 2 wider than its
+/// field, which stands 1 inside it; the widget's box takes the pointer.
+#[test]
+fn a_drop_downs_box_is_k254s_widget_its_field_1_inside() -> TestResult {
+    use native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
+    let margin = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(1.0))));
+    let mut wrong = Vec::new();
+    for (points, widget) in K254 {
+        let shipped = kde_at_points(points);
+        let r = kde_at_points_with(points, margin.clone());
+        let rows = options(3);
+        let picked = Picked::default();
+        let plain = Window::new(
+            framed(drop_down(&shipped, &rows, None, &picked)?, None),
+            SIZE,
+        )?;
+        let unframed = field(&plain).ok_or("no field")?;
+        let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        if (at.height, at.width) != (widget, unframed.width + 2.0) {
+            wrong.push(format!(
+                "{points} pt: {at:?}, not {widget} high and {} wide",
+                unframed.width + 2.0
+            ));
+        }
+        if points == 10.0 {
+            let shot = window.shot(1.0);
+            let ground = window.pixel(&shot, 1.0, at.center_x() as u32, at.y as u32);
+            let line = window.pixel(&shot, 1.0, at.center_x() as u32, at.y as u32 + 1);
+            assert_ne!(ground, line, "the field's line on row 1");
+            let side = window.pixel(&shot, 1.0, at.x as u32, at.center_y() as u32);
+            assert_eq!(ground, side, "nothing on column 0");
+            assert!(
+                press(&mut window, Point::new(at.x + 0.5, at.center_y())),
+                "the margin takes the pointer"
+            );
+            assert!(list(&mut window).is_some(), "a press in the margin opens");
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

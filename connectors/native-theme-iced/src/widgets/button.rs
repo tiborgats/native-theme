@@ -318,7 +318,26 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
 /// [`crate::Unmapped`] naming the side where a stated side is not a length
 /// of 0 or more.
 pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<Padding> {
-    let part = r.toolbar.button(WidgetState::NONE);
+    margin_of(
+        &r.toolbar.button(WidgetState::NONE),
+        [
+            "toolbar.button(NONE).margin.top",
+            "toolbar.button(NONE).margin.right",
+            "toolbar.button(NONE).margin.bottom",
+            "toolbar.button(NONE).margin.left",
+        ],
+    )
+}
+
+/// `part`'s margin: each side it states, none on a side it leaves
+/// unstated.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at the side's home of `homes` (top, right, bottom,
+/// left) where a stated side is not a length of 0 or more.
+pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Padding> {
+    let [top, right, bottom, left] = homes;
     let m = &part.margin;
     let side = |bit: PartStated, v: f32, home: &'static str| {
         if !part.stated.contains(bit) {
@@ -330,26 +349,10 @@ pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<Padding> {
         }
     };
     Ok(Padding {
-        top: side(
-            PartStated::MARGIN_TOP,
-            m.top,
-            "toolbar.button(NONE).margin.top",
-        )?,
-        right: side(
-            PartStated::MARGIN_RIGHT,
-            m.right,
-            "toolbar.button(NONE).margin.right",
-        )?,
-        bottom: side(
-            PartStated::MARGIN_BOTTOM,
-            m.bottom,
-            "toolbar.button(NONE).margin.bottom",
-        )?,
-        left: side(
-            PartStated::MARGIN_LEFT,
-            m.left,
-            "toolbar.button(NONE).margin.left",
-        )?,
+        top: side(PartStated::MARGIN_TOP, m.top, top)?,
+        right: side(PartStated::MARGIN_RIGHT, m.right, right)?,
+        bottom: side(PartStated::MARGIN_BOTTOM, m.bottom, bottom)?,
+        left: side(PartStated::MARGIN_LEFT, m.left, left)?,
     })
 }
 

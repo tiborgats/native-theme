@@ -135,6 +135,10 @@ pub(crate) struct DropDownLook {
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The room between the field's edge and its text.
     pub(crate) padding: Padding,
+    /// `combo_box.field(NONE).margin`: the room round the drawn field
+    /// inside a drop-down's box, as Breeze draws a plain `QComboBox`'s
+    /// frame 1 inside its widget (kde-more.md K250, K254).
+    pub(crate) margin: Padding,
     /// `combo_box.field(NONE).min_size`.
     pub(crate) min: [Option<f32>; 2],
     /// `combo_box.arrow_area_width`, where stated and not negative.
@@ -413,6 +417,15 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         placeholder: text_color_of(&r.input.placeholder(WidgetState::NONE)),
         rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
         padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
+        margin: super::button::margin_of(
+            &field,
+            [
+                "combo_box.field(NONE).margin.top",
+                "combo_box.field(NONE).margin.right",
+                "combo_box.field(NONE).margin.bottom",
+                "combo_box.field(NONE).margin.left",
+            ],
+        )?,
         min: field.min_size,
         column: c
             .arrow_area_width
@@ -1722,8 +1735,11 @@ impl<P: text::Paragraph> State<P> {
 /// (`combo_box.arrow_area_width`); the arrow is `marks.arrow` at
 /// `combo_box.chevron`'s size and stroke, in its colour of the state,
 /// centred in the column, else iced's chevron glyph. From right to left the
-/// arrow stands at the left, the label and the rows' texts at the right. It
-/// takes the focus as
+/// arrow stands at the left, the label and the rows' texts at the right.
+/// The field stands `combo_box.field(NONE).margin` inside the drop-down's
+/// box, none where unstated, as Breeze draws a plain `QComboBox`'s frame 1
+/// inside its widget (kde-more.md K250, K254); the whole box takes the
+/// pointer. It takes the focus as
 /// iced's widgets do, draws the theme's ring while it holds it, and opens
 /// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
 /// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
@@ -2073,8 +2089,10 @@ where
         if let Some(height) = min_height {
             intrinsic.height = intrinsic.height.max(height);
         }
+        let margin = self.look.margin;
+        let intrinsic = Size::new(intrinsic.width + margin.x(), intrinsic.height + margin.y());
         let bounds = limits.resolve(self.width, Length::Shrink, intrinsic);
-        let room = (bounds.width - pad.left - pad.right - column).max(0.0);
+        let room = (bounds.width - margin.x() - pad.left - pad.right - column).max(0.0);
         let shown = match self.selected.and_then(|i| self.texts.get(i)) {
             Some(text) => text.as_str(),
             None => self.placeholder.as_str(),
@@ -2247,8 +2265,8 @@ where
         let Some(state) = state_of::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        let bounds = layout.bounds();
-        let pointer = self.pointer(state, cursor.is_over(bounds));
+        let pointer = self.pointer(state, cursor.is_over(layout.bounds()));
+        let bounds = layout.bounds().shrink(self.look.margin);
         let focus = if self.enabled { state.focus_index() } else { 0 };
         let Some(look) =
             self.look
@@ -2357,7 +2375,7 @@ where
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
-            moved(layout.bounds(), translation),
+            moved(layout.bounds().shrink(self.look.margin), translation),
             self.options,
             &self.texts,
             Swatches {
