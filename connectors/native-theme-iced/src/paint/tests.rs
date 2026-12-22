@@ -1304,10 +1304,11 @@ fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
     Ok(())
 }
 
-/// The selected tab's look of [`fades_with_no_line_under_the_fill`]: light
-/// kde-breeze's tab line on its top, right and left, round its top corners,
-/// over its fill.
-fn a_selected_tabs_look() -> Mapped<Look> {
+/// The selected tab's look of [`fades_with_no_line_under_the_fill`], open
+/// on the side `open` (0 top, 1 right, 2 bottom, 3 left) where the tab bar
+/// lays it open at the bottom: light kde-breeze's tab line on the other
+/// three sides, round the two corners between them, over its fill.
+fn a_selected_tabs_look(open: usize) -> Mapped<Look> {
     let (line, fill) = (
         Color::from_rgb8(0xc6, 0xc8, 0xc9),
         Color::from_rgb8(0xef, 0xf0, 0xf1),
@@ -1316,13 +1317,101 @@ fn a_selected_tabs_look() -> Mapped<Look> {
     part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
     part.stated = PartStated::FILL;
     let mut look = Look::of(&part, "test", None)?;
-    look.radii = [5.0, 5.0, 0.0, 0.0];
+    // Each corner, top left first, and the two sides it joins.
+    let joins = [[0, 3], [0, 1], [1, 2], [2, 3]];
+    look.radii = joins.map(|sides| if sides.contains(&open) { 0.0 } else { 5.0 });
+    let lined = [0, 1, 2, 3].map(|side| side != open);
     look.line = Some(Lines::Sides {
-        widths: [1.0, 1.0, 0.0, 1.0],
-        colors: [Some(line), Some(line), None, Some(line)],
+        widths: lined.map(|lined| if lined { 1.0 } else { 0.0 }),
+        colors: lined.map(|lined| lined.then_some(line)),
         align: LineAlign::Inside,
     });
     Ok(look)
+}
+
+/// [`a_selected_tabs_look`] open on each of its other sides, top, right and
+/// left, a part built for the test (the tab bar lays its tabs open at the
+/// bottom alone, which [`fades_with_no_line_under_the_fill`] checks), drawn
+/// at half its opacity in layers ([`paint_part_layered`]) at scales 1, 1.25
+/// and 1.5: every pixel clear of the line shows the fill at half over the
+/// ground, within a step, the band along the open side through to the
+/// part's edge too, where the border's inner edge crosses a pixel; the
+/// round corners' squares are left out.
+#[test]
+fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<()> {
+    let fill = Color::from_rgb8(0xef, 0xf0, 0xf1);
+    let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let mut renderer = renderer();
+    let mut wrong = Vec::new();
+    for (open, scale) in [0, 1, 3]
+        .into_iter()
+        .flat_map(|open| [1.0, 1.25, 1.5].map(|scale| (open, scale)))
+    {
+        let look = a_selected_tabs_look(open)?;
+        renderer.reset(canvas);
+        let layered = crate::opacity::with_opacity(0.5, || {
+            crate::scale::with_scale(Some(scale), || {
+                paint_part_layered(&mut renderer, bounds, &look, canvas)
+            })
+        });
+        assert!(layered, "open {open} at {scale}: not drawn in layers");
+        // The physical pixels from logical `from` to `to`, those `to` only
+        // crosses included where `cut`.
+        let pixels = |from: f32, to: f32, cut: bool| {
+            let end = if cut {
+                (to * scale).ceil()
+            } else {
+                (to * scale).floor()
+            };
+            (from * scale).ceil() as usize..end as usize
+        };
+        let wide = (80.0 * scale) as usize;
+        let rgba = renderer.screenshot(
+            Size::new(wide as u32, (48.0 * scale) as u32),
+            scale,
+            Color::WHITE,
+        );
+        // In from each lined side by the line, to the edge on the open one.
+        let line = |side: usize| if side == open { 0.0 } else { 1.0 };
+        let xs = pixels(10.0 + line(3), 70.0 - line(1), false);
+        let ys = pixels(10.0 + line(0), 40.0 - line(2), false);
+        let (near_x, far_x) = (pixels(10.0, 15.0, true), pixels(65.0, 70.0, true));
+        let (near_y, far_y) = (pixels(10.0, 15.0, true), pixels(35.0, 40.0, true));
+        let squares = [
+            (&near_x, &near_y),
+            (&far_x, &near_y),
+            (&far_x, &far_y),
+            (&near_x, &far_y),
+        ];
+        let round: Vec<_> = squares
+            .into_iter()
+            .zip(look.radii)
+            .filter(|(_, radius)| *radius > 0.0)
+            .map(|(square, _)| square)
+            .collect();
+        for (x, y) in xs.flat_map(|x| ys.clone().map(move |y| (x, y))) {
+            if round
+                .iter()
+                .any(|(xs, ys)| xs.contains(&x) && ys.contains(&y))
+            {
+                continue;
+            }
+            let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+            let off = pixel.is_none_or(|pixel| {
+                pixel
+                    .iter()
+                    .zip(want)
+                    .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+            });
+            if off {
+                wrong.push((open, scale, (x, y), pixel.map(<[u8]>::to_vec)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not {want:?}: {wrong:?}");
+    Ok(())
 }
 
 /// The tab of [`a_selected_tabs_look`] at logical 10, 10, 60 wide and 29
@@ -1354,7 +1443,7 @@ fn a_fading_tabs_outer_pixels_keep_what_the_tab_covers() -> Mapped<()> {
 /// `against_rest`.
 fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) -> Mapped<()> {
     let scale = 1.25;
-    let look = a_selected_tabs_look()?;
+    let look = a_selected_tabs_look(2)?;
     let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 29.0));
     let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
     let wide = (80.0 * scale) as usize;
