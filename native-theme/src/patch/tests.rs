@@ -1857,3 +1857,71 @@ fn a_text_area_s_text_box_and_placeholder_offsets_go_with_its_patched_text_face(
     let single = field_text(TextPatch::new().size_px(20.0));
     assert_eq!(lengths(&patched([stated, single])), kept);
 }
+
+/// A placeholder that states no family is drawn in its field's text's, not the body's: where an
+/// earlier patch puts the text in another family and restates the placeholder's offsets, a new UI
+/// family keeps them; where it puts the text in the monospace family, a new monospace family
+/// takes them away, already in the walk over the families, and a new UI family keeps them. Both
+/// text fields alike.
+#[test]
+fn a_placeholder_s_offsets_follow_its_field_s_text_family() -> Result<(), String> {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    type Field = fn(&ResolvedTheme) -> &InputWidget;
+    type Patch = fn(InputRule) -> ThemePatch;
+    let fields: [(Patch, Field); 2] = [
+        (|rule| ThemePatch::new().input(rule), |theme| &theme.input),
+        (
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ];
+    for (rule, field) in fields {
+        let earlier = |family: Arc<str>| {
+            rule(
+                InputRule::new()
+                    .text(TextPatch::new().family(family))
+                    .placeholder(TextPatch::new().centre_baseline(7.5).line_gap(1.0)),
+            )
+        };
+        let offsets = |theme: &ResolvedTheme| {
+            let placeholder = field(theme).placeholder(WidgetState::NONE);
+            (placeholder.centre_baseline, placeholder.line_gap)
+        };
+        let kept = (Some(7.5), Some(1.0));
+        let other = earlier(Arc::from("Field Sans"));
+        assert_eq!(offsets(&patched([other.clone()])), kept);
+        for (name, later) in [
+            ("UI", ThemePatch::new().font_family("Patch Sans")),
+            (
+                "monospace",
+                ThemePatch::new().monospace_family("Patch Mono"),
+            ),
+        ] {
+            assert_eq!(offsets(&patched([other.clone(), later])), kept, "{name}");
+        }
+        let monospace = earlier(mono.clone());
+        let ui = patched([
+            monospace.clone(),
+            ThemePatch::new().font_family("Patch Sans"),
+        ]);
+        assert_eq!(offsets(&ui), kept);
+        let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+        let mut walked = patched([monospace.clone()]);
+        assert_eq!(offsets(&walked), kept);
+        Rescale::new(&new_mono, &walked.typography)
+            .ok_or("a family patch walks the theme")?
+            .theme(&mut walked);
+        assert_eq!(
+            &*field(&walked).text(WidgetState::NONE).family,
+            "Patch Mono"
+        );
+        assert_eq!(offsets(&walked), (None, None));
+        assert_eq!(offsets(&patched([monospace, new_mono])), (None, None));
+    }
+    Ok(())
+}
