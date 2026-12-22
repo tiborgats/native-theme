@@ -1328,6 +1328,16 @@ fn keyed(
     selected: Option<usize>,
     chosen: &Chosen,
 ) -> Mapped<El<'static>> {
+    Ok(keyed_list(r, (keys, off, keyed), selected, chosen)?.into())
+}
+
+/// The list of [`keyed`], to be set further.
+fn keyed_list(
+    r: &ResolvedTheme,
+    (keys, off, keyed): (&[u32], &[u32], bool),
+    selected: Option<usize>,
+    chosen: &Chosen,
+) -> Mapped<List<'static, (), iced::Renderer>> {
     let push = Rc::clone(chosen);
     let rows = keys.iter().map(|key| {
         let row = ListRow::new(label("Row")).enabled(!off.contains(key));
@@ -1337,8 +1347,7 @@ fn keyed(
         List::new(r, rows, selected, move |i| push.borrow_mut().push(i))?
             .height(Length::Fill)
             .on_deselect(())
-            .id(widget::Id::new(ID))
-            .into(),
+            .id(widget::Id::new(ID)),
     )
 }
 
@@ -1455,8 +1464,9 @@ fn with_keys_the_current_row_moves_with_its_row() -> TestResult {
 
 /// K275 (7), K277: with keys, removing the current row makes the first row
 /// not disabled after it current and chooses it, chosen or not before;
-/// where no row follows, the new last row; where the application names a
-/// chosen row of its own, that one is current and nothing is sent.
+/// where no row follows, the new last row; where every row after it is
+/// disabled, the nearest before it (not measured); where the application
+/// names a chosen row of its own, that one is current and nothing is sent.
 #[test]
 fn removing_the_current_row_chooses_the_next() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1473,10 +1483,194 @@ fn removing_the_current_row_chooses_the_next() -> TestResult {
     window.rebuild(keyed(&r, (&[0, 1], &[], true), None, &chosen)?);
     let _ = window.redraw_at(now());
     assert_eq!(*chosen.borrow(), vec![1], "the new last row");
+    let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), 2, true)?;
+    window.rebuild(keyed(&r, (&[0, 1, 3, 4], &[3, 4], true), None, &chosen)?);
+    let _ = window.redraw_at(now());
+    assert_eq!(*chosen.borrow(), vec![1], "every row after it disabled");
     let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), 2, false)?;
     window.rebuild(keyed(&r, (&[0, 1, 3, 4], &[], true), Some(0), &chosen)?);
     let _ = window.redraw_at(now());
     assert!(chosen.borrow().is_empty(), "the application's choice");
+    Ok(())
+}
+
+/// The vertical scroll of the list in `window`.
+fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
+    let area = window.tree.children.first().ok_or("no area")?;
+    Ok(crate::widgets::scroll::offset_of(area)
+        .ok_or("no scroll")?
+        .y)
+}
+
+/// How far the list in `window` must scroll to show row `i` wholly.
+fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::Error>> {
+    let list = Layout::new(&window.node);
+    let view = (list.children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    Ok(row.y + row.height - (view.y + view.height))
+}
+
+/// K277 (M5): in a list 160 high (6.5 rows in view), removing the chosen
+/// row 5 where row 6 is disabled chooses the old row 7, now row 6, and
+/// scrolls just so far that it is wholly in view; removing row 1 chooses
+/// the old row 2, already in view, and nothing scrolls. Where the
+/// application names its own chosen row, nothing is chosen and nothing
+/// scrolls; nor in a disabled list (not measured), where the row after the
+/// removed one is made current alone.
+#[test]
+fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    let high = Length::Fixed(160.0);
+    for (gone, renamed, enabled, want) in [
+        (5, None, true, Some(6)),
+        (1, None, true, Some(1)),
+        (5, Some(0), true, None),
+        (5, None, false, None),
+    ] {
+        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let chosen: Chosen = Rc::default();
+        let current = usize::try_from(gone)?;
+        let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+            let list = keyed_list(&r, (keys, &[6], true), selected, &chosen)?;
+            Ok(list.height(high).enabled(enabled).into())
+        };
+        let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let _ = window.redraw_at(now());
+        window.rebuild(list(&without(gone), renamed)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(chosen.borrow().first().copied(), want, "{what}");
+        let needed = match want {
+            Some(row) => needed_for(&window, row)?.max(0.0),
+            None => 0.0,
+        };
+        assert_eq!(scrolled_y(&window)?, needed, "{what}");
+        if gone == 5 && want.is_some() {
+            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        }
+    }
+    Ok(())
+}
+
+/// K277 (M3): from a current row disabled later (row 5, its choice cleared
+/// by Ctrl+Space) in a list 160 high (6.5 rows in view), Home chooses row
+/// 0, End row 11, Page Down row 10 and Page Up row 0, as from an enabled
+/// row.
+#[test]
+fn keys_from_a_disabled_current_row_go_to_their_targets() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for (named, want) in [
+        (key::Named::Home, 0),
+        (key::Named::End, 11),
+        (key::Named::PageDown, 10),
+        (key::Named::PageUp, 0),
+    ] {
+        let chosen: Chosen = Rc::default();
+        let list = |off: &[u32], selected| -> Mapped<El<'static>> {
+            let list = keyed_list(&r, (&keys, off, true), selected, &chosen)?;
+            Ok(list.height(Length::Fixed(160.0)).into())
+        };
+        let mut window = Window::new(list(&[], Some(5))?, SIZE)?;
+        tab_in(&mut window);
+        let _ = send(&mut window, control_space(), away);
+        window.rebuild(list(&[5], None)?);
+        let row = nodes(&window).1.get(5).ok_or("no row")?.bounds();
+        let shot = shot_at(&mut window, away);
+        let ring = px(&window, &shot, row.x + 2.0, row.center_y());
+        assert!(near(ring, DISABLED_FOCUS_DARK, 1.0), "{named:?}: {ring:?}");
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(send(&mut window, key, away), "{named:?}");
+        assert_eq!(chosen.borrow().last().copied(), Some(want), "{named:?}");
+    }
+    Ok(())
+}
+
+/// The ruling's B11 on keys: where two rows have one key, or a row has
+/// none, the current row keeps its number as without keys: row 2, current
+/// and unchosen, stays ringed at row 2 where rows come in before it.
+#[test]
+fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    for twice in [true, false] {
+        let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3], &[]), 2, true)?;
+        let next = if twice {
+            keyed(&r, (&[9, 9, 0, 1, 2, 3], &[], true), None, &chosen)?
+        } else {
+            let push = Rc::clone(&chosen);
+            let rows = [Some(8), None, Some(0), Some(1), Some(2), Some(3)]
+                .into_iter()
+                .map(|key| {
+                    let row = ListRow::new(label("Row"));
+                    if let Some(key) = key {
+                        row.key(key)
+                    } else {
+                        row
+                    }
+                });
+            List::new(&r, rows, None, move |i| push.borrow_mut().push(i))?
+                .height(Length::Fill)
+                .on_deselect(())
+                .id(widget::Id::new(ID))
+                .into()
+        };
+        window.rebuild(next);
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for i in 0..6 {
+            assert_eq!(
+                ringed_row(&mut window, i)?,
+                i == 2,
+                "twice {twice}: row {i}"
+            );
+        }
+        assert!(chosen.borrow().is_empty(), "twice {twice}");
+    }
+    Ok(())
+}
+
+/// With keys a reorder (not measured) keeps the current row on its row:
+/// row 2, current and unchosen, is ringed at row 1 where the keys turn
+/// round, and Down then chooses row 2.
+#[test]
+fn with_keys_the_current_row_follows_a_reorder() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3], &[]), 2, true)?;
+    window.rebuild(keyed(&r, (&[3, 2, 1, 0], &[], true), None, &chosen)?);
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    for i in 0..4 {
+        assert_eq!(ringed_row(&mut window, i)?, i == 1, "row {i}");
+    }
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![2]);
+    Ok(())
+}
+
+/// The review's minor 1: a press that comes before any redraw after rows
+/// were added before the row pressed makes that row current, its number
+/// the new rows': with keys 0 to 2 turned into 9, 0, 1, 2, a press on row 2
+/// chooses it, and Down then chooses row 3.
+#[test]
+fn a_press_after_a_change_takes_the_new_rows_number() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(keyed(&r, (&[0, 1, 2], &[], true), None, &chosen)?, SIZE)?;
+    tab_in(&mut window);
+    window.rebuild(keyed(&r, (&[9, 0, 1, 2], &[], true), None, &chosen)?);
+    let row = nodes(&window).1.get(2).ok_or("no row")?.bounds().center();
+    let _ = send(&mut window, press(), at(row));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut window, release, at(row));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![2, 3]);
     Ok(())
 }
 

@@ -199,8 +199,8 @@ enum Found {
 /// was not measured); where its own row is removed, the first row not
 /// disabled after it is made current and chosen, and where no row follows
 /// it the new last row (K275 (7), K277; where every row after it is
-/// disabled, the nearest before it, not measured), and where none of the
-/// rows is kept
+/// disabled, the nearest before it, not measured; several rows removed at
+/// once not measured), and where none of the rows is kept
 /// none is current, and none is made current while the view keeps the
 /// focus, until a key (K273 (5)). Without keys the current row keeps its
 /// number, and where that lies past the last row none is current, as
@@ -273,6 +273,11 @@ impl Current {
     pub(crate) fn set(&mut self, row: usize) {
         self.row = Some(row);
         self.bare = false;
+    }
+
+    /// Whether the last [`Self::follow`] left no row current.
+    pub(crate) fn is_none(&self) -> bool {
+        self.row.is_none()
     }
 
     /// The row made current where the current row was removed, which the
@@ -367,12 +372,13 @@ pub(crate) enum Move {
 /// press under the rows gave it the focus), among the rows at `rows`, those
 /// `disabled` passed over ([`enabled_target`]), as [`key_target`] says:
 /// from no current row every moving key makes the first row not disabled
-/// current and chosen (K271: Down, Up, Home, End and Page Down alike; the
-/// first not disabled, not measured where row 0 is disabled); from one,
-/// the row it moves to, or nothing where that is the current row itself or
-/// no row not disabled is left on its way. `moved` says whether the key
-/// moves the current cell along its row, as a table's Home and End do,
-/// which in a disabled row does nothing (not measured).
+/// current and chosen (K271: Down, Up, Home, End and Page Down alike; K277
+/// (M4): KDE's list makes row 1 current where row 0 is disabled, KDE's
+/// table none, a defect not copied); from one, the row it moves to, or
+/// nothing where that is the current row itself or no row not disabled is
+/// left on its way. `moved` says whether the key moves the current cell
+/// along its row, as a table's Home and End do, which in a disabled row
+/// does nothing (K277 (M3)).
 pub(crate) fn key_move(
     key: (keyboard::key::Named, bool),
     keys: Keys,
@@ -589,9 +595,13 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// after it, else, where no row follows, the new last row, is made
     /// current, scrolled into view and, where the application names no
     /// chosen row, chosen (K275 (7), K277; where every row after it is
-    /// disabled, the nearest before it, not measured);
+    /// disabled, the nearest before it, not measured; several rows removed
+    /// at once not measured); in a disabled list it is made current alone,
+    /// neither chosen nor scrolled into view (not measured: K275 and K277
+    /// measured a focused, enabled view);
     /// where none of the rows is kept, none is current until a key (K273
-    /// (5)). Without keys the current row keeps its number. A side bar's
+    /// (5)). Where a row has no key or two rows have one, the current row
+    /// keeps its number. A side bar's
     /// current row is its chosen one, and its rows' keys tell it nothing.
     #[must_use]
     pub fn key(mut self, key: impl Hash) -> Self {
@@ -1250,22 +1260,30 @@ where
             }
             _ => {}
         }
-        if let Some(row) = self.view.pressed_row.get() {
-            state.current.set(row);
-        }
+        let pressed = self.view.pressed_row.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
         let list = self.look.keys == Keys::List;
         if list {
+            // The rows' keys are followed before a pressed row is taken,
+            // whose number is the new rows'.
             let rows = self.rows();
             (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
             if let Some(row) = state.current.take_chosen() {
                 // The row made current in place of a removed one is chosen
-                // and shown (K275 (7), K277).
-                if !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
+                // and shown (K275 (7), K277), where the application names
+                // no chosen row, no row is pressed and the list is enabled
+                // (a disabled one not measured).
+                if self.enabled
+                    && pressed.is_none()
+                    && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
+                {
                     shell.publish((self.on_select)(row));
+                    reveal = Some(row);
                 }
-                reveal = Some(row);
             }
+        }
+        if let Some(row) = pressed {
+            state.current.set(row);
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let disabled = &self.view.disabled;
@@ -1321,7 +1339,9 @@ where
             };
             if let Move::To(next) = moved {
                 // Control with the key turns the target's choice over (the
-                // ruling on K275 (6); in a list not measured).
+                // ruling on K275 (6)); a list's key never reaches its chosen
+                // row, so there it chooses as without (K277: Ctrl+Down and
+                // Ctrl+Up; the other keys not measured in a list).
                 let on_deselect = self.on_deselect.as_deref();
                 let control = named.1 && list;
                 let message = moved_to(next, self.selected, control, &*self.on_select, on_deselect);

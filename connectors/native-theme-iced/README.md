@@ -416,8 +416,11 @@ let controls: Column<'_, Message> = column![
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
   row not disabled after it, else the new last row, is made current and
-  chosen; where none of the rows is kept none is current until a key
-  (K273, K275, K277); without keys it keeps its number (see Limits);
+  chosen (in a disabled view made current alone, neither chosen nor
+  scrolled; that and several rows removed at once not measured); where
+  none of the rows is kept none is current until a key (K273, K275,
+  K277); without a key for every row, or with two rows of one key, it
+  keeps its number (see Limits);
   while the list holds the focus it
   is framed by `list.item_focus` in the row's state and `FOCUSED`
   (`FOCUS_VISIBLE` after a key), over its highlight, in the row inset by
@@ -452,9 +455,9 @@ let controls: Column<'_, Message> = column![
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
-  keeps the view's ground and line, its parts asked with `DISABLED`, never
-  `SELECTED`, `HOVER` under the pointer (a table's on the hovered cell
-  alone), the grid round it the view's (K275); a press on it chooses
+  keeps the view's ground, with no line of its own, its parts asked with
+  `DISABLED`, never `SELECTED`, `HOVER` under the pointer (a table's on
+  the hovered cell alone), the grid round it the view's (K275); a press on it chooses
   nothing and keeps the current row; Up and Down pass over it, and Home,
   End, the page keys and a table's Control with Home and End stop at the
   nearest row not disabled short of their target (K274, K275; see Limits).

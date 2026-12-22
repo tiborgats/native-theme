@@ -237,8 +237,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// Shift+Tab, the application, the window's activation), the first row not
 /// disabled is made current, unselected (K267, K271, K275 (2)); a press on
 /// no row, under the rows, on the scroll bar or on a disabled row, gives
-/// the focus with none current (K271, K273), and with a row current keeps
-/// it, chosen or not (K276 (3) to (5)). Where the rows change, the current
+/// the focus with none current (K271, K273 (2), K274 (6)), and with a row
+/// current keeps it, chosen or not (K276 (3) to (5)). Where the rows change, the current
 /// row is found again by its key where the rows have keys
 /// ([`ListRow::key`], K275 (7), K277), and keeps its number where they have
 /// none, none being current where that lies past the last row. While the
@@ -264,9 +264,9 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying
-/// current (K271, K273). Control with Down and Up chooses as without
-/// (K277); with the other keys it turns the reached row's choice over, as
-/// a KDE table's (not measured in a list). Tab is not the list's: the focus
+/// current (K271, K273). Control with Up, Down, Home, End, Page Up or Page
+/// Down chooses as without (K277: Ctrl+Down and Ctrl+Up; the others not
+/// measured in a list). Tab is not the list's: the focus
 /// moves on. A row [`ListRow::enabled`] makes disabled keeps the view's
 /// ground, its parts asked with `DISABLED`, never chosen; a press on it
 /// chooses nothing; Up and Down pass over it, and Home, End, Page Up and
@@ -343,7 +343,8 @@ where
     /// icons and the scroll bars, with `DISABLED` too, its chosen row with
     /// `SELECTED` and the row under the pointer with `HOVER` as ever; it
     /// chooses nothing, does not scroll and is no Tab stop, nor is a control
-    /// in it.
+    /// in it, also where its current row is removed ([`ListRow::key`]; not
+    /// measured).
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

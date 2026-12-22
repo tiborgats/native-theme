@@ -2536,7 +2536,8 @@ fn with_keys_the_current_cell_moves_with_its_row() -> TestResult {
 
 /// K275 (7), K277: with keys, removing the current row makes the first row
 /// not disabled after it current, in the same column, and chooses it;
-/// where no row follows, the new last row.
+/// where no row follows, the new last row; where every row after it is
+/// disabled, the nearest before it (not measured).
 #[test]
 fn removing_the_current_row_chooses_the_next() -> TestResult {
     let r = kde();
@@ -2552,6 +2553,172 @@ fn removing_the_current_row_chooses_the_next() -> TestResult {
     let log = rebuilt(&mut window, &r, keyed(&[0, 1], &[], None))?;
     let _ = window.redraw_at(now());
     assert_eq!(*log.borrow(), vec![Sent::Row(1)], "the new last row");
+    let (mut window, _) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), (2, 2), true)?;
+    let log = rebuilt(&mut window, &r, keyed(&[0, 1, 3, 4], &[2, 3], None))?;
+    let _ = window.redraw_at(now());
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)], "every row after it off");
+    assert_eq!(column_of(&window), Some(2), "every row after it off");
+    Ok(())
+}
+
+/// The vertical scroll of the cells of the table in `window`.
+fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
+    let area = window.tree.children.last().ok_or("no area")?;
+    Ok(offset_of(area).ok_or("no scroll")?.y)
+}
+
+/// K277 (M5): in a table of 12 rows filling the window, removing the
+/// chosen row 5 where row 6 is disabled chooses the old row 7, now row 6,
+/// and scrolls just so far that it is wholly in view; removing row 1
+/// chooses the old row 2, already in view, and nothing scrolls. Where the
+/// application names its own chosen row, nothing is chosen and nothing
+/// scrolls; nor in a disabled table (not measured), where the row after
+/// the removed one is made current alone.
+#[test]
+fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    for (gone, renamed, enabled, want) in [
+        (5, None, true, Some(6)),
+        (1, None, true, Some(1)),
+        (5, Some(0), true, None),
+        (5, None, false, None),
+    ] {
+        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let current = usize::try_from(gone)?;
+        // The row of key 6 disabled: row 6 before, row 5 after.
+        let spec = |keys: &[u32], off, selected| Spec {
+            enabled,
+            ..keyed(keys, &[off], selected)
+        };
+        let (mut window, _) = table_of(&r, spec(&keys, 6, Some(current)))?;
+        tab_in(&mut window);
+        let _ = window.redraw_at(now());
+        let log = rebuilt(&mut window, &r, spec(&without(gone), 5, renamed))?;
+        let _ = window.redraw_at(now());
+        assert_eq!(log.borrow().first().copied(), want.map(Sent::Row), "{what}");
+        let needed = match want {
+            Some(row) => {
+                let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+                let (_, _, rows) = nodes(&window);
+                let cell = *rows.get(row).and_then(|row| row.first()).ok_or("no row")?;
+                (cell.y + cell.height - (view.y + view.height)).max(0.0)
+            }
+            None => 0.0,
+        };
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - needed).abs() < 0.01,
+            "{what}: {offset} for {needed}"
+        );
+        if gone == 5 && want.is_some() {
+            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        }
+    }
+    Ok(())
+}
+
+/// The review's S2 (T1, K274 (1)): where the current cell (3, 2) is lost
+/// with its rows, replaced with keys or cut short without them, the
+/// window's activation makes (0, 0) current, ringed, and Down then makes
+/// (1, 0) current and chooses row 1.
+#[test]
+fn a_lost_current_cell_leaves_the_first_column_next() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    for with_keys in [true, false] {
+        let what = format!("keys {with_keys}");
+        let spec = |rows: &[u32]| {
+            let spec = keyed(rows, &[], None);
+            if with_keys {
+                spec
+            } else {
+                Spec { keys: None, ..spec }
+            }
+        };
+        let (mut window, _) = table_of(&r, spec(&[0, 1, 2, 3, 4, 5]))?;
+        let (_, _, rows) = nodes(&window);
+        let cell = *rows.get(3).and_then(|row| row.get(2)).ok_or("no cell")?;
+        let _ = send(&mut window, press(), at(cell.center()));
+        let _ = send(&mut window, release(), at(cell.center()));
+        assert_eq!(column_of(&window), Some(2), "{what}");
+        let next: &[u32] = if with_keys { &[10, 11, 12] } else { &[0, 1] };
+        let log = rebuilt(&mut window, &r, spec(next))?;
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for event in [window::Event::Unfocused, window::Event::Focused] {
+            let _ = send(&mut window, Event::Window(event), away);
+        }
+        assert!(ringed_cell(&mut window, (0, 0), FOCUS_LINE)?, "{what}");
+        assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+        assert_eq!(*log.borrow(), vec![Sent::Row(1)], "{what}");
+        assert_eq!(column_of(&window), Some(0), "{what}");
+    }
+    Ok(())
+}
+
+/// Where two rows have one key, or the keys are fewer than the rows, the
+/// current cell keeps its row's number as without keys: (2, 2), its row's
+/// choice cleared, stays ringed where rows come in before it.
+#[test]
+fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    for (keys, rows) in [(&[9, 9, 0, 1, 2, 3][..], 6), (&[0, 1, 2, 3][..], 6)] {
+        let what = format!("{keys:?}, {rows} rows");
+        let (mut window, _) = current_at(&r, (&[0, 1, 2, 3], &[]), (2, 2), true)?;
+        let spec = Spec {
+            rows,
+            ..keyed(keys, &[], None)
+        };
+        let log = rebuilt(&mut window, &r, spec)?;
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for row in 0..rows {
+            let ring = ringed_cell(&mut window, (row, 2), FOCUS_LINE)?;
+            assert_eq!(ring, row == 2, "{what}: row {row}");
+        }
+        assert!(log.borrow().is_empty(), "{what}");
+    }
+    Ok(())
+}
+
+/// With keys a reorder (not measured) keeps the current cell on its row:
+/// (2, 2), its row's choice cleared, is ringed at (1, 2) where the keys
+/// turn round, and Down then chooses row 2.
+#[test]
+fn with_keys_the_current_cell_follows_a_reorder() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = current_at(&r, (&[0, 1, 2, 3], &[]), (2, 2), true)?;
+    let log = rebuilt(&mut window, &r, keyed(&[3, 2, 1, 0], &[], None))?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    for row in 0..4 {
+        let ring = ringed_cell(&mut window, (row, 2), FOCUS_LINE)?;
+        assert_eq!(ring, row == 1, "row {row}");
+    }
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
+/// The review's minor 1: a press that comes before any redraw after rows
+/// were added before the cell pressed makes that cell current, its row's
+/// number the new rows': with keys 0 to 2 turned into 9, 0, 1, 2, a press
+/// on (2, 1) chooses row 2, and Down then chooses row 3.
+#[test]
+fn a_press_after_a_change_takes_the_new_rows_number() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = table_of(&r, keyed(&[0, 1, 2], &[], None))?;
+    tab_in(&mut window);
+    let log = rebuilt(&mut window, &r, keyed(&[9, 0, 1, 2], &[], None))?;
+    let (_, _, rows) = nodes(&window);
+    let cell = *rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+    let _ = send(&mut window, press(), at(cell.center()));
+    let _ = send(&mut window, release(), at(cell.center()));
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2), Sent::Row(3)]);
+    assert_eq!(column_of(&window), Some(1));
     Ok(())
 }
 
@@ -2599,7 +2766,8 @@ fn control_turns_the_rows_choice_over() -> TestResult {
 /// K277: Tab and Shift+Tab pass over a disabled row between others: with
 /// row 5 disabled, Tab from (4, 2) makes (6, 0) current and Shift+Tab from
 /// there (4, 2), each choosing its row; with row 11 alone disabled, Tab
-/// from (10, 2) wraps to (0, 0); with rows 0 to 3 and 11 disabled (K275
+/// from (10, 2) wraps to (0, 0); with row 0 alone disabled, Shift+Tab from
+/// (1, 0) wraps to (11, 2); with rows 0 to 3 and 11 disabled (K275
 /// (2)), Tab from (10, 2) and Shift+Tab from (4, 0) are not the table's,
 /// the current cell kept.
 #[test]
@@ -2623,6 +2791,11 @@ fn tab_passes_over_a_disabled_row() -> TestResult {
     let (mut window, log) = current_at(&r, (&keys, &[11]), (10, 2), false)?;
     assert!(send(&mut window, tab_with(plain), away), "the wrap");
     assert_eq!(*log.borrow(), vec![Sent::Row(0)], "the wrap");
+    let (mut window, log) = current_at(&r, (&keys, &[0]), (1, 0), false)?;
+    let back = tab_with(keyboard::Modifiers::SHIFT);
+    assert!(send(&mut window, back, away), "the wrap back");
+    assert_eq!(*log.borrow(), vec![Sent::Row(11)], "the wrap back");
+    assert_eq!(column_of(&window), Some(2), "the wrap back");
     let off = [0, 1, 2, 3, 11];
     for (row, column, back) in [(10, 2, false), (4, 0, true)] {
         let (mut window, log) = current_at(&r, (&keys, &off), (row, column), false)?;

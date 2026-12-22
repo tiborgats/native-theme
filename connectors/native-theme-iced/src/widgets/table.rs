@@ -842,7 +842,8 @@ where
     /// (K277), and where they wrap from the last cell to (0, 0), or back,
     /// and that cell's row is disabled they are left to what is round the
     /// table, the current cell and the choice kept (K275 (2), K277; two
-    /// disabled rows together not measured). The focus with no cell current makes the first row not
+    /// disabled rows together and Shift+Tab with row 11 alone disabled not
+    /// measured). The focus with no cell current makes the first row not
     /// disabled current in its column 0, unselected (K275 (2): KDE's table
     /// makes none current there, which leaves its keys no row, a defect not
     /// copied; KDE's list makes its first enabled row current). A current
@@ -870,10 +871,14 @@ where
     /// not disabled after it, else, where no row follows, the new last row,
     /// is made current, in the same column, scrolled into view and, where
     /// the application names no chosen row, chosen (K275 (7), K277; where
-    /// every row after it is disabled, the nearest before it, not
-    /// measured); where none of the rows is kept, none is
-    /// current until a key (K273 (5)). Without keys the current row keeps
-    /// its number.
+    /// every row after it is disabled, the nearest before it, not measured;
+    /// several rows removed at once not measured); in a disabled table it
+    /// is made current alone, neither chosen nor scrolled into view (not
+    /// measured: K275 and K277 measured a focused, enabled view); where none
+    /// of the rows is kept, none is current until a key (K273 (5)), and the
+    /// column of the cell next made current is the first. Without a key for
+    /// every row, or where two rows have one key, the current row keeps its
+    /// number.
     #[must_use]
     pub fn row_keys<K: Hash>(mut self, keys: impl IntoIterator<Item = K>) -> Self {
         self.row_keys = Some(keys.into_iter().map(|key| key_of(&key)).collect());
@@ -887,7 +892,8 @@ where
     /// cell or header under the pointer with `HOVER` as ever, and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
     /// sorts nothing, does not scroll and is no Tab stop, nor is a control
-    /// in it.
+    /// in it, also where its current row is removed ([`Table::row_keys`];
+    /// not measured).
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -1443,7 +1449,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// stands (from right to left the table mirrored, so Left moves to the
     /// next column, K246, K273 (3), K274 (4)), staying at the row's ends
     /// (K271: Left on the first cell changes nothing) and in a disabled row
-    /// (not measured), with Shift as without (not measured); the other keys
+    /// (K277 (M3)), with Shift as without (not measured); the other keys
     /// as [`key_move`] says, Home and End to the row's first and last cell
     /// (QTableView::moveCursor; K271: End stays in the row). With Control
     /// the cell reached turns its row's choice over ([`moved_to`]).
@@ -1729,6 +1735,9 @@ where
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
             let rows = self.rows();
             (state.current).follow(self.selected, rows, &state.focus, (false, false));
+            if state.current.is_none() {
+                state.column = 0;
+            }
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
@@ -1896,20 +1905,31 @@ where
             }
             _ => {}
         }
+        let activated = matches!(event, Event::Window(window::Event::Focused));
+        // The rows' keys are followed before a pressed cell is taken, whose
+        // row's number is the new rows'.
+        let rows = self.rows();
+        (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
+        if state.current.is_none() {
+            // The first column where a cell is next made current (T1).
+            state.column = 0;
+        }
+        if let Some(row) = state.current.take_chosen() {
+            // The row made current in place of a removed one is chosen and
+            // shown (K275 (7), K277), where the application names no chosen
+            // row, no cell is pressed and the table is enabled (a disabled
+            // one not measured).
+            if self.shared.enabled
+                && pressed_cell.is_none()
+                && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
+            {
+                shell.publish((self.on_select)(row));
+                reveal = Some(row);
+            }
+        }
         if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
-        }
-        let activated = matches!(event, Event::Window(window::Event::Focused));
-        let rows = self.rows();
-        (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
-        if let Some(row) = state.current.take_chosen() {
-            // The row made current in place of a removed one is chosen and
-            // shown (K275 (7), K277).
-            if !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
-                shell.publish((self.on_select)(row));
-            }
-            reveal = Some(row);
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
