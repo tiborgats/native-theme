@@ -68,10 +68,10 @@ where
         };
         let label = self.label.as_widget_mut().layout(child, renderer, limits);
         let Some(paragraph) = label_paragraph(child) else {
-            return label;
+            return layout::Node::with_children(label.size(), vec![label]);
         };
         let Some(space) = space_advance(paragraph) else {
-            return label;
+            return layout::Node::with_children(label.size(), vec![label]);
         };
         let natural = match state {
             tree::State::Some(state) => state.downcast_mut::<NaturalWidths>(),

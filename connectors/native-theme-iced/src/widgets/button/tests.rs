@@ -1356,6 +1356,37 @@ fn a_text_tool_button_is_k258s_width_from_7_to_14_pt() -> TestResult {
     Ok(())
 }
 
+/// A kde-breeze tool button whose label is no text, an svg here, keeps
+/// the label's own box and draws it: the label, a leaf, is laid out and
+/// drawn where the button's content stands, 16 px square in red.
+#[test]
+fn a_tool_buttons_label_that_is_no_text_is_drawn() -> TestResult {
+    let r = kde();
+    assert!(r.toolbar.button_label_spaces.is_some());
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let label = iced_widget::svg(handle)
+        .width(Length::Fixed(16.0))
+        .height(Length::Fixed(16.0));
+    let button: Ours = Button::new(&r, ButtonKind::Toolbar, label)?.on_press_maybe(Some(()));
+    let mut window = Window::new(framed(button), SIZE)?;
+    let mut leaf = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no button")?;
+    while let Some(child) = leaf.children().next() {
+        leaf = child;
+    }
+    assert_eq!(
+        leaf.bounds().size(),
+        Size::new(16.0, 16.0),
+        "the label's box"
+    );
+    let shot = window.shot(1.0);
+    let drawn = count(&window, &shot, Color::from_rgb8(0xff, 0, 0));
+    assert!((14 * 14..=16 * 16).contains(&drawn), "{drawn} pixels");
+    Ok(())
+}
+
 /// Every preset, light and dark, maps a tool button and its margin: the
 /// showcase's line naming an `Unmapped` in a tool button's place stands in
 /// no preset's tool bar.
