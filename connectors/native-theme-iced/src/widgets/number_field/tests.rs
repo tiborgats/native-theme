@@ -28,7 +28,8 @@ type Change<T> = fn(NumberField<'static, T, (), iced::Renderer>) -> Ours<T>;
 type Ours<T> = NumberField<'static, T, (), iced::Renderer>;
 
 /// A window with a number field alone, in an application that shows each
-/// number it is sent, or keeps its own (`deaf`).
+/// number it is sent, or keeps its own (`deaf`); under `window_scale` where
+/// `scaled`.
 struct App<T> {
     window: Window<'static>,
     r: ResolvedTheme,
@@ -37,6 +38,7 @@ struct App<T> {
     value: T,
     sent: Rc<RefCell<Vec<T>>>,
     deaf: bool,
+    scaled: bool,
     start: Instant,
 }
 
@@ -60,12 +62,25 @@ where
             value,
             sent,
             deaf: false,
+            scaled: false,
             start: Instant::now() + Duration::from_secs(1),
         })
     }
 
-    /// The view made again, as iced makes it after a message.
-    fn rebuild(&mut self) -> TestResult {
+    /// The same, the field under `window_scale` at scale 1.
+    fn scaled(
+        r: &ResolvedTheme,
+        value: T,
+        range: RangeInclusive<T>,
+        change: Change<T>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut app = Self::new(r, value, range, change)?;
+        app.scaled = true;
+        app.window = Window::new(app.view()?, SIZE)?;
+        Ok(app)
+    }
+
+    fn view(&self) -> Result<El<'static>, Box<dyn std::error::Error>> {
         let element = element(
             &self.r,
             self.value,
@@ -73,6 +88,16 @@ where
             self.change,
             &self.sent,
         )?;
+        Ok(if self.scaled {
+            window_scale(Some(1.0), element)
+        } else {
+            element
+        })
+    }
+
+    /// The view made again, as iced makes it after a message.
+    fn rebuild(&mut self) -> TestResult {
+        let element = self.view()?;
         self.window.rebuild(element);
         Ok(())
     }
@@ -580,18 +605,26 @@ fn the_keypad_s_eight_is_typed() -> TestResult {
 }
 
 /// K243: a wheel's parts are summed until they make a notch; each notch
-/// steps and selects the number; the wheel gives the focus and is the
-/// field's at the range's end too.
+/// steps; each event, a part of a notch too, selects the number and takes
+/// what was typed; the wheel gives the focus and is the field's at the
+/// range's end too.
 #[test]
 fn the_wheel_s_parts_make_a_step() -> TestResult {
     let r = kde();
-    let mut app = App::new(&r, 5, 0..=10, |field| field)?;
+    let mut app = App::scaled(&r, 5, 0..=10, |field| field)?;
     for i in 1..=8 {
         assert!(app.parts(15.0)?.captured);
         assert_eq!(app.sent().len(), usize::from(i == 8), "event {i}");
         assert!(app.focused());
+        let want = if i == 8 { "6" } else { "5" };
+        assert_eq!(app.shown(), (want.into(), true), "event {i}");
     }
-    assert_eq!(app.shown(), ("6".into(), true));
+    let mut app = App::scaled(&r, 20, 10..=90, |field| field)?;
+    app.cleared()?;
+    app.typed("5")?;
+    let _ = app.parts(15.0)?;
+    assert_eq!(app.shown(), ("20".into(), true));
+    assert!(app.sent().is_empty());
     let mut app = App::new(&r, 5, 0..=10, |field| field)?;
     for parts in [60.0, -60.0, 60.0, 60.0] {
         let _ = app.parts(parts)?;
@@ -654,11 +687,27 @@ fn a_disabled_field_hands_the_wheel_on() -> TestResult {
     Ok(())
 }
 
+/// Without a `window_scale` round the view, which would take the focus from
+/// another widget, the wheel steps the field and gives it no focus.
+#[test]
+fn the_wheel_gives_the_focus_under_window_scale_alone() -> TestResult {
+    let r = kde();
+    let mut app = App::new(&r, 5, 0..=10, |field| field)?;
+    assert!(app.parts(120.0)?.captured);
+    assert_eq!(app.sent(), [6]);
+    assert!(!app.focused());
+    let mut app = App::scaled(&r, 5, 0..=10, |field| field)?;
+    assert!(app.parts(120.0)?.captured);
+    assert_eq!(app.sent(), [6]);
+    assert!(app.focused());
+    Ok(())
+}
+
 /// A focus the wheel gives is the pointer's, after a key too: its ring shows
 /// at once, and one for keyboard focus alone does not.
 #[test]
 fn the_wheel_s_focus_is_the_pointer_s() -> TestResult {
-    let mut app = App::new(&kde(), 5, 0..=10, |field| field)?;
+    let mut app = App::scaled(&kde(), 5, 0..=10, |field| field)?;
     let _ = app.key(Named::Tab)?;
     let _ = app.parts(15.0)?;
     let focus = state_of::<crate::focus_ring::Focus>(&app.window.tree).ok_or("no ring")?;
@@ -705,27 +754,33 @@ fn the_wheel_takes_the_focus_from_another_field() -> TestResult {
     Ok(())
 }
 
-/// A number typed is sent as soon as it lies in the range; what is none yet
-/// stays in the field and sends nothing; Enter takes the number into the
-/// range or puts the last one back, selects it and goes on to the window.
+/// Typing is checked as Qt's validator checks it: what no further typing
+/// makes a number of the range is refused, the field keeping its text; a
+/// number of the range is sent as soon as it is typed; what further typing
+/// can still make one stays and sends nothing. Enter puts the last number
+/// back for that, selects the number and goes on to the window.
 #[test]
 fn typing_sends_numbers_and_keeps_the_rest() -> TestResult {
     let r = kde();
-    for (typed, live, taken) in [
-        ("42", vec![42], "42"),
-        ("-", vec![], "20"),
-        ("-7", vec![], "10"),
-        ("1x", vec![], "20"),
-        ("", vec![], "20"),
-        ("500", vec![50], "90"),
-        ("5", vec![], "10"),
-        ("012", vec![12], "12"),
+    for (typed, shown, live, taken) in [
+        ("42", "42", vec![42], "42"),
+        ("-", "", vec![], "20"),
+        ("-7", "7", vec![], "20"),
+        ("1x", "1", vec![], "20"),
+        ("", "", vec![], "20"),
+        ("500", "50", vec![50], "50"),
+        ("5", "5", vec![], "20"),
+        ("012", "012", vec![12], "12"),
+        ("1e1", "11", vec![11], "11"),
+        ("+5", "5", vec![], "20"),
+        ("inf", "", vec![], "20"),
+        ("4.5", "45", vec![45], "45"),
     ] {
         let mut app = App::new(&r, 20, 10..=90, |field| field)?;
         app.cleared()?;
         app.typed(typed)?;
         assert_eq!(app.sent(), live, "{typed:?} typed");
-        assert_eq!(app.shown().0, typed);
+        assert_eq!(app.shown().0, shown, "{typed:?} typed");
         let before = app.value;
         let enter = app.key(Named::Enter)?;
         assert!(!enter.captured, "Enter goes on");
@@ -736,13 +791,43 @@ fn typing_sends_numbers_and_keeps_the_rest() -> TestResult {
     Ok(())
 }
 
+/// A refused letter leaves the text and its selection as they were; a `-`
+/// is refused where the range has no number below zero, and a number below
+/// its least is refused too.
+#[test]
+fn refused_text_leaves_the_field_as_it_was() -> TestResult {
+    let r = kde();
+    let mut app = App::new(&r, 20, 10..=90, |field| field)?;
+    app.window.operate_chained(focusable::focus_next::<()>());
+    assert_eq!(app.shown(), ("20".into(), true));
+    app.typed("x")?;
+    assert_eq!(app.shown(), ("20".into(), true));
+    app.typed("3")?;
+    assert_eq!(app.shown(), ("3".into(), false));
+    assert!(app.sent().is_empty());
+
+    for (least, typed, shown, sent) in [
+        (0, "-3", "3", vec![3]),
+        (-5, "-", "-", vec![]),
+        (-5, "-3", "-3", vec![-3]),
+        (-5, "-7", "-", vec![]),
+    ] {
+        let mut app = App::new(&r, 5, least..=10, |field| field)?;
+        app.cleared()?;
+        app.typed(typed)?;
+        assert_eq!(app.shown().0, shown, "{typed:?} from {least}");
+        assert_eq!(app.sent(), sent, "{typed:?} from {least}");
+    }
+    Ok(())
+}
+
 /// Leaving the field takes what was typed as Enter does: by a press
-/// elsewhere, by an operation, by Escape, and with the window's focus.
+/// elsewhere, by an operation, and with the window's focus.
 #[test]
 fn leaving_the_field_takes_the_number() -> TestResult {
     let r = kde();
     type Leave = fn(&mut App<i32>) -> TestResult;
-    let ways: [(&str, Leave); 4] = [
+    let ways: [(&str, Leave); 3] = [
         ("a press elsewhere", |app| {
             let away = mouse::Cursor::Available(Point::new(150.0, 55.0));
             app.event(press(), away).map(|_| ())
@@ -751,14 +836,13 @@ fn leaving_the_field_takes_the_number() -> TestResult {
             app.window.operate(&mut focusable::unfocus::<()>());
             app.at(0, NONE).map(|_| ())
         }),
-        ("Escape", |app| app.key(Named::Escape).map(|_| ())),
         ("the window", |app| {
             app.event(Event::Window(window::Event::Unfocused), NONE)
                 .map(|_| ())
         }),
     ];
     for (what, leave) in ways {
-        for (typed, value) in [("7", 10), ("x", 20)] {
+        for (typed, value) in [("7", 20), ("", 20), ("45", 45)] {
             let mut app = App::new(&r, 20, 10..=90, |field| field)?;
             app.cleared()?;
             app.typed(typed)?;
@@ -777,11 +861,11 @@ fn leaving_the_field_takes_the_number() -> TestResult {
 #[test]
 fn the_application_s_number_wins_over_the_typed_one() -> TestResult {
     let r = kde();
-    let mut app = App::new(&r, 20, 0..=90, |field| field)?;
+    let mut app = App::new(&r, 20, 10..=90, |field| field)?;
     app.cleared()?;
-    app.typed("x")?;
+    app.typed("5")?;
     app.rebuild()?;
-    assert_eq!(app.shown().0, "x");
+    assert_eq!(app.shown().0, "5");
     app.value = 30;
     app.rebuild()?;
     assert_eq!(app.shown().0, "30");
@@ -796,11 +880,12 @@ fn the_application_s_number_wins_over_the_typed_one() -> TestResult {
 }
 
 /// A step after text that was typed starts from its number; after text that
-/// is no number of the range it only takes it, as Qt does.
+/// is no number of the range yet the last number comes back and no step is
+/// made, as Qt does.
 #[test]
 fn a_step_takes_what_was_typed() -> TestResult {
     let r = kde();
-    for (typed, value) in [("42", 43), ("x", 20), ("500", 90), ("5", 10)] {
+    for (typed, value) in [("42", 43), ("x", 20), ("500", 51), ("5", 20)] {
         let mut app = App::new(&r, 20, 10..=90, |field| field)?;
         app.cleared()?;
         app.typed(typed)?;
@@ -811,8 +896,8 @@ fn a_step_takes_what_was_typed() -> TestResult {
     Ok(())
 }
 
-/// With decimals a step and a typed number are rounded to them, the number
-/// typed shown as typed until it is taken.
+/// With decimals a step is rounded to them, and a digit typed past them is
+/// refused, as Qt's validator does.
 #[test]
 fn decimals_are_kept() -> TestResult {
     let r = kde();
@@ -827,10 +912,33 @@ fn decimals_are_kept() -> TestResult {
     assert_eq!(app.shown().0, "0.0");
     app.cleared()?;
     app.typed("0.26")?;
-    assert_eq!(app.value, 0.3);
-    assert_eq!(app.shown().0, "0.26");
+    assert_eq!(app.value, 0.2);
+    assert_eq!(app.shown().0, "0.2");
     let _ = app.key(Named::Enter)?;
-    assert_eq!(app.shown().0, "0.3");
+    assert_eq!(app.shown().0, "0.2");
+    Ok(())
+}
+
+/// A decimal separator the application gives is shown and read; the point
+/// is then refused.
+#[test]
+fn the_application_s_decimal_separator_is_shown_and_read() -> TestResult {
+    let r = kde();
+    let field: Change<f64> = |field| field.step(0.1).decimals(2).decimal_separator(',');
+    let mut app = App::new(&r, 0.3, 0.0..=1.0, field)?;
+    assert_eq!(app.shown().0, "0,30");
+    app.window.focus(ID);
+    let _ = app.key(Named::ArrowDown)?;
+    assert_eq!(app.shown(), ("0,20".into(), true));
+    app.cleared()?;
+    app.typed("0.")?;
+    assert_eq!(app.shown().0, "0");
+    app.cleared()?;
+    app.typed("0,45")?;
+    assert_eq!(app.shown().0, "0,45");
+    assert_eq!(app.value, 0.45);
+    let _ = app.key(Named::Enter)?;
+    assert_eq!(app.shown(), ("0,45".into(), true));
     Ok(())
 }
 

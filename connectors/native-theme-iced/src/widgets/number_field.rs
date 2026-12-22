@@ -15,7 +15,7 @@ use iced_widget::text_input::{self, cursor};
 use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 
 pub use self::numbers::FieldNumber;
-use self::numbers::Numbers;
+use self::numbers::{Numbers, Reading};
 use super::steps::{StepArrows, StepColumn};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
@@ -72,17 +72,24 @@ const WIDEST: usize = 18;
 ///   range's end too, and a disabled one hands it on.
 ///
 /// With Control a step of the arrows, Up, Down and the wheel is ten. A press
-/// on an arrow and the wheel give the field the focus; a focus from another
-/// widget selects the number.
+/// on an arrow gives the field the focus; a focus from another widget
+/// selects the number. Each event of the wheel, a part of a notch too,
+/// selects the number and takes what was typed.
 ///
-/// A number typed is the value as soon as it lies in the range. What is no
-/// number yet, or lies outside, stays in the field and changes nothing until
-/// Enter or the loss of the focus, which take a number into the range and
-/// put the last one back for any other text. Enter goes on to the window. A
-/// number is read and written as Rust does, with a point.
+/// Typing is checked as Qt's spin box checks it: text that no further
+/// typing makes a number of the range (a letter, a space, `+`, an exponent,
+/// a `-` where the range has no number below zero, a number beyond the
+/// range's end on its side of zero, a digit past the decimals) is refused,
+/// and the field keeps its text. A number of the range is the value as soon
+/// as it is typed. Text that further typing can still make one stays in the
+/// field and changes nothing; Enter and the loss of the focus put the last
+/// number back for it (Qt's `CorrectToPreviousValue`). Enter goes on to the
+/// window. A number is written and read with [`Self::decimal_separator`].
 ///
-/// The wheel takes the focus from another widget where [`crate::window_scale`]
-/// is round both, which also tells the field how far a touchpad scrolled.
+/// The wheel gives the field the focus where [`crate::window_scale`] is
+/// round the view, which takes it from the widget that held it and tells
+/// the field how far a touchpad scrolled; without one the wheel steps the
+/// field and leaves the focus where it was.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -95,6 +102,7 @@ where
     range: RangeInclusive<T>,
     step: T,
     decimals: Option<usize>,
+    separator: char,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
     width: Length,
@@ -164,6 +172,7 @@ where
             range,
             step: T::ONE,
             decimals: None,
+            separator: '.',
             on_change: Box::new(on_change),
             enabled: true,
             width: Length::Shrink,
@@ -194,12 +203,24 @@ where
         self
     }
 
-    /// How many digits stand after the point, as `QDoubleSpinBox::decimals`
-    /// says: a number is rounded to them. Unset, a number is written as `T`
+    /// How many digits stand after the separator, as
+    /// `QDoubleSpinBox::decimals` says: a number is rounded to them, and a
+    /// digit typed past them is refused. Unset, a number is written as `T`
     /// writes itself; a whole number has none either way.
     #[must_use]
     pub fn decimals(mut self, decimals: u8) -> Self {
         self.decimals = Some(decimals.into());
+        self
+    }
+
+    /// The character between a number's whole part and its decimals, shown
+    /// and read: the application's locale's, such as `,` for Hungarian,
+    /// which the theme does not carry (KDE's Qt writes a number in the
+    /// widget's `QLocale`). It is no digit and no `-`. Unset, `.`, as Rust
+    /// writes and reads a number.
+    #[must_use]
+    pub fn decimal_separator(mut self, separator: char) -> Self {
+        self.separator = separator;
         self
     }
 
@@ -241,7 +262,12 @@ where
 
     /// The field as a widget, with its settings in place.
     fn built(self) -> Number<'a, T, Message, Renderer> {
-        let numbers = Numbers::new(self.range.into_inner(), self.step, self.decimals);
+        let numbers = Numbers::new(
+            self.range.into_inner(),
+            self.step,
+            self.decimals,
+            self.separator,
+        );
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -337,6 +363,19 @@ fn give_focus<P: text::Paragraph + 'static>(field: &mut Tree) {
     }
 }
 
+/// Puts `caret`, the caret or selection `input` had in `shown`, back, as Qt's
+/// line edit does after its validator refused a change.
+fn put_back<P: text::Paragraph>(
+    input: &mut text_input::State<P>,
+    caret: cursor::Cursor,
+    shown: &text_input::Value,
+) {
+    match caret.state(shown) {
+        cursor::State::Index(at) => input.move_cursor_to(at),
+        cursor::State::Selection { start, end } => input.select_range(start, end),
+    }
+}
+
 fn select_all<P: text::Paragraph + 'static>(field: &mut Tree) {
     if let Some(input) = input_mut::<P>(field) {
         input.select_all();
@@ -417,13 +456,13 @@ where
         shell.request_redraw();
     }
 
-    /// The number what was typed leaves: it brought into the range, or the
-    /// last one where it is none; and whether it was one of the range.
+    /// The number what was typed leaves: its number where it is one of the
+    /// range, else the last one; and whether it was one of the range.
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
             None => (self.value, true),
-            Some(None) => (self.value, false),
-            Some(Some(number)) => (self.numbers.clamped(number), self.numbers.holds(number)),
+            Some(Reading::Number(number)) => (number, true),
+            Some(Reading::Unfinished | Reading::Refused) => (self.value, false),
         }
     }
 
@@ -436,8 +475,9 @@ where
     }
 
     /// Moves the number by `count` steps and selects it, after taking what
-    /// was typed; text that was no number of the range is only taken, as Qt
-    /// does. Whether it could step that way.
+    /// was typed: after text that is no number of the range yet the last
+    /// number comes back and it does not step, as Qt's `stepBy` does.
+    /// Whether it could step that way.
     fn step(
         &mut self,
         up: bool,
@@ -526,11 +566,13 @@ where
                 }
                 let notches = (state.wheel / NOTCH).trunc();
                 state.wheel -= notches * NOTCH;
-                give_focus::<Renderer::Paragraph>(field);
-                let count = (notches.abs() as u32).saturating_mul(short);
-                if count > 0 {
-                    self.step(notches > 0.0, count, state, field, shell);
+                if crate::scale::keeps_one_focus() {
+                    give_focus::<Renderer::Paragraph>(field);
                 }
+                let count = (notches.abs() as u32).saturating_mul(short);
+                // A part of a notch steps by none, as Qt's `stepBy(0)`: it
+                // takes what was typed and selects the number.
+                self.step(notches > 0.0, count, state, field, shell);
                 shell.capture_event();
                 shell.request_redraw();
                 true
@@ -774,6 +816,8 @@ where
             } else {
                 mouse::Cursor::Unavailable
             };
+            let shown = self.field.value().clone();
+            let caret = input_of::<Renderer::Paragraph>(field).map(|(_, caret)| caret);
             let mut typed = Vec::new();
             let mut inner = Shell::new(&mut typed);
             Widget::update(
@@ -789,15 +833,26 @@ where
             );
             hand_on(&inner, shell);
             if let Some(Typed(text)) = typed.pop() {
-                self.field.set_value(&text);
-                let number = self.numbers.read(&text);
-                state.draft = Some(text);
-                if let Some(number) = number.filter(|number| self.numbers.holds(*number))
-                    && number != self.value
-                {
-                    state.last = self.numbers.text(number);
-                    self.value = number;
-                    shell.publish((self.on_change)(number));
+                match self.numbers.read(&text) {
+                    Reading::Refused => {
+                        self.field.set_value(&shown.to_string());
+                        if let (Some(caret), Some(input)) =
+                            (caret, input_mut::<Renderer::Paragraph>(field))
+                        {
+                            put_back(input, caret, &shown);
+                        }
+                    }
+                    reading => {
+                        self.field.set_value(&text);
+                        state.draft = Some(text);
+                        if let Reading::Number(number) = reading
+                            && number != self.value
+                        {
+                            state.last = self.numbers.text(number);
+                            self.value = number;
+                            shell.publish((self.on_change)(number));
+                        }
+                    }
                 }
                 shell.invalidate_layout();
                 shell.request_redraw();

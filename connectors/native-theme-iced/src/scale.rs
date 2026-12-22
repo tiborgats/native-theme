@@ -26,6 +26,16 @@ thread_local! {
     static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
     /// How far up the scroll areas drawing now move what they draw.
     static SCROLLED: Cell<f32> = const { Cell::new(0.0) };
+    /// Whether a [`window_scale`] round the widgets taking an event now
+    /// leaves the focus with one of them ([`one_focus`]).
+    static ONE_FOCUS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a [`window_scale`] round the widget taking an event now takes
+/// the focus from the others where the event gives it to that one: else a
+/// focus the widget took unheard would leave two widgets with it.
+pub(crate) fn keeps_one_focus() -> bool {
+    ONE_FOCUS.with(Cell::get)
 }
 
 /// The scale the innermost [`window_scale`] drawing or taking an event now
@@ -194,12 +204,12 @@ fn one_focus<W>(
     update: impl FnOnce(&mut W),
 ) -> bool {
     if !focuses_unheard(event) {
-        update(widgets);
+        with(&ONE_FOCUS, true, || update(widgets));
         return false;
     }
     let mut before = Focused::default();
     operate(widgets, &mut before);
-    update(widgets);
+    with(&ONE_FOCUS, true, || update(widgets));
     let mut after = Focused::default();
     operate(widgets, &mut after);
     let two = after.0.iter().filter(|held| **held).count() > 1;

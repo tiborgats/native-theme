@@ -1,5 +1,7 @@
 //! The numbers a [`NumberField`](super::NumberField) goes through: its
-//! range, its step, and how a number is written and read.
+//! range, its step, and how a number is written and read, typed text
+//! judged as Qt's spin boxes judge it (qtbase v6.12.1
+//! `src/widgets/widgets/qspinbox.cpp`, `validateAndInterpret`).
 
 use std::fmt::Display;
 use std::str::FromStr;
@@ -14,6 +16,9 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
     const ONE: Self;
     const LEAST: Self;
     const GREATEST: Self;
+    /// Whether the type holds whole numbers alone, so that no decimal
+    /// separator is typed.
+    const WHOLE: bool;
 
     fn is_finite(self) -> bool;
 
@@ -31,6 +36,7 @@ macro_rules! integers {
             const ONE: Self = 1;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
+            const WHOLE: bool = true;
 
             fn is_finite(self) -> bool {
                 true
@@ -58,6 +64,7 @@ macro_rules! floats {
             const ONE: Self = 1.0;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
+            const WHOLE: bool = false;
 
             fn is_finite(self) -> bool {
                 <$number>::is_finite(self)
@@ -75,18 +82,33 @@ integers!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize);
 floats!(f32 f64);
 
 /// A range of `T` gone through by a step, its numbers written with
-/// `decimals` digits after the point, as `T` writes itself where `None`.
+/// `decimals` digits after `separator`, as `T` writes itself where `None`.
 pub(super) struct Numbers<T> {
     low: T,
     high: T,
     step: T,
     decimals: Option<usize>,
+    separator: char,
+}
+
+/// What typed text is to the range, as Qt's validator judges it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Reading<T> {
+    /// A number of the range (Qt's `Acceptable`).
+    Number(T),
+    /// No number of the range, which further typing can still make one
+    /// (`Intermediate`).
+    Unfinished,
+    /// What no further typing makes a number of the range (`Invalid`): the
+    /// field keeps the text it had.
+    Refused,
 }
 
 impl<T: FieldNumber> Numbers<T> {
     /// The range from one of `ends` to the other, each held to what `T` can
-    /// count from and rounded to `decimals`.
-    pub(super) fn new(ends: (T, T), step: T, decimals: Option<usize>) -> Self {
+    /// count from and rounded to `decimals`, written and read with
+    /// `separator` between the whole number and its decimals.
+    pub(super) fn new(ends: (T, T), step: T, decimals: Option<usize>, separator: char) -> Self {
         let (a, b) = ends;
         let (low, high) = if b < a { (b, a) } else { (a, b) };
         let mut numbers = Self {
@@ -94,6 +116,7 @@ impl<T: FieldNumber> Numbers<T> {
             high: T::GREATEST,
             step,
             decimals,
+            separator,
         };
         numbers.low = numbers.clamped(numbers.rounded(low));
         numbers.high = numbers.clamped(numbers.rounded(high));
@@ -127,7 +150,12 @@ impl<T: FieldNumber> Numbers<T> {
 
     /// `value` as the field shows it.
     pub(super) fn text(&self, value: T) -> String {
-        self.written(self.rounded(value))
+        let written = self.written(self.rounded(value));
+        if self.separator == '.' {
+            written
+        } else {
+            written.replace('.', self.separator.encode_utf8(&mut [0; 4]))
+        }
     }
 
     /// `value` brought into the range.
@@ -141,10 +169,70 @@ impl<T: FieldNumber> Numbers<T> {
         }
     }
 
-    /// The number `text` writes, rounded; `None` where it writes none.
-    pub(super) fn read(&self, text: &str) -> Option<T> {
-        let number = text.trim().parse::<T>().ok().filter(|n| n.is_finite())?;
-        Some(self.rounded(number))
+    /// What `text`, typed, is to the range. Digits are taken, a `-` before
+    /// them where the range has numbers below zero, and in a float one
+    /// separator with no more digits after it than the decimals; anything
+    /// else is refused (a letter, a space, `+`, an exponent). A number of
+    /// the range is one; a number beyond the end on its side of zero is
+    /// refused; text with no digit yet, or a number that more digits can
+    /// still bring into the range, is unfinished.
+    pub(super) fn read(&self, text: &str) -> Reading<T> {
+        let (negative, digits) = match text.strip_prefix('-') {
+            Some(digits) => (true, digits),
+            None => (false, text),
+        };
+        if negative && self.low >= T::ZERO {
+            return Reading::Refused;
+        }
+        let mut written = String::with_capacity(text.len());
+        if negative {
+            written.push('-');
+        }
+        let open = self.low < self.high;
+        let mut after = None::<usize>;
+        let mut any = false;
+        for c in digits.chars() {
+            if c.is_ascii_digit() {
+                written.push(c);
+                any = true;
+                if let Some(after) = &mut after {
+                    *after = after.saturating_add(1);
+                }
+            } else if c == self.separator && !T::WHOLE && after.is_none() {
+                written.push('.');
+                after = Some(0);
+            } else {
+                return Reading::Refused;
+            }
+        }
+        if after
+            .zip(self.decimals)
+            .is_some_and(|(after, most)| after > most)
+        {
+            return Reading::Refused;
+        }
+        if !any {
+            return if open {
+                Reading::Unfinished
+            } else {
+                Reading::Refused
+            };
+        }
+        let Some(number) = written.parse::<T>().ok().filter(|n| n.is_finite()) else {
+            return Reading::Refused;
+        };
+        // No sign before a zero.
+        let number = if number == T::ZERO { T::ZERO } else { number };
+        if self.holds(number) {
+            Reading::Number(number)
+        } else if !open
+            || (number >= T::ZERO && number > self.high)
+            || (number < T::ZERO && number < self.low)
+        {
+            Reading::Refused
+        } else {
+            Reading::Unfinished
+        }
     }
 
     /// Whether `value` lies in the range.
@@ -181,7 +269,7 @@ mod tests {
     /// A step goes no further than the range's end, whatever the type holds.
     #[test]
     fn a_step_ends_at_the_range_and_never_overflows() {
-        let all = Numbers::new((i8::MIN, i8::MAX), 100, None);
+        let all = Numbers::new((i8::MIN, i8::MAX), 100, None, '.');
         assert_eq!(all.moved(100, true, 1), i8::MAX);
         assert_eq!(all.moved(-100, true, 1), 0);
         assert_eq!(all.moved(-100, false, 1), i8::MIN);
@@ -189,21 +277,21 @@ mod tests {
         assert_eq!(all.moved(i8::MAX, true, 1), i8::MAX);
         assert_eq!(all.moved(0, true, u32::MAX), i8::MAX);
 
-        let bytes = Numbers::new((0_u8, 200), 3, None);
+        let bytes = Numbers::new((0_u8, 200), 3, None, '.');
         assert_eq!(bytes.moved(2, false, 1), 0);
         assert_eq!(bytes.moved(199, true, 1), 200);
         assert_eq!(bytes.moved(10, true, 10), 40);
         assert_eq!(bytes.moved(10, true, u32::MAX), 200);
 
-        let below = Numbers::new((-20, -5), 4, None);
+        let below = Numbers::new((-20, -5), 4, None, '.');
         assert_eq!(below.moved(-7, true, 1), -5);
         assert_eq!(below.moved(-18, false, 1), -20);
 
-        let wide = Numbers::new((f64::NEG_INFINITY, f64::INFINITY), 1.0, None);
+        let wide = Numbers::new((f64::NEG_INFINITY, f64::INFINITY), 1.0, None, '.');
         assert_eq!(wide.moved(1.0, true, 1), 2.0);
         assert_eq!(wide.moved(-1.0, false, 1), -2.0);
         assert_eq!(wide.moved(f64::MAX, true, 1), f64::MAX);
-        let far = Numbers::new((-1.0, f64::INFINITY), f64::MAX, Some(1));
+        let far = Numbers::new((-1.0, f64::INFINITY), f64::MAX, Some(1), '.');
         assert_eq!(far.moved(1.0, true, 10), f64::MAX);
     }
 
@@ -211,7 +299,7 @@ mod tests {
     /// zero writes no sign.
     #[test]
     fn decimals_round_the_number_and_its_text() {
-        let tenths = Numbers::new((-1.0_f64, 1.0), 0.1, Some(1));
+        let tenths = Numbers::new((-1.0_f64, 1.0), 0.1, Some(1), '.');
         let mut value = 0.3;
         for want in ["0.2", "0.1", "0.0", "-0.1"] {
             value = tenths.moved(value, false, 1);
@@ -219,33 +307,95 @@ mod tests {
         }
         assert_eq!(tenths.moved(0.0, true, 3), 0.3);
         assert_eq!(tenths.moved(-1.0, true, 10), 0.0);
-        assert_eq!(tenths.read("0.26"), Some(0.3));
-        assert_eq!(Numbers::new((0, 10), 1, Some(2)).text(7), "7");
-        assert_eq!(Numbers::new((0.0, 10.0), 1.0, None).text(7.25), "7.25");
+        assert_eq!(tenths.read("0.2"), Reading::Number(0.2));
+        assert_eq!(tenths.read("0.26"), Reading::Refused);
+        assert_eq!(Numbers::new((0, 10), 1, Some(2), '.').text(7), "7");
+        assert_eq!(Numbers::new((0.0, 10.0), 1.0, None, '.').text(7.25), "7.25");
     }
 
-    /// What is no finite number reads as none; a value that is none steps
-    /// nowhere, as does a step of nothing.
+    /// Qt's validator: what no typing makes a number of the range is
+    /// refused, what typing still can is unfinished; a value that is none
+    /// steps nowhere, as does a step of nothing.
     #[test]
-    fn no_number_reads_as_none_and_steps_nowhere() {
-        let numbers = Numbers::new((0.0_f64, 10.0), 1.0, None);
-        for text in ["", "-", "1,5", "x", "inf", "NaN", "1e999"] {
-            assert_eq!(numbers.read(text), None, "{text}");
+    fn typed_text_is_judged_as_qt_judges_it() {
+        let numbers = Numbers::new((0.0_f64, 10.0), 1.0, None, '.');
+        for text in [
+            "x", "inf", "NaN", "1e5", "+5", "-", "-0", "1,5", " 2", "2 ", "1.2.", "11", "1e999",
+        ] {
+            assert_eq!(numbers.read(text), Reading::Refused, "{text:?}");
         }
-        assert_eq!(numbers.read(" 2.5 "), Some(2.5));
+        for (text, number) in [
+            ("2.5", 2.5),
+            ("10", 10.0),
+            ("0", 0.0),
+            (".5", 0.5),
+            ("3.", 3.0),
+        ] {
+            assert_eq!(numbers.read(text), Reading::Number(number), "{text:?}");
+        }
+        assert_eq!(numbers.read(""), Reading::Unfinished);
+        assert_eq!(numbers.read("."), Reading::Unfinished);
+
+        let above = Numbers::new((10, 90), 1, None, '.');
+        for (text, reading) in [
+            ("5", Reading::Unfinished),
+            ("50", Reading::Number(50)),
+            ("500", Reading::Refused),
+            ("-5", Reading::Refused),
+            ("5.", Reading::Refused),
+            ("99999999999999999999", Reading::Refused),
+        ] {
+            assert_eq!(above.read(text), reading, "{text:?}");
+        }
+        let below = Numbers::new((-90, -10), 1, None, '.');
+        for (text, reading) in [
+            ("-", Reading::Unfinished),
+            ("-5", Reading::Unfinished),
+            ("-50", Reading::Number(-50)),
+            ("-500", Reading::Refused),
+            ("5", Reading::Refused),
+            ("-0", Reading::Refused),
+        ] {
+            assert_eq!(below.read(text), reading, "{text:?}");
+        }
+        let one = Numbers::new((4, 4), 1, None, '.');
+        for (text, reading) in [
+            ("", Reading::Refused),
+            ("4", Reading::Number(4)),
+            ("3", Reading::Refused),
+        ] {
+            assert_eq!(one.read(text), reading, "{text:?}");
+        }
+
         assert!(!numbers.steps(f64::NAN, true) && !numbers.steps(f64::NAN, false));
         for step in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let none = Numbers::new((0.0, 10.0), step, None);
+            let none = Numbers::new((0.0, 10.0), step, None, '.');
             assert!(!none.steps(5.0, true), "{step}");
             assert_eq!(none.moved(5.0, true, 1), 5.0);
         }
+    }
+
+    /// A separator of the application's is written and read in place of the
+    /// point, which is then refused.
+    #[test]
+    fn the_separator_is_the_one_given() {
+        let comma = Numbers::new((-1.0_f64, 1.0), 0.1, Some(2), ',');
+        assert_eq!(comma.text(0.3), "0,30");
+        assert_eq!(comma.text(-0.25), "-0,25");
+        assert_eq!(comma.read("0,25"), Reading::Number(0.25));
+        assert_eq!(comma.read(","), Reading::Unfinished);
+        assert_eq!(comma.read("0.25"), Reading::Refused);
+        assert_eq!(comma.read("0,255"), Reading::Refused);
+        let whole = Numbers::new((0, 10), 1, None, ',');
+        assert_eq!(whole.read("5,"), Reading::Refused);
+        assert_eq!(whole.text(5), "5");
     }
 
     /// The ends are taken in either order; a number outside comes to the
     /// nearer one.
     #[test]
     fn the_range_holds_a_number() {
-        let numbers = Numbers::new((10, 0), 1, None);
+        let numbers = Numbers::new((10, 0), 1, None, '.');
         assert_eq!(numbers.ends(), [0, 10]);
         assert_eq!(numbers.clamped(12), 10);
         assert_eq!(numbers.clamped(-3), 0);
