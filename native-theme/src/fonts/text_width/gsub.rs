@@ -865,12 +865,12 @@ impl<'a> Gsub<'a> {
                 let backtrack = self.offsets(at, 4, &mut walk)?;
                 let after_backtrack = after_array(at.checked_add(4)?, backtrack.len())?;
                 for coverage in backtrack.into_iter().flatten() {
-                    self.coverage_at(coverage, &mut walk)?;
+                    self.check_coverage_at(coverage, &mut walk)?;
                 }
                 let lookahead = self.offsets_at(at, after_backtrack, &mut walk)?;
                 let after_lookahead = after_array(after_backtrack, lookahead.len())?;
                 for coverage in lookahead.into_iter().flatten() {
-                    self.coverage_at(coverage, &mut walk)?;
+                    self.check_coverage_at(coverage, &mut walk)?;
                 }
                 let substitutes = self.glyph_array(after_lookahead, &mut walk)?;
                 Some(Subtable::Reverse(self.pairs(&coverage, &substitutes)?))
@@ -916,7 +916,7 @@ impl<'a> Gsub<'a> {
     ) -> Option<()> {
         match format {
             1 | 2 => {
-                self.coverage(at, 2, walk)?;
+                self.check_coverage(at, 2, walk)?;
                 let sets_at = if format == 1 {
                     4
                 } else {
@@ -946,7 +946,7 @@ impl<'a> Gsub<'a> {
                         let coverages = self.offsets_at(at, position, walk)?;
                         position = after_array(position, coverages.len())?;
                         for coverage in coverages.into_iter().flatten() {
-                            self.coverage_at(coverage, walk)?;
+                            self.check_coverage_at(coverage, walk)?;
                         }
                     }
                     self.records(rules, position, walk)?;
@@ -958,7 +958,7 @@ impl<'a> Gsub<'a> {
                     for i in 0..count {
                         let at_offset = coverages_at.checked_add(usize::from(i).checked_mul(2)?)?;
                         if let Some(coverage) = self.link(at, at_offset)? {
-                            self.coverage_at(coverage, walk)?;
+                            self.check_coverage_at(coverage, walk)?;
                         }
                     }
                     let records_at =
@@ -1089,6 +1089,54 @@ impl<'a> Gsub<'a> {
             _ => {}
         }
         Some(ranges)
+    }
+
+    /// Checks the coverage whose offset from `base` lies at `base + at` reads as
+    /// [`Gsub::coverage_at`] reads it, range by range, its records counted; for a coverage whose
+    /// glyphs are matched and not held (a context's).
+    fn check_coverage(&mut self, base: usize, at: usize, walk: &mut Walk) -> Option<()> {
+        match self.link(base, base.checked_add(at)?)? {
+            Some(coverage) => self.check_coverage_at(coverage, walk),
+            None => Some(()),
+        }
+    }
+
+    /// [`Gsub::check_coverage`] of the coverage at `at`.
+    fn check_coverage_at(&mut self, at: usize, walk: &mut Walk) -> Option<()> {
+        let format = u16_at(self.data, at)?;
+        let count = u16_at(self.data, at.checked_add(2)?)?;
+        self.walked(walk, u64::from(count).saturating_add(1))?;
+        match format {
+            1 => {
+                self.walked(walk, u64::from(count))?;
+                let mut last = None;
+                for i in 0..count {
+                    let glyph = u16_at(self.data, record(at.checked_add(2)?, 2, i)?)?;
+                    if last.is_some_and(|last| last >= glyph) {
+                        return None;
+                    }
+                    last = Some(glyph);
+                }
+            }
+            2 => {
+                let (mut glyphs, mut last) = (0_usize, None);
+                for i in 0..count {
+                    let range = record(at.checked_add(2)?, 6, i)?;
+                    let start = u16_at(self.data, range)?;
+                    let end = u16_at(self.data, range.checked_add(2)?)?;
+                    let index = usize::from(u16_at(self.data, range.checked_add(4)?)?);
+                    if start > end || last.is_some_and(|last| last >= start) || index != glyphs {
+                        return None;
+                    }
+                    glyphs = glyphs.checked_add(usize::from(end.checked_sub(start)?))?;
+                    glyphs = glyphs.checked_add(1)?;
+                    last = Some(end);
+                }
+            }
+            // HarfBuzz reads no other format: an empty coverage
+            _ => {}
+        }
+        Some(())
     }
 
     /// Checks the class definition at `at` reads, and counts its records.
@@ -2103,6 +2151,38 @@ mod tests {
         assert!(twenty.allowance - twenty.held < HELD_MIN);
         assert_eq!(twenty.reached_at_most(&lookups(&[0]), &seed), None);
         assert_eq!(twenty.reached_at_least(&lookups(&[0]), &seed), seed);
+    }
+
+    /// The review's contexts of wide coverages: 2,300 chained contexts of the third format, each
+    /// of a backtrack, an input and a lookahead coverage of 500 glyphs as one range, read within
+    /// the budget of their 42 KB, as each coverage is checked range by range.
+    #[test]
+    fn contexts_of_wide_coverages_read_within_the_budget() {
+        const RULES: u16 = 2_300;
+        let first = 6 + 2 * RULES;
+        let mut table = words(&[1, 0, 10, 12, 14, 0, 0, 1, 4, CHAIN_CONTEXT, 0, RULES]);
+        table.extend(words(
+            &(0..RULES).map(|rule| first + 16 * rule).collect::<Vec<_>>(),
+        ));
+        for rule in 0..RULES {
+            let coverage = 16 * (RULES - rule);
+            table.extend(words(&[
+                3,
+                1,
+                coverage,
+                1,
+                coverage + 10,
+                1,
+                coverage + 20,
+                0,
+            ]));
+        }
+        for start in [100, 600, 1100] {
+            table.extend(words(&[2, 1, start, start + 499, 0]));
+        }
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        assert!(gsub.lookup_of(0).unwrap().contextual);
+        assert_eq!(gsub.lookup_of(0).unwrap().records, 0);
     }
 
     /// A part named more than once is read once and counts as often as it is named, within
