@@ -539,12 +539,13 @@ fn show_themed<R>(
         }
         if let Some(header) = look.header.get() {
             header_rest(ui, r, header, look.bar.get(), inner);
-            // the room the columns leave in the view, which the next pass lays them right of,
-            // less where they overflow it; none known while the header's cells have answered in
-            // no pass yet
-            // the header's width the cells answered with is the last pass's: from right to left
-            // the columns' own of this pass, and their right edge no further than the view's
-            let wide = span.unwrap_or(header.width());
+        }
+        // the room the columns leave in the view, which the next pass lays them right of, less
+        // where they overflow it, with a header or without; none known while neither the body nor
+        // the header's cells have answered in a pass yet
+        // the header's width the cells answered with is the last pass's: from right to left the
+        // columns' own of this pass, and their right edge no further than the view's
+        if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
             let free =
                 ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
             if free.is_finite() {

@@ -2459,6 +2459,66 @@ fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
     Ok(())
 }
 
+/// From right to left a table without a header stands at the view's right edge as one with a
+/// header does, and keeps it in every pass while a column of it is widened and let go (review E
+/// should-fix 5).
+#[test]
+fn from_right_to_left_a_table_without_a_header_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let column = tables::Column::initial(60.0).resizable(true);
+    let cells = |input: egui::RawInput| {
+        let mut cells = [egui::Rect::NOTHING; 2];
+        let mut room = egui::Rect::NOTHING;
+        let _ = pass(&ctx, input, |ui| {
+            room = ui.available_rect_before_wrap();
+            Table::new(ui).show(|builder, look| {
+                look.columns(builder.auto_shrink(false), [column, column])
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                look.each_col(row, 2, |row, i| {
+                                    let (_, cell) = row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                    if let Some(at) = cells.get_mut(i) {
+                                        *at = cell.rect;
+                                    }
+                                });
+                            });
+                        });
+                    });
+            });
+        });
+        (cells, room)
+    };
+    for _ in 0..3 {
+        let _ = cells(idle());
+    }
+    let ([first, second], room) = cells(idle());
+    assert!(room.right() - first.right() < 10.0, "{first:?} in {room:?}");
+    let line = first_handle([first, second]);
+    let mut rights = vec![cells(moved(line)).0[0].right()];
+    rights.push(cells(pointer(line, true)).0[0].right());
+    for step in [1.0, 2.0, 3.0] {
+        let at = line + egui::vec2(-5.0 * step, 0.0);
+        rights.push(cells(moved(at)).0[0].right());
+    }
+    let ([wide, _], _) = cells(idle());
+    rights.push(cells(pointer(line + egui::vec2(-15.0, 0.0), false)).0[0].right());
+    for _ in 0..2 {
+        rights.push(cells(idle()).0[0].right());
+    }
+    assert_eq!(wide.width(), first.width() + 15.0, "widened");
+    assert!(
+        rights.iter().all(|right| *right == first.right()),
+        "{rights:?}, {}",
+        first.right()
+    );
+}
+
 /// From right to left a table wider than its view keeps its right edge where a column of it is
 /// widened or narrowed, held and let go (kde-more.md K246): it overflows the view at the left, as
 /// it overflows at the right from left to right (review D should-fix 2).
