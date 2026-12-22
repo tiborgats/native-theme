@@ -46,7 +46,9 @@ toml          = ["native-theme/toml"]
 
 [dependencies]
 egui = "0.38.0"
-native-theme = { workspace = true }
+# `text-width`: `fonts::bounding_width` measures the text it shapes by the core's
+# `fonts::qt_bounding_width` (kde-more.md K251).
+native-theme = { workspace = true, features = ["text-width"] }
 # `fonts::font_definitions` drops a face epaint could not parse before epaint
 # sees it (§8): `FontRef::from_index` is the one fallible step of epaint's
 # `FontFace::new` (`epaint/src/text/font.rs:386-388`). `Builder::build` reads
