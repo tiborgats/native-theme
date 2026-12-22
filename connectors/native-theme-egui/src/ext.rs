@@ -48,7 +48,13 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// In `Role::Input` a focused text field (a `TextEdit`) inside it keeps the focus at Escape,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
-    /// lets the focus go. A field in a `ScrollArea` inside the scope counts too. The focus is
+    /// lets the focus go. A field in a `ScrollArea` inside the scope counts too. So does a
+    /// `DragValue` being typed in, which edits through a `TextEdit` of its own id: it stays in
+    /// its text with the focus, as KDE's `QSpinBox` and `QDoubleSpinBox` ignore Escape
+    /// (kde-more.md K270), where egui's own goes back to its number and, with
+    /// `update_while_editing(false)`, drops the typed text; that text is set as the focus
+    /// leaves, a Tab or a dialog closing at the Escape (with keyboard tracking off, K270's
+    /// `QSpinBox` sets it so). The focus is
     /// kept, and an IME's composition goes on, but where the pass's input holds an arrow or Tab
     /// as well, or the field got the focus in the pass before: there egui lets the focus go and
     /// the field is given it again before the pass's widgets run, which interrupts the

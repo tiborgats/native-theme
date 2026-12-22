@@ -455,7 +455,10 @@ impl<'a> Dialog<'a> {
     }
 
     /// Shows the dialog, `body` between its title and `footer`, which may add nothing; `None`
-    /// while it is closed and gone.
+    /// while it is closed and gone. Under a theme a dialog closed with no exit motion is laid
+    /// out once more, unseen, in the pass it is closed in, after its focus is given up, so that
+    /// a field in it sees the focus leave and sets what was typed (kde-more.md K270), and is
+    /// gone from the next.
     pub fn show<R, F>(
         self,
         ctx: &egui::Context,
@@ -492,7 +495,11 @@ impl<'a> Dialog<'a> {
             (0.0, way.and_then(|way| way.exit))
         };
         let opacity = fade(ctx, key, end, motion).clamp(0.0, 1.0);
-        if !self.open && opacity <= 0.0 {
+        // gone where it has faded out, but under a theme not in the pass it leaves in: that one
+        // lays it out unseen once, after its focus is given up, so a field in it sees the focus
+        // leave and sets what was typed, as KDE's spin box does as its dialog closes
+        // (kde-more.md K270); egui's own modal goes at once
+        if !self.open && opacity <= 0.0 && (kept.leaving || r.is_none()) {
             ctx.data_mut(|d| d.remove::<Kept>(key));
             stack::give_up_focus(ctx, layer);
             stack::give_back(ctx, key);
@@ -500,6 +507,10 @@ impl<'a> Dialog<'a> {
         }
         if !self.open && !kept.leaving {
             stack::give_up_focus(ctx, layer);
+            if opacity <= 0.0 {
+                // the pass that takes it away
+                ctx.request_repaint();
+            }
             if ctx.memory(|m| m.top_modal_layer()) == Some(layer) {
                 // what is open over a dialog was opened in it
                 egui::Popup::close_all(ctx);

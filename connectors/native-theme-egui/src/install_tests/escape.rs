@@ -209,3 +209,103 @@ fn escape_leaves_a_focused_field_as_it_is() -> Res<()> {
     }
     Ok(())
 }
+
+/// What a number being typed in a `DragValue` is after a pass: whether the field has the focus,
+/// and the value.
+#[derive(Debug, PartialEq)]
+struct Typed {
+    focused: bool,
+    value: f64,
+}
+
+/// A `DragValue` of 5, 0 to 100 in steps of 5, its value set as it is typed where `tracking`
+/// (egui's own, `update_while_editing(true)`, as a `QSpinBox` with keyboard tracking), else only
+/// as the focus leaves, in the `Role::Input` scope of an installed kde-breeze atlas, or with no
+/// atlas where `plain`, focused and 42 typed over its text; then what it is after each of two
+/// passes that press Escape, and after a Tab that takes the focus on to a button after it.
+fn number_escaped(plain: bool, tracking: bool) -> Res<Vec<Typed>> {
+    let ctx = bare_context();
+    if !plain {
+        preset_atlas(native_theme::Preset::KdeBreeze)?.install(&ctx);
+    }
+    let mut value = 5.0_f64;
+    let id = std::cell::Cell::new(None);
+    let show = |input: egui::RawInput, value: &mut f64| {
+        let mut focused = false;
+        let _ = pass(&ctx, input, |ui| {
+            let shown = ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                ui.add(
+                    egui::DragValue::new(value)
+                        .range(0.0..=100.0)
+                        .speed(5.0)
+                        .update_while_editing(tracking),
+                )
+            });
+            let _ = ui.button("After");
+            id.set(Some(shown.inner.id));
+            focused = shown.inner.has_focus();
+        });
+        focused
+    };
+    let _ = show(egui::RawInput::default(), &mut value);
+    let field = id.get().ok_or("the number's id")?;
+    ctx.memory_mut(|m| m.request_focus(field));
+    let _ = show(egui::RawInput::default(), &mut value);
+    let typed = egui::RawInput {
+        events: vec![
+            key_event(egui::Key::Backspace, egui::Modifiers::NONE),
+            egui::Event::Text("42".to_owned()),
+        ],
+        ..Default::default()
+    };
+    let _ = show(typed, &mut value);
+    let _ = show(egui::RawInput::default(), &mut value);
+    let tab = || egui::RawInput {
+        events: vec![key_event(egui::Key::Tab, egui::Modifiers::NONE)],
+        ..Default::default()
+    };
+    let mut seen = Vec::new();
+    for input in [
+        escape_input(),
+        escape_input(),
+        tab(),
+        egui::RawInput::default(),
+    ] {
+        let focused = show(input, &mut value);
+        seen.push(Typed { focused, value });
+    }
+    Ok(seen)
+}
+
+/// K270: KDE's `QSpinBox` and `QDoubleSpinBox` ignore Escape. In a `Role::Input` scope a
+/// `DragValue` being typed in, which edits through a `TextEdit` of its own id, keeps the focus
+/// and the typed text at Escape, pressed once and again: with tracking its value is the typed 42
+/// throughout, without it 5 until a Tab sets the typed 42 as the focus leaves. egui's alone lets
+/// the focus go at the first Escape and drops the typed text: 42 with tracking, else 5.
+#[test]
+fn escape_leaves_a_number_being_typed_as_it_is() -> Res<()> {
+    let kept = |focused, value| Typed { focused, value };
+    for tracking in [true, false] {
+        let typed = if tracking { 42.0 } else { 5.0 };
+        assert_eq!(
+            number_escaped(false, tracking)?,
+            [
+                kept(true, typed),
+                kept(true, typed),
+                kept(false, 42.0),
+                kept(false, 42.0)
+            ],
+            "tracking {tracking}"
+        );
+        // egui's: the Tab after the focus went takes it to the first widget, the number again
+        let plain = number_escaped(true, tracking)?;
+        assert_eq!(
+            plain.get(..2),
+            Some(&[kept(false, typed), kept(false, typed)][..]),
+            "tracking {tracking}"
+        );
+        let values: Vec<f64> = plain.iter().map(|seen| seen.value).collect();
+        assert_eq!(values, [typed; 4], "tracking {tracking}");
+    }
+    Ok(())
+}

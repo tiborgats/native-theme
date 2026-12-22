@@ -630,7 +630,8 @@ fn a_dialog_opened_again_turns_back() -> TestResult {
 }
 
 /// Under less motion than full, and where the theme states no way, the dialog is there in the
-/// first pass egui draws it in, and gone in the one it is closed in. `ScaleFade`, which no
+/// first pass egui draws it in, unseen in the one it is closed in, which lays it out once so
+/// that a field in it sees the focus leave (kde-more.md K270), and gone in the next. `ScaleFade`, which no
 /// preset states a transition of, is drawn as a fade where a theme does.
 #[test]
 fn no_motion_and_a_fade_alone() -> TestResult {
@@ -645,6 +646,10 @@ fn no_motion_and_a_fade_alone() -> TestResult {
         let _ = stage.pass(0.0, vec![]);
         assert_eq!(stage.pass(0.0, vec![]).drawn(), Some((1.0, 0.0)));
         stage.open.set(false);
+        assert_eq!(
+            stage.pass(10.0, vec![]).drawn().map(|(alpha, _)| alpha),
+            Some(0.0)
+        );
         assert!(stage.pass(10.0, vec![]).panel.is_none());
     }
     let scaled = patched_theme(
@@ -843,7 +848,7 @@ fn the_dialog_is_named_by_its_title() -> TestResult {
 }
 
 /// With no atlas the dialog is egui's modal: its frame, its scrim, at once, its three areas one
-/// under another.
+/// under another; closed, gone at once.
 #[test]
 fn with_no_atlas_the_dialog_is_eguis_modal() -> TestResult {
     let stage = Stage::on(bare());
