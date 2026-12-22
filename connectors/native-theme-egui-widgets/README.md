@@ -232,7 +232,12 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   say so with `Table::in_horizontal_scroll_area(true)`: the table then
   overflows at the right, where scrolling reaches every column, and the area
   is kept as far from the table's right edge as it was, starting at it, as
-  Qt's view scrolls from its right edge (K246). A column that takes the room
+  Qt's view scrolls from its right edge (K246), the edge held in every pass
+  while a column is resized or the view changes; its titles are cut there by
+  their cells and the area, not by the frame. The option is taken only inside
+  a `ScrollArea`, and egui keeps one scroll a pass, which another area that
+  scrolls across and ends first takes (the method's documentation says
+  which). A column that takes the room
   the others leave (`Column::remainder`) gives up what another takes, as
   egui_extras'. `Look::width` is the view's room in both directions.
   And `Look::each_col(&mut row, count, |row, index| ..)` lays a
