@@ -498,9 +498,12 @@ let controls: Column<'_, Message> = column![
   own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
   `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
-  right-to-left theme. The bar of an unknown value (`None`) is not finished: it
-  is filled whole, without the moving stripes a theme states; disabled it looks
-  as Breeze's, whose stripes are then one colour.
+  right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
+  the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
+  one pair in `progress_bar.indeterminate_period_ms` in reading direction a
+  whole physical pixel at a time; they stand still under reduced motion,
+  where the period is unstated or 0 and while the bar is out of view, and
+  disabled it looks as Breeze's, whose stripes are then one colour.
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).

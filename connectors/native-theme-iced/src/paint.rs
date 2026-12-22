@@ -190,6 +190,15 @@ impl Look {
         self.fill
     }
 
+    /// This look with `fill` in place of its own: a busy bar's second
+    /// stripes (K56).
+    pub(crate) fn with_fill(self, fill: Color) -> Self {
+        Self {
+            fill: Some(fill),
+            ..self
+        }
+    }
+
     /// The look's line and corners as iced's border: a line of one width
     /// and colour all round, as [`Self::of_style`]'s is; none for another.
     pub(crate) fn border(&self) -> Border {

@@ -4,18 +4,18 @@
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::text;
-use iced_core::time::Instant;
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Widget, mouse, window,
 };
-use native_theme::{Direction, ResolvedTheme, WidgetState};
+use native_theme::{Direction, MotionPreference, ResolvedTheme, WidgetState};
 
 use super::text_line::TextLine;
 use super::{state_mut, state_of};
 use crate::fade::{Fade, Motion};
 use crate::paint::{Look, paint_part};
-use crate::{Mapped, padding_of, text_color_of};
+use crate::{Mapped, Unmapped, padding_of, text_color_of, to_color};
 
 /// The text Breeze measures the room of the value's text by
 /// (`progress_bar.label`): the box is as wide as the wider of the two.
@@ -31,6 +31,8 @@ pub(crate) struct ProgressBarLook {
     pub(crate) fill: Look,
     /// The whole bar while the value is unknown.
     pub(crate) busy: Look,
+    /// The busy bar's stripes, where the theme states them in two colours.
+    stripes: Option<Stripes>,
     /// The value's text, with no content.
     pub(crate) label: TextLine<'static>,
     /// From the groove to the text's box and from the box to the bar's own
@@ -66,10 +68,34 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let label = bar.label(state);
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
+    let busy = Look::of(&busy, "progress_bar.fill", None)?;
+    let stripes = match &bar.indeterminate_stripes {
+        Some(stripes) => {
+            if !(stripes.width.is_finite() && stripes.width > 0.0) {
+                return Err(Unmapped("progress_bar.indeterminate_stripes"));
+            }
+            let color = match stripes.disabled_color {
+                Some(color) if !enabled => color,
+                _ => stripes.color,
+            };
+            let second = busy.clone().with_fill(to_color(color));
+            let period = bar
+                .indeterminate_period_ms
+                .filter(|ms| *ms > 0 && r.context.motion == MotionPreference::Full)
+                .map(|ms| Duration::from_millis(u64::from(ms)));
+            (second.fill() != busy.fill()).then_some(Stripes {
+                width: stripes.width,
+                second,
+                period,
+            })
+        }
+        None => None,
+    };
     Ok(ProgressBarLook {
         motion: Motion::of_part(r, &fill, "progress_bar.fill(NONE).transition"),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
-        busy: Look::of(&busy, "progress_bar.fill", None)?,
+        busy,
+        stripes,
         label: TextLine::new(r, &label, "").color_maybe(text_color_of(&label)),
         label_room: [bar.label_gap, bar.label_end_inset]
             .map(|length| stated(length).unwrap_or_default()),
@@ -91,9 +117,15 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// [`Self::label`] shows the value's text beside it.
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
-/// `WidgetState::INDETERMINATE`; `progress_bar.indeterminate_stripes` and
-/// `progress_bar.indeterminate_period_ms` are not read yet. Disabled it is
-/// as Breeze draws it, whose two stripes are then one colour.
+/// `WidgetState::INDETERMINATE`; where the theme states
+/// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
+/// the stripes' width, in turn in that look and in the stripes' colour
+/// (their `disabled_color` in a disabled bar, where stated), moving one
+/// pair in `progress_bar.indeterminate_period_ms` in reading direction, a
+/// whole physical pixel at a time. They stand still where the period is
+/// unstated or 0, under reduced motion and while the bar is out of view;
+/// where both colours are the same (Breeze's disabled bar, K223) the bar is
+/// that fill alone.
 ///
 /// ```rust,no_run
 /// use native_theme_iced::native_theme::ResolvedTheme;
@@ -197,10 +229,108 @@ impl ProgressBar {
     }
 }
 
-/// A known value, on its way where the theme moves it, and the time of the
-/// last frame.
+/// A busy bar's stripes as Breeze draws them (K56): bands `width` wide in
+/// turn in the busy look and in `second`, one pair passing in `period`.
+#[derive(Clone, Debug, PartialEq)]
+struct Stripes {
+    /// One band's width, in logical pixels.
+    width: f32,
+    /// Every second band: the busy look in the stripes' colour.
+    second: Look,
+    /// The time one pair takes to pass; `None` where they stand still.
+    period: Option<Duration>,
+}
+
+/// What a bar keeps between frames.
 #[derive(Default)]
-struct State(Option<(Fade<f32>, Instant)>);
+struct State {
+    /// A known value, on its way where the theme moves it, and the time of
+    /// the last frame.
+    known: Option<(Fade<f32>, Instant)>,
+    /// While moving stripes are shown: when they set off, and the time of
+    /// the last frame.
+    busy: Option<(Instant, Instant)>,
+}
+
+/// One pair of bands `width` wide at `scale`, in whole physical pixels, at
+/// least 2.
+fn pair_of(width: f32, scale: f32) -> u32 {
+    ((width + width) * scale).round().max(2.0) as u32
+}
+
+/// How many physical pixels stripes whose pair of `pair` pixels passes in
+/// `period` have moved `elapsed` after they set off: `elapsed · pair /
+/// period`, down to a whole one.
+fn steps_in(elapsed: Duration, period: Duration, pair: u32) -> u128 {
+    elapsed.as_nanos().saturating_mul(u128::from(pair)) / period.as_nanos().max(1)
+}
+
+/// When stripes that set off at `start` move their `steps + 1`-th pixel:
+/// `(steps + 1) · period / pair` after it, up to a whole nanosecond.
+fn step_at(start: Instant, steps: u128, period: Duration, pair: u32) -> Option<Instant> {
+    let after = steps
+        .saturating_add(1)
+        .saturating_mul(period.as_nanos())
+        .div_ceil(u128::from(pair.max(1)));
+    start.checked_add(Duration::from_nanos(u64::try_from(after).ok()?))
+}
+
+/// `stripes` over `room` in turn in `first` and in the stripes' second
+/// look, moved `offset` physical pixels in reading direction (towards the
+/// left where `rtl`): the band edges at `offset + i · pair / 2` from the
+/// side reading starts at, on whole physical pixels. A band clear of the
+/// rounded ends, where neither look draws a line, is a square quad of its
+/// own; any other is the whole room's part clipped to the band, so that the
+/// ends keep the room's corners and line. No two bands overlap, so a
+/// translucent colour is laid once.
+fn paint_stripes<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    room: Rectangle,
+    (first, stripes): (&Look, &Stripes),
+    (offset, rtl): (u32, bool),
+    viewport: &Rectangle,
+) {
+    let scale = crate::scale::current();
+    let start = (room.x * scale).round();
+    let end = ((room.x + room.width) * scale).round();
+    let long = end - start;
+    if !(long.is_finite() && long > 0.0) {
+        paint_part(renderer, room, first);
+        return;
+    }
+    let pair = pair_of(stripes.width, scale) as f32;
+    let radius = first.radii().into_iter().fold(0.0, f32::max) * scale;
+    let square = !(first.draws_line() || stripes.second.draws_line());
+    let offset = offset as f32;
+    let edge = |i: i64| (offset + i as f32 * pair / 2.0).round();
+    let mut i: i64 = -2;
+    while edge(i) < long {
+        let (from, to) = (edge(i).max(0.0), edge(i + 1).min(long));
+        if to > from {
+            let look = if i.rem_euclid(2) == 0 {
+                first
+            } else {
+                &stripes.second
+            };
+            let (left, right) = if rtl {
+                (end - to, end - from)
+            } else {
+                (start + from, start + to)
+            };
+            let band = Rectangle {
+                x: left / scale,
+                width: (right - left) / scale,
+                ..room
+            };
+            if square && from >= radius && to <= long - radius {
+                paint_part(renderer, band, &look.clone().with_radii([0.0; 4]));
+            } else if let Some(clip) = band.intersection(viewport) {
+                renderer.with_layer(clip, |renderer| paint_part(renderer, room, look));
+            }
+        }
+        i += 1;
+    }
+}
 
 /// The groove, then the text where the bar shows one.
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for ProgressBar
@@ -305,24 +435,49 @@ where
         &mut self,
         tree: &mut Tree,
         event: &Event,
-        _layout: Layout<'_>,
+        layout: Layout<'_>,
         _cursor: mouse::Cursor,
         _renderer: &Renderer,
         _clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
-        _viewport: &Rectangle,
+        viewport: &Rectangle,
     ) {
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
             return;
         };
-        let Some(State(state)) = state_mut::<State>(tree) else {
+        let moving = self
+            .look()
+            .stripes
+            .as_ref()
+            .and_then(|stripes| Some((stripes.width, stripes.period?)));
+        let Some(state) = state_mut::<State>(tree) else {
             return;
         };
         let Some(value) = self.value else {
-            *state = None;
+            state.known = None;
+            let Some((width, period)) = moving else {
+                state.busy = None;
+                return;
+            };
+            let (start, last) = state.busy.get_or_insert((*now, *now));
+            *last = *now;
+            let shown = layout
+                .children()
+                .next()
+                .is_some_and(|groove| groove.bounds().intersects(viewport));
+            if shown {
+                let pair = pair_of(width, crate::scale::current());
+                let steps = steps_in(now.saturating_duration_since(*start), period, pair);
+                if let Some(next) = step_at(*start, steps, period, pair) {
+                    shell.request_redraw_at(next);
+                }
+            }
             return;
         };
-        let (shown, last) = state.get_or_insert_with(|| (Fade::new(value, *now), *now));
+        state.busy = None;
+        let (shown, last) = state
+            .known
+            .get_or_insert_with(|| (Fade::new(value, *now), *now));
         shown.go(value, self.look().motion, *now);
         *last = *now;
         shown.request_frames(*now, shell);
@@ -362,13 +517,38 @@ where
             return;
         }
         let Some(value) = self.value else {
-            paint_part(renderer, room, &look.busy);
+            let Some(stripes) = &look.stripes else {
+                paint_part(renderer, room, &look.busy);
+                return;
+            };
+            let offset = match (state_of::<State>(tree), stripes.period) {
+                (
+                    Some(State {
+                        busy: Some((start, now)),
+                        ..
+                    }),
+                    Some(period),
+                ) => {
+                    let pair = pair_of(stripes.width, crate::scale::current());
+                    let steps = steps_in(now.saturating_duration_since(*start), period, pair);
+                    u32::try_from(steps % u128::from(pair)).unwrap_or_default()
+                }
+                _ => 0,
+            };
+            paint_stripes(
+                renderer,
+                room,
+                (&look.busy, stripes),
+                (offset, look.rtl),
+                viewport,
+            );
             return;
         };
         let value = match state_of::<State>(tree) {
-            Some(State(Some((shown, now)))) if look.motion.is_some() => {
-                shown.look(*now).clamp(0.0, 1.0)
-            }
+            Some(State {
+                known: Some((shown, now)),
+                ..
+            }) if look.motion.is_some() => shown.look(*now).clamp(0.0, 1.0),
             _ => value,
         };
         let width = value * room.width;

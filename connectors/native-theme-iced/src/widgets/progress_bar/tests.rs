@@ -300,6 +300,151 @@ fn a_disabled_busy_bar_is_one_colour() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze's busy bar `bar` of `r`: its window, and the colour of its
+/// second stripes on white.
+fn busy_of(r: &ResolvedTheme) -> Result<(Timed<'static>, [u8; 3]), Box<dyn std::error::Error>> {
+    let stripes = r
+        .progress_bar
+        .indeterminate_stripes
+        .ok_or("kde-breeze states stripes")?;
+    let [red, green, blue, _] = crate::to_color(stripes.color).into_rgba8();
+    let window = Timed::new(ProgressBar::new(r, None)?.into(), Size::new(WIDTH, 20.0))?;
+    Ok((window, [red, green, blue]))
+}
+
+/// K56: kde-breeze's busy bar in bands of 14 in turn in the busy fill and
+/// the stripes' colour; the bands move one pair of 28 in 800 ms in reading
+/// direction, so 400 ms on each band is the other's colour and 800 ms on
+/// they stand where they stood; a redraw is asked for the next pixel.
+#[test]
+fn the_busy_bar_s_stripes_move_a_pair_in_the_period() -> TestResult {
+    let r = kde();
+    let (mut window, second) = busy_of(&r)?;
+    let at_0 = filled(&mut window, 0, second);
+    assert!(
+        matches!(window.asked, window::RedrawRequest::At(_)),
+        "the next step asked for at its time: {:?}",
+        window.asked
+    );
+    let at_400 = filled(&mut window, 400, second);
+    let at_800 = filled(&mut window, 800, second);
+    // Half of the inner columns, give or take a band's edge at each end.
+    let inner = (WIDTH as usize).saturating_sub(4);
+    assert!(at_0.len().abs_diff(inner / 2) <= 15, "{at_0:?}");
+    assert_eq!(at_0, at_800, "a whole period on");
+    // Away from the ends, a column is in the second colour at 0 ms if and
+    // only if it is not at 400 ms.
+    for x in 20..(WIDTH as u32 - 20) {
+        assert_ne!(at_0.contains(&x), at_400.contains(&x), "column {x}");
+    }
+    // Bands 14 wide: a run of second-colour columns away from the ends.
+    let runs = runs_of(&at_0);
+    assert!(
+        runs.iter()
+            .filter(|(from, _)| *from > 20)
+            .all(|(_, n)| *n <= 14),
+        "{runs:?}"
+    );
+    assert!(runs.iter().any(|(_, n)| *n == 14), "{runs:?}");
+    Ok(())
+}
+
+/// The runs of consecutive columns in `columns`: where each starts and how
+/// long it is.
+fn runs_of(columns: &[u32]) -> Vec<(u32, u32)> {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for &x in columns {
+        match runs.last_mut() {
+            Some((from, n)) if *from + *n == x => *n += 1,
+            _ => runs.push((x, 1)),
+        }
+    }
+    runs
+}
+
+/// From right to left the bands move to the left: the right-to-left bar is
+/// the left-to-right one mirrored at each time, and 200 ms on (a quarter of
+/// the period, 7 pixels) the left-to-right one's bands stand 7 further
+/// right.
+#[test]
+fn right_to_left_the_stripes_move_to_the_left() -> TestResult {
+    let ltr = kde();
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let (mut left, second) = busy_of(&ltr)?;
+    let (mut right, _) = busy_of(&rtl)?;
+    let last = WIDTH as u32 - 1;
+    for ms in [0, 200] {
+        let from_left = filled(&mut left, ms, second);
+        let mirrored: Vec<u32> = filled(&mut right, ms, second)
+            .into_iter()
+            .map(|x| last - x)
+            .rev()
+            .collect();
+        let inner = |columns: Vec<u32>| -> Vec<u32> {
+            columns
+                .into_iter()
+                .filter(|x| (20..last - 20).contains(x))
+                .collect()
+        };
+        assert_eq!(inner(from_left), inner(mirrored), "{ms} ms");
+    }
+    let before = filled(&mut left, 0, second);
+    let after = filled(&mut left, 200, second);
+    let moved: Vec<u32> = before
+        .iter()
+        .map(|x| x + 7)
+        .filter(|x| (30..last - 30).contains(x))
+        .collect();
+    let after: Vec<u32> = after
+        .into_iter()
+        .filter(|x| (30..last - 30).contains(x))
+        .collect();
+    assert_eq!(moved, after, "a quarter of a pair to the right");
+    Ok(())
+}
+
+/// Under reduced motion, and disabled (both stripes one colour, K223), the
+/// busy bar stands still and asks no redraw; still, the reduced one keeps
+/// its stripes.
+#[test]
+fn still_stripes_ask_no_redraw() -> TestResult {
+    let reduced = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::Reduced));
+    let (mut window, second) = busy_of(&reduced)?;
+    let at_0 = filled(&mut window, 0, second);
+    assert_eq!(window.asked, window::RedrawRequest::Wait, "reduced motion");
+    assert!(!at_0.is_empty(), "the stripes are drawn");
+    assert_eq!(filled(&mut window, 400, second), at_0, "standing still");
+
+    let r = kde();
+    let bar = ProgressBar::new(&r, None)?.enabled(false);
+    let mut window = Timed::new(bar.into(), Size::new(WIDTH, 20.0))?;
+    let _ = window.at(0, AWAY);
+    assert_eq!(window.asked, window::RedrawRequest::Wait, "disabled");
+    Ok(())
+}
+
+/// One pair of 14 px stripes is 28 physical pixels at scale 1 and 35 at
+/// 1.25; at a period of 800 ms the pixel steps come every 800 / 28 ms, the
+/// next one asked at its own time, up to a nanosecond.
+#[test]
+fn the_steps_fall_on_whole_pixels() {
+    assert_eq!(pair_of(14.0, 1.0), 28);
+    assert_eq!(pair_of(14.0, 1.25), 35);
+    assert_eq!(pair_of(0.1, 1.0), 2);
+    let period = Duration::from_millis(800);
+    assert_eq!(steps_in(Duration::from_millis(400), period, 28), 14);
+    assert_eq!(steps_in(Duration::from_millis(28), period, 28), 0);
+    assert_eq!(steps_in(Duration::from_millis(29), period, 28), 1);
+    let start = Instant::now();
+    // The 15th pixel's step: 15 · 800 / 28 ms, 428.571429 ms, up.
+    assert_eq!(
+        step_at(start, 14, period, 28).map(|at| at - start),
+        Some(Duration::from_nanos(428_571_429))
+    );
+}
+
 /// Every preset's bar can be drawn, its groove in the theme's colour.
 #[test]
 fn every_presets_bar_is_drawn() -> TestResult {
