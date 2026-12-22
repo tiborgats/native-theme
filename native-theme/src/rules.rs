@@ -527,8 +527,9 @@ impl<M> RuleSet<TextStyle, TextProp, M> {
     /// What decides the text's face in every query: the parts of the face
     /// its base states, and, in evaluation order, each rule that states a
     /// part of the face, its selector and those parts. Evaluation of the
-    /// face reads nothing else, so where two are equal, the text is drawn in
-    /// the same face in every query.
+    /// face reads nothing else, so where two are equal, the text states the
+    /// same of its face in every query; a part it does not state is the
+    /// body's, which the walk over a patch's families follows.
     pub(crate) fn faces(&self) -> TextFaces<M>
     where
         M: Clone,
