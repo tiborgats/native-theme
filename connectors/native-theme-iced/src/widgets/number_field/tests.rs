@@ -747,9 +747,12 @@ fn leaving_the_field_takes_the_number() -> TestResult {
     let mut app = App::new(&r, 20, 10..=90, |field| field)?;
     app.cleared()?;
     app.typed("7")?;
-    let _ = app.key(Named::Escape)?;
+    let escape = app.key(Named::Escape)?;
+    assert!(!escape.captured, "Escape passed on");
     assert_eq!(app.value, 20, "Escape takes nothing");
     assert_eq!(app.shown().0, "7", "Escape keeps the text");
+    app.typed("5")?;
+    assert_eq!(app.shown().0, "75", "Escape keeps the focus");
     type Leave = fn(&mut App<i32>) -> TestResult;
     let ways: [(&str, Leave); 3] = [
         ("a press elsewhere", |app| {

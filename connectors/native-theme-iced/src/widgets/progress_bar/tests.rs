@@ -425,6 +425,95 @@ fn still_stripes_ask_no_redraw() -> TestResult {
     Ok(())
 }
 
+/// `bar` at `scale`, 2 below the window's top (off the pixel grid at 1.25),
+/// drawn once: the shot and its width in pixels.
+fn shot_of(bar: ProgressBar, scale: f32) -> Result<(Vec<u8>, usize), Box<dyn std::error::Error>> {
+    let placed = iced_widget::container(bar).padding(iced_core::Padding {
+        top: 2.0,
+        ..iced_core::Padding::ZERO
+    });
+    let mut window = Window::new(
+        crate::window_scale(Some(scale), placed.into()),
+        Size::new(WIDTH, 20.0),
+    )?;
+    let _ = window.redraw_at(Instant::now());
+    let shot = window.shot(scale);
+    Ok((shot, (WIDTH * scale).round() as usize))
+}
+
+/// The pixels of column `x` of `shot`, `width` wide, top to bottom.
+fn column(shot: &[u8], width: usize, x: usize) -> Vec<[u8; 4]> {
+    shot.chunks_exact(4)
+        .skip(x)
+        .step_by(width)
+        .map(|px| [px[0], px[1], px[2], px[3]])
+        .collect()
+}
+
+/// At scales 1 and 1.25, the groove off the pixel grid, every column of the
+/// striped bar is the same column of the bar drawn whole in the busy fill or
+/// of it drawn whole in the stripes' colour, its partly covered edge rows
+/// and the rounded ends included: the bands keep the bar's outline.
+#[test]
+fn the_stripes_keep_the_bar_s_outline() -> TestResult {
+    let r = kde();
+    for scale in [1.0, 1.25] {
+        let striped = ProgressBar::new(&r, None)?;
+        let mut first = ProgressBar::new(&r, None)?;
+        let stripes = first
+            .look
+            .stripes
+            .take()
+            .ok_or("kde-breeze states stripes")?;
+        let mut second = ProgressBar::new(&r, None)?;
+        second.look.stripes = None;
+        second.look.busy = stripes.second;
+        let (striped, width) = shot_of(striped, scale)?;
+        let (first, _) = shot_of(first, scale)?;
+        let (second, _) = shot_of(second, scale)?;
+        let near = |a: &[[u8; 4]], b: &[[u8; 4]]| {
+            a.iter()
+                .zip(b)
+                .all(|(a, b)| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1))
+        };
+        let (mut in_first, mut in_second) = (0, 0);
+        for x in 0..width {
+            let got = column(&striped, width, x);
+            let whole_first = column(&first, width, x);
+            let whole_second = column(&second, width, x);
+            if near(&got, &whole_first) {
+                in_first += 1;
+            } else if near(&got, &whole_second) {
+                in_second += 1;
+            } else {
+                return Err(format!("{scale}: column {x} is neither: {got:?}").into());
+            }
+        }
+        assert!(
+            in_first > 0 && in_second > 0,
+            "{scale}: {in_first} {in_second}"
+        );
+    }
+    Ok(())
+}
+
+/// A busy bar out of the window's view asks no frame for its stripes.
+#[test]
+fn a_busy_bar_out_of_view_asks_no_frame() -> TestResult {
+    let r = kde();
+    let below = iced_widget::container(ProgressBar::new(&r, None)?).padding(iced_core::Padding {
+        top: 100.0,
+        ..iced_core::Padding::ZERO
+    });
+    let mut window = Timed::new(below.into(), Size::new(WIDTH, 20.0))?;
+    let _ = window.at(0, AWAY);
+    assert_eq!(window.asked, window::RedrawRequest::Wait);
+    let (mut shown, _) = busy_of(&r)?;
+    let _ = shown.at(0, AWAY);
+    assert!(matches!(shown.asked, window::RedrawRequest::At(_)));
+    Ok(())
+}
+
 /// One pair of 14 px stripes is 28 physical pixels at scale 1 and 35 at
 /// 1.25; at a period of 800 ms the pixel steps come every 800 / 28 ms, the
 /// next one asked at its own time, up to a nanosecond.

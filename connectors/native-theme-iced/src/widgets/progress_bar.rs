@@ -32,7 +32,7 @@ pub(crate) struct ProgressBarLook {
     /// The whole bar while the value is unknown.
     pub(crate) busy: Look,
     /// The busy bar's stripes, where the theme states them in two colours.
-    stripes: Option<Stripes>,
+    pub(crate) stripes: Option<Stripes>,
     /// The value's text, with no content.
     pub(crate) label: TextLine<'static>,
     /// From the groove to the text's box and from the box to the bar's own
@@ -232,7 +232,7 @@ impl ProgressBar {
 /// A busy bar's stripes as Breeze draws them (K56): bands `width` wide in
 /// turn in the busy look and in `second`, one pair passing in `period`.
 #[derive(Clone, Debug, PartialEq)]
-struct Stripes {
+pub(crate) struct Stripes {
     /// One band's width, in logical pixels.
     width: f32,
     /// Every second band: the busy look in the stripes' colour.
@@ -298,6 +298,16 @@ fn paint_stripes<Renderer: iced_core::Renderer>(
         paint_part(renderer, room, first);
         return;
     }
+    // The whole physical pixels the room touches: a band's clip, which iced
+    // rounds to whole pixels, must not cut off the room's partly covered
+    // edge rows, nor the end bands its partly covered end columns.
+    let placed = crate::scale::on_pixels(room);
+    let hull = [
+        (placed.x * scale).floor(),
+        (placed.y * scale).floor(),
+        ((placed.x + placed.width) * scale).ceil(),
+        ((placed.y + placed.height) * scale).ceil(),
+    ];
     let pair = pair_of(stripes.width, scale) as f32;
     let radius = first.radii().into_iter().fold(0.0, f32::max) * scale;
     let square = !(first.draws_line() || stripes.second.draws_line());
@@ -322,9 +332,18 @@ fn paint_stripes<Renderer: iced_core::Renderer>(
                 width: (right - left) / scale,
                 ..room
             };
+            let [hull_left, hull_top, hull_right, hull_bottom] = hull;
+            let clip_left = if left <= start { hull_left } else { left };
+            let clip_right = if right >= end { hull_right } else { right };
+            let clip = Rectangle {
+                x: clip_left / scale,
+                y: hull_top / scale,
+                width: (clip_right - clip_left) / scale,
+                height: (hull_bottom - hull_top) / scale,
+            };
             if square && from >= radius && to <= long - radius {
                 paint_part(renderer, band, &look.clone().with_radii([0.0; 4]));
-            } else if let Some(clip) = band.intersection(viewport) {
+            } else if let Some(clip) = clip.intersection(viewport) {
                 renderer.with_layer(clip, |renderer| paint_part(renderer, room, look));
             }
         }

@@ -1234,6 +1234,10 @@ impl Reading {
                 &row("value unknown"),
                 bar.as_ref().map(|look| look.busy.clone()),
             );
+            x.accessor(
+                &row("value unknown, stripes"),
+                bar.as_ref().map(|look| look.stripes.clone()),
+            );
             x.accessor(&row("text"), bar.as_ref().map(|look| look.label.clone()));
         }
         // What the check box and the radio button draw, by the check's
