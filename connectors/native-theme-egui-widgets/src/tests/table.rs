@@ -2835,11 +2835,17 @@ fn from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole() {
 /// kde-breeze table of two narrow columns that fits the view of the horizontal `ScrollArea` at
 /// the window's right edge it stands in, once settled.
 fn fitting_edge(theme: &NtTheme) -> f32 {
+    fitting_edge_in(theme, Setup::default())
+}
+
+/// [`fitting_edge`] with what `setup` stands before the table in the area (an indent, the area's
+/// content margin).
+fn fitting_edge_in(theme: &NtTheme, setup: Setup) -> f32 {
     use native_theme_egui::native_theme::Direction;
     let fits = installed_atlas(&atlas_of(theme, |c| c.with_direction(Direction::Rtl)));
     let across = Setup {
         across: true,
-        ..Setup::default()
+        ..setup
     };
     let narrow = [tables::Column::initial(50.0); 2];
     let mut edge = f32::NAN;
@@ -2854,20 +2860,29 @@ fn fitting_edge(theme: &NtTheme) -> f32 {
 /// (K246: a view from right to left starts at its right edge), and keeps its first column there
 /// in every pass after, as the pass lays its cells, while a column of it is widened, held and
 /// let go, and while the view narrows and widens again, in an `animated` area, egui's own, and
-/// in one that is not (the ruling on round F's first pass; review F should-fix 2; review G
-/// should-fix 2 and minor 1).
+/// in one that is not, and where an indent stands before it in the area (the ruling on round F's
+/// first pass; review F should-fix 2; review G should-fix 2 and minor 1; review I must-fix 1).
 #[test]
 fn from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass() {
     use native_theme_egui::native_theme::Direction;
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    let edge = fitting_edge(&theme);
     let held = [tables::Column::initial(150.0).resizable(true); 2];
-    for still in [false, true] {
+    let indented = Setup {
+        indent: true,
+        ..Setup::default()
+    };
+    for (before, still) in [
+        (Setup::default(), false),
+        (Setup::default(), true),
+        (indented, false),
+        (indented, true),
+    ] {
+        let edge = fitting_edge_in(&theme, Setup { still, ..before });
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
         let across = Setup {
             across: true,
             still,
-            ..Setup::default()
+            ..before
         };
         let lay = |width: f32, input| scrolled_in(&ctx, held, across, (None, width), input);
         let at = |width: f32, input| lay(width, input).cells[0].right();
@@ -2889,11 +2904,12 @@ fn from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass() {
         for width in [190.0, 190.0, 170.0, 200.0, 200.0] {
             rights.push(at(width, idle()));
         }
+        let case = format!("{across:?}");
         let [one, _] = lay(200.0, idle()).titles;
-        assert_eq!(one.width(), titles[0].width() + 15.0, "{still}: widened");
+        assert_eq!(one.width(), titles[0].width() + 15.0, "{case}: widened");
         assert!(
             rights.iter().all(|right| *right == edge),
-            "{still}: {rights:?}, {edge}"
+            "{case}: {rights:?}, {edge}"
         );
     }
 }
@@ -3012,9 +3028,11 @@ fn from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_vie
 
 /// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in,
 /// where room stands before its frame in the area's content (an indent, the area's content
-/// margin), never starts left of its room: not where the area is scrolled to its right edge, nor
-/// at the area's start, and once settled it asks for no scroll and no pass, in an `animated` area
-/// and in one that is not (review H must-fix 1).
+/// margin), comes to rest with its first column at the view's right edge, where a table that fits
+/// a view with nothing before it stands, and from the pass after the one an `animated` area lays at the offset before the
+/// scroll asked never starts left of its room: not where the area is scrolled to its right edge,
+/// nor at the area's start, and once settled it asks for no scroll and no pass, in an `animated`
+/// area and in one that is not (review H must-fix 1; review I must-fix 1).
 #[test]
 fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> TestResult {
     use native_theme_egui::native_theme::Direction;
@@ -3058,6 +3076,19 @@ fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> Tes
             assert!(
                 laid.titles[1].left() < laid.view.left(),
                 "{case}: overflows"
+            );
+            // its frame's right edge at the view's: the area's content margin lies beyond it
+            let edge = fitting_edge_in(
+                &theme,
+                Setup {
+                    still,
+                    ..Setup::default()
+                },
+            );
+            assert!(
+                (laid.cells[0].right() - edge).abs() < 1e-3,
+                "{case}: at the view's right edge: {:?}, {edge}",
+                laid.cells
             );
             assert!(
                 !delay(&laid)?.is_zero(),

@@ -509,6 +509,12 @@ fn show_themed<R>(
             inside.min.x += rest;
             cut = short;
         }
+        // in a scroll area that scrolls across, how far left of its room the table is laid,
+        // where it is
+        let before_room = laid_at
+            .filter(|_| across)
+            .map(|(rest, _)| rest)
+            .filter(|rest| *rest < 0.0);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -725,11 +731,19 @@ fn show_themed<R>(
             look.selected.get(),
             look.header.get(),
             table,
-            first_over,
+            (first_over, before_room),
         )
     });
-    let (out, selected, header, table, first_over) = shown.inner;
+    let (out, selected, header, table, (first_over, before_room)) = shown.inner;
     let rect = shown.response.rect;
+    // a table laid left of its room in a scroll area that scrolls across ends as far left of
+    // where it rests, which shrinks the area's content, measured from its start: by as much as
+    // the room before the table, and the scroll asked would be cut to it; the calling `Ui` keeps
+    // the width the table takes at rest, outside the view (egui-0.38.0
+    // `src/containers/scroll_area.rs`, `Prepared::end`, `content_ui.min_size()`)
+    if let Some(by) = before_room {
+        ui.expand_to_include_x(rect.right() - by);
+    }
     // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
     // at the columns' own widths the area is scrolled by as much as the frame's right edge
     // stands past the view's, its clip, and that kept as asked, so that the next pass, which an
