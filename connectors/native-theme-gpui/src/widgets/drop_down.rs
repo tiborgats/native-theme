@@ -1509,7 +1509,8 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   label's font and that room (K250), measured while no search filters
 ///   the rows: the widest row's, the placeholder's where wider, 7 times the
 ///   advance of "x" where it has no row ([`DropDownState::sized`]). gpui
-///   measures a text's advance, where `QComboBox` measures its ink.
+///   measures a text's advance, where `QComboBox` widens each glyph's box to
+///   whole pixels (K251).
 /// * **Panel:** `combo_box.list`, else `popover.panel`, through a
 ///   [`PartFrame`] appearing by its transition, below the trigger at the
 ///   list's top margin (above at its bottom margin where there is no room
