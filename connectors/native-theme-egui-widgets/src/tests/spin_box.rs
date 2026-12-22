@@ -1116,6 +1116,21 @@ fn refused_text_leaves_the_text_and_the_caret() {
     assert_eq!((field.value, field.caret()), (50.0, Some((1, 0))));
 }
 
+/// A refused character is never drawn, not even in the frame it is typed in; nor is white space
+/// the field drops.
+#[test]
+fn refused_text_is_not_drawn_for_a_frame() {
+    let mut field = Typing::of(0.0..=100.0, 0, 50.0);
+    for typed in ["x", "9", " "] {
+        field.caret_at(1);
+        field.frame(egui::RawInput {
+            events: vec![egui::Event::Text(typed.to_owned())],
+            ..idle()
+        });
+        assert_eq!(field.text(), "50", "{typed:?}, in its own frame");
+    }
+}
+
 /// Unfinished text gives way to the last number on Enter, on leaving the field and on a step,
 /// which then does not step.
 #[test]

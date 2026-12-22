@@ -452,9 +452,14 @@ impl SpinBox<'_> {
             .and_then(|state| state.cursor.char_range())
             .map_or(text.chars().count(), |range| range.primary.index.0);
         let (tidied, at) = self.numbers().tidied(text, caret);
-        // the field was drawn with the edit
+        let reading = self.numbers().read(&tidied);
+        // the field was drawn with the edit: where it does not stand so, that is not shown, and
+        // the pass is laid again with what does (once, as egui allows; else in the next frame)
+        if matches!(reading, Reading::Refused) || tidied != *text {
+            ctx.request_discard("a number field's refused or tidied text");
+        }
         ctx.request_repaint();
-        match self.numbers().read(&tidied) {
+        match reading {
             Reading::Refused => {
                 *text = kept;
                 if let Some(edited) = edited {
