@@ -32,7 +32,9 @@ type Id = (&'static Language, Pair);
 /// The BCP 47 language to shape every text in on Unix as KDE's Qt shapes it (K260): one that
 /// makes harfrust choose the OpenType language systems HarfBuzz chooses for the name of the
 /// system locale, which Qt hands it (`QLocale().bcp47Name()`, with no `QLocale::setDefault`).
-/// The language turns on a face's `locl` substitutions: under a Serbian or a Macedonian locale
+/// It is not Qt's name itself: it is that name where the language is Chinese or Romanian, and
+/// the language alone otherwise (`de` where Qt's name is `de-AT`), which gives the same language
+/// systems (below). The language turns on a face's `locl` substitutions: under a Serbian or a Macedonian locale
 /// Noto Sans draws б in its local form, a little wider (measured: under en, bg and ru nothing
 /// changes). A caller that measures a text as Qt does
 /// ([`qt_bounding_width`](super::qt_bounding_width), [`qt_natural_width`](super::qt_natural_width))
@@ -45,7 +47,8 @@ type Id = (&'static Language, Pair);
 ///   place where it names another language than the locale, or another script or territory
 ///   than the locale names (as Qt reads both).
 /// - The name split at `_`, `-`, `.` and `@`: a language of two or three letters or digits,
-///   then a script where the part is one of Qt's script codes in its own case (`Hant`, not
+///   each letter read in small case and a digit d as the letter d places after `p`, as Qt reads
+///   them (`3r_RS` reads `sr`, `2o_MD` `ro`), then a script where the part is one of Qt's script codes in its own case (`Hant`, not
 ///   `hant`), then a territory; one part after the language that is not a script is the
 ///   territory, and nothing after it is read (`.UTF-8`, `@latin`). A territory `POSIX`, or a
 ///   language that is not one of Qt's codes, is the C locale (`cmn`, `ber`); so is a language
@@ -372,11 +375,14 @@ mod tests {
             ("sr_RS@latin", "sr"),
             ("mk_MK", "mk"),
             ("en_US", "en"),
+            ("de_AT", "de"),
             ("C", "en-POSIX"),
             ("POSIX", "en-POSIX"),
         ] {
             assert_eq!(of(locale), tag, "{locale:?}");
         }
+        let austrian = std::collections::HashMap::from([("LANG", "de_AT")]);
+        assert_eq!(name(&austrian), "de-AT");
     }
 
     /// `LC_ALL` before `LC_MESSAGES` before `LANG`, an empty one as unset; none, `C` or
@@ -426,7 +432,7 @@ mod tests {
     /// language"'s are never sought; every pair's target has a script and a territory; and
     /// Chinese and Romanian are languages Qt holds locales of.
     #[test]
-    fn each_finely_split_language_has_likely_subtags_for_anything() {
+    fn every_language_has_likely_subtags_for_anything() {
         for language in LANGUAGES {
             let (.., likely) = *language;
             assert_eq!(
