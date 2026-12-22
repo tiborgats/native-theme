@@ -1058,13 +1058,27 @@ impl RenderOnce for TabBar {
             // inside the outline. It is laid as a margin of the label.
             let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
             let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
+            // Where neither padding above nor below is stated, the room is
+            // centred in the tab, as Qt centres the text rect in it
+            // (kde-more.md K252, K259): the thinner of the top and bottom
+            // lines is evened up to the thicker by the label's margin.
+            let unstated = look.padding_top.is_none() && look.padding_bottom.is_none();
+            let even = |thick: Pixels, thin: Pixels| {
+                if unstated && thick > thin {
+                    less(thick, thin)
+                } else {
+                    px(0.)
+                }
+            };
             // The label's margins, top, right, bottom, left; the label's
             // room is the tab inside its lines and these.
             let margins = [
-                clear(look.padding_top, px(0.)),
+                px(f32::from(clear(look.padding_top, px(0.))) + f32::from(even(edge, top))),
                 clear(pad_right, side_padding),
                 // The label stays where the bottom edge held it.
-                px(f32::from(clear(look.padding_bottom, px(0.))) + f32::from(less(edge, under))),
+                px(f32::from(clear(look.padding_bottom, px(0.)))
+                    + f32::from(less(edge, under))
+                    + f32::from(even(top, edge))),
                 clear(pad_left, side_padding),
             ];
             let [margin_top, margin_right, margin_bottom, margin_left] = margins;

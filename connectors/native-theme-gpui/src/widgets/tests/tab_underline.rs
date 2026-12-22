@@ -519,9 +519,9 @@ fn a_tabs_label_stands_8_from_its_sides_resting_and_selected(base: &mut TestAppC
 /// A patch that changes the theme's face takes away the tab's padding above
 /// and below its label (K182, K252; core `ResolvedTheme::apply_patch`),
 /// keeping the sides: the tab stays at least its least height, the label
-/// 8 from its sides and its box centred in the room inside the selected
-/// tab's line, which every tab keeps, within half a device pixel, at scales
-/// 1, 1.25 and 2.
+/// 8 from its sides and its box centred in the tab, as Qt centres the text
+/// rect in the tab (K252, K259: the tab inset 4 at top and bottom), within
+/// half a device pixel, at scales 1, 1.25 and 2.
 #[gpui::test]
 fn a_face_patch_leaves_the_label_centred_in_its_tab(base: &mut TestAppContext) {
     const NAMES: [&str; 2] = ["A selected tab's label", "A resting tab's label"];
@@ -535,12 +535,6 @@ fn a_face_patch_leaves_the_label_centred_in_its_tab(base: &mut TestAppContext) {
     let [top, _, bottom, _] = crate::padding_of(&rest);
     assert_eq!((top, bottom), (None, None), "precondition");
     let least = rest.min_size[1].map_or(px(0.), px);
-    // The selected tab's line, whose room every tab keeps.
-    let lines = crate::widgets::button::bands_inside(
-        &r.tab.tab(WidgetState::SELECTED),
-        "tab.tab(SELECTED)",
-    )
-    .map(Option::unwrap_or_default);
     let mut app = base.clone();
     let cx = window_with_preset_resolved(
         &mut app,
@@ -566,7 +560,6 @@ fn a_face_patch_leaves_the_label_centred_in_its_tab(base: &mut TestAppContext) {
                 f32::from(label.left() - tab.left()),
             ];
             let [above, right, below, left] = gaps;
-            let (above, below) = (above - lines[0], below - lines[2]);
             // gpui lays the least height on a device pixel, halves toward
             // zero (29.6 for 30 at 1.25).
             if f32::from(least - tab.size.height) * scale > 0.51
