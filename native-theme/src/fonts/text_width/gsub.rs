@@ -24,6 +24,16 @@
 //! the budget pays for the feature collections ([`Gsub::lookups`]), each record and index they
 //! read; a collection that asks for more gives `None`.
 //!
+//! The closures are bounded by it too. One that applies the substitutions in HarfBuzz's rounds
+//! ([`Gsub::reached_at_least`]) takes the items each round walks, before the round runs, of an
+//! allowance of its own as large as the budget, and gives its seed alone (what it reaches at
+//! least for certain) where they pass it; the others ([`Gsub::reached_at_most`],
+//! [`Gsub::outputs_at_most`]) and the check of HarfBuzz's limits visit each lookup and each
+//! subtable read once, however often it is named, which reading them has already paid for. So
+//! one closure walks at most about four times the budget's items, besides a few passes over
+//! the face's glyphs, and the auto-hinter's filing, of at most 56 closures of each bound and 27
+//! collections of a feature's outputs, at most about 550 times the budget.
+//!
 //! So is the memory, by an allowance of its own ([`held`]), far under the budget: what is kept
 //! of the parts read (a single substitution's coverage as its ranges, the pairs of glyphs and
 //! the ligatures of the others, the lookups their rules name, the parts of each lookup, the
@@ -285,8 +295,13 @@ impl<'a> Gsub<'a> {
 
     /// Lookup `index` of the lookup list; `None` past it or for a null offset.
     fn lookup_of(&self, index: u16) -> Option<&Lookup> {
-        let read = (*self.lookups.get(usize::from(index))?)?;
-        self.read.get(read)
+        self.read.get(self.read_of(index)?)
+    }
+
+    /// Where lookup `index` of the lookup list is in `read`; `None` past it or for a null
+    /// offset.
+    fn read_of(&self, index: u16) -> Option<usize> {
+        *self.lookups.get(usize::from(index))?
     }
 
     /// Takes `cost` of the budget; `None` where less is left.
@@ -396,16 +411,34 @@ impl<'a> Gsub<'a> {
     }
 
     /// The glyphs the closure of `lookups` from `seed` reaches at least (a glyph `true`); the
-    /// seed alone where HarfBuzz's limits could cut the closure short.
+    /// seed alone where HarfBuzz's limits could cut the closure short, and where its rounds
+    /// would walk more items than an allowance of the table's [`budget`].
     pub(super) fn reached_at_least(&self, lookups: &BTreeSet<u16>, seed: &[bool]) -> Vec<bool> {
         let mut glyphs = seed.to_vec();
         if !self.closure_completes(lookups) {
             return glyphs;
         }
+        // the items one round walks, each lookup as often as it is named: the same each round
+        let face = u16::try_from(seed.len()).unwrap_or(u16::MAX);
+        let mut round: u64 = 0;
+        for &index in lookups {
+            round = round.saturating_add(1);
+            let Some(lookup) = self.lookup_of(index).filter(|lookup| !lookup.contextual) else {
+                continue;
+            };
+            for subtable in self.substitutions(lookup) {
+                round = round.saturating_add(walked(subtable, face));
+            }
+        }
+        let mut allowance = budget(self.data.len());
         // what a lookup outputs for glyphs not yet reached, applied after it
         let mut added = vec![false; glyphs.len()];
         let mut output = Vec::new();
         for _ in 0..CLOSURE_ROUNDS {
+            let Some(left) = allowance.checked_sub(round) else {
+                return seed.to_vec();
+            };
+            allowance = left;
             let mut grew = false;
             for &index in lookups {
                 let Some(lookup) = self.lookup_of(index) else {
@@ -458,13 +491,7 @@ impl<'a> Gsub<'a> {
         lookups: &BTreeSet<u16>,
         seed: &[bool],
     ) -> Option<Vec<bool>> {
-        // the distinct subtables of every lookup reachable
-        let mut parts = BTreeSet::new();
-        for index in self.reachable(lookups) {
-            if let Some(lookup) = self.lookup_of(index) {
-                parts.extend(lookup.parts.iter().copied());
-            }
-        }
+        let parts = self.reachable_parts(lookups);
         let subtables = || {
             parts
                 .iter()
@@ -587,22 +614,53 @@ impl<'a> Gsub<'a> {
     }
 
     /// Every glyph `lookups` and the lookups their rules name can output, whatever their
-    /// input: what HarfBuzz's collection of their output glyphs gives at most.
+    /// input: what HarfBuzz's collection of their output glyphs gives at most. Each subtable
+    /// read is visited once, its outputs taken as runs of glyphs, and the glyphs of the face
+    /// once.
     pub(super) fn outputs_at_most(&self, lookups: &BTreeSet<u16>) -> Vec<bool> {
-        let mut glyphs = vec![false; self.glyphs];
-        for index in self.reachable(lookups) {
-            let Some(lookup) = self.lookup_of(index) else {
+        // at each glyph, the runs of outputs that start there less those that end before it
+        let mut starts = vec![0_i64; self.glyphs.saturating_add(1)];
+        for part in self.reachable_parts(lookups) {
+            let Some(subtable) = self.parts.get(part).and_then(|part| part.subtable.as_ref())
+            else {
                 continue;
             };
-            for subtable in self.substitutions(lookup) {
-                all_outputs(subtable, &mut |glyph| {
-                    if let Some(slot) = glyphs.get_mut(usize::from(glyph)) {
-                        *slot = true;
-                    }
-                });
+            all_outputs(subtable, &mut |first, last| {
+                let first = usize::from(first);
+                if first >= self.glyphs {
+                    return;
+                }
+                let after = usize::from(last)
+                    .min(self.glyphs.saturating_sub(1))
+                    .saturating_add(1);
+                if let Some(start) = starts.get_mut(first) {
+                    *start = start.saturating_add(1);
+                }
+                if let Some(end) = starts.get_mut(after) {
+                    *end = end.saturating_sub(1);
+                }
+            });
+        }
+        let mut open = 0_i64;
+        starts
+            .iter()
+            .take(self.glyphs)
+            .map(|&start| {
+                open = open.saturating_add(start);
+                open > 0
+            })
+            .collect()
+    }
+
+    /// The subtables read of every lookup `lookups` and their rules reach, each once.
+    fn reachable_parts(&self, lookups: &BTreeSet<u16>) -> BTreeSet<usize> {
+        let mut parts = BTreeSet::new();
+        for read in self.reachable(lookups) {
+            if let Some(lookup) = self.read.get(read) {
+                parts.extend(lookup.parts.iter().copied());
             }
         }
-        glyphs
+        parts
     }
 
     /// The substitutions of `lookup`'s subtables.
@@ -613,18 +671,28 @@ impl<'a> Gsub<'a> {
             .filter_map(|&part| self.parts.get(part)?.subtable.as_ref())
     }
 
-    /// `lookups` and every lookup their rules name, and theirs.
-    fn reachable(&self, lookups: &BTreeSet<u16>) -> BTreeSet<u16> {
-        let mut reachable = lookups.clone();
-        let mut pending: Vec<u16> = lookups.iter().copied().collect();
-        while let Some(index) = pending.pop() {
-            let Some(lookup) = self.lookup_of(index) else {
+    /// The lookups read (their places in `read`) that `lookups` and every lookup their rules
+    /// name reach, and theirs: each lookup read visited once, however often the lookup list
+    /// names it.
+    fn reachable(&self, lookups: &BTreeSet<u16>) -> BTreeSet<usize> {
+        let mut reachable = BTreeSet::new();
+        let mut pending = Vec::new();
+        let reach = |index: u16, reachable: &mut BTreeSet<usize>, pending: &mut Vec<usize>| {
+            if let Some(read) = self.read_of(index)
+                && reachable.insert(read)
+            {
+                pending.push(read);
+            }
+        };
+        for &index in lookups {
+            reach(index, &mut reachable, &mut pending);
+        }
+        while let Some(read) = pending.pop() {
+            let Some(lookup) = self.read.get(read) else {
                 continue;
             };
             for &nested in &lookup.nested {
-                if reachable.insert(nested) {
-                    pending.push(nested);
-                }
+                reach(nested, &mut reachable, &mut pending);
             }
         }
         reachable
@@ -640,8 +708,13 @@ impl<'a> Gsub<'a> {
         let glyphs = u64::try_from(self.glyphs).unwrap_or(u64::MAX);
         let mut visits = u64::try_from(lookups.len()).unwrap_or(u64::MAX);
         let mut round: u64 = 0;
+        // each contextual lookup read's nested walk and outputs, found once
+        let mut found: BTreeMap<usize, (u64, u64)> = BTreeMap::new();
         for &index in lookups {
-            let Some(lookup) = self.lookup_of(index) else {
+            let Some(read) = self.read_of(index) else {
+                continue;
+            };
+            let Some(lookup) = self.read.get(read) else {
                 continue;
             };
             round = round.saturating_add(lookup.walk);
@@ -649,17 +722,24 @@ impl<'a> Gsub<'a> {
                 continue;
             }
             visits = visits.saturating_add(lookup.records);
-            let (mut walk, mut output) = (0_u64, 0_u64);
-            for &nested in &lookup.nested {
-                let Some(nested) = self.lookup_of(nested) else {
-                    continue;
-                };
-                if nested.contextual {
-                    return false;
+            let (walk, output) = match found.get(&read) {
+                Some(&nested) => nested,
+                None => {
+                    let (mut walk, mut output) = (0_u64, 0_u64);
+                    for &nested in &lookup.nested {
+                        let Some(nested) = self.lookup_of(nested) else {
+                            continue;
+                        };
+                        if nested.contextual {
+                            return false;
+                        }
+                        walk = walk.max(nested.walk);
+                        output = output.saturating_add(nested.outputs);
+                    }
+                    found.insert(read, (walk, output));
+                    (walk, output)
                 }
-                walk = walk.max(nested.walk);
-                output = output.saturating_add(nested.outputs);
-            }
+            };
             let recursion = glyphs
                 .saturating_add(output.min(GLYPH_IDS).saturating_mul(2))
                 .saturating_add(walk);
@@ -1314,25 +1394,57 @@ fn outputs(subtable: &Subtable, glyphs: &[bool], output: &mut impl FnMut(u16)) {
     }
 }
 
-/// Each glyph `subtable` can output, given to `output`.
-fn all_outputs(subtable: &Subtable, output: &mut impl FnMut(u16)) {
+/// Each glyph `subtable` can output, given to `output` as runs of glyphs, first and last: a
+/// delta's range by range (one moved past the last glyph id in two runs, as the ids wrap),
+/// another's glyph by glyph.
+fn all_outputs(subtable: &Subtable, output: &mut impl FnMut(u16, u16)) {
     match subtable {
         Subtable::Delta { ranges, delta, .. } => {
-            for glyph in glyphs_of(ranges) {
-                output(glyph.wrapping_add(*delta));
+            for &(first, last) in ranges {
+                if first > last {
+                    continue;
+                }
+                let (start, end) = (first.wrapping_add(*delta), last.wrapping_add(*delta));
+                if start <= end {
+                    output(start, end);
+                } else {
+                    output(start, u16::MAX);
+                    output(0, end);
+                }
             }
         }
         Subtable::Pairs(pairs) | Subtable::Reverse(pairs) => {
             for &(_, glyph) in pairs {
-                output(glyph);
+                output(glyph, glyph);
             }
         }
         Subtable::Ligatures { ligatures, .. } => {
             for &(_, ligature, _) in ligatures {
-                output(ligature);
+                output(ligature, ligature);
             }
         }
     }
+}
+
+/// The items one visit of `subtable` walks in [`Gsub::reached_at_least`] in a face of `face`
+/// glyphs: a delta's glyphs of the face, a pair, a ligature and each of its components.
+fn walked(subtable: &Subtable, face: u16) -> u64 {
+    let items = match subtable {
+        Subtable::Delta { ranges, .. } => ranges
+            .iter()
+            .filter(|&&(first, _)| first < face)
+            .map(|&(first, last)| {
+                usize::from(last.min(face.saturating_sub(1)).saturating_sub(first))
+                    .saturating_add(1)
+            })
+            .fold(0, usize::saturating_add),
+        Subtable::Pairs(pairs) | Subtable::Reverse(pairs) => pairs.len(),
+        Subtable::Ligatures {
+            ligatures,
+            components,
+        } => ligatures.len().saturating_add(components.len()),
+    };
+    u64::try_from(items).unwrap_or(u64::MAX)
 }
 
 /// How many glyphs `subtable` outputs at most, one for each of its substitutions.
@@ -2080,6 +2192,93 @@ mod tests {
         assert_eq!(
             glyphs(&gsub.reached_at_most(&lookups(&[0, 1, 7]), &set(&[1]))),
             [1, 2]
+        );
+    }
+
+    /// Round 5's review, input A: the closure of 17 lookups, each substituting one glyph by the
+    /// next in falling order (lookup 16 substitutes 1 by 2, lookup 0 17 by 18), grows by one
+    /// glyph a round; the lookup list names besides, `named` times, one delta of 1,000 over
+    /// glyphs 0 to 999 of a face of 1,000, whose outputs fall past the face; the table padded
+    /// to 240,000 bytes. Named once, the closure runs its 17 rounds; named 14,700 times, one
+    /// round walks 14.7 million glyphs and the second passes the closure's allowance, and the
+    /// closure gives its seed at once instead of 18 rounds' work.
+    #[test]
+    fn a_closure_of_rounds_past_its_allowance_reaches_its_seed_at_least() {
+        const SMALL: u16 = 17;
+        let growing = |named: u16| {
+            let small: Vec<Vec<u8>> = (0..SMALL)
+                .map(|index| lookup(1, &[single(&[(SMALL - index, SMALL + 1 - index)])]))
+                .collect();
+            let mut delta = words(&[1, 6, 1_000]);
+            delta.extend(words(&[2, 1, 0, 999, 0]));
+            let delta = lookup(1, &[delta]);
+            let count = SMALL + named;
+            let mut at = 2 + 2 * usize::from(count);
+            let mut offsets = Vec::new();
+            let mut bodies = Vec::new();
+            for body in small.iter().chain([&delta]) {
+                offsets.push(u16::try_from(at).unwrap());
+                bodies.extend_from_slice(body);
+                at += body.len();
+            }
+            let last = offsets.pop().unwrap();
+            offsets.extend(std::iter::repeat_n(last, usize::from(named)));
+            let mut table = words(&[1, 0, 10, 12, 14, 0, 0, count]);
+            table.extend(words(&offsets));
+            table.extend(bodies);
+            table.resize(240_000, 0);
+            table
+        };
+        let mut seed = vec![false; 1_000];
+        seed[1] = true;
+        for (named, reached) in [(1, 1..=18), (14_700, 1..=1)] {
+            let table = growing(named);
+            let gsub = Gsub::parse(&table, 1_000).unwrap();
+            let all: BTreeSet<u16> = (0..SMALL + named).collect();
+            assert!(gsub.closure_completes(&all), "{named}");
+            let start = std::time::Instant::now();
+            let least = gsub.reached_at_least(&all, &seed);
+            println!("a delta named {named} times: {:?}", start.elapsed());
+            let least: Vec<u16> = (0..1_000)
+                .filter(|&glyph| least[usize::from(glyph)])
+                .collect();
+            assert_eq!(least, reached.collect::<Vec<u16>>(), "{named}");
+        }
+    }
+
+    /// Round 5's review, input B: the lookup list names 1,000 times one chained context of
+    /// 16,000 lookup records, of lookups 0 to 15,999; the table padded to 256,000 bytes. Each
+    /// closure and collection of outputs visits the context's records once, not once for each
+    /// of its namings: the filing's 56 closures of each bound and 27 collections run at once.
+    #[test]
+    fn a_context_named_many_times_is_visited_once() {
+        const NAMED: u16 = 1_000;
+        const RECORDS: u16 = 16_000;
+        let mut context = words(&[3, 0, 1, 12 + 4 * RECORDS, 0, RECORDS]);
+        context.extend(words(
+            &(0..RECORDS)
+                .flat_map(|index| [0, index])
+                .collect::<Vec<_>>(),
+        ));
+        context.extend(words(&[1, 1, 1]));
+        let mut table = words(&[1, 0, 10, 12, 14, 0, 0, NAMED]);
+        table.extend(words(&vec![2 + 2 * NAMED; usize::from(NAMED)]));
+        table.extend(words(&[CHAIN_CONTEXT, 0, 1, 8]));
+        table.extend(context);
+        table.resize(256_000, 0);
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        let all: BTreeSet<u16> = (0..NAMED).collect();
+        let start = std::time::Instant::now();
+        for _ in 0..56 {
+            assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[1]))), [1]);
+            assert_eq!(glyphs(&gsub.reached_at_most(&all, &set(&[1]))), [1]);
+        }
+        for _ in 0..27 {
+            assert_eq!(glyphs(&gsub.outputs_at_most(&all)), []);
+        }
+        println!(
+            "a context of 16,000 records named 1,000 times, 139 closures: {:?}",
+            start.elapsed()
         );
     }
 
