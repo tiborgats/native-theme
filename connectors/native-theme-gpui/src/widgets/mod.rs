@@ -1220,9 +1220,11 @@ fn shown_focus(
 }
 
 // The text fields (0.8.3 spec, the gpui part, G4).
+mod number_field;
 mod text_field;
 mod text_row;
 
+pub use number_field::{NumberFieldEvent, NumberFieldState};
 pub use text_field::{InputMenuLabels, TextField};
 
 into_element!(TextField);

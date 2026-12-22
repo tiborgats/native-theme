@@ -396,6 +396,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none; Escape goes on to the window |
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
@@ -459,8 +460,9 @@ segments are; Space chooses the focused one, at its release, and the arrow
 keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
 its release, goes on to the window. The `Slider` and the number field
-(`TextField::number`, which draws no text of its own to be named by) take
-an `accessibility_label`, the name a screen reader announces.
+(`TextField::number` and `TextField::number_field`, which draw no text of
+their own to be named by) take an `accessibility_label`, the name a screen
+reader announces.
 
 ## Widget icons
 

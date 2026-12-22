@@ -38,6 +38,7 @@ mod link;
 mod lists;
 mod menu;
 mod menu_layers;
+mod number_field;
 mod overlay;
 mod pagination;
 

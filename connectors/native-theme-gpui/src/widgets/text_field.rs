@@ -17,6 +17,7 @@ use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
+use super::NumberFieldState;
 use super::frame::{Fading, Tint};
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
@@ -26,7 +27,8 @@ use super::{
 
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
-/// with its step buttons ([`TextField::number`]) or a time
+/// with its step buttons ([`TextField::number`], KDE's spin box
+/// [`TextField::number_field`]) or a time
 /// ([`TextField::time`]).
 ///
 /// * **Frame:** `input.field` (a text area's `text_area.field`) at rest,
@@ -101,6 +103,7 @@ enum Field {
     Input(Entity<InputState>, Input),
     Area(Entity<TextareaState>, Textarea),
     Number(Entity<InputState>, Option<SharedString>),
+    Spin(Entity<NumberFieldState>, Option<SharedString>),
     Time(Entity<TimeFieldState>),
 }
 
@@ -126,6 +129,16 @@ impl TextField {
         Self::of(Field::Number(state.clone(), None))
     }
 
+    /// The number field of `state`, KDE's spin box: drawn as
+    /// [`number`](Self::number) over its input, its typed text, steps and
+    /// wheel taken as [`NumberFieldState`] says. The wheel over it steps
+    /// where the theme states `input.wheel_steps` true, unless it is
+    /// disabled, which hands the wheel on; it listens in the wheel's
+    /// capture phase, before a scroll area round it moves.
+    pub fn number_field(state: &Entity<NumberFieldState>) -> Self {
+        Self::of(Field::Spin(state.clone(), None))
+    }
+
     /// A time, edited part by part, over `state`, which holds its precision
     /// and its hour cycle.
     pub fn time(state: &Entity<TimeFieldState>) -> Self {
@@ -137,7 +150,7 @@ impl TextField {
     /// its name from the `Input` or `Textarea` handed in.
     #[must_use]
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        if let Field::Number(_, own) = &mut self.field {
+        if let Field::Number(_, own) | Field::Spin(_, own) = &mut self.field {
             *own = Some(label.into());
         }
         self
@@ -681,64 +694,121 @@ impl RenderOnce for TextField {
                         .into_any_element()
                 })
             }
-            Field::Number(state, label) => {
-                let off = disabled || state.read(cx).is_off();
-                let steps = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
-                    let at = if off {
-                        WidgetState::DISABLED
-                    } else {
-                        WidgetState::NONE
-                    };
-                    // The text's colour as stated, not doubled: base dims no
-                    // step button's mark.
-                    let text = crate::text_color_of(&Kind::Line.text(r, at));
-                    Rc::new(Steps::of(r, at, text))
-                });
-                let refinement = ThemeSource::of(cx)
-                    .and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
-                let field = state.clone();
-                let rtl = LayoutDirection::global(cx).is_rtl();
-                layered(&state, Kind::Line, own, window, cx, move |letters| {
-                    let mut input = Input::new(&field)
-                        .appearance(false)
-                        .h_full()
-                        .gap_0()
-                        .rounded_none()
-                        .disabled(disabled)
-                        .when_some(refinement.as_ref(), |mut input, style| {
-                            input.style().refine(style);
-                            input
-                        })
-                        .when_some(letters.and_then(|l| l.text), |input, colour| {
-                            input.text_color(colour)
-                        });
-                    let style = input.style().clone();
-                    let row = letters.and_then(|l| l.row);
-                    let input = on_row(input, &style, Laid::Editor, row);
-                    let spin = gpui_base::NumberInput::new(&field)
-                        .when_some(label, |spin, label| spin.accessibility_label(label))
-                        .size_full()
-                        .disabled(disabled);
-                    match steps {
-                        Some(steps) => {
-                            let room = steps.room();
-                            let value = div()
-                                .debug_selector(|| "native-number-value".into())
-                                .h_full()
-                                .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
-                                .child(input);
-                            let down = steps.clone();
-                            spin.input(value)
-                                .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
-                                .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
-                                .into_any_element()
-                        }
-                        None => spin.controls_right().input(input).into_any_element(),
-                    }
-                })
+            Field::Number(state, label) => number_field(&state, label, None, own, window, cx),
+            Field::Spin(spin, label) => {
+                spin.update(cx, |spin, cx| spin.sync(window, cx));
+                let state = spin.read(cx).input().clone();
+                number_field(&state, label, Some(spin), own, window, cx)
             }
         }
     }
+}
+
+/// The number field over `state`, its steps and wheel taken by `spin`
+/// where given ([`TextField::number_field`]), else by gpui-base.
+fn number_field(
+    state: &Entity<InputState>,
+    label: Option<SharedString>,
+    spin: Option<Entity<NumberFieldState>>,
+    own: Own,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let disabled = own.disabled;
+    let off = disabled || state.read(cx).is_off();
+    let steps = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+        let at = if off {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        // The text's colour as stated, not doubled: base dims no
+        // step button's mark.
+        let text = crate::text_color_of(&Kind::Line.text(r, at));
+        Rc::new(Steps::of(r, at, text))
+    });
+    let refinement =
+        ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
+    let wheel = spin.clone().filter(|_| {
+        !off && ThemeSource::of(cx)
+            .is_some_and(|ThemeSource::Next(r)| r.input.wheel_steps == Some(true))
+    });
+    let field = state.clone();
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    layered(state, Kind::Line, own, window, cx, move |letters| {
+        let mut input = Input::new(&field)
+            .appearance(false)
+            .h_full()
+            .gap_0()
+            .rounded_none()
+            .disabled(disabled)
+            .when_some(refinement.as_ref(), |mut input, style| {
+                input.style().refine(style);
+                input
+            })
+            .when_some(letters.and_then(|l| l.text), |input, colour| {
+                input.text_color(colour)
+            });
+        let style = input.style().clone();
+        let row = letters.and_then(|l| l.row);
+        let input = on_row(input, &style, Laid::Editor, row);
+        let spin_steps = spin.map(|spin| {
+            move |action: gpui_base::StepAction, window: &mut Window, cx: &mut App| {
+                spin.update(cx, |spin, cx| {
+                    let up = action == gpui_base::StepAction::Increment;
+                    spin.step_by(up, 1, window, cx);
+                });
+            }
+        });
+        let number = gpui_base::NumberInput::new(&field)
+            .when_some(label, |number, label| number.accessibility_label(label))
+            .when_some(spin_steps, |number, steps| number.on_step(steps))
+            .size_full()
+            .disabled(disabled);
+        let number = match steps {
+            Some(steps) => {
+                let room = steps.room();
+                let value = div()
+                    .debug_selector(|| "native-number-value".into())
+                    .h_full()
+                    .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
+                    .child(input);
+                let down = steps.clone();
+                number
+                    .input(value)
+                    .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
+                    .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
+                    .into_any_element()
+            }
+            None => number.controls_right().input(input).into_any_element(),
+        };
+        match wheel {
+            Some(spin) => div()
+                .relative()
+                .size_full()
+                .child(wheel_steps(spin).absolute().size_full())
+                .child(number)
+                .into_any_element(),
+            None => number,
+        }
+    })
+}
+
+/// A box that hands the wheel turned over it to `spin`, in the capture
+/// phase of the wheel's dispatch, ahead of a scroll area round it, which
+/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there.
+fn wheel_steps(spin: Entity<NumberFieldState>) -> gpui::Canvas<gpui::Hitbox> {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
+                    spin.update(cx, |spin, cx| spin.wheel(event, window, cx));
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
 }
 
 /// The labels of a themed text field's context menu, drawn as a
