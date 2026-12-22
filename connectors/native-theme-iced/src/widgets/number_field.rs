@@ -84,8 +84,9 @@ const WIDEST: usize = 18;
 /// none at or below zero, a `+` where it has none at or above zero, a number
 /// beyond the range's end on its side of zero, more characters after the
 /// decimal separator than the decimals) is refused, and the field keeps its
-/// text; a float reads an exponent (`1e2`, pasted, is 100); the group separator ([`Self::group_separator`]) is read where the
-/// range reaches 1000 from zero. A number of the range is the value as soon
+/// text; a float reads an exponent (`1e2`, pasted, is 100); the group
+/// separator ([`Self::group_separator`]) is read where the range reaches
+/// 1000 from zero. A number of the range is the value as soon
 /// as it is typed. Text that further typing can still make one stays in the
 /// field and changes nothing; Enter and the loss of the focus put the last
 /// number back for it (Qt's `CorrectToPreviousValue`). Enter goes on to the
