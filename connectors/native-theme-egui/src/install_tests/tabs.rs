@@ -110,10 +110,11 @@ fn a_tab_in_its_scope_is_breezes_height_at_every_size() -> Res<()> {
 /// A text-only tab, egui's `Button` in a `Role::Tab` scope at least `tab.tab(NONE).min_size[0]`
 /// wide as an application lays one, selected or not, under kde-breeze at 7, 10 and 14 pt (the
 /// sizes K257 measured) and 1 and 2 pixels per point, is max(80, W + 16) wide, W its label's
-/// width as egui lays it: Breeze's least tab width and its padding of 8 a side, no line at rest
-/// (kde-more.md K257). A short label is 80 wide, a long one its text and the padding. The scope
-/// pads the tab so; the label's natural width as Qt sizes it, in place of egui's laid width, is
-/// the widgets crate's `tab::least_width` and `tab::label`.
+/// width as egui lays it: Breeze's least tab width and its room of 8 a side, the padding 7 inside
+/// the selected tab's line 1, which every tab keeps, no line at rest (kde-more.md K257, K252; S
+/// §2). A short label is 80 wide, a long one its text and the room, its text 8 from the tab's
+/// left edge. The scope pads the tab so; the label's natural width as Qt sizes it, in place of
+/// egui's laid width, is the widgets crate's `tab::least_width` and `tab::label`.
 #[test]
 fn a_text_tab_is_its_label_and_breezes_padding_wide() -> Res<()> {
     let mut wrong = Vec::new();
@@ -123,12 +124,12 @@ fn a_text_tab_is_its_label_and_breezes_padding_wide() -> Res<()> {
         let r = theme.resolve(&ThemeContext::light());
         let part = r.tab.tab(WidgetState::NONE);
         let min_width = part.min_size[0].ok_or("no least width")?;
-        let side = part.padding.left;
         assert_eq!(
-            (min_width, side, part.padding.right),
-            (80.0, 8.0, 8.0),
-            "{points} pt: K257's least width and padding"
+            (min_width, part.padding.left, part.padding.right),
+            (80.0, 7.0, 7.0),
+            "{points} pt: K257's least width and the padding inside the selected tab's line"
         );
+        let side = 8.0;
         let atlas = theme_atlas(&theme)?;
         for ppp in [1.0, 2.0] {
             for words in ["One", "A tab whose label runs long"] {
@@ -171,6 +172,10 @@ fn a_text_tab_is_its_label_and_breezes_padding_wide() -> Res<()> {
                     let width = tab.rect.width();
                     if (width - want).abs() > 0.001 {
                         wrong.push(format!("{at}: {width} wide, want {want} (W {label})"));
+                    }
+                    let from = text.pos.x - tab.rect.left();
+                    if want != min_width && (from - side).abs() > 0.001 {
+                        wrong.push(format!("{at}: the label {from} from the left, want {side}"));
                     }
                 }
             }

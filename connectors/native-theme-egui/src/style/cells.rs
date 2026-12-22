@@ -188,8 +188,10 @@ pub(crate) struct TabCell {
     /// The label at rest, hovered and pressed.
     pub text: [Option<Rgba>; 3],
     pub outline: Outline,
-    /// The resting tab's line width, which its padding counts, where stated.
-    pub rest_line: Option<f32>,
+    /// The selected tab's line width on each side, top, right, bottom, left, which every tab's
+    /// padding counts from (S §2, `TabWidget`); 0 on a side it states none on, and on every side
+    /// where the theme states no stroke for it.
+    pub selected_line: [f32; 4],
     /// The hovered and pressed tab's outline where stated.
     pub state_border: [Option<StateLine>; 2],
     pub selected_fill: Option<Rgba>,

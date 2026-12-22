@@ -4,8 +4,8 @@ use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
 use super::base::{
-    Read, Sides, button_padding_of, length, line_spacing, margin_of, opacity, radius,
-    sanitised_size, stroke,
+    Read, Sides, button_padding_of, button_padding_of_lines, length, line_spacing, margin_of,
+    opacity, radius, sanitised_size, stroke,
 };
 use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
 use super::frames::SurfaceSource;
@@ -15,7 +15,9 @@ use super::states::{
     TextSource, Unstated, state_borders, write_states_with,
 };
 use super::variants::mark_widths;
-use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_line, to_color32};
+use crate::convert::{
+    Rgba, button_padding_outside, clamp_length, padding_with_line, padding_with_lines, to_color32,
+};
 use crate::fonts::FontFamilies;
 use crate::{Note, Role};
 
@@ -947,12 +949,13 @@ fn tab(
         own.spacing.item_spacing.x,
         notes,
     );
-    // a tab's size counts its resting line: the selected tab's outline adds nothing to it (S §2,
-    // sizes from rest; kde-more.md K182)
-    s.spacing.button_padding = button_padding_of(
+    // every tab keeps the room of the selected tab's line: its padding counts from that line's
+    // inner edge, side by side, so a label does not move when its tab is chosen (S §2,
+    // `TabWidget`; kde-more.md K252: 8 from the sides under kde-breeze)
+    s.spacing.button_padding = button_padding_of_lines(
         tb.padding.paths,
         tb.padding.values,
-        tb.rest_line,
+        tb.selected_line,
         own.spacing.button_padding,
         notes,
     );
@@ -961,8 +964,9 @@ fn tab(
 }
 
 /// The tab's height where the theme states its label's line (`tab.label(NONE).line_height`) and
-/// the padding above and below it (`tab.tab(NONE).padding.top`, `.bottom`, counted from outside
-/// the resting line, §5's pair rule): the line and that padding, at least the least height
+/// the padding above and below it (`tab.tab(NONE).padding.top`, `.bottom`, each counted from the
+/// inner edge of the selected tab's line on its side, S §2): the line and that room, at least the
+/// least height
 /// `interact_size.y` already holds (kde-breeze: max(30, F + 8), F the font height, the label's
 /// line centred in it, kde-more.md K252). egui pads a button by whole points (`Margin::from`,
 /// epaint 0.38.0 `margin.rs`) and lays a text row on whole device pixels, up to a device pixel
@@ -978,11 +982,8 @@ fn tab_height(s: &mut egui::Style, tb: &super::cells::TabCell, notes: &mut Vec<N
         push_note(notes, Note::ValueSanitised { path });
         return;
     }
-    let sides = match tb.rest_line {
-        Some(width) => padding_with_line(tb.padding.values, width),
-        None => tb.padding.values.map(|side| side.filter(|v| v.is_finite())),
-    };
-    let [Some(top), _, Some(bottom), _] = sides else {
+    let [Some(top), _, Some(bottom), _] = padding_with_lines(tb.padding.values, tb.selected_line)
+    else {
         return;
     };
     let height = clamp_length(line + top + bottom);
@@ -2997,7 +2998,24 @@ mod tests {
             // the line and that padding high, at least its least height, and its vertical
             // padding half a point less, floored (K252, `tab_height`)
             let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
-            let padding = padding_inside(&rest, &rest, base.spacing.button_padding);
+            // every tab's padding counts from the inner edge of the selected tab's line, each
+            // side with that line's own width (S §2, `TabWidget`)
+            let selected = tb.tab(S::SELECTED);
+            let line = match &selected.stroke {
+                _ if !selected.stated.contains(PartStated::STROKE) => [0.0; 4],
+                native_theme::Stroke::None => [0.0; 4],
+                native_theme::Stroke::Uniform { width, .. } => [*width; 4],
+                native_theme::Stroke::Complex(sides) => [
+                    sides.top.width,
+                    sides.right.width,
+                    sides.bottom.width,
+                    sides.left.width,
+                ],
+            };
+            let padding = button_padding_outside(
+                base.spacing.button_padding,
+                padding_with_lines(sides_of(&rest), line),
+            );
             let label = tb.label(S::NONE);
             let sides = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
             let (height, padding) =

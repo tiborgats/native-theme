@@ -8020,7 +8020,7 @@ fn the_basic_list_labels_are_placed_as_painted_centred_down_their_rows() {
 
 /// The Basic page's tabs under kde-breeze are as high as Breeze's at each text scale: the larger
 /// of the font's height and 8, and 30 (kde-more.md K182: 30 at 12 pt, 32 at 13.5 pt), the
-/// selected one too, whose outline adds nothing to its size (S §2, sizes from rest).
+/// selected one too, every tab keeping the room of the selected tab's line (S §2).
 #[test]
 fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), String> {
     for (factor, want) in [(1.0, 30.0), (1.2, 30.0), (1.35, 32.0), (1.4, 34.0)] {

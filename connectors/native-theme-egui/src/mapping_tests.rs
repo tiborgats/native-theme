@@ -432,7 +432,7 @@ fn verdict_totals_match_the_specification() {
         [17, 136, 46, 76],
         [3, 79, 47, 40],
         [5, 20, 27, 64],
-        [0, 85, 39, 40],
+        [0, 84, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -445,7 +445,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(199));
-    assert_eq!(tags.get("egui-limited").copied(), Some(99));
+    assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1787,7 +1787,7 @@ const MODEL_ONLY: &[&str] = &[
     "caret.width",
     "typography.composition_underline",
     "typography.rendering.hinting",
-    // a tab's size from its resting line (K182), and the line's colour
+    // the resting tab's line and its colour (a tab's size counts the selected tab's line, S §2)
     "tab.tab(NONE).stroke.color",
     "tab.tab(NONE).stroke.width",
     // E22: the side bar's rows (K167)

@@ -3,10 +3,35 @@
 
 use super::*;
 
-use native_theme_egui::native_theme::WidgetState;
+use native_theme_egui::native_theme::{PartStated, ResolvedTheme, Stroke, WidgetState};
 
 use super::rows::{breeze, row_of};
 use crate::tab::{label, label_on_row, least_width};
+
+/// The room round a resting tab's label, top, right, bottom, left: the tab's padding and, side by
+/// side, the width of the selected tab's line, whose room every tab keeps (S §2, `TabWidget`).
+fn room(r: &ResolvedTheme) -> [f32; 4] {
+    let padding = r.tab.tab(WidgetState::NONE).padding;
+    let selected = r.tab.tab(WidgetState::SELECTED);
+    let line = match &selected.stroke {
+        _ if !selected.stated.contains(PartStated::STROKE) => [0.0; 4],
+        Stroke::None => [0.0; 4],
+        Stroke::Uniform { width, .. } => [*width; 4],
+        Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+    };
+    let [top, right, bottom, left] = line;
+    [
+        padding.top + top,
+        padding.right + right,
+        padding.bottom + bottom,
+        padding.left + left,
+    ]
+}
 
 /// The scales K259 measured at.
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -169,7 +194,8 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
         let r = light(&theme);
         let (part, label) = (r.tab.tab(WidgetState::NONE), r.tab.label(WidgetState::NONE));
         let least = part.min_size[1].ok_or("no least height")?;
-        let high = (part.padding.top + label.line_height + part.padding.bottom).max(least);
+        let [above, _, under, _] = room(&r);
+        let high = (above + label.line_height + under).max(least);
         let below = label.centre_baseline.ok_or("no baseline offset")?;
         for (ppp, rows) in SCALES.into_iter().zip(by_scale) {
             let tabs = TOPS.into_iter().zip(rows).flat_map(|top| {
@@ -219,8 +245,9 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
 /// [`least_width`] wide, under kde-breeze at 7, 10 and 14 pt (the sizes K257 measured) and scales
 /// 1, 1.25 and 2, selected or not, is max(80, W + 16) wide: Breeze's least tab width, and its
 /// label's natural width W as Qt sizes it (`native_theme_egui::fonts::natural_width`, K257), not
-/// egui's laid width, in its padding of 8 a side (no line at rest), where egui lays the label a
-/// fraction of a pixel wider than W too. An `&` counts as egui draws it.
+/// egui's laid width, in its room of 8 a side (the padding 7 inside the selected tab's line 1,
+/// which every tab keeps; no line at rest), where egui lays the label a fraction of a pixel wider
+/// than W too. An `&` counts as egui draws it.
 #[test]
 fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
     let labels = ["One", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
@@ -231,7 +258,8 @@ fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
         let r = light(&theme);
         let part = r.tab.tab(WidgetState::NONE);
         let min_width = part.min_size[0].ok_or("no least width")?;
-        let sides = part.padding.left + part.padding.right;
+        let [_, right, _, left] = room(&r);
+        let sides = left + right;
         assert_eq!((min_width, sides), (80.0, 16.0), "{points} pt: K257's");
         for ppp in [1.0, 1.25, 2.0] {
             for words in labels {
