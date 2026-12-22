@@ -635,9 +635,10 @@ fn focus_table(cx: &mut VisualTestContext, held: &Held) {
 }
 
 /// K256: right to left Left moves the current cell to the column at its
-/// left on the screen, the application's next, and Right to its previous;
-/// Home to the application's first column, at the right, and End to its
-/// last, at the left; a selected column alike.
+/// left on the screen, the application's next, and Right to its previous,
+/// each stopping at the row's end; Home to the application's first
+/// column, at the right, and End to its last, at the left; a selected
+/// column alike.
 #[gpui::test]
 fn right_to_left_the_keys_move_the_current_cell_as_qt_does(cx: &mut TestAppContext) {
     let held = Held::default();
@@ -656,7 +657,9 @@ fn right_to_left_the_keys_move_the_current_cell_as_qt_does(cx: &mut TestAppConte
     focus_table(cx, &held);
     for (key, col) in [
         ("left", 2),
+        ("left", 2),
         ("right", 1),
+        ("right", 0),
         ("right", 0),
         ("end", 2),
         ("home", 0),
@@ -682,6 +685,98 @@ fn right_to_left_the_keys_move_the_current_cell_as_qt_does(cx: &mut TestAppConte
         redraw(cx);
         assert_eq!(current_column(cx, &held), Some(col), "{key}: the column");
     }
+}
+
+/// K256 left to right: Left and Right stop at the row's ends.
+#[gpui::test]
+fn left_to_right_left_and_right_stop_at_the_rows_ends(cx: &mut TestAppContext) {
+    let held = Held::default();
+    let room = Room {
+        cells: true,
+        rtl: false,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(cx, room, held.clone());
+    let state = state_of(&held);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_cell(0, 1, cx)));
+    focus_table(cx, &held);
+    for (key, col) in [
+        ("left", 0),
+        ("left", 0),
+        ("right", 1),
+        ("right", 2),
+        ("right", 2),
+    ] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert_eq!(
+            current_cell(cx, &held),
+            Some((0, col)),
+            "left to right {key}: the current cell's column"
+        );
+    }
+}
+
+/// K256 ("The same with `SelectRows`"): with a row selected, Left, Right,
+/// Home and End keep it, right to left where `rtl`. One window a test: the
+/// harness inits gpui-component for each window, which binds `DataTable`'s
+/// keys again after the crate's.
+fn a_selected_row_stays(cx: &mut TestAppContext, rtl: bool) {
+    let held = Held::default();
+    let room = Room {
+        rtl,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(cx, room, held.clone());
+    let state = state_of(&held);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(1, cx)));
+    focus_table(cx, &held);
+    for key in ["left", "right", "home", "end"] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        let selection = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(
+            selection,
+            gpui_component::table::TableSelection::Row(1),
+            "right to left {rtl}, {key}: the selected row"
+        );
+    }
+}
+
+/// [`a_selected_row_stays`] left to right.
+#[gpui::test]
+fn left_to_right_a_selected_row_stays_under_the_keys(cx: &mut TestAppContext) {
+    a_selected_row_stays(cx, false);
+}
+
+/// [`a_selected_row_stays`] right to left.
+#[gpui::test]
+fn right_to_left_a_selected_row_stays_under_the_keys(cx: &mut TestAppContext) {
+    a_selected_row_stays(cx, true);
+}
+
+/// K256: right to left Home in a table that selects columns and not rows,
+/// with nothing selected, goes to the application's first column, at the
+/// right.
+#[gpui::test]
+fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut TestAppContext) {
+    let held = Held::default();
+    let cx = mirror_window(cx, Room::placed(400.), held.clone());
+    let state = state_of(&held);
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.row_selectable = false;
+            table.clear_selection(cx);
+        })
+    });
+    focus_table(cx, &held);
+    cx.simulate_keystrokes("home");
+    redraw(cx);
+    assert_eq!(
+        current_column(cx, &held),
+        Some(0),
+        "right to left, nothing selected, Home: the column"
+    );
 }
 
 /// The ruling's test 2 (K246): right to left the source is asked by its

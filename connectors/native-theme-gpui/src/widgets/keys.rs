@@ -114,6 +114,17 @@ pub(super) const TABLE_ENDS: &str = "NativeTableEnds";
 /// (`table/data_table.rs`, `init`).
 const TABLE_ENDS_TABLE: &str = "NativeTableEnds > DataTable";
 
+/// What holds a table with a row selected ([`super::TablePlace`]).
+pub(super) const TABLE_ROW: &str = "NativeTableRow";
+
+/// Its table, where Left, Right, Home and End move the current cell along
+/// the row and keep the row selected (kde-more.md K256, "The same with
+/// `SelectRows`"), where gpui-component's `DataTable` selects a column with
+/// Left and Right and the first or the last row with Home and End
+/// (`TableState::action_select_prev_col`, `action_select_first_column`):
+/// unbound, the keys keep the row.
+const TABLE_ROW_TABLE: &str = "NativeTableRow > DataTable";
+
 struct Claimed;
 
 impl Global for Claimed {}
@@ -129,7 +140,7 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps and the table's ends.
+    // counts the steps and the table's ends and row.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -161,7 +172,19 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
                 KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
             })
         });
-    claimed.chain(steps).chain(ends).collect()
+    let row = KeyBindingContextPredicate::parse(TABLE_ROW_TABLE)
+        .ok()
+        .map(Rc::new)
+        .into_iter()
+        .flat_map(|table| {
+            ["left", "right", "home", "end"]
+                .into_iter()
+                .map(move |key| {
+                    let action = Box::new(NoAction);
+                    KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
+                })
+        });
+    claimed.chain(steps).chain(ends).chain(row).collect()
 }
 
 /// Binds the keys of every context, once for the application. A control
@@ -221,6 +244,6 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys + 4));
+        assert!(matches!(bound, Ok(n) if n == keys + 8));
     }
 }

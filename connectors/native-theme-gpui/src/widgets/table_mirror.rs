@@ -402,12 +402,16 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
-    /// The table's state: `TableState::new` over the mirror of `source`;
+    /// The table's state: `TableState::new` over the mirror of `source`,
+    /// whose Left and Right stop at the row's ends and Up and Down at the
+    /// first and the last row, as Qt's do (kde-more.md K256; qtbase v6.12.1
+    /// `qtableview.cpp`, `QTableView::moveCursor`), where component's wrap
+    /// round (`TableState::loop_selection`);
     /// right to left scrolled to the application's first column that is not
     /// pinned.
     pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
         let mirror = Self::new(source, cx);
-        let mut state = TableState::new(mirror, window, cx);
+        let mut state = TableState::new(mirror, window, cx).loop_selection(false);
         Self::scroll_to_start(&mut state, cx);
         state
     }

@@ -222,14 +222,19 @@ impl Element for Layered {
 /// columns, so it is given none, and the place draws one round the room
 /// where asked ([`TablePlace::bordered`]).
 ///
-/// Right to left, with a column or a cell selected, Home moves to the
-/// application's first column, at the right, and End to its last, at the
-/// left (kde-more.md K256); component's Left and Right already move to the
-/// column at that side on the screen.
+/// Right to left, with a column or a cell selected, or nothing in a table
+/// that selects columns and not rows, Home moves to the application's
+/// first column, at the right, and End to its last, at the left
+/// (kde-more.md K256); component's Left and Right already move to the
+/// column at that side on the screen, and stop at the row's ends
+/// ([`TableMirror::state`]). In both directions, with a row selected, Left,
+/// Right, Home and End keep it, as they keep the row in Qt.
 pub struct TablePlace {
     rtl: bool,
     /// Whether Home and End move the current column or cell.
     ends: bool,
+    /// Whether a row is selected.
+    row: bool,
     columns: Pixels,
     /// The cell padding of a cell-selecting table's row headers, where it
     /// shows them.
@@ -251,11 +256,15 @@ impl TablePlace {
     ) -> Self {
         let table_state = state.read(cx);
         // component's Home and End move a column or a cell where one is
-        // selected, else a row (`TableState::action_select_first_column`).
-        let ends = matches!(
-            table_state.selection(),
-            TableSelection::Column(_) | TableSelection::Cell(..)
-        );
+        // selected, else a row where the table selects rows, else a column
+        // (`TableState::action_select_first_column`).
+        let selection = table_state.selection();
+        let ends = match selection {
+            TableSelection::Column(_) | TableSelection::Cell(..) => true,
+            TableSelection::None => !table_state.row_selectable && table_state.col_selectable,
+            TableSelection::Row(_) => false,
+        };
+        let row_selected = matches!(selection, TableSelection::Row(_));
         let mirror = table_state.delegate();
         mirror.place();
         let size = mirror.source().size(cx);
@@ -270,6 +279,7 @@ impl TablePlace {
         Self {
             rtl,
             ends: rtl && ends,
+            row: row_selected,
             columns: mirror.columns_width(cx),
             row_header: (table_state.cell_selectable && table_state.row_header)
                 .then(|| size.table_cell_padding()),
@@ -296,6 +306,7 @@ impl RenderOnce for TablePlace {
         let Self {
             rtl,
             ends,
+            row,
             columns,
             row_header,
             header,
@@ -376,6 +387,7 @@ impl RenderOnce for TablePlace {
         h_flex()
             .debug_selector(|| "native-table-place".into())
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
+            .when(row, |room| room.key_context(super::keys::TABLE_ROW))
             .size_full()
             .bg(theme.tokens.table)
             .when_some(ground, |room, ground| room.bg(ground))
