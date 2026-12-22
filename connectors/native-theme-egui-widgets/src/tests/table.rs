@@ -2854,9 +2854,15 @@ fn from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge() {
     use native_theme_egui::native_theme::Direction;
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let edge = fitting_edge(&theme);
-    // the suggested width and the view's: wider than the view at the suggested widths, the
-    // columns' own wider and still overflowing, then narrower and fitting
-    for (suggested, width, overflows) in [(30.0, 70.0, true), (50.0, 100.0, false)] {
+    // the suggested width and the view's, whether the columns overflow it at the suggested widths
+    // and at their own: wider than the view at the suggested widths, the columns' own wider and
+    // still overflowing, then narrower and fitting; fitting at the suggested widths and
+    // overflowing at their own (review H should-fix 6)
+    for (suggested, width, measured_over, overflows) in [
+        (30.0, 70.0, true, true),
+        (50.0, 100.0, true, false),
+        (10.0, 70.0, false, true),
+    ] {
         let sized = [tables::Column::auto_with_initial_suggestion(suggested); 2];
         for still in [false, true] {
             let case = format!("{suggested} in {width}, still {still}");
@@ -2870,9 +2876,10 @@ fn from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge() {
             let _ = lay(idle());
             // the first pass's titles, as the second's responses hold them
             let measured = lay(idle()).titles;
-            assert!(
+            assert_eq!(
                 measured[0].union(measured[1]).width() > width,
-                "{case}: wider than the view, measured"
+                measured_over,
+                "{case}: wider than the view, measured: {measured:?}"
             );
             let mut rights = Vec::new();
             for _ in 0..4 {

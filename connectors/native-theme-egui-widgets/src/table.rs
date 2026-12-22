@@ -487,7 +487,7 @@ fn show_themed<R>(
         // their right edge would hold at
         let laid_at = grown
             .and_then(|grown| match kept_rest {
-                Some((rest, view)) if across => {
+                Some((rest, view)) if across && scrolled.is_some() => {
                     let free = rest + room.width() - view - grown;
                     let mut held = rest.max(0.0) + room.width() - view - grown;
                     if let Some(unmade) = unmade {
@@ -496,8 +496,10 @@ fn show_themed<R>(
                     let shift = held.min(free.max(reach).max(0.0));
                     Some((shift, held - shift))
                 }
+                // the first pass at the columns' own widths, after a pass egui_extras measured
+                // them in or none
+                _ if across => None,
                 Some((rest, view)) => Some((rest + room.width() - view - grown, 0.0)),
-                None if across => None,
                 None => Some((-grown, 0.0)),
             })
             .filter(|(rest, cut)| rest.is_finite() && cut.is_finite() && *rest < room.width());
