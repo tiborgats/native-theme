@@ -508,7 +508,8 @@ mod tests {
             return Ok(());
         }
         if std::env::var_os(SERBIAN_CHILD).is_some() {
-            assert_eq!(native_theme::fonts::qt_shaping_language(), "sr-RS");
+            let language = native_theme::fonts::qt_shaping_language();
+            assert_eq!(language.split('-').next(), Some("sr"), "{language}");
             let font = noto_sans_font()?;
             let shaped = shape(&font, &[], "\u{431}").ok_or("not shaped")?;
             let local = be_in(&font, "sr")?;

@@ -1317,16 +1317,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (`QFontMetrics::size`, `fonts::qt_natural_width`), the tool button with
   `toolbar.button_label_spaces` advances of the space beside it, read in
   the face the text is asked in whatever the text
-  (`fonts::qt_space_advance`; K257, K258). Where that cannot be read, a
-  text takes its advance (a tool button's rounded up to a whole pixel),
-  and the space the face's own advance (rounded to a whole pixel, halves
-  up), which can be a few pixels off Qt's: under a
+  (`fonts::qt_space_advance`; K257, K258). Where the width cannot be read,
+  a text takes its advance (a tool button's rounded up to a whole pixel),
+  which can be a few pixels off Qt's: under a
   renderer whose paragraph is not iced's own, for a text with a glyph from
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font, a face
   with variation axes, whose varied outlines FreeType rounds in steps not
-  measured), and for a glyph the face lacks. A drop-down's, a tab's and a
+  measured), and for a glyph the face lacks. The space has causes of its
+  own, whatever the text: where the family asked for is not installed
+  (the face its text falls back to gives the space) or the core cannot
+  read the face (such a face as above), it is that face's own advance,
+  rounded to a whole pixel, halves up; under a renderer whose paragraph is
+  not iced's own, for a text that shows no glyph, and in a face without a
+  space glyph, no space stands beside the text at all, and the button is
+  two spaces narrower than Qt's (6 px at 10 pt in Noto Sans). A drop-down's, a tab's and a
   tool button's text is measured at the scale the `widgets::window_scale`
   round it states while it lays them out, and at 1 outside one. At 1 Qt hints the outlines lightly, so there a text holding a glyph
   FreeType's auto-hinter does not file under a Latin script (arrows, box

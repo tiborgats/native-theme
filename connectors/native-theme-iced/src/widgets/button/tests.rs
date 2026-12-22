@@ -1396,6 +1396,43 @@ fn a_text_tool_buttons_space_is_k258s_whatever_its_text() -> TestResult {
     Ok(())
 }
 
+/// A kde-breeze text-only tool button at 10 pt whose label is asked in a
+/// family no face of the font system has, an iced `text` (a
+/// [`TextLine`]'s font takes the platform's substitute for a missing
+/// family), takes its text's own width rounded up and two of the fallback
+/// face's own space rounded to a whole pixel, halves up, beside it, and 6
+/// a side: a whole width whose text and 12 leave twice a whole number; at
+/// scales 1, 1.25 and 2.
+#[test]
+fn a_text_tool_buttons_space_in_a_family_not_installed_is_whole() -> TestResult {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    let size = crate::widgets::drop_down::text_size(&style).ok_or("no size")?;
+    for scale in [1.0_f32, 1.25, 2.0] {
+        let label = iced_widget::text("Second")
+            .font(iced_core::Font::with_name("No Such Family"))
+            .size(size);
+        let button = Button::new(&r, ButtonKind::Toolbar, label)?.on_press_maybe(Some(()));
+        let window = Window::new(
+            crate::widgets::window_scale(Some(scale), framed(button)),
+            SIZE,
+        )?;
+        let button = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no button")?;
+        let mut leaf = button;
+        while let Some(child) = leaf.children().next() {
+            leaf = child;
+        }
+        let (width, text) = (button.bounds().width, leaf.bounds().width);
+        assert_eq!(width, width.ceil(), "at {scale}: the button's width whole");
+        let spaces = (width - 12.0 - text) / 2.0;
+        assert_eq!(spaces, spaces.round(), "at {scale}: {text} in {width}");
+    }
+    Ok(())
+}
+
 /// A kde-breeze text-only tool button given less room than its text and
 /// spaces takes no more than the room: the label's box, the text and the
 /// spaces, is as wide as the limits leave it, the text in its middle.
@@ -1470,6 +1507,31 @@ fn a_tool_buttons_label_that_is_no_text_is_drawn() -> TestResult {
     let shot = window.shot(1.0);
     let drawn = count(&window, &shot, Color::from_rgb8(0xff, 0, 0));
     assert!((14 * 14..=16 * 16).contains(&drawn), "{drawn} pixels");
+    Ok(())
+}
+
+/// A kde-breeze tool button whose label is a `row` of two svgs keeps the
+/// row's own box and draws both: the row is laid out as its own node, not
+/// in its first child's, 32 x 16 in red.
+#[test]
+fn a_tool_buttons_row_label_is_drawn() -> TestResult {
+    let r = kde();
+    let square = || {
+        iced_widget::svg(svg::Handle::from_memory(SQUARE.as_bytes()))
+            .width(Length::Fixed(16.0))
+            .height(Length::Fixed(16.0))
+    };
+    let label = iced_widget::row![square(), square()];
+    let button: Ours = Button::new(&r, ButtonKind::Toolbar, label)?.on_press_maybe(Some(()));
+    let mut window = Window::new(framed(button), SIZE)?;
+    let row = with_children(Layout::new(&window.node), 2).ok_or("no row of two")?;
+    assert_eq!(row.bounds().size(), Size::new(32.0, 16.0), "the row's box");
+    let shot = window.shot(1.0);
+    let drawn = count(&window, &shot, Color::from_rgb8(0xff, 0, 0));
+    assert!(
+        (2 * 14 * 14..=2 * 16 * 16).contains(&drawn),
+        "{drawn} pixels"
+    );
     Ok(())
 }
 
