@@ -2104,6 +2104,8 @@ struct Setup {
     salt: Option<&'static str>,
     /// Whether a label stands before the table.
     label: bool,
+    /// `TableBuilder::vscroll`.
+    vscroll: Option<bool>,
 }
 
 /// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
@@ -2129,6 +2131,10 @@ fn laid_as(
         if reset {
             look.reset(&builder);
         }
+        let builder = match setup.vscroll {
+            Some(vscroll) => builder.vscroll(vscroll),
+            None => builder,
+        };
         look.columns(builder.auto_shrink(false), columns)
             .header(look.header_height(), |mut row| {
                 look.each_col(&mut row, 2, |row, i| {
@@ -2496,6 +2502,147 @@ fn from_right_to_left_the_remainder_gives_up_what_a_column_takes() {
         assert_eq!(titles[1].left(), before.0[1].left(), "the left edge");
         assert_eq!(Some(widths), ltr_held.last().map(|(_, w)| w), "held");
     }
+}
+
+/// From right to left a column that takes the room the others leave is shared out as
+/// egui_extras shares it from left to right whether the table scrolls or not
+/// (`TableBuilder::vscroll`): egui_extras sets the scroll bar's allowance aside where it does,
+/// the bar hidden or not, and nothing where it does not (review E must-fix 1).
+#[test]
+fn from_right_to_left_the_rest_is_shared_whether_the_table_scrolls() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut shared = Vec::new();
+    for vscroll in [None, Some(false)] {
+        let setup = Setup {
+            vscroll,
+            ..Setup::default()
+        };
+        let widths = |direction: Direction| {
+            let table = Mirrored::set_up(&theme, direction, columns, Some(300.0), setup);
+            (0..4).map(|_| table.laid(idle()).1).collect::<Vec<_>>()
+        };
+        let rtl = widths(Direction::Rtl);
+        assert_eq!(rtl, widths(Direction::Ltr), "{vscroll:?}");
+        shared.push(rtl.last().and_then(|w| w.get(1).copied()));
+    }
+    assert_ne!(shared.first(), shared.last(), "no allowance: {shared:?}");
+}
+
+/// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
+/// passes: its titles and the columns' inner widths, in the application's order.
+fn settled(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    view: f32,
+) -> ([egui::Rect; 2], Vec<f32>) {
+    passed(ctx, columns, view, 4)
+}
+
+/// [`settled`] after `passes` passes.
+fn passed(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    view: f32,
+    passes: usize,
+) -> ([egui::Rect; 2], Vec<f32>) {
+    let mut out = ([egui::Rect::NOTHING; 2], Vec::new());
+    for _ in 0..passes {
+        let _ = pass(ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            out = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    laid_as(ui, columns, Setup::default(), false)
+                })
+                .inner;
+        });
+    }
+    out
+}
+
+/// The window's right edge in `ctx`, where [`settled`] lays the view.
+fn window_right(ctx: &egui::Context) -> f32 {
+    let mut right = 0.0;
+    let _ = pass(ctx, idle(), |ui| {
+        right = ui.available_rect_before_wrap().right();
+    });
+    right
+}
+
+/// From right to left a column that takes the room the others leave is shared out of the view
+/// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
+/// the view widens from one its least width overflowed, and after another theme, with another
+/// scroll bar, is installed (review E must-fix 1 (b), (c)).
+#[test]
+fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder().clip(true).at_least(120.0),
+    ];
+    let run = |direction: Direction| {
+        let kde = NtTheme::preset(Preset::KdeBreeze);
+        let ctx = installed_atlas(&atlas_of(&kde, |c| c.with_direction(direction)));
+        let narrow = settled(&ctx, columns, 150.0);
+        let wide = settled(&ctx, columns, 400.0);
+        let adwaita = NtTheme::preset(Preset::Adwaita);
+        atlas_of(&adwaita, |c| c.with_direction(direction)).install(&ctx);
+        let other = settled(&ctx, columns, 400.0);
+        (narrow, wide, other, window_right(&ctx))
+    };
+    let (narrow, wide, other, right) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide, ltr_other, ltr_right) = run(Direction::Ltr);
+    assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
+    assert_eq!(wide.1, ltr_wide.1, "widened");
+    assert_eq!(other.1, ltr_other.1, "in the other theme");
+    assert_ne!(wide.1.get(1), other.1.get(1), "the themes set aside alike");
+    // the first column as far in from the view's right edge as from its left left to right
+    for ((titles, _), (ltr, _)) in [(wide, ltr_wide), (other, ltr_other)] {
+        let inset = ltr[0].left() - (ltr_right - 400.0);
+        assert_eq!(right - titles[0].right(), inset, "the right edge");
+    }
+}
+
+/// From right to left a column that takes the room the others leave, saved with the `serde`
+/// feature and read back when the application starts again in a narrower view, is shared out
+/// of that view as egui_extras shares it from left to right (review E must-fix 1 (a)).
+#[cfg(feature = "serde")]
+#[test]
+fn from_right_to_left_the_rest_follows_the_view_after_a_restart() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let started =
+        |direction: Direction| installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let before = started(Direction::Rtl);
+    let _ = settled(&before, columns, 400.0);
+    // the scope [`settled`] lays the table in
+    let mut keep = egui::Id::NULL;
+    let _ = pass(&before, idle(), |ui| {
+        let room = ui.available_rect_before_wrap();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            keep = tables::keep_id(ui, None);
+        });
+    });
+    let after = started(Direction::Rtl);
+    tables::carried(&before, &after, keep).map_err(|e| e.to_string())?;
+    let ltr = started(Direction::Ltr);
+    // from the first pass on
+    for n in 0..4 {
+        let (_, rtl) = passed(&after, columns, 300.0, 1);
+        let (_, ltr) = passed(&ltr, columns, 300.0, 1);
+        assert_eq!(rtl, ltr, "pass {n}");
+    }
+    Ok(())
 }
 
 /// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the

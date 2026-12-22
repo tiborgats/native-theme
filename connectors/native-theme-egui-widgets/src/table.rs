@@ -146,16 +146,23 @@ impl<'a> Table<'a> {
         };
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
-        // what the table keeps of its columns, keyed as egui_extras keys its widths: by the
-        // scope id and the salt (`TableBuilder::reset`), so that it stays where widgets come and
-        // go before the table
-        let keep = ui.scope_id().with("native_theme_table").with(id_salt);
+        let keep = keep_id(ui, id_salt);
         let enabled = ui.is_enabled();
         scope::open(ui, Role::List, enabled, |ui| {
             show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)
         })
     }
 }
+
+/// The id a table in `ui` with `id_salt` keeps its columns by, keyed as egui_extras keys its
+/// widths: by the scope id and the salt (`TableBuilder::reset`), so that it stays where widgets
+/// come and go before the table.
+pub(crate) fn keep_id(ui: &egui::Ui, id_salt: Option<egui::IdSalt>) -> egui::Id {
+    ui.scope_id().with("native_theme_table").with(id_salt)
+}
+
+#[cfg(all(test, feature = "serde"))]
+pub(crate) use resize::carried;
 
 /// What the application gave a [`Table`] that its builder takes.
 #[derive(Clone, Copy)]
@@ -473,7 +480,7 @@ fn show_themed<R>(
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
-                let mut waits = sizes.read(&laid, look.width);
+                let mut waits = sizes.read(&laid, (look.width, column.width));
                 if rtl {
                     waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
                 }
@@ -1482,25 +1489,30 @@ impl Look {
             .is_some()
             .then(|| (body.widths().to_vec(), body.max_rect().left()));
         let ui = body.ui_mut();
+        // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
+        let room = ui.max_rect();
+        let sticks_out = room.left() < self.inside.left() - 0.5;
+        let out = if sticks_out {
+            f32::from(ui.visuals().table.cell_margin.right)
+        } else {
+            0.0
+        };
+        let bar = (self.inside.right() + out - room.right()).max(0.0);
+        self.bar.set(bar);
         if let Some((widths, left)) = laid {
+            let margin = ui.visuals().table.cell_margin.sum().x;
             self.laid.replace(Some(resize::Laid {
                 widths,
                 left,
                 top: ui.cursor().top(),
                 clip: ui.clip_rect(),
-                margin: ui.visuals().table.cell_margin.sum().x,
+                margin,
+                out: if sticks_out { margin } else { 0.0 },
+                bar,
+                allocated: ui.spacing().scroll.allocated_width(),
                 sizing: ui.is_sizing_pass(),
             }));
         }
-        // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
-        let room = ui.max_rect();
-        let out = if room.left() < self.inside.left() - 0.5 {
-            f32::from(ui.visuals().table.cell_margin.right)
-        } else {
-            0.0
-        };
-        self.bar
-            .set((self.inside.right() + out - room.right()).max(0.0));
         ui.visuals_mut().table.column_stroke = self.column;
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
