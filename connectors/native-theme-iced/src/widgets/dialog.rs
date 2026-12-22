@@ -17,6 +17,7 @@ use native_theme::icons::IconSet;
 use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke, WidgetState};
 
 use super::appear::{Appear, Comings};
+use super::baseline::NOISE;
 use super::boxes::close_icon_button;
 use super::button::{Button, ButtonKind, Icon};
 use super::scroll::{Scroll, scroll};
@@ -199,6 +200,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
+/// The panel stands half the room it leaves in from each edge in whole
+/// pixels, the half rounded up, and the title beside the close button
+/// half the header's room left below its top, the odd pixel above it, as
+/// Kirigami's (kde-more.md K269).
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
@@ -437,6 +442,30 @@ fn mirrored(node: &layout::Node) -> layout::Node {
 }
 
 /// Whether the content laid out at `body` is higher than its view.
+/// How far in a panel stands where its room is `spare` larger than it, one
+/// way: half of it in whole logical pixels, the half rounded up (towards
+/// the larger place), as Kirigami's `Dialog` stands at
+/// `Math.round((parent − size) / 2)` (kde-more.md K269); none where the
+/// room is not larger.
+pub(super) fn kirigami_middle(spare: f32) -> f32 {
+    (spare / 2.0 + 0.5 + NOISE).floor().max(0.0)
+}
+
+/// How far down a part stands in a room `spare` higher than it: half of it
+/// in whole logical pixels, the odd one above the part where `odd_above`,
+/// as Kirigami's dialog title beside its close button (K269: 25 high beside
+/// 34, 5 above it and 4 below), else below it; none where the room is not
+/// higher.
+pub(super) fn middle_down(spare: f32, odd_above: bool) -> f32 {
+    let half = spare / 2.0;
+    let down = if odd_above {
+        (half - NOISE).ceil()
+    } else {
+        (half + NOISE).floor()
+    };
+    down.max(0.0)
+}
+
 fn scrolls(body: Layout<'_>) -> bool {
     body.children().next().is_some_and(|view| {
         let height = view.bounds().height;
@@ -588,24 +617,25 @@ where
                 width - pad.right - part
             }
         };
-        let beside_top = |part: f32| {
-            let room = head - above.y();
-            above.top + ((room - part) / 2.0).floor()
+        // A part centred down the header in whole pixels: the title with
+        // the odd one above it, the close button with it below.
+        let beside_top = |part: f32, odd_above: bool| {
+            above.top + middle_down(head - above.y() - part, odd_above)
         };
         let title_at = Point::new(
             across(above, title.size().width, true),
-            beside_top(title.size().height),
+            beside_top(title.size().height, true),
         );
         let close_at = Point::new(
             across(above, close.size().width, false),
-            beside_top(close.size().height),
+            beside_top(close.size().height, false),
         );
         let footer_at = Point::new(
             across(below, footer.size().width, false),
             height - foot + below.top,
         );
         let footer = if look.rtl { mirrored(&footer) } else { footer };
-        let middle = |room: f32, panel: f32| ((room - panel) / 2.0).floor().max(0.0);
+        let middle = |room: f32, panel: f32| kirigami_middle(room - panel);
         layout::Node::with_children(
             Size::new(width, height),
             vec![

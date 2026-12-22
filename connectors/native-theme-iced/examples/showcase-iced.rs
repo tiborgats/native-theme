@@ -61,10 +61,9 @@
 
 use iced::advanced::graphics::text::cosmic_text::{self, Fallback, fontdb};
 use iced::widget::{
-    button, canvas, center, checkbox, column, container, grid, markdown, mouse_area, opaque,
-    pane_grid, pick_list, progress_bar, qr_code, radio, rich_text, row, rule, scrollable, slider,
-    space, span, stack, svg, table, text, text_editor, text_input, toggler, tooltip,
-    vertical_slider,
+    button, canvas, checkbox, column, container, grid, markdown, mouse_area, opaque, pane_grid,
+    pick_list, progress_bar, qr_code, radio, rich_text, row, rule, scrollable, slider, space, span,
+    stack, svg, table, text, text_editor, text_input, toggler, tooltip, vertical_slider,
 };
 use iced::{Color, Element, Fill, Length, Padding, Theme};
 // The page tabs' menu and the Extra page's are iced_aw's `MenuBar`.
@@ -3756,7 +3755,13 @@ fn view(state: &State) -> Element<'_, Message> {
     let page: Element<'_, Message> = match state.overlay {
         // No backdrop: the model states none, so the window stays as it is
         // under the dialog, and `opaque` keeps the pointer off it.
-        Some(overlay) => stack![window, opaque(center(dialog(state, overlay)))].into(),
+        Some(overlay) => stack![
+            window,
+            opaque(native_theme_iced::widgets::dialog_middle(dialog(
+                state, overlay
+            )))
+        ]
+        .into(),
         None => window.into(),
     };
     let page = match CLI_ARGS.get() {
@@ -13449,7 +13454,10 @@ fn palette_groups(state: &State) -> Vec<(&'static str, Vec<PaletteEntry>)> {
 /// `icons.sizes.small`; its body in `dialog.body`'s colour; filled
 /// with `dialog.panel.fill`, framed by `dialog.panel.stroke`, padded by
 /// [`dialog_padding`], `dialog.panel.max_size[0]` wide and at least
-/// `dialog.panel.min_size[0]` wide and `dialog.panel.min_size[1]` tall.
+/// `dialog.panel.min_size[0]` wide and `dialog.panel.min_size[1]` tall; the
+/// title and the close button in `native_theme_iced::widgets::dialog_header`
+/// and the panel placed by `native_theme_iced::widgets::dialog_middle`, in
+/// whole pixels as Kirigami's (kde-more.md K269).
 fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
@@ -13478,14 +13486,13 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     // The title in `dialog.title`, in its colour where the theme states
     // one (`native_theme_iced::dialog_title_font_color`), else in the colour iced
     // gives text in the dialog's container.
-    let head = row![
+    let head = native_theme_iced::widgets::dialog_header(
+        r,
         text(title)
             .text(&r.dialog.title, &r.typography)
             .color_maybe(native_theme_iced::dialog_title_font_color(r).ok()),
-        space().width(Fill),
         close,
-    ]
-    .align_y(iced::Center);
+    );
     let padding = dialog_padding(state);
     let floor = |least: Option<f32>, across: f32| {
         least.map_or(Length::Shrink, |least| {

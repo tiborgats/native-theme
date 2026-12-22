@@ -590,7 +590,10 @@ let controls: Column<'_, Message> = column![
 - `widgets::Dialog` — a dialog over the window it belongs to, put at the root
   of the view: the window dimmed by `colors.scrim`, over it `dialog.panel` in
   the middle with a title, the content, which scrolls where it has no room,
-  and a row of buttons. It is as wide as its widest part where
+  and a row of buttons. The panel stands half the room it leaves in from
+  each edge in whole pixels, the half rounded up, and the title beside the
+  close button half the header's room left down, the odd pixel above it, as
+  Kirigami's (K269). It is as wide as its widest part where
   `dialog.width_from_content` says so, inside the panel's least and greatest
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
@@ -622,6 +625,14 @@ let controls: Column<'_, Message> = column![
   the window, beside its content. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
+- `dialog_middle(panel)`, `dialog_header(r, title, close)` — where an
+  application's own dialog stands as `widgets::Dialog` does (K269): the
+  panel in the middle of all its room at `Math.round((room − size) / 2)`
+  each way, a whole pixel with the half rounded up, where iced's
+  centring leaves it on the half; the title at the header's leading end
+  and the close button at its trailing one, from right to left where the
+  theme's direction is, each centred down the higher of the two in whole
+  pixels, the title with the odd pixel above it, the button with it below.
 - `tool_item(item)` — an item of a tool bar's row: as high as the row where
   the row's height is `Fill`, the item at its own height half the room left
   down in whole pixels, the odd one below it, as Qt places a tool button

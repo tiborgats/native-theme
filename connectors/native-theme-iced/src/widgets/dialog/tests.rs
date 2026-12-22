@@ -863,6 +863,69 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
     Ok(())
 }
 
+/// The panel's bounds and the title's of kde-breeze's dialog of a content
+/// `content` high and wide, titled "Title", with OK and Cancel and its
+/// close button, open in a window of `window`, under a
+/// [`crate::widgets::window_scale`] of `scale`.
+fn placed(
+    content: f32,
+    window: Size,
+    scale: f32,
+) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    use crate::widgets::text_field::tests::Window;
+    let r = kde();
+    let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
+        Ok(Button::new(&r, kind, text(label))?.on_press_maybe(Some(())))
+    };
+    let base = Space::new().width(Length::Fill).height(Length::Fill);
+    let body = Space::new().width(content).height(content);
+    let dialog = Dialog::new(&r, base, body)?
+        .title("Title")
+        .footer([
+            button(ButtonKind::Default, "OK")?,
+            button(ButtonKind::Plain, "Cancel")?,
+        ])
+        .on_dismiss(())
+        .open(true);
+    let window = Window::new(crate::widgets::window_scale(Some(scale), dialog), window)?;
+    let panel = Layout::new(&window.node)
+        .children()
+        .nth(1)
+        .ok_or("no panel")?;
+    let title = panel.children().nth(1).ok_or("no title")?;
+    Ok((panel.bounds(), title.bounds()))
+}
+
+/// Kirigami's dialog stands at `Math.round((window − panel) / 2)` each way,
+/// a whole pixel, the half rounded up, and its title, 25 high beside the
+/// close button's 34 at 10 pt, 13 below the panel's top, the odd pixel of
+/// the 9 left above it (K269): in windows one pixel apart each way, so that
+/// the room left is odd in one of them, at scales 1 and 2.
+#[test]
+fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
+    let mut odd = [false; 2];
+    for scale in [1.0, 2.0] {
+        for (width, height) in [(400.0, 300.0), (401.0, 301.0)] {
+            let window = Size::new(width, height);
+            let (panel, title) = placed(101.0, window, scale)?;
+            let what = format!("{width} x {height} at {scale}: {panel:?}");
+            let ways = [
+                (panel.x, width, panel.width),
+                (panel.y, height, panel.height),
+            ];
+            for ((at, room, size), odd) in ways.into_iter().zip(odd.iter_mut()) {
+                let spare = room - size;
+                *odd |= spare % 2.0 == 1.0;
+                assert_eq!(at, ((spare + 1.0) / 2.0).floor(), "{what}");
+            }
+            assert_eq!(title.height, 25.0, "{what}");
+            assert_eq!(title.y - panel.y, 13.0, "{what}: the title {title:?}");
+        }
+    }
+    assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
 /// The close button under the pointer changes itself alone: nothing of the
 /// header or the panel moves.
 #[test]

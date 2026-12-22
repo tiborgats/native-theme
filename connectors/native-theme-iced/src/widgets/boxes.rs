@@ -2,8 +2,9 @@
 //! [`tool_bar`], [`card`] and [`dialog`], each the part's
 //! [`part_box`] (its shadows, fill, stroke and corners) with the content
 //! padded inside its stroke and in its text colour; [`tool_item`], an item
-//! of a tool bar's row; and [`close_button`], a flat button with the
-//! theme's close icon.
+//! of a tool bar's row; [`dialog_middle`] and [`dialog_header`], a dialog
+//! panel's place and its title's; and [`close_button`], a flat button with
+//! the theme's close icon.
 
 use iced_core::{Element, Padding, Theme, image, svg};
 use iced_widget::container;
@@ -222,6 +223,49 @@ where
     )
 }
 
+/// `panel` in the middle of all the room it is given, as Kirigami's dialog
+/// stands in its window: half the room it leaves in from each edge, in
+/// whole logical pixels, the half rounded up (`Math.round((room − size) /
+/// 2)`, kde-more.md K269), where iced's centring stands it on the half.
+/// For a [`dialog`] panel of the application's own over its window;
+/// [`super::Dialog`] places its panel so itself.
+pub fn dialog_middle<'a, Message, Renderer>(
+    panel: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(placed::Placed {
+        parts: vec![panel.into()],
+        rule: placed::Rule::Middle,
+    })
+}
+
+/// A dialog's header row across its width: `title` at its leading end and
+/// `close` (a [`close_button`]) at its trailing one, from right to left
+/// where `r`'s direction is, each centred down the higher of the two in
+/// whole logical pixels: the title with the odd pixel above it, as
+/// Kirigami's beside its close button (kde-more.md K269: 25 high beside
+/// 34, 5 below the row's top, not 4.5), the close button with it below.
+/// [`super::Dialog`] lays its header so itself.
+pub fn dialog_header<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    title: impl Into<Element<'a, Message, Theme, Renderer>>,
+    close: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(placed::Placed {
+        parts: vec![title.into(), close.into()],
+        rule: placed::Rule::Header {
+            rtl: r.context.direction == native_theme::Direction::Rtl,
+        },
+    })
+}
+
 /// A flat button ([`ButtonKind::Flat`]) showing the theme's close icon,
 /// sending `on_press`: for a card's or a dialog's head. Where the theme's
 /// icon set is a freedesktop theme that has both, the icon is
@@ -277,6 +321,7 @@ where
     Ok(Some(button.over_icon(over)))
 }
 
+mod placed;
 #[cfg(test)]
 mod tests;
 mod tool;

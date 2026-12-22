@@ -408,3 +408,68 @@ fn an_icon_size_the_scale_takes_out_of_range_is_reported() -> TestResult {
     );
     Ok(())
 }
+
+/// A panel in [`dialog_middle`] stands at `Math.round((room − size) / 2)`
+/// each way, the half rounded up, as Kirigami's dialog (K269: x 304.5 →
+/// 305, 303.5 → 304; y 240.5 → 241): K255's 192 x 119 panel in windows of
+/// 800 x 600, 801 x 601 and 799 x 599, under a
+/// [`crate::widgets::window_scale`] of 1 and of 2.
+#[test]
+fn dialog_middle_rounds_the_half_up() -> TestResult {
+    for scale in [1.0, 2.0] {
+        for (window, at) in [
+            (Size::new(800.0, 600.0), (304.0, 241.0)),
+            (Size::new(801.0, 601.0), (305.0, 241.0)),
+            (Size::new(799.0, 599.0), (304.0, 240.0)),
+        ] {
+            let panel = Space::new().width(192.0).height(119.0);
+            let middle = crate::widgets::window_scale(Some(scale), dialog_middle(panel));
+            let window_box = Window::new(middle, window)?;
+            let panel = Layout::new(&window_box.node)
+                .children()
+                .next()
+                .ok_or("no panel")?
+                .bounds();
+            assert_eq!((panel.x, panel.y), at, "{window:?} at {scale}");
+        }
+    }
+    Ok(())
+}
+
+/// [`dialog_header`]'s title, 25 high beside a 34 high close button, stands
+/// 5 below the row's top, the odd pixel above it (K269: y 13 in a header
+/// padded 8), at its leading end; the button at the top, at the trailing
+/// end; a button 25 high beside a title 34 high stands 4 down, the odd
+/// pixel below it; from right to left the two change ends; at scales 1
+/// and 2.
+#[test]
+fn dialog_headers_title_has_the_odd_pixel_above() -> TestResult {
+    for scale in [1.0, 2.0] {
+        for rtl in [false, true] {
+            let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            if rtl {
+                r.context.direction = native_theme::Direction::Rtl;
+            }
+            for (title, close, want) in [(25.0, 34.0, (5.0, 0.0)), (34.0, 25.0, (0.0, 4.0))] {
+                let header = dialog_header(
+                    &r,
+                    Space::new().width(40.0).height(title),
+                    Space::new().width(34.0).height(close),
+                );
+                let header: El<'_> = crate::widgets::window_scale(Some(scale), header);
+                let window = Window::new(header, Size::new(200.0, 100.0))?;
+                let row = Layout::new(&window.node);
+                let mut parts = row.children().map(|part| part.bounds());
+                let (Some(title), Some(close)) = (parts.next(), parts.next()) else {
+                    return Err("no title and close button".into());
+                };
+                let what = format!("rtl {rtl} at {scale}");
+                assert_eq!(row.bounds().height, 34.0, "{what}");
+                assert_eq!((title.y, close.y), want, "{what}");
+                let (title_x, close_x) = if rtl { (160.0, 0.0) } else { (0.0, 166.0) };
+                assert_eq!((title.x, close.x), (title_x, close_x), "{what}");
+            }
+        }
+    }
+    Ok(())
+}

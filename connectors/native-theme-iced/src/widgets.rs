@@ -55,7 +55,9 @@ mod tooltip;
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
 pub use appear::transitions_unmapped;
-pub use boxes::{card, close_button, dialog, status_bar, tool_bar, tool_item};
+pub use boxes::{
+    card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,
+};
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
