@@ -697,6 +697,126 @@ fn the_icon_room_adds_to_a_row_with_an_icon() -> TestResult {
     Ok(())
 }
 
+/// A button labelled `label` and after it the widget `add` lays, in a wrapping row `width` wide,
+/// from right to left where `rtl`, three passes from `time` on: the button's, the widget's and
+/// the row's rectangles in the last.
+fn after_a_button(
+    ctx: &egui::Context,
+    time: &mut f64,
+    (width, rtl): (f32, bool),
+    label: &str,
+    add: &dyn Fn(&mut egui::Ui) -> egui::Rect,
+) -> (egui::Rect, egui::Rect, egui::Rect) {
+    let mut shown = (
+        egui::Rect::NOTHING,
+        egui::Rect::NOTHING,
+        egui::Rect::NOTHING,
+    );
+    for _ in 0..3 {
+        *time += 1.0;
+        let _ = pass(ctx, at(*time), |ui| {
+            ui.set_max_width(width);
+            let layout = if rtl {
+                egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+            } else {
+                egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+            };
+            ui.with_layout(layout, |ui| {
+                let room = ui.max_rect();
+                let button = ui.add(Button::new(label)).rect;
+                shown = (button, add(ui), room);
+            });
+        });
+    }
+    shown
+}
+
+/// Where the widget `add` lays in a wrapping row after a button is wrong by its least width:
+/// while the line leaves it room for its text on one line it keeps the button's line, as the
+/// row narrows and the button's label grows; where the line leaves it less than 100 past the
+/// button, more than its widest word and less than its one line of text, it starts the next
+/// line, whichever line it stood on in the pass before, a row 100 wide too, where its text was
+/// wrapped to the row; both ways.
+fn wrapped_by_least(ctx: &egui::Context, add: &dyn Fn(&mut egui::Ui) -> egui::Rect) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut time = 0.0;
+    for rtl in [false, true] {
+        for (width, label) in [(400.0, "Open"), (390.0, "Open"), (390.0, "Open the file")] {
+            let (button, laid, room) = after_a_button(ctx, &mut time, (width, rtl), label, add);
+            let inside = laid.left() >= room.left() - 0.5 && laid.right() <= room.right() + 0.5;
+            if (laid.top() - button.top()).abs() >= 2.0 || !inside {
+                wrong.push(format!(
+                    "{rtl} {width} {label:?}: {laid:?} beside {button:?}"
+                ));
+            }
+        }
+        // the button's line taken up to the button's far edge
+        let long = "Open the file at once";
+        let (button, _, room) = after_a_button(ctx, &mut time, (400.0, rtl), long, add);
+        let taken = if rtl {
+            room.right() - button.left()
+        } else {
+            button.right() - room.left()
+        };
+        let narrow = taken + 100.0;
+        for before in [400.0, 100.0] {
+            let _ = after_a_button(ctx, &mut time, (before, rtl), long, add);
+            let (button, laid, room) = after_a_button(ctx, &mut time, (narrow, rtl), long, add);
+            let inside = laid.left() >= room.left() - 0.5 && laid.right() <= room.right() + 0.5;
+            if laid.top() <= button.bottom() || !inside {
+                wrong.push(format!(
+                    "{rtl} {narrow} after {before}: {laid:?} after {button:?} in {room:?}"
+                ));
+            }
+        }
+    }
+    wrong
+}
+
+/// A side bar and an expander in a wrapping row are wrapped by their least width, not by the
+/// room their line left them in the pass before (review egui-next-K, should 1 and minor 2): the
+/// side bar's widest row with its text on one line, drawn by kde-breeze and as egui's own rows
+/// (a theme whose side bar lengths fail), the expander's header drawn by kde-breeze and as
+/// egui's own (a theme that states no expander's lengths).
+#[test]
+fn a_side_bar_and_an_expander_in_a_wrapping_row_are_wrapped_by_their_least_width() -> TestResult {
+    let side_bar = |ui: &mut egui::Ui| {
+        let side = Sidebar::new("pages")
+            .section("Settings of the desktop")
+            .item(SidebarItem::new("General").selected(true))
+            .item(SidebarItem::new("Network"));
+        side.show(ui).response.rect
+    };
+    let expander = |ui: &mut egui::Ui| {
+        Expander::new("Details of the desktop")
+            .show(ui, |_| ())
+            .header_response
+            .rect
+    };
+    let breeze = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let stock = adjusted(|r| r.sidebar.icon_inset = Some(f32::INFINITY))?;
+    let bare = adjusted(|r| {
+        let e = &mut r.expander;
+        (e.arrow_side, e.arrow_gap, e.content_indent, e.frame_enabled) = (None, None, None, None);
+    })?;
+    let cases: [(&str, &egui::Context, &dyn Fn(&mut egui::Ui) -> egui::Rect); 4] = [
+        ("side bar", &breeze, &side_bar),
+        ("egui's side bar", &stock, &side_bar),
+        ("expander", &breeze, &expander),
+        ("egui's expander", &bare, &expander),
+    ];
+    let mut wrong = Vec::new();
+    for (name, ctx, add) in cases {
+        wrong.extend(
+            wrapped_by_least(ctx, add)
+                .into_iter()
+                .map(|w| format!("{name}, {w}")),
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// `sidebar.item_gap` stands between two rows (kde-breeze states 0, K167; a gap of 7 here).
 #[test]
 fn the_item_gap_stands_between_rows() -> TestResult {

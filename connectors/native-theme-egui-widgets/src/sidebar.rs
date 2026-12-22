@@ -195,10 +195,13 @@ impl<'a> Sidebar<'a> {
             }
             (_, Some(_), _) => scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                 // egui's own rows, as wide as their contents
-                let laid = ui.vertical(|ui| self.stock(ui, moved)).inner;
-                (laid, laid.0.width())
+                let (rect, clicked, widest) = ui.vertical(|ui| self.stock(ui, moved)).inner;
+                ((rect, clicked), widest)
             }),
-            (_, None, _) => self.stock(ui, moved),
+            (_, None, _) => {
+                let (rect, clicked, _) = self.stock(ui, moved);
+                (rect, clicked)
+            }
         };
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         if clicked.is_some() {
@@ -274,14 +277,26 @@ impl<'a> Sidebar<'a> {
     }
 
     /// The rows as egui's own selectable `Button`s and its `Label` in the heading's place: their
-    /// rectangle, and the item clicked.
-    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (egui::Rect, Option<usize>) {
+    /// rectangle, the item clicked, and the widest row's width with its text on one line (egui's
+    /// `Response::intrinsic_size`), which the room the rows were laid in does not change.
+    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (egui::Rect, Option<usize>, f32) {
         let mut clicked = None;
         let mut index: usize = 0;
         let mut all: Option<egui::Rect> = None;
+        let mut widest: f32 = 0.0;
+        let mut whole = |response: &egui::Response| {
+            let width = response
+                .intrinsic_size()
+                .map_or(response.rect.width(), |size| size.x);
+            widest = widest.max(width);
+        };
         for entry in self.entries {
             let rect = match entry {
-                Entry::Section(words) => ui.label(words).rect,
+                Entry::Section(words) => {
+                    let response = ui.label(words);
+                    whole(&response);
+                    response.rect
+                }
                 Entry::Item(item) => {
                     let mut atoms = egui::Atoms::new(item.text.clone());
                     if let Some(icon) = item.icon {
@@ -291,6 +306,7 @@ impl<'a> Sidebar<'a> {
                     // the side bar is the Tab stop, not its rows
                     let response = ui.add(row.sense(egui::Sense::CLICK));
                     speak(&response, &item.text, item.selected);
+                    whole(&response);
                     if response.clicked() {
                         clicked = Some(index);
                     }
@@ -304,7 +320,7 @@ impl<'a> Sidebar<'a> {
             all = Some(all.map_or(rect, |all| all.union(rect)));
         }
         let empty = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
-        (all.unwrap_or(empty), clicked)
+        (all.unwrap_or(empty), clicked, widest)
     }
 }
 
