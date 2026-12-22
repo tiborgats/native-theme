@@ -1679,10 +1679,14 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
         Self::ROWS.len()
     }
 
+    /// Each column component's default width, 100 (`table/column.rs`,
+    /// `Column`'s `Default`), as Qt's default section is 100 wide
+    /// (qtbase v6.12.1 `qcommonstyle.cpp`,
+    /// `PM_HeaderDefaultSectionSizeHorizontal`, which Breeze 6.8.4 leaves).
     fn column(&self, col_ix: usize, _cx: &App) -> Column {
         Self::COLUMNS
             .get(col_ix)
-            .map(|name| Column::new(*name, *name).width(px(110.)))
+            .map(|name| Column::new(*name, *name))
             .unwrap_or_default()
     }
 
