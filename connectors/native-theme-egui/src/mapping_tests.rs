@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 340, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 992, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 341, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 993, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -426,7 +426,7 @@ fn verdict_totals_match_the_specification() {
         [20, 3, 51, 19],
         [8, 73, 47, 60],
         [17, 136, 46, 76],
-        [3, 78, 45, 36],
+        [3, 79, 45, 36],
         [5, 20, 27, 64],
         [0, 85, 38, 35],
     ];
@@ -1645,6 +1645,7 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(HOVER|PRESSED).fill",
     "combo_box.item(HOVER|PRESSED).stroke.color",
     "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",
     "combo_box.list(NONE).padding.bottom",

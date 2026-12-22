@@ -6651,3 +6651,33 @@ fn a_long_press_clicks_and_stays_pressed() -> TestResult {
     assert_eq!(kept.options(|o| o.input_options.max_click_duration), held);
     Ok(())
 }
+
+/// kde-more.md K132: the chosen row of a drop-down's open list in egui's own `ComboBox`, a
+/// selected `selectable_label` in `Role::ComboBoxList`, is lettered in
+/// `combo_box.item_label(SELECTED)`'s colour, #232629 on #bcdff1 in light, where egui letters a
+/// selected row in `visuals.selection.stroke` (`Style::interact_selectable`); the base's
+/// selected text stays the selection's foreground.
+#[test]
+fn a_chosen_row_of_an_open_list_is_lettered_as_the_list_states() -> TestResult {
+    use native_theme::WidgetState;
+    let [light, ..] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let stated = crate::state_text_color_of(&light.combo_box.item_label(WidgetState::SELECTED))
+        .ok_or("kde-breeze states no chosen row's text")?;
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut seen = None;
+    let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+        let base = ui.visuals().selection.stroke.color;
+        ui.native_scope(Role::ComboBoxList, RoleVariant::Normal, |ui| {
+            let row = ui.selectable_label(true, "row");
+            let lettered = ui.style().interact_selectable(&row, true).fg_stroke.color;
+            seen = Some((base, lettered));
+        });
+    });
+    let (base, lettered) = seen.ok_or("the pass ran")?;
+    assert_eq!(lettered, stated);
+    assert_eq!(lettered, egui::Color32::from_rgb(0x23, 0x26, 0x29));
+    assert_ne!(base, lettered, "the base's selected text is not the list's");
+    Ok(())
+}

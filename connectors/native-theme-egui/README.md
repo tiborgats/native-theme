@@ -951,6 +951,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   knob's outline is drawn by `native-theme-egui-widgets`' `Slider`, which with
   its `Switch` and `SegmentedControl` covers what egui's own widgets cannot
   show.
+- **Drop-down lists:** in egui's own `ComboBox` given
+  `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
+  row is filled and lettered as the list states (`combo_box.item(HOVER)`,
+  `combo_box.item_label(SELECTED)`), but with the pointer elsewhere it is
+  outlined in the resting `bg_stroke`, not the list's line: egui takes a
+  selected `Button`'s fill and text from `visuals.selection` and its outline
+  from its state (`Style::interact_selectable`), where KDE outlines the list's
+  one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
+  `combo_box::row` draws that row with its line, and keeps the row the pointer
+  was on last.
 
 ## Semver
 

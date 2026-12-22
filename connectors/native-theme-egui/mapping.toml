@@ -4112,6 +4112,11 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
 
+["combo_box.item_label(SELECTED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
+sinks   = [{ path = "visuals.selection.stroke.color", scope = "combo_box.list" }]
+
 ["combo_box.list(NONE).corners"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; ComboBox::popup_style styles the list's popup, which Popup::show frames with Frame::popup (egui-0.38.0 containers/combo_box.rs, combo_box_dyn; containers/frame.rs, Frame::popup); menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"

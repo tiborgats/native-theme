@@ -1373,6 +1373,8 @@ fn combo_box_list(
     if let Some((fill, _)) = c.hovered.fill {
         s.visuals.selection.bg_fill = to_color32(fill);
     }
+    // egui letters a chosen row in the selection's stroke (`Style::interact_selectable`)
+    set_color(&mut s.visuals.selection.stroke.color, c.selection_text);
 }
 
 /// One state of a list's row ([`RowLook`]) into its entry: the fill into both fills, the line

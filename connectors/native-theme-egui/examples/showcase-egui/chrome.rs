@@ -7,7 +7,7 @@ use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
@@ -1523,7 +1523,8 @@ struct Setting<'a, T> {
 
 /// A theme setting: its label, then the companion crate's drop-down (egui's `ComboBox` as tall
 /// as `combo_box.*` states it, docs/archive/todo_egui-widgets-spec.md §4.6) as wide as the panel in
-/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `selectable_label` per row.
+/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `combo_box::row` per row: the
+/// list's one current row with its line, as KDE's (kde-more.md K132).
 /// Returns the row picked.
 fn setting<T: Clone + PartialEq>(
     registry: &mut Registry,
@@ -1560,15 +1561,15 @@ fn setting<T: Clone + PartialEq>(
             }
             let combo = combo
                 .show_ui(ui, |ui| {
+                    // Truncated to the drop-down's width, the whole text on hover: a longer
+                    // row, an installed icon theme's name, would widen the popup past the
+                    // window.
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     for (value, text) in setting.rows {
                         let selected = value == setting.current;
                         if row
                             .add(registry, ui, setting.row_kind, |ui| {
-                                // Truncated to the drop-down's width, the whole text on
-                                // hover: a longer row, an installed icon theme's name, would
-                                // widen the popup past the window.
-                                ui.add(egui::Button::selectable(selected, text).truncate())
-                                    .on_hover_text(text)
+                                combo_box::row(ui, selected, text).on_hover_text(text)
                             })
                             .clicked()
                         {

@@ -895,6 +895,7 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
         frame,
         hovered,
         pressed,
+        selection_text: state_text_color(&cb.item_label(S::SELECTED)),
         padding,
         max_rows: cb.max_rows,
     }

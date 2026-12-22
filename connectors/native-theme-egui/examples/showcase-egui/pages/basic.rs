@@ -17,7 +17,7 @@ use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::check_box::CheckBox;
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::expander::Expander;
 use native_theme_egui_widgets::links;
 use native_theme_egui_widgets::parts::Parts;
@@ -1158,7 +1158,8 @@ fn combo_min_width(r: Option<&native_theme::ResolvedTheme>) -> Option<f32> {
 
 /// The Drop-down group: the companion crate's drop-down (docs/archive/todo_egui-widgets-spec.md §4.6),
 /// egui's own `ComboBox` in the combo-box scope, as tall as its text and padding make it, at
-/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller.
+/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller;
+/// its rows `combo_box::row`, the list's one current row with its line (kde-more.md K132).
 fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1186,7 +1187,13 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
                 .show_ui(ui, |ui| {
                     for (i, fruit) in FRUITS.into_iter().enumerate() {
                         row.add(reg, ui, "ComboBox row", |ui| {
-                            ui.selectable_value(&mut state.basic_combo, i, fruit)
+                            let chosen = state.basic_combo == i;
+                            let mut picked = combo_box::row(ui, chosen, fruit);
+                            if picked.clicked() && !chosen {
+                                state.basic_combo = i;
+                                picked.mark_changed();
+                            }
+                            picked
                         });
                     }
                 })
