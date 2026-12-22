@@ -442,7 +442,13 @@ reason = "passes the theme on whole to `chevron_size` and `combo_box_padding_wit
 connector = "iced"
 name = "button_content_min_size"
 kind = "undecided"
-reason = "reads `button.body(NONE).min_size` and passes the theme on whole to `button_padding` (src/mapping.rs), whose padding it takes off each axis"
+reason = "passes the theme on whole to `widgets::button_kind_content_min_size` (src/widgets/button.rs), the plain kind's floor: `button.body(NONE).min_size` less the plain kind's padding"
+
+[[exception]]
+connector = "iced"
+name = "button_padding"
+kind = "undecided"
+reason = "passes the theme on whole to `widgets::button_kind_padding` (src/widgets/button.rs), the plain kind's padding: `button.body(NONE).padding` inside its line"
 
 [[exception]]
 connector = "iced"
