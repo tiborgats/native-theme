@@ -1246,6 +1246,7 @@ button_takes_focus = true
 [widgets.combo_box]
 text_end_room = 33.0
 edit_arrow_inset = 1.0
+edit_height = 30.0
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
 swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
@@ -1407,6 +1408,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.combo_box.text_end_room, Some(33.0));
     assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
+    assert_eq!(resolved.combo_box.edit_height, Some(30.0));
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1603,6 +1605,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(combo_box.text_end_room);
     differs_from_base!(combo_box.edit_arrow_inset);
+    differs_from_base!(combo_box.edit_height);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
     differs_from_base!(input.text_box_height);
@@ -1890,6 +1893,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
+        ),
+        (
+            "[widgets.combo_box]\nedit_height = -32.0",
+            "widgets.combo_box.edit_height",
         ),
         (
             "[widgets.menu]\nsection_label.letter_spacing = nan",
