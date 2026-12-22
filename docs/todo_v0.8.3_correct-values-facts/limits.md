@@ -324,19 +324,28 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 | a tab bar in document mode that fills its width | The look of Breeze's expanding bar is not stated | F | The model does not know this kind of bar and no connector has one: 34 high, the accent line with square ends over the whole tab, the selected fill Highlight at 0.2, side lines but none at the bar's two ends (K249, measured) | native-theme | - | NEW | K249 (`renderStaticTabBarTab`) | - |
 | the connectors' combo box | Its width, and an editable one's arrow | E | Breeze makes a combo box as wide as its widest item and 30 from that text's end to the frame's trailing edge, and centres an editable one's arrow 12 from that edge, a plain one's 11 (K250, measured). The core's part is built (core C17: `ComboBoxWidget::text_end_room`, `edit_arrow_inset`); until a connector reads them its box sized to its rows has another width than KDE's | connectors | S | NEW | K250 | 0.8.3 |
 
+## iced's date picker (2026-12-22)
+
+Not read from a comment: what of design run 15's Q7 and of K242 `iced_aw`'s calendar cannot draw.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar has no year field | E | KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241; design run 15, Q7); `iced_aw` 0.14.1's `DatePicker` steps the year with two arrows round a label and takes no style for it, so `calendar.year_popup`, `year_bevel` and `year_field_chars` are not drawn | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `on_event_month_year` (the year's arrows) | closed when the connector draws its own calendar, or upstream gives the year a field |
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar lays its days itself | E | KDE's chosen and hovered day is a fill 1 inside the cell's top and 2 inside its bottom, the line under the weekday names a pen of 1 from 22.5 to 23.5, the numbers centred in the cell less one, 23 high, and 0.5 left of its middle, at every scale (K242); `iced_aw` 0.14.1 fills each day's whole cell as a pill (radius half its height), draws no line under the names and centres a number in its whole cell | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table` | closed when the connector draws its own calendar, or upstream takes these from a style |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 134 | 84 | 37 | 35 | 11 |
+| E | 136 | 86 | 37 | 35 | 13 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 9 | 5 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 213 | 115 | 53 | 40 | 12 |
+| all | 215 | 117 | 53 | 40 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
