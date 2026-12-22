@@ -1,12 +1,13 @@
 //! A face's TrueType outlines (`glyf`, `loca`) read for one glyph's horizontal extent the way
 //! FreeType loads them under Qt: the glyph's place from `loca`, a simple glyph's points, and a
 //! composite's components put together as FreeType puts them in each of the two loads Qt asks
-//! for (K251). Written from FreeType 2.13.2's behaviour (`ttpload.c` `tt_face_get_location`,
+//! for (K251). Written from FreeType 2.15.0's behaviour (`ttpload.c` `tt_face_get_location`,
 //! `ttgload.c` `load_truetype_glyph`, `TT_Load_Simple_Glyph`, `TT_Load_Composite_Glyph`,
 //! `TT_Process_Simple_Glyph`, `TT_Process_Composite_Component`, `ftgloadr.c`
 //! `FT_GlyphLoader_CheckPoints`, `afloader.c` `af_loader_load_glyph`); no code taken from it.
 //!
-//! What FreeType would read differently, or refuse, is `None` here: a `loca` entry that is
+//! What FreeType would read differently, or refuse, is `None` here: a face with a `GLYF` table;
+//! a `loca` entry that is
 //! missing, runs backwards or past the end of `glyf`; glyph data that does not read; a
 //! component that names a glyph past the face's or one of the composites it lies in, or that is
 //! nested deeper than FreeType loads; an outline of more points or contours than FreeType
@@ -21,8 +22,10 @@ use ttf_parser::{Face, Tag, head::IndexToLocationFormat};
 use super::mul_fix;
 
 /// The most points, and the most contours, FreeType holds in one outline (`FT_OUTLINE_POINTS_MAX`
-/// and `FT_OUTLINE_CONTOURS_MAX`, `SHRT_MAX`).
-const OUTLINE_MAX: usize = 32_767;
+/// and `FT_OUTLINE_CONTOURS_MAX`, `USHRT_MAX`, FreeType 2.15.0 `ftimage.h`), compared with the
+/// outline's count and the count to add before any rounding up (`ftgloadr.c`
+/// `FT_GlyphLoader_CheckPoints`).
+const OUTLINE_MAX: usize = 65_535;
 /// The points FreeType adds to each simple glyph it loads (its phantom points), counted against
 /// [`OUTLINE_MAX`].
 const PHANTOM_POINTS: usize = 4;
@@ -140,9 +143,14 @@ pub(super) struct Outlines<'a> {
 }
 
 impl<'a> Outlines<'a> {
-    /// The tables of `face`; `None` for a face without `glyf` or `loca`.
+    /// The tables of `face`; `None` for a face without `glyf` or `loca`, and for one with a
+    /// `GLYF` table, whose outlines FreeType reads from it and `LOCA` instead, in a form this
+    /// does not read (FreeType 2.15.0 `sfobjs.c` `sfnt_load_face`, `is_extended_glyf`).
     pub(super) fn new(face: &Face<'a>) -> Option<Self> {
         let raw = face.raw_face();
+        if raw.table(Tag::from_bytes(b"GLYF")).is_some() {
+            return None;
+        }
         Some(Self {
             glyf: raw.table(Tag::from_bytes(b"glyf"))?,
             loca: raw.table(Tag::from_bytes(b"loca"))?,
@@ -379,15 +387,15 @@ fn simple(
     if contours >= SIMPLE_CONTOURS_REFUSED {
         return None;
     }
-    let mut last: i32 = -1;
+    // each contour's last point, unsigned, past the one before
+    let mut count: usize = 0;
     for _ in 0..contours {
-        let end = i32::from(bytes.i16()?);
-        if end <= last {
+        let end = usize::from(bytes.u16()?);
+        if end < count {
             return None;
         }
-        last = end;
+        count = end.checked_add(1)?;
     }
-    let count = usize::try_from(last.checked_add(1)?).ok()?;
     outline.contours = outline.contours.checked_add(contours)?;
     let points = outline
         .points
@@ -673,6 +681,61 @@ mod tests {
             count,
         };
         outlines.glyph(id, Load::FontUnits, X_SCALE)
+    }
+
+    /// An offset in bytes is signed: -10 in a byte moves the triangle as -10 in a word does.
+    #[test]
+    fn an_offset_in_a_byte_moves_back_too() {
+        const XY_WORDS: u16 = ARGS_ARE_XY_VALUES | ARGS_ARE_WORDS;
+        let back = (-10_i8).to_be_bytes();
+        let (glyf, loca) = tables(&[
+            triangle(&[1, 1, 1]),
+            composite(&[(ARGS_ARE_XY_VALUES, 0, &[back[0], 0])]),
+            composite(&[(XY_WORDS, 0, &words(&[-10, 0]))]),
+        ]);
+        for load in [Load::FontUnits, Load::Scaled] {
+            let outlines = Outlines {
+                glyf: &glyf,
+                loca: &loca,
+                long: true,
+                count: 3,
+            };
+            let at = |id| outlines.glyph(id, load, X_SCALE).unwrap().extent.unwrap();
+            assert_eq!(at(1), at(2));
+            assert!(at(1).0 < at(0).0 && at(1).1 < at(0).1);
+        }
+    }
+
+    /// A point number in a byte is unsigned: point 129 of a line of 130 points in a byte matches
+    /// as in a word.
+    #[test]
+    fn a_point_number_in_a_byte_reaches_past_127() {
+        // one contour of 130 points, (1, 0) to (130, 0), each a byte to the right of the last
+        let mut line = words(&[1, 1, 0, 130, 0, 129, 0]);
+        line.extend([0x37 | REPEAT, 129]);
+        line.extend([1; 130]);
+        line.extend([0; 130]);
+        let (glyf, loca) = tables(&[
+            triangle(&[1, 1, 1]),
+            line,
+            composite(&[(ARGS_ARE_XY_VALUES, 1, &[0, 0]), (0, 0, &[129, 0])]),
+            composite(&[
+                (ARGS_ARE_XY_VALUES, 1, &[0, 0]),
+                (ARGS_ARE_WORDS, 0, &words(&[129, 0])),
+            ]),
+        ]);
+        for load in [Load::FontUnits, Load::Scaled] {
+            let outlines = Outlines {
+                glyf: &glyf,
+                loca: &loca,
+                long: true,
+                count: 4,
+            };
+            let at = |id| outlines.glyph(id, load, X_SCALE).unwrap().extent.unwrap();
+            assert_eq!(at(2), at(3));
+            assert_eq!(at(2).0, at(1).0);
+            assert!(at(2).1 > at(1).1 && at(2).1 > at(0).1);
+        }
     }
 
     /// A chain of composites, each of the one before, over an empty glyph 0: loaded from glyph

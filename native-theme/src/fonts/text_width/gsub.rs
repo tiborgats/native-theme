@@ -87,12 +87,15 @@ enum Edge {
 /// One substitution subtable, as the glyphs it takes and gives.
 #[derive(Debug)]
 enum Subtable {
-    /// A single substitution: each input glyph and its output. `refusable` where HarfBuzz may
-    /// refuse the subtable (a delta whose coverage holds a run of consecutive glyphs longer
-    /// than the delta, which it takes for a table that could grow without end).
+    /// A single substitution: each input glyph and its output, a delta of 0 too, as HarfBuzz
+    /// collects its output glyphs. `refusable` where HarfBuzz's closure may refuse the subtable
+    /// (a delta whose coverage holds a run of consecutive glyphs longer than the delta, which
+    /// it takes for a table that could grow without end); not `closes` where its closure never
+    /// takes it (a delta over a coverage of [`SINGLE_DELTA_MASK`] glyphs or more).
     Single {
         pairs: Vec<(u16, u16)>,
         refusable: bool,
+        closes: bool,
     },
     /// A multiple or an alternate substitution: each input glyph and the glyphs it gives.
     Many(Vec<(u16, Vec<u16>)>),
@@ -388,6 +391,7 @@ impl<'a> Gsub<'a> {
                 continue;
             };
             match subtable {
+                Subtable::Single { closes: false, .. } => {}
                 Subtable::Single { pairs, .. } | Subtable::Reverse(pairs) => {
                     edges.extend(
                         pairs
@@ -680,18 +684,19 @@ impl<'a> Gsub<'a> {
             (SINGLE, 1) => {
                 let coverage = self.coverage(at, 2, &mut walk)?;
                 let delta = u16_at(self.data, at.checked_add(4)?)?;
-                let pairs = if coverage.len() >= SINGLE_DELTA_MASK || delta == 0 {
-                    Vec::new()
-                } else {
-                    coverage
-                        .iter()
-                        .map(|&glyph| (glyph, glyph.wrapping_add(delta)))
-                        .collect()
-                };
+                let closes = coverage.len() < SINGLE_DELTA_MASK;
                 // the delta as a signed number, how far it moves a glyph
                 let distance = u32::from(delta.min(delta.wrapping_neg()));
                 let refusable = longest_run(&coverage) > distance;
-                Some(Subtable::Single { pairs, refusable })
+                let pairs = coverage
+                    .into_iter()
+                    .map(|glyph| (glyph, glyph.wrapping_add(delta)))
+                    .collect();
+                Some(Subtable::Single {
+                    pairs,
+                    refusable,
+                    closes,
+                })
             }
             (SINGLE, 2) => {
                 let coverage = self.coverage(at, 2, &mut walk)?;
@@ -700,6 +705,7 @@ impl<'a> Gsub<'a> {
                 Some(Subtable::Single {
                     pairs,
                     refusable: false,
+                    closes: true,
                 })
             }
             (MULTIPLE | ALTERNATE, 1) => {
@@ -1043,6 +1049,7 @@ impl Walk {
 fn outputs(subtable: &Subtable, glyphs: &[bool], output: &mut Vec<u16>) {
     let has = |glyph: u16| glyphs.get(usize::from(glyph)) == Some(&true);
     match subtable {
+        Subtable::Single { closes: false, .. } => {}
         Subtable::Single { pairs, .. } | Subtable::Reverse(pairs) => output.extend(
             pairs
                 .iter()
@@ -1401,6 +1408,41 @@ mod tests {
         assert_eq!(
             glyphs(&gsub.reached_at_least(&lookups(&[1]), &set(&[5]))),
             [5, 10]
+        );
+    }
+
+    /// HarfBuzz collects the output glyphs of every delta: of 0, which gives each glyph itself,
+    /// and over a coverage of 0xFFFF glyphs or more, which its closure never takes.
+    #[test]
+    fn every_delta_outputs_its_glyphs() {
+        let table = gsub(&[], &[], &[lookup(1, &[single_delta(&[5, 6], 0)])]);
+        let zero = Gsub::parse(&table, GLYPHS).unwrap();
+        let all = lookups(&[0]);
+        assert_eq!(glyphs(&zero.outputs_at_most(&all)), [5, 6]);
+        assert_eq!(glyphs(&zero.reached_at_least(&all, &set(&[5]))), [5]);
+        assert_eq!(glyphs(&zero.reached_at_most(&all, &set(&[5]))), [5]);
+        // by 1 over 0 to `last`, the table padded to 2 KB so that its budget holds the range
+        let wide = |last: u16| {
+            let mut subtable = words(&[1, 6, 1]);
+            subtable.extend(words(&[2, 1, 0, last, 0]));
+            let mut table = gsub(&[], &[], &[lookup(1, &[subtable])]);
+            table.resize(2048, 0);
+            table
+        };
+        let (mask, below) = (wide(0xFFFE), wide(0xFFFD));
+        let (mask, below) = (
+            Gsub::parse(&mask, GLYPHS).unwrap(),
+            Gsub::parse(&below, GLYPHS).unwrap(),
+        );
+        assert_eq!(
+            glyphs(&mask.outputs_at_most(&all)),
+            (1..GLYPHS).collect::<Vec<_>>()
+        );
+        assert_eq!(glyphs(&mask.reached_at_least(&all, &set(&[1]))), [1]);
+        assert_eq!(glyphs(&mask.reached_at_most(&all, &set(&[1]))), [1]);
+        assert_eq!(
+            glyphs(&below.reached_at_most(&all, &set(&[1]))),
+            (1..GLYPHS).collect::<Vec<_>>()
         );
     }
 
