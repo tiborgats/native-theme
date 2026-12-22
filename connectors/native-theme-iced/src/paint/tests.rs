@@ -1414,16 +1414,18 @@ fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<(
     Ok(())
 }
 
-/// The tab of [`a_selected_tabs_look`] at logical 10, 10, 60 wide and 29
-/// high, at scale 1.25, so each of its sides lies across a physical pixel
-/// (12.5, 87.5 and 48.75 physical), drawn at half its opacity in layers
-/// ([`paint_part_layered`]): the layers keep the part of that pixel the
-/// tab covers. On wgpu, whose scissor rounds a layer's bounds, the pixel
-/// on each lined side is the same pixel at rest mixed half towards the
-/// ground, within a step; on both renderers the left and top ones are the
-/// right one within a step (tiny-skia strokes a quad's border over its
-/// whole fill, so its line's pixels lie a few steps off the mix). wgpu
-/// needs a GPU adapter: `NT_NO_GPU=1` leaves it out.
+/// The tab of [`a_selected_tabs_look`] open on its top, at logical 10, 10,
+/// 60 wide and 29 high, at scale 1.25, so each of its sides lies across a
+/// physical pixel (12.5, 87.5 and 48.75 physical), drawn at half its
+/// opacity in layers ([`paint_part_layered`]): the layers keep the part of
+/// that pixel the tab covers. On both renderers the open top's pixel, which
+/// its band alone draws, is the same pixel of the tab's fill alone at rest
+/// laid over the ground at the fade's opacity, within a step (at rest the
+/// line lies under the fill there too); on wgpu, whose scissor rounds a
+/// layer's bounds, the pixel on the left and right lined sides is too; on
+/// both the left one is the right one within a step (tiny-skia strokes a
+/// quad's border over its whole fill, so its line's pixels lie a few steps
+/// off the mix). wgpu needs a GPU adapter: `NT_NO_GPU=1` leaves it out.
 #[test]
 fn a_fading_tabs_outer_pixels_keep_what_the_tab_covers() -> Mapped<()> {
     let backends: &[&str] = if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
@@ -1443,24 +1445,26 @@ fn a_fading_tabs_outer_pixels_keep_what_the_tab_covers() -> Mapped<()> {
 /// `against_rest`.
 fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) -> Mapped<()> {
     let scale = 1.25;
-    let look = a_selected_tabs_look(2)?;
+    let look = a_selected_tabs_look(0)?;
+    // The fill alone: at rest the line lies under the fill to the part's
+    // edge, the open side's included.
+    let mut fill_alone = look.clone();
+    fill_alone.line = None;
     let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 29.0));
     let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
     let wide = (80.0 * scale) as usize;
-    let mut shot = |opacity: f32| {
+    let (ground, opacity) = (Color::WHITE, 0.5);
+    let mut shot = |look: &Look, opacity: f32| {
         renderer.reset(canvas);
         crate::opacity::with_opacity(opacity, || {
             crate::scale::with_scale(Some(scale), || {
-                paint_part_layered(&mut renderer, bounds, &look, canvas)
+                paint_part_layered(&mut renderer, bounds, look, canvas)
             })
         });
-        renderer.screenshot(
-            Size::new(wide as u32, (48.0 * scale) as u32),
-            scale,
-            Color::WHITE,
-        )
+        renderer.screenshot(Size::new(wide as u32, (48.0 * scale) as u32), scale, ground)
     };
-    let (rest, faded) = (shot(1.0), shot(0.5));
+    let (rest, faded) = (shot(&look, 1.0), shot(&look, opacity));
+    let fill_at_rest = shot(&fill_alone, 1.0);
     let rgb = |rgba: &[u8], (x, y): (usize, usize)| {
         let at = (y * wide + x) * 4;
         rgba.get(at..at + 3)
@@ -1472,17 +1476,32 @@ fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) ->
             .zip(want)
             .all(|(got, want)| (got - want).abs() <= 1.0)
     };
-    // The pixel across the middle of the left, top and right sides.
+    let [r, g, b, _] = ground.into_rgba8();
+    let ground = [r, g, b].map(f32::from);
+    // The pixel at rest laid over the ground at the fade's opacity.
+    let mixed = |rest: [f32; 3]| {
+        let mut mixed = ground;
+        for (mixed, rest) in mixed.iter_mut().zip(rest) {
+            *mixed += (rest - *mixed) * opacity;
+        }
+        mixed
+    };
+    // The pixel across the middle of the left and right sides, lined, and
+    // of the open top.
     let (middle_x, middle_y) = ((40.0 * scale) as usize, (25.0 * scale) as usize);
     let right = rgb(&faded, (87, middle_y));
     let mut wrong = Vec::new();
-    for at in [(12, middle_y), (middle_x, 12), (87, middle_y)] {
+    for at in [(12, middle_y), (87, middle_y)] {
         let (rest, faded) = (rgb(&rest, at), rgb(&faded, at));
-        let mixed = rest.map(|rest| 255.0 + (rest - 255.0) * 0.5);
-        let off_rest = against_rest && !near(faded, mixed);
-        if off_rest || !near(faded, right) || rest.iter().all(|c| *c >= 255.0) {
+        let off_rest = against_rest && !near(faded, mixed(rest));
+        if off_rest || !near(faded, right) || rest == ground {
             wrong.push((at, rest, faded));
         }
+    }
+    let open = (middle_x, 12);
+    let (rest, faded) = (rgb(&fill_at_rest, open), rgb(&faded, open));
+    if !near(faded, mixed(rest)) || rest == ground {
+        wrong.push((open, rest, faded));
     }
     assert!(wrong.is_empty(), "(pixel, at rest, faded): {wrong:?}");
     Ok(())
