@@ -7956,6 +7956,51 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
     Ok(())
 }
 
+/// The Basic page's tab labels under kde-breeze stand on Qt's baseline row at each text scale:
+/// `tab.label(NONE).centre_baseline` below the tab's middle, floor(D × (y + H / 2 +
+/// `centre_baseline`) + ½) (kde-more.md K259), as `native_theme_egui_widgets::tab::label_on_row`
+/// lays them, not on the row egui's centred text line gives.
+#[test]
+fn the_basic_tab_labels_stand_on_qts_baseline_row() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for factor in [0.7_f32, 0.9, 1.0, 1.05, 1.1, 1.35, 1.4] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", factor);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let below = (r.tab.label(S::NONE).centre_baseline).ok_or("no baseline offset")?;
+        let ppp = harness.ctx.pixels_per_point();
+        let shapes = flat_shapes(&harness);
+        for tab in ["basic.tabs.one", "basic.tabs.two"] {
+            let rect = element_rect(&harness, tab)?;
+            let text = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t)
+                        if rect.contains_rect(t.galley.rect.translate(t.pos.to_vec2())) =>
+                    {
+                        Some(t.clone())
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{tab} at {factor}: no label painted in {rect:?}"))?;
+            let row = text.galley.rows.first().ok_or("no row")?;
+            let glyph = row.glyphs.first().ok_or("no glyph")?;
+            let baseline = (text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp;
+            let want = (ppp * (rect.center().y + below) + 0.5).floor();
+            if (baseline - want).abs() > 0.01 {
+                wrong.push(format!("{tab} at {factor}: on row {baseline}, not {want}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The Basic page's text area under kde-breeze at 10.5, 11 and 13.5 pt (the text scales of the
 /// showcase's 10 pt body) has its lines `text_area.text(NONE).line_height` apart, the text line
 /// Qt lays a `QPlainTextEdit`'s blocks at (kde-more.md K174), as

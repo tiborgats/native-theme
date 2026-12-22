@@ -56,6 +56,9 @@
 //!   egui's `selectable_label` is a button as wide as its text.
 //! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
 //!   `DragValue` is a number dragged in a button.
+//! * [`tab::label_on_row`]: a tab's label with its baseline on the pixel row the theme's
+//!   `tab.label` stands on; egui centres a button's text line, not the font's ascent and
+//!   descent.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -188,6 +191,7 @@ pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
+pub mod tab; // Tier W: `label_on_row`
 #[cfg(feature = "tables")]
 pub mod table;
 

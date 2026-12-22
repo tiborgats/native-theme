@@ -11,6 +11,7 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, ThemeAtlas, icons, menu_bar_modifier,
     role_modifier,
 };
+use native_theme_egui_widgets::tab::label_on_row;
 use native_theme_showcase_support::DIALOG_PADDING_PX;
 use native_theme_showcase_support::status::DrawnFamily;
 use native_theme_showcase_support::values::StatedFont;
@@ -3205,43 +3206,46 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if over {
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
                         }
+                        // the label on Qt's baseline row (kde-more.md K259)
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
-                            if selected && look.open {
-                                // egui's frame in no pen, at the state's width, so the tab
-                                // keeps its size; the outline open at the bottom over it
+                            label_on_row(ui, selected, |ui: &mut egui::Ui| {
+                                if selected && look.open {
+                                    // egui's frame in no pen, at the state's width, so the tab
+                                    // keeps its size; the outline open at the bottom over it
+                                    let kept = ui.visuals().widgets.clone();
+                                    let w = &mut ui.visuals_mut().widgets;
+                                    for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+                                        state.bg_stroke.color = egui::Color32::TRANSPARENT;
+                                    }
+                                    let response = ui.add(button);
+                                    ui.visuals_mut().widgets = kept;
+                                    let stroke = ui.style().interact_selectable(&response, true);
+                                    open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                    return response;
+                                }
+                                if selected {
+                                    return ui.add(button);
+                                }
+                                // An unselected tab's outline in no pen, each state's at its own
+                                // width: egui's frame takes each state's width out of its inner
+                                // margin (`Frame::apply_stroke_and_expansion_without_layout_shift`,
+                                // egui 0.38.0 `containers/frame.rs`, called by
+                                // `theme/default_style.rs`, `StyleProvider<ButtonStyle>`), which
+                                // `Button::stroke` does not put back (`widgets/button.rs`,
+                                // `Button::atom_ui`, `Frame::stroke` alone), so one pen for every
+                                // state would size the tab by the state's width.
                                 let kept = ui.visuals().widgets.clone();
                                 let w = &mut ui.visuals_mut().widgets;
                                 for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
                                     state.bg_stroke.color = egui::Color32::TRANSPARENT;
                                 }
+                                if let Some(fades) = fades.as_ref().filter(|f| f.is_drawn()) {
+                                    lay_tab_fill(ui, fades);
+                                }
                                 let response = ui.add(button);
                                 ui.visuals_mut().widgets = kept;
-                                let stroke = ui.style().interact_selectable(&response, true);
-                                open_outline(ui, response.rect, stroke.bg_stroke, top);
-                                return response;
-                            }
-                            if selected {
-                                return ui.add(button);
-                            }
-                            // An unselected tab's outline in no pen, each state's at its own
-                            // width: egui's frame takes each state's width out of its inner
-                            // margin (`Frame::apply_stroke_and_expansion_without_layout_shift`,
-                            // egui 0.38.0 `containers/frame.rs`, called by
-                            // `theme/default_style.rs`, `StyleProvider<ButtonStyle>`), which
-                            // `Button::stroke` does not put back (`widgets/button.rs`,
-                            // `Button::atom_ui`, `Frame::stroke` alone), so one pen for every
-                            // state would size the tab by the state's width.
-                            let kept = ui.visuals().widgets.clone();
-                            let w = &mut ui.visuals_mut().widgets;
-                            for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
-                                state.bg_stroke.color = egui::Color32::TRANSPARENT;
-                            }
-                            if let Some(fades) = fades.as_ref().filter(|f| f.is_drawn()) {
-                                lay_tab_fill(ui, fades);
-                            }
-                            let response = ui.add(button);
-                            ui.visuals_mut().widgets = kept;
-                            response
+                                response
+                            })
                         });
                         if let Some(rest) = rest {
                             *ui.visuals_mut() = rest;

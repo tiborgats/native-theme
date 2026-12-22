@@ -64,6 +64,7 @@ mod segments;
 mod sidebar;
 mod spin_box;
 mod spinner;
+mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
 mod text_rows;
