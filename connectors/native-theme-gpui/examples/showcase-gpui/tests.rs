@@ -3821,6 +3821,54 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
     }
 }
 
+/// A page chosen from the page row's menu has its tab scrolled just into
+/// view, as `QTabBar` makes its current tab visible when it changes (qtbase
+/// v6.12.1 `qtabbar.cpp`, `QTabBar::setCurrentIndex`,
+/// `QTabBarPrivate::makeVisible`): in a window too narrow for every tab, the
+/// last page's tab, hidden past the strip's end, ends at that end.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_page_chosen_from_the_menu_has_its_tab_shown(cx: &mut TestAppContext) {
+    const LAST_ROW: &str = "native-menu-row-0-10";
+    assert_eq!(Page::ALL.len(), 11, "LAST_ROW names the last page's row");
+    let last = Page::ALL[10];
+    let (showcase, _root, mut cx) = open(cx, size(px(640.), WINDOW_SIZE.height));
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    without_motion(&mut cx);
+    let menu = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui
+            .read(cx)
+            .layout_drawn()
+            .get("chrome.page_tabs.menu")
+            .copied()
+    });
+    assert!(menu.is_some(), "the page row's menu Button is not laid out");
+    let Some(menu) = menu else { return };
+    let row = bounds_of(&mut cx, CHROME_PAGE_TABS);
+    let tab = bounds_of(&mut cx, last.tab());
+    assert!(
+        tab.right() > menu.left(),
+        "precondition: the last page's tab {tab:?} is hidden past the strip's end, before the menu at {menu:?}"
+    );
+    click_at(&mut cx, menu.center());
+    draw(&mut cx);
+    click(&mut cx, LAST_ROW);
+    draw(&mut cx);
+    draw(&mut cx);
+    assert_eq!(
+        read(&mut cx, &showcase, |this, _| this.active_page),
+        last,
+        "the menu's last row did not show the last page"
+    );
+    let tab = bounds_of(&mut cx, last.tab());
+    assert!(
+        tab.left() >= row.left() && tab.right() <= menu.left(),
+        "the last page's tab {tab:?} is not shown in the strip, from {:?} to the menu at {:?}",
+        row.left(),
+        menu.left()
+    );
+}
+
 /// The page row's menu Button is a flat `widgets::Button`: under kde-breeze
 /// light, which states the flat button's hovered outline, it is edged in
 /// `button.body(HOVER; variant=Flat).stroke.color` under the pointer, and in
@@ -32472,10 +32520,13 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
     let (Some(rule), Some(menu)) = parts else {
         return;
     };
-    let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
+    let (first, tab) = (
+        bounds_of(&mut cx, Page::ALL[0].tab()),
+        bounds_of(&mut cx, Page::ThemeMap.tab()),
+    );
     assert!(
-        tab.right() > menu.left(),
-        "precondition: the tabs overflow the strip, the last at {tab:?}"
+        first.left() < rule.left() && tab.right() <= menu.left(),
+        "precondition: the tabs overflow the strip, the first at {first:?}, and the selected last at {tab:?} is scrolled into view"
     );
     // The selected tab, the last, half under the menu.
     let strip = bounds_of(&mut cx, Page::ThemeMap.tab()).center();

@@ -3082,7 +3082,7 @@ fn native_tab_bar(
     };
     let mut bar_info = info::layout::native_tab_row(cx.theme(), r, variant)
         .instance("padding", info::tab_bar_padding(container_margin))
-        .instance("click", "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view (widgets::TabBar, ScrollHandle::scroll_to_item)");
+        .instance("click", "selects the tab; the showcase keeps the state. A tab the bar clips is scrolled just into view, as is a tab the menu selects, as QTabBar makes its current tab visible (widgets::TabBar, ScrollHandle::scroll_to_item)");
     if container_margin.is_some() {
         bar_info = bar_info.geometry("container_margin");
     }

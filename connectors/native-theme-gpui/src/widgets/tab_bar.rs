@@ -730,8 +730,11 @@ impl TabBar {
     /// reveal the handler asks for itself still replaces the bar's, and a
     /// handler that reorders or removes tabs reveals whichever tab is then at
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
-    /// click reveals nothing. A change of the selection, the tabs or the
-    /// layout scrolls nothing, as in gpui-component's `TabBar::track_scroll`
+    /// click reveals nothing. A change of the selected index scrolls the
+    /// selected tab just into view, as `QTabBar::setCurrentIndex` makes its
+    /// current tab visible (qtbase v6.12.1 `qtabbar.cpp`,
+    /// `QTabBarPrivate::makeVisible`); the bar's first frame, a change of
+    /// the tabs or the layout scrolls nothing, as in gpui-component's `TabBar::track_scroll`
     /// (tab/tab_bar.rs:143-147); use `handle` to reveal a tab otherwise.
     #[must_use]
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
@@ -870,6 +873,17 @@ impl RenderOnce for TabBar {
             last.update(cx, |v, _| *v = focused);
             if let Some(ix) = focused {
                 scroll.scroll_to_item(ix);
+            }
+        }
+        // A change of the current tab, from anywhere, scrolls it just into
+        // view, as `QTabBar::setCurrentIndex` does (qtbase v6.12.1
+        // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`).
+        let selected = self.selected;
+        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| selected);
+        if *current.read(cx) != selected {
+            current.update(cx, |v, _| *v = selected);
+            if !self.wrap && selected < self.tabs.len() {
+                scroll.scroll_to_item(selected);
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);

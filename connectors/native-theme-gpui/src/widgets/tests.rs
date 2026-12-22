@@ -2535,22 +2535,17 @@ fn a_clicked_half_hidden_tab_scrolls_into_view(cx: &mut TestAppContext) {
     assert!(shown.left() >= bar.left());
 }
 
-/// M6-26: a tracked handle is the one the bar scrolls; a change of the
-/// selection scrolls nothing, as gpui-component's `TabBar::track_scroll`
-/// says (tab/tab_bar.rs:143-147).
+/// M6-26: a tracked handle is the one the bar scrolls, on a click.
 #[gpui::test]
-fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext) {
+fn a_tracked_tab_bar_scrolls_its_handle_on_a_click(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
-    let selected = Rc::new(Cell::new(0));
-    let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
-    let (ix, name) = half_hidden_tab(cx);
-    selected.set(ix);
-    redraw(cx);
-    assert_eq!(
-        handle.offset().x,
-        px(0.),
-        "a selection change reveals nothing"
+    let cx = tab_window(
+        cx,
+        Rc::new(Cell::new(0)),
+        Rc::new(|_| {}),
+        Some(handle.clone()),
     );
+    let (_, name) = half_hidden_tab(cx);
     let bar = bounds(cx, "native-tab-bar");
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
@@ -2560,6 +2555,49 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext)
         handle.offset().x,
         bar.right() - tab.right(),
         "the tracked handle scrolled the tab just into view"
+    );
+}
+
+/// A change of the selection from outside the bar, as a menu of the pages
+/// makes it, scrolls the newly selected tab just into view, as `QTabBar`
+/// does on every change of its current tab (qtbase v6.12.1 `qtabbar.cpp`,
+/// `QTabBar::setCurrentIndex`, `QTabBarPrivate::makeVisible`): a tab past
+/// the strip's end ends at its end, a tab before its start starts there,
+/// and a tab the strip shows whole moves nothing.
+#[gpui::test]
+fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let selected = Rc::new(Cell::new(0));
+    let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
+    let bar = bounds(cx, "native-tab-bar");
+    let last = TAB_NAMES.len() - 1;
+    let tab = bounds(cx, TAB_NAMES[last]);
+    assert!(
+        tab.left() > bar.right(),
+        "precondition: the last tab is hidden"
+    );
+    selected.set(last);
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(
+        handle.offset().x,
+        bar.right() - tab.right(),
+        "the last tab ends at the strip's end"
+    );
+    let shown = bounds(cx, TAB_NAMES[last]);
+    assert_eq!(shown.right(), bar.right(), "the last tab is shown");
+    let before = handle.offset().x;
+    selected.set(last - 1);
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(handle.offset().x, before, "a tab shown whole moves nothing");
+    selected.set(0);
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(
+        handle.offset().x,
+        px(0.),
+        "the first tab starts at the strip's start"
     );
 }
 
