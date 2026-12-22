@@ -1313,6 +1313,8 @@ widget_patch! {
             sort_arrow_gap: f32 => size,
             header_align: TitleAlign => none,
             grid_color_disabled: Color => color,
+            grid_line_after_last_column: bool => none,
+            rows_end_at_last_column: bool => none,
         }
     }
 }
@@ -1521,7 +1523,6 @@ widget_patch! {
             header_padding: Edges => padding,
             footer_padding: Edges => padding,
             header_footer_from_outer_edge: bool => none,
-            footer_button_margin: Edges => padding,
             area_line: Stroke => stroke,
             close_button: bool => none,
         }
@@ -2371,7 +2372,6 @@ impl Rescale {
         self.optional_gap(&mut theme.sidebar.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
-        self.optional_padding(&mut theme.dialog.footer_button_margin);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);
@@ -2533,7 +2533,21 @@ impl ResolvedTheme {
     ///    `border_opacity`, and `min_size` are never rescaled)
     /// 3. `widget_rules` (appended after the preset's rules), static widget
     ///    part patches, and direct widget metrics
-    /// 4. `custom_colors` and `custom_metrics`
+    /// 4. the lengths the preset derived from a text's font, where the patch
+    ///    changed that text at rest: one derived from the text line (an
+    ///    editable combo box's height, a tab's padding above and below its
+    ///    label) derived again from the patched line (the tab's taken away
+    ///    where that line leaves no room above it), and one derived from
+    ///    the face's own metrics (that tab padding, which also takes the
+    ///    tab's height from the face, a text field's `text_box_height`, a
+    ///    calendar's `cell_min_height`) taken away, unstated, where the patch
+    ///    changes the face's family, size, weight, slant or width, as a
+    ///    text's `centre_baseline` is; a length the patch
+    ///    states itself stays as it states it. Of the lengths an earlier
+    ///    patch stated, a later one that changes the face takes a text
+    ///    field's `text_box_height` away and keeps an editable combo box's
+    ///    height, a calendar's `cell_min_height` and a tab's padding
+    /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
     /// the rules it appends.
@@ -2542,6 +2556,7 @@ impl ResolvedTheme {
     /// is the strict check): non-finite values are ignored, scales are clamped
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
+        let sources = font_derived::FontSources::of(self);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
@@ -2553,6 +2568,7 @@ impl ResolvedTheme {
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
+        sources.follow(self, patch);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -3420,5 +3436,6 @@ pub(crate) mod check {
     }
 }
 
+mod font_derived;
 #[cfg(test)]
 mod tests;

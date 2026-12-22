@@ -1651,6 +1651,8 @@
     "sort_arrow_gap": null,
     "header_align": null,
     "grid_color_disabled": null,
+    "grid_line_after_last_column": null,
+    "rows_end_at_last_column": null,
     "container": {
       "base": {
         "fill": "#ffffff",
@@ -2488,7 +2490,6 @@
     "header_padding": null,
     "footer_padding": null,
     "header_footer_from_outer_edge": null,
-    "footer_button_margin": null,
     "area_line": null,
     "close_button": null,
     "panel": {

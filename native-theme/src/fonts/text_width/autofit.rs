@@ -276,8 +276,8 @@ fn latin_style(style: u8) -> bool {
 /// UCS-4, Windows' encoding 10, Unicode's encoding 4, or Unicode's encoding 6 of format 13, of
 /// any format; else, from the last back again, the first not of format 14 or 15); `None` where
 /// the face has none or it does not read, a subtable FreeType might take does not read, FreeType
-/// would drop the one chosen as broken ([`freetype_keeps`]) and so take another, or it is of
-/// format 14 or 15, which files no glyph.
+/// would drop the one chosen as broken and so take another, or ttf-parser reads it otherwise
+/// than FreeType ([`freetype_keeps`]), or it is of format 14 or 15, which files no glyph.
 ///
 /// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
 /// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
@@ -326,7 +326,7 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
     if format == CMAP_MIXED || CMAP_VARIATIONS.contains(&format) {
         return None;
     }
-    freetype_keeps(data.get(offset..)?, format)?;
+    freetype_keeps(data.get(offset..)?, format, count)?;
     if format == CMAP_MANY_TO_ONE {
         return many_to_one(data.get(offset..)?, count);
     }
@@ -353,10 +353,12 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
 /// `Some` where FreeType 2.15.0 keeps the subtable of `format` that starts `table` (the `cmap`
 /// table from there to its end) as its default validation checks it (`ttcmap.c`
 /// `tt_face_build_cmaps_from_table`, the format's `tt_cmapN_validate` at `FT_VALIDATE_DEFAULT`);
-/// `None` where it drops it, and where it keeps a format-4 subtable whose segments overlap or
-/// are out of order, which it then searches otherwise than ttf-parser does
-/// (`tt_cmap4_char_index`).
-fn freetype_keeps(table: &[u8], format: u16) -> Option<()> {
+/// `None` where it drops it, and where it keeps one ttf-parser 0.25.1 reads otherwise: a
+/// format-4 subtable FreeType searches otherwise (`tt_cmap4_char_index`) or ttf-parser cannot
+/// read in a face of `glyphs` glyphs ([`segments_kept`]), and every format-2 subtable, whose
+/// two-byte codes of a high byte without a sub-header of its own ttf-parser sends through
+/// sub-header 0, where FreeType gives no glyph (`tt_cmap2_get_subheader`, `Subtable2`).
+fn freetype_keeps(table: &[u8], format: u16, glyphs: u16) -> Option<()> {
     let size = table.len();
     let word = |at: usize| u16_at(table, at).map(usize::from);
     let long = |at: usize| u32_at(table, at).and_then(|value| usize::try_from(value).ok());
@@ -365,8 +367,7 @@ fn freetype_keeps(table: &[u8], format: u16) -> Option<()> {
             let length = word(2)?;
             (length <= size && length >= 262).then_some(())
         }
-        2 => high_byte_kept(table),
-        4 => segments_kept(table),
+        4 => segments_kept(table, glyphs),
         6 => {
             let (length, count) = (word(2)?, word(8)?);
             let least = count.checked_mul(2)?.checked_add(10)?;
@@ -382,48 +383,22 @@ fn freetype_keeps(table: &[u8], format: u16) -> Option<()> {
     }
 }
 
-/// [`freetype_keeps`] for a format-2 subtable (`tt_cmap2_validate`): its length within the
-/// table and over its keys, its sub-headers within the table, and each one's glyph ids within
-/// its length.
-fn high_byte_kept(table: &[u8]) -> Option<()> {
-    const KEYS: usize = 6;
-    const SUB_HEADERS: usize = KEYS + 2 * 256;
-    let length = usize::from(u16_at(table, 2)?);
-    if length > table.len() || length < SUB_HEADERS {
-        return None;
-    }
-    let mut last = 0;
-    for key in 0..256_usize {
-        let at = key.checked_mul(2)?.checked_add(KEYS)?;
-        last = last.max(usize::from(u16_at(table, at)? >> 3));
-    }
-    let glyph_ids = last
-        .checked_add(1)?
-        .checked_mul(8)?
-        .checked_add(SUB_HEADERS)?;
-    if glyph_ids > table.len() {
-        return None;
-    }
-    for sub_header in 0..=last {
-        let at = sub_header.checked_mul(8)?.checked_add(SUB_HEADERS)?;
-        let codes = usize::from(u16_at(table, at.checked_add(2)?)?);
-        let offset = usize::from(u16_at(table, at.checked_add(6)?)?);
-        if codes == 0 || offset == 0 {
-            continue;
-        }
-        let ids = at.checked_add(6)?.checked_add(offset)?;
-        if ids < glyph_ids || ids.checked_add(codes.checked_mul(2)?)? > length {
-            return None;
-        }
-    }
-    Some(())
-}
-
 /// [`freetype_keeps`] for a format-4 subtable (`tt_cmap4_validate`; its length taken, as
 /// FreeType corrects it, to the table's end): room for its segments, each starting before it
 /// ends and after the one before ends, each one's glyph ids within the table, and an offset of
-/// `0xFFFF` only in a last segment of the character `0xFFFF` alone.
-fn segments_kept(table: &[u8]) -> Option<()> {
+/// `0xFFFF` only in a last segment of the character `0xFFFF` alone. Besides, `None` where a
+/// segment's glyph ids end more than 65,536 bytes after the subtable's start, past where
+/// ttf-parser's 16-bit place of a glyph id reaches (`Subtable4::glyph_index`, which also gives
+/// no glyph for a character more than 32,767 after its segment's start, whose ids end past
+/// there too), and where a segment has glyph ids in a face of more than `0x8000` glyphs, as
+/// ttf-parser gives no glyph for an id of `0x8000` or more taken from them.
+fn segments_kept(table: &[u8], glyphs: u16) -> Option<()> {
+    /// The bytes from a format-4 subtable's start whose glyph ids ttf-parser reads: its place
+    /// of an id is a 16-bit number.
+    const TTF_PARSER_REACH: usize = 1 << 16;
+    /// The most glyphs a face whose format-4 glyph ids ttf-parser reads may have: it takes an
+    /// id from them as a signed 16-bit number.
+    const TTF_PARSER_IDS: u16 = 0x8000;
     let length = table.len();
     let segments = usize::from(u16_at(table, 6)? >> 1);
     if length < segments.checked_mul(8)?.checked_add(16)? {
@@ -453,7 +428,11 @@ fn segments_kept(table: &[u8]) -> Option<()> {
             let room = usize::from(end.checked_sub(start)?)
                 .checked_add(1)?
                 .checked_mul(2)?;
-            if ids < glyph_ids || ids.checked_add(room)? > length {
+            let ids_end = ids.checked_add(room)?;
+            if ids < glyph_ids || ids_end > length {
+                return None;
+            }
+            if ids_end > TTF_PARSER_REACH || glyphs > TTF_PARSER_IDS {
                 return None;
             }
         }
@@ -988,6 +967,63 @@ mod tests {
         let mut closing = segments;
         closing[15] = 0xFFFF;
         assert!(cmap(closing).is_some());
+    }
+
+    /// A `cmap` of one format-4 subtable (Windows, Unicode): a segment of `count` characters
+    /// from `A` whose glyph ids are `ids` and then 0, taken from an id array, and the closing
+    /// segment.
+    fn id_array_cmap(count: u16, ids: &[u16]) -> Vec<u8> {
+        let mut format_4 = vec![
+            4,
+            0,
+            0,
+            4,
+            4,
+            1,
+            0,
+            0x40 + count,
+            0xFFFF,
+            0,
+            0x41,
+            0xFFFF,
+            0,
+            1,
+            4,
+            0,
+        ];
+        let mut array = vec![0; usize::from(count)];
+        array[..ids.len()].copy_from_slice(ids);
+        format_4.extend(array);
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
+        cmap.extend(super::super::gsub::build::words(&format_4));
+        cmap
+    }
+
+    /// A format-4 subtable ttf-parser reads otherwise than FreeType gives `None` (the fonts
+    /// review of round 6, should 4): glyph ids from an id array in a face of more than `0x8000`
+    /// glyphs, and an id array ending more than 65,536 bytes after the subtable's start; one
+    /// that ends there, and an id array in a face of `0x8000` glyphs, read.
+    #[test]
+    fn a_format_4_charmap_ttf_parser_reads_otherwise_gives_none() {
+        let filed = characters(&id_array_cmap(2, &[1, 2]), 0x8000).unwrap();
+        assert_eq!((filed[1], filed[2]), (Some(57), Some(57)));
+        assert_eq!(characters(&id_array_cmap(2, &[1, 2]), 0x8001), None);
+        // the ids start 32 bytes in, two bytes a character
+        assert!(characters(&id_array_cmap(32_752, &[1, 2]), 3).is_some());
+        assert_eq!(characters(&id_array_cmap(32_753, &[1, 2]), 3), None);
+    }
+
+    /// A format-2 subtable, which ttf-parser reads otherwise than FreeType where a high byte
+    /// has no sub-header of its own, gives `None`, though FreeType keeps it: its length its
+    /// real 530 bytes (3 words, 256 keys, one sub-header and its 2 glyph ids).
+    #[test]
+    fn a_format_2_charmap_gives_none() {
+        let mut format_2 = vec![2, 530, 0];
+        format_2.extend([0; 256]);
+        format_2.extend([0x41, 2, 0, 2, 1, 2]);
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
+        cmap.extend(super::super::gsub::build::words(&format_2));
+        assert_eq!(characters(&cmap, 3), None);
     }
 
     /// A character mapped to glyph 0 files nothing, as FreeType takes glyph 0 for no glyph: a

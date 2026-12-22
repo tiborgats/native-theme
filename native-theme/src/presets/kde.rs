@@ -2411,11 +2411,22 @@ const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
 // qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
 const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 
-/// A button's least width.
+/// A button's frame's least width, the box's less the margin.
 // `button.min_width`: platform-facts.md (§2.3): min_width, Button_MinWidth 80 plus the frame's 2 a
 // side less the 1 px shadow inset a side, the visible box (breezestyle.cpp:3555-3564,
-// breezehelper.cpp:670-671 at breeze f0b1d75)
+// breezehelper.cpp:670-671 at breeze f0b1d75); kde-more.md K262 (measured 2026-12-22 at 7 to 14
+// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside
 const BUTTON_MIN_WIDTH: f32 = 82.0;
+
+/// The room round a push button's frame, on every side, inside its box.
+// `button.body` margin: kde-more.md K180: the frame 1 inside the `sizeHint` box at every font, the
+// shadow's row below it (breezestyle.cpp `pushButtonSizeFromContents`, breezehelper.cpp
+// `renderButtonFrame`, breezehelper.h `shadowedRect` at breeze v6.8.4; measured); K261 (measured
+// 2026-12-22 at 7 to 14 pt, scales 1, 1.25 and 2): a dialog's footer buttons are that box, the
+// footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's box x 404 to 487
+// and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350); K262 (measured 2026-12-22):
+// the frame 1 inside at the left, the right and the top at every size, with and without an icon
+const BUTTON_MARGIN: f32 = 1.0;
 
 /// A button's padding left and right.
 // `button.border.padding.left`: platform-facts.md (§2.3): Button_MarginWidth = 6, both axes
@@ -3085,7 +3096,8 @@ const TAB_MIN_HEIGHT: f32 = 30.0;
 // (qtabbar.cpp:459-468)
 const TAB_ITEM_GAP: f32 = 0.0;
 
-/// A tab's padding left and right.
+/// The label's distance from a tab's left and right edges; the padding is
+/// this less the selected tab's line (kde-more.md K252).
 // `tab.border.padding.left`: platform-facts.md (§2.11): TabBar_TabMarginWidth = 8;
 // TabBar_TabMarginHeight = 4
 const TAB_PADDING_HORIZONTAL: f32 = 8.0;
@@ -3212,11 +3224,15 @@ const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
 // 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
 const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
 
-/// The room a text-only toolbar button keeps beside its label, in advances
-/// of the space.
+/// The room a toolbar button keeps beside its label, in advances of the
+/// space.
 // `toolbar.button_label_spaces`: kde-more.md K258: `QToolButton::sizeHint` adds
 // 2 x `QFontMetrics::horizontalAdvance(u' ')` to a text-only label's natural width
-// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised)
+// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised);
+// the same `sizeHint` adds them to the text beside or under an icon too, measured 2026-12-22 with
+// K258's harness at 10 pt (`kde-measure/natural-width/` `beside.py`, `out_beside_x1.txt`: four
+// labels auto-raised, text only W + 2s + 12, beside a 16 px icon 16 + 4 + W + 2s + 12, under it
+// max(16, W + 2s) + 12)
 const TOOLBAR_BUTTON_LABEL_SPACES: f32 = 2.0;
 
 /// A hovered toolbar button's fill.
@@ -3351,13 +3367,6 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // !bufferMode ? Platform.Units.largeSpacing : 0`, its separator anchored to its top inside the 8
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
-
-/// A dialog footer button's frame inside the box the footer lays it in, on every side.
-// `dialog.footer_button_margin`: kde-more.md K261 (measured 2026-12-22 at 7 to 14 pt, scales 1,
-// 1.25 and 2): the footer's buttons are the push button's own box, its frame 1 inside on every
-// side (K180), the footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's
-// box x 404 to 487 and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350)
-const DIALOG_FOOTER_BUTTON_MARGIN: f32 = 1.0;
 
 /// A dialog's least distance from the window's edge: `largeSpacing` 8.
 // `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
@@ -7045,6 +7054,7 @@ fn button(
                 BUTTON_PADDING_HORIZONTAL,
             )),
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
+            PartProp::Margin(Edges::all(BUTTON_MARGIN)),
             button_shadow(window_active),
             fade(CONTROL_TRANSITION, motion),
             flag_fades(motion, &BUTTON_FADES),
@@ -8160,6 +8170,14 @@ fn list(
     // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each
     // side of its 100 (qtableview.cpp, qheaderview.cpp at qtbase v6.12.1)
     list.header_align = Some(TitleAlign::Center);
+    // `list.grid_line_after_last_column`, `list.rows_end_at_last_column`: kde-more.md K256
+    // (measured 2026-12-22, a 400 x 200 table of three columns of 80, both directions, scales 1 and
+    // 2): the grid's vertical line lies on each column's far edge, the last one's too, none on the
+    // view's edge; an alternate row's AlternateBase, a selected row's Highlight and the grid's
+    // lines end at the last column's far edge and at the last row, the rest of the view Base
+    // (qtableview.cpp `QTableView::paintEvent` at qtbase v6.12.1)
+    list.grid_line_after_last_column = Some(true);
+    list.rows_end_at_last_column = Some(true);
     list
 }
 
@@ -9486,8 +9504,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// selected tab's indicator in the selection colour, of an exact thickness,
 /// along the top edge; disabled, each colour from the Disabled group, without
 /// a hover look (kde-more.md K222). A tab is max(30, `font_height` + 8) high
-/// (K182), its label on the UI font's text line centred in it (K252); the
-/// selected tab's line takes no room, its box the resting one's (S §2).
+/// (K182), its label on the UI font's text line centred in it (K252); every
+/// tab keeps the room of the selected tab's line, its padding counted from
+/// that line's inner edge, so the box is the resting one's (S §2).
 fn tab(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -9506,9 +9525,14 @@ fn tab(
     // baseline is centred on the unrounded ascent and descent, not on that line: the body's
     // `centre_baseline` below the box's centre, the tab's centre (qpainter.cpp `qt_format_text`,
     // qpaintengine_raster.cpp `drawCachedGlyphs` at qtbase v6.12.1).
+    // The padding counts from the inner edge of the selected tab's line, on each side it lies (S
+    // §2, `TabWidget`): K249's line at the left, the right and the top takes its width off the
+    // room there, so the label stands 8 from the tab's sides and (H - L) / 2 below its top, as
+    // K252 measured, at rest and selected alike.
     let height = TAB_MIN_HEIGHT.max(font_height + 2.0 * TAB_PADDING_VERTICAL);
     let room = (height - typography.body.line_height) / 2.0;
-    let padding = Edges::symmetric(room, TAB_PADDING_HORIZONTAL);
+    let beside = TAB_PADDING_HORIZONTAL - TAB_BORDER_WIDTH;
+    let padding = Edges::new(room - TAB_BORDER_WIDTH, beside, room, beside);
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -9666,7 +9690,7 @@ fn tab(
             [fill(c.disabled_highlight)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -9677,7 +9701,9 @@ fn tab(
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
         None,
-    )
+    );
+    tabs.padding_from_height = Some([height, TAB_BORDER_WIDTH]);
+    tabs
 }
 
 /// The toolbar: Breeze's tools area in the Header set's colour
@@ -10413,7 +10439,6 @@ fn dialog(
     // footer's paddings count from the outer edge, the 1 px line inside them (a header 51 high
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
-    dialog.footer_button_margin = Some(Edges::all(DIALOG_FOOTER_BUTTON_MARGIN));
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
@@ -10681,10 +10706,11 @@ fn combo_box(
     // editable `QComboBox` draws `PE_FrameLineEdit` over the whole widget, max(text line + 2,
     // `MenuButton_IndicatorWidth` 20) + 2 x 6 high (breezestyle.cpp `comboBoxSizeFromContents`,
     // `drawFrameLineEditPrimitive` at breeze v6.8.4)
-    combo_box.edit_height = Some(
-        COMBO_BOX_ARROW_AREA_WIDTH.max(typography.body.line_height + COMBO_BOX_TEXT_MARGIN)
-            + 2.0 * COMBO_BOX_FRAME_WIDTH,
-    );
+    combo_box.edit_height_from_line = Some([
+        COMBO_BOX_ARROW_AREA_WIDTH + 2.0 * COMBO_BOX_FRAME_WIDTH,
+        COMBO_BOX_TEXT_MARGIN + 2.0 * COMBO_BOX_FRAME_WIDTH,
+    ]);
+    combo_box.edit_height = combo_box.edit_height_for(typography.body.line_height);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
@@ -11110,6 +11136,7 @@ fn calendar(
         Some(CALENDAR_CELL_EXTRA_WIDTH),
         Some(CALENDAR_HIGHLIGHT_MARGIN),
     );
+    calendar.cell_height_from_font = true;
     // `calendar.refused_day_fill`: kde-more.md K236 (measured): a day outside the date range is
     // painted on the Disabled Base as the chosen day is on the Highlight, its text as it was
     // (kdatetable.cpp `KDateTable::paintCell` at kwidgetsaddons v6.33.0)
