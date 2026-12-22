@@ -1320,6 +1320,38 @@ k251_replay_ran() {
 }
 run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
+# The iced connector's figures in Noto Sans (K251's widths, K257's and
+# K258's natural widths and spaces, K259's rows, K260's forms) are checked
+# only where the face iced's font system draws Noto Sans in is static Noto
+# Sans Regular (drop_down::tests::not_static_noto_sans), and otherwise pass
+# with a line "skipped: ... not static Noto Sans Regular" in their captured
+# output. A release is checked with them run: this step runs those tests
+# with their output shown and fails on that line.
+iced_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
+        widgets::drop_down::tests::echo_is_29_wide_as_k251_works_it_out \
+        widgets::drop_down::tests::a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it \
+        widgets::drop_down::tests::a_line_of_two_scripts_is_not_measured_by_k251s_rule \
+        widgets::drop_down::tests::k250s_texts_are_as_wide_as_qt_measures_them \
+        widgets::drop_down::bounding::tests::the_shaping_language_chooses_k260s_form \
+        widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language \
+        widgets::button::tests::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
+        widgets::button::tests::a_text_tool_buttons_space_is_k258s_whatever_its_text \
+        widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
+        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 10 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
+run_check "Noto Sans figures ran (native-theme-iced)" iced_noto_figures_ran
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host

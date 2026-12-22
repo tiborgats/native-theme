@@ -1075,11 +1075,17 @@ const K259: [(f32, [[u32; 5]; 4]); 9] = [
 /// window: the label's box centred in the tab and the tab label's
 /// `centre_baseline` below its middle. At 7 to 14 pt, scales 1, 1.25, 1.5
 /// and 2 and the tab's top at y 0, 37, 38, 39 and 40, the drawn baseline
-/// of "Third" (the last row of its ink, and one) is the measured row.
+/// of "Third" (the last row of its ink, and one) is the measured row;
+/// skipped where the face is not static Noto Sans Regular, whose ink rows
+/// these are.
 #[test]
 fn a_tabs_label_stands_on_k259s_row() -> TestResult {
     const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
     const TOPS: [f32; 5] = [0.0, 37.0, 38.0, 39.0, 40.0];
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let mut wrong = Vec::new();
     for (points, rows) in K259 {
         let r = crate::widgets::drop_down::tests::kde_at_points(points);
