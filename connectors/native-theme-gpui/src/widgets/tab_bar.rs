@@ -1049,31 +1049,29 @@ impl RenderOnce for TabBar {
             let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
             let under = if curves_out { px(0.) } else { edge };
             let bottom = under;
-            // A stated padding is counted from the tab's edge, as a tab at
-            // rest has no line, so the outline lies inside it and makes no
-            // tab larger (kde-more.md K182); an unstated one is `own`, inside
-            // the outline. gpui takes no negative padding, so it is laid as a
-            // margin of the label.
+            // A stated padding counts from the inner edge of the selected
+            // tab's line, side by side, which every tab keeps room for
+            // (`TabWidget`; kde-more.md K252), so a label stands where it
+            // stands whichever tab is selected; an unstated one is `own`,
+            // inside the outline. It is laid as a margin of the label.
             let less = |a: Pixels, b: Pixels| px(f32::from(a) - f32::from(b));
-            let clear = |stated: Option<Pixels>, own: Pixels, line: Pixels| match stated {
-                Some(padding) => less(padding, line),
-                None => own,
-            };
+            let clear = |stated: Option<Pixels>, own: Pixels| stated.unwrap_or(own);
             // The label's margins, top, right, bottom, left; the label's
             // room is the tab inside its lines and these.
             let margins = [
-                clear(look.padding_top, px(0.), top),
-                clear(pad_right, side_padding, right),
+                clear(look.padding_top, px(0.)),
+                clear(pad_right, side_padding),
                 // The label stays where the bottom edge held it.
-                clear(look.padding_bottom, less(edge, under), under),
-                clear(pad_left, side_padding, left),
+                px(f32::from(clear(look.padding_bottom, px(0.))) + f32::from(less(edge, under))),
+                clear(pad_left, side_padding),
             ];
             let [margin_top, margin_right, margin_bottom, margin_left] = margins;
             // The bottom margin laid: where the stated padding is no whole
-            // number of device pixels, what makes the tab as high as stated.
+            // number of device pixels, what makes the tab as high as stated,
+            // its lines and its padding.
             let laid_bottom = match (look.padding_top, look.padding_bottom, font.line()) {
                 (Some(above), Some(below), Some(line)) => bottom_margin(
-                    [above, below].map(f32::from),
+                    [above + top, below + edge].map(f32::from),
                     line,
                     [top, margin_top, under].map(f32::from),
                     scale,

@@ -661,13 +661,20 @@ pub(super) mod baselines {
         ),
     ];
 
-    /// A tab bar of one tab whose top is `TOP` below the window's.
-    fn tab_at<const TOP: u8>(_: &mut Window, _: &mut App) -> AnyElement {
+    /// A tab bar of one tab whose top is `TOP` below the window's, selected;
+    /// where `RESTING`, of two, the second selected, so the first rests.
+    fn tab_at<const TOP: u8, const RESTING: bool>(_: &mut Window, _: &mut App) -> AnyElement {
+        let bar = TabBar::new("t").child(Tab::new("L"));
+        let bar = if RESTING {
+            bar.child(Tab::new("L")).selected_index(1)
+        } else {
+            bar
+        };
         div()
             .flex()
             .flex_col()
             .pt(px(f32::from(TOP)))
-            .child(TabBar::new("t").child(Tab::new("L")))
+            .child(bar)
             .into_any_element()
     }
 
@@ -686,42 +693,59 @@ pub(super) mod baselines {
     /// there, D x y a whole device pixel, else the row of the rule at the top
     /// gpui lays, D x y on the nearest device pixel, halves toward zero (see
     /// `a_box_at_fractional_places_has_its_edges_on_device_pixels`); the rule
-    /// itself is checked to give each measured row at the top asked.
+    /// itself is checked to give each measured row at the top asked. The
+    /// selected tab and a resting one alike, as every tab keeps the room of
+    /// the selected one's line (`TabWidget`).
     #[gpui::test]
     fn a_tabs_label_stands_on_k259s_row(base: &mut TestAppContext) {
-        let tops: [(f32, Content); 5] = [
-            (0.0, tab_at::<0>),
-            (37.0, tab_at::<37>),
-            (38.0, tab_at::<38>),
-            (39.0, tab_at::<39>),
-            (40.0, tab_at::<40>),
+        let selected: [(f32, Content); 5] = [
+            (0.0, tab_at::<0, false>),
+            (37.0, tab_at::<37, false>),
+            (38.0, tab_at::<38, false>),
+            (39.0, tab_at::<39, false>),
+            (40.0, tab_at::<40, false>),
+        ];
+        let resting: [(f32, Content); 5] = [
+            (0.0, tab_at::<0, true>),
+            (37.0, tab_at::<37, true>),
+            (38.0, tab_at::<38, true>),
+            (39.0, tab_at::<39, true>),
+            (40.0, tab_at::<40, true>),
         ];
         let rule = |top: f32, below: f32, scale: f32| (top + below * scale + 0.5).floor();
         let mut off = Vec::new();
         for ((points, rows), below) in K259.into_iter().zip(K259_BELOW) {
             let r = breeze_at(points);
             let colour = crate::to_hsla(r.tab.label(WidgetState::NONE).color);
-            for (at, (top, content)) in tops.into_iter().enumerate() {
-                let drawn = drawn(base, &r, colour, content);
-                for ((scale, (_, drawn)), rows) in SCALES.into_iter().zip(drawn).zip(rows) {
-                    let measured = rows.get(at).copied();
-                    let asked = top * scale;
-                    assert_eq!(
-                        Some(rule(asked, below, scale)),
-                        measured,
-                        "the rule at {points} pt, {scale}, top {top}"
-                    );
-                    let laid = (asked - 0.5).ceil();
-                    let row = if laid == asked {
-                        measured
-                    } else {
-                        Some(rule(laid, below, scale))
-                    };
-                    if row.is_none_or(|row| drawn != [row]) {
-                        off.push(format!(
-                            "{points} pt at {scale}, the tab's top {top}: row {drawn:?}, \
-                             {row:?} (measured {measured:?})"
-                        ));
+            for (two, tops) in [(false, selected), (true, resting)] {
+                for (at, (top, content)) in tops.into_iter().enumerate() {
+                    let drawn = drawn(base, &r, colour, content);
+                    for ((scale, (_, drawn)), rows) in SCALES.into_iter().zip(drawn).zip(rows) {
+                        let measured = rows.get(at).copied();
+                        let asked = top * scale;
+                        assert_eq!(
+                            Some(rule(asked, below, scale)),
+                            measured,
+                            "the rule at {points} pt, {scale}, top {top}"
+                        );
+                        let laid = (asked - 0.5).ceil();
+                        let row = if laid == asked {
+                            measured
+                        } else {
+                            Some(rule(laid, below, scale))
+                        };
+                        // Two tabs draw a glyph each, on one row.
+                        let on_row = |row: f32| {
+                            !drawn.is_empty()
+                                && drawn.iter().all(|d| *d == row)
+                                && (two || drawn.len() == 1)
+                        };
+                        if row.is_none_or(|row| !on_row(row)) {
+                            off.push(format!(
+                                "{points} pt at {scale}, the tab's top {top}, two tabs {two}: \
+                             row {drawn:?}, {row:?} (measured {measured:?})"
+                            ));
+                        }
                     }
                 }
             }

@@ -454,6 +454,68 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// kde-more.md K252 and the core's `TabWidget`: every kde-breeze tab keeps the
+/// room of the selected tab's line, its padding (7 at the sides) counted from
+/// that line's inner edge, so a label stands 8 from its tab's left and right
+/// edges, the selected tab's and a resting one's alike, within half a device
+/// pixel, and the two labels' boxes, under which the focus line is centred,
+/// as far below their tabs' tops and as high, at 7 to 14 pt and scales 1,
+/// 1.25 and 2; labels long enough that the tab is wider than its least 80.
+#[gpui::test]
+fn a_tabs_label_stands_8_from_its_sides_resting_and_selected(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    const NAMES: [&str; 2] = ["A selected tab's label", "A resting tab's label"];
+    const LABELS: [&str; 2] = [
+        "A selected tab's label-label",
+        "A resting tab's label-label",
+    ];
+    let mut off = Vec::new();
+    for points in [7.0_f32, 8.0, 9.0, 10.0, 11.0, 12.0, 13.5, 14.0] {
+        let r = breeze_spaced(points, 0);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                TabBar::new("t")
+                    .children(NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        for scale in [1.0_f32, 1.25, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let mut below = Vec::new();
+            for (name, label) in NAMES.into_iter().zip(LABELS) {
+                let tab = bounds(cx, name);
+                let label = bounds(cx, label);
+                let sides = [
+                    f32::from(label.left() - tab.left()),
+                    f32::from(tab.right() - label.right()),
+                ];
+                if f32::from(tab.size.width) <= 80.0
+                    || sides.iter().any(|side| (side - 8.0).abs() * scale > 0.51)
+                {
+                    off.push(format!(
+                        "{points} pt at {scale}, {name:?}: {sides:?} from the sides of a tab \
+                         {:?} wide",
+                        tab.size.width
+                    ));
+                }
+                below.push((label.top() - tab.top(), label.size.height));
+            }
+            if below.first() != below.last() {
+                off.push(format!(
+                    "{points} pt at {scale}: the labels' tops and heights {below:?} differ"
+                ));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// K257: a kde-breeze tab's label is as wide as Qt's natural width of its
 /// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt and

@@ -931,7 +931,7 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, Some(px(8.)));
+    assert_eq!(look.padding_left, Some(px(7.)));
     Ok(())
 }
 
