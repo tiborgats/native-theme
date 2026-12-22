@@ -1729,9 +1729,13 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
-/// The stroke changes from state to state by the fades `input.field(NONE)`
-/// states ([`crate::FlagFades`], kept under `id`), from the colours above; at
-/// once where it states none. The next frame is asked for while one runs.
+/// The stroke changes from state to state, from the colours above, in one of
+/// three ways ([`PartStyle::stated_fades`]): by the fades `input.field(NONE)`
+/// states ([`crate::FlagFades`], kept under `id`); where it says nothing of
+/// fades, by the `transition` `input.field` states in the state it goes to,
+/// at once where that states none; and at once where its fades are `"none"`
+/// or `[]`, its transition not read. The next frame is asked for while a
+/// change runs.
 ///
 /// Where `input.field(NONE)` states a line on some sides only, which no one
 /// `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side, as
@@ -1776,9 +1780,11 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
 /// margin ([`text_area_margin`]), its stroke width in every state, its
 /// resting stroke colour, its corner radius, its focused stroke colour
-/// (`text_area.field(FOCUSED)`) and the fades it states
-/// (`text_area.field(NONE)`), each but the fades the scope's where the theme
-/// states none. Returns with the frame the notes on values it draws otherwise
+/// (`text_area.field(FOCUSED)`), each the scope's where the theme states none,
+/// and the way its stroke changes, as [`input_frame`]'s three, from
+/// `text_area.field`: its fades (`NONE`'s), else the transition of the state
+/// it goes to, and at once where its fades are `"none"` or `[]` or neither is
+/// stated. Returns with the frame the notes on values it draws otherwise
 /// than stated, as the atlas's: a [`crate::Note::Unmapped`] at
 /// `text_area.field(NONE).corners` where the field's radii differ corner
 /// by corner or are concentric, which keep the scope's radius
