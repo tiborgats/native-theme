@@ -1230,6 +1230,10 @@ rows_end_at_last_column = false
 header_rest.fill = "#00ff00"
 
 [[widgets.list.rules]]
+states = ["focused"]
+item_focus = { fill = "#0000ff", margin = { top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 } }
+
+[[widgets.list.rules]]
 states = ["hover"]
 sort_arrow.color = "#0000ff"
 
@@ -1246,6 +1250,10 @@ icon_room = 3.0
 [widgets.toolbar]
 button_takes_focus = true
 button_label_spaces = 3.0
+
+[[widgets.toolbar.rules]]
+states = ["focused"]
+button_icon.rendering_mode = "lightened"
 
 [widgets.combo_box]
 text_end_room = 33.0
@@ -1468,6 +1476,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
     let header_rest = resolved.list.header_rest(WidgetState::NONE);
     assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    let item_focus = resolved.list.item_focus(WidgetState::FOCUS_VISIBLE);
+    assert_eq!(item_focus.fill, Paint::Solid(BLUE));
+    assert_eq!(item_focus.margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(
+        resolved.list.item_focus(WidgetState::NONE).fill,
+        Paint::None
+    );
     assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
@@ -1491,6 +1506,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
+    assert_eq!(
+        resolved
+            .toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
+    );
     assert_eq!(
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
@@ -1698,6 +1720,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_ne!(
         resolved.checkbox.indicator(WidgetState::NONE).fades,
         base.checkbox.indicator(WidgetState::NONE).fades
+    );
+    assert_ne!(
+        base.toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
     );
     assert_ne!(
         selected.centre_baseline,

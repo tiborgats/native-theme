@@ -1347,6 +1347,18 @@ pub enum IconRenderingMode {
     /// drawn at the style's [`opacity`](IconStyle::opacity) where that is
     /// stated.
     Grayscale,
+    /// Every colour the icon would be drawn in is lightened channel by
+    /// channel, each 8-bit sRGB red, green and blue value `v` becoming
+    /// `⌊255 (v / 255)^(1 / 1.9)⌋`, the alpha kept (KDE's icon on a hovered
+    /// or pressed auto-raised tool button). An icon painted in one colour is
+    /// painted in the [`color`](IconStyle::color) as stated, which is the
+    /// lightened colour already and is not lightened again; where no colour
+    /// is stated, in [`icons::lightened`](crate::icons::lightened) of the
+    /// colour it would take. An icon in its own colours is drawn from
+    /// [`icons::lightened_icon`](crate::icons::lightened_icon) of its data.
+    /// Either is drawn at the style's [`opacity`](IconStyle::opacity) where
+    /// that is stated.
+    Lightened,
 }
 
 #[cfg(test)]

@@ -629,6 +629,7 @@ pub struct ListWidget {
     pub(crate) sort_arrow: IconRules<ListMatcher>,
     pub(crate) item_icon: IconRules<ListMatcher>,
     pub(crate) header_rest: PartRules<ListMatcher>,
+    pub(crate) item_focus: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -655,6 +656,8 @@ pub struct ListParts {
     pub item_icon: IconStyle,
     /// The column headers' row beyond the last section.
     pub header_rest: PartStyle,
+    /// The frame round the current item of a focused view.
+    pub item_focus: PartStyle,
 }
 
 impl ListWidget {
@@ -699,6 +702,7 @@ impl ListWidget {
             sort_arrow: unstated_icon(),
             item_icon: unstated_icon(),
             header_rest: unstated_part(),
+            item_focus: unstated_part(),
         }
     }
 
@@ -793,6 +797,23 @@ impl ListWidget {
         self.header_rest.eval(&query.into())
     }
 
+    /// The style for `query` of the frame round the current item, the one the
+    /// keys act on, of a view that holds the focus: its stroke, and its fill
+    /// where it states one, in the item's box inset by its `margin` and
+    /// rounded by its `corners`, drawn over the row's
+    /// [`highlight`](Self::highlight), a hover's too. The item's box is the
+    /// row's rectangle, in a table the current cell without its grid lines;
+    /// in a row with a leading icon it begins the row's leading padding
+    /// before the text, the icon outside it. It is asked for the current item
+    /// alone, with the flags its highlight is asked with and `FOCUSED`,
+    /// `FOCUS_VISIBLE` too where the keys gave the focus; never in a view
+    /// without the focus and never with `DISABLED`. Where it states neither
+    /// fill nor stroke, the toolkit's own way of showing the current item.
+    #[must_use]
+    pub fn item_focus(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.item_focus.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -808,6 +829,7 @@ impl ListWidget {
             sort_arrow: self.sort_arrow.eval(&query),
             item_icon: self.item_icon.eval(&query),
             header_rest: self.header_rest.eval(&query),
+            item_focus: self.item_focus.eval(&query),
         }
     }
 }
@@ -1019,6 +1041,7 @@ impl ResolvedTheme {
             ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
             ("list.item_icon", self.list.item_icon.dead_rules()),
             ("list.header_rest", self.list.header_rest.dead_rules()),
+            ("list.item_focus", self.list.item_focus.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),
