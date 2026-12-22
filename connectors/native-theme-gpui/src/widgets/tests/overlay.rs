@@ -1146,6 +1146,85 @@ fn body_to_buttons_is_8_under_kde_and_unchanged_under_adwaita(cx: &mut TestAppCo
     }
 }
 
+/// kde-breeze's header and footer count their paddings from the panel's
+/// outer edge, its line inside them (K255): the close button's 34 x 34 box
+/// 8 below the outer top and 8 in from the outer right, the header 51 high
+/// with it (8, 34, 9) and 42 without (8, the title's 25, 9), the title 8 in from the
+/// outer left; the buttons' boxes 8 above the outer bottom and 8 in from
+/// the outer right. Right to left the close button and the buttons stand 8
+/// in from the outer left. The body keeps its padding from the line's inner
+/// edge.
+#[gpui::test]
+fn kdes_header_and_footer_count_from_the_panels_outer_edge(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let r = kde();
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        cx.update(|cx| direction.set_global(cx));
+        assert_eq!(r.dialog.header_footer_from_outer_edge, Some(true));
+        let [top, _, _, left] = crate::padding_of(&r.dialog.panel);
+        let (top, left) = (top.unwrap_or(16.0), left.unwrap_or(16.0));
+        let [_, _, _, line] = crate::widgets::button::bands_inside(&r.dialog.panel, "dialog.panel");
+        let line = line.unwrap_or_default();
+        assert_eq!(line, 1.0, "the panel's line");
+        for closable in [true, false] {
+            let (mut cx, _) = themed(cx, &r);
+            open(&mut cx, move |dialog| {
+                sample(dialog, 40.).closable(closable)
+            });
+            settle(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let title = bounds(&mut cx, "native-dialog-title");
+            let body = bounds(&mut cx, "body");
+            let what = format!("rtl {rtl}, closable {closable}");
+            let header = if closable {
+                let close = bounds(&mut cx, "native-dialog-close");
+                assert_eq!(close.size, size(px(34.), px(34.)), "{what}");
+                assert_eq!(close.top() - panel.top(), px(8.), "{what}");
+                let inset = if rtl {
+                    close.left() - panel.left()
+                } else {
+                    panel.right() - close.right()
+                };
+                assert_eq!(inset, px(8.), "{what}");
+                51.0
+            } else {
+                assert_eq!(title.top() - panel.top(), px(8.), "{what}");
+                assert_eq!(title.size.height, px(25.), "{what}");
+                42.0
+            };
+            let title_inset = if rtl {
+                panel.right() - title.right()
+            } else {
+                title.left() - panel.left()
+            };
+            assert_eq!(title_inset, px(8.), "{what}");
+            assert!(
+                near(f32::from(body.top() - panel.top()), header + top),
+                "{what}: the body at {body:?} in {panel:?}, the header {header}"
+            );
+            let side = if rtl {
+                panel.right() - body.right()
+            } else {
+                body.left() - panel.left()
+            };
+            assert!(near(f32::from(side), line + left), "{what}: {side:?}");
+            let accept = bounds(&mut cx, "native-dialog-accept");
+            let reject = bounds(&mut cx, "native-dialog-reject");
+            assert_eq!(panel.bottom() - accept.bottom(), px(8.), "{what}");
+            let inset = if rtl {
+                accept.left().min(reject.left()) - panel.left()
+            } else {
+                panel.right() - accept.right().max(reject.right())
+            };
+            assert_eq!(inset, px(8.), "{what}");
+        }
+    }
+}
+
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right.
 #[gpui::test]

@@ -301,6 +301,7 @@ impl SheetLayer {
             "native-sheet-close",
             sheet.close_label,
             false,
+            false,
             act.clone(),
             window,
             cx,

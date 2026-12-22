@@ -260,7 +260,9 @@ pub struct DialogLook {
     /// How deep the panel's line lies inside its edge, on each side.
     bands: Edges<f32>,
     /// `dialog.header_padding` and `dialog.footer_padding`, where both are
-    /// stated.
+    /// stated, inside the panel's line: where they count from the panel's
+    /// outer edge (`dialog.header_footer_from_outer_edge`), less the line
+    /// on the sides they share with the panel.
     rows: Option<(Edges<f32>, Edges<f32>)>,
     way: Way,
     /// `dialog.entrance_transition`; the outer `None` where unstated, for
@@ -287,6 +289,33 @@ fn lengths(edges: native_theme::Edges, home: &'static str) -> Mapped<Edges<f32>>
         right: length(edges.right, home)?,
         bottom: length(edges.bottom, home)?,
         left: length(edges.left, home)?,
+    })
+}
+
+/// `padding`, a dialog's header's (`header`) or footer's counted from the
+/// panel's outer edge, as from inside the panel's line, whose `bands` it
+/// holds on the three sides it shares with the panel (kde-more.md K255);
+/// `Unmapped(home)` where a side is narrower than the line.
+fn within_line(
+    padding: Edges<f32>,
+    bands: Edges<f32>,
+    header: bool,
+    home: &'static str,
+) -> Mapped<Edges<f32>> {
+    let less = |side: f32, band: f32| length(side - band, home);
+    Ok(Edges {
+        top: if header {
+            less(padding.top, bands.top)?
+        } else {
+            padding.top
+        },
+        right: less(padding.right, bands.right)?,
+        bottom: if header {
+            padding.bottom
+        } else {
+            less(padding.bottom, bands.bottom)?
+        },
+        left: less(padding.left, bands.left)?,
     })
 }
 
@@ -329,10 +358,18 @@ impl DialogLook {
         PartFrame::new(&d.panel, "dialog.panel")?;
         let (padding, bands) = panel_sides(&d.panel, "dialog.panel.padding")?;
         let rows = match (d.header_padding, d.footer_padding) {
-            (Some(header), Some(footer)) => Some((
-                lengths(header, "dialog.header_padding")?,
-                lengths(footer, "dialog.footer_padding")?,
-            )),
+            (Some(header), Some(footer)) => {
+                let header = lengths(header, "dialog.header_padding")?;
+                let footer = lengths(footer, "dialog.footer_padding")?;
+                Some(if d.header_footer_from_outer_edge == Some(true) {
+                    (
+                        within_line(header, bands, true, "dialog.header_padding")?,
+                        within_line(footer, bands, false, "dialog.footer_padding")?,
+                    )
+                } else {
+                    (header, footer)
+                })
+            }
             _ => None,
         };
         let way = match d.entrance {
@@ -914,11 +951,15 @@ const CLOSE: &str = "Close";
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
 /// gpui-component's glyph where it has none of that either. With
 /// `takes_focus` it is a Tab stop, though a toolbar's button is none under
-/// the theme.
+/// the theme. With `margin` its box is a toolbar's button's, its margin
+/// round it, as Kirigami lays a dialog's close button (kde-more.md K255:
+/// 34 x 34 under kde-breeze, K149); else its frame alone, where the
+/// overlay states its place.
 fn close_button(
     id: &'static str,
     label: Option<SharedString>,
     takes_focus: bool,
+    margin: bool,
     act: Act,
     window: &mut Window,
     cx: &mut App,
@@ -936,12 +977,12 @@ fn close_button(
         Some(icon) => ButtonIcon::from(icon),
         None => ButtonIcon::from(gpui_component::IconName::Close),
     };
+    let button = Button::new(id).toolbar();
+    let button = if margin { button } else { button.bare() };
     div()
         .flex_none()
         .child(
-            Button::new(id)
-                .toolbar()
-                .bare()
+            button
                 .takes_focus(takes_focus)
                 .icon(icon)
                 .accessibility_label(label.unwrap_or(CLOSE.into()))
@@ -1272,7 +1313,7 @@ impl Panel<'_> {
                         .tab_group()
                         .tab_index(2)
                         .key_context(keys::CLOSE)
-                        .child(close_button(id, close_label, true, act, window, cx))
+                        .child(close_button(id, close_label, true, true, act, window, cx))
                 });
                 padded(div(), first)
                     .relative()

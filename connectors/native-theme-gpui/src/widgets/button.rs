@@ -448,7 +448,8 @@ impl Button {
     }
 
     /// A toolbar's button laid without `toolbar.button(NONE).margin`, for
-    /// one whose place its container states: a dialog's close button.
+    /// one whose place its container states: a sheet's or a toast's close
+    /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
         self
