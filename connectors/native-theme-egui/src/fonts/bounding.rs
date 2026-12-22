@@ -126,12 +126,19 @@ pub fn bounding_width(
 /// glyphs' advances, every space counted, trailing ones too, and the last glyph's overhang past
 /// its own advance, none where the text left ends in white space as Qt counts it
 /// (`native_theme::fonts::qt_is_space`), rounded up to a whole pixel (the core's documentation
-/// says how). The text's end is the core's `native_theme::fonts::qt_text_end` of the text left.
+/// says how). The text's end is the first character of the last cluster the shaper made, where
+/// that cluster is one glyph or the character is white space: an `e` with a combining acute the
+/// face sets as one glyph ends in the `e`.
 ///
-/// `None` where [`bounding_width`] would give none for the text left, and where the core's
-/// `qt_natural_width` refuses it: the text left ends in a character that joins the one before
-/// it (a combining mark, U+200D), or in one where Qt ends the line (U+000A, U+2028), its last
-/// glyph a mark.
+/// `None` where [`bounding_width`] would give none for the text left, where its last cluster is
+/// more than one glyph and does not start with white space (a letter and a mark of glyphs of
+/// their own), and where the core's `qt_natural_width` refuses it: the text left ends in a
+/// character that joins the one before it (a combining mark, U+200D) or in one where Qt ends the
+/// line (U+000A, U+2028), its last glyph a mark; in U+000C or U+2029, which Qt gives no width,
+/// shaped to a glyph with an advance; in a tab, a carriage return or a format
+/// character (Unicode's Cf: the soft hyphen U+00AD, U+200B, U+2060, U+FEFF among them), whose
+/// width the glyphs do not show as Qt lays them out; or in a character Unicode 16.0.0 does not
+/// assign.
 pub fn natural_width(
     defs: &FontDefinitions,
     font: &egui::FontId,
@@ -140,8 +147,9 @@ pub fn natural_width(
 ) -> Option<f32> {
     let data = heading(defs, font)?;
     let shown = native_theme::fonts::qt_strip_mnemonics(text);
-    let glyphs = shaped_as_qt(data, &shown)?;
-    let last = native_theme::fonts::qt_text_end(&shown);
+    let language = native_theme::fonts::qt_shaping_language();
+    let (glyphs, clusters) = shaped_with_clusters(data, &shown, language)?;
+    let last = last_of(&shown, &clusters);
     let width = kept(data)?.qt_natural_width(font.size, scale, glyphs, last)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
@@ -185,6 +193,28 @@ fn shaped_as_qt(data: &FontData, text: &str) -> Option<Vec<ShapedGlyph>> {
 /// where it is not one run ([`one_run`]), the face does not parse, `language` is empty, or a
 /// glyph's id is beyond 16 bits.
 fn shaped(data: &FontData, text: &str, language: &str) -> Option<Vec<ShapedGlyph>> {
+    shaped_with_clusters(data, text, language).map(|(glyphs, _)| glyphs)
+}
+
+/// The text's end the core's `native_theme::fonts::qt_natural_width` takes for `text` shaped into
+/// glyphs of the `clusters` (harfrust's `GlyphInfo::cluster`: the byte in `text` its cluster
+/// starts at), in visual order, left to right: the first character of the last cluster, where
+/// that cluster is one glyph or the character is white space as Qt counts it
+/// (`native_theme::fonts::qt_is_space`). `None` for no glyph, where the last cluster is more
+/// glyphs and does not start with white space, and where no character starts at its byte.
+fn last_of(text: &str, clusters: &[u32]) -> Option<char> {
+    let &cluster = clusters.last()?;
+    let first = text.get(usize::try_from(cluster).ok()?..)?.chars().next()?;
+    let glyphs = clusters.iter().filter(|&&each| each == cluster).count();
+    (glyphs == 1 || native_theme::fonts::qt_is_space(first)).then_some(first)
+}
+
+/// [`shaped`], and each glyph's cluster: the byte in `text` its cluster starts at.
+fn shaped_with_clusters(
+    data: &FontData,
+    text: &str,
+    language: &str,
+) -> Option<(Vec<ShapedGlyph>, Vec<u32>)> {
     if !one_run(text) {
         return None;
     }
@@ -200,7 +230,7 @@ fn shaped(data: &FontData, text: &str, language: &str) -> Option<Vec<ShapedGlyph
     let shaper = harfrust::ShaperFont::new(&face);
     harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).ok()?;
 
-    buffer
+    let glyphs = buffer
         .glyph_infos()
         .iter()
         .zip(buffer.glyph_positions())
@@ -211,7 +241,13 @@ fn shaped(data: &FontData, text: &str, language: &str) -> Option<Vec<ShapedGlyph
                 x_offset: position.x_offset,
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    let clusters = buffer
+        .glyph_infos()
+        .iter()
+        .map(|info| info.cluster)
+        .collect();
+    Some((glyphs, clusters))
 }
 
 /// Whether `text` is one run as K251 measured it: of one script at most, Common and Inherited
@@ -305,10 +341,57 @@ mod runs {
         }
         assert_eq!(natural(""), Some(0.0));
         assert_eq!(natural("&"), Some(0.0));
-        // a text ending in a character that joins the one before it (fonts::qt_text_end)
-        assert_eq!(natural("e\u{301}"), None);
+        // a text ending in a combining mark the shaper sets with the letter before it in one
+        // glyph, which egui's own face has: the cluster's first character is the text's end
+        // (review I minor 5)
+        let (glyphs, clusters) =
+            shaped_with_clusters(data, "e\u{301}", language).ok_or("not shaped")?;
+        assert_eq!(clusters, [0], "one glyph");
+        let width = face.qt_natural_width(font.size, 1.25, glyphs, Some('e'));
+        assert!(width.is_some());
+        assert_eq!(natural("e\u{301}"), width.map(|w| w as f32));
         assert!(natural("Wolf ") > natural("Wolf"));
+        // a label ending in a format character (Cf), a tab or a carriage return, which the glyphs
+        // do not show as Qt lays them out (the core's `qt_natural_width`)
+        for text in [
+            "Wolf\u{ad}",
+            "Wolf\u{200b}",
+            "Wolf\u{2060}",
+            "Wolf\u{feff}",
+            "Wolf\t",
+            "Wolf\r",
+        ] {
+            assert_eq!(natural(text), None, "{text:?}");
+        }
         Ok(())
+    }
+
+    /// The text's end the core's `qt_natural_width` takes is the first character of the last
+    /// cluster the shaper made, where that cluster is one glyph or starts with white space as Qt
+    /// counts it; none where it is more glyphs, also of one character the shaper broke up, which
+    /// the text alone (`qt_text_end`) cannot tell (review I minor 5; the shaper's clusters, core
+    /// round 11).
+    #[test]
+    fn the_text_s_end_is_the_last_cluster_s_first_character() {
+        for (text, clusters, last) in [
+            ("Wolf", &[0, 1, 2, 3][..], Some('f')),
+            // a ligature of two characters
+            ("fi", &[0], Some('f')),
+            // a mark set with its letter in one glyph
+            ("e\u{301}", &[0], Some('e')),
+            // a letter and a mark of glyphs of their own
+            ("x\u{301}", &[0, 0], None),
+            // a letter the shaper broke up into a letter and a mark
+            ("\u{e9}", &[0, 0], None),
+            // white space of two glyphs
+            ("a ", &[0, 1, 1], Some(' ')),
+            ("", &[], None),
+            // no character starts there
+            ("\u{e9}", &[1], None),
+        ] {
+            assert_eq!(last_of(text, clusters), last, "{text:?} {clusters:?}");
+        }
+        assert_eq!(native_theme::fonts::qt_text_end("\u{e9}"), Some('\u{e9}'));
     }
 
     /// The text is shaped in the language given, as Qt shapes it in its locale's (K260): a
