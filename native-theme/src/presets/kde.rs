@@ -2411,11 +2411,13 @@ const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
 // qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
 const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 
-/// A button's frame's least width, the box's less the margin.
+/// A button's frame's least width, the box's less the margin, where the button shows text.
 // `button.min_width`: platform-facts.md (§2.3): min_width, Button_MinWidth 80 plus the frame's 2 a
 // side less the 1 px shadow inset a side, the visible box (breezestyle.cpp:3555-3564,
 // breezehelper.cpp:670-671 at breeze f0b1d75); kde-more.md K262 (measured 2026-12-22 at 7 to 14
-// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside
+// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside. It holds
+// only where the button shows text: the least width stands under `hasText`, so a button with its
+// icon alone takes none (breezestyle.cpp `Style::pushButtonSizeFromContents` at breeze v6.8.4)
 const BUTTON_MIN_WIDTH: f32 = 82.0;
 
 /// The room round a push button's frame, on every side, inside its box.
@@ -3727,12 +3729,15 @@ const CALENDAR_CELL_EXTRA_HEIGHT: f64 = 6.0;
 const CALENDAR_CELL_EXTRA_WIDTH: f32 = 2.0;
 
 /// The chosen or hovered day's fill inside its cell: 1 above, 2 below and at
-/// the sides.
-// `calendar.highlight_margin`: kde-more.md K242 (measured at scales 1, 1.25, 1.5 and 2): 1 inside
-// the cell's top and 2 inside its bottom and its sides: `paintCell` paints a cell of one less each
-// way, off which Breeze takes 2, 1, 2 and 1 (kdatetable.cpp `paintCell` at kwidgetsaddons v6.33.0;
-// breezehelper.cpp `itemViewItemMargins` at breeze v6.8.4)
-const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 2.0, 2.0);
+/// the left, 3 at the right, its size made whole.
+// `calendar.highlight_margin`: kde-more.md K242 (measured 36 x 21 at (2, 1) in a cell 40.571 x 24,
+// scales 1 to 2) and K265 (measured at tables 283, 284, 287 and 290 wide, scales 1 and 2, both
+// directions: the fill x + 2 to x + 2 + round(w - 5) across, 1 to 22 down): `paintCell` paints
+// `QRectF(0, 0, w - 1, h - 1).toRect()`, off which Breeze takes 2, 1, 2 and 1, so the fill is the
+// cell less 5 across and less 3 down, rounded: 36 = round(40.571 - 5) (kdatetable.cpp `paintCell`
+// at kwidgetsaddons v6.33.0; breezemetrics.h `ItemView_ItemMargin*` and breezehelper.cpp
+// `itemViewItemMargins` at breeze v6.8.4)
+const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 3.0, 2.0, 2.0);
 
 /// The year entry's padding, from its popup's edge to the text.
 // `calendar.year_popup` padding: kde-more.md K241: the raised frame's 4, and round the text
@@ -11097,8 +11102,8 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
 /// its text line in `face`, the general font's; a row the general font's ascent and descent
 /// ([`qt_metrics`]) and [`CALENDAR_CELL_EXTRA_HEIGHT`], rounded; a cell
 /// [`CALENDAR_CELL_EXTRA_WIDTH`] wider than the widest weekday name; the chosen and the hovered
-/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell; the year's entry a bare field in a
-/// raised frame (K241).
+/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell, its size made whole; the year's entry
+/// a bare field in a raised frame (K241).
 fn calendar(
     c: &SchemeColors,
     typography: &Typography,

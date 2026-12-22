@@ -83,8 +83,14 @@ pub struct CalendarWidget {
     /// What a cell is wider than the widest weekday name, in logical pixels;
     /// `None` where no source states it.
     pub cell_extra_width: Option<f32>,
-    /// The highlight's distance from the cell's edges, in place of
-    /// `list.highlight`'s margin; `None` where no source states it.
+    /// The highlight's place in its cell, in place of `list.highlight`'s
+    /// margin: `left` and `top` are its distance from the cell's left and top
+    /// edge; its width is the cell's less `left` and `right`, its height the
+    /// cell's less `top` and `bottom`, each rounded to whole logical pixels, a
+    /// half up. So `right` and `bottom` are its distance from those edges
+    /// where the cell's size is whole, and up to half a pixel off elsewhere.
+    /// `None` where no source states it: `list.highlight`'s margin from the
+    /// cell's edges, nothing rounded.
     pub highlight_margin: Option<Edges>,
     /// The fill behind a day that cannot be chosen, one outside the range
     /// the application allows. The day keeps the text it would have, today's,
