@@ -283,8 +283,8 @@ impl Areas {
         let panel = native_theme_egui::padding_of(&d.panel);
         let (mut header, mut footer) = (margin(header), margin(footer));
         if d.header_footer_from_outer_edge == Some(true) {
-            header = from_outer_edge(header, line, true);
-            footer = from_outer_edge(footer, line, false);
+            header = from_outer_edge(header, line, End::Top);
+            footer = from_outer_edge(footer, line, End::Bottom);
         }
         Self {
             header,
@@ -296,18 +296,24 @@ impl Areas {
     }
 }
 
-/// The padding of an area at an end of the panel counted from the panel's outer edge, the panel's
-/// line of `width` inside it on the panel's end `top` names and the two sides, as Kirigami lays a
+/// The end of the panel an area stands at, the header's or the footer's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    Top,
+    Bottom,
+}
+
+/// The padding of an area at the panel's `end` counted from the panel's outer edge, the panel's
+/// line of `width` inside it on that end and the two sides, as Kirigami lays a
 /// dialog's header and footer (kde-more.md K255: the close button's box 8 below the outer top and
 /// 8 in from the outer end edge, the footer's buttons' boxes 8 above the outer bottom and 8 in
 /// from the outer trailing edge), where egui lays the areas inside the frame's line: each of those
 /// sides less the line, at least none.
-fn from_outer_edge(padding: egui::Margin, width: f32, top: bool) -> egui::Margin {
+fn from_outer_edge(padding: egui::Margin, width: f32, end: End) -> egui::Margin {
     let less = |side: i8| Some(clamp_length(f32::from(side) - width));
-    let (above, below) = if top {
-        (less(padding.top), None)
-    } else {
-        (None, less(padding.bottom))
+    let (above, below) = match end {
+        End::Top => (less(padding.top), None),
+        End::Bottom => (None, less(padding.bottom)),
     };
     to_margin(
         padding,
