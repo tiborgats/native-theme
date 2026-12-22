@@ -1598,7 +1598,7 @@ id = "basic.text_area.field"
 name = "Text area"
 parent = "basic.text_area.heading"
 # homes: text_area.* not input.*: a text area.
-homes = ["text_area.field(NONE).fill", "text_area.text(NONE)", "text_area.text(NONE).color", "text_area.field(HOVER).stroke.color", "text_area.field(NONE).stroke.color", "text_area.field(NONE).corners", "text_area.field(NONE).stroke.width", "text_area.field(NONE).shadows", "text_area.field(NONE).padding.top", "text_area.field(NONE).padding.right", "text_area.field(NONE).padding.bottom", "text_area.field(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["text_area.field(NONE).fill", "text_area.text(NONE)", "text_area.text(NONE).color", "text_area.field(HOVER).stroke.color", "text_area.field(NONE).stroke.color", "text_area.field(NONE).corners", "text_area.field(NONE).stroke.width", "text_area.field(NONE).shadows", "text_area.field(NONE).padding.top", "text_area.field(NONE).padding.right", "text_area.field(NONE).padding.bottom", "text_area.field(NONE).padding.left", "text_area.text(NONE).line_height"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 
@@ -1607,7 +1607,7 @@ id = "basic.text_area.field.text"
 name = "Text area text"
 parent = "basic.text_area.field"
 # homes: text_area.* not input.*: a text area.
-homes = ["text_area.text(NONE)", "text_area.text(NONE).color", "typography.line_height_multiplier"]
+homes = ["text_area.text(NONE)", "text_area.text(NONE).color", "text_area.text(NONE).line_height"]
 states = ["Normal"]
 part = true
 sample = { text = "glyph" }
