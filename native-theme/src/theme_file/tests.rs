@@ -1223,6 +1223,8 @@ icon_room = 4.0
 sort_arrow_gap = 6.0
 header_align = "start"
 grid_color_disabled = "#ff0000"
+grid_line_after_last_column = false
+rows_end_at_last_column = false
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1473,6 +1475,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
     assert_eq!(resolved.sidebar.icon_room, Some(3.0));
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
+    assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
+    assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
     assert_eq!(
         resolved.combo_box.swatch,
         Some(ColorSwatch::new(
@@ -1671,6 +1675,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(sidebar.icon_text_gap);
     differs_from_base!(sidebar.icon_room);
     differs_from_base!(list.header_align);
+    differs_from_base!(list.grid_line_after_last_column);
+    differs_from_base!(list.rows_end_at_last_column);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);

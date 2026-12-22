@@ -5924,6 +5924,18 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K256 (measured, both directions): a table's grid has its vertical line on each
+/// column's far edge, the last one's too, and the rows' fills, the highlight and the grid end at
+/// the last column where the columns are narrower than the view, in both schemes.
+#[test]
+fn a_table_s_rows_and_grid_end_at_the_last_column() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.grid_shown, Some(true));
+        assert_eq!(theme.list.grid_line_after_last_column, Some(true));
+        assert_eq!(theme.list.rows_end_at_last_column, Some(true));
+    }
+}
+
 /// One black CSS layer of `offset_y`, `blur` and `alpha`.
 fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
     ShadowLayer {

@@ -595,6 +595,20 @@ pub struct ListWidget {
     /// The colour of the grid lines of a disabled view; `None` where no
     /// source states it ([`grid_color`](Self::grid_color)).
     pub grid_color_disabled: Option<Color>,
+    /// Whether a table's shown grid has a vertical line at its last column's
+    /// far edge (the right from left to right, the left from right to left)
+    /// where the columns are narrower than the view, as it has one between
+    /// two columns: each column's line on its far edge (`true`), or lines
+    /// between two columns alone (`false`). `None` where no source states it
+    /// (the toolkit's own).
+    pub grid_line_after_last_column: Option<bool>,
+    /// Whether a table's rows end at the last column's far edge where the
+    /// columns are narrower than the view: an alternate row's fill, a
+    /// selected or hovered row's highlight and the grid's lines reach no
+    /// further, nor below the last row, and the rest of the view keeps the
+    /// container's fill (`true`); or they run across the view (`false`).
+    /// `None` where no source states it (the toolkit's own).
+    pub rows_end_at_last_column: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -663,6 +677,8 @@ impl ListWidget {
             sort_arrow_gap: None,
             header_align: None,
             grid_color_disabled: None,
+            grid_line_after_last_column: None,
+            rows_end_at_last_column: None,
             container,
             row,
             highlight,

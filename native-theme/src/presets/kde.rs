@@ -8170,6 +8170,14 @@ fn list(
     // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each
     // side of its 100 (qtableview.cpp, qheaderview.cpp at qtbase v6.12.1)
     list.header_align = Some(TitleAlign::Center);
+    // `list.grid_line_after_last_column`, `list.rows_end_at_last_column`: kde-more.md K256
+    // (measured 2026-12-22, a 400 x 200 table of three columns of 80, both directions, scales 1 and
+    // 2): the grid's vertical line lies on each column's far edge, the last one's too, none on the
+    // view's edge; an alternate row's AlternateBase, a selected row's Highlight and the grid's
+    // lines end at the last column's far edge and at the last row, the rest of the view Base
+    // (qtableview.cpp `QTableView::paintEvent` at qtbase v6.12.1)
+    list.grid_line_after_last_column = Some(true);
+    list.rows_end_at_last_column = Some(true);
     list
 }
 

@@ -2215,6 +2215,8 @@
     "sort_arrow_gap": null,
     "header_align": null,
     "grid_color_disabled": null,
+    "grid_line_after_last_column": null,
+    "rows_end_at_last_column": null,
     "container": {
       "base": {
         "fill": "#f3f3f3",

@@ -3683,6 +3683,8 @@
     "sort_arrow_gap": 4.0,
     "header_align": "center",
     "grid_color_disabled": "#282c30",
+    "grid_line_after_last_column": true,
+    "rows_end_at_last_column": true,
     "container": {
       "exclusive": [
         [

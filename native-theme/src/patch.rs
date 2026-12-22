@@ -1313,6 +1313,8 @@ widget_patch! {
             sort_arrow_gap: f32 => size,
             header_align: TitleAlign => none,
             grid_color_disabled: Color => color,
+            grid_line_after_last_column: bool => none,
+            rows_end_at_last_column: bool => none,
         }
     }
 }
