@@ -981,6 +981,158 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
     Ok(())
 }
 
+/// K259's baseline rows, measured (kde-measure/tab-label-rows,
+/// `out_light_x{1,1.25,1.5,2}.txt`, the same for each of the three tabs):
+/// at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, at scales 1, 1.25, 1.5
+/// and 2, the device row of the label's baseline with the tab's top at y
+/// 0, 37, 38, 39 and 40 of the window.
+const K259: [(f32, [[u32; 5]; 4]); 9] = [
+    (
+        7.0,
+        [
+            [18, 55, 56, 57, 58],
+            [23, 69, 71, 72, 73],
+            [28, 83, 85, 86, 88],
+            [37, 111, 113, 115, 117],
+        ],
+    ),
+    (
+        8.0,
+        [
+            [19, 56, 57, 58, 59],
+            [24, 70, 72, 73, 74],
+            [29, 84, 86, 87, 89],
+            [39, 113, 115, 117, 119],
+        ],
+    ),
+    (
+        9.0,
+        [
+            [20, 57, 58, 59, 60],
+            [25, 71, 72, 73, 75],
+            [29, 85, 86, 88, 89],
+            [39, 113, 115, 117, 119],
+        ],
+    ),
+    (
+        10.0,
+        [
+            [20, 57, 58, 59, 60],
+            [25, 71, 73, 74, 75],
+            [30, 86, 87, 89, 90],
+            [40, 114, 116, 118, 120],
+        ],
+    ),
+    (
+        10.5,
+        [
+            [20, 57, 58, 59, 60],
+            [26, 72, 73, 74, 76],
+            [31, 86, 88, 89, 91],
+            [41, 115, 117, 119, 121],
+        ],
+    ),
+    (
+        11.0,
+        [
+            [21, 58, 59, 60, 61],
+            [26, 72, 74, 75, 76],
+            [31, 87, 88, 90, 91],
+            [42, 116, 118, 120, 122],
+        ],
+    ),
+    (
+        12.0,
+        [
+            [21, 58, 59, 60, 61],
+            [27, 73, 74, 75, 77],
+            [32, 87, 89, 90, 92],
+            [42, 116, 118, 120, 122],
+        ],
+    ),
+    (
+        13.5,
+        [
+            [23, 60, 61, 62, 63],
+            [29, 75, 76, 77, 79],
+            [34, 90, 91, 93, 94],
+            [46, 120, 122, 124, 126],
+        ],
+    ),
+    (
+        14.0,
+        [
+            [24, 61, 62, 63, 64],
+            [30, 77, 78, 79, 80],
+            [37, 92, 94, 95, 97],
+            [49, 123, 125, 127, 129],
+        ],
+    ),
+];
+
+/// K259: a kde-breeze tab's label stands on the device row Qt puts it on,
+/// floor(D x (y + H / 2 + centre_baseline) + 1/2), y the tab's top in the
+/// window: the label's box centred in the tab and the tab label's
+/// `centre_baseline` below its middle. At 7 to 14 pt, scales 1, 1.25, 1.5
+/// and 2 and the tab's top at y 0, 37, 38, 39 and 40, the drawn baseline
+/// of "Third" (the last row of its ink, and one) is the measured row.
+#[test]
+fn a_tabs_label_stands_on_k259s_row() -> TestResult {
+    const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+    const TOPS: [f32; 5] = [0.0, 37.0, 38.0, 39.0, 40.0];
+    let mut wrong = Vec::new();
+    for (points, rows) in K259 {
+        let r = crate::widgets::drop_down::tests::kde_at_points(points);
+        let style = r.tab.label(WidgetState::NONE);
+        for (scale, rows) in SCALES.into_iter().zip(rows) {
+            for (top, row) in TOPS.into_iter().zip(rows) {
+                let labels: Vec<El<'static>> = LABELS
+                    .iter()
+                    .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+                    .collect();
+                let bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Fixed(400.0));
+                let placed = iced_widget::container(bar).padding(Padding {
+                    top,
+                    left: 20.0,
+                    ..Padding::ZERO
+                });
+                let mut window = Window::new(
+                    crate::widgets::window_scale(Some(scale), placed),
+                    Size::new(440.0, 100.0),
+                )?;
+                let tab = Layout::new(&window.node)
+                    .children()
+                    .next()
+                    .and_then(|bar| bar.children().nth(2))
+                    .ok_or("no third tab")?;
+                let (bounds, label) = (
+                    tab.bounds(),
+                    tab.children().next().ok_or("no label")?.bounds(),
+                );
+                if bounds.y != top {
+                    return Err(format!("the tab's top {}, not {top}", bounds.y).into());
+                }
+                let area = Rectangle {
+                    x: label.x,
+                    y: bounds.y + 2.0,
+                    width: label.width,
+                    height: bounds.height - 5.0,
+                };
+                let shot = window.shot(scale);
+                let found =
+                    crate::widgets::baseline::tests::baseline_row(&window, &shot, scale, area);
+                if found != Some(row) {
+                    wrong.push(format!(
+                        "{points} pt at {scale}, top {top}: {found:?}, Qt {row}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// A theme whose tab states no focus of its own (adwaita) rings the
 /// selected tab with the global ring, inside the tab: the focus changes
 /// the tab's edge and nothing round it.

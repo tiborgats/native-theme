@@ -343,15 +343,30 @@ fn of_one_script(text: &str) -> bool {
 }
 
 /// The glyphs `font` shapes the whole of `text` into with `features`, left
-/// to right, in font units, as cosmic-text shapes a word: a tab as a space.
-/// `None` for a glyph id beyond 16 bits.
+/// to right, in font units, as cosmic-text shapes a word: a tab as a space;
+/// in the language KDE's Qt hands its shaper (K260,
+/// [`native_theme::fonts::qt_shaping_language`]), which turns on the face's
+/// `locl` forms for it. `None` for a glyph id beyond 16 bits, and where that
+/// language is no tag harfrust takes.
 fn shape(
     font: &cosmic_text::Font,
     features: &[harfrust::Feature],
     text: &str,
 ) -> Option<Vec<ShapedGlyph>> {
+    let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
+    shape_in(font, features, text, language)
+}
+
+/// [`shape`] in `language`.
+fn shape_in(
+    font: &cosmic_text::Font,
+    features: &[harfrust::Feature],
+    text: &str,
+    language: harfrust::Language,
+) -> Option<Vec<ShapedGlyph>> {
     let mut buffer = harfrust::UnicodeBuffer::new();
     buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.set_language(language);
     buffer.push_str(&text.replace('\t', " "));
     buffer.guess_segment_properties();
     let plan = harfrust::ShapePlan::new(
@@ -379,6 +394,44 @@ fn shape(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, noto_sans};
+
+    /// K260: the language a text is shaped in turns on the face's `locl`
+    /// forms. In Noto Sans, б (U+0431) takes its Serbian and Macedonian
+    /// form under sr and mk, and the general one under en, bg and ru, as
+    /// Qt's glyphs under those locales; skipped where the face is not
+    /// static Noto Sans Regular.
+    #[test]
+    fn the_shaping_language_chooses_k260s_form() -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(reason) = not_static_noto_sans()? {
+            println!("skipped: {reason}");
+            return Ok(());
+        }
+        let (paragraph, _) = noto_sans("\u{431}")?;
+        let line = Line::of(&paragraph).ok_or("not read")?;
+        let glyph = |language: &str| -> Result<u16, Box<dyn std::error::Error>> {
+            let glyphs =
+                shape_in(&line.font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
+            match glyphs.as_slice() {
+                [one] => Ok(one.glyph_id),
+                other => Err(format!("{language}: {other:?}").into()),
+            }
+        };
+        let general = glyph("en")?;
+        let local = glyph("sr")?;
+        assert_ne!(local, general, "sr's form");
+        assert_eq!(glyph("mk")?, local, "mk's form");
+        assert_eq!(glyph("bg")?, general, "bg's");
+        assert_eq!(glyph("ru")?, general, "ru's");
+        let shaped = shape(&line.font, &[], "\u{431}").ok_or("not shaped")?;
+        let ours = native_theme::fonts::qt_shaping_language().parse()?;
+        assert_eq!(
+            shaped,
+            shape_in(&line.font, &[], "\u{431}", ours).ok_or("not shaped")?,
+            "the text is shaped in Qt's language"
+        );
+        Ok(())
+    }
 
     /// Two measures on one face read it once, the second taking the face
     /// the first read; once the kept version is not the font system's, it

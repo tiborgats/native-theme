@@ -1944,7 +1944,9 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
 /// A paragraph of `text` in Noto Sans at kde-breeze's combo box label
 /// size, 10 pt, laid out as the drop-down lays its texts, and the families
 /// of the faces its glyphs come from.
-fn noto_sans(text: &str) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+pub(crate) fn noto_sans(
+    text: &str,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
     shaped_in(text, "Noto Sans")
 }
 
