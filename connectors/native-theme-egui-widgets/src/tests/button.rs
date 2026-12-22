@@ -1228,14 +1228,16 @@ fn a_wrapping_row_wraps_before_a_button() {
 /// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
 /// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside
 /// its margin of 1 a side, is the label, that room and its resting line and padding, 5 a side,
-/// at 7, 10 and 14 pt and scales 1, 1.25 and 2, for K258's three labels. The space is egui's own
-/// advance of its face's space, rounded, Qt's at 7 and 10 pt and a point less at 14 pt (egui's
-/// face is not Noto Sans here); the label egui's width.
+/// at 7, 10 and 14 pt and scales 1, 1.25 and 2, for K258's three labels and one with an `&`,
+/// which counts as egui draws it. W is the label's natural width as Qt sizes it
+/// (`native_theme_egui::fonts::natural_width`, K257), not egui's laid width, which differs from
+/// it in some; the space is egui's own advance of its face's space, rounded, Qt's at 7 and 10 pt
+/// and a point less at 14 pt (egui's face is not Noto Sans here).
 #[test]
 fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
-    let labels = ["First", "Second", "tOsmK oqL19l; 7FEiKő"];
+    let labels = ["First", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
     let mut wrong = Vec::new();
-    let mut as_qts = 0;
+    let (mut as_qts, mut unlike_eguis) = (0, 0);
     for (points, qts) in [(7.0, 2.0), (10.0, 3.0), (14.0, 5.0)] {
         let theme = super::rows::breeze(points);
         let r = light(&theme);
@@ -1257,11 +1259,19 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
                 let font = (text.galley.job.sections.first())
                     .map(|section| section.format.font_id.clone())
                     .ok_or("no section")?;
-                let advance = (ctx.ok_or("no pass")?).fonts_mut(|f| f.glyph_width(&font, ' '));
+                let ctx = ctx.ok_or("no pass")?;
+                let advance = ctx.fonts_mut(|f| f.glyph_width(&font, ' '));
                 let space = (advance + 0.5).floor();
                 as_qts += usize::from(space == qts);
                 let label = text.galley.size().x;
-                let want = label + spaces * space + sides;
+                let shown = words.replace('&', "&&");
+                let natural = ctx
+                    .fonts(|f| {
+                        native_theme_egui::fonts::natural_width(f.definitions(), &font, &shown, ppp)
+                    })
+                    .ok_or_else(|| format!("{words:?}: no natural width"))?;
+                unlike_eguis += usize::from((natural - label).abs() > 0.01);
+                let want = natural + spaces * space + sides;
                 let width = tool.rect.width();
                 if (width - want).abs() > 0.001 {
                     wrong.push(format!(
@@ -1281,6 +1291,10 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(as_qts > 0, "egui's space is Qt's at no size");
+    assert!(
+        unlike_eguis > 0,
+        "the natural width is egui's own all along"
+    );
     Ok(())
 }
 

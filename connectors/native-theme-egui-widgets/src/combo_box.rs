@@ -792,51 +792,10 @@ fn rows_width(
     Some(width.min(room).max(spacing.combo_width))
 }
 
-/// The widths [`bounding_width`] measured in the last pass and in this one, by face, size,
-/// scale and text: a text measured in neither is shaped again, so the store holds the rows of
-/// two passes at most, as egui's own cache of laid texts.
-#[derive(Clone, Default)]
-struct Measured {
-    pass: u64,
-    now: std::collections::HashMap<egui::Id, Option<f32>>,
-    last: std::collections::HashMap<egui::Id, Option<f32>>,
-}
-
 /// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it at the scale it is drawn
-/// at, `ctx`'s pixels per point (`native_theme_egui::fonts::bounding_width`), kept from pass to
-/// pass while it is asked for.
+/// at ([`text::QtWidth::Bounding`]), kept from pass to pass while it is asked for.
 fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
-    let face = ctx.fonts(|f| {
-        let chain = f.definitions().families.get(&font.family)?;
-        chain.first().cloned()
-    })?;
-    let scale = ctx.pixels_per_point();
-    let key = egui::Id::unique((face, font, scale.to_bits(), text));
-    let store = egui::Id::unique("native_theme_egui_widgets::combo_box::Measured");
-    let pass = ctx.cumulative_pass_nr();
-    let known = ctx.data_mut(|d| {
-        let measured = d.get_temp_mut_or_default::<Measured>(store);
-        if measured.pass != pass {
-            measured.last = std::mem::take(&mut measured.now);
-            measured.pass = pass;
-        }
-        let known = measured.now.get(&key).copied();
-        known.or_else(|| {
-            let last = measured.last.remove(&key)?;
-            measured.now.insert(key, last);
-            Some(last)
-        })
-    });
-    if let Some(known) = known {
-        return known;
-    }
-    let width =
-        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), font, text, scale));
-    ctx.data_mut(|d| {
-        let measured = d.get_temp_mut_or_default::<Measured>(store);
-        measured.now.insert(key, width);
-    });
-    width
+    text::qt_width(ctx, font, text, text::QtWidth::Bounding)
 }
 
 /// What a drop-down sized to its rows takes beside its widest text where the theme states it.

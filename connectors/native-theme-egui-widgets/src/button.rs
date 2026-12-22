@@ -216,9 +216,12 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
 
 /// The width a button of `atoms` takes with `spaces` advances of its font's space beside its
 /// text, each rounded to a whole point, halves up (kde-more.md K258: `QToolButton::sizeHint`
-/// adds two to a text-only label): egui's frame margin, the atoms as egui lays them in one line
-/// and the gaps between them, and that room. `None` where `atoms` is no text alone, an icon among
-/// them or no text at all. The space's advance is egui's own, as the font is.
+/// adds two to a text-only label): egui's frame margin, each text at its natural width as Qt
+/// sizes a label (`native_theme_egui::fonts::natural_width`, K257; as egui lays it where that
+/// rule does not reach its face or text) and the gaps between them, and that room. `None` where
+/// `atoms` is no text alone, an icon among them or no text at all. The space's advance is egui's
+/// own of the text's face, which the model allows a connector without that face's reading
+/// (`ToolbarWidget::button_label_spaces`).
 fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
     let pictured = atoms
         .iter()
@@ -227,21 +230,38 @@ fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f
         return None;
     }
     let font = text::button_font(ui.style());
-    let space = ui.fonts_mut(|fonts| fonts.glyph_width(&font, ' '));
-    let room = spaces * (space + 0.5).floor();
     let extend = egui::TextWrapMode::Extend;
     let mut wide = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive)
         .sum()
         .x;
+    // the face the first text is laid in, whose space the room counts
+    let mut spaced = None;
     for (at, atom) in atoms.iter().enumerate() {
         if at > 0 {
             wide += ui.spacing().icon_spacing;
         }
         let sized =
             (atom.clone()).into_sized(ui, egui::Vec2::INFINITY, Some(extend), font.clone().into());
-        wide += sized.size.x;
+        let natural = match &sized.kind {
+            egui::SizedAtomKind::Text(galley) => {
+                let laid = galley
+                    .job
+                    .sections
+                    .first()
+                    .map(|s| s.format.font_id.clone());
+                spaced = spaced.or_else(|| laid.clone());
+                let shown = text::as_qt_label(galley.text());
+                let natural = |laid: egui::FontId| {
+                    text::qt_width(ui.ctx(), &laid, &shown, text::QtWidth::Natural)
+                };
+                laid.filter(|_| atom.size.is_none()).and_then(natural)
+            }
+            _ => None,
+        };
+        wide += natural.unwrap_or(sized.size.x);
     }
-    Some(wide + room)
+    let space = ui.fonts_mut(|fonts| fonts.glyph_width(&spaced.unwrap_or(font), ' '));
+    Some(wide + spaces * (space + 0.5).floor())
 }
 
 /// Puts `atoms` in the order a widget shows them in from right to left, the first at the right;

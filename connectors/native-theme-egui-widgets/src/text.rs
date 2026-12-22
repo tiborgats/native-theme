@@ -183,6 +183,80 @@ pub(crate) fn settled_round<R>(
     (out, down)
 }
 
+/// Which of Qt's widths of a text [`qt_width`] gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum QtWidth {
+    /// `QFontMetrics::boundingRect(text).width()` (K251), what a drop-down sizes its rows by
+    /// (`native_theme_egui::fonts::bounding_width`).
+    Bounding,
+    /// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257), what a tab and a text
+    /// tool button size their label by (`native_theme_egui::fonts::natural_width`).
+    Natural,
+}
+
+/// The widths [`qt_width`] measured in the last pass and in this one, by rule, face, size,
+/// scale and text: a text measured in neither is shaped again, so the store holds the texts of
+/// two passes at most, as egui's own cache of laid texts.
+#[derive(Clone, Default)]
+struct Measured {
+    pass: u64,
+    now: std::collections::HashMap<egui::Id, Option<f32>>,
+    last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// `text` in `font` as Qt measures it by `rule` at the scale it is drawn at, `ctx`'s pixels per
+/// point, kept from pass to pass while it is asked for; `None` where the rule does not reach the
+/// text or its face (the connector's `fonts` module says where).
+pub(crate) fn qt_width(
+    ctx: &egui::Context,
+    font: &egui::FontId,
+    text: &str,
+    rule: QtWidth,
+) -> Option<f32> {
+    let face = ctx.fonts(|f| {
+        let chain = f.definitions().families.get(&font.family)?;
+        chain.first().cloned()
+    })?;
+    let scale = ctx.pixels_per_point();
+    let key = egui::Id::unique((rule, face, font, scale.to_bits(), text));
+    let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
+    let pass = ctx.cumulative_pass_nr();
+    let known = ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        if measured.pass != pass {
+            measured.last = std::mem::take(&mut measured.now);
+            measured.pass = pass;
+        }
+        let known = measured.now.get(&key).copied();
+        known.or_else(|| {
+            let last = measured.last.remove(&key)?;
+            measured.now.insert(key, last);
+            Some(last)
+        })
+    });
+    if let Some(known) = known {
+        return known;
+    }
+    let width = ctx.fonts(|f| {
+        let defs = f.definitions();
+        match rule {
+            QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
+            QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
+        }
+    });
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        measured.now.insert(key, width);
+    });
+    width
+}
+
+/// `text` as egui draws it, written as a Qt label: each `&` doubled, which Qt shows as one, as
+/// egui shows every `&` it is given ([`QtWidth::Natural`] drops a single one, a mnemonic).
+pub(crate) fn as_qt_label(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
 /// The index of the next shape painted in `ui`'s layer.
 pub(crate) fn next_shape(ui: &egui::Ui) -> ShapeIdx {
     ui.ctx()

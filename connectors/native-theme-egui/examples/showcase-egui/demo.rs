@@ -3100,8 +3100,10 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
 /// `tab.label(HOVER).color`, `tab.tab(NONE).min_size[1]`, the tab's padding and font
 /// (`tab.tab(<state>)`, `tab.label(<state>)`), as high as the scope lays a tab where the theme
-/// states its label's line and padding (kde-more.md K252) — at least `look`'s least width wide
-/// ([`TabLook::min_width`]), which egui's `Button` never reads from the style (connector spec
+/// states its label's line and padding (kde-more.md K252) — at least the larger of the tab's
+/// least width and its label's natural width in its padding wide
+/// (`native_theme_egui_widgets::tab::least_width`, kde-more.md K257; [`TabLook::min_width`]
+/// without a 0.8.0 theme), which egui's `Button` never reads from the style (connector spec
 /// §5.3, T18(a)), on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
 /// apart (`tab.item_gap` where stated). `tab.tab(SELECTED).stroke` is the selected tab's (docs/platform-facts.md §2.11: KDE
 /// strokes the selected tab only, an unselected one with no pen; WinUI's selected tab alone has
@@ -3198,11 +3200,15 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             let ends = (index == 0, index + 1 == bar.tabs.len());
                             outer_ends(top, ends, ui.layout().prefer_right_to_left())
                         };
-                        let button = egui::Button::new((look.label)(ui, label))
+                        let words = (look.label)(ui, label);
+                        // its label's natural width in the tab's padding, at least the tab's
+                        // least width (kde-more.md K257)
+                        let least = native_theme_egui_widgets::tab::least_width(ui, words.clone());
+                        let button = egui::Button::new(words)
                             .sense(sense)
                             .selected(selected)
                             .min_size(egui::Vec2 {
-                                x: min_width,
+                                x: least.unwrap_or(min_width),
                                 ..egui::Vec2::ZERO
                             })
                             .corner_radius(corners);

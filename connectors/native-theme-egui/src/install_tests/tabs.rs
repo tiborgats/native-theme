@@ -111,7 +111,9 @@ fn a_tab_in_its_scope_is_breezes_height_at_every_size() -> Res<()> {
 /// wide as an application lays one, selected or not, under kde-breeze at 7, 10 and 14 pt (the
 /// sizes K257 measured) and 1 and 2 pixels per point, is max(80, W + 16) wide, W its label's
 /// width as egui lays it: Breeze's least tab width and its padding of 8 a side, no line at rest
-/// (kde-more.md K257). A short label is 80 wide, a long one its text and the padding.
+/// (kde-more.md K257). A short label is 80 wide, a long one its text and the padding. The scope
+/// pads the tab so; the label's natural width as Qt sizes it, in place of egui's laid width, is
+/// the widgets crate's `tab::least_width`.
 #[test]
 fn a_text_tab_is_its_label_and_breezes_padding_wide() -> Res<()> {
     let mut wrong = Vec::new();

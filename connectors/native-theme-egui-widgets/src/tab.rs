@@ -1,10 +1,46 @@
-//! [`label_on_row`]: a tab's label on the pixel row the theme's text stands on.
+//! [`label_on_row`]: a tab's label on the pixel row the theme's text stands on;
+//! [`least_width`]: the width a text-only tab takes.
 
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::WidgetState;
 
-use crate::text;
+use crate::{scope, text};
+
+/// The least width of a text-only tab showing `label`, an `egui::Button` in the connector's
+/// `Role::Tab` scope, to give it as `Button::min_size`, which egui's `Button` never reads from the
+/// style: the larger of `tab.tab(NONE).min_size[0]` and the label's natural width as Qt sizes a
+/// label (`native_theme_egui::fonts::natural_width`; as egui lays it where that rule does not
+/// reach its face or text) in the scope's padding, egui's frame margin of the button
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K257: max(80, W + 16) under kde-breeze).
+/// Call it in the tab's scope, whose padding and font it reads; egui lays `label` in the
+/// button's font unless it states its own. Every `&` of the label counts as egui draws it, not as
+/// a Qt mnemonic. Where egui lays the label wider than that, by a fraction of a pixel, the tab
+/// is egui's width, as its `Button` is never narrower than its text. `None` where no 0.8.0 theme
+/// is installed: the tab is egui's own.
+pub fn least_width(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> Option<f32> {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
+    let least = (atlas.resolved(ui.ctx()))
+        .and_then(|r| r.tab.tab(WidgetState::NONE).min_size[0])
+        .and_then(scope::length);
+    let galley = label.into().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        text::button_font(ui.style()),
+    );
+    let laid = galley
+        .job
+        .sections
+        .first()
+        .map(|s| s.format.font_id.clone());
+    let shown = text::as_qt_label(galley.text());
+    let natural =
+        laid.and_then(|laid| text::qt_width(ui.ctx(), &laid, &shown, text::QtWidth::Natural));
+    let margin = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive);
+    let wide = natural.unwrap_or(galley.size().x) + margin.sum().x;
+    Some(least.map_or(wide, |least| least.max(wide)))
+}
 
 /// What `add` adds to `ui`, a tab, an `egui::Button` in the connector's `Role::Tab` scope as an
 /// application lays a row of tabs, with each line of text it paints in `tab.label`'s size moved

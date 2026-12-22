@@ -1,11 +1,12 @@
-//! A tab's label on Qt's baseline row (`tab::label_on_row`, kde-more.md K259).
+//! A tab's label on Qt's baseline row (`tab::label_on_row`, kde-more.md K259), and a text-only
+//! tab's width (`tab::least_width`, K257).
 
 use super::*;
 
 use native_theme_egui::native_theme::WidgetState;
 
 use super::rows::{breeze, row_of};
-use crate::tab::label_on_row;
+use crate::tab::{label_on_row, least_width};
 
 /// The scales K259 measured at.
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -172,6 +173,92 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
     assert!(
         measured > ROWS.len() * TOPS.len(),
         "too few of K259's tops checked: {measured}"
+    );
+    Ok(())
+}
+
+/// A text-only tab, egui's `Button` in the `Role::Tab` scope at least [`least_width`] wide,
+/// under kde-breeze at 7, 10 and 14 pt (the sizes K257 measured) and scales 1, 1.25 and 2,
+/// selected or not, is max(80, W + 16) wide: Breeze's least tab width, and its label's natural
+/// width W as Qt sizes it (`native_theme_egui::fonts::natural_width`, K257), not egui's laid
+/// width, in its padding of 8 a side (no line at rest). An `&` counts as egui draws it. Where
+/// egui lays the label wider than W, by a fraction of a pixel, the tab is egui's: its `Button`
+/// is never narrower than its text.
+#[test]
+fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
+    let labels = ["One", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
+    let mut wrong = Vec::new();
+    let (mut least, mut padded, mut unlike_eguis, mut wider) = (0, 0, 0, 0);
+    for points in [7.0, 10.0, 14.0] {
+        let theme = breeze(points);
+        let r = light(&theme);
+        let part = r.tab.tab(WidgetState::NONE);
+        let min_width = part.min_size[0].ok_or("no least width")?;
+        let sides = part.padding.left + part.padding.right;
+        assert_eq!((min_width, sides), (80.0, 16.0), "{points} pt: K257's");
+        for ppp in [1.0, 1.25, 2.0] {
+            for words in labels {
+                for selected in [false, true] {
+                    let mut ctx = None;
+                    let (out, tab) = rows::settled(&theme, ppp, |ui| {
+                        ctx = Some(ui.ctx().clone());
+                        ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                            ui.horizontal(|ui| {
+                                let wide = least_width(ui, words).unwrap_or_default();
+                                let button = egui::Button::new(words)
+                                    .selected(selected)
+                                    .min_size(egui::vec2(wide, 0.0));
+                                ui.add(button)
+                            })
+                            .inner
+                        })
+                        .inner
+                    });
+                    let ctx = ctx.ok_or("no pass")?;
+                    let text = painted_text(&out, words)?;
+                    let font = (text.galley.job.sections.first())
+                        .map(|section| section.format.font_id.clone())
+                        .ok_or("no section")?;
+                    let shown = words.replace('&', "&&");
+                    let natural = ctx
+                        .fonts(|f| {
+                            native_theme_egui::fonts::natural_width(
+                                f.definitions(),
+                                &font,
+                                &shown,
+                                ppp,
+                            )
+                        })
+                        .ok_or_else(|| format!("{words:?}: no natural width"))?;
+                    let laid = text.galley.size().x;
+                    unlike_eguis += usize::from((natural - laid).abs() > 0.01);
+                    wider += usize::from(laid > natural);
+                    let want = min_width.max(natural.max(laid) + sides);
+                    if want == min_width {
+                        least += 1;
+                    } else {
+                        padded += 1;
+                    }
+                    let width = tab.rect.width();
+                    if (width - want).abs() > 0.001 {
+                        wrong.push(format!(
+                            "{points} pt at {ppp}, {words:?}, selected {selected}: {width} wide, \
+                             want {want} (W {natural})"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(least > 0 && padded > 0, "least {least}, padded {padded}");
+    assert!(
+        unlike_eguis > 0,
+        "the natural width is egui's own all along"
+    );
+    assert!(
+        wider < unlike_eguis,
+        "egui's laid width wins wherever they differ: {wider}"
     );
     Ok(())
 }
