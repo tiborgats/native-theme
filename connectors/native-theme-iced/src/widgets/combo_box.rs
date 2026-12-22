@@ -110,11 +110,8 @@ where
         let field = match r.combo_box.edit_height {
             None => field,
             Some(height) => {
-                let line = height - padding.top - padding.bottom;
-                let holds = theme_text_line(r).is_none_or(|own| line >= own);
-                if !(line.is_finite() && line > 0.0 && holds) {
-                    return Err(crate::Unmapped("combo_box.edit_height"));
-                }
+                let line = edit_line(height, padding, theme_text_line(r))
+                    .ok_or(crate::Unmapped("combo_box.edit_height"))?;
                 field.line_height(text::LineHeight::Absolute(line.into()))
             }
         };
@@ -265,6 +262,18 @@ where
             line,
         );
     }
+}
+
+/// The text's line in a field `height` high inside `padding`, where it is
+/// finite, more than none and holds the text's own line `own`, where
+/// stated. A height stated as the line and the padding, summed in another
+/// order, may miss it by the sums' rounding, a few float steps of the
+/// height, which it is let.
+fn edit_line(height: f32, padding: Padding, own: Option<f32>) -> Option<f32> {
+    let line = height - padding.top - padding.bottom;
+    let slack = height.abs() * 4.0 * f32::EPSILON;
+    let holds = own.is_none_or(|own| line + slack >= own);
+    (line.is_finite() && line > 0.0 && holds).then_some(line)
 }
 
 /// Whether the field in `tree`, the combo box's, holds the focus.

@@ -135,9 +135,10 @@ pub(crate) struct DropDownLook {
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The room between the field's edge and its text.
     pub(crate) padding: Padding,
-    /// `combo_box.field(NONE).margin`: the room round the drawn field
-    /// inside a drop-down's box, as Breeze draws a plain `QComboBox`'s
-    /// frame 1 inside its widget (kde-more.md K250, K254).
+    /// The room round the drawn field inside the widget's box: a
+    /// drop-down's [`field_margin`], as Breeze draws a plain `QComboBox`'s
+    /// frame 1 inside its widget (kde-more.md K250, K254); none in an
+    /// editable combo box, whose frame is its whole widget (K254).
     pub(crate) margin: Padding,
     /// `combo_box.field(NONE).min_size`.
     pub(crate) min: [Option<f32>; 2],
@@ -360,9 +361,40 @@ fn room_after_text(look: &DropDownLook) -> Mapped<()> {
     }
 }
 
+/// The field drawn in a widget's box `bounds`, `margin` inside it; none
+/// wide or high where the margins leave no room.
+fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
+    let field = bounds.shrink(margin);
+    Rectangle {
+        width: field.width.max(0.0),
+        height: field.height.max(0.0),
+        ..field
+    }
+}
+
+/// `combo_box.field(NONE).margin`, a drop-down's room round its drawn
+/// field inside its box: each side it states, none on a side it leaves
+/// unstated.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at a stated side that is not a length of 0 or more.
+pub(crate) fn field_margin(r: &ResolvedTheme) -> Mapped<Padding> {
+    super::button::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
 /// The [`DropDownLook`] of `r`: the field (`combo_box.field`, `label`,
 /// `chevron`) in each state, its ring, padding, least size, arrow column
-/// and arrow; the open list ([`list_look`]).
+/// and arrow, none of its margin ([`field_margin`]); the open list
+/// ([`list_look`]).
 ///
 /// # Errors
 ///
@@ -417,15 +449,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         placeholder: text_color_of(&r.input.placeholder(WidgetState::NONE)),
         rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
         padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
-        margin: super::button::margin_of(
-            &field,
-            [
-                "combo_box.field(NONE).margin.top",
-                "combo_box.field(NONE).margin.right",
-                "combo_box.field(NONE).margin.bottom",
-                "combo_box.field(NONE).margin.left",
-            ],
-        )?,
+        margin: Padding::ZERO,
         min: field.min_size,
         column: c
             .arrow_area_width
@@ -1812,7 +1836,8 @@ where
         selected: Option<&T>,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = Box::new(drop_down_look(r)?);
+        let mut look = Box::new(drop_down_look(r)?);
+        look.margin = field_margin(r)?;
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
@@ -2266,7 +2291,7 @@ where
             return;
         };
         let pointer = self.pointer(state, cursor.is_over(layout.bounds()));
-        let bounds = layout.bounds().shrink(self.look.margin);
+        let bounds = field_in(layout.bounds(), self.look.margin);
         let focus = if self.enabled { state.focus_index() } else { 0 };
         let Some(look) =
             self.look
@@ -2375,7 +2400,7 @@ where
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
-            moved(layout.bounds().shrink(self.look.margin), translation),
+            moved(field_in(layout.bounds(), self.look.margin), translation),
             self.options,
             &self.texts,
             Swatches {

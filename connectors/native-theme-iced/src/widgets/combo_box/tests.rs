@@ -56,6 +56,60 @@ fn is_open(window: &Window<'_>) -> bool {
 /// the field's; Down moves the current row; Escape closes the list and
 /// leaves the field focused; F4 opens it, and Enter takes its row, sends
 /// `on_select` once and passes on.
+/// A field's height stated as its text's line and its padding holds the
+/// line though the sums, in another order, miss it by a float step; a
+/// height a pixel short does not, nor one that leaves no line.
+#[test]
+fn an_edit_height_of_the_line_and_the_padding_holds_it() -> TestResult {
+    let padding = Padding {
+        top: 6.1,
+        bottom: 5.7,
+        ..Padding::ZERO
+    };
+    let missed = (1..2000)
+        .map(|i| 10.0 + i as f32 * 0.013)
+        .find(|own| (own + padding.top + padding.bottom) - padding.top - padding.bottom < *own)
+        .ok_or("no line the sums miss")?;
+    let own = missed;
+    let height = own + padding.top + padding.bottom;
+    assert!(edit_line(height, padding, Some(own)).is_some(), "{own}");
+    assert_eq!(edit_line(height - 1.0, padding, Some(own)), None);
+    assert_eq!(
+        edit_line(height, padding, None),
+        Some(height - padding.top - padding.bottom)
+    );
+    assert_eq!(edit_line(11.0, padding, None), None);
+    Ok(())
+}
+
+/// `combo_box.field`'s margin is a drop-down's alone: an editable combo
+/// box, whose frame is its whole widget (K254), reads none of it and is
+/// built under a margin a drop-down reports.
+#[test]
+fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
+    use native_theme::{Edges, PartPatch};
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(-1.0))));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    assert!(combo_box(&r, &options, "", &typed, &picked).is_ok());
+    assert_eq!(drop_down_look(&r)?.margin, Padding::ZERO);
+    let drop_down = super::super::DropDown::<'_, String, (), iced::Renderer>::new(
+        &r,
+        &options[..],
+        None,
+        |_| (),
+    );
+    assert_eq!(
+        drop_down.err(),
+        Some(crate::Unmapped("combo_box.field(NONE).margin.top"))
+    );
+    Ok(())
+}
+
 #[test]
 fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     let r = kde();

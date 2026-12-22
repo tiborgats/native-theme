@@ -187,8 +187,22 @@ pub(crate) fn field(window: &Window<'_>) -> Option<Rectangle> {
 /// The field a drop-down of `r` draws in the window: its box
 /// ([`field`]) less `combo_box.field(NONE).margin`.
 pub(crate) fn drawn_field(window: &Window<'_>, r: &ResolvedTheme) -> Option<Rectangle> {
-    let margin = drop_down_look(r).ok()?.margin;
+    let margin = field_margin(r).ok()?;
     field(window).map(|at| at.shrink(margin))
+}
+
+/// A box narrower or lower than its margins leave no field: none wide or
+/// high, never a negative size.
+#[test]
+fn a_field_in_too_small_a_box_is_empty() {
+    let margin = Padding::new(1.0);
+    let small = Rectangle::new(Point::new(5.0, 5.0), Size::new(1.0, 3.0));
+    assert_eq!(
+        field_in(small, margin),
+        Rectangle::new(Point::new(6.0, 6.0), Size::new(0.0, 1.0))
+    );
+    let room = Rectangle::new(Point::new(5.0, 5.0), Size::new(10.0, 4.0));
+    assert_eq!(field_in(room, margin), room.shrink(margin));
 }
 
 /// The open list's panel and its scroll area, laid out over the window;

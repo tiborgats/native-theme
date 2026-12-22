@@ -2217,86 +2217,198 @@ fn a_line_ends_at_no_rounded_corner() {
 }
 
 /// Every part of every widget of every preset, light and dark, in every
-/// state of the flags the presets rule on, the ones that pair with a
-/// group's position and orientation in every position and orientation:
-/// none states a per-side line that [`Look::held`] cuts, so no preset loses
-/// a line it states.
+/// state of the flags the presets rule on; in every variant of its query
+/// and every control size, in the states of the flags that pair with them
+/// and with a group's position and orientation, in every position and
+/// orientation: none states a per-side line that [`Look::of`] drops, so no
+/// preset loses a line it states.
 #[test]
 fn no_preset_states_a_line_its_corners_cut() {
+    use std::fmt::Debug;
+
     use native_theme::{
-        ButtonQuery, GroupPosition, InputQuery, ListQuery, Orientation, Preset, ResolvedTheme,
-        StatusQuery, StyleQuery, TabQuery, ThemeContext,
+        ButtonKind, ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListKind,
+        ListVariant, Orientation, Preset, ResolvedTheme, StatusKind, StyleQuery, TabVariant,
+        ThemeContext,
     };
 
+    /// Every value of a query's variant axis.
+    trait Kinds: Sized + Copy + Debug {
+        fn all() -> Vec<Self>;
+    }
+    impl Kinds for () {
+        fn all() -> Vec<Self> {
+            vec![()]
+        }
+    }
+    impl Kinds for ButtonKind {
+        fn all() -> Vec<Self> {
+            let variants = [
+                ButtonVariant::Standard,
+                ButtonVariant::Primary,
+                ButtonVariant::Secondary,
+                ButtonVariant::Destructive,
+                ButtonVariant::Outlined,
+                ButtonVariant::Flat,
+                ButtonVariant::Glass,
+                ButtonVariant::Link,
+            ];
+            let shapes = [
+                ButtonShape::Default,
+                ButtonShape::Pill,
+                ButtonShape::Circle,
+                ButtonShape::Square,
+            ];
+            variants
+                .into_iter()
+                .flat_map(|variant| {
+                    shapes
+                        .into_iter()
+                        .map(move |shape| ButtonKind { variant, shape })
+                })
+                .collect()
+        }
+    }
+    impl Kinds for InputVariant {
+        fn all() -> Vec<Self> {
+            vec![
+                InputVariant::Standard,
+                InputVariant::Outlined,
+                InputVariant::Filled,
+                InputVariant::Search,
+                InputVariant::Borderless,
+            ]
+        }
+    }
+    impl Kinds for TabVariant {
+        fn all() -> Vec<Self> {
+            vec![
+                TabVariant::Standard,
+                TabVariant::Document,
+                TabVariant::Pill,
+                TabVariant::Segmented,
+            ]
+        }
+    }
+    impl Kinds for ListKind {
+        fn all() -> Vec<Self> {
+            let variants = [
+                ListVariant::Plain,
+                ListVariant::InsetGrouped,
+                ListVariant::Sidebar,
+                ListVariant::Table,
+            ];
+            variants
+                .into_iter()
+                .flat_map(|variant| {
+                    [false, true]
+                        .into_iter()
+                        .map(move |alternate| ListKind { variant, alternate })
+                })
+                .collect()
+        }
+    }
+    impl Kinds for StatusKind {
+        fn all() -> Vec<Self> {
+            vec![
+                StatusKind::Error,
+                StatusKind::Warning,
+                StatusKind::Success,
+                StatusKind::Information,
+            ]
+        }
+    }
+    const SIZES: [ControlSize; 5] = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+        ControlSize::ExtraLarge,
+    ];
+
     type Asked = (WidgetState, GroupPosition, Orientation);
+    type Each<'a> = &'a mut dyn FnMut(&dyn Debug, PartStyle);
     macro_rules! parts {
-        ($($widget:ident . $part:ident : $query:ident),* $(,)?) => {
+        ($($widget:ident . $part:ident : $kind:ty),* $(,)?) => {
             [$((
                 concat!(stringify!($widget), ".", stringify!($part)),
-                (|r: &ResolvedTheme, (state, position, orientation): Asked| {
-                    r.$widget.$part(
-                        <$query>::new(state).position(position).orientation(orientation),
-                    )
-                }) as fn(&ResolvedTheme, Asked) -> PartStyle,
+                (|r: &ResolvedTheme,
+                  (state, position, orientation): Asked,
+                  varied: bool,
+                  each: Each<'_>| {
+                    let plain = StyleQuery::<$kind>::new(state)
+                        .position(position)
+                        .orientation(orientation);
+                    if !varied {
+                        each(&"plain", r.$widget.$part(plain));
+                        return;
+                    }
+                    for kind in <$kind as Kinds>::all() {
+                        for size in SIZES {
+                            let query = plain.size(size).variant(kind);
+                            each(&(kind, size), r.$widget.$part(query));
+                        }
+                    }
+                }) as fn(&ResolvedTheme, Asked, bool, Each<'_>),
             )),*]
         };
     }
     let asked = parts![
-        button.body: ButtonQuery,
-        input.field: InputQuery,
-        text_area.field: InputQuery,
-        checkbox.indicator: StyleQuery,
-        checkbox.container: StyleQuery,
-        radio.indicator: StyleQuery,
-        radio.dot: StyleQuery,
-        radio.container: StyleQuery,
-        switch.track: StyleQuery,
-        switch.thumb: StyleQuery,
-        slider.track: StyleQuery,
-        slider.active_track: StyleQuery,
-        slider.thumb: StyleQuery,
-        slider.tick: StyleQuery,
-        progress_bar.track: StyleQuery,
-        progress_bar.fill: StyleQuery,
-        scrollbar.track: StyleQuery,
-        scrollbar.thumb: StyleQuery,
-        tab.bar: TabQuery,
-        tab.tab: TabQuery,
-        tab.indicator: TabQuery,
-        tab.close_button: TabQuery,
-        menu.panel: StyleQuery,
-        menu.item: StyleQuery,
-        menu.separator: StyleQuery,
-        menu_bar.bar: StyleQuery,
-        menu_bar.item: StyleQuery,
-        list.container: ListQuery,
-        list.row: ListQuery,
-        list.highlight: ListQuery,
-        list.header: ListQuery,
-        list.header_separator: ListQuery,
-        list.header_rest: ListQuery,
-        sidebar.container: StyleQuery,
-        sidebar.item: StyleQuery,
-        toolbar.bar: StyleQuery,
-        toolbar.button: StyleQuery,
-        toolbar.separator: StyleQuery,
-        combo_box.field: StyleQuery,
-        combo_box.list: StyleQuery,
-        combo_box.item: StyleQuery,
-        segmented_control.track: StyleQuery,
-        segmented_control.segment: StyleQuery,
-        segmented_control.separator: StyleQuery,
-        expander.container: StyleQuery,
-        expander.header: StyleQuery,
-        card.container: StyleQuery,
-        splitter.handle: StyleQuery,
-        link.container: StyleQuery,
-        group_box.container: StyleQuery,
-        message.container: StatusQuery,
-        tag.container: StyleQuery,
-        badge.container: StatusQuery,
-        breadcrumb.container: StyleQuery,
-        breadcrumb.item: StyleQuery,
+        button.body: ButtonKind,
+        input.field: InputVariant,
+        text_area.field: InputVariant,
+        checkbox.indicator: (),
+        checkbox.container: (),
+        radio.indicator: (),
+        radio.dot: (),
+        radio.container: (),
+        switch.track: (),
+        switch.thumb: (),
+        slider.track: (),
+        slider.active_track: (),
+        slider.thumb: (),
+        slider.tick: (),
+        progress_bar.track: (),
+        progress_bar.fill: (),
+        scrollbar.track: (),
+        scrollbar.thumb: (),
+        tab.bar: TabVariant,
+        tab.tab: TabVariant,
+        tab.indicator: TabVariant,
+        tab.close_button: TabVariant,
+        menu.panel: (),
+        menu.item: (),
+        menu.separator: (),
+        menu_bar.bar: (),
+        menu_bar.item: (),
+        list.container: ListKind,
+        list.row: ListKind,
+        list.highlight: ListKind,
+        list.header: ListKind,
+        list.header_separator: ListKind,
+        list.header_rest: ListKind,
+        sidebar.container: (),
+        sidebar.item: (),
+        toolbar.bar: (),
+        toolbar.button: (),
+        toolbar.separator: (),
+        combo_box.field: (),
+        combo_box.list: (),
+        combo_box.item: (),
+        segmented_control.track: (),
+        segmented_control.segment: (),
+        segmented_control.separator: (),
+        expander.container: (),
+        expander.header: (),
+        card.container: (),
+        splitter.handle: (),
+        link.container: (),
+        group_box.container: (),
+        message.container: StatusKind,
+        tag.container: (),
+        badge.container: StatusKind,
+        breadcrumb.container: (),
+        breadcrumb.item: (),
     ];
     let fixed = |r: &ResolvedTheme| {
         [
@@ -2335,9 +2447,29 @@ fn no_preset_states_a_line_its_corners_cut() {
         WidgetState::DEFAULT,
         WidgetState::INVALID,
         WidgetState::READ_ONLY,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::HOVER_WITHIN,
+        WidgetState::VISITED,
     ]) {
         for one in exclusive {
             every.push((one | others, GroupPosition::Single, Orientation::Horizontal));
+        }
+    }
+    // Every variant and size, in the states the presets' rules pair with
+    // them: the flags that pick a row's, a button's or a tab's look, in
+    // the single position, and the group's positions and orientations.
+    let mut varied = Vec::new();
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+        WidgetState::DEFAULT,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::HOVER_WITHIN,
+        WidgetState::VISITED,
+    ]) {
+        for one in exclusive {
+            varied.push((one | others, GroupPosition::Single, Orientation::Horizontal));
         }
     }
     for others in subsets(&[
@@ -2353,38 +2485,33 @@ fn no_preset_states_a_line_its_corners_cut() {
                 GroupPosition::Last,
             ] {
                 for orientation in [Orientation::Horizontal, Orientation::Vertical] {
-                    every.push((one | others, position, orientation));
+                    varied.push((one | others, position, orientation));
                 }
             }
         }
     }
-    // How many per-side lines at a rounded corner the sweep met: kde-breeze's
-    // selected tab is one (K249).
+    // How many per-side lines at a rounded corner the sweep met and kept:
+    // kde-breeze's selected tab is one (K249).
     let rounded = std::cell::Cell::new(0_usize);
+    // A per-side line the part states that its look drops.
     let cut = |part: &PartStyle| -> bool {
-        let radii = if part.stated.contains(PartStated::CORNERS) {
-            match corner_radii(&part.corners, "sweep") {
-                Ok(r) => [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
-                Err(_) => return false,
-            }
-        } else {
-            [0.0; 4]
-        };
         if !part.stated.contains(PartStated::STROKE) {
             return false;
         }
-        match lines(&part.stroke.prevailing(), "sweep") {
-            Ok(Some(Lines::Sides { widths, colors, .. })) => {
-                match round_sides(widths, colors, radii) {
-                    RoundSides::Apart => false,
-                    RoundSides::Round(_) => {
+        let Ok(Some(Lines::Sides { .. })) = lines(&part.stroke.prevailing(), "sweep") else {
+            return false;
+        };
+        match Look::of(part, "sweep", None) {
+            Ok(look) => match look.line {
+                None => true,
+                Some(_) => {
+                    if look.radii.iter().any(|radius| *radius > 0.0) {
                         rounded.set(rounded.get() + 1);
-                        false
                     }
-                    RoundSides::Cut => true,
+                    false
                 }
-            }
-            _ => false,
+            },
+            Err(_) => false,
         }
     };
     let mut found = Vec::new();
@@ -2398,10 +2525,14 @@ fn no_preset_states_a_line_its_corners_cut() {
                 }
             }
             for (name, of) in asked {
-                for at in &every {
-                    if cut(&of(&r, *at)) {
-                        found.push(format!("{preset:?} {scheme:?} {name} {at:?}"));
-                    }
+                let asks =
+                    (every.iter().map(|at| (at, false))).chain(varied.iter().map(|at| (at, true)));
+                for (at, varied) in asks {
+                    of(&r, *at, varied, &mut |kind, part| {
+                        if cut(&part) {
+                            found.push(format!("{preset:?} {scheme:?} {name} {at:?} {kind:?}"));
+                        }
+                    });
                 }
             }
         }

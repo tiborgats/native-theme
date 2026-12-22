@@ -151,14 +151,16 @@ fn a_field_s_texts_stand_on_qt_s_rows() -> TestResult {
 }
 
 /// An editable combo box's text stands where a field's does (K240), its
-/// field the text field's height: kde-breeze's `combo_box.edit_height` is
-/// its 10 pt one, which leaves a text patched larger less than its line.
+/// field `combo_box.edit_height` high as kde-breeze states it: K254's
+/// max(text line + 2, 20) + 12 for the patched face (the preset's own is
+/// its 10 pt one, which leaves a text patched larger less than its line).
 #[test]
 fn a_combo_box_s_text_stands_on_a_field_s_row() -> TestResult {
     for size in [12.0_f32, 14.0, 18.0] {
         let mut r = theme(size);
-        r.combo_box.edit_height = None;
         let face = Metrics::of(size);
+        let height = (face.line + 2.0).max(20.0) + 12.0;
+        r.combo_box.edit_height = Some(height);
         let options = ["H".to_owned()];
         let own = ComboBox::new(&r, &options, "H", |_| ())?
             .on_input(|_| ())
@@ -166,6 +168,7 @@ fn a_combo_box_s_text_stands_on_a_field_s_row() -> TestResult {
             .width(Length::Fixed(120.0));
         let mut window = Window::new(window_scale(Some(1.0), framed(own, None)), SIZE)?;
         let at = field(&window).ok_or("no field")?;
+        assert_eq!(at.height, height, "{size} px: the stated height");
         let label = Rectangle {
             width: 50.0,
             ..at.shrink(4.0)

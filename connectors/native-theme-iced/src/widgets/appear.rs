@@ -357,7 +357,7 @@ mod tests {
         let ours = super::super::DropDown::new(&r, &options[..], None::<&String>, |_| ())?;
         let mut t = Timed::new(ours.into(), Size::new(200.0, 60.0))?;
         // The line is drawn `combo_box.field`'s margin inside the box.
-        let margin = super::super::drop_down::drop_down_look(&r)?.margin;
+        let margin = super::super::drop_down::field_margin(&r)?;
         let bounds = t.window.node.bounds().shrink(margin);
         let line = (bounds.x as u32, bounds.center_y() as u32);
         let over = mouse::Cursor::Available(bounds.center());
