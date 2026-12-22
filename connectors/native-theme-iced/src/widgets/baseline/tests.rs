@@ -210,20 +210,16 @@ fn breeze_s_field_at_two_sizes() -> TestResult {
 }
 
 /// A patch that changes kde-breeze's field text's face, its size or the
-/// family, takes `input.text_box_height` and the text's `centre_baseline`
-/// away (the core's `apply_patch`): the field's text and its placeholder,
-/// which iced draws in the text's face, then stand where the renderer
-/// centres them, on the field's middle, at every scale, though a size
-/// patch leaves the placeholder the `centre_baseline` of the face before
-/// it.
+/// family, takes `input.text_box_height` and the text's and the
+/// placeholder's `centre_baseline` away (the core's `apply_patch`): the
+/// field's text and its placeholder, which iced draws in the text's face,
+/// then stand where the renderer centres them, on the field's middle, at
+/// every scale.
 #[test]
 fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestResult {
-    for (patch, stale) in [
-        (
-            ThemePatch::new().input(InputRule::new().text(TextPatch::new().size_px(20.0))),
-            true,
-        ),
-        (ThemePatch::new().font_family("Some Other Sans"), false),
+    for patch in [
+        ThemePatch::new().input(InputRule::new().text(TextPatch::new().size_px(20.0))),
+        ThemePatch::new().font_family("Some Other Sans"),
     ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze)
             .with_patch(patch)
@@ -232,7 +228,7 @@ fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestR
         let text = r.input.text(WidgetState::NONE);
         assert_eq!(text.centre_baseline, None);
         let shown = r.input.placeholder(WidgetState::NONE);
-        assert_eq!(shown.centre_baseline.is_some(), stale);
+        assert_eq!(shown.centre_baseline, None);
         let place = FieldText::of(&r.input).ok_or("no size")?;
         assert_eq!(
             (place.height, place.text, place.placeholder),
