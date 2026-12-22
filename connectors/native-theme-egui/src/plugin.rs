@@ -720,6 +720,9 @@ pub(crate) struct NativeThemePlugin {
     /// `InputOptions::max_click_duration` as the application has it, while a pass runs with
     /// it set aside (`input_hook`, K193); `None` between passes.
     click_limit: Option<f64>,
+    /// Per viewport whose input this plugin saw, whether its latest pass ran with the click
+    /// limit set aside (`input_hook`, K193).
+    lifted: egui::ViewportIdMap<bool>,
     /// The font provider `setup` registered, kept here so that an install after the
     /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
     /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
@@ -779,6 +782,7 @@ impl NativeThemePlugin {
         for viewport in &closed {
             self.last_sent.remove(viewport);
             self.focus_origin.remove(viewport);
+            self.lifted.remove(viewport);
             self.popups.remove(viewport);
         }
         ctx.data_mut(|data| {
@@ -799,6 +803,12 @@ impl NativeThemePlugin {
     /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
     /// long touch (`InputState::is_long_touch`) opens a context menu after it.
     ///
+    /// A press that began with the limit set aside keeps it set aside while a button is still
+    /// down from the viewport's last pass and no new press begins in this one, a finger's touch
+    /// or not: the press stays a click and egui reports no long touch for it. egui-winit makes a
+    /// press of a finger's first touch (egui-winit 0.38.0 `src/lib.rs`, `State::on_touch`), and
+    /// that press is the finger's.
+    ///
     /// The application's limit is the option where it is finite, so a limit the application
     /// wrote during a pass in progress (in which an immediate viewport's pass runs) or after a
     /// pass that never reached `output_hook` is the one kept; else the one the pass in progress
@@ -811,12 +821,21 @@ impl NativeThemePlugin {
         input: &egui::RawInput,
         atlas: Option<&ThemeAtlas>,
     ) {
+        let viewport = input.viewport_id;
         let touch = input
             .events
             .iter()
             .any(|event| matches!(event, egui::Event::Touch { .. }))
-            || ctx.input_for(input.viewport_id, |i| i.any_touches());
-        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && !touch;
+            || ctx.input_for(viewport, |i| i.any_touches());
+        let pressed = input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::PointerButton { pressed: true, .. }));
+        let held = self.lifted.get(&viewport) == Some(&true)
+            && !pressed
+            && ctx.input_for(viewport, |i| i.pointer.any_down());
+        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && (held || !touch);
+        self.lifted.insert(viewport, lift);
         let set = ctx.options(|o| o.input_options.max_click_duration);
         let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
             return;

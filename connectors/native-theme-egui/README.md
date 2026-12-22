@@ -255,8 +255,10 @@ stays pressed, as a Qt button does. egui ends a click after
 `InputOptions::max_click_duration` (0.8 s); while an atlas is installed, the
 connector sets that limit aside for every pass in which no finger touches the
 window and puts it back at the pass's end. A touch keeps it: held still that
-long it is egui's long touch (a context menu), not a click. To keep the limit
-for the mouse too, build the atlas with `keep_click_limit()`.
+long it is egui's long touch (a context menu), not a click. A mouse press
+already held when a finger touches stays a click; where the integration makes a
+press of the touch, as egui-winit does, the press is then the finger's. To keep
+the limit for the mouse too, build the atlas with `keep_click_limit()`.
 
 ## Core concepts
 

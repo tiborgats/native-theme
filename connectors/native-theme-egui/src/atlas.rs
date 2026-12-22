@@ -766,7 +766,9 @@ impl ThemeAtlas {
     /// touches the window and puts it back at the pass's end, so the application reads its own
     /// value between passes, and a value it sets is the one put back. A drag then starts only
     /// once the pointer moves or leaves the widget. A touch keeps the limit: held still that
-    /// long it is egui's `Response::long_touched` (a context menu), not a click. An atlas built
+    /// long it is egui's `Response::long_touched` (a context menu), not a click. A mouse press
+    /// already held when a finger touches stays a click; where the integration makes a press of
+    /// the touch, as egui-winit does, the press is then the finger's. An atlas built
     /// with [`Builder::keep_click_limit`] keeps it for the mouse too.
     ///
     /// **The colour-scheme choice stays egui's.** `install` never touches

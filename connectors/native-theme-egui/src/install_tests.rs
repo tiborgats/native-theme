@@ -6833,6 +6833,62 @@ fn a_long_touch_keeps_the_application_s_limit() -> TestResult {
     Ok(())
 }
 
+/// A mouse press held past egui's limit, then a finger's touch in the same window: with the
+/// touch's event alone the press stays the mouse's, so it is no long touch and its release
+/// clicks; with the press egui-winit makes of the touch (`press_events`) the press is the
+/// finger's, egui's long touch once held past the limit.
+#[test]
+fn a_touch_during_a_long_mouse_press() -> TestResult {
+    let own = egui::InputOptions::default().max_click_duration;
+    let root = egui::ViewportId::ROOT;
+    for emulated in [false, true] {
+        let ctx = egui::Context::default();
+        preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+        let limit = || ctx.options(|o| o.input_options.max_click_duration);
+        let middle = press_pass(&ctx, root, 0.0, Vec::new())?.rect.center();
+        let _ = press_pass(&ctx, root, 0.1, press_events(PressBy::Mouse, middle, true))?;
+        let touched_at = 0.1 + LONG_HOLD;
+        let touch = if emulated {
+            press_events(PressBy::Touch, middle, true)
+        } else {
+            press_events(PressBy::Touch, middle, true)
+                .into_iter()
+                .filter(|event| matches!(event, egui::Event::Touch { .. }))
+                .collect()
+        };
+        let mut limits = vec![limit()];
+        let mut long_touched = Vec::new();
+        for (time, events) in [
+            (touched_at, touch),
+            (touched_at + own - 0.3, Vec::new()),
+            (touched_at + own + 0.1, Vec::new()),
+        ] {
+            long_touched.push(press_pass(&ctx, root, time, events)?.long_touched());
+            limits.push(limit());
+        }
+        let released = press_pass(
+            &ctx,
+            root,
+            touched_at + own + 0.2,
+            vec![egui::Event::PointerButton {
+                pos: middle,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        )?;
+        limits.push(limit());
+        assert_eq!(
+            long_touched,
+            vec![false, false, emulated],
+            "emulated: {emulated}"
+        );
+        assert_eq!(released.clicked(), !emulated, "emulated: {emulated}");
+        assert!(limits.iter().all(|l| *l == own), "{limits:?}");
+    }
+    Ok(())
+}
+
 /// A limit the application writes during a pass is the one put back, written in the root's
 /// pass alone or before an immediate viewport's pass nested in it, whose `input_hook` finds it
 /// in the option while the root's set-aside one is still held.
