@@ -15,7 +15,7 @@ use native_theme_egui::{
 use crate::button::{Button, ButtonKind};
 use crate::combo_box::ComboBox;
 use crate::marks::Arrow;
-use crate::{dialog, field, menu, popups, reads, scope, text};
+use crate::{dialog, field, menu, popups, scope, text};
 
 mod grid;
 mod year_box;
@@ -534,21 +534,27 @@ impl Parts<'_, '_> {
             .inner
     }
 
-    /// The icon `name` of the atlas's set, at the size of a button's.
+    /// The icon `name` of the atlas's set, at the size of a button's, loaded white for the
+    /// button to tint ([`Button::image_tint_follows_icon_color`]).
     fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<egui::Image<'static>> {
         let (atlas, r) = self.themed?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let color = reads::icon_ink_or(&icon, ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
-        dialog::load(ui, atlas, &dialog::Named(name), key, (size, color))
+        let white = egui::Color32::WHITE;
+        dialog::load(ui, atlas, &dialog::Named(name), key, (size, white))
     }
 
-    /// The button that makes `step`; none for a year where the icon set has no icon for it.
+    /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md
+    /// K272): its icon in `toolbar.button_icon`'s colour of its state, else the colour it
+    /// letters a label in, lightened under the pointer and pressed where the theme draws it so
+    /// (`IconRenderingMode::Lightened`); none for a year where the icon set has no icon for it.
     fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> Option<egui::Response> {
         let rtl = self.look.rtl();
         if let Some(icon) = self.icon(ui, step.icon(rtl)) {
-            let button = Button::new(icon).kind(ButtonKind::Tool);
+            let button = Button::new(icon)
+                .kind(ButtonKind::Tool)
+                .image_tint_follows_icon_color(true);
             return Some(named(ui.add(button), name));
         }
         if step.is_year() {

@@ -8,6 +8,7 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
 use crate::date_picker::{DatePickerButton, short_at_one};
+use crate::reads;
 
 /// A week's days, the calendar's columns.
 const COLUMNS: f32 = 7.0;
@@ -881,6 +882,124 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
             native_theme_egui::text_color_of(&selected),
             "the chosen day's colour wins over today's"
         );
+    }
+    Ok(())
+}
+
+/// An image loader for the tests, which have no SVG loader: every image a white square of the
+/// size asked, so that the tint a button gives it is what is drawn.
+struct Blank;
+
+impl egui::load::ImageLoader for Blank {
+    fn id(&self) -> &'static str {
+        "native_theme_egui_widgets::tests::Blank"
+    }
+
+    fn load(
+        &self,
+        _ctx: &egui::Context,
+        _uri: &str,
+        _size_hint: egui::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        let image = egui::ColorImage::filled([16, 16], egui::Color32::WHITE);
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(image),
+        })
+    }
+
+    fn forget(&self, _uri: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+/// K272: the six navigation buttons are auto-raised tool buttons, under kde-breeze light: at
+/// rest no line and no fill, the arrows' icons #232629; under the pointer a 1 px line in the
+/// selection colour, #3daee9, and the arrows' icons lightened, #595d61; pressed a fill too, the
+/// icons still lightened; the month's and the year's text #232629 throughout.
+#[test]
+fn the_navigation_buttons_are_tool_buttons() -> TestResult {
+    let theme = breeze();
+    let r = light(&theme);
+    let hovered = r.toolbar.button(WidgetState::HOVER);
+    let line = reads::stroke_color_of(&hovered).ok_or("a hovered tool button's line")?;
+    assert_eq!(
+        line,
+        egui::Color32::from_rgb(0x3d, 0xae, 0xe9),
+        "K272's line"
+    );
+    let (rest, lit) = (
+        egui::Color32::from_rgb(0x23, 0x26, 0x29),
+        egui::Color32::from_rgb(0x59, 0x5d, 0x61),
+    );
+    // the tints of the images, the lines and the fills of the rectangles in `rect`
+    let drawn = |picker: &Picker, rect: egui::Rect| {
+        let (mut tints, mut lines, mut fills) = (Vec::new(), Vec::new(), Vec::new());
+        for shape in flat(&picker.out.shapes) {
+            let egui::Shape::Rect(shape) = shape else {
+                continue;
+            };
+            if !rect.expand(1.0).contains_rect(shape.rect) {
+                continue;
+            }
+            if shape.brush.is_some() {
+                tints.push(shape.fill);
+            } else {
+                if !shape.stroke.is_empty() {
+                    lines.push(shape.stroke.color);
+                }
+                if shape.fill.a() > 0 {
+                    fills.push(shape.fill);
+                }
+            }
+        }
+        (tints, lines, fills)
+    };
+    let names = ["Previous year", "Previous month", "December", "2026"];
+    let names = names.into_iter().chain(["Next month", "Next year"]);
+    for name in names {
+        let arrow = !name.starts_with(|c: char| c.is_ascii_digit()) && name != "December";
+        let ctx = installed_still(&theme);
+        ctx.set_theme(egui::Theme::Light);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+        let place = picker.named(name)?;
+        let text = |picker: &Picker| -> Result<Option<egui::Color32>, String> {
+            (!arrow)
+                .then(|| picker.text_in(place).map(|t| colour(&t)))
+                .transpose()
+        };
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert!(
+            lines.is_empty() && fills.is_empty(),
+            "{name} at rest: {lines:?} {fills:?}"
+        );
+        if arrow {
+            assert_eq!(tints, [rest], "{name} at rest");
+        }
+        let resting = text(&picker)?;
+        assert!(arrow || resting == Some(rest), "{name}: {resting:?}");
+        picker.frame(moved(place.center()), |p| p);
+        picker.rest(|p| p);
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert_eq!(lines, [line], "{name} hovered");
+        assert!(fills.is_empty(), "{name} hovered: {fills:?}");
+        if arrow {
+            assert_eq!(tints, [lit], "{name} hovered");
+        }
+        assert_eq!(text(&picker)?, resting, "{name} hovered");
+        picker.frame(pointer(place.center(), true), |p| p);
+        picker.frame(idle(), |p| p);
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert_eq!(lines, [line], "{name} pressed");
+        assert_eq!(fills.len(), 1, "{name} pressed: a fill");
+        if arrow {
+            assert_eq!(tints, [lit], "{name} pressed");
+        }
+        assert_eq!(text(&picker)?, resting, "{name} pressed");
     }
     Ok(())
 }
