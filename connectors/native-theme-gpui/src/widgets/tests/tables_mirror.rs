@@ -203,12 +203,15 @@ struct Room {
     partly: bool,
     /// Whether the window starts right to left.
     rtl: bool,
+    /// The theme's preset, in its light scheme.
+    preset: Preset,
 }
 
 impl Room {
-    /// A [`TablePlace`] `width` wide, right to left.
+    /// A [`TablePlace`] `width` wide, right to left, under kde-breeze.
     fn placed(width: f32) -> Self {
         Self {
+            preset: Preset::KdeBreeze,
             width,
             placed: true,
             bordered: None,
@@ -223,7 +226,7 @@ impl Room {
     }
 }
 
-/// A window under kde-breeze light, right to left where `room` says,
+/// A window under `room`'s preset, light, right to left where `room` says,
 /// drawing [`Three`] through a [`TableMirror`] in `room`, after its first
 /// frame; what the table was asked is told in `asked`.
 fn mirror_window_asked(
@@ -240,7 +243,7 @@ fn mirror_window_asked(
     cx.update(|cx| direction.set_global(cx));
     window_with(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Some((room.preset, ThemeContext::light())),
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
@@ -399,6 +402,65 @@ fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
             "room {ix}: column {right} not at the box's right edge"
         );
     }
+}
+
+/// K256's `list.rows_end_at_last_column`: left to right the place ends the
+/// rows at the last column under kde-breeze, which states it `true`, and
+/// under adwaita, which states nothing, the table takes the room, the
+/// columns ending before its right edge; right to left the box ends at the
+/// last column under both (limits.md).
+#[gpui::test]
+fn the_rows_end_at_the_last_column_where_the_theme_says(base: &mut TestAppContext) {
+    for (preset, rtl, ends) in [
+        (Preset::KdeBreeze, false, true),
+        (Preset::Adwaita, false, false),
+        (Preset::KdeBreeze, true, true),
+        (Preset::Adwaita, true, true),
+    ] {
+        let room = Room {
+            preset,
+            rtl,
+            ..Room::placed(400.)
+        };
+        let mut app = base.clone();
+        let cx = mirror_window(&mut app, room, Held::default());
+        redraw(cx);
+        let place = bounds(cx, "native-table-place-box");
+        let last = head(cx, 2);
+        let what = format!("{preset:?}, rtl {rtl}");
+        let end = if rtl {
+            last.left() - place.left()
+        } else {
+            place.right() - last.right()
+        };
+        if ends {
+            assert_eq!(
+                end,
+                px(0.),
+                "{what}: the box does not end at the last column"
+            );
+        } else {
+            assert_eq!(
+                place.size.width,
+                px(400.),
+                "{what}: the table does not take the room"
+            );
+            assert!(end > px(0.), "{what}: the columns fill the room");
+        }
+    }
+}
+
+/// A shown grid stated without a line after the last column is not drawn:
+/// each cell draws the line on its own far edge (limits.md).
+#[test]
+fn a_grid_without_a_line_after_the_last_column_is_unmapped() {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(crate::widgets::table_parts::TableLook::of(&r, false).is_ok());
+    r.list.grid_line_after_last_column = Some(false);
+    assert!(matches!(
+        crate::widgets::table_parts::TableLook::of(&r, false),
+        Err(crate::Unmapped("list.grid_line_after_last_column"))
+    ));
 }
 
 /// The whole header cell of the application's column `col`: grown by

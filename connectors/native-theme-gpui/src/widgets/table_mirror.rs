@@ -456,10 +456,10 @@ impl<S: TableSource> TableMirror<S> {
         self.rtl
     }
 
-    /// Marks the table as held by a [`super::TablePlace`], whose box ends at
-    /// the last column: the table then lays no box after it.
-    pub(super) fn place(&self) {
-        self.placed.set(true);
+    /// Marks the table as held by a [`super::TablePlace`] whose box ends at
+    /// the last column, `placed`: the table then lays no box after it.
+    pub(super) fn place(&self, placed: bool) {
+        self.placed.set(placed);
     }
 
     /// The application's column component lays at `ix`, and component's

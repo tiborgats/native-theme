@@ -212,6 +212,12 @@ impl Element for Layered {
 /// `rect.topRight()`), over the table's ground. Without a 0.8.0 theme the
 /// strip is component's header: its fill and its line.
 ///
+/// Left to right the box ends at the last column where the theme says the
+/// rows end there (`list.rows_end_at_last_column` stated `true`, kde-breeze's);
+/// elsewhere the table takes the room, its rows running across it after
+/// the last column, as component lays them. Right to left the box ends at
+/// the last column whatever the theme says (README Limits).
+///
 /// Where the columns are wider than the room the box is the room, and the
 /// table scrolls. The box's width is the columns' rounded up to a whole
 /// device pixel, with a cell-selecting table's strip of row headers
@@ -231,6 +237,8 @@ impl Element for Layered {
 /// Right, Home and End keep it, as they keep the row in Qt.
 pub struct TablePlace {
     rtl: bool,
+    /// Whether the box ends at the last column.
+    placed: bool,
     /// Whether Home and End move the current column or cell.
     ends: bool,
     /// Whether a row is selected.
@@ -266,7 +274,13 @@ impl TablePlace {
         };
         let row_selected = matches!(selection, TableSelection::Row(_));
         let mirror = table_state.delegate();
-        mirror.place();
+        let rtl = mirror.right_to_left();
+        let area = parts.empty_area();
+        // Right to left the table stands at the room's right whatever the
+        // theme says: component lays its box after the last column at its
+        // own end, the left one.
+        let placed = rtl || area.as_ref().is_some_and(|area| area.rows_end);
+        mirror.place(placed);
         let size = mirror.source().size(cx);
         let groups = match mirror.group_headers(cx) {
             Some(rows) => rows.len(),
@@ -275,16 +289,16 @@ impl TablePlace {
         let row = parts
             .given_header_row_height()
             .unwrap_or_else(|| size.table_row_height());
-        let rtl = mirror.right_to_left();
         Self {
             rtl,
+            placed,
             ends: rtl && ends,
             row: row_selected,
             columns: mirror.columns_width(cx),
             row_header: (table_state.cell_selectable && table_state.row_header)
                 .then(|| size.table_cell_padding()),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
-            area: parts.empty_area(),
+            area,
             table: table.into_any_element(),
             bordered: false,
         }
@@ -305,6 +319,7 @@ impl RenderOnce for TablePlace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
             rtl,
+            placed,
             ends,
             row,
             columns,
@@ -380,9 +395,13 @@ impl RenderOnce for TablePlace {
         let boxed = div()
             .debug_selector(|| "native-table-place-box".into())
             .h_full()
-            .w(width)
-            .max_w_full()
-            .flex_shrink_0()
+            .map(|boxed| {
+                if placed {
+                    boxed.w(width).max_w_full().flex_shrink_0()
+                } else {
+                    boxed.flex_1().min_w_0()
+                }
+            })
             .child(table);
         h_flex()
             .debug_selector(|| "native-table-place".into())
@@ -397,7 +416,9 @@ impl RenderOnce for TablePlace {
                     .border_color(theme.border)
             })
             .map(|room| {
-                if rtl {
+                if !placed {
+                    room.child(boxed)
+                } else if rtl {
                     room.child(empty).child(boxed)
                 } else {
                     room.child(boxed).child(empty)

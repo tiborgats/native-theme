@@ -140,6 +140,8 @@ pub(super) struct TableLook {
     grid: Option<bool>,
     grid_colour: Hsla,
     stripes: bool,
+    /// `list.rows_end_at_last_column` stated `true`.
+    rows_end: bool,
 }
 
 impl TableLook {
@@ -201,6 +203,12 @@ impl TableLook {
             rest.stated |= header.rest.stated & PartStated::STROKE;
         }
         PartFrame::new(&rest, "list.header_rest")?;
+        // Each cell draws the grid's line on its own far edge, the last
+        // column's too: a grid of lines between two columns alone is not
+        // drawn.
+        if l.grid_shown == Some(true) && l.grid_line_after_last_column == Some(false) {
+            return Err(crate::Unmapped("list.grid_line_after_last_column"));
+        }
         let grid_colour = l.grid_color_disabled.filter(|_| disabled);
         Ok(Self {
             view,
@@ -225,6 +233,7 @@ impl TableLook {
             grid: l.grid_shown,
             grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
             stripes: l.alternate_rows == Some(true),
+            rows_end: l.rows_end_at_last_column == Some(true),
         })
     }
 }
@@ -239,6 +248,9 @@ pub(super) struct EmptyArea {
     pub(super) separator: Option<(Hsla, Pixels)>,
     /// A disabled view's ground.
     pub(super) ground: Option<Hsla>,
+    /// Whether the rows end at the last column's far edge,
+    /// `list.rows_end_at_last_column` stated `true`.
+    pub(super) rows_end: bool,
 }
 
 /// Where a table's header lies, and where its last section ends, both known
@@ -385,6 +397,7 @@ impl TableParts {
             rest: look.rest.clone(),
             separator: look.separator,
             ground: look.disabled.and_then(|rows| rows.ground),
+            rows_end: look.rows_end,
         })
     }
 

@@ -917,7 +917,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
   its column, as Breeze does; Home and End move to the first and the last
-  column, at the right and the left. `TableState`'s own calls and events
+  column, at the right and the left. Left to right `TablePlace` ends the
+  rows at the last column only where the theme says so
+  (`list.rows_end_at_last_column`), else the table takes the room; right to
+  left it ends them there under every theme, as gpui-component lays its box
+  after the last column at its own end, which the mirror puts at the left.
+  Each cell draws the grid's line on its own far edge, so a theme that
+  states no line after the last column (`list.grid_line_after_last_column`
+  `false`) under a shown grid leaves the parts gpui-component's
+  (`Unmapped`). `TableState`'s own calls and events
   carry the indices component lays (`set_selected_col`, `selected_col`,
   `TableEvent::SelectColumn`, `MoveColumn`, `ColumnWidthsChanged` and the
   cells'): `TableMirror::column_at` maps one either way, and
