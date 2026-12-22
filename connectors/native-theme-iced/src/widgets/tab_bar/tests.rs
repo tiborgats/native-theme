@@ -746,14 +746,12 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// label's width. At scales 1 and 1.25 the line is the device pixels whose
 /// centre lies in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the scale,
 /// the left and top edges out, the right and bottom ones in (at 1: row Y,
-/// columns x0 to x1), and no pixel beside them. Checked at 7 to 10 pt: at
-/// 11 to 14 pt the theme's tab label stands on the font height where K252's
-/// box is the text line (20 for 21 at 11 pt, 24 for 25 at 13.5), and its
-/// tab's padding, 4 from the selected tab's line, lays the label 5 in where
-/// Qt's text rectangle is the tab inset 4 (a tab 32 high at 12 pt for 30),
-/// which are the core's values.
+/// columns x0 to x1), and no pixel beside them. W is iced's width of the
+/// label, not Qt's natural width, which adds the last glyph's overhang
+/// (`QFontMetrics::rightBearing` below 0: 19.2 for 18.27 at 7 pt): the
+/// columns are not checked against Qt's.
 #[test]
-fn the_focus_line_follows_k252_from_7_to_10_pt() -> TestResult {
+fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
     use native_theme::{FontSize, OsFont, SystemOverrides};
     let at_points = |points: f32| {
         let mut system = SystemOverrides::default();
@@ -773,6 +771,10 @@ fn the_focus_line_follows_k252_from_7_to_10_pt() -> TestResult {
         (8.0, 30.0, 25.0),
         (9.0, 30.0, 26.0),
         (10.0, 30.0, 26.0),
+        (11.0, 30.0, 28.0),
+        (12.0, 30.0, 28.0),
+        (13.5, 32.0, 31.0),
+        (14.0, 34.0, 32.0),
     ];
     let mut wrong = Vec::new();
     for (points, high, row) in readings {

@@ -40,6 +40,57 @@ fn drop_down<'a>(
     .id(ID))
 }
 
+/// kde-breeze light in a general font of `points`.
+pub(crate) fn kde_at_points(points: f32) -> ResolvedTheme {
+    use native_theme::{FontSize, OsFont, SystemOverrides};
+    let mut system = SystemOverrides::default();
+    system.ui_font = Some(OsFont::new(
+        None,
+        Some(FontSize::Pt(points)),
+        None,
+        None,
+        None,
+    ));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light())
+}
+
+/// K254's heights of a `QComboBox`, editable or not, at 7, 8, 9, 10, 10.5,
+/// 11, 12, 13.5 and 14 pt: max(ceil(float font height) + 2, 20) + 12.
+pub(crate) const K254: [(f32, f32); 9] = [
+    (7.0, 32.0),
+    (8.0, 32.0),
+    (9.0, 32.0),
+    (10.0, 32.0),
+    (10.5, 34.0),
+    (11.0, 35.0),
+    (12.0, 36.0),
+    (13.5, 39.0),
+    (14.0, 40.0),
+];
+
+/// K254: a kde-breeze drop-down, a combo box that is not editable, draws
+/// its field as Qt draws the frame at 7 to 14 pt, rows 1 to h - 2 of a
+/// widget h high: h - 2 (30 up to 10 pt, 40 - 2 at 14).
+#[test]
+fn a_drop_down_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
+    let mut wrong = Vec::new();
+    for (points, widget) in K254 {
+        let height = widget - 2.0;
+        let r = kde_at_points(points);
+        let rows = options(3);
+        let picked = Picked::default();
+        let window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+        let found = field(&window).ok_or("no field")?.height;
+        if found != height {
+            wrong.push(format!("{points} pt: {found}, not {height}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// `element` 20 in from the window's top left corner, or `foot` from its
 /// foot where given.
 pub(crate) fn framed<'a>(element: impl Into<El<'a>>, foot: Option<f32>) -> El<'a> {

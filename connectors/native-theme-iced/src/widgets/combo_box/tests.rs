@@ -484,3 +484,40 @@ fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
     }
     Ok(())
 }
+
+/// K254: a kde-breeze editable combo box is `combo_box.edit_height` high,
+/// as Qt's at 7 to 14 pt, where its text field is max(font height, 14) + 14
+/// (K253: 28 at 7 pt, 33 at 10.5).
+#[test]
+fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
+    use crate::widgets::drop_down::tests::{K254, kde_at_points};
+    let mut wrong = Vec::new();
+    for (points, height) in K254 {
+        let r = kde_at_points(points);
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let options = fruit();
+        let combo = combo_box(&r, &options, "Apple", &typed, &picked)?;
+        let window = Window::new(framed(combo, None), SIZE)?;
+        let found = field(&window).ok_or("no field")?.height;
+        if found != height {
+            wrong.push(format!("{points} pt: {found}, not {height}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A stated `combo_box.edit_height` that leaves the text no room inside the
+/// field's padding is reported, not drawn.
+#[test]
+fn an_edit_height_inside_the_padding_is_unmapped() {
+    let mut r = kde();
+    r.combo_box.edit_height = Some(4.0);
+    let options = fruit();
+    let made = ComboBox::<String, (), iced::Renderer>::new(&r, &options, "", |_| ());
+    assert!(
+        matches!(made, Err(crate::Unmapped("combo_box.edit_height"))),
+        "{:?}",
+        made.err()
+    );
+}

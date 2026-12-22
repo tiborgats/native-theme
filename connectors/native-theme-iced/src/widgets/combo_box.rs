@@ -78,13 +78,17 @@ where
     /// An editable combo box of the theme `r` over `options`, its text
     /// `value`, sending `on_select` of the option taken from the list. The
     /// list opens on the option whose text is `value`, where one is.
-    /// Disabled until [`Self::on_input`].
+    /// Disabled until [`Self::on_input`]. The field is
+    /// `combo_box.edit_height` high where the theme states it (kde-breeze:
+    /// max(text line + 2, 20) + 12, kde-more.md K254), its text centred in
+    /// it; the text field's height where it does not.
     ///
     /// # Errors
     ///
     /// [`crate::Unmapped`] where the theme states the field, its caret, its
     /// ring, the list's panel, its rows or its scroll bars in a form iced
-    /// cannot draw.
+    /// cannot draw, or a `combo_box.edit_height` that leaves the text no
+    /// room inside the field's padding.
     pub fn new(
         r: &ResolvedTheme,
         options: &'a [T],
@@ -101,6 +105,18 @@ where
             None => base,
         };
         let field = TextField::new(r, "", value)?.in_theme_text(r, padding);
+        // `combo_box.edit_height`, where stated, the whole field: the text's
+        // line what the padding leaves of it.
+        let field = match r.combo_box.edit_height {
+            None => field,
+            Some(height) => {
+                let line = height - padding.top - padding.bottom;
+                if !(line.is_finite() && line > 0.0) {
+                    return Err(crate::Unmapped("combo_box.edit_height"));
+                }
+                field.line_height(text::LineHeight::Absolute(line.into()))
+            }
+        };
         Ok(Self {
             selected: texts.iter().position(|text| text == value),
             texts,

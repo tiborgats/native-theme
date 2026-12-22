@@ -176,9 +176,11 @@ impl TabBarLook {
 /// Each tab is `tab.tab` and its label `tab.label` in its state
 /// ([`Look::of`]), the selected one's corners on its top alone; the bar
 /// `tab.bar(NONE)`. A tab's padding is each side `tab.tab(NONE).padding`
-/// states plus the selected tab's line width (every tab keeps that room,
-/// so a label does not move when its tab is chosen), iced's button padding
-/// on a side it leaves unstated; its least size `tab.tab(NONE).min_size`;
+/// states, from the tab's edge, the selected tab's line within it (its box
+/// the resting one's, S §2, kde-more.md K252: the label 8 in from the
+/// sides and (H - L) / 2 from the top), so a label does not move when its
+/// tab is chosen; iced's button padding on a side it leaves unstated; its
+/// least size `tab.tab(NONE).min_size`;
 /// `tab.item_gap` between tabs, none where unstated; at both ends the room
 /// for the flares, `tab.active_outward_corner_radius` where positive and
 /// finite. The focus is `tab.tab(SELECTED | FOCUSED)`'s indicator where
@@ -212,7 +214,6 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         })
         .collect::<Mapped<Vec<_>>>()?;
     let selected = tab(WidgetState::SELECTED)?;
-    let line = selected.line_width();
     let [_, _, foot, _] = selected.line_sides();
     let room = t
         .active_outward_corner_radius
@@ -264,12 +265,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             &FLAGS,
             tab,
         )?,
-        padding: crate::padding_with(&t.tab(WidgetState::NONE), line, button::DEFAULT_PADDING),
+        padding: crate::padding_with(&t.tab(WidgetState::NONE), 0.0, button::DEFAULT_PADDING),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
         room,
         flares: crate::tab_flares_look(r, enabled)?,
-        open: line > 0.0 && foot == 0.0,
+        open: selected.line_width() > 0.0 && foot == 0.0,
         indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
