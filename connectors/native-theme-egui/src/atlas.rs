@@ -2,7 +2,7 @@
 //! `AtlasInner`, `SchemeStyles`, `Builder`.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use native_theme::{LayoutMetrics, ResolvedTheme, Scheme};
 
@@ -213,6 +213,10 @@ pub(crate) struct AtlasInner {
     /// [`ThemeAtlas::text_size_cap`] as `f32` bits, `f32::INFINITY` until the install plugin
     /// derives it (M7-04).
     pub(crate) text_size_cap: AtomicU32,
+    /// Whether the install plugin leaves egui's `InputOptions::max_click_duration` in force
+    /// for the mouse too ([`Builder::keep_click_limit`]); set on a `ThemeWatcher`'s rebuilt
+    /// atlas where the installed one has it.
+    pub(crate) keep_click_limit: AtomicBool,
     pub(crate) notes: Vec<Note>,
 }
 
@@ -306,7 +310,8 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// (`epaint-0.37.0/src/text/font_data.rs:10-28`, `font_tweak.rs:6-62`) —
 /// [`Builder::style_patch`]'s closure is applied at build and not kept; the largest glyph of
 /// those faces (plain `f32`s) and the [`ThemeAtlas::text_size_cap`] the install plugin
-/// derives from it (an `AtomicU32`, shared by every clone); and a [`ResolvedTheme`] is
+/// derives from it (an `AtomicU32`, shared by every clone); whether the install plugin keeps
+/// egui's click limit ([`Builder::keep_click_limit`], an `AtomicBool`); and a [`ResolvedTheme`] is
 /// `Send + Sync` (the atlas's own test `the_atlas_is_send_and_sync` holds it at compile time).
 ///
 /// It carries, per `egui::Theme` (Light and Dark), for an active window and for one that is
@@ -753,15 +758,16 @@ impl ThemeAtlas {
     /// than keeping the result: the crate caches the texture, so a pass that finds it uploads
     /// nothing.
     ///
-    /// **A long press clicks.** A press held still clicks at its release however long it was
+    /// **A long mouse press clicks.** A mouse press clicks at its release however long it was
     /// held, and the widget stays pressed while it is held, as a Qt button does (qtbase
     /// `qabstractbutton.cpp`, `QAbstractButton::mouseReleaseEvent`, asks no time; K193). egui
-    /// ends a click after `InputOptions::max_click_duration` (0.8 s), so the first install of an
-    /// atlas lifts that limit to `f64::INFINITY` where it still has egui's own value. egui then
-    /// starts a drag only once the pointer moves or leaves the widget, and a touch held still is
-    /// no `Response::long_touched` (`InputState::is_long_press`), so it opens no context menu.
-    /// An application that keeps a limit sets `ctx.options_mut(|o|
-    /// o.input_options.max_click_duration = ..)` before the install, or after it.
+    /// ends a click after `InputOptions::max_click_duration` (0.8 s); while an atlas is
+    /// installed, the install plugin sets that limit aside for every pass in which no finger
+    /// touches the window and puts it back at the pass's end, so the application reads its own
+    /// value between passes, and a value it sets is the one put back. A drag then starts only
+    /// once the pointer moves or leaves the widget. A touch keeps the limit: held still that
+    /// long it is egui's `Response::long_touched` (a context menu), not a click. An atlas built
+    /// with [`Builder::keep_click_limit`] keeps it for the mouse too.
     ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`
@@ -817,16 +823,6 @@ impl ThemeAtlas {
         // 5. The icons this crate cached: a recoloured icon has new bytes and a URI of its own,
         //    and egui drops a URI's texture and bytes only when told to (§10.3 step 5).
         crate::icons::forget_icons(ctx);
-        // A press clicks at its release however long it was held: Qt's
-        // `QAbstractButton::mouseReleaseEvent` asks no time (qtbase v6.12.1
-        // `qabstractbutton.cpp`), and a held button stays pressed (K193). egui's own limit is
-        // lifted; one the application set is its own.
-        ctx.options_mut(|o| {
-            let limit = &mut o.input_options.max_click_duration;
-            if *limit == egui::InputOptions::default().max_click_duration {
-                *limit = f64::INFINITY;
-            }
-        });
         // 6. The repaint, last (`egui/src/context.rs:1821`).
         ctx.request_repaint();
     }
@@ -926,6 +922,18 @@ impl ThemeAtlas {
         let bits = cap.unwrap_or(f32::INFINITY).to_bits();
         self.0.text_size_cap.store(bits, Ordering::Relaxed);
     }
+
+    /// Whether the install plugin leaves egui's click limit in force for the mouse too
+    /// ([`Builder::keep_click_limit`]).
+    pub(crate) fn keeps_click_limit(&self) -> bool {
+        self.0.keep_click_limit.load(Ordering::Relaxed)
+    }
+
+    /// Keep egui's click limit for the mouse too, as [`Builder::keep_click_limit`] does.
+    #[cfg(feature = "watch")]
+    pub(crate) fn keep_click_limit(&self) {
+        self.0.keep_click_limit.store(true, Ordering::Relaxed);
+    }
 }
 
 /// One scheme's styles, with spec §6.15's Body row measured on `defs` at the Body size `base_style`
@@ -1000,6 +1008,7 @@ pub struct Builder<'a> {
     fonts: Option<FontPlan>,
     os_mode: Option<Scheme>,
     style_patch: Option<StylePatch<'a>>,
+    keep_click_limit: bool,
 }
 
 impl ThemeAtlas {
@@ -1022,6 +1031,7 @@ impl ThemeAtlas {
             fonts: None,
             os_mode: None,
             style_patch: None,
+            keep_click_limit: false,
         }
     }
 }
@@ -1065,6 +1075,17 @@ impl<'a> Builder<'a> {
     /// second call replaces the first.
     pub fn style_patch(mut self, f: impl Fn(&mut egui::Style) + 'a) -> Self {
         self.style_patch = Some(Box::new(f));
+        self
+    }
+
+    /// Keep egui's `InputOptions::max_click_duration` for the mouse too: a mouse press held
+    /// longer is then no click, as in egui. Without this call, while the atlas is installed, a
+    /// mouse press clicks at its release however long it was held, as a Qt button does
+    /// ([`ThemeAtlas::install`], *A long mouse press clicks*); a touch keeps the limit either way.
+    /// A `ThemeWatcher`'s rebuilt atlas (feature `watch`) keeps it where the installed atlas
+    /// does.
+    pub fn keep_click_limit(mut self) -> Self {
+        self.keep_click_limit = true;
         self
     }
 
@@ -1190,6 +1211,7 @@ impl<'a> Builder<'a> {
             names,
             largest_glyph,
             text_size_cap: AtomicU32::new(f32::INFINITY.to_bits()),
+            keep_click_limit: AtomicBool::new(self.keep_click_limit),
             notes,
         })))
     }

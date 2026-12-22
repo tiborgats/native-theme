@@ -12,7 +12,8 @@ pub(crate) struct Handoff {
 
 impl Handoff {
     /// The step the watcher thread runs on each OS change: `rebuild`, store the atlas or the
-    /// error, wake egui.
+    /// error, wake egui. The atlas keeps egui's click limit where the installed one does
+    /// ([`Builder::keep_click_limit`](crate::Builder::keep_click_limit)).
     pub(crate) fn on_change<E: std::fmt::Display>(
         &self,
         ctx: &egui::Context,
@@ -20,6 +21,10 @@ impl Handoff {
     ) {
         match rebuild() {
             Ok(atlas) => {
+                if ThemeAtlas::from_ctx(ctx).is_some_and(|installed| installed.keeps_click_limit())
+                {
+                    atlas.keep_click_limit();
+                }
                 *self.pending.lock().unwrap_or_else(PoisonError::into_inner) = Some(atlas);
                 *self
                     .last_error
@@ -122,7 +127,10 @@ impl ThemeWatcher {
     /// returns the atlas to hand over: [`ThemeWatcher::system_rebuild`] for an application on
     /// the OS theme, else a closure that builds exactly what the application built at start-up,
     /// every builder input included, after `native_theme::detect::invalidate_caches()`
-    /// (`native-theme/src/detect.rs:230`) when it reads the OS (spec §10.2).
+    /// (`native-theme/src/detect.rs:230`) when it reads the OS (spec §10.2). The one input
+    /// carried for it: where the installed atlas was built with
+    /// [`Builder::keep_click_limit`](crate::Builder::keep_click_limit), the atlas handed over
+    /// keeps the limit too.
     ///
     /// Bind the result: dropping it stops the watch and joins the thread
     /// (`native-theme/src/watch/mod.rs:201-222`). `Send` but not `Sync`, like native-theme's
@@ -323,6 +331,37 @@ mod tests {
         handoff.on_change(&ctx, &adwaita);
         assert!(handoff.take().is_some());
         assert!(handoff.last_error().is_none());
+        Ok(())
+    }
+
+    /// A rebuilt atlas keeps egui's click limit where the installed one was built with
+    /// `Builder::keep_click_limit`, though the rebuild did not ask for it; else it lifts it.
+    #[test]
+    fn a_rebuilt_atlas_keeps_the_installed_click_limit() -> TestResult {
+        let theme = Theme::preset(Preset::Adwaita);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx));
+        let builder = || ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
+        let rebuild = || builder().build();
+        for keep in [false, true] {
+            let ctx = egui::Context::default();
+            let installed = if keep {
+                builder().keep_click_limit().build()?
+            } else {
+                builder().build()?
+            };
+            installed.install(&ctx);
+            let handoff = Handoff::default();
+            handoff.on_change(&ctx, &rebuild);
+            let rebuilt = handoff.take().ok_or("handed over")?;
+            assert!(!rebuilt.is(&installed));
+            assert_eq!(rebuilt.keeps_click_limit(), keep, "installed keeps: {keep}");
+        }
         Ok(())
     }
 

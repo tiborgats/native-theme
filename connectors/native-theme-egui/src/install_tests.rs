@@ -6603,52 +6603,269 @@ fn an_inner_layer_under_a_label_is_noted() -> TestResult {
     Ok(())
 }
 
-/// A press held still clicks at its release however long it was held, as Qt's
-/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
-/// and the button stays pressed while it is held (K193); a limit the application set before
-/// the install is its own and stays.
-#[test]
-fn a_long_press_clicks_and_stays_pressed() -> TestResult {
-    // the hold the second comparison with Breeze found no click after (its report, row 5:
-    // a tab held 1.2 s did not switch), longer than egui's own 0.8 s
-    let held = 1.2;
-    let ctx = egui::Context::default();
-    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
-    assert_eq!(
-        ctx.options(|o| o.input_options.max_click_duration),
-        f64::INFINITY
-    );
-    let at = |time: f64, events: Vec<egui::Event>| egui::RawInput {
-        events,
-        ..at_time(time)
-    };
-    let button = |input: egui::RawInput| {
-        let mut shown = None;
-        let _ = pass(&ctx, input, |ui| {
-            shown = Some(ui.add(egui::Button::new("Press")));
-        });
-        shown
-    };
-    let rest = button(at(0.0, Vec::new())).ok_or("the pass ran")?;
-    let middle = rest.rect.center();
-    let press = |pressed| egui::Event::PointerButton {
-        pos: middle,
+/// What presses the long-press tests give: the mouse's or a finger's.
+#[derive(Clone, Copy)]
+enum PressBy {
+    Mouse,
+    Touch,
+}
+
+/// The events egui-winit sends for a press (`down`) or a release at `at` (egui-winit 0.38.0
+/// `src/lib.rs`, `State::on_touch`): the mouse's move and button; a finger's touch, then the
+/// pointer it moves and presses, and at its end the pointer's release and `PointerGone`.
+fn press_events(by: PressBy, at: egui::Pos2, down: bool) -> Vec<egui::Event> {
+    let button = egui::Event::PointerButton {
+        pos: at,
         button: egui::PointerButton::Primary,
-        pressed,
+        pressed: down,
         modifiers: egui::Modifiers::NONE,
     };
-    button(at(0.1, vec![egui::Event::PointerMoved(middle)]));
-    button(at(0.2, vec![press(true)]));
-    let holding = button(at(0.2 + held, Vec::new())).ok_or("the pass ran")?;
-    assert!(holding.is_pointer_button_down_on(), "pressed while held");
-    assert!(!holding.dragged(), "a press held still is no drag");
-    let released = button(at(0.3 + held, vec![press(false)])).ok_or("the pass ran")?;
-    assert!(released.clicked(), "the release clicks");
+    let touch = egui::Event::Touch {
+        device_id: egui::TouchDeviceId(1),
+        id: egui::TouchId(0),
+        phase: if down {
+            egui::TouchPhase::Start
+        } else {
+            egui::TouchPhase::End
+        },
+        pos: at,
+        force: None,
+    };
+    match (by, down) {
+        (PressBy::Mouse, _) => vec![egui::Event::PointerMoved(at), button],
+        (PressBy::Touch, true) => vec![touch, egui::Event::PointerMoved(at), button],
+        (PressBy::Touch, false) => vec![touch, button, egui::Event::PointerGone],
+    }
+}
 
-    let kept = egui::Context::default();
-    kept.options_mut(|o| o.input_options.max_click_duration = held);
-    preset_atlas(Preset::KdeBreeze)?.install(&kept);
-    assert_eq!(kept.options(|o| o.input_options.max_click_duration), held);
+/// One pass of a button on `ctx`, in `viewport`, at `time`, with `events`: the button's
+/// response.
+fn press_pass(
+    ctx: &egui::Context,
+    viewport: egui::ViewportId,
+    time: f64,
+    events: Vec<egui::Event>,
+) -> Result<egui::Response, &'static str> {
+    let mut input = egui::RawInput {
+        events,
+        viewport_id: viewport,
+        ..at_time(time)
+    };
+    input
+        .viewports
+        .insert(viewport, egui::ViewportInfo::default());
+    let mut shown = None;
+    let _ = pass(ctx, input, |ui| {
+        shown = Some(ui.add(egui::Button::new("Press")));
+    });
+    shown.ok_or("the pass ran")
+}
+
+/// What one press of a button in the root viewport gave.
+struct Held {
+    /// Per look, whether the button was long-touched.
+    long_touched: Vec<bool>,
+    /// Whether it was pressed at the last look.
+    pressed: bool,
+    /// Whether it was dragged at any look.
+    dragged: bool,
+    /// Whether its release clicked.
+    clicked: bool,
+    /// `InputOptions::max_click_duration` after each pass, as the application reads it.
+    limits: Vec<f64>,
+}
+
+/// A button pressed at `start` + 0.1 s by `by`, looked at `looks` seconds after the press and
+/// released `held` seconds after it; before each look a pass of viewport `between`, where one is
+/// given, with no input.
+fn hold(
+    ctx: &egui::Context,
+    by: PressBy,
+    start: f64,
+    (looks, held): (&[f64], f64),
+    between: Option<egui::ViewportId>,
+) -> Result<Held, &'static str> {
+    let root = egui::ViewportId::ROOT;
+    let limit = || ctx.options(|o| o.input_options.max_click_duration);
+    let middle = press_pass(ctx, root, start, Vec::new())?.rect.center();
+    let mut limits = vec![limit()];
+    let pressed_at = start + 0.1;
+    let _ = press_pass(ctx, root, pressed_at, press_events(by, middle, true))?;
+    limits.push(limit());
+    let (mut long_touched, mut pressed, mut dragged) = (Vec::new(), false, false);
+    for look in looks {
+        if let Some(other) = between {
+            let _ = press_pass(ctx, other, pressed_at + look, Vec::new())?;
+            limits.push(limit());
+        }
+        let seen = press_pass(ctx, root, pressed_at + look, Vec::new())?;
+        limits.push(limit());
+        long_touched.push(seen.long_touched());
+        pressed = seen.is_pointer_button_down_on();
+        dragged |= seen.dragged();
+    }
+    let released = press_pass(
+        ctx,
+        root,
+        pressed_at + held,
+        press_events(by, middle, false),
+    )?;
+    limits.push(limit());
+    Ok(Held {
+        long_touched,
+        pressed,
+        dragged,
+        clicked: released.clicked(),
+        limits,
+    })
+}
+
+/// The hold the second comparison with Breeze found no click after (its report, row 5: a tab
+/// held 1.2 s did not switch), longer than egui's own `InputOptions::max_click_duration`.
+const LONG_HOLD: f64 = 1.2;
+
+/// A press held still clicks at its release however long it was held, as Qt's
+/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
+/// and the button stays pressed while it is held (K193); the limit is set aside inside each
+/// pass only, so the application reads egui's own between passes.
+#[test]
+fn a_long_mouse_press_clicks_and_stays_pressed() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let held = hold(
+        &ctx,
+        PressBy::Mouse,
+        0.0,
+        (&[LONG_HOLD], LONG_HOLD + 0.1),
+        None,
+    )?;
+    assert!(held.pressed, "pressed while held");
+    assert!(!held.dragged, "a press held still is no drag");
+    assert!(held.clicked, "the release clicks");
+    assert!(held.limits.iter().all(|l| *l == own), "{:?}", held.limits);
+    Ok(())
+}
+
+/// A finger keeps egui's limit: held still past it, it is egui's long touch (a context menu)
+/// and its release no click; a tap clicks; the mouse's long press after it still clicks.
+#[test]
+fn a_long_touch_stays_egui_s() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[own - 0.3, own + 0.1], own + 0.2),
+        None,
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(!touch.clicked, "a long touch's release is no click");
+    let tap = hold(&ctx, PressBy::Touch, 2.0, (&[], own - 0.5), None)?;
+    assert!(tap.clicked, "a tap clicks");
+    let mouse = hold(
+        &ctx,
+        PressBy::Mouse,
+        4.0,
+        (&[LONG_HOLD], LONG_HOLD + 0.1),
+        None,
+    )?;
+    assert!(mouse.clicked, "the mouse's long press after a touch clicks");
+    for limits in [&touch.limits, &tap.limits, &mouse.limits] {
+        assert!(limits.iter().all(|l| *l == own), "{limits:?}");
+    }
+    Ok(())
+}
+
+/// An atlas built with `Builder::keep_click_limit` keeps egui's limit for the mouse too, with
+/// the limit set before the installs or after them, and through a second install.
+#[test]
+fn a_kept_click_limit_holds_for_the_mouse() -> TestResult {
+    let own = egui::InputOptions::default().max_click_duration;
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let keeping = || {
+        ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+            .keep_click_limit()
+            .build()
+    };
+    for set_before in [true, false] {
+        let ctx = egui::Context::default();
+        let set = || ctx.options_mut(|o| o.input_options.max_click_duration = own);
+        if set_before {
+            set();
+        }
+        keeping()?.install(&ctx);
+        keeping()?.install(&ctx);
+        if !set_before {
+            set();
+        }
+        let held = hold(
+            &ctx,
+            PressBy::Mouse,
+            0.0,
+            (&[LONG_HOLD], LONG_HOLD + 0.1),
+            None,
+        )?;
+        assert!(!held.clicked, "set before: {set_before}");
+        assert!(held.limits.iter().all(|l| *l == own), "{:?}", held.limits);
+    }
+    Ok(())
+}
+
+/// A limit the application set is the one a finger keeps.
+#[test]
+fn a_long_touch_keeps_the_application_s_limit() -> TestResult {
+    let ctx = egui::Context::default();
+    let set = LONG_HOLD + 0.3;
+    ctx.options_mut(|o| o.input_options.max_click_duration = set);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[set - 0.5, set + 0.1], set + 0.2),
+        None,
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(touch.limits.iter().all(|l| *l == set), "{:?}", touch.limits);
+    Ok(())
+}
+
+/// Once the atlas is cleared, egui's limit holds for the mouse again.
+#[test]
+fn a_cleared_atlas_gives_the_click_limit_back() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let long = (&[LONG_HOLD][..], LONG_HOLD + 0.1);
+    assert!(hold(&ctx, PressBy::Mouse, 0.0, long, None)?.clicked);
+    ThemeAtlas::clear(&ctx);
+    let after = hold(&ctx, PressBy::Mouse, 2.0, long, None)?;
+    assert!(!after.clicked, "a press held past egui's limit is no click");
+    let own = egui::InputOptions::default().max_click_duration;
+    assert!(after.limits.iter().all(|l| *l == own), "{:?}", after.limits);
+    Ok(())
+}
+
+/// The touch is each viewport's own: a pass of another viewport between two of the touched
+/// one's leaves the touched one its long touch.
+#[test]
+fn a_long_touch_survives_another_viewport_s_pass() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let other = egui::ViewportId::from_hash_of("untouched viewport");
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[own - 0.3, own + 0.1], own + 0.2),
+        Some(other),
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(!touch.clicked);
+    assert!(touch.limits.iter().all(|l| *l == own), "{:?}", touch.limits);
     Ok(())
 }
 

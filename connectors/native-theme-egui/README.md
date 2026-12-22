@@ -250,24 +250,13 @@ style's `panel_fill`, the theme's `colors.window.background`, from
 
 ### A long press
 
-A press held still clicks at its release however long it was held, and the
-widget stays pressed while it is held, as a Qt button does
-(`QAbstractButton::mouseReleaseEvent` asks no time). egui ends a click after
-`InputOptions::max_click_duration` (0.8 s), so the first install lifts that
-limit to `f64::INFINITY` where it still has egui's own value. A drag then
-starts only once the pointer moves or leaves the widget, and a touch held still
-opens no context menu (`Response::long_touched` stays false). To keep a limit,
-set it before the install or after it:
-
-```rust,no_run
-use native_theme_egui::egui;
-
-/// egui's own limit, kept: a press held longer is no click, a touch held so long is a long touch.
-fn keep_click_limit(ctx: &egui::Context) {
-    let own = egui::InputOptions::default().max_click_duration;
-    ctx.options_mut(|o| o.input_options.max_click_duration = own);
-}
-```
+A mouse press clicks at its release however long it was held, and the widget
+stays pressed, as a Qt button does. egui ends a click after
+`InputOptions::max_click_duration` (0.8 s); while an atlas is installed, the
+connector sets that limit aside for every pass in which no finger touches the
+window and puts it back at the pass's end. A touch keeps it: held still that
+long it is egui's long touch (a context menu), not a click. To keep the limit
+for the mouse too, build the atlas with `keep_click_limit()`.
 
 ## Core concepts
 

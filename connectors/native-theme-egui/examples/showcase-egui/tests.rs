@@ -3971,8 +3971,8 @@ fn the_text_scaling_field_steps_in_its_range_and_installs_on_release() {
     harness.step();
     harness.drag_at(at);
     harness.run_steps(4);
-    // A press held still is no drag however long it is held (the install lifts
-    // `InputOptions::max_click_duration`): it is one once the pointer moves farther than a
+    // A press held still is no drag however long it is held (the install plugin sets
+    // `InputOptions::max_click_duration` aside for the mouse): it is one once the pointer moves farther than a
     // click may (`InputOptions::max_click_dist`), here as far right as down, which a
     // `DragValue` reads as no change (`egui/src/widgets/drag_value.rs`: `x - y`).
     let click_dist = ctx.options(|o| o.input_options.max_click_dist);
