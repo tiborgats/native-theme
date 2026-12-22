@@ -262,7 +262,8 @@ fn an_edited_text_stays_at_the_left() -> TestResult {
 fn a_drop_downs_text_and_arrow_are_mirrored() -> TestResult {
     // The inked runs of columns inside the field's line, `(first, last)`
     // from the field's left edge, a gap of at least 4 ending a run.
-    let runs = |direction| -> Result<(Vec<(u32, u32)>, u32), Box<dyn std::error::Error>> {
+    type Runs = Result<(Vec<(u32, u32)>, u32), Box<dyn std::error::Error>>;
+    let runs = |direction| -> Runs {
         let r = theme(Preset::KdeBreeze, direction);
         let drop_down = DropDown::new(&r, WORDS, WORDS.first(), |_| ())?.width(200.0);
         let mut window = Window::new(framed(drop_down, None), SIZE)?;
