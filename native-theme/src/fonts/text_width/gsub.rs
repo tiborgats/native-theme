@@ -12,8 +12,10 @@
 //! on the work of one closure cannot cut it short) and the glyphs it reaches at most
 //! ([`Gsub::reached_at_most`], every substitution of every lookup it can reach, applied to
 //! every glyph reached, contexts ignored). Data this cannot read, a coverage that is not in
-//! order, an extension of mixed or extended types and feature variations make the table
-//! unreadable here (`None`).
+//! order, an extension lookup whose subtables are not all of one type or of the extension
+//! type, feature variations, the formats and the 32-bit lists HarfBuzz reads for glyph ids
+//! past 65,535, and more subtables than HarfBuzz checks in one table make the table unreadable
+//! here (`None`).
 //!
 //! The work is bounded by the table's size. A lookup or a subtable named more than once is
 //! read once, but what it holds is counted each time it is named, as the closures walk it each
@@ -49,6 +51,11 @@ const MAX_FEATURE_INDICES: u64 = 8_000;
 /// each round). HarfBuzz refuses a visit once the count before it is over the limit, so it
 /// makes one more; the one more is not taken here.
 const MAX_LOOKUP_VISITS: u64 = 35_000;
+/// The subtables HarfBuzz checks in one table, each lookup's as often as the lookup list names
+/// it, before it drops a lookup (`HB_SANITIZE_MAX_SUBTABLES`, HarfBuzz 15.2.0 `hb-sanitize.hh`,
+/// `hb_sanitize_context_t::visit_subtables`, asked by `hb-ot-layout-common.hh`'s
+/// `Lookup::sanitize`: the count so far, this lookup's added, must stay under it).
+const MAX_SUBTABLES: u64 = 0x4000;
 /// The rounds of one closure: HarfBuzz goes on while the glyphs grow and the rounds before
 /// the one just done number at most `HB_CLOSURE_MAX_STAGES`, 16 (HarfBuzz 15.2.0
 /// `hb-limits.hh`; `hb-ot-layout.cc`'s `hb_ot_layout_lookups_substitute_closure`, `while
@@ -85,6 +92,12 @@ const HELD_MIN: u64 = GLYPH_IDS * size_of::<(u16, Edge)>() as u64;
 /// maps other than the root holds 5 to 11 entries, its own header and, inside the tree, the
 /// edges to its children besides, under three times the entries it holds.
 const MAP_ENTRY: u64 = 3;
+
+/// The formats of a coverage and of a class definition that HarfBuzz 15.2.0 reads for glyph
+/// ids past 65,535, by default (`OT/Layout/Common/Coverage.hh`, `hb-ot-layout-common.hh`'s
+/// `ClassDef`; `HB_NO_BEYOND_64K` is set only under `HB_MINI`), which this does not read.
+const BEYOND_64K_COVERAGE_3: u16 = 3;
+const BEYOND_64K_COVERAGE_4: u16 = 4;
 
 // Lookup types.
 const SINGLE: u16 = 1;
@@ -225,6 +238,14 @@ impl<'a> Gsub<'a> {
         if minor >= 1 && u32_at(data, 10)? != 0 {
             return None;
         }
+        // version 1.2's lists of 32-bit offsets, which HarfBuzz reads in place of the others
+        if minor >= 2
+            && [14, 18, 22]
+                .into_iter()
+                .any(|at| u32_at(data, at) != Some(0))
+        {
+            return None;
+        }
         let list = usize::from(u16_at(data, 8)?);
         let count = u16_at(data, list)?;
         let allowance = held(data.len());
@@ -244,9 +265,17 @@ impl<'a> Gsub<'a> {
         };
         gsub.hold::<Option<usize>>(usize::from(count))?;
         gsub.lookups.reserve_exact(usize::from(count));
+        let mut subtables = 0_u64;
         for index in 0..count {
             let lookup = match gsub.link(list, record(list, 2, index)?)? {
-                Some(at) => Some(gsub.named_lookup(at)?),
+                Some(at) => {
+                    subtables =
+                        subtables.saturating_add(u64::from(u16_at(data, at.checked_add(4)?)?));
+                    if subtables >= MAX_SUBTABLES {
+                        return None;
+                    }
+                    Some(gsub.named_lookup(at)?)
+                }
                 None => None,
             };
             gsub.lookups.push(lookup);
@@ -745,18 +774,26 @@ impl<'a> Gsub<'a> {
         let (mut parts, mut nested) = (BTreeSet::new(), BTreeSet::new());
         let mut extended = None;
         for index in 0..count {
-            let Some(subtable) = self.link(at, record(at, 2, index)?.checked_add(4)?)? else {
-                continue;
-            };
+            let subtable = self.link(at, record(at, 2, index)?.checked_add(4)?)?;
             let (kind, subtable) = if kind == EXTENSION {
-                if u16_at(self.data, subtable)? != 1 {
-                    continue;
-                }
-                let inner = u16_at(self.data, subtable.checked_add(2)?)?;
+                // HarfBuzz takes an extension lookup whose subtables are not all of one type
+                // for broken (`Lookup::sanitize`), a null one or one of another format than
+                // the first of type 0 (`Extension::get_type`)
+                let format_1 = match subtable {
+                    Some(subtable) => u16_at(self.data, subtable)? == 1,
+                    None => false,
+                };
+                let inner = match subtable {
+                    Some(subtable) if format_1 => u16_at(self.data, subtable.checked_add(2)?)?,
+                    _ => 0,
+                };
                 if inner == EXTENSION || extended.is_some_and(|kind| kind != inner) {
                     return None;
                 }
                 extended = Some(inner);
+                let Some(subtable) = subtable.filter(|_| format_1) else {
+                    continue;
+                };
                 lookup.walk = lookup.walk.saturating_add(1);
                 let offset = usize::try_from(u32_at(self.data, subtable.checked_add(4)?)?).ok()?;
                 if offset == 0 {
@@ -764,6 +801,9 @@ impl<'a> Gsub<'a> {
                 }
                 (inner, subtable.checked_add(offset)?)
             } else {
+                let Some(subtable) = subtable else {
+                    continue;
+                };
                 (kind, subtable)
             };
             let part = self.named_subtable(kind, subtable)?;
@@ -875,7 +915,16 @@ impl<'a> Gsub<'a> {
                 let substitutes = self.glyph_array(after_lookahead, &mut walk)?;
                 Some(Subtable::Reverse(self.pairs(&coverage, &substitutes)?))
             }
-            // HarfBuzz reads no other type or format
+            // the formats HarfBuzz 15.2.0 reads for glyph ids past 65,535, by default (its
+            // `HB_NO_BEYOND_64K` is set only under `HB_MINI`, `hb-config.hh`; `SingleSubst.hh`,
+            // `MultipleSubst.hh`, `AlternateSubst.hh`, `LigatureSubst.hh`,
+            // `ReverseChainSingleSubst.hh`, `hb-ot-layout-gsubgpos.hh`'s `Context` and
+            // `ChainContext`): not read here
+            (SINGLE, 3 | 4)
+            | (MULTIPLE | ALTERNATE | LIGATURE | REVERSE_CHAIN, 2)
+            | (CONTEXT, 4..=6)
+            | (CHAIN_CONTEXT, 4 | 5) => return None,
+            // HarfBuzz skips any other format of these types, and any other type
             _ => None,
         };
         let glyphs = u64::try_from(self.glyphs).ok()?;
@@ -1085,6 +1134,7 @@ impl<'a> Gsub<'a> {
                     ranges.push((start, end));
                 }
             }
+            BEYOND_64K_COVERAGE_3 | BEYOND_64K_COVERAGE_4 => return None,
             // HarfBuzz reads no other format: an empty coverage
             _ => {}
         }
@@ -1133,6 +1183,7 @@ impl<'a> Gsub<'a> {
                     last = Some(end);
                 }
             }
+            BEYOND_64K_COVERAGE_3 | BEYOND_64K_COVERAGE_4 => return None,
             // HarfBuzz reads no other format: an empty coverage
             _ => {}
         }
@@ -1145,6 +1196,8 @@ impl<'a> Gsub<'a> {
         let (count, size, start) = match format {
             1 => (u16_at(self.data, at.checked_add(4)?)?, 2, 6),
             2 => (u16_at(self.data, at.checked_add(2)?)?, 6, 4),
+            BEYOND_64K_COVERAGE_3 | BEYOND_64K_COVERAGE_4 => return None,
+            // HarfBuzz reads no other format: every glyph of class 0
             _ => return Some(()),
         };
         self.walked(walk, u64::from(count).saturating_add(1).saturating_mul(2))?;
@@ -1987,7 +2040,7 @@ mod tests {
         let mut seed = vec![false; usize::from(u16::MAX)];
         seed[1] = true;
         for (named, reached) in [(1, true), (120, false)] {
-            let table = recursing(named);
+            let table = recursing(named, 2);
             let gsub = Gsub::parse(&table, u16::MAX).unwrap();
             let least = gsub.reached_at_least(&lookups(&[0, 1]), &seed);
             assert_eq!(least[2], reached, "{named}");
@@ -1996,10 +2049,11 @@ mod tests {
         }
     }
 
-    /// Lookup 0 substitutes 1 by 2; lookup 1 names `named` times one chained context of two
-    /// lookup records, each of lookup 0.
-    fn recursing(named: u16) -> Vec<u8> {
-        let mut context = words(&[3, 0, 1, 20, 0, 2, 0, 0, 0, 0]);
+    /// Lookup 0 substitutes 1 by 2; lookup 1 names `named` times one chained context of
+    /// `records` lookup records, each of lookup 0.
+    fn recursing(named: u16, records: u16) -> Vec<u8> {
+        let mut context = words(&[3, 0, 1, 12 + 4 * records, 0, records]);
+        context.extend(words(&vec![0; 2 * usize::from(records)]));
         context.extend(words(&[1, 1, 1]));
         let mut recursing = words(&[6, 0, named]);
         recursing.extend(words(&vec![6 + 2 * named; usize::from(named)]));
@@ -2008,10 +2062,11 @@ mod tests {
     }
 
     /// HarfBuzz counts a recursion into a rule's lookup as a visit, and a lookup past the list
-    /// too: 35,000 visits in a round complete, 35,001 may not.
+    /// too: 35,000 visits in a round complete, 35,001 may not (5,833 namings of a context of six
+    /// records, within the subtables HarfBuzz checks).
     #[test]
     fn a_closure_of_more_visits_than_harfbuzz_makes_reaches_its_seed_at_least() {
-        let table = recursing(17_499);
+        let table = recursing(5_833, 6);
         let gsub = Gsub::parse(&table, GLYPHS).unwrap();
         assert_eq!(gsub.lookup_of(1).map(|lookup| lookup.records), Some(34_998));
         assert_eq!(
@@ -2183,6 +2238,130 @@ mod tests {
         let gsub = Gsub::parse(&table, GLYPHS).unwrap();
         assert!(gsub.lookup_of(0).unwrap().contextual);
         assert_eq!(gsub.lookup_of(0).unwrap().records, 0);
+    }
+
+    /// The formats HarfBuzz 15.2.0 reads beyond 64K glyphs by default (`HB_NO_BEYOND_64K` is
+    /// set only under `HB_MINI`), which this does not read, make the table unreadable here:
+    /// single substitutions 3 and 4, multiple, alternate and ligature 2, contexts 4 to 6,
+    /// chained contexts 4 and 5, reverse chaining 2. A format HarfBuzz does not read either
+    /// is skipped by both.
+    #[test]
+    fn a_format_harfbuzz_reads_beyond_64k_does_not_read() {
+        let table = |kind: u16, format: u16| {
+            gsub(
+                &[],
+                &[],
+                &[lookup(kind, &[words(&[format, 0, 0, 0, 0, 0])])],
+            )
+        };
+        for (kind, format) in [
+            (SINGLE, 3),
+            (SINGLE, 4),
+            (MULTIPLE, 2),
+            (ALTERNATE, 2),
+            (LIGATURE, 2),
+            (CONTEXT, 4),
+            (CONTEXT, 5),
+            (CONTEXT, 6),
+            (CHAIN_CONTEXT, 4),
+            (CHAIN_CONTEXT, 5),
+            (REVERSE_CHAIN, 2),
+        ] {
+            assert!(
+                Gsub::parse(&table(kind, format), GLYPHS).is_none(),
+                "{kind} {format}"
+            );
+            let extended = gsub(
+                &[],
+                &[],
+                &[lookup(
+                    EXTENSION,
+                    &[extension(kind, &words(&[format, 0, 0]))],
+                )],
+            );
+            assert!(Gsub::parse(&extended, GLYPHS).is_none(), "{kind} {format}");
+        }
+        for (kind, format) in [
+            (SINGLE, 5),
+            (MULTIPLE, 3),
+            (LIGATURE, 0),
+            (CONTEXT, 7),
+            (CHAIN_CONTEXT, 6),
+            (REVERSE_CHAIN, 3),
+            (9, 1),
+        ] {
+            assert!(
+                Gsub::parse(&table(kind, format), GLYPHS).is_some(),
+                "{kind} {format}"
+            );
+        }
+    }
+
+    /// Coverages and class definitions of formats 3 and 4, read by HarfBuzz beyond 64K glyphs,
+    /// make the table unreadable here; of format 5, which HarfBuzz does not read, they are
+    /// empty.
+    #[test]
+    fn a_coverage_or_a_class_definition_beyond_64k_does_not_read() {
+        for (format, reads) in [(3, false), (4, false), (5, true)] {
+            // a single substitution of the second format, its coverage at 8
+            let single = gsub(
+                &[],
+                &[],
+                &[lookup(SINGLE, &[words(&[2, 8, 1, 9, format, 0])])],
+            );
+            assert_eq!(Gsub::parse(&single, GLYPHS).is_some(), reads, "{format}");
+            // a context of glyphs, its coverage at 8
+            let context = gsub(
+                &[],
+                &[],
+                &[lookup(CONTEXT, &[words(&[1, 8, 0, 0, format, 0])])],
+            );
+            assert_eq!(Gsub::parse(&context, GLYPHS).is_some(), reads, "{format}");
+            // a context of classes: the coverage at 8, the class definition at 12
+            let classes = gsub(
+                &[],
+                &[],
+                &[lookup(CONTEXT, &[words(&[2, 8, 12, 0, 1, 0, format, 0])])],
+            );
+            assert_eq!(Gsub::parse(&classes, GLYPHS).is_some(), reads, "{format}");
+        }
+    }
+
+    /// HarfBuzz checks each lookup's subtables as the lookup list names it, and drops what
+    /// comes once 0x4000 are named (`HB_SANITIZE_MAX_SUBTABLES`, `Lookup::sanitize`): a table
+    /// naming that many does not read here.
+    #[test]
+    fn a_table_of_more_subtables_than_harfbuzz_checks_does_not_read() {
+        let subtable = single(&[(1, 2)]);
+        assert!(Gsub::parse(&shared(1, SINGLE, 0x3FFF, &subtable), GLYPHS).is_some());
+        assert!(Gsub::parse(&shared(1, SINGLE, 0x4000, &subtable), GLYPHS).is_none());
+        assert!(Gsub::parse(&shared(3, SINGLE, 0x1555, &subtable), GLYPHS).is_some());
+        assert!(Gsub::parse(&shared(2, SINGLE, 0x2000, &subtable), GLYPHS).is_none());
+    }
+
+    /// HarfBuzz takes an extension lookup whose subtables are not all of one type for broken
+    /// (`Lookup::sanitize`), a null subtable or an extension of another format of type 0: such
+    /// a lookup does not read here. A table of version 1.2 whose 32-bit lists HarfBuzz reads
+    /// does not read either.
+    #[test]
+    fn what_harfbuzz_takes_for_broken_or_reads_otherwise_does_not_read() {
+        let ext = extension(SINGLE, &single(&[(1, 2)]));
+        let mut null = words(&[EXTENSION, 0, 2, 10, 0]);
+        null.extend_from_slice(&ext);
+        assert!(Gsub::parse(&gsub(&[], &[], &[null]), GLYPHS).is_none());
+        let other = words(&[2, SINGLE, 0, 8]);
+        let mixed = lookup(EXTENSION, &[ext.clone(), other.clone()]);
+        assert!(Gsub::parse(&gsub(&[], &[], &[mixed]), GLYPHS).is_none());
+        let all_other = lookup(EXTENSION, &[other.clone(), other]);
+        assert!(Gsub::parse(&gsub(&[], &[], &[all_other]), GLYPHS).is_some());
+        // version 1.2, empty lists at 26, 28 and 30, no 32-bit list or one
+        let plain = words(&[1, 2, 26, 28, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(Gsub::parse(&plain, GLYPHS).is_some());
+        for list in [8, 10, 12] {
+            let mut wide = plain.clone();
+            wide[2 * list + 1] = 26;
+            assert!(Gsub::parse(&wide, GLYPHS).is_none(), "{list}");
+        }
     }
 
     /// A part named more than once is read once and counts as often as it is named, within
