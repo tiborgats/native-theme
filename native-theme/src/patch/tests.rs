@@ -1633,6 +1633,27 @@ fn an_editable_combo_box_s_height_follows_a_patched_label_line() {
     assert_eq!(patched([family]).combo_box.edit_height, Some(32.0));
 }
 
+/// A length a patch states as a number that is not finite is ignored, as `apply_patch` ignores it
+/// everywhere: it neither keeps the preset's length from following the text nor stands in its
+/// place (round 7's model review, minor 1).
+#[test]
+fn a_length_stated_not_finite_is_not_stated() {
+    let not_finite = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_height(f32::NAN)));
+    let theme = patched([not_finite, combo_box_label_line(30.0)]);
+    assert_eq!(theme.combo_box.edit_height, Some(44.0));
+    let face = ThemePatch::new()
+        .font_family("Some Other Sans")
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(f32::INFINITY))
+                .calendar(CalendarPatch::new().cell_min_height(f32::NAN)),
+        );
+    let theme = patched([face]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(theme.calendar.cell_min_height, None);
+}
+
 /// kde-more.md K182, K252: a tab's padding above and below its label comes from the tab's height,
 /// which the face's font height gives, and the text line: in a tab of 30 with a line of 18, 5
 /// above (6 less the selected tab's line) and 6 below. A patch that changes the label's line
@@ -1676,6 +1697,17 @@ fn a_tab_s_padding_above_and_below_goes_with_a_patched_label_face() {
     }
     let colour = patched([label(TextPatch::new().color(RED))]);
     assert_eq!(colour.tab.tab(WidgetState::NONE).padding, rest.padding);
+    let own = Edges::new(2.0, 3.0, 4.0, 5.0);
+    let stated = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().padding(own)));
+    for patches in [
+        [stated.clone(), label(TextPatch::new().line_height(22.0))],
+        [stated.clone(), label(TextPatch::new().size_px(20.0))],
+        [label(TextPatch::new().size_px(20.0)), stated.clone()],
+    ] {
+        let tab = patched(patches).tab.tab(WidgetState::NONE);
+        assert_eq!(tab.padding, own);
+        assert!(tab.stated.contains(vertical));
+    }
 }
 
 /// kde-more.md K240, K187: a text field's text box and a calendar's least row height come from

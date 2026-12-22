@@ -6519,7 +6519,10 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
 /// box is its frame and a margin of 1 on every side: without an icon 30, 32, 34, 34, 36, 38, 38,
 /// 42, 42 high at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the text line made even + 16, and
 /// with one (K261) max(the even line, 16) + 16, 2 higher at 7 pt alone; at least 84 wide, the
-/// frame at least 82; flat or framed, the same box.
+/// frame at least 82. Flat or framed, the same box: the flat body states the framed one's margin,
+/// padding and least size, and its frame is counted at the framed line's width, as a flat look
+/// never changes a box's size (`a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size`),
+/// though at rest it draws no line.
 #[test]
 fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
     let readings = [
@@ -6543,6 +6546,11 @@ fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
             let body = button.body(query);
             assert_eq!(body.margin, Edges::all(1.0), "{points} pt: the margin");
             let framed = button.body(ButtonQuery::new(WidgetState::NONE));
+            assert_eq!(
+                (body.padding, body.min_size),
+                (framed.padding, framed.min_size),
+                "{points} pt: flat or framed"
+            );
             let stroke =
                 uniform_width(&framed.stroke).ok_or("the button's stroke is not uniform")?;
             let text = label_box(button, button.label(query).line_height, 1.0);

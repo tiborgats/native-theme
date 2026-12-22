@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use super::ThemePatch;
+use super::{Finite, ThemePatch};
 use crate::query::WidgetState;
 use crate::style::{FontStyle, FontWidth, PartStated, TextStyle};
 use crate::widgets::ResolvedTheme;
@@ -80,7 +80,8 @@ impl FontSources {
         let widgets = &patch.widget_rules;
 
         let combo_box = &mut theme.combo_box;
-        if widgets.combo_box.edit_height.is_some() {
+        let stated = |value: Option<f32>| value.filter(Finite::all_finite).is_some();
+        if stated(widgets.combo_box.edit_height) {
             combo_box.edit_height_from_line = None;
         } else if after.combo_box.line != self.combo_box.line
             && let Some(height) = combo_box.edit_height_for(after.combo_box.line)
@@ -121,12 +122,12 @@ impl FontSources {
             );
         }
 
-        if after.input.face != self.input.face && widgets.input.text_box_height.is_none() {
+        if after.input.face != self.input.face && !stated(widgets.input.text_box_height) {
             theme.input.text_box_height = None;
         }
 
         let calendar = &mut theme.calendar;
-        if widgets.calendar.cell_min_height.is_some() {
+        if stated(widgets.calendar.cell_min_height) {
             calendar.cell_height_from_font = false;
         } else if calendar.cell_height_from_font && after.body.face != self.body.face {
             calendar.cell_height_from_font = false;
