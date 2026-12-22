@@ -301,7 +301,7 @@ pub(crate) enum Advance {
 /// The space's glyph in `font`, as its shaper gives it; `None` where the
 /// face has none.
 fn space_glyph(font: &cosmic_text::Font) -> Option<ShapedGlyph> {
-    match shape(font, &[], " ")?.as_slice() {
+    match shape(font, &[], " ")?.glyphs.as_slice() {
         [space] if space.glyph_id != 0 => Some(*space),
         _ => None,
     }
@@ -313,10 +313,8 @@ struct Line {
     face: Face,
     glyphs: Vec<ShapedGlyph>,
     size: f32,
-    /// The end of the line as Qt reads it for its overhang
-    /// ([`native_theme::fonts::qt_text_end`] of the text as drawn): its last
-    /// character, `None` where it joins the one before or the line is
-    /// empty.
+    /// The end of the line as Qt reads it for its overhang, by the clusters
+    /// the line is shaped into ([`Shaped::last`]).
     last: Option<char>,
 }
 
@@ -387,7 +385,7 @@ impl Line {
                 )
             })
             .collect();
-        let glyphs = shape(&font, &features, text)?;
+        let Shaped { glyphs, last } = shape(&font, &features, text)?;
         let face =
             FACES
                 .lock()
@@ -397,7 +395,7 @@ impl Line {
             face,
             glyphs,
             size: buffer.metrics().font_size,
-            last: native_theme::fonts::qt_text_end(text),
+            last,
         })
     }
 }
@@ -431,13 +429,21 @@ fn of_one_script(text: &str) -> bool {
 /// [`native_theme::fonts::qt_shaping_language`]), which turns on the face's
 /// `locl` forms for it. `None` for a glyph id beyond 16 bits, and where that
 /// language is no tag harfrust takes.
-fn shape(
-    font: &cosmic_text::Font,
-    features: &[harfrust::Feature],
-    text: &str,
-) -> Option<Vec<ShapedGlyph>> {
+fn shape(font: &cosmic_text::Font, features: &[harfrust::Feature], text: &str) -> Option<Shaped> {
     let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
     shape_in(font, features, text, language)
+}
+
+/// A text as [`shape`] shapes it.
+struct Shaped {
+    glyphs: Vec<ShapedGlyph>,
+    /// The end of the text as Qt reads it for its overhang
+    /// ([`native_theme::fonts::qt_natural_width`]'s `last`, K263): the first
+    /// character of the last cluster, the text from the last glyph's cluster
+    /// on, where that cluster is one glyph or starts with white space as Qt
+    /// counts it ([`native_theme::fonts::qt_is_space`]); `None` where it is
+    /// more than one glyph and does not, and for a text of no glyph.
+    last: Option<char>,
 }
 
 /// [`shape`] in `language`.
@@ -446,10 +452,12 @@ fn shape_in(
     features: &[harfrust::Feature],
     text: &str,
     language: harfrust::Language,
-) -> Option<Vec<ShapedGlyph>> {
+) -> Option<Shaped> {
     let mut buffer = harfrust::UnicodeBuffer::new();
     buffer.set_direction(harfrust::Direction::LeftToRight);
     buffer.set_language(language);
+    // A glyph's cluster is the byte offset in the text of the character it
+    // starts at (harfrust 0.3.2 `push_str`), which a tab as a space keeps.
     buffer.push_str(&text.replace('\t', " "));
     buffer.guess_segment_properties();
     let plan = harfrust::ShapePlan::new(
@@ -459,11 +467,11 @@ fn shape_in(
         buffer.language().as_ref(),
         features,
     );
-    let glyphs = font.shaper().shape_with_plan(&plan, buffer, features);
-    glyphs
-        .glyph_infos()
+    let shaped = font.shaper().shape_with_plan(&plan, buffer, features);
+    let infos = shaped.glyph_infos();
+    let glyphs = infos
         .iter()
-        .zip(glyphs.glyph_positions())
+        .zip(shaped.glyph_positions())
         .map(|(info, at)| {
             Some(ShapedGlyph {
                 glyph_id: u16::try_from(info.glyph_id).ok()?,
@@ -471,7 +479,21 @@ fn shape_in(
                 x_offset: at.x_offset,
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    // Left to right, at the default cluster level, the clusters rise: the
+    // last glyph's is the last cluster, and its glyphs end the text.
+    let last = infos.last().and_then(|end| {
+        let first = text
+            .get(usize::try_from(end.cluster).ok()?..)?
+            .chars()
+            .next()?;
+        let glyphs = infos
+            .iter()
+            .filter(|info| info.cluster == end.cluster)
+            .count();
+        (glyphs == 1 || native_theme::fonts::qt_is_space(first)).then_some(first)
+    });
+    Some(Shaped { glyphs, last })
 }
 
 #[cfg(test)]
@@ -526,6 +548,7 @@ mod tests {
             assert_ne!(local, be_in(&font, "en")?, "sr's form");
             assert_eq!(
                 shaped
+                    .glyphs
                     .iter()
                     .map(|glyph| glyph.glyph_id)
                     .collect::<Vec<_>>(),
@@ -555,8 +578,8 @@ mod tests {
 
     /// The glyph `font` shapes б (U+0431) into in `language`.
     fn be_in(font: &cosmic_text::Font, language: &str) -> Result<u16, Box<dyn std::error::Error>> {
-        let glyphs = shape_in(font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
-        match glyphs.as_slice() {
+        let shaped = shape_in(font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
+        match shaped.glyphs.as_slice() {
             [one] => Ok(one.glyph_id),
             other => Err(format!("{language}: {other:?}").into()),
         }
@@ -583,22 +606,63 @@ mod tests {
         Ok(font)
     }
 
-    /// K263: a label's natural width reads the end of its text as Qt does
-    /// (`fonts::qt_text_end`): a text ending in a combining mark, whose
-    /// cluster starts before it, is read but refused by the core, where the
-    /// same text without it is measured; a no-break space, which Qt does
-    /// not count as white space, is the end handed on.
+    /// K263: a label's natural width reads the end of its text as Qt does,
+    /// by the clusters the text is shaped into ([`Shaped::last`]), not by
+    /// its last character; skipped where the face is not static Noto Sans
+    /// Regular, which shapes them so:
+    /// - o and U+0301 make one glyph, ó: the end is o, and the text is as
+    ///   wide as "Echó";
+    /// - ≮ (U+226E), which the face has no glyph of, is < and U+0338, two
+    ///   glyphs of one cluster that does not start with white space: no
+    ///   end, and no width, where the character alone would be an end;
+    /// - a space and U+0301, two glyphs of a cluster that starts with white
+    ///   space: the space;
+    /// - the end handed on decides the overhang: "Ef" is wider than its
+    ///   glyphs ending in white space, which adds none;
+    /// - a no-break space, which Qt does not count as white space, and a
+    ///   soft hyphen, each a cluster of its own, are the ends; the core
+    ///   refuses the soft hyphen (general category Cf), in whose place
+    ///   harfrust holds the space glyph where Qt measures its own.
     #[test]
     fn a_labels_end_is_read_as_qt_reads_it() -> Result<(), Box<dyn std::error::Error>> {
-        let (plain, _) = noto_sans("Echo")?;
-        let (marked, _) = noto_sans("Echo\u{301}")?;
-        let (no_break, _) = noto_sans("Echo\u{a0}")?;
-        assert!(natural_width(&plain, 1.0).is_some(), "Echo measured");
-        let line = Line::of(&marked).ok_or("the marked line not read")?;
-        assert_eq!(line.last, None, "a mark at the end");
-        assert_eq!(natural_width(&marked, 1.0), None, "a mark at the end");
-        let line = Line::of(&no_break).ok_or("the no-break line not read")?;
-        assert_eq!(line.last, Some('\u{a0}'), "a no-break space at the end");
+        if let Some(reason) = not_static_noto_sans()? {
+            println!("skipped: {reason}");
+            return Ok(());
+        }
+        let read = |text: &str| -> Result<(Line, Option<f32>), Box<dyn std::error::Error>> {
+            let (paragraph, _) = noto_sans(text)?;
+            let line = Line::of(&paragraph).ok_or(format!("{text:?}: not read"))?;
+            Ok((line, natural_width(&paragraph, 1.0)))
+        };
+        let (line, composed) = read("Echo\u{301}")?;
+        assert_eq!(line.last, Some('o'), "ó");
+        let (_, precomposed) = read("Ech\u{f3}")?;
+        assert!(composed.is_some(), "Echó measured");
+        assert_eq!(composed, precomposed, "as Echó");
+        let (line, width) = read("E\u{226e}")?;
+        assert_eq!(
+            native_theme::fonts::qt_text_end("E\u{226e}"),
+            Some('\u{226e}')
+        );
+        assert_eq!(line.glyphs.len(), 3, "E, < and U+0338");
+        assert_eq!((line.last, width), (None, None), "a cluster of two glyphs");
+        let (line, _) = read("Echo \u{301}")?;
+        assert_eq!(line.last, Some(' '), "a space and a mark");
+        let (line, width) = read("Ef")?;
+        assert_eq!(line.last, Some('f'), "f");
+        let width = width.ok_or("Ef not measured")?;
+        let white = line
+            .face
+            .qt_natural_width(line.size, 1.0, line.glyphs.iter().copied(), Some(' '))
+            .ok_or("Ef not measured ending in white space")?;
+        assert!(
+            width > white as f32,
+            "f's overhang: {width} against {white}"
+        );
+        let (line, _) = read("Echo\u{a0}")?;
+        assert_eq!(line.last, Some('\u{a0}'), "a no-break space");
+        let (line, width) = read("Echo\u{ad}")?;
+        assert_eq!((line.last, width), (Some('\u{ad}'), None), "a soft hyphen");
         Ok(())
     }
 
