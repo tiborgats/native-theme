@@ -522,10 +522,52 @@ fn arrows_home_and_end_move_the_selection() -> TestResult {
     Ok(())
 }
 
-/// Page Down chooses the row one view's height below the chosen row's top,
-/// Page Up the row one view's height above its foot, else the last and the
-/// first (qtableview.cpp `MovePageDown`, `MovePageUp`); the row is scrolled
-/// into view.
+/// K275 (3): a page is the whole rows the view holds less one. In
+/// kde-breeze's list of 12 rows of 24, a list `3 * 24 + 4` to `9 * 24 + 4`
+/// high (3 to 9 rows in view, the frame's line and padding 2 a side), Page
+/// Up from row 8 chooses row 6 down to row 0; at 160 high (6.5 rows) row
+/// 3, and Page Down row 11. In a view 166 high (6.9 rows, the table's of
+/// K274 (1)) Page Down from row 0 chooses row 5, which is wholly in view:
+/// nothing scrolls.
+#[test]
+fn a_page_is_the_rows_in_view_less_one() -> TestResult {
+    let r = kde();
+    let page = |height: f32, from: usize, named| -> Result<_, Box<dyn std::error::Error>> {
+        let chosen: Chosen = Rc::default();
+        let push = Rc::clone(&chosen);
+        let rows = (0..12).map(|_| ListRow::new(label("Row")));
+        let list = List::new(&r, rows, Some(from), move |i| push.borrow_mut().push(i))?
+            .height(Length::Fixed(height))
+            .id(widget::Id::new(ID));
+        let mut window = Window::new(list.into(), Size::new(300.0, 300.0))?;
+        window.focus(ID);
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(send(&mut window, key, mouse::Cursor::Unavailable));
+        let got = chosen.borrow().first().copied();
+        Ok((got, window))
+    };
+    for (rows, want) in (3..=9).zip([6, 5, 4, 3, 2, 1, 0]) {
+        let height = 24.0 * rows as f32 + 4.0;
+        let (got, _) = page(height, 8, key::Named::PageUp)?;
+        assert_eq!(got, Some(want), "{rows} rows in view");
+    }
+    assert_eq!(page(160.0, 8, key::Named::PageUp)?.0, Some(3), "6.5 rows");
+    assert_eq!(
+        page(160.0, 8, key::Named::PageDown)?.0,
+        Some(11),
+        "6.5 rows"
+    );
+    let (got, window) = page(170.0, 0, key::Named::PageDown)?;
+    assert_eq!(got, Some(5), "166 high");
+    let area = window.tree.children.first().ok_or("no area")?;
+    let offset = crate::widgets::scroll::offset_of(area).ok_or("no scroll")?;
+    assert_eq!(offset.y, 0.0, "row 5 already in view");
+    Ok(())
+}
+
+/// Page Down and Page Up go a page from the chosen row, else to the last
+/// and the first; the row is scrolled into view. In a view 96 high, four
+/// rows, a page is three (K275 (3)).
 #[test]
 fn page_keys_move_by_the_view() -> TestResult {
     let r = kde();
@@ -539,7 +581,7 @@ fn page_keys_move_by_the_view() -> TestResult {
         key(key::Named::PageDown),
         mouse::Cursor::Unavailable
     ));
-    assert_eq!(*chosen.borrow(), vec![4]);
+    assert_eq!(*chosen.borrow(), vec![3]);
     let (mut window, chosen) = rows_of(&r, 20, Some(10), height)?;
     window.focus(ID);
     assert!(send(
@@ -547,7 +589,7 @@ fn page_keys_move_by_the_view() -> TestResult {
         key(key::Named::PageUp),
         mouse::Cursor::Unavailable
     ));
-    assert_eq!(*chosen.borrow(), vec![6]);
+    assert_eq!(*chosen.borrow(), vec![7]);
     let (mut window, chosen) = rows_of(&r, 20, Some(18), height)?;
     window.focus(ID);
     assert!(send(

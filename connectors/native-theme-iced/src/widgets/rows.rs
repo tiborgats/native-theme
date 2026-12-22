@@ -966,11 +966,13 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 /// The row `key`, with Control held where `control`, chooses from
 /// `selected` among the rows at `rows`, shown in a view `page` high whose
 /// rows end in a grid line `grid` wide, for a view answering `keys`: the
-/// one above, below, the first, the last, or a page up or down (the row
-/// that holds the point one view's height above the selected row's last
-/// pixel row, its visual rectangle less the grid line, or below its top,
-/// else the first or the last: qtableview.cpp `moveCursor`, `MovePageUp`,
-/// `MovePageDown` and `visualRect` at qtbase v6.12.1); with no row chosen,
+/// one above, below, the first, the last, or a page up or down: in a list
+/// as many rows as the view holds whole, counted from the selected row,
+/// less one (kde-more.md K275 (3)); in a table the row that holds the point
+/// one view's height above the selected row's last pixel row, its visual
+/// rectangle less the grid line, or below its top, else the first or the
+/// last (qtableview.cpp `moveCursor`, `MovePageUp`, `MovePageDown` and
+/// `visualRect` at qtbase v6.12.1; K274 (1), K275 (2)); with no row chosen,
 /// the first for the keys [`Keys`] says.
 pub(crate) fn key_target(
     (key, control): (keyboard::key::Named, bool),
@@ -1004,6 +1006,21 @@ pub(crate) fn key_target(
         rows.iter()
             .position(|row| row.y <= y && y < row.y + row.height)
     };
+    if keys == Keys::List && paged {
+        // A list's page is the whole rows a view holds less one, counted
+        // from the current row (kde-more.md K275 (3)).
+        let (page, row) = (page?, rows.get(at)?);
+        let fits = |top: f32, bottom: f32| bottom - top <= page;
+        return Some(if key == Named::PageUp {
+            (rows.iter().take(at.saturating_add(1)))
+                .position(|above| fits(above.y, row.y + row.height))
+                .unwrap_or(at)
+        } else {
+            (rows.iter())
+                .rposition(|below| fits(row.y, below.y + below.height))
+                .map_or(at, |below| below.max(at))
+        });
+    }
     match key {
         Named::Home => Some(0),
         Named::End => Some(last),

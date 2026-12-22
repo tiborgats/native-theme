@@ -643,6 +643,37 @@ fn the_tables_keys_follow_qtableview() -> TestResult {
     Ok(())
 }
 
+/// K274 (1): in a table of 12 rows whose view is 166 high (five rows of
+/// 30 whole and part of row 5), Page Down from (0, 0), which Tab made
+/// current, makes (5, 0) current and chooses row 5, which is scrolled just
+/// so far that it is wholly in view.
+#[test]
+fn page_down_reaches_the_row_partly_in_view() -> TestResult {
+    let r = kde();
+    let spec = |height| Spec {
+        rows: 12,
+        height: Length::Fixed(height),
+        ..Spec::default()
+    };
+    let (window, _) = table_of(&r, spec(200.0))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let (mut window, log) = table_of(&r, spec(200.0 + 166.0 - view.height))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    assert!((view.height - 166.0).abs() < 0.01, "{view:?}");
+    tab_in(&mut window);
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::PageDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(5)]);
+    let (_, _, rows) = nodes(&window);
+    let row = *rows.get(5).and_then(|row| row.first()).ok_or("no row")?;
+    let needed = row.y + row.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 partly out of view: {needed}");
+    let area = window.tree.children.get(2).ok_or("no area")?;
+    let offset = offset_of(area).ok_or("no scroll")?;
+    assert!((offset.y - needed).abs() < 0.01, "{offset:?} for {needed}");
+    Ok(())
+}
+
 /// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
 /// selected row's visual rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a

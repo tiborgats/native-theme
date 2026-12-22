@@ -255,8 +255,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// [`List::on_deselect`]'s message, the row staying current (K271). While
 /// the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
-/// last, or the row one view's height up or down from the current row, on
-/// every press, repeats too, and scroll it into view; a key that would stay
+/// last, or the row a page up or down from the current row, a page being
+/// the whole rows the view holds less one (K275 (3): from row 8 at 6.5
+/// rows in view Page Up to row 3), on every press, repeats too, and scroll
+/// it into view; a key that would stay
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first. Space
 /// chooses the current row; with none current it is left to what is round
