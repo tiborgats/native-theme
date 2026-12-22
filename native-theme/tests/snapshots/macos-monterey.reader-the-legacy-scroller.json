@@ -1794,6 +1794,9 @@
     },
     "header_rest": {
       "base": {}
+    },
+    "item_focus": {
+      "base": {}
     }
   },
   "sidebar": {

@@ -1300,6 +1300,7 @@ widget_patch! {
             sort_arrow: IconPatch,
             item_icon: IconPatch,
             header_rest: PartPatch,
+            item_focus: PartPatch,
         }
         set { grid_color: Color => color }
         opt {

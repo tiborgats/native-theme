@@ -2533,6 +2533,27 @@ const LIST_ROW_MARGIN_VERTICAL: f32 = 1.0;
 // of radius 5); a table's highlight stays square
 const LIST_ROW_RADIUS: f32 = 5.0;
 
+/// The current item's focus rectangle's margin left and right of its box.
+// `list.item_focus` margin: kde-more.md K267 (measured 2026-12-22): 2 inside the cell's left and
+// right in every view, framed or not; `ItemView_ItemMarginLeft`, `ItemView_ItemMarginRight` on an
+// option with no widget and no index (breezehelper.cpp `itemViewItemMargins`, breezemetrics.h at
+// breeze v6.8.4)
+const LIST_ITEM_FOCUS_MARGIN_HORIZONTAL: f32 = 2.0;
+
+/// The current item's focus rectangle's margin above and below its box.
+// `list.item_focus` margin: kde-more.md K267 (measured 2026-12-22): 1 inside the cell's top and
+// bottom in every view, on row 0 as on row 1; `ItemView_ItemMarginTop`, `ItemView_ItemMarginBottom`
+// (breezehelper.cpp `itemViewItemMargins`, breezemetrics.h at breeze v6.8.4)
+const LIST_ITEM_FOCUS_MARGIN_VERTICAL: f32 = 1.0;
+
+/// The factor of `QColor::lighter` that turns the focus option's colour into
+/// the current item's focus rectangle's, `Focus_LightenColorValue`.
+// `list.item_focus` stroke: kde-more.md K267 (measured 2026-12-22: #23262a in dark from Window
+// #202326); breezestyle.cpp `drawFrameFocusRectPrimitive`, breezemetrics.h
+// `Focus_LightenColorValue` at breeze v6.8.4; the option's colour Window, group Normal, on an
+// unselected item (qcommonstyle.cpp `CE_ItemViewItem` at qtbase v6.12.1)
+const LIST_ITEM_FOCUS_LIGHTER: i32 = 110;
+
 /// Breeze's padding of an item-view row's content beyond the highlight's
 /// margin, left and right: `ItemView_ItemPaddingWidth` (spec §5, `L4`).
 // `list.row` padding: breezemetrics.h:164, breezestyle.cpp:1060-1084 at breeze f0b1d75
@@ -8136,6 +8157,32 @@ fn list(
             ],
         )
         .build();
+    // `list.item_focus`: kde-more.md K267 (measured 2026-12-22): drawn only while the view has the
+    // focus and only on an unselected current item, 2 inside the cell's sides and 1 inside its
+    // top and bottom in a list, a tree and a table alike, 1 px, its corners rounded, over a hover
+    // box; its colour the Normal group's Window `.lighter(110)`, #23262a in dark, Base #ffffff in
+    // light, where nothing shows (breezestyle.cpp `drawFrameFocusRectPrimitive`, breezehelper.cpp
+    // `renderFocusRect` and `itemViewItemMargins` at breeze v6.8.4; qcommonstyle.cpp
+    // `CE_ItemViewItem` at qtbase v6.12.1)
+    let item_focus = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Margin(Edges::symmetric(
+                LIST_ITEM_FOCUS_MARGIN_VERTICAL,
+                LIST_ITEM_FOCUS_MARGIN_HORIZONTAL,
+            )),
+            PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS)),
+            PartProp::Transition(Some(NO_TRANSITION)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::SELECTED),
+            [outline(
+                layout,
+                lighter(as_read.window_background, LIST_ITEM_FOCUS_LIGHTER),
+            )],
+        )
+        .build();
     let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
@@ -8170,6 +8217,7 @@ fn list(
     list.sort_arrow_gap = Some(LIST_SORT_ARROW_GAP);
     list.item_icon = item_icon;
     list.header_rest = header_rest;
+    list.item_focus = item_focus;
     list.grid_color_disabled = Some(c.list_grid_disabled);
     // `list.header_align`: kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres
     // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each

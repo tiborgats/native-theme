@@ -11916,3 +11916,96 @@ fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
     }
     Ok(())
 }
+
+/// The current item's focus rectangle (kde-more.md K267, measured): in a
+/// focused view, on an unselected current item alone, a 1 px line in
+/// Window.lighter(110), #23262a in dark, its corners rounded, the same in a
+/// list and a table; with `SELECTED` or without the focus, none.
+#[test]
+fn the_current_item_s_focus_rectangle_is_breeze_s() {
+    let [light, dark] = both_schemes();
+    for variant in [ListVariant::Plain, ListVariant::Table] {
+        let item_focus = |theme: &ResolvedTheme, state| {
+            theme.list.item_focus(ListQuery::from(variant).state(state))
+        };
+        let part = item_focus(&dark, WidgetState::FOCUSED);
+        assert_eq!(part.stroke, pen_line(1.0, hex(0x23262a)), "{variant:?}");
+        assert_eq!(part.fill, Paint::None);
+        assert!(part.stated.contains(PartStated::FILL));
+        assert_eq!(part.margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+        assert_eq!(part.corners, Corners::uniform(5.0));
+        for state in [
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::FOCUSED | WidgetState::HOVER,
+        ] {
+            assert_eq!(item_focus(&dark, state), part, "{variant:?} {state:?}");
+        }
+        for theme in [&light, &dark] {
+            for state in [
+                WidgetState::FOCUSED | WidgetState::SELECTED,
+                WidgetState::NONE,
+            ] {
+                let none = item_focus(theme, state);
+                assert_eq!(none.stroke, Stroke::None, "{variant:?} {state:?}");
+                assert!(none.stated.contains(PartStated::STROKE));
+            }
+        }
+        // In light the line is the view's Base, so nothing shows.
+        let line = outline_color(&item_focus(&light, WidgetState::FOCUSED).stroke);
+        assert_eq!(line, solid(&light.list.container(variant).fill));
+        assert_eq!(line, Some(hex(0xffffff)));
+    }
+}
+
+/// K267's cells, `[left, top, right, bottom]` inclusive, and the rectangle
+/// measured in each: a framed list's row 1, an unframed list's row 0, a
+/// tree's cell (1, 0) and a table's cell (1, 1).
+#[test]
+fn the_current_item_s_focus_rectangle_lies_where_k267_measured_it() {
+    let [_, dark] = both_schemes();
+    for (variant, cell, measured) in [
+        (ListVariant::Plain, [2, 26, 197, 49], [4, 27, 195, 48]),
+        (ListVariant::Plain, [0, 0, 199, 24], [2, 1, 197, 23]),
+        (ListVariant::Plain, [22, 56, 101, 79], [24, 57, 99, 78]),
+        (ListVariant::Table, [123, 62, 221, 90], [125, 63, 219, 89]),
+    ] {
+        let query = ListQuery::from(variant).state(WidgetState::FOCUSED);
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = dark.list.item_focus(query).margin;
+        let [x0, y0, x1, y1] = cell.map(|v: i16| f32::from(v));
+        let got = [x0 + left, y0 + top, x1 - right, y1 - bottom];
+        assert_eq!(got, measured.map(|v: i16| f32::from(v)), "{cell:?}");
+    }
+}
+
+/// Every other preset leaves the current item's focus rectangle unstated.
+#[test]
+fn only_kde_breeze_states_the_current_item_s_focus_rectangle() {
+    for preset in Preset::ALL {
+        if *preset == Preset::KdeBreeze {
+            continue;
+        }
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            for state in [
+                WidgetState::NONE,
+                WidgetState::FOCUSED,
+                WidgetState::FOCUS_VISIBLE | WidgetState::HOVER,
+                WidgetState::FOCUSED | WidgetState::SELECTED,
+            ] {
+                for variant in [ListVariant::Plain, ListVariant::Table] {
+                    let query = ListQuery::from(variant).state(state);
+                    assert_eq!(
+                        theme.list.item_focus(query),
+                        PartStyle::default(),
+                        "{preset:?} {state:?} {variant:?}"
+                    );
+                }
+            }
+        }
+    }
+}

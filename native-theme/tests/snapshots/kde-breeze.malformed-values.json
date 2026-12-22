@@ -4529,6 +4529,41 @@
           }
         }
       ]
+    },
+    "item_focus": {
+      "base": {
+        "fill": "none",
+        "stroke": "none",
+        "corners": 5.0,
+        "margin": {
+          "top": 1.0,
+          "right": 2.0,
+          "bottom": 1.0,
+          "left": 2.0
+        },
+        "transition": {
+          "duration_ms": 0,
+          "delay_ms": 0,
+          "timing": "linear"
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "focused"
+          ],
+          "not_states": [
+            "selected"
+          ],
+          "item_focus": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#363b41",
+              "align": "center"
+            }
+          }
+        }
+      ]
     }
   },
   "sidebar": {
