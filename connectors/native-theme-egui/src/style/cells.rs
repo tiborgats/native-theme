@@ -106,6 +106,8 @@ pub(crate) struct InputCell {
     pub selection_text: Option<Rgba>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The field's own line box, in logical pixels, where the theme states one.
+    pub line: Read<f32>,
     pub disabled_opacity: Read<f32>,
 }
 

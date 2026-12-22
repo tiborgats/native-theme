@@ -1189,6 +1189,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&i.text(S::NONE), "input.text(NONE).size_px"),
+            line: {
+                let text = i.text(S::NONE);
+                text.stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((text.line_height, "input.text(NONE).line_height"))
+            },
             disabled_opacity: opacity_at(i.disabled_opacity, "input.disabled_opacity"),
         },
         checkbox: CheckboxCell {

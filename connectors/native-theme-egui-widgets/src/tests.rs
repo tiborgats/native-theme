@@ -43,6 +43,7 @@ mod dialog_measure;
 mod dialog_width;
 mod drawn;
 mod edges;
+mod field_heights;
 mod focus_line;
 mod focus_ring;
 mod group_box;

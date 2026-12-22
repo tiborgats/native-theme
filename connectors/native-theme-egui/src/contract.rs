@@ -2311,6 +2311,26 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 padding.y
             }))
         }
+        // ---- a field's own line box (`style::roles::field_line`; kde-more.md K253), over the
+        // row of the field's font; the body's where the field states none ----
+        (Some("input"), _, None, "spacing.extra_text_line_spacing") => {
+            let text = r.input.text(S::NONE);
+            let row = cell()
+                .ok_or("a scoped sink")?
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size));
+            match row {
+                Some(row) if text.stated.contains(native_theme::TextStated::LINE_HEIGHT) => {
+                    Some(Val::F32(if text.line_height.is_finite() {
+                        convert::clamp_length(text.line_height - row)
+                    } else {
+                        0.0
+                    }))
+                }
+                _ => None,
+            }
+        }
         // ---- §6.15: the line spacing, from the row height the build measured ----
         // 0.8.3 (S §3.1): a body that states its line box gets it as it is
         (None, _, None, "spacing.extra_text_line_spacing")

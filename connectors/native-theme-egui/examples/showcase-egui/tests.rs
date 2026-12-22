@@ -1085,7 +1085,7 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// height of none made it its label and padding alone.
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
-    use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+    use native_theme_egui::{Role, RoleVariant};
     use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     let atlas = harness.state().atlas.clone();
@@ -1097,14 +1097,16 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
     ctx.set_theme(egui::Theme::Light);
     let row = 48.0;
     let mut got = Vec::new();
+    let mut reg = crate::demo::Registry::default();
     // the second pass, whose layout the first settled
     for _ in 0..2 {
         got.clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
-                let bar = ui.native_scope(Role::Toolbar, variant, |ui| {
+                let mut rects = None;
+                crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
                     ui.spacing_mut().interact_size.y = row;
-                    ui.horizontal(|ui| {
+                    let bar = ui.horizontal(|ui| {
                         let own = in_tool_margin(ui, |ui| {
                             if variant == RoleVariant::Normal {
                                 crate::demo::toolbar_button(ui, Some(r));
@@ -1115,9 +1117,13 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                         });
                         let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool));
                         (own.rect, tool.rect)
-                    })
+                    });
+                    rects = Some((bar.response.rect, bar.inner));
+                    bar.response
                 });
-                got.push((variant, bar.inner.response.rect, bar.inner.inner));
+                if let Some((bar, inner)) = rects {
+                    got.push((variant, bar, inner));
+                }
             }
         });
         out.textures_delta.clear();
@@ -11059,6 +11065,88 @@ fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect,
         .find(|r| Some(r.id) == focused && r.id == id)
         .map(|r| r.whole)
         .ok_or_else(|| format!("{kind}: not focused after its scroll"))
+}
+
+/// kde-more.md K252: the selected tab's focus line under kde-breeze at 7, 8, 9, 10, 10.5, 11, 12,
+/// 13.5 and 14 pt (the text scales of the showcase's 10 pt body) and at 1 and 1.25 pixels per
+/// point lies where Breeze draws it, from the label's text box: with H the tab's height, L the
+/// text line and W the label's advance, in logical pixels from the tab's top left, the row
+/// Y = ceil((H + L) / 2) + 2 and the columns x0 = floor((w - W) / 2) to x1 = ceil((w + W) / 2),
+/// drawn on the device pixels whose centres lie in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5].
+#[test]
+fn a_tabs_focus_line_follows_its_text_box_at_every_size() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for points in [7.0_f32, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+        for ppp in [1.0, 1.25] {
+            let at = format!("{points} pt at {ppp}");
+            let mut harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+            harness.set_pixels_per_point(ppp);
+            harness.run_steps(SETTLE);
+            let tab = tab_to(&mut harness, "Tab · Basic")?;
+            let r = harness
+                .state()
+                .atlas
+                .resolved(egui::Theme::Light)
+                .ok_or("no 0.8.0 theme installed")?
+                .clone();
+            let visible = S::FOCUSED | S::FOCUS_VISIBLE;
+            if native_theme_egui::focus_underline_of(&r.tab.tab(visible)).is_none() {
+                harness.key_press(egui::Key::Space);
+                harness.run_steps(SETTLE);
+            }
+            let line = native_theme_egui::focus_underline_of(&r.tab.tab(visible | S::SELECTED))
+                .ok_or("kde-breeze states a focus line on a tab")?;
+            let shapes = flat_shapes(&harness);
+            let width = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t) if tab.contains_rect(t.visual_bounding_rect()) => {
+                        Some(t.galley.size().x)
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{at}: no label in the tab"))?;
+            // the tab's font is the body's, whose text line the theme states (K173)
+            assert_eq!(
+                r.tab.label(S::NONE).size_px,
+                r.typography.body.size_px,
+                "{at}"
+            );
+            let text_line = r.typography.body.line_height;
+            let row = ((tab.height() + text_line) / 2.0).ceil() + 2.0;
+            let x0 = ((tab.width() - width) / 2.0).floor();
+            let x1 = ((tab.width() + width) / 2.0).ceil();
+            // counted from the device pixel egui paints the tab from
+            let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+            let (left, top) = (device(tab.left()), device(tab.top()));
+            let want = egui::Rect::from_min_max(
+                egui::pos2(device(left + x0 - 0.5), device(top + row - 0.5)),
+                egui::pos2(device(left + x1 + 0.5), device(top + row + 0.5)),
+            );
+            let drawn: Vec<egui::Rect> = shapes
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(rect)
+                        if rect.fill == line.color
+                            && tab.contains_rect(rect.rect)
+                            && rect.rect != tab =>
+                    {
+                        Some(rect.rect)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if drawn != vec![want] {
+                wrong.push(format!(
+                    "{at}: {drawn:?}, want {want:?} in {tab:?} (H {}, L {text_line}, W {width})",
+                    tab.height()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
 }
 
 /// Under kde-breeze the selected tab reached by Tab shows the focus line under its label (K164,

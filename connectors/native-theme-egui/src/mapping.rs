@@ -1790,6 +1790,11 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// The `Role::Input` scope lays text at the single-line field's line
+/// (`input.text(NONE).line_height`, where the theme states one); a text area
+/// that keeps the body's text line sets `Spacing::extra_text_line_spacing`
+/// back to the context's style's in its scope.
+///
 /// Where `text_area.field(NONE)` states a line on some sides only, which no
 /// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
 /// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated

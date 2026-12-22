@@ -516,7 +516,7 @@ sinks   = [
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text, so the body's line is every text's"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text in a scope, so the body's line is every text's but a field's (input.text(NONE).line_height)"
 
 ["typography.body.size_px"]
 leaf    = "defaults.font.size"
@@ -4428,11 +4428,19 @@ leaf    = "input.font.family"
 verdict   = "derived"
 tested_by = "T6(f)"
 
+["input.text(NONE).line_height"]
+verdict = "derived"
+sinks   = [
+  { path = "spacing.extra_text_line_spacing", scope = "input", when = "the field's line box is taller than epaint's row of the field's font, §6.15 (style::roles::field_line)" },
+]
+note    = "a home of the 0.8.0 model alone: the field's own line box, in logical pixels, in place of the body's text line; Qt lays a QLineEdit's and a QSpinBox's text at the font height (kde-more.md K174, K253)"
+
 ["input.text(NONE).size_px"]
 leaf    = "input.font.size"
 verdict = "scoped"
 sinks   = [
   { path = "text_styles[Body].size", scope = "input" },
+  { path = "spacing.extra_text_line_spacing", scope = "input", when = "the theme states input.text(NONE).line_height, which is taller than epaint's row of the field's font at this size, §6.15 (style::roles::field_line)" },
   { path = "visuals.ime_composition.active_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
   { path = "visuals.ime_composition.inactive_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
 ]

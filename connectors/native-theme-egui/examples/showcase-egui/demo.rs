@@ -2613,12 +2613,38 @@ fn lay_tab_fill(ui: &mut egui::Ui, fades: &native_theme_egui::FlagFades) {
     }
 }
 
+/// The text line of a label in `style` of the 0.8.0 theme `r`, the height of the box Qt finds
+/// for its text (`QTextLine::height()`, kde-more.md K173, K252): the body's line where the body
+/// states one and `style` is the body's size; `None` otherwise. Not `style`'s own
+/// `line_height`, which a widget states for its size rule (a tab's is the font height, K182).
+pub(crate) fn text_line(
+    r: &native_theme::ResolvedTheme,
+    style: &native_theme::TextStyle,
+) -> Option<f32> {
+    let body = &r.typography.body;
+    (body.stated.contains(native_theme::TextStated::LINE_HEIGHT) && style.size_px == body.size_px)
+        .then_some(body.line_height)
+}
+
+/// A label's text box in the tab `tab`, as Breeze finds it (kde-more.md K252): `size`, the
+/// label's advance by its text line, centred in the tab, each edge moved outward to a whole
+/// logical pixel counted from the tab's top left corner, which is taken on the device pixel
+/// egui paints it from at `pixels_per_point`.
+pub(crate) fn text_box(tab: egui::Rect, size: egui::Vec2, pixels_per_point: f32) -> egui::Rect {
+    let ppp = pixels_per_point;
+    let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+    let origin = egui::pos2(device(tab.left()), device(tab.top()));
+    let text = egui::Rect::from_center_size(tab.center(), size);
+    egui::Rect::from_min_max(
+        origin + (text.min - tab.min).floor(),
+        origin + (text.max - tab.min).ceil(),
+    )
+}
+
 /// A tab's focus line ([`TabLook::focus`]) under its label, its colour by the tab's `fades`
-/// ([`tab_fades`]), laid out as egui's `Button` lays it: the label's advance by its line box,
-/// centred in the tab inside its padding (the tab scope's `button_padding`, which the connector
-/// writes from `tab.tab`'s), each edge moved outward to a whole logical pixel
-/// (`FocusKind::Underline`), the line's device rectangle
-/// `native_theme_egui::focus_underline_rect`'s.
+/// ([`tab_fades`]): under the label's text box in the tab ([`text_box`]), the label's advance
+/// by its text line ([`text_line`], else the line egui lays it in), the line's device rectangle
+/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`).
 fn tab_focus_line(
     ui: &egui::Ui,
     look: &TabLook,
@@ -2651,9 +2677,15 @@ fn tab_focus_line(
         f32::INFINITY,
         egui::TextStyle::Button,
     );
-    let room = tab.rect.shrink2(ui.spacing().button_padding);
-    let text = egui::Rect::from_center_size(room.center(), galley.size());
-    let text = egui::Rect::from_min_max(text.min.floor(), text.max.ceil());
+    let size = galley.size();
+    let line_box = value(ui, |r| text_line(r, &r.tab.label(S::NONE)))
+        .flatten()
+        .unwrap_or(size.y);
+    let text = text_box(
+        tab.rect,
+        egui::vec2(size.x, line_box),
+        ui.pixels_per_point(),
+    );
     if let Some(rect) =
         native_theme_egui::focus_underline_rect(text, &line, tab.rect, ui.pixels_per_point())
     {

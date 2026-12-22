@@ -4,7 +4,8 @@ use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
 use super::base::{
-    Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
+    Read, Sides, button_padding_of, length, line_spacing, margin_of, opacity, radius,
+    sanitised_size, stroke,
 };
 use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
 use super::frames::SurfaceSource;
@@ -631,7 +632,30 @@ fn input_role(
     set_selection(s, i.selection, i.selection_text);
     s.spacing.button_padding = padding_of(&i.padding, &i.outline, own, notes);
     slot_size(s, TextStyle::Body, i.size, own, cx, notes);
+    field_line(s, i.line, cx, notes);
     set_opacity(s, i.disabled_opacity, own, notes);
+}
+
+/// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
+/// place of the body's: Qt lays a `QLineEdit`'s and a `QSpinBox`'s text at the font height, not
+/// the text line (kde-more.md K174, K253), so its height follows the field's line. Written as the
+/// base writes the body's (§6.15), the line less epaint's row of the cell's Body font, floored at
+/// `0.0`; the body's stays where no row is measured.
+fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
+    let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
+        return;
+    };
+    let Some(row) = s
+        .text_styles
+        .get(&TextStyle::Body)
+        .and_then(|font| FontFamilies::row_height(cx.families, defs, font))
+    else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+    }
+    s.spacing.extra_text_line_spacing = line_spacing(line, 1.0, Some(row));
 }
 
 /// The check box's cell, and the radio button's: egui draws the circle from the fields it draws
