@@ -1276,3 +1276,90 @@ fn the_columns_from_right_to_left_are_mirrored() -> TestResult {
     assert!(near(px(&window, &shot, cell.x, cell.center_y()), grid, 2.0));
     Ok(())
 }
+
+/// K256, both ways, in a view taller than the rows, striped, a row
+/// selected: each row's fill, stripe and highlight end in its cells, inside
+/// the grid; the grid's vertical line stands on each column's right edge
+/// left to right and on its left edge right to left, none on the other;
+/// the horizontal lines span the columns; below the last row the view is
+/// the frame's fill, no stripe and no line. The columns reach the view's
+/// end (the last takes the rest), so the last column's far edge is the
+/// view's.
+#[test]
+fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            selected: Some(1),
+            stripes: Some(true),
+            height: Length::Fixed(190.0),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (table, _, rows) = nodes(&window);
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+        let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let rtl = direction == Direction::Rtl;
+        let what = |at: &str| format!("{direction:?}: {at}");
+        for (i, row) in rows.iter().enumerate() {
+            let own = match i {
+                1 => selected,
+                _ if i % 2 == 1 => stripe,
+                _ => inside,
+            };
+            for (c, cell) in row.iter().enumerate() {
+                let (line, open) = if rtl {
+                    (cell.x, cell.x + cell.width - 1.0)
+                } else {
+                    (cell.x + cell.width - 1.0, cell.x)
+                };
+                let y = cell.center_y();
+                let at = what(&format!("row {i}, column {c}"));
+                assert!(near(px(&window, &shot, line, y), grid, 2.0), "{at}: line");
+                assert!(near(px(&window, &shot, open, y), own, 2.0), "{at}: no line");
+                let foot = cell.y + cell.height - 1.0;
+                for x in [cell.x, cell.center_x(), cell.x + cell.width - 1.0] {
+                    assert!(
+                        near(px(&window, &shot, x, foot), grid, 2.0),
+                        "{at}: foot {x}"
+                    );
+                }
+            }
+            let (Some(first), Some(last)) = (row.first(), row.last()) else {
+                return Err("no cells".into());
+            };
+            let (near_end, far_end) = if rtl {
+                (first.x + first.width, last.x)
+            } else {
+                (first.x, last.x + last.width)
+            };
+            let (from, to) = (near_end.min(far_end), near_end.max(far_end));
+            assert_eq!(
+                (from, to),
+                (view.x, view.x + view.width),
+                "{}",
+                what("the row")
+            );
+        }
+        let last = rows.last().and_then(|row| row.first()).ok_or("no rows")?;
+        let below = last.y + last.height + 4.0;
+        assert!(below < view.y + view.height, "{}", what("no room below"));
+        for x in [view.x + 2.0, view.center_x(), view.x + view.width - 3.0] {
+            assert!(
+                near(px(&window, &shot, x, below), inside, 2.0),
+                "{}",
+                what(&format!("below the rows at {x}"))
+            );
+        }
+        assert!(table.contains(Point::new(view.x, below)));
+    }
+    Ok(())
+}
