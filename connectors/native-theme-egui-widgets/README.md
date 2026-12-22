@@ -204,7 +204,11 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   label by `list.header`'s padding and `list.header_align`, a hovered, pressed
   or selected section's fill, the line before it in `list.header_separator`,
   and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it (none
-  where unstated). It speaks to AccessKit as a column header with its sort.
+  where unstated). While a row is selected (every column then holds a selected
+  cell) the titles are in `list.header_label(SELECTED)`'s face (kde-breeze:
+  bold, kde-more.md K248), and `Look::title_width` measures a title in that
+  face whether a row is selected or not. It speaks to AccessKit as a column
+  header with its sort.
 - `Look::columns(builder, columns)` adds the columns in the order the theme
   reads them, and `Look::each_col(&mut row, count, |row, index| ..)` lays a
   header's or a body row's cells in that order, each with its index in the

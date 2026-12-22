@@ -268,7 +268,8 @@ fn bold(mut text: TextStyle) -> TextStyle {
 /// its family replaces: the base's five slots, every size the cells read, and the texts of
 /// [`crate::ThemeAtlas::window_title_bar_font`], [`crate::ThemeAtlas::list_header_font`],
 /// [`crate::ThemeAtlas::text_role_font`], the menu's shortcut and heading, the switch's
-/// label, the group box's title, and the calendar's title and bold days. Only
+/// label, the group box's title, a selected section's title, and the calendar's title and bold
+/// days. Only
 /// `typography.monospace` replaces the `Monospace` chain.
 pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, crate::fonts::Chain)> {
     use crate::fonts::Chain::{Monospace, Proportional};
@@ -356,6 +357,13 @@ pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, cra
         (
             "list.header_label(NONE).size_px",
             r.list.header_label(none),
+            Proportional,
+        ),
+        (
+            // a home of its own: the title of a section that holds a selected cell, in its own
+            // weight (kde-more.md K248)
+            "list.header_label(SELECTED).size_px",
+            r.list.header_label(WidgetState::SELECTED),
             Proportional,
         ),
         (

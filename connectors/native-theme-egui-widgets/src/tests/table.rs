@@ -2020,3 +2020,94 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
     }
     Ok(())
 }
+
+/// kde-more.md K248: the title of a section that holds a selected cell is in the face of
+/// `list.header_label(SELECTED)` (kde-breeze: 700 over the header's 400), the others in the
+/// header's own; a title's width is its text's in the selected face whether a row is selected
+/// or not. With a font plan of a face for each weight the two are `Name` families of their own.
+#[test]
+fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let own = egui::FontDefinitions::default();
+    let bytes = |name: &str| FontBytes::Shared(std::sync::Arc::from(own.font_data[name].bytes()));
+    let (rest, bold) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    assert_eq!((rest.weight, bold.weight), (400, 700));
+    let plan = FontPlan::new()
+        .face(&rest.family, rest.weight, rest.style, bytes("Ubuntu-Light"))
+        .face(&bold.family, bold.weight, bold.style, bytes("Hack"));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let (rest_family, bold_family) = (atlas.font_family(&rest), atlas.font_family(&bold));
+    assert!(
+        matches!(bold_family, egui::FontFamily::Name(_)),
+        "{bold_family:?}"
+    );
+    assert_ne!(rest_family, bold_family);
+    let ctx = installed_atlas(&atlas);
+    for selected in [None, Some(1)] {
+        let mut widths = (0.0, 0.0);
+        let mut shown = |input| {
+            pass(&ctx, input, |ui| {
+                Table::new(ui).show(|builder, look| {
+                    widths = (look.title_width("Name", None), look.title_width("", None));
+                    builder
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |mut row| {
+                            let _ = look.title(&mut row, "Name", None);
+                        })
+                        .body(|mut body| {
+                            let r = look.body(&mut body);
+                            for i in 0..2 {
+                                body.row(look.row_height(), |row| {
+                                    let _ = r.row(row, selected == Some(i), |row| {
+                                        let _ = row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            }
+                        });
+                });
+            })
+        };
+        let _ = shown(at(0.0));
+        let _ = shown(at(0.1));
+        let out = shown(at(0.2));
+        let title = painted_text(&out, "Name")?;
+        let family = title.galley.job.sections[0].format.font_id.family.clone();
+        let want = if selected.is_some() {
+            &bold_family
+        } else {
+            &rest_family
+        };
+        assert_eq!(&family, want, "{selected:?}");
+        let size = title.galley.job.sections[0].format.font_id.size;
+        let in_bold = ctx.fonts_mut(|f| {
+            f.layout_no_wrap(
+                "Name".into(),
+                egui::FontId::new(size, bold_family.clone()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
+        });
+        assert!(
+            (widths.0 - widths.1 - in_bold).abs() < 0.01,
+            "{selected:?}: {widths:?} {in_bold}"
+        );
+    }
+    Ok(())
+}

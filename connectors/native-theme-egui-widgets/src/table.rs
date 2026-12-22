@@ -727,6 +727,10 @@ struct Themed {
     /// The scope's text colour, a title's where the theme states none.
     text: egui::Color32,
     font: egui::FontId,
+    /// The title of a section that holds a selected cell: `font`'s size in the face of
+    /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
+    /// in whatever its state, so that nothing moves when it turns bold.
+    selected_font: egui::FontId,
     /// `separator.thickness`: the line between two titles; `None` where not a length.
     separator: Option<f32>,
     arrow: marks::Arrow,
@@ -744,6 +748,11 @@ impl Themed {
     fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
         let chevron = r.combo_box.chevron(WidgetState::NONE);
         let v = ui.visuals();
+        let font = atlas
+            .list_header_font(ui.ctx().theme())
+            .unwrap_or_else(|_| egui::TextStyle::Body.resolve(ui.style()));
+        let selected = r.list.header_label(query(WidgetState::SELECTED, false));
+        let selected_font = egui::FontId::new(font.size, atlas.font_family(&selected));
         Self {
             id,
             atlas: atlas.clone(),
@@ -752,9 +761,8 @@ impl Themed {
             margin: v.table.cell_margin,
             corners: v.table.corner_radius,
             text: v.text_color(),
-            font: atlas
-                .list_header_font(ui.ctx().theme())
-                .unwrap_or_else(|_| egui::TextStyle::Body.resolve(ui.style())),
+            font,
+            selected_font,
             separator: scope::length(r.separator.thickness),
             arrow: marks::Arrow::of(r, &chevron),
             arrow_size: chevron
@@ -986,15 +994,17 @@ impl Look {
     }
 
     /// The inner width [`Look::title`] takes for `text` in its column, for `Column::at_least`:
-    /// the label in its font, the arrow's room where `sorted` draws one, and what
+    /// the label in the face of a section that holds a selected cell
+    /// (`list.header_label(SELECTED)`, kde-more.md K248), the arrow's room where `sorted` draws
+    /// one, and what
     /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
     /// short of it), at least 0. Without an atlas, egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
-        let font = self
-            .themed
-            .as_ref()
-            .map_or_else(|| self.own_font.clone(), |themed| themed.font.clone());
+        let font = self.themed.as_ref().map_or_else(
+            || self.own_font.clone(),
+            |themed| themed.selected_font.clone(),
+        );
         let size = self
             .measure
             .layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
@@ -1017,7 +1027,8 @@ impl Look {
         width.max(0.0)
     }
 
-    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour,
+    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
+    /// `list.header_label(SELECTED)`'s face while the table's last pass showed a selected row,
     /// laid by `list.header`'s padding from the cell's outer edge on all four sides and aligned
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
     /// pressed or selected section's `list.header` fill (selected while the table's last pass
@@ -1156,9 +1167,14 @@ impl Look {
                 outer.bottom() - side(bottom, m.bottom),
             ),
         );
+        let font = if self.selected_before {
+            themed.selected_font.clone()
+        } else {
+            themed.font.clone()
+        };
         let galley = themed
             .painter
-            .layout_no_wrap(text.to_string(), themed.font.clone(), colour);
+            .layout_no_wrap(text.to_string(), font, colour);
         let size = galley.size();
         let mut room = content.x_range();
         let mut over = Vec::new();
