@@ -1977,6 +1977,9 @@
     },
     "section_header": {
       "base": {}
+    },
+    "item_focus": {
+      "base": {}
     }
   },
   "toolbar": {

@@ -1247,6 +1247,10 @@ icon_inset = 3.0
 icon_text_gap = 8.0
 icon_room = 3.0
 
+[[widgets.sidebar.rules]]
+states = ["focused"]
+item_focus = { fill = "#00ff00", margin = { top = 2.0, right = 1.0, bottom = 2.0, left = 1.0 } }
+
 [widgets.toolbar]
 button_takes_focus = true
 button_label_spaces = 3.0
@@ -1489,6 +1493,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
     assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
     assert_eq!(resolved.sidebar.icon_room, Some(3.0));
+    let item_focus = resolved.sidebar.item_focus(WidgetState::FOCUS_VISIBLE);
+    assert_eq!(item_focus.fill, Paint::Solid(GREEN));
+    assert_eq!(item_focus.margin, Edges::new(2.0, 1.0, 2.0, 1.0));
+    assert_eq!(
+        resolved.sidebar.item_focus(WidgetState::NONE).fill,
+        Paint::None
+    );
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
