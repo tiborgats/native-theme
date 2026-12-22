@@ -52,6 +52,13 @@ pub struct DialogWidget {
     /// The padding of the footer, which holds the button row, in logical
     /// pixels; as [`header_padding`](Self::header_padding).
     pub footer_padding: Option<Edges>,
+    /// Whether [`header_padding`](Self::header_padding) and
+    /// [`footer_padding`](Self::footer_padding) count from the panel's outer
+    /// edge, the panel's line inside them (`true`), or from the line's inner
+    /// edge, as a part's padding counts (`false`). The content's padding,
+    /// `panel.padding`, counts from the line's inner edge either way. `None`
+    /// where no source states it (from the line's inner edge).
+    pub header_footer_from_outer_edge: Option<bool>,
     /// The line under the header and above the footer, drawn only while the
     /// content scrolls; `None` where no source states it.
     pub area_line: Option<Stroke>,
@@ -99,6 +106,7 @@ impl DialogWidget {
             button_icons: None,
             header_padding: None,
             footer_padding: None,
+            header_footer_from_outer_edge: None,
             area_line: None,
             close_button: None,
             panel,

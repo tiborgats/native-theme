@@ -1171,6 +1171,7 @@ entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" 
 button_icons = false
 header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
 footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
+header_footer_from_outer_edge = false
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
 exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
@@ -1394,6 +1395,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.close_button, Some(false));
+    assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
     let quart = Some(Transition {
         duration_ms: 300,
         delay_ms: 0,
@@ -1619,6 +1621,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.footer_padding);
     differs_from_base!(dialog.area_line);
     differs_from_base!(dialog.close_button);
+    differs_from_base!(dialog.header_footer_from_outer_edge);
     differs_from_base!(dialog.exit_transition);
     differs_from_base!(dialog.window_margin);
     differs_from_base!(dialog.width_from_content);

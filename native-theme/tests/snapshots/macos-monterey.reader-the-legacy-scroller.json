@@ -2487,6 +2487,7 @@
     "button_icons": null,
     "header_padding": null,
     "footer_padding": null,
+    "header_footer_from_outer_edge": null,
     "area_line": null,
     "close_button": null,
     "panel": {

@@ -1520,6 +1520,7 @@ widget_patch! {
             button_icons: bool => none,
             header_padding: Edges => padding,
             footer_padding: Edges => padding,
+            header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
             close_button: bool => none,
         }

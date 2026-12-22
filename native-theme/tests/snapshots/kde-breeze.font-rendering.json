@@ -6301,6 +6301,7 @@
       "bottom": 8.0,
       "left": 8.0
     },
+    "header_footer_from_outer_edge": true,
     "area_line": {
       "width": 1.0,
       "color": "#c2c5c9"

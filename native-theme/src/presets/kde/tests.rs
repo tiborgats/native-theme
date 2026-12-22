@@ -6094,6 +6094,35 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
     }
 }
 
+/// kde-more.md K255 (measured): the header's and the footer's paddings count from the panel's
+/// outer edge, its 1 px line inside them: a header 51 high with its close button (a tool button
+/// box of 34, K149), 8 above and 9 below it, the footer 50 high round its 34 high buttons, both
+/// from the outer edges; the content's padding counts from the line.
+#[test]
+fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() {
+    for theme in both_schemes() {
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.header_footer_from_outer_edge, Some(true));
+        let Stroke::Uniform { width: line, .. } = dialog.panel.stroke else {
+            panic!("a uniform panel line: {:?}", dialog.panel.stroke);
+        };
+        assert_eq!(line, 1.0);
+        let header = dialog.header_padding.expect("a header padding");
+        let footer = dialog.footer_padding.expect("a footer padding");
+        let button = 34.0;
+        assert_eq!(header.top + button + header.bottom, 51.0);
+        assert_eq!(footer.top + button + footer.bottom, 50.0);
+        assert_eq!(
+            (header.top, header.right, footer.right, footer.bottom),
+            (8.0, 8.0, 8.0, 8.0)
+        );
+        assert!(
+            line < header.top.min(footer.bottom),
+            "the line inside the paddings"
+        );
+    }
+}
+
 /// The open list of a combo box is the menu's panel without padding, its rows 30 with the text 3
 /// from the side and 6 above and below, at most 10 (kde-more.md K131, K132).
 #[test]

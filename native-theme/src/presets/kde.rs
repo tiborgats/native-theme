@@ -10388,6 +10388,11 @@ fn dialog(
     dialog.button_icons = Some(true);
     dialog.header_padding = Some(DIALOG_HEADER_PADDING);
     dialog.footer_padding = Some(Edges::all(DIALOG_FOOTER_PADDING));
+    // kde-more.md K255 (measured): the header, the footer and the panel's background, a
+    // `ShadowedRectangle` with a border of 1, share the panel's outer box, so the header's and the
+    // footer's paddings count from the outer edge, the 1 px line inside them (a header 51 high
+    // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
+    dialog.header_footer_from_outer_edge = Some(true);
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
