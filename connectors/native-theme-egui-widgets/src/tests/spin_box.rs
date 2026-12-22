@@ -1201,3 +1201,31 @@ fn the_separators_are_the_ones_given() {
     same.type_over("1,5");
     assert_eq!(same.value, 1.5);
 }
+
+/// A separator that is a digit, a sign, `e`, `E` or white space is refused: the field keeps the
+/// one it had and `SpinBox::fault` reports it; a field given good ones reports nothing.
+#[test]
+fn a_separator_a_number_holds_is_refused_and_reported() {
+    use crate::spin_box::Fault;
+    for bad in ['5', '+', '-', 'e', 'E', ' ', '\u{a0}'] {
+        let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((bad, '.')));
+        assert_eq!(field.text(), "0.25", "{bad:?}: the decimal separator kept");
+        assert_eq!(
+            SpinBox::fault(&field.ctx, field.id),
+            Some(Fault::Separator(bad)),
+            "{bad:?}"
+        );
+        let grouped = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', bad)));
+        assert_eq!(
+            SpinBox::fault(&grouped.ctx, grouped.id),
+            Some(Fault::Separator(bad)),
+            "{bad:?} as the group separator"
+        );
+        field.separators = Some((',', '.'));
+        field.frame(idle());
+        assert_eq!(SpinBox::fault(&field.ctx, field.id), None, "{bad:?}: taken");
+    }
+    let mut kept = Typing::with(-5000.0..=5000.0, 2, 0.25, Some(('.', '-')));
+    kept.type_over("1,000.5");
+    assert_eq!(kept.value, 1000.5, "the group separator stays ,");
+}

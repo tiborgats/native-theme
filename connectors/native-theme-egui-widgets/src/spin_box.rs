@@ -82,6 +82,27 @@ pub struct SpinBox<'a> {
     parse: Option<Parse<'a>>,
     separator: char,
     group: char,
+    refused: Option<Fault>,
+}
+
+/// What a [`SpinBox`] was given that it cannot take, which [`SpinBox::fault`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Fault {
+    /// A decimal or group separator that is a digit, a sign, an exponent's `e` or `E`, or white
+    /// space, which typed text could not be read with: the field keeps the separator it had.
+    Separator(char),
+}
+
+/// Whether `c` can stand between a number's parts: no digit, sign, exponent's `e` or `E`, or
+/// white space, each of which a number's text holds or drops.
+fn separates(c: char) -> bool {
+    !(c.is_ascii_digit() || c.is_whitespace() || matches!(c, '+' | '-' | 'e' | 'E'))
+}
+
+/// The key a [`SpinBox`]'s [`Fault`] is kept under, by its response's id.
+fn fault_key(id: egui::Id) -> egui::Id {
+    id.with("native_theme_egui_widgets::spin_box::fault")
 }
 
 impl<'a> SpinBox<'a> {
@@ -99,6 +120,7 @@ impl<'a> SpinBox<'a> {
             parse: None,
             separator: '.',
             group: ',',
+            refused: None,
         }
     }
 
@@ -117,10 +139,15 @@ impl<'a> SpinBox<'a> {
 
     /// The character between a number's whole part and its decimals, shown and read: the
     /// application's locale's, such as `,` for Hungarian, which the theme does not carry (KDE's
-    /// Qt writes a number in the widget's `QLocale`). It is no digit and no sign. Unset, `.`, as
-    /// Rust writes and reads a number.
+    /// Qt writes a number in the widget's `QLocale`). Unset, `.`, as Rust writes and reads a
+    /// number. A digit, a sign, `e`, `E` or white space is refused: the separator stays as it
+    /// was, and [`Self::fault`] reports it.
     pub fn decimal_separator(mut self, separator: char) -> Self {
-        self.separator = separator;
+        if separates(separator) {
+            self.separator = separator;
+        } else {
+            self.refused = Some(Fault::Separator(separator));
+        }
         self
     }
 
@@ -128,10 +155,23 @@ impl<'a> SpinBox<'a> {
     /// the range reaches 1000 from zero, as Qt's spin boxes read it: the application's locale's,
     /// which the theme does not carry (KDE's Qt reads it from the widget's `QLocale`). It is never
     /// shown, and the same character as [`Self::decimal_separator`] is no group separator.
-    /// Unset, `,`, the C locale's, as `.` is its decimal one.
+    /// Unset, `,`, the C locale's, as `.` is its decimal one. A digit, a sign, `e`, `E` or white
+    /// space is refused: the separator stays as it was, and [`Self::fault`] reports it.
     pub fn group_separator(mut self, group: char) -> Self {
-        self.group = group;
+        if separates(group) {
+            self.group = group;
+        } else {
+            self.refused = Some(Fault::Separator(group));
+        }
         self
+    }
+
+    /// What the spin box whose response had the id `id` refused of what it was given in its
+    /// last pass, the last such setting where it refused more than one; `None` where it took
+    /// everything.
+    #[must_use]
+    pub fn fault(ctx: &egui::Context, id: egui::Id) -> Option<Fault> {
+        ctx.data(|d| d.get_temp(fault_key(id)))
     }
 
     /// What the field's state is kept under, in place of an id by its place in the `Ui`.
@@ -259,7 +299,24 @@ impl std::fmt::Debug for SpinBox<'_> {
 }
 
 impl egui::Widget for SpinBox<'_> {
-    fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let refused = self.refused;
+        let response = self.show(ui);
+        let key = fault_key(response.id);
+        ui.ctx().data_mut(|d| match refused {
+            Some(fault) => {
+                d.insert_temp(key, fault);
+            }
+            None => {
+                d.remove::<Fault>(key);
+            }
+        });
+        response
+    }
+}
+
+impl SpinBox<'_> {
+    fn show(mut self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
             return self.stock(ui);
