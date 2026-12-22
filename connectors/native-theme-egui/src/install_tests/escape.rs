@@ -23,12 +23,15 @@ enum Kind {
     /// A multi-line `TextEdit` of twenty lines in a `ScrollArea` 60 high, egui's usual text
     /// area: the field reaches past the room the scope allocated.
     Scrolled,
+    /// A single-line `TextEdit` 200 below the top of a `ScrollArea` 60 high held at its start:
+    /// the field is wholly out of view.
+    OutOfView,
 }
 
 impl Kind {
     fn text(self) -> String {
         match self {
-            Self::Single => SINGLE.to_owned(),
+            Self::Single | Self::OutOfView => SINGLE.to_owned(),
             Self::Multi => MULTI.to_owned(),
             Self::Scrolled => (1..=20)
                 .map(|n| format!("hello world {n}"))
@@ -66,6 +69,16 @@ fn escaped(kind: Kind, selected: bool) -> Res<Vec<Seen>> {
                     egui::ScrollArea::vertical()
                         .max_height(60.0)
                         .show(ui, |ui| ui.add(egui::TextEdit::multiline(text).id(id)))
+                        .inner
+                }
+                Kind::OutOfView => {
+                    egui::ScrollArea::vertical()
+                        .max_height(60.0)
+                        .vertical_scroll_offset(0.0)
+                        .show(ui, |ui| {
+                            ui.add_space(200.0);
+                            ui.add(egui::TextEdit::singleline(text).id(id))
+                        })
                         .inner
                 }
             });
@@ -185,13 +198,13 @@ fn escape_right_after_the_focus_came_is_given_back() -> Res<()> {
     Ok(())
 }
 
-/// A single-line and a multi-line field, and a multi-line field taller than the scroll area it
-/// is in, keep the focus, their text, their cursor and their selection at Escape, pressed once
-/// and again, as KDE's fields do (K264), and the IME's composition is not interrupted; egui's
-/// `TextEdit` alone lets the focus go.
+/// A single-line and a multi-line field, a multi-line field taller than the scroll area it is
+/// in, and a field its scroll area holds wholly out of view, keep the focus, their text, their
+/// cursor and their selection at Escape, pressed once and again, as KDE's fields do (K264), and
+/// the IME's composition is not interrupted; egui's `TextEdit` alone lets the focus go.
 #[test]
 fn escape_leaves_a_focused_field_as_it_is() -> Res<()> {
-    for kind in [Kind::Single, Kind::Multi, Kind::Scrolled] {
+    for kind in [Kind::Single, Kind::Multi, Kind::Scrolled, Kind::OutOfView] {
         for selected in [true, false] {
             let ends = if selected { (2, 7) } else { (3, 3) };
             let kept = Seen {

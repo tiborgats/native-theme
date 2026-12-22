@@ -270,7 +270,9 @@ fn field_key_of(viewport: egui::ViewportId) -> Id {
 /// run, so the field keeps it with its text, cursor and selection, the key not reaching it,
 /// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
 /// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
-pub(crate) fn mark_focused_field(ui: &egui::Ui) {
+/// `first` is the count of widgets on `ui`'s layer before the contents were added
+/// ([`widgets_laid`]).
+pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize) {
     let ctx = ui.ctx();
     let Some(id) = ctx.memory(|m| m.focused()) else {
         return;
@@ -278,22 +280,29 @@ pub(crate) fn mark_focused_field(ui: &egui::Ui) {
     if egui::TextEdit::load_state(ctx, id).is_none() {
         return;
     }
-    // the field's place as this pass registered it, read without `Context::read_response`,
-    // which lets go of a focus that a press elsewhere in the pass asks off; its clipped
-    // rectangle, as a field in a scroll area reaches past the room the area allocated, and one
-    // that overlaps the scope, as the clip lies egui's `clip_rect_margin` outside that room; a
-    // field that only touches the scope's edge stands beside it
-    let (layer, scope) = (ui.layer_id(), ui.min_rect());
+    // the field as this pass registered it, read without `Context::read_response`, which lets
+    // go of a focus that a press elsewhere in the pass asks off: one of the widgets the contents
+    // added on the scope's layer, by its place in the layer's order, so a field in a scroll area
+    // counts wherever it stands, scrolled out of view too
+    let layer = ui.layer_id();
     let inside = ctx.viewport(|viewport| {
-        viewport.this_pass.widgets.get(id).is_some_and(|field| {
-            let both = scope.intersect(field.interact_rect);
-            field.layer_id == layer && both.width() > 0.0 && both.height() > 0.0
-        })
+        let widgets = &viewport.this_pass.widgets;
+        let added = widgets.get_layer(layer).count();
+        widgets
+            .order(id)
+            .is_some_and(|(on, at)| on == layer && (first..added).contains(&at))
     });
     if inside {
         let key = field_key_of(ctx.viewport_id());
         ctx.data_mut(|d| d.insert_temp(key, id));
     }
+}
+
+/// How many widgets this pass has registered on `ui`'s layer so far.
+pub(crate) fn widgets_laid(ui: &egui::Ui) -> usize {
+    let layer = ui.layer_id();
+    ui.ctx()
+        .viewport(|viewport| viewport.this_pass.widgets.get_layer(layer).count())
 }
 
 /// A press of Escape with no modifier, the key egui takes the focus away on.

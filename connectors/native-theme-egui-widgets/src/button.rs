@@ -581,7 +581,8 @@ struct ToolRow {
 
 /// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row its box is
 /// grown to the row's height, the room it adds above the button half of it rounded down to a
-/// whole point, so the odd point is below (kde-more.md K266), and the row's own centring
+/// whole point, so the odd point is below (kde-more.md K266), the rest below it, a part of a
+/// point that is left inside the box under the button, and the row's own centring
 /// (`Align::Center`) has nothing left to move: the row is the tallest box the row's tool buttons
 /// took in the last pass, at least the row's `interact_size.y`, the least height of a row egui
 /// lays (`Ui::horizontal`), and what the row holds before the box; the button's box is its height
@@ -600,8 +601,8 @@ fn in_tool_box<R>(
     }
     let ctx = ui.ctx().clone();
     let pass = ctx.cumulative_pass_nr();
-    // a line of a wrapping row by its top
-    let line = ui.cursor().top();
+    // a line of a wrapping row by its top from the row's own, which stays where the row scrolls
+    let line = ui.cursor().top() - ui.max_rect().top();
     let row_key = ui
         .unique_id()
         .with(("native_theme_egui_widgets::tool row", line.to_bits()));
@@ -623,29 +624,39 @@ fn in_tool_box<R>(
         .last
         .max(ui.spacing().interact_size.y)
         .max(ui.min_rect().height());
+    // the margin round the button, and what is left below it of a room that is no whole number
+    // of points, which the box takes inside it under the button
     let around = |own: f32| {
         // whole points, as egui's margin holds them; the casts saturate
         let room = (tall - own).max(0.0);
         let above = (room * 0.5).floor();
-        egui::Margin {
+        let below = room - above;
+        let grown = egui::Margin {
             top: margin.top.saturating_add(above as i8),
-            bottom: margin.bottom.saturating_add((room - above) as i8),
+            bottom: margin.bottom.saturating_add(below as i8),
             ..margin
-        }
+        };
+        (grown, below.fract())
     };
-    let grown = own.map_or(margin, around);
-    let added = grown.sum().y - margin.sum().y;
+    let (grown, under) = own.map_or((margin, 0.0), around);
+    let added = grown.sum().y - margin.sum().y + under;
     // the button at the box's top, its own height: a row centring across fills the row's height
     // (`egui::Layout::next_frame_ignore_wrap`)
     let (inner, size) = boxed(ui, grown, |ui| {
         let top =
             egui::Layout::from_main_dir_and_cross_align(ui.layout().main_dir(), egui::Align::Min);
-        ui.with_layout(top, add).inner
+        let inner = ui.with_layout(top, add).inner;
+        if under > 0.0 {
+            ui.set_min_height(ui.min_rect().height() + under);
+        }
+        inner
     });
     let height = size.y - added;
     // a box laid otherwise than its height asks, or one that makes the row taller than the tool
     // boxes laid before it in this pass were grown to
-    let moves = grown != around(height) || (row.now > 0.0 && height > tall);
+    let (asks, under_asked) = around(height);
+    let moves =
+        grown != asks || (under - under_asked).abs() > 0.001 || (row.now > 0.0 && height > tall);
     row.now = row.now.max(height);
     ctx.data_mut(|d| {
         d.insert_temp(row_key, row);

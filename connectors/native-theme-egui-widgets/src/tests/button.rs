@@ -409,6 +409,44 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     Ok(())
 }
 
+/// A tool box whose room in the row is no whole number of points keeps its button where the
+/// whole points put it, floor(spare / 2) below the row's top, the part of a point left below it
+/// inside the box: egui's centring of the row has no box shorter than the row to move. A widget
+/// 30.4 high in `button::in_tool_margin` in a row of 48.
+#[test]
+fn a_tool_box_keeps_a_part_of_a_point_below_its_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let m = crate::button::tool_margin(&light(&theme))
+        .map_err(|home| format!("{home} is not a length"))?;
+    let ctx = installed(&theme);
+    let (row, high) = (48.0, 30.4);
+    let mut got = None;
+    for _ in 0..3 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                ui.spacing_mut().interact_size.y = row;
+                let shown = ui.horizontal(|ui| {
+                    crate::button::in_tool_margin(ui, |ui| {
+                        ui.allocate_exact_size(egui::vec2(20.0, high), egui::Sense::click())
+                            .0
+                    })
+                });
+                (shown.response.rect, shown.inner)
+            });
+            got = Some(bar.inner);
+        });
+    }
+    let (bar, widget) = got.ok_or("no pass")?;
+    let spare = row - high - f32::from(m.top + m.bottom);
+    let above = (spare / 2.0).floor();
+    assert_eq!(bar.height(), row, "{bar:?}");
+    assert!(
+        (widget.top() - f32::from(m.top) - bar.top() - above).abs() < 0.001,
+        "{widget:?} in {bar:?}: not {above} below the row's top"
+    );
+    Ok(())
+}
+
 /// A text-only tool button is its own height, the text line and 12, alone in a tool bar and
 /// beside a tool button of a 22 px icon (kde-more.md K266, K174, Noto Sans as `rows::breeze`
 /// sets it): 29, 30, 32, 33, 34, 37 and 38 at 9, 10, 10.5, 11, 12, 13.5 and 14 pt; a bar of them
@@ -505,6 +543,54 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
     Ok(())
 }
 
+/// A tool row of buttons of two heights (K266's text, icon and text) in a `ScrollArea` keeps what
+/// it knows of its height where the area scrolls it: once settled, a pass at a new offset lays it
+/// without a discard, its buttons centred as before.
+#[test]
+fn a_scrolled_tool_row_is_laid_without_a_discard() -> TestResult {
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [22.0, 22.0]);
+    let ctx = installed(&rows::breeze(10.0));
+    let mut discarded = Vec::new();
+    let mut tops = Vec::new();
+    let mut lay = |offset: f32, discarded: &mut Vec<(f32, bool)>| {
+        let mut row = egui::Rect::NOTHING;
+        let mut save = egui::Rect::NOTHING;
+        let _ = pass(&ctx, idle(), |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(200.0)
+                .vertical_scroll_offset(offset)
+                .show(ui, |ui| {
+                    ui.add_space(100.0);
+                    let shown = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                        ui.horizontal(|ui| {
+                            let first = ui.add(Button::new("Save").kind(ButtonKind::Tool)).rect;
+                            let _ = ui.add(icon_tool(egui::Image::from_texture(sized)));
+                            let _ = ui.add(Button::new("W").kind(ButtonKind::Tool));
+                            first
+                        })
+                    });
+                    row = shown.inner.response.rect;
+                    save = shown.inner.inner;
+                    ui.add_space(400.0);
+                });
+            discarded.push((offset, ui.ctx().will_discard()));
+        });
+        save.top() - row.top()
+    };
+    for _ in 0..3 {
+        let _ = lay(0.0, &mut discarded);
+    }
+    discarded.clear();
+    for offset in [3.0, 6.0, 9.0, 12.0] {
+        tops.push(lay(offset, &mut discarded));
+    }
+    let asked: Vec<_> = discarded.iter().filter(|(_, asked)| *asked).collect();
+    assert!(asked.is_empty(), "discards at {asked:?}");
+    let first = tops.first();
+    assert!(tops.iter().all(|top| Some(top) == first), "{tops:?}");
+    Ok(())
+}
+
 /// A tool button showing `icon` alone.
 fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
     Button::new(icon).kind(ButtonKind::Tool)
@@ -512,11 +598,13 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
 
 /// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
 /// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
-/// and the padding egui frames it in, not the row's, as gpui's tool bar (`h_flex`) lays its
-/// buttons: in a `Role::Toolbar` row that makes a button 48 tall, as a bar whose height the theme
-/// states can, it is the icon, the scope's `button_padding.y` and its resting border at each side
-/// (as `egui::Button` frames it, `Frame::apply_stroke_and_expansion_without_layout_shift`), as
-/// tall as in a row that makes one no height, and centred in the row. So is an application's own
+/// and the padding egui frames it in, not the row's: in a `Role::Toolbar` row that makes a button
+/// 48 tall, as a bar whose height the theme states can, it is the icon, the scope's
+/// `button_padding.y` and its resting border at each side (as `egui::Button` frames it,
+/// `Frame::apply_stroke_and_expansion_without_layout_shift`), as tall as in a row that makes one
+/// no height, and centred in the row, the odd point below as under kde-breeze (K266), the rule
+/// gpui's tool bar centres by too, for every preset until 0.8.4 measures the other platforms. So
+/// is an application's own
 /// `egui::Button` in `button::in_tool_margin` beside it.
 #[test]
 fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {

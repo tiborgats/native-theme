@@ -48,7 +48,8 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// In `Role::Input` a focused text field (a `TextEdit`) inside it keeps the focus at Escape,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
-    /// lets the focus go. A field in a `ScrollArea` inside the scope counts too. So does a
+    /// lets the focus go. A field in a `ScrollArea` inside the scope counts too, scrolled out of
+    /// view as well: what counts is that the scope's contents added it. So does a
     /// `DragValue` being typed in, which edits through a `TextEdit` of its own id: it stays in
     /// its text with the focus, as KDE's `QSpinBox` and `QDoubleSpinBox` ignore Escape
     /// (kde-more.md K270), where egui's own goes back to its number and, with
@@ -181,9 +182,10 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
+            let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
             if role == Role::Input {
-                crate::plugin::mark_focused_field(child);
+                crate::plugin::mark_focused_field(child, first);
             }
             inner
         })

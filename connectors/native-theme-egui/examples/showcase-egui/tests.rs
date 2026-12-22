@@ -1086,7 +1086,8 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
 /// material-3 and macos-monterey, which state none, its own height, the icon, the scope's
 /// `button_padding.y` and its resting border at each side, as egui frames a button, centred in the
-/// row, as gpui's tool bar (`h_flex`) lays its buttons, not the row's height.
+/// row, the odd point below as under kde-breeze (K266; the same rule as gpui's tool bar now
+/// centres by, for every preset until 0.8.4 measures the other platforms), not the row's height.
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
     use native_theme_egui::{Role, RoleVariant};

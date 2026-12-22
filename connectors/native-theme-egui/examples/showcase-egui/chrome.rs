@@ -679,8 +679,8 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin`, with it as tall as the row
-/// makes a button, and where the theme states no margin its own height, centred in the row
+/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin` where the theme states one, its
+/// own height, centred in the row, the odd point below (kde-more.md K266)
 /// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
 /// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
 /// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and

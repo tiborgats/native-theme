@@ -2188,9 +2188,8 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
 
 /// Make the rest of `ui`, a «toolbar» scope inside
 /// `native_theme_egui_widgets::button::in_tool_margin`, a toolbar button's: Ghost ([`ghost`]),
-/// as tall as `in_tool_margin` left the row (its `interact_size.y`: the row less
-/// `toolbar.button(NONE).margin` where the theme states one, else none, so the button is its
-/// content and padding, centred in the bar, as gpui's tool bar lays it), padded as a tool button
+/// its own height, its content and padding, inside `toolbar.button(NONE).margin` where the theme
+/// states one, centred in the row, the odd point below (kde-more.md K266), padded as a tool button
 /// ([`tool_button`]), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
 /// entry, and transparent where it states none. Returns whether it is filled at rest, so
@@ -2207,7 +2206,7 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
 
 /// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled` inside
 /// `native_theme_egui_widgets::button::in_tool_margin`, a disabled toolbar button's: Ghost
-/// ([`ghost`]), as tall as `in_tool_margin` left the row ([`toolbar_button`]), padded as a tool
+/// ([`ghost`]), its own height, centred in the row ([`toolbar_button`]), padded as a tool
 /// button ([`tool_button`]), that keeps the fill the connector's Disabled toolbar cell gives the
 /// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
