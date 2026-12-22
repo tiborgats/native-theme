@@ -6719,7 +6719,8 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// buttons in the gpui showcase's order -- the command palette, Reload
 /// System Theme and Preferences -- their icons of the chosen icon theme at
 /// `toolbar.button_icon(NONE).size` ([`tool_icon_size`]), their labels in
-/// `toolbar.button_label(NONE)`, in the connector's tool bar
+/// `toolbar.button_label(NONE)`, each a `native_theme_iced::widgets::tool_item`
+/// of a row that fills the bar's height, in the connector's tool bar
 /// (`native_theme_iced::widgets::tool_bar`: `toolbar.bar(NONE)`'s fill and
 /// the line along its bottom edge, its text
 /// `toolbar.button_label(NONE).color`; iced's container and rule in
@@ -6742,7 +6743,7 @@ fn toolbar(state: &State) -> Element<'_, Message> {
     let font = r.toolbar.button_label(WidgetState::NONE);
     let layout = ToolbarLayout::of(r);
     let item = |tags, icon, label, key, action| {
-        icon_button(
+        native_theme_iced::widgets::tool_item(icon_button(
             state,
             IconButton {
                 icon,
@@ -6757,9 +6758,9 @@ fn toolbar(state: &State) -> Element<'_, Message> {
                 tags: Some(tags),
                 tip: tooltip::Position::Bottom,
             },
-        )
+        ))
     };
-    let items = || {
+    let items = |height: Length| {
         let items = row![
             item(
                 (
@@ -6793,15 +6794,17 @@ fn toolbar(state: &State) -> Element<'_, Message> {
             ),
         ]
         .spacing(layout.gap)
-        .align_y(iced::Center);
-        container(row![items, space().height(layout.floor)].align_y(iced::Center)).width(Fill)
+        .height(Fill);
+        container(row![items, space().height(layout.floor)].height(Fill))
+            .width(Fill)
+            .height(height)
     };
     let part = r.toolbar.bar(WidgetState::NONE);
     let beside = unstated_sides(&part, layout.padding);
     tagged(
         "chrome.toolbar",
-        native_theme_iced::widgets::tool_bar(r, items().padding(beside)).unwrap_or_else(|_| {
-            let bar = items()
+        native_theme_iced::widgets::tool_bar(r, items(Fill).padding(beside)).unwrap_or_else(|_| {
+            let bar = items(Length::Shrink)
                 .padding(layout.padding)
                 .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
                     bar.style(style)

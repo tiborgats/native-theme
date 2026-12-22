@@ -1,8 +1,9 @@
 //! The theme's panels as boxes round any content: [`status_bar`],
 //! [`tool_bar`], [`card`] and [`dialog`], each the part's
 //! [`part_box`] (its shadows, fill, stroke and corners) with the content
-//! padded inside its stroke and in its text colour; and [`close_button`],
-//! a flat button with the theme's close icon.
+//! padded inside its stroke and in its text colour; [`tool_item`], an item
+//! of a tool bar's row; and [`close_button`], a flat button with the
+//! theme's close icon.
 
 use iced_core::{Element, Padding, Theme, image, svg};
 use iced_widget::container;
@@ -121,13 +122,16 @@ where
 /// is its bottom side), in `toolbar.button_label(NONE)`'s colour, as
 /// `styles::toolbar` and `styles::toolbar_rule` draw the bar.
 ///
-/// A row of tool buttons ([`super::ButtonKind::Toolbar`]) whose items are
-/// centred down it (`Row::align_y(Center)`) stands as KDE's tool bar: a
-/// text-only button beside a 22 px icon button keeps its own height,
-/// centred, and the row is the higher one's (K266: 30 at 8 down beside 34
-/// at 6 down at 10 pt under kde-breeze, the bar 46; text buttons alone 42).
-/// Where the room left beside the lower one is odd, KDE puts the extra
-/// pixel below it, where iced's row centres it half a pixel lower.
+/// A row of tool buttons ([`super::ButtonKind::Toolbar`]), each wrapped in
+/// a [`tool_item`], the row's height `Length::Fill` (and that of every
+/// container between the bar and the row), stands as KDE's tool bar: a
+/// text-only button beside a 22 px icon button keeps its own height, the
+/// row is the higher one's, and the lower one stands half the room left
+/// below the row's top in whole pixels, the odd one below it (K266: 30 at 8
+/// down beside 34 at 6 down at 10 pt under kde-breeze, the bar 46; text
+/// buttons alone 42; at 9 pt 29 at 8 down). The bar lays a content whose
+/// height is `Length::Fill` once more at the height it takes, so that the
+/// row is as high as its highest item.
 ///
 /// # Errors
 ///
@@ -146,8 +150,27 @@ where
         Edge::Bottom,
         "toolbar.bar(NONE)",
         &r.toolbar.button_label(WidgetState::NONE),
-        content,
+        Element::new(tool::Exact(content.into())),
     )
+}
+
+/// `item` as an item of a [`tool_bar`]'s row: as high as the row where the
+/// row's height is `Length::Fill`, `item` at its own height in it, half the
+/// room left below the row's top in whole logical pixels and the odd one
+/// below `item`, as Qt places a tool button in its tool bar's row (K266:
+/// at 9 pt a text-only button 29 high at 8 down in the row of 34, not 8.5;
+/// at 13.5 pt the 22 px icon button 34 high at 7 down in the row of 37).
+/// The room above and below `item` is no part of it: a press there presses
+/// nothing. Every event, the pointer's look, the operations and the
+/// overlays are `item`'s.
+pub fn tool_item<'a, Message, Renderer>(
+    item: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(tool::ToolItem(item.into()))
 }
 
 /// `content` in the theme's card: `card.container(NONE)`'s box (KDE's
@@ -256,3 +279,4 @@ where
 
 #[cfg(test)]
 mod tests;
+mod tool;

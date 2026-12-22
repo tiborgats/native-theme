@@ -501,9 +501,12 @@ let controls: Column<'_, Message> = column![
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
   kde-breeze `widgets::tool_bar` of them is 46 high (B21); a text-only one
-  is 30 high at 10 pt (its line + 12), a bar of them 42, and in a row
-  centred down the bar (`align_y(Center)`) beside an icon button it keeps
-  its height, 2 below the icon button's top (K266);
+  is 30 high at 10 pt (its line + 12), a bar of them 42, and each in a
+  `widgets::tool_item` of a row whose height fills the bar
+  (`height(Fill)`) beside an icon button it keeps its height, 2 below the
+  icon button's top, half the room left in whole pixels with the odd one
+  below it, as Qt's tool bar places it (K266: at 9 pt 29 high, 2 below,
+  not 2.5);
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
@@ -619,6 +622,11 @@ let controls: Column<'_, Message> = column![
   the window, beside its content. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
+- `tool_item(item)` — an item of a tool bar's row: as high as the row where
+  the row's height is `Fill`, the item at its own height half the room left
+  down in whole pixels, the odd one below it, as Qt places a tool button
+  in its tool bar (K266); the room above and below it presses nothing.
+  `tool_bar` lays a content that fills its height at its highest item's.
 - `close_button(r, on_press)` — a flat button showing the icon set's
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it
@@ -1176,10 +1184,6 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   on a whole logical pixel stays there, as a KDE widget's do: at a
   fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
   and is drawn there anti-aliased, its line over two pixels at their shares.
-  A row centred down its height (`align_y(Center)`) stands a lower item
-  half the odd pixel lower, where KDE's tool bar puts that pixel below it
-  (K266: a text-only tool button 29 high beside a 22 px icon button's 34 at
-  9 pt stands 2 below the icon button's top, iced's 2.5).
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
