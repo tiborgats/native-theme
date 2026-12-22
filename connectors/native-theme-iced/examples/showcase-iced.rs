@@ -7503,6 +7503,30 @@ fn themed_text_field<'a>(
     }
 }
 
+/// A field of a number of `range` on the installed 0.8.0 theme, `width`
+/// wide: the connector's `widgets::NumberField` in the font of
+/// `input.text(NONE)`; what the theme states that cannot be drawn in its
+/// place.
+fn number_field<'a, T>(
+    r: &native_theme::ResolvedTheme,
+    value: T,
+    range: std::ops::RangeInclusive<T>,
+    width: Length,
+    on_change: impl Fn(T) -> Message + 'a,
+) -> Element<'a, Message>
+where
+    T: native_theme_iced::widgets::FieldNumber + 'a,
+{
+    let label = r.input.text(WidgetState::NONE);
+    match native_theme_iced::widgets::NumberField::new(r, value, range, on_change) {
+        Ok(field) => field
+            .width(width)
+            .themed_font(&label, |field, font| field.font(font))
+            .into(),
+        Err(unmapped) => text(unmapped.to_string()).body(r).into(),
+    }
+}
+
 /// A multi-line field editing `content` on the installed 0.8.0 theme: the
 /// connector's `TextArea`, which paints the theme's caret, its blink and
 /// the selected text's colour and draws its own focus ring; iced's
@@ -9145,14 +9169,15 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
                 "crate::widgets::TextField, TextArea (",
             ])
         }
-        // The number input's step arrows are `widgets::number_arrows`'s, in
-        // `input.step_arrow`'s colours, else the field's text colour.
-        _ if under("basic.number_input") => {
-            Drawing::enabled(&["styles::text_input.", "crate::widgets::number_arrows"])
-        }
-        _ if under("basic.text_inputs") || under("basic.number_input") => {
-            Drawing::enabled(TEXT_INPUT)
-        }
+        // The number input is the connector's `NumberField`: its `TextField`,
+        // and its step arrows in `input.step_arrow`'s colours, else the
+        // field's text colour.
+        _ if under("basic.number_input") => Drawing::enabled(&[
+            "styles::text_input.",
+            "crate::widgets::TextField, TextArea (",
+            "crate::widgets::NumberField",
+        ]),
+        _ if under("basic.text_inputs") => Drawing::enabled(TEXT_INPUT),
         // The connector's `TextArea`: iced's editor in `styles::text_editor`,
         // and over it the caret and the selected text in its own colours.
         _ if under("basic.text_area") => Drawing::enabled(&[
@@ -12911,26 +12936,13 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     }
 }
 
-/// The padding below which `iced_aw` lays a `NumberInput`'s step buttons
-/// side by side rather than one over the other: its `DEFAULT_PADDING`,
-/// `Padding::new(5.0)` (iced_aw 0.14.1 `src/widget/number_input.rs:38`), which
-/// it keeps private.
-const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
-
-/// The Number input's "Not themeable" line on its step buttons: iced_aw's
-/// own places where the theme states no `input.step_column`, laid out by
-/// the field's padding, `pad`, as the Basic page pads the field ([`input_padding`]): side by side where its top, bottom
-/// or right side is under [`AW_NUMBER_STEPS_PADDING`], one over the other
-/// otherwise (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each
-/// `size × 2.5 / 4` against the field's right edge (`:535`, `:577-581`).
-/// In them `widgets::number_arrows` draws `marks.arrow` where `r` states it,
-/// at `input.step_arrow(NONE)`'s size and line, `combo_box.chevron(NONE)`'s
-/// where unstated, and iced_aw's letters stay otherwise, "+" and "-" side by
-/// side, "▲" over "▼".
-fn number_steps_line(r: &native_theme::ResolvedTheme, pad: Padding) -> String {
-    let side_by_side = [pad.top, pad.bottom, pad.right]
-        .iter()
-        .any(|side| *side < AW_NUMBER_STEPS_PADDING);
+/// The Number input's "Not themeable" line on its step buttons:
+/// `widgets::NumberField`'s own places where the theme states no
+/// `input.step_column`, up over down, as wide as their arrow. It is
+/// `marks.arrow` where `r` states it, at `input.step_arrow(NONE)`'s size and
+/// line, `combo_box.chevron(NONE)`'s where unstated, and the renderer's
+/// chevron otherwise.
+fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     let own = r.input.step_arrow(WidgetState::NONE);
     let chevron = r.combo_box.chevron(WidgetState::NONE);
     let colour = if own.stated.contains(IconStated::COLOR) {
@@ -12943,28 +12955,17 @@ fn number_steps_line(r: &native_theme::ResolvedTheme, pad: Padding) -> String {
     } else {
         (chevron, "combo_box.chevron(NONE)")
     };
-    let written = format!(
-        "marks.arrow up and down in them at {home}'s size and line (widgets::number_arrows)"
-    );
-    let layout = match (mark_written(r.marks.arrow.as_ref(), &arrow), side_by_side) {
-        (true, true) => format!(
-            "side by side, as the field's top, bottom or right padding is under 5 (iced_aw's \
-             own rule), {written}"
-        ),
-        (true, false) => format!(
-            "one over the other, as the field's top, bottom and right padding are 5 or more \
-             (iced_aw's own rule), {written}"
-        ),
-        (false, true) => "+ and - side by side, as the field's top, bottom or right padding is \
-             under 5 (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
-             marks.arrow or not its size and line"
-            .to_owned(),
-        (false, false) => "▲ and ▼ one over the other, as the field's top, bottom and right \
-             padding are 5 or more (iced_aw's own rule), at its text size × 2.5 / 4, as the \
-             theme states no marks.arrow or not its size and line"
-            .to_owned(),
+    let arrows = if mark_written(r.marks.arrow.as_ref(), &arrow) {
+        format!("marks.arrow up and down at {home}'s size and line")
+    } else {
+        "the renderer's chevrons up and down, as the theme states no marks.arrow or not its size \
+         and line"
+            .to_owned()
     };
-    format!("step buttons: iced_aw's places, {layout}, against the field's right edge, in {colour}")
+    format!(
+        "step buttons: widgets::NumberField's places, one over the other, each half the field \
+         high, as wide as their arrow, beside the field's trailing padding; {arrows}, in {colour}"
+    )
 }
 
 /// Whether the installed 0.8.0 theme outlines the slider's handle at rest:
@@ -13068,9 +13069,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             .into(),
         ],
         // Where the theme states `input.step_column`,
-        // `widgets::number_arrows` puts the step buttons there.
+        // `widgets::NumberField` puts the step buttons there.
         "Number input" if state.shown().input.step_column.is_none() => {
-            vec![number_steps_line(state.shown(), input_padding(state.shown())).into()]
+            vec![number_steps_line(state.shown()).into()]
         }
         _ => Vec::new(),
     }
@@ -13670,6 +13671,7 @@ enum UnlistedKey {
     AwColorPicker,
     AwTimePicker,
     AwSlideBar,
+    AwNumberInput,
     AwMenu,
     AwTabBar,
     AwSidebar,
@@ -13730,6 +13732,7 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::AwColorPicker => aw_color_picker_info(state),
         UnlistedKey::AwTimePicker => aw_time_picker_info(state),
         UnlistedKey::AwSlideBar => aw_slide_bar_info(state),
+        UnlistedKey::AwNumberInput => aw_number_input_info(state),
         UnlistedKey::AwMenu => aw_menu_info(state),
         UnlistedKey::AwTabBar => aw_tab_bar_info(state),
         UnlistedKey::AwSidebar => aw_sidebar_info(state),
@@ -15443,41 +15446,21 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     );
 
     // The number input: the field and its text only (the list's note), the
-    // field iced_aw's `NumberInput` in the input's style, its text the
-    // field's text node (`NumberInput::layout` lays the text input out
-    // first, iced_aw 0.14.1 `src/widget/number_input.rs:584`). Its text, padding
-    // and height as [`themed_text_field`] sets a field's.
-    let input_field = next.input.field(WidgetState::NONE);
-    let inp_pad = input_padding(next);
-    // Its field's style and its step buttons the connector's
-    // `widgets::number_arrows`: `marks.arrow` up and down, iced_aw's
-    // letters where the theme states no arrow.
-    let number = native_theme_iced::widgets::number_arrows(
+    // connector's `widgets::NumberField`, its text in its text field's first
+    // layout node.
+    let number = number_field(
         next,
-        iced_aw::NumberInput::new(&state.basic_number, .., Message::BasicNumberChanged)
-            .step(1)
-            .set_size(input_label.size_px)
-            .line_height(control_line(
-                next,
-                &input_label,
-                input_field.min_size[1],
-                inp_pad,
-            ))
-            .themed_font(&input_label, |field, font| field.font(font))
-            .padding(inp_pad)
-            .width(Length::Fixed(BASIC_WIDTH)),
-    )
-    .unwrap_or_else(|unmapped| text(unmapped.to_string()).body(next).into());
+        state.basic_number,
+        i32::MIN..=i32::MAX,
+        Length::Fixed(BASIC_WIDTH),
+        Message::BasicNumberChanged,
+    );
     let number = tagged("basic.number_input.field", number).text_part(
         "basic.number_input.field.text",
         input_text(&state.basic_number.to_string()),
         |layout| node_at(layout, &[0, 0]).map(|node| node.bounds()),
     );
-    // With the theme's focus ring round it while its field is focused: the
-    // NumberInput hands an operation to its field (iced_aw 0.14.1
-    // `src/widget/number_input.rs:587-602`).
-    let number = focus_ring(next, RingPart::Input, field_radius(&input_field), number);
-    let number = group("basic.number_input.heading", "Number input", number);
+    let number = group("basic.number_input.heading", "Number input", number.into());
 
     // The drop-down on the installed 0.8.0 theme: the connector's
     // `widgets::DropDown`, its label `combo_box.label(NONE)` in the room
@@ -22654,10 +22637,14 @@ fn aw_time_picker_info(state: &State) -> String {
             )],
             &stroke_zero(&next.popover.panel, "popover.panel"),
         ),
-        &[],
+        &[(
+            "number fields",
+            "crate::widgets::NumberField, the hour's of 0 to 23 and the minute's of 0 to 59: \
+             the Basic page's Number input names what it reads",
+        )],
         &[(
             "the clock",
-            "KDE shows none: its time picker is two number fields. The dots, the hand's \
+            "KDE shows none: its time picker is the two number fields. The dots, the hand's \
              width and the number chosen are iced_aw's own",
         )],
     )
@@ -22695,6 +22682,45 @@ fn aw_slide_bar_info(state: &State) -> String {
             "states",
             "SlideBar has no style and no status: the same at rest, under the pointer and \
              held",
+        )],
+    )
+}
+
+/// The Widget Info of the Extra page's iced_aw number input.
+fn aw_number_input_info(state: &State) -> String {
+    use text_input::Status;
+    let next = state.shown();
+    let text = themed_font_row("input.text(NONE)", &next.input.text(WidgetState::NONE));
+    let colours = status_paints(
+        state,
+        "styles::text_input",
+        native_theme_iced::styles::text_input(next),
+        ICED_TEXT_INPUT,
+        text_input_inks,
+        Status::Active,
+        &[
+            ("border", "border"),
+            ("bg", "background"),
+            ("text", "value"),
+            ("selection", "selection"),
+        ],
+        &stroke_zero(&next.input.field(WidgetState::NONE), "input.field(NONE)"),
+    );
+    widget_tooltip(
+        "NumberInput",
+        &colours,
+        &[
+            ("text", text.as_str()),
+            (
+                "step buttons",
+                "crate::widgets::number_arrows: marks.arrow in input.step_column, in \
+                 input.step_arrow's colours; iced_aw's own places and letters where unstated",
+            ),
+        ],
+        &[(
+            "the steps",
+            "iced_aw's own: a held arrow steps once, every event of the wheel is a step, a step \
+             selects nothing. crate::widgets::NumberField, the Basic page's, does as the platform",
         )],
     )
 }
@@ -23215,6 +23241,7 @@ fn aw_selection_list_info(state: &State) -> String {
 /// The `styles::aw::*` functions, on the `iced_aw` widgets the connector's
 /// feature enables, and the connector's own group box and side bar.
 fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
+    use native_theme_iced::widgets::number_arrows;
     let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
@@ -23422,10 +23449,33 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
+    // KDE's time picker: two number fields, of the same time.
+    let (hour, minute) = match state.aw_time {
+        iced_aw::time_picker::Time::Hm { hour, minute, .. }
+        | iced_aw::time_picker::Time::Hms { hour, minute, .. } => (hour, minute),
+    };
+    let chosen = |hour, minute| {
+        Message::AwTimeChosen(iced_aw::time_picker::Time::Hm {
+            hour,
+            minute,
+            period: iced_aw::time_picker::Period::H24,
+        })
+    };
+    let time_fields = row![
+        number_field(next, hour, 0..=23, Length::Shrink, move |hour| {
+            chosen(hour, minute)
+        }),
+        text(":").body(next),
+        number_field(next, minute, 0..=59, Length::Shrink, move |minute| {
+            chosen(hour, minute)
+        }),
+    ]
+    .spacing(gap.widget)
+    .align_y(iced::Center);
     let time_demo = hoverable(
         UnlistedKey::AwTimePicker,
         column![
-            title("TimePicker"),
+            title("TimePicker, and KDE's: two NumberFields"),
             in_theme(
                 state,
                 TimePicker::new(
@@ -23441,6 +23491,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                     |picker, style| picker.style(style),
                 ),
             ),
+            time_fields,
         ]
         .spacing(gap.widget)
         .into(),
@@ -23455,6 +23506,45 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 .unwrap_or_else(|_| slide_bar())
                 .width(Length::Fixed(260.0)),
             caption_text(state, format!("{:.0} %", state.aw_slide_bar), None),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    // The Basic page's number in iced_aw's own field, which an application
+    // may have; the platform's is `widgets::NumberField`. Its text, padding
+    // and height as [`themed_text_field`] sets a field's, the theme's focus
+    // ring round it while it is focused.
+    let input_field = next.input.field(WidgetState::NONE);
+    let input_label = next.input.text(WidgetState::NONE);
+    let input_pad = input_padding(next);
+    let number_input =
+        iced_aw::NumberInput::new(&state.basic_number, .., Message::BasicNumberChanged)
+            .step(1)
+            .set_size(input_label.size_px)
+            .line_height(control_line(
+                next,
+                &input_label,
+                input_field.min_size[1],
+                input_pad,
+            ))
+            .themed_font(&input_label, |field, font| field.font(font))
+            .padding(input_pad)
+            .width(Length::Fixed(BASIC_WIDTH));
+    let number_demo = hoverable(
+        UnlistedKey::AwNumberInput,
+        column![
+            title("NumberInput"),
+            focus_ring(
+                next,
+                RingPart::Input,
+                field_radius(&input_field),
+                number_arrows(next, number_input).unwrap_or_else(|unmapped| text(
+                    unmapped.to_string()
+                )
+                .body(next)
+                .into()),
+            ),
         ]
         .spacing(gap.widget)
         .into(),
@@ -23947,7 +24037,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         badge_demo,
         separator_line(next),
         row![date_demo, colour_demo, time_demo].spacing(gap.section),
-        slide_demo,
+        row![slide_demo, number_demo].spacing(gap.section),
     ]
     .spacing(gap.section)
     .width(Fill)
@@ -25471,7 +25561,7 @@ fn main() -> iced::Result {
     RECORDING.set(records_layout(&cli));
     let _ = CLI_ARGS.set(cli);
 
-    // iced_aw draws its glyphs (the number input's step arrows) in a font of
+    // iced_aw draws its glyphs (the pickers' arrows and marks) in a font of
     // its own, which the application loads (iced_aw 0.14.1 `src/lib.rs:174`).
     let application = iced::application(boot, Running::update, Running::view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
@@ -39525,28 +39615,27 @@ mod tests {
         Ok(())
     }
 
-    /// M9x CI item I6 (M9-175): the Number input's Widget Info says how
-    /// iced_aw lays its step buttons out, which the theme does not state:
-    /// side by side ("+" "-") where the field's top, bottom or right padding
-    /// is under iced_aw's own 5, one over the other ("▲" "▼") otherwise
-    /// (iced_aw 0.14.1 `src/widget/number_input.rs:38`, `:544-563`): under
-    /// macos-tahoe a side of `input_padding` is under 5, under windows-11 none
-    /// of the three is.
+    /// M9x CI item I6 (M9-175): the Number input's Widget Info says where
+    /// its step buttons stand where the theme does not state it, and says
+    /// nothing of it where `input.step_column` does.
     #[test]
     fn the_number_inputs_info_says_how_its_steppers_are_laid_out() {
         let Some(number) = elements::element("basic.number_input.field") else {
             panic!("basic.number_input.field is not in the list");
         };
-        for (preset, layout) in [
-            ("macos-tahoe", "side by side"),
-            ("windows-11", "one over the other"),
+        for (preset, stated) in [
+            ("macos-tahoe", false),
+            ("windows-11", false),
+            ("kde-breeze", true),
         ] {
             let state = loaded(preset, false);
+            assert_eq!(state.shown().input.step_column.is_some(), stated);
             let lines = iced_not_themeable(&state, number);
-            assert!(
+            assert_eq!(
                 lines
                     .iter()
-                    .any(|l| l.starts_with("step buttons") && l.contains(layout)),
+                    .any(|l| l.starts_with("step buttons") && l.contains("one over the other")),
+                !stated,
                 "{preset}: {lines:?}"
             );
         }
@@ -41849,6 +41938,7 @@ mod tests {
         ("Sidebar", &["styles::aw::sidebar"]),
         ("Spinner", &["styles::aw::spinner"]),
         ("SelectionList", &["styles::aw::selection_list"]),
+        ("NumberInput", &["styles::text_input"]),
     ];
 
     /// The widget functions a page draws a widget through, and the style
@@ -41862,7 +41952,8 @@ mod tests {
     /// iced's in `styles::checkbox_over`, `styles::checkbox`'s colours);
     /// the showcase's tooltips, all built by [`showcase_tooltip`], with
     /// `styles::tooltip`; the text fields, through [`themed_text_field`] (the
-    /// connector's `TextField`, or iced's field), with `styles::text_input`;
+    /// connector's `TextField`, or iced's field), with `styles::text_input`,
+    /// and iced_aw's number input, through `widgets::number_arrows`, too;
     /// the text areas, through [`themed_text_area`] (the connector's
     /// `TextArea`, or iced's editor), with `styles::text_editor`.
     const DRAWN_THROUGH: &[(&str, &str)] = &[
@@ -41871,6 +41962,7 @@ mod tests {
         ("themed_checkbox", "styles::checkbox"),
         ("showcase_tooltip", "styles::tooltip"),
         ("themed_text_field", "styles::text_input"),
+        ("number_arrows", "styles::text_input"),
         ("themed_text_area", "styles::text_editor"),
         ("themed_slider", "styles::slider"),
         ("themed_slider", "styles::vertical_slider"),

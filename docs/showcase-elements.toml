@@ -1653,7 +1653,7 @@ sample = { mark = "glyph" }
 # --- Column 3: Number input -------------------------------------------------------------------
 
 # The field and its text only: the step buttons are drawn differently by each toolkit (gpui's
-# NumberInput, iced_aw's NumberInput, egui's DragValue, which has none), so no part of them is
+# NumberInput, iced's NumberField, egui's DragValue, which has none), so no part of them is
 # shared.
 [[element]]
 id = "basic.number_input.heading"

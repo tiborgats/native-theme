@@ -569,6 +569,7 @@ pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, home: &'static str, turn: 
 pub struct Checkbox<'a, M, R>;   // new(r, label: impl Into<El>, Checked), on_toggle_maybe(Option<impl Fn(bool) -> M>), backdrop(Color), id();  enum Checked { Off, On, Mixed }
 pub struct Radio<'a, M, R>;      // new(r, label: impl Into<El>, selected: bool), on_press_maybe(), backdrop(Color), id()
 pub fn expander_arrow<'a>(r, expanded: bool, hovered: bool) -> Mapped<El<'a>>;
+pub struct NumberField<'a, T, M, R>;   // new(r, value: T, range: RangeInclusive<T>, on_change: impl Fn(T) -> M), step(T), decimals(u8), enabled(bool), width(), placeholder(), id(), font()
 pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) -> Mapped<El<'a>>;   // feature `iced_aw`
 ```
 
@@ -590,7 +591,11 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
 - The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
   unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application
   says it, since iced's button tells its content no status.
-- **A number input's arrows** (K46). iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
+- **A number field** (K161, K174, K243, K246). `NumberField` is `TextField`'s field of a number with our own two step buttons in
+  `input.step_column`; iced_aw's input cannot take Breeze's behaviour. It steps at the press and by `timings.spin_repeat_delay_ms`
+  and `spin_repeat_interval_ms`, by the keys and, where `input.wheel_steps` says so, by the wheel's summed parts; a step selects the
+  number, an arrow and the wheel give the focus. The arrows and their column are the code `number_arrows` draws with.
+- **iced_aw's number input's arrows** (K46), for an application that has one. iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
   gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at `input.step_arrow`'s size and stroke (`combo_box.chevron`'s where unstated), at its two buttons' places, read
   from its layout, each in `input.step_arrow`'s colour for its own button's state by that arrow's fades (K203), in the field's text colour by state where the theme leaves it unstated. It sets the field's
   style itself (`styles::text_input`, replacing an application's), so that the field's line fades as a text field's (K194).
@@ -790,7 +795,7 @@ a breadcrumb the README names the parts, which an application hands to `part_box
   `styles::aw::color_picker` has `popover.panel`'s fill, line and corners, its bars in `input.field`'s line.
   `styles::aw::time_picker` has the panel, and its
   hand and numbers in `colors.selection` and the text's colour. KDE has no clock face: its time picker is two fields for
-  numbers, and the README says that an application builds that from `NumberInput`. iced_aw draws the buttons inside the pickers itself,
+  numbers, and the README says that an application builds that from two `NumberField`s. iced_aw draws the buttons inside the pickers itself,
   in iced's palette (O8).
 - `SlideBar` has no style, only public fields, so `widgets::slide_bar(r, bar)` sets them from `slider.*`.
 - A label for a key has no KDE counterpart (K124), and iced has none.

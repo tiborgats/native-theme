@@ -7,11 +7,11 @@ use iced_core::renderer;
 use iced_core::text;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Padding, Pixels, Rectangle, Shell, Size, Theme, Vector,
-    Widget, keyboard, mouse, overlay, svg, touch, window,
+    Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
+    keyboard, mouse, overlay, svg, touch, window,
 };
 use iced_widget::text_input;
-use native_theme::{ResolvedTheme, TextStated, WidgetState};
+use native_theme::{ResolvedTheme, WidgetState};
 
 use super::drop_down::{
     DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, moved,
@@ -98,18 +98,7 @@ where
             Some(column) => base.right(base.right + column),
             None => base,
         };
-        let mut field = TextField::new(r, "", value)?.padding(padding);
-        if label.stated.contains(TextStated::SIZE_PX) {
-            let own = crate::stated_line(&label)
-                .unwrap_or(label.size_px * r.typography.line_height_multiplier);
-            let line = match r.input.field(WidgetState::NONE).min_size {
-                [_, Some(min)] => own.max(min - padding.top - padding.bottom),
-                [_, None] => own,
-            };
-            field = field
-                .size(Pixels(label.size_px))
-                .line_height(text::LineHeight::Absolute(Pixels(line)));
-        }
+        let field = TextField::new(r, "", value)?.in_theme_text(r, padding);
         Ok(Self {
             selected: texts.iter().position(|text| text == value),
             texts,

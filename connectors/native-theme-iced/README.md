@@ -254,8 +254,29 @@ let controls: Column<'_, Message> = column![
   `expander.arrow_side` and coloured as `expander.arrow` states it at rest
   and, where the application says the header is hovered, under the
   pointer (the renderer's own chevron where the theme states no arrow).
-- `widgets::number_arrows` (feature `iced_aw`) — `iced_aw`'s `NumberInput`
-  in the theme's field, fading as `input.field`'s fades state, with
+- `widgets::NumberField` — the number field: one of Rust's integers or
+  floats (`widgets::FieldNumber`), written with `decimals` where that is
+  asked for, in `widgets::TextField`'s field, with `marks.arrow` up over
+  down in `input.step_column`, each in `input.step_arrow`'s colour for its
+  button's state, fading as that states (where the theme states no column, as
+  wide as the arrow at the field's padding; no arrow, the renderer's
+  chevrons). As wide as its range needs unless `width` says otherwise, and
+  from right to left the column at its left. An arrow steps at the press and
+  while it is held by `timings.spin_repeat_delay_ms` and
+  `timings.spin_repeat_interval_ms` (once where either is unstated); Up and
+  Down step by one, Page Up and Page Down by ten, Control makes a step ten;
+  the wheel steps where `input.wheel_steps` says so, its parts summed, and
+  under `window_scale` takes the focus from another widget. A step selects
+  the number. A number of the range is sent as it is typed; any other text
+  stays in the field and changes nothing until Enter or the loss of the
+  focus, which bring a number into the range and put the last one back for
+  anything else.
+- `widgets::number_arrows` (feature `iced_aw`) — for an application that has
+  `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
+  `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
+  from an arrow or the wheel, select the number it stepped to, step by Page
+  Up and Page Down or hold a text on the way to a number of its range. It is
+  drawn in the theme's field, fading as `input.field`'s fades state, with
   `marks.arrow` up and down at its step buttons, in place of its font's
   letters: in `input.step_arrow`'s colour for the button at rest, under the
   pointer, pressed and unable to step, fading as that states, or in the
@@ -1092,7 +1113,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the
   step buttons' places whether they show or not: do not call
-  `ignore_buttons(true)` on a number input drawn with `number_arrows`;
+  `ignore_buttons(true)` on a number input drawn with `number_arrows`.
+  A held key steps a `widgets::NumberField` at each of the keyboard's own
+  repeats, where Qt steps every 30 ms by a timer of its own; a number is read
+  and written with a point, not in the locale's form; without `window_scale`
+  a focus the wheel gives leaves another widget's in place.
   iced's `ComboBox` does not expose `Focusable` to `focus_ring` and its
   `PickList` has no disabled state, so the theme's ring round an editable
   combo box and a disabled drop-down reach only `widgets::ComboBox` and
@@ -1225,8 +1250,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     of one child does not).
 
   KDE has no clock face: its time picker is two number fields, which an
-  application builds from two `NumberInput`s
-  (`widgets::number_arrows`). `SlideBar` has no style and no status: it looks
+  application builds from two `widgets::NumberField`s. `SlideBar` has no style and no status: it looks
   the same at rest, under the pointer and held.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
@@ -1235,7 +1259,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   13.5 pt, not at 7 and 10). The connector's stand on Breeze's row under
   `window_scale`: `TextLine`, the label an application gives a button, a
   tab, a segment, a row or a header, and each line of a `Tooltip`;
-  `TextField`'s and `ComboBox`'s text and placeholder by
+  `TextField`'s, `NumberField`'s and `ComboBox`'s text and placeholder by
   `input.text_box_height`; `DropDown`'s label and the rows of both lists, a
   menu's rows and headings, a dialog's and a group box's title and a
   progress bar's text by their style's `centre_baseline`. They do so in

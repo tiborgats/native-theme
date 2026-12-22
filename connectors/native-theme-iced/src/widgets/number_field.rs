@@ -1,0 +1,943 @@
+//! [`NumberField`]: the platform's spin box, a [`TextField`] of a number
+//! with two step buttons at its end.
+
+use std::ops::RangeInclusive;
+
+use iced_core::layout::{self, Layout};
+use iced_core::text::{self, Paragraph as _, paragraph};
+use iced_core::time::{Duration, Instant};
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Widget,
+    alignment, keyboard, mouse, renderer, svg, touch, window,
+};
+use iced_widget::text_input::{self, cursor};
+use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
+
+pub use self::numbers::FieldNumber;
+use self::numbers::Numbers;
+use super::steps::{StepArrows, StepColumn};
+use super::text_field::{TextField, input_of, state_mut, state_of};
+use crate::Mapped;
+use crate::fade::Fades;
+use crate::focus_ring::FocusRing;
+use crate::opacity::ink;
+
+mod numbers;
+#[cfg(test)]
+mod tests;
+
+/// The steps of Page Up and Page Down, and of every other step while
+/// Control is held, as Qt counts them (qtbase v6.12.1
+/// `src/widgets/widgets/qabstractspinbox.cpp`).
+const LONG: u32 = 10;
+
+/// How many parts a wheel's notch has: what a wheel sends is summed in
+/// them until it makes a notch (`QWheelEvent::angleDelta`).
+const NOTCH: f32 = 120.0;
+
+/// How many logical pixels of a touchpad's scroll are one notch: Qt counts
+/// 12 of a notch's 120 parts for each (qtwayland v6.12.1
+/// `qwaylandinputdevice.cpp`).
+const NOTCH_PIXELS: f32 = 10.0;
+
+/// The room between the widest number and the step column: 2 for the caret
+/// and the 2 a line edit keeps beside its text, what Qt's spin box asks for
+/// (qtbase v6.12.1 `qabstractspinbox.cpp`, `qlineedit.cpp`), which makes
+/// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161).
+const TEXT_ROOM: f32 = 4.0;
+
+/// How many characters of a range's ends the width is made for, Qt's
+/// (qtbase v6.12.1 `qspinbox.cpp`).
+const WIDEST: usize = 18;
+
+/// A number field in the theme's look, KDE's spin box: a [`TextField`] of a
+/// number, and at its end two step buttons, up over down, in
+/// `input.step_column`, their arrows `marks.arrow` at `input.step_arrow`'s
+/// size, stroke and colours, each state's fading as the theme says. Where
+/// the theme states no column it is as wide as the arrow, at the field's own
+/// padding; without an arrow the renderer's chevrons stand there.
+///
+/// A step moves the number by [`Self::step`], no further than the range's
+/// end, and selects it. A step is:
+///
+/// - a press on an arrow, at once, and again while it is held after
+///   `timings.spin_repeat_delay_ms` and then every
+///   `timings.spin_repeat_interval_ms`; one step a press where the theme
+///   leaves either unstated;
+/// - Up and Down, and ten of them Page Up and Page Down, with each repeat of
+///   the keyboard;
+/// - a notch of the wheel over the field, where `input.wheel_steps` is
+///   true, the parts of a notch summed; the field keeps the wheel at the
+///   range's end too, and a disabled one hands it on.
+///
+/// With Control a step of the arrows, Up, Down and the wheel is ten. A press
+/// on an arrow and the wheel give the field the focus; a focus from another
+/// widget selects the number.
+///
+/// A number typed is the value as soon as it lies in the range. What is no
+/// number yet, or lies outside, stays in the field and changes nothing until
+/// Enter or the loss of the focus, which take a number into the range and
+/// put the last one back for any other text. Enter goes on to the window. A
+/// number is read and written as Rust does, with a point.
+///
+/// The wheel takes the focus from another widget where [`crate::window_scale`]
+/// is round both, which also tells the field how far a touchpad scrolled.
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// text and svgs.
+pub struct NumberField<'a, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    field: TextField<'a, Typed, Renderer>,
+    value: T,
+    range: RangeInclusive<T>,
+    step: T,
+    decimals: Option<usize>,
+    on_change: Box<dyn Fn(T) -> Message + 'a>,
+    enabled: bool,
+    width: Length,
+    font: Option<Renderer::Font>,
+    look: Look,
+}
+
+/// What a [`NumberField`] reads from the theme beside its [`TextField`]'s.
+struct Look {
+    arrows: StepArrows,
+    /// `input.step_column`.
+    column: Option<StepColumn>,
+    /// The arrow's stated size, for the chevrons and their column where the
+    /// theme draws no arrow.
+    arrow_size: Option<f32>,
+    /// The text's size, where the theme states it.
+    text_size: Option<f32>,
+    /// The field's padding before its text and after it.
+    padding: [f32; 2],
+    rtl: bool,
+    /// The wait before a held arrow's second step and the one before each
+    /// further, where the theme states both.
+    repeat: Option<[Duration; 2]>,
+    /// `input.wheel_steps`.
+    wheel: bool,
+}
+
+/// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
+#[derive(Clone)]
+struct Typed(String);
+
+impl<'a, T, Message, Renderer> NumberField<'a, T, Message, Renderer>
+where
+    T: FieldNumber,
+    Renderer: text::Renderer + 'a,
+{
+    /// A field of the theme `r` showing `value`, a number of `range`, which
+    /// sends `on_change` of each new one; its step 1. An end of the range
+    /// that is not finite is the last number `T` holds.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the field, its caret or
+    /// its focus ring in a form iced cannot draw.
+    pub fn new(
+        r: &ResolvedTheme,
+        value: T,
+        range: RangeInclusive<T>,
+        on_change: impl Fn(T) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let padding = crate::input_padding(r)?;
+        let rtl = r.context.direction == Direction::Rtl;
+        let label = r.input.text(WidgetState::NONE);
+        let arrow_size = [
+            r.input.step_arrow(WidgetState::NONE),
+            r.combo_box.chevron(WidgetState::NONE),
+        ]
+        .into_iter()
+        .find(|arrow| arrow.stated.contains(IconStated::SIZE))
+        .map(|arrow| arrow.size)
+        .filter(|size| size.is_finite() && *size > 0.0);
+        let timings = &r.timings;
+        let ms = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(ms.into()));
+        Ok(Self {
+            field: TextField::new(r, "", "")?.in_theme_text(r, padding),
+            value,
+            range,
+            step: T::ONE,
+            decimals: None,
+            on_change: Box::new(on_change),
+            enabled: true,
+            width: Length::Shrink,
+            font: None,
+            look: Look {
+                arrows: StepArrows::of(r),
+                column: StepColumn::of(r),
+                arrow_size,
+                text_size: super::drop_down::text_size(&label),
+                padding: if rtl {
+                    [padding.right, padding.left]
+                } else {
+                    [padding.left, padding.right]
+                },
+                rtl,
+                repeat: ms(timings.spin_repeat_delay_ms)
+                    .zip(ms(timings.spin_repeat_interval_ms))
+                    .map(|(delay, interval)| [delay, interval]),
+                wheel: r.input.wheel_steps == Some(true),
+            },
+        })
+    }
+
+    /// The step, above zero; a field with another takes typed numbers only.
+    #[must_use]
+    pub fn step(mut self, step: T) -> Self {
+        self.step = step;
+        self
+    }
+
+    /// How many digits stand after the point, as `QDoubleSpinBox::decimals`
+    /// says: a number is rounded to them. Unset, a number is written as `T`
+    /// writes itself; a whole number has none either way.
+    #[must_use]
+    pub fn decimals(mut self, decimals: u8) -> Self {
+        self.decimals = Some(decimals.into());
+        self
+    }
+
+    /// Whether the field takes input; a disabled one is drawn so.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// The field's width; unset, as wide as the range's wider end needs.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// The text shown while the field is empty.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: &str) -> Self {
+        self.field = self.field.with_placeholder(placeholder);
+        self
+    }
+
+    /// The field's id, by which iced's focus and text operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.field = self.field.id(id);
+        self
+    }
+
+    /// The text's font; the renderer's default where unset.
+    #[must_use]
+    pub fn font(mut self, font: Renderer::Font) -> Self {
+        self.field = self.field.font(font);
+        self.font = Some(font);
+        self
+    }
+
+    /// The field as a widget, with its settings in place.
+    fn built(self) -> Number<'a, T, Message, Renderer> {
+        let numbers = Numbers::new(self.range.into_inner(), self.step, self.decimals);
+        let mut field = self.field;
+        if self.enabled {
+            field = field.on_input(Typed);
+        }
+        field.set_value(&numbers.text(self.value));
+        Number {
+            field,
+            value: self.value,
+            numbers,
+            on_change: self.on_change,
+            enabled: self.enabled,
+            width: self.width,
+            font: self.font,
+            look: self.look,
+        }
+    }
+}
+
+/// A [`NumberField`] with its settings in place.
+struct Number<'a, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    field: TextField<'a, Typed, Renderer>,
+    value: T,
+    numbers: Numbers<T>,
+    on_change: Box<dyn Fn(T) -> Message + 'a>,
+    enabled: bool,
+    width: Length,
+    font: Option<Renderer::Font>,
+    look: Look,
+}
+
+/// An arrow held down.
+#[derive(Clone, Copy)]
+struct Hold {
+    up: bool,
+    /// When it steps again; `None` until the first frame after its step.
+    due: Option<Instant>,
+}
+
+/// The number field's own state; the text field's is its child's.
+struct State<P: text::Paragraph> {
+    /// The value's text as last shown or sent: an application that shows
+    /// another has changed the value, and what was typed is dropped.
+    last: String,
+    /// What was typed since, until it is taken.
+    draft: Option<String>,
+    held: Option<Hold>,
+    /// The parts of a notch ([`NOTCH`]) the wheel has sent since its last
+    /// step.
+    wheel: f32,
+    modifiers: keyboard::Modifiers,
+    /// Whether the field held the focus after the last event.
+    focused: bool,
+    /// What the last redraw request showed of the two arrows.
+    shown: Option<[WidgetState; 2]>,
+    arrows: [Fades; 2],
+    /// The range's ends, as wide as the field is made.
+    ends: [paragraph::Plain<P>; 2],
+}
+
+/// `tree`'s own state and its field's tree.
+fn parts<P: text::Paragraph + 'static>(tree: &mut Tree) -> Option<(&mut State<P>, &mut Tree)> {
+    let tree::State::Some(state) = &mut tree.state else {
+        return None;
+    };
+    Some((
+        state.downcast_mut::<State<P>>()?,
+        tree.children.first_mut()?,
+    ))
+}
+
+/// The state of iced's input in `field`, a [`TextField`]'s tree.
+fn input_mut<P: text::Paragraph + 'static>(field: &mut Tree) -> Option<&mut text_input::State<P>> {
+    field
+        .children
+        .first_mut()
+        .and_then(state_mut::<text_input::State<P>>)
+}
+
+/// Whether the [`TextField`] in `field` holds the focus.
+fn is_focused<P: text::Paragraph + 'static>(field: &Tree) -> bool {
+    input_of::<P>(field).is_some_and(|(focused, _)| focused)
+}
+
+/// Gives the [`TextField`] in `field` the focus, where it lacks it.
+fn give_focus<P: text::Paragraph + 'static>(field: &mut Tree) {
+    if let Some(input) = input_mut::<P>(field)
+        && !input.is_focused()
+    {
+        input.focus();
+    }
+}
+
+fn select_all<P: text::Paragraph + 'static>(field: &mut Tree) {
+    if let Some(input) = input_mut::<P>(field) {
+        input.select_all();
+    }
+}
+
+/// The step button at the pointer, up's index first.
+fn button_at(buttons: [Rectangle; 2], cursor: mouse::Cursor) -> Option<usize> {
+    buttons.iter().position(|button| cursor.is_over(*button))
+}
+
+impl<'a, T, Message, Renderer> Number<'a, T, Message, Renderer>
+where
+    T: FieldNumber,
+    Renderer: text::Renderer + 'a,
+{
+    /// The size the chevrons and their column have where the theme states
+    /// neither.
+    fn text_size(&self, renderer: &Renderer) -> f32 {
+        self.look
+            .text_size
+            .unwrap_or_else(|| renderer.default_size().0)
+    }
+
+    /// The step buttons' column: the theme's, else as wide as its arrow, or
+    /// the chevron, beside the field's own padding.
+    fn column(&self, renderer: &Renderer) -> StepColumn {
+        self.look.column.unwrap_or_else(|| {
+            let width = self
+                .look
+                .arrow_size
+                .unwrap_or_else(|| self.text_size(renderer));
+            let [_, after] = self.look.padding;
+            StepColumn::in_field(after, width, self.look.rtl)
+        })
+    }
+
+    /// Whether each button steps, up's first.
+    fn steps(&self) -> [bool; 2] {
+        [true, false].map(|up| self.enabled && self.numbers.steps(self.value, up))
+    }
+
+    /// The state each button is in with the pointer at `over` and `held`
+    /// down.
+    fn button_states(&self, held: Option<Hold>, over: Option<usize>) -> [WidgetState; 2] {
+        let [up, down] = self.steps();
+        [(0, up), (1, down)].map(|(index, steps)| {
+            if !steps {
+                return WidgetState::DISABLED;
+            }
+            let mut state = WidgetState::NONE;
+            if over == Some(index) {
+                state |= WidgetState::HOVER;
+            }
+            if held.is_some_and(|held| held.up == (index == 0)) {
+                state |= WidgetState::PRESSED;
+            }
+            state
+        })
+    }
+
+    /// Makes `value` the field's and shows it, in place of what was typed;
+    /// sends it where it is another.
+    fn set(
+        &mut self,
+        value: T,
+        state: &mut State<Renderer::Paragraph>,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        state.draft = None;
+        state.last = self.numbers.text(value);
+        self.field.set_value(&state.last);
+        if value != self.value && value.is_finite() {
+            self.value = value;
+            shell.publish((self.on_change)(value));
+        }
+        shell.invalidate_layout();
+        shell.request_redraw();
+    }
+
+    /// The number what was typed leaves: it brought into the range, or the
+    /// last one where it is none; and whether it was one of the range.
+    fn taken(&self, draft: Option<&str>) -> (T, bool) {
+        match draft.map(|draft| self.numbers.read(draft)) {
+            None => (self.value, true),
+            Some(None) => (self.value, false),
+            Some(Some(number)) => (self.numbers.clamped(number), self.numbers.holds(number)),
+        }
+    }
+
+    /// Takes what was typed.
+    fn take(&mut self, state: &mut State<Renderer::Paragraph>, shell: &mut Shell<'_, Message>) {
+        if let Some(draft) = &state.draft {
+            let (value, _) = self.taken(Some(draft));
+            self.set(value, state, shell);
+        }
+    }
+
+    /// Moves the number by `count` steps and selects it, after taking what
+    /// was typed; text that was no number of the range is only taken, as Qt
+    /// does. Whether it could step that way.
+    fn step(
+        &mut self,
+        up: bool,
+        count: u32,
+        state: &mut State<Renderer::Paragraph>,
+        field: &mut Tree,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let [ups, downs] = self.steps();
+        if !(if up { ups } else { downs }) {
+            return false;
+        }
+        let (value, held) = self.taken(state.draft.as_deref());
+        let value = if held {
+            self.numbers.moved(value, up, count)
+        } else {
+            value
+        };
+        self.set(value, state, shell);
+        select_all::<Renderer::Paragraph>(field);
+        true
+    }
+
+    /// The step `event` asks for while the field holds the focus: up or
+    /// not, and how many.
+    fn key_step(event: &Event) -> Option<(bool, u32)> {
+        use keyboard::key::Named;
+        // The key as the keyboard's locks leave it: with Num Lock on, the
+        // keypad's 8 is an 8, not Up.
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            modified_key: keyboard::Key::Named(named),
+            modifiers,
+            ..
+        }) = event
+        else {
+            return None;
+        };
+        let short = if modifiers.command() { LONG } else { 1 };
+        match named {
+            Named::ArrowUp => Some((true, short)),
+            Named::ArrowDown => Some((false, short)),
+            Named::PageUp => Some((true, LONG)),
+            Named::PageDown => Some((false, LONG)),
+            _ => None,
+        }
+    }
+
+    /// What an arrow, a key or the wheel does in an enabled field; whether
+    /// the event was one of theirs, which the text field then does not see.
+    fn act(
+        &mut self,
+        event: &Event,
+        over: Option<usize>,
+        on_field: bool,
+        state: &mut State<Renderer::Paragraph>,
+        field: &mut Tree,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let short = if state.modifiers.command() { LONG } else { 1 };
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                let Some(index) = over else {
+                    return false;
+                };
+                let up = index == 0;
+                give_focus::<Renderer::Paragraph>(field);
+                // An arrow that cannot step leaves the press to what is
+                // round the field, as Qt does.
+                if self.step(up, short, state, field, shell) {
+                    state.held = Some(Hold { up, due: None });
+                    shell.capture_event();
+                }
+                shell.request_redraw();
+                true
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta }) if on_field && self.look.wheel => {
+                let parts = match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => y * NOTCH,
+                    mouse::ScrollDelta::Pixels { y, .. } => {
+                        y / crate::scale::current() * (NOTCH / NOTCH_PIXELS)
+                    }
+                };
+                if parts.is_finite() {
+                    state.wheel += parts;
+                }
+                let notches = (state.wheel / NOTCH).trunc();
+                state.wheel -= notches * NOTCH;
+                give_focus::<Renderer::Paragraph>(field);
+                let count = (notches.abs() as u32).saturating_mul(short);
+                if count > 0 {
+                    self.step(notches > 0.0, count, state, field, shell);
+                }
+                shell.capture_event();
+                shell.request_redraw();
+                true
+            }
+            _ => {
+                let Some((up, count)) = Self::key_step(event) else {
+                    return false;
+                };
+                if !is_focused::<Renderer::Paragraph>(field) {
+                    return false;
+                }
+                self.step(up, count, state, field, shell);
+                shell.capture_event();
+                true
+            }
+        }
+    }
+
+    /// Follows a held arrow: its next step when that is due, the other
+    /// arrow where the pointer went onto that, and its end where it left
+    /// both, or the button was let go of.
+    fn follow(
+        &mut self,
+        event: &Event,
+        over: Option<usize>,
+        state: &mut State<Renderer::Paragraph>,
+        field: &mut Tree,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Some(held) = state.held else {
+            return;
+        };
+        let over = over.map(|index| index == 0);
+        let count = if state.modifiers.command() { LONG } else { 1 };
+        match event {
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+            | Event::Window(window::Event::Unfocused) => state.held = None,
+            _ if over.is_none() => state.held = None,
+            _ if over != Some(held.up) => {
+                let up = !held.up;
+                let stepped = self.step(up, count, state, field, shell);
+                state.held = stepped.then_some(Hold { up, due: None });
+            }
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let Some([delay, interval]) = self.look.repeat else {
+                    return;
+                };
+                let next = match held.due {
+                    None => now.checked_add(delay),
+                    Some(due) if *now < due => Some(due),
+                    Some(due) => {
+                        if !self.step(held.up, count, state, field, shell) {
+                            state.held = None;
+                            return;
+                        }
+                        due.checked_add(interval)
+                            .filter(|next| next > now)
+                            .or_else(|| now.checked_add(interval))
+                    }
+                };
+                state.held = Some(Hold { due: next, ..held });
+                if let Some(next) = next {
+                    shell.request_redraw_at(next);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The width the range's wider end takes: its text and a space, and
+    /// beside it the field's padding, [`TEXT_ROOM`] and the step column.
+    fn natural(&self, ends: &mut [paragraph::Plain<Renderer::Paragraph>; 2], r: &Renderer) -> f32 {
+        let size = Pixels(self.text_size(r));
+        let font = self.font.unwrap_or_else(|| r.default_font());
+        let mut widest = 0.0_f32;
+        for (plain, end) in ends.iter_mut().zip(self.numbers.ends()) {
+            let mut content: String = self.numbers.text(end).chars().take(WIDEST).collect();
+            content.push(' ');
+            let _ = plain.update(text::Text {
+                content: content.as_str(),
+                bounds: Size::INFINITE,
+                size,
+                line_height: text::LineHeight::default(),
+                font,
+                align_x: text::Alignment::Default,
+                align_y: alignment::Vertical::Center,
+                shaping: text::Shaping::Advanced,
+                wrapping: text::Wrapping::None,
+            });
+            widest = widest.max(plain.raw().min_width());
+        }
+        let [before, _] = self.look.padding;
+        before + widest.round() + TEXT_ROOM + self.column(r).taken()
+    }
+}
+
+/// Hands what `inner`, a text field's shell, was asked on to `shell`, but
+/// its messages.
+fn hand_on<Message>(inner: &Shell<'_, Typed>, shell: &mut Shell<'_, Message>) {
+    if inner.is_event_captured() {
+        shell.capture_event();
+    }
+    if inner.is_layout_invalid() {
+        shell.invalidate_layout();
+    }
+    if inner.are_widgets_invalid() {
+        shell.invalidate_widgets();
+    }
+    shell.request_redraw_at(inner.redraw_request());
+    shell.request_input_method(inner.input_method());
+}
+
+impl<'a, T, Message, Renderer> Widget<Message, Theme, Renderer> for Number<'a, T, Message, Renderer>
+where
+    T: FieldNumber,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State<Renderer::Paragraph>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::<Renderer::Paragraph> {
+            last: self.numbers.text(self.value),
+            draft: None,
+            held: None,
+            wheel: 0.0,
+            modifiers: keyboard::Modifiers::default(),
+            focused: false,
+            shown: None,
+            arrows: Default::default(),
+            ends: Default::default(),
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(
+            &self.field as &dyn Widget<Typed, Theme, Renderer>,
+        )]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let field: &dyn Widget<Typed, Theme, Renderer> = &self.field;
+        tree.diff_children(&[field]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, Length::Shrink)
+    }
+
+    /// The text field, its text cut where the step column starts. A value
+    /// the application changed takes the place of what was typed; else what
+    /// was typed stays shown.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some((state, field)) = parts::<Renderer::Paragraph>(tree) else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let own = self.numbers.text(self.value);
+        if state.last != own {
+            state.last = own;
+            state.draft = None;
+        }
+        if !self.enabled {
+            state.draft = None;
+            state.held = None;
+        }
+        if let Some(draft) = &state.draft {
+            self.field.set_value(draft);
+        }
+        let width = match self.width {
+            Length::Shrink => Length::Fixed(self.natural(&mut state.ends, renderer)),
+            width => width,
+        };
+        let limits = limits.width(width);
+        let node = Widget::layout(&mut self.field, field, renderer, &limits);
+        let node = self.column(renderer).clear_of(&node);
+        layout::Node::with_children(node.size(), vec![node])
+    }
+
+    /// The text field's; a focus it gives selects the number, as Qt's Tab
+    /// does.
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let (Some(field), Some(at)) = (tree.children.first_mut(), layout.children().next()) else {
+            return;
+        };
+        let before = is_focused::<Renderer::Paragraph>(field);
+        Widget::operate(&mut self.field, field, at, renderer, operation);
+        let shown = self.field.value();
+        // A dialog that gives the focus back puts the caret where it was.
+        let at_end = |cursor: cursor::Cursor| matches!(cursor.state(shown), cursor::State::Index(at) if at == shown.len());
+        if !before
+            && let Some((true, cursor)) = input_of::<Renderer::Paragraph>(field)
+            && at_end(cursor)
+        {
+            select_all::<Renderer::Paragraph>(field);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(at) = layout.children().next() else {
+            return;
+        };
+        let Some((state, field)) = parts::<Renderer::Paragraph>(tree) else {
+            return;
+        };
+        let bounds = layout.bounds();
+        let over = button_at(self.column(renderer).buttons(bounds), cursor);
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            state.modifiers = *modifiers;
+        }
+        let taken = self.enabled
+            && !shell.is_event_captured()
+            && self.act(event, over, cursor.is_over(bounds), state, field, shell);
+        if !taken {
+            let captured = shell.is_event_captured();
+            // iced's text input takes the focus from a press disabled too.
+            let pointer = if self.enabled {
+                cursor
+            } else {
+                mouse::Cursor::Unavailable
+            };
+            let mut typed = Vec::new();
+            let mut inner = Shell::new(&mut typed);
+            Widget::update(
+                &mut self.field,
+                field,
+                event,
+                at,
+                pointer,
+                renderer,
+                clipboard,
+                &mut inner,
+                viewport,
+            );
+            hand_on(&inner, shell);
+            if let Some(Typed(text)) = typed.pop() {
+                self.field.set_value(&text);
+                let number = self.numbers.read(&text);
+                state.draft = Some(text);
+                if let Some(number) = number.filter(|number| self.numbers.holds(*number))
+                    && number != self.value
+                {
+                    state.last = self.numbers.text(number);
+                    self.value = number;
+                    shell.publish((self.on_change)(number));
+                }
+                shell.invalidate_layout();
+                shell.request_redraw();
+            }
+            let enter = matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Enter),
+                    ..
+                })
+            );
+            if enter && !captured && self.enabled && is_focused::<Renderer::Paragraph>(field) {
+                self.take(state, shell);
+                select_all::<Renderer::Paragraph>(field);
+                shell.request_redraw();
+            }
+            self.follow(event, over, state, field, shell);
+        }
+        let focused = is_focused::<Renderer::Paragraph>(field);
+        let left = matches!(event, Event::Window(window::Event::Unfocused));
+        if state.focused && (!focused || left) {
+            self.take(state, shell);
+        }
+        state.focused = focused;
+
+        let shown = self.button_states(state.held, over);
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            state.shown = Some(shown);
+            self.look
+                .arrows
+                .frame(&mut state.arrows, shown, *now, shell);
+        } else if state.shown.is_some_and(|last| last != shown) {
+            shell.request_redraw();
+        }
+    }
+
+    /// The text field, then the arrows over it, each centred in its button.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let (Some(field), Some(at), Some(state)) = (
+            tree.children.first(),
+            layout.children().next(),
+            state_of::<State<Renderer::Paragraph>>(tree),
+        ) else {
+            return;
+        };
+        Widget::draw(
+            &self.field,
+            field,
+            renderer,
+            theme,
+            style,
+            at,
+            cursor,
+            viewport,
+        );
+        let buttons = self.column(renderer).buttons(layout.bounds());
+        let shown = state
+            .shown
+            .unwrap_or_else(|| self.button_states(None, None));
+        let text = ink(self.field.text_color(theme));
+        if self.look.arrows.marks.is_some() {
+            self.look
+                .arrows
+                .draw(renderer, buttons, &state.arrows, shown, text, *viewport);
+            return;
+        }
+        let size = Pixels(
+            self.look
+                .arrow_size
+                .unwrap_or_else(|| self.text_size(renderer)),
+        );
+        let icons = [Renderer::SCROLL_UP_ICON, Renderer::SCROLL_DOWN_ICON];
+        for (((icon, button), shown), fades) in
+            icons.iter().zip(buttons).zip(shown).zip(&state.arrows)
+        {
+            let paint = self.look.arrows.paint(fades, shown, text);
+            let color: Color = paint.color.unwrap_or(text);
+            renderer.fill_text(
+                text::Text {
+                    content: icon.to_string(),
+                    bounds: button.size(),
+                    size,
+                    line_height: text::LineHeight::default(),
+                    font: Renderer::ICON_FONT,
+                    align_x: text::Alignment::Center,
+                    align_y: alignment::Vertical::Center,
+                    shaping: text::Shaping::Basic,
+                    wrapping: text::Wrapping::None,
+                },
+                button.center(),
+                color,
+                *viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let buttons = self.column(renderer).buttons(layout.bounds());
+        if let Some(index) = button_at(buttons, cursor) {
+            return match self.steps().get(index) {
+                Some(true) => mouse::Interaction::Pointer,
+                _ => mouse::Interaction::default(),
+            };
+        }
+        match (tree.children.first(), layout.children().next()) {
+            (Some(field), Some(at)) => {
+                Widget::mouse_interaction(&self.field, field, at, cursor, viewport, renderer)
+            }
+            _ => mouse::Interaction::default(),
+        }
+    }
+}
+
+impl<'a, T, Message, Renderer> From<NumberField<'a, T, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    T: FieldNumber + 'a,
+    Message: 'a,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    /// The field, and round it while it holds the focus, the theme's ring,
+    /// as round a [`TextField`].
+    fn from(field: NumberField<'a, T, Message, Renderer>) -> Self {
+        let (ring, key_ring) = field.field.rings();
+        FocusRing::keyed(Element::new(field.built()), ring, key_ring).into()
+    }
+}

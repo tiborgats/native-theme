@@ -33,6 +33,7 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod mirrored;
+mod number_field;
 mod popover;
 mod progress_bar;
 mod row;
@@ -43,6 +44,7 @@ mod side_bar;
 #[cfg(test)]
 mod sizes;
 mod slider;
+mod steps;
 mod tab_bar;
 mod table;
 mod text_area;
@@ -78,11 +80,12 @@ pub use group_box::group_box;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
-#[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use mark::{MarkPaint, StepColors, StepColumn};
 pub use mark::{Turn, expander_arrow, mark};
+pub use number_field::{FieldNumber, NumberField};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -103,6 +106,8 @@ pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use steps::{StepColors, StepColumn};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
