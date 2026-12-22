@@ -949,9 +949,10 @@ fn a_menu_item_is_qt_s_height_and_its_odd_pixel_is_below() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K182: a tab's label states the font height, so a tab is Qt's
-/// max(font height + 8, 30) (measured, design run 5: 32 at 13.5 pt, where
-/// the text line + 8 is 33).
+/// kde-more.md K182, K252: a tab is Qt's max(font height + 8, 30) high
+/// (measured, design run 5: 32 at 13.5 pt, where the text line + 8 is 33)
+/// and its label stands on the text line (K173), its padding what the
+/// height leaves.
 #[test]
 fn a_tab_follows_the_font_height() -> TestResult {
     let rest = WidgetState::NONE;
@@ -964,8 +965,110 @@ fn a_tab_follows_the_font_height() -> TestResult {
         lines.push(line);
         heights.push((line + tab.padding.top + tab.padding.bottom).max(least));
     }
-    assert_eq!(lines, [17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 15.0]);
+    assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
     assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
+    Ok(())
+}
+
+/// kde-more.md K252 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/`, 128 readings of
+/// 128): at 7, 8, 9, 10, 11, 12, 13.5 and 14 pt a tab is H = max(30, F + 8) high, its label's box
+/// the text line L centred in it, and the focus line's row ceil((H + L) / 2) + 2 from the tab's
+/// top: the box's lower edge rounded down the page and the indicator's offset. The selected tab's
+/// box is the resting one's (S §2: its line takes no room), so its label lies where an unselected
+/// one's does, in Qt's text rectangle, the tab inset 8 and 4.
+#[test]
+fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
+    let readings = [
+        (7.0, 13.0, 30.0, 24.0),
+        (8.0, 15.0, 30.0, 25.0),
+        (9.0, 17.0, 30.0, 26.0),
+        (10.0, 18.0, 30.0, 26.0),
+        (11.0, 21.0, 30.0, 28.0),
+        (12.0, 22.0, 30.0, 28.0),
+        (13.5, 25.0, 32.0, 31.0),
+        (14.0, 26.0, 34.0, 32.0),
+    ];
+    let chosen = WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE;
+    for (points, text_line, high, row) in readings {
+        let theme = ui_at_points(points);
+        let rest = theme.tab.tab(WidgetState::NONE);
+        let line = theme.tab.label(WidgetState::NONE).line_height;
+        assert_eq!(line, text_line, "{points} pt: the label's line");
+        assert_eq!(
+            rest.padding.top + line + rest.padding.bottom,
+            high,
+            "{points} pt: the tab's height"
+        );
+        assert_eq!(
+            rest.padding.top + line / 2.0,
+            high / 2.0,
+            "{points} pt: the label's centre"
+        );
+        assert!(rest.min_size[1].is_some_and(|least| least <= high));
+        let selected = theme.tab.tab(chosen);
+        assert_eq!(selected.padding, rest.padding, "{points} pt");
+        assert_eq!((rest.padding.left, rest.padding.right), (8.0, 8.0));
+        let focus = selected.focus.ok_or("a focused tab states no line")?;
+        let lower = (rest.padding.top + line).ceil();
+        assert_eq!(
+            lower + focus.offset,
+            row,
+            "{points} pt: the focus line's row"
+        );
+    }
+    Ok(())
+}
+
+/// The light kde-breeze theme under the preset's UI face at `points` pt.
+fn ui_at_points(points: f32) -> ResolvedTheme {
+    light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            None,
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    })
+}
+
+/// kde-more.md K254 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/` section 3: 144 of
+/// 144 heights, 288 of 288 frames): a `QComboBox` is 12 more than
+/// max(ceil(`QFontMetricsF::height()`) + 2, 20), plain or editable, the float font height rounded
+/// up being the text line (K173); a
+/// plain one's frame is that less 2, drawn 1 inside it, which the field states by its line, its
+/// padding round the label's line and its least height; an editable one's frame is the whole
+/// widget, `edit_height`.
+#[test]
+fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
+    let readings = [
+        (7.0, 13.0, 32.0),
+        (8.0, 15.0, 32.0),
+        (9.0, 17.0, 32.0),
+        (10.0, 18.0, 32.0),
+        (10.5, 20.0, 34.0),
+        (11.0, 21.0, 35.0),
+        (12.0, 22.0, 36.0),
+        (13.5, 25.0, 39.0),
+        (14.0, 26.0, 40.0),
+    ];
+    for (points, text_line, high) in readings {
+        let theme = ui_at_points(points);
+        let combo_box = &theme.combo_box;
+        let line = combo_box.label(WidgetState::NONE).line_height;
+        assert_eq!(line, text_line, "{points} pt: the label's line");
+        let field = combo_box.field(WidgetState::NONE);
+        let stroke = uniform_width(&field.stroke).ok_or("the field's line is not uniform")?;
+        let least = field.min_size[1].ok_or("the field states no least height")?;
+        let frame = (2.0 * stroke + field.padding.top + line + field.padding.bottom).max(least);
+        assert_eq!(frame, high - 2.0, "{points} pt: the plain frame");
+        assert_eq!(
+            combo_box.edit_height,
+            Some(high),
+            "{points} pt: the editable frame"
+        );
+    }
     Ok(())
 }
 

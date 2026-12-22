@@ -3088,7 +3088,8 @@ const TAB_ITEM_GAP: f32 = 0.0;
 // TabBar_TabMarginHeight = 4
 const TAB_PADDING_HORIZONTAL: f32 = 8.0;
 
-/// A tab's padding above and below.
+/// The inset of a tab's text rectangle above and below; the tab's padding is
+/// what centring the label in it leaves (kde-more.md K252).
 // `tab.border.padding.top`: kde.md U66: `TabBar_TabMarginHeight` 4 (breezemetrics.h:129,
 // breezestyle.cpp:824 at breeze v6.8.2)
 const TAB_PADDING_VERTICAL: f32 = 4.0;
@@ -3366,8 +3367,22 @@ const DIALOG_BORDER_WIDTH: f32 = 1.0;
 /// A combo box's least height.
 // `combo_box.min_height`: kde.md U80: the arrow's 20 + 2 x 6 = 32 is the widget, the frame is
 // drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670 at breeze v6.8.2; measured,
-// rows 1..30 of 32)
+// rows 1..30 of 32); kde-more.md K254 (measured 2026-12-22 at 7 to 14 pt): the frame h - 2 high in
+// a widget h = max(text line + 2, 20) + 12, so this floor and the field's line and padding round
+// the label's text line give it at every size
 const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
+
+/// What Qt adds to a combo box's text line before Breeze's floor and frame.
+// `combo_box.edit_height`: kde-more.md K254: `qMax(qCeil(QFontMetricsF(fm).height()), 14) + 2`, the
+// float font height rounded up being the text line (K173) (qcombobox.cpp
+// `QComboBoxPrivate::recomputeSizeHint` at qtbase v6.12.1; measured, 144 of 144)
+const COMBO_BOX_TEXT_MARGIN: f32 = 2.0;
+
+/// Breeze's frame round a combo box's content, above and below.
+// `combo_box.edit_height`: kde-more.md K254: `PM_ComboBoxFrameWidth`, `ComboBox_FrameWidth` 6,
+// `LineEdit_FrameWidth` 6 when editable, 6 measured in both (breezestyle.cpp
+// `comboBoxSizeFromContents`, `pixelMetric`, breezemetrics.h at breeze v6.8.4)
+const COMBO_BOX_FRAME_WIDTH: f32 = 6.0;
 
 /// A combo box's least width: none.
 // `combo_box.field` least width: kde.md U79: NO SOURCE for a fixed least width (the text + 2 x 6 +
@@ -5916,7 +5931,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &typography,
-            // kde-more.md K182: `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
+            // kde-more.md K182, K252: `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
             font_height_px(&ui_face, typography.body.size_px),
             motion,
         ),
@@ -9445,15 +9460,26 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
 /// selected tab's indicator in the selection colour, of an exact thickness,
 /// along the top edge; disabled, each colour from the Disabled group, without
-/// a hover look (kde-more.md K222). The label is laid at `line_height`, the UI
-/// font's height (K182).
+/// a hover look (kde-more.md K222). A tab is max(30, `font_height` + 8) high
+/// (K182), its label on the UI font's text line centred in it (K252); the
+/// selected tab's line takes no room, its box the resting one's (S §2).
 fn tab(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    line_height: f32,
+    font_height: f32,
     motion: Motion,
 ) -> TabWidget {
+    // kde-more.md K182, K252 (measured, `kde-measure/tab-underline-field-8pt/`: 128 readings of
+    // 128): the tab is max(`TabBar_TabMinHeight` 30, the font height + `PM_TabBarTabVSpace`
+    // 2 x 4) high, and the label's box, the text line (K173) high, is centred in Qt's text
+    // rectangle, the tab inset 8 and 4 (`QCommonStylePrivate::tabLayout`, qtabbar.cpp
+    // `QTabBar::tabSizeHint` at qtbase v6.12.1; breezestyle.cpp `tabBarTabSizeFromContents`,
+    // `drawTabBarTabLabelControl` at breeze v6.8.4): so the room above and below it is half of
+    // what the height leaves, at 13.5 pt less than the inset (the line 25 in a tab of 32).
+    let height = TAB_MIN_HEIGHT.max(font_height + 2.0 * TAB_PADDING_VERTICAL);
+    let room = (height - typography.body.line_height) / 2.0;
+    let padding = Edges::symmetric(room, TAB_PADDING_HORIZONTAL);
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -9462,10 +9488,7 @@ fn tab(
         .base([
             fill(c.tab_background),
             PartProp::MinSize([Some(TAB_MIN_WIDTH), Some(TAB_MIN_HEIGHT)]),
-            PartProp::Padding(Edges::symmetric(
-                TAB_PADDING_VERTICAL,
-                TAB_PADDING_HORIZONTAL,
-            )),
+            PartProp::Padding(padding),
             // `tab.border.shadow_enabled`: platform-facts.md (§2.11): no shadow
             PartProp::Shadows(None),
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Breeze outlines
@@ -9565,11 +9588,10 @@ fn tab(
         )
         .build();
     // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText. Its line:
-    // kde-more.md K182, the font height, as `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
-    // (qtabbar.cpp at qtbase v6.12.1; measured, `kde-measure/design-run-5/`: a tab 32 at 13.5 pt,
-    // where the text line + 8 is 33).
-    let mut text = single_line(label(&typography.body, roles.window.foreground));
-    text.line_height = line_height;
+    // kde-more.md K252, the body's text line: Breeze's focus line follows the label's box,
+    // `fontMetrics.boundingRect` of the text, the text line high (breezestyle.cpp
+    // `drawTabBarTabLabelControl` at breeze v6.8.4; measured, `kde-measure/tab-underline-field-8pt/`).
+    let text = single_line(label(&typography.body, roles.window.foreground));
     let label = RuleBuilder::new(text)
         // `tab.font.color` pressed: platform-facts.md (§2.11), the label as at rest:
         // drawTabBarTabLabelControl letters the widget's foreground role, WindowText
@@ -10618,6 +10640,14 @@ fn combo_box(
     combo_box.edit_chevron = edit_chevron;
     combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
     combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
+    // `combo_box.edit_height`: kde-more.md K254 (measured 2026-12-22, 288 of 288 frames): an
+    // editable `QComboBox` draws `PE_FrameLineEdit` over the whole widget, max(text line + 2,
+    // `MenuButton_IndicatorWidth` 20) + 2 x 6 high (breezestyle.cpp `comboBoxSizeFromContents`,
+    // `drawFrameLineEditPrimitive` at breeze v6.8.4)
+    combo_box.edit_height = Some(
+        COMBO_BOX_ARROW_AREA_WIDTH.max(typography.body.line_height + COMBO_BOX_TEXT_MARGIN)
+            + 2.0 * COMBO_BOX_FRAME_WIDTH,
+    );
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
