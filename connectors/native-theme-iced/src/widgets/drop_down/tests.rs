@@ -1764,7 +1764,9 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
 /// kde-breeze drop-down with no rows sizes itself by 7 times the advance of
 /// "x", 49, so its visible box is 49 and 36; a placeholder counts as one
 /// more row: under a wider placeholder it is as wide as with that text for
-/// its one row.
+/// its one row. With no rows and a placeholder, the wider of the two: the
+/// placeholder where it is wider than the 49 ("Wide item"), else the 49
+/// ("H").
 #[test]
 fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResult {
     let r = kde();
@@ -1780,6 +1782,18 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
         width(&["H"], "Wide item")?,
         width(&["Wide item"], "")?,
         "the placeholder as a row"
+    );
+    let wide = width(&["Wide item"], "")?;
+    assert!(wide > 49.0 + 36.0, "\"Wide item\" {wide}");
+    assert_eq!(
+        width(&[], "Wide item")?,
+        wide,
+        "no rows, a wider placeholder"
+    );
+    assert_eq!(
+        width(&[], "H")?,
+        49.0 + 36.0,
+        "no rows, a narrower placeholder"
     );
     Ok(())
 }
