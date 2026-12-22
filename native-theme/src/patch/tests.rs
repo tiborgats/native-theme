@@ -1125,10 +1125,21 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
                         .footer_padding(padding),
                 )
                 .combo_box(ComboBoxPatch::new().row_padding(padding))
-                .menu(MenuPatch::new().check_column([20.0, 4.0])),
+                .menu(MenuPatch::new().check_column([20.0, 4.0]))
+                .toolbar(ToolbarPatch::new().button_label_spaces(2.0)),
         )
-        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(line)));
+        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(line)))
+        .button(ButtonRule::new().body(PartPatch::new().margin(padding)));
     let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    // A count of spaces, not a length: not scaled.
+    assert_eq!(theme.toolbar.button_label_spaces, Some(2.0));
+    assert_eq!(
+        theme
+            .button
+            .body(ButtonQuery::new(WidgetState::NONE))
+            .margin,
+        scaled_edges(padding)
+    );
     assert_eq!(theme.dialog.header_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.dialog.footer_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.combo_box.row_padding, Some(scaled_edges(padding)));
@@ -1589,4 +1600,145 @@ fn spacing_scale_scales_the_menu_s_section_arrow_column_and_label_inset() {
         Some([from_end * SCALE, width * SCALE])
     );
     assert_eq!(theme.menu.label_inset, Some(inset * SCALE));
+}
+
+/// A combo box label patched to a larger font and a text line of `line`.
+fn combo_box_label_line(line: f32) -> ThemePatch {
+    ThemePatch::new()
+        .combo_box(ComboBoxRule::new().label(TextPatch::new().size_px(20.0).line_height(line)))
+}
+
+/// kde-more.md K254: an editable combo box is max(text line + 2, 20) + 12 high, a length of the
+/// label's line alone, so a patch that changes the line derives it again: 44 for a line of 30, 32
+/// for one of 10; a patch that states the height keeps it, a later line too.
+#[test]
+fn an_editable_combo_box_s_height_follows_a_patched_label_line() {
+    assert_eq!(breeze().combo_box.edit_height, Some(32.0));
+    let theme = patched([combo_box_label_line(30.0)]);
+    assert_eq!(theme.combo_box.label(WidgetState::NONE).line_height, 30.0);
+    assert_eq!(theme.combo_box.edit_height, Some(44.0));
+    assert_eq!(
+        patched([combo_box_label_line(10.0)]).combo_box.edit_height,
+        Some(32.0)
+    );
+    let stated = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_height(50.0)));
+    for patches in [
+        [stated.clone(), combo_box_label_line(40.0)],
+        [combo_box_label_line(40.0), stated.clone()],
+    ] {
+        assert_eq!(patched(patches).combo_box.edit_height, Some(50.0));
+    }
+    let family = ThemePatch::new().font_family("Some Other Sans");
+    assert_eq!(patched([family]).combo_box.edit_height, Some(32.0));
+}
+
+/// A length a patch states as a number that is not finite is ignored, as `apply_patch` ignores it
+/// everywhere: it neither keeps the preset's length from following the text nor stands in its
+/// place (round 7's model review, minor 1).
+#[test]
+fn a_length_stated_not_finite_is_not_stated() {
+    let not_finite = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_height(f32::NAN)));
+    let theme = patched([not_finite, combo_box_label_line(30.0)]);
+    assert_eq!(theme.combo_box.edit_height, Some(44.0));
+    let face = ThemePatch::new()
+        .font_family("Some Other Sans")
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(f32::INFINITY))
+                .calendar(CalendarPatch::new().cell_min_height(f32::NAN)),
+        );
+    let theme = patched([face]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(theme.calendar.cell_min_height, None);
+}
+
+/// kde-more.md K182, K252: a tab's padding above and below its label comes from the tab's height,
+/// which the face's font height gives, and the text line: in a tab of 30 with a line of 18, 5
+/// above (6 less the selected tab's line) and 6 below. A patch that changes the label's line
+/// alone derives it again from the height and the new line: 3 and 4 for a line of 22. One that
+/// changes the face, or a line that leaves no room above, takes it away (unstated), its sides
+/// kept; a patch of the label's colour keeps it.
+#[test]
+fn a_tab_s_padding_above_and_below_goes_with_a_patched_label_face() {
+    let rest = breeze().tab.tab(WidgetState::NONE);
+    let vertical = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+    assert!(rest.stated.contains(vertical));
+    assert_eq!((rest.padding.top, rest.padding.bottom), (5.0, 6.0));
+    let label = |text: TextPatch| ThemePatch::new().tab(TabRule::new().label(text));
+    let line = patched([label(TextPatch::new().line_height(22.0))])
+        .tab
+        .tab(WidgetState::NONE);
+    assert!(line.stated.contains(vertical));
+    assert_eq!((line.padding.top, line.padding.bottom), (3.0, 4.0));
+    assert_eq!(
+        (line.padding.left, line.padding.right),
+        (rest.padding.left, rest.padding.right)
+    );
+    for patch in [
+        label(TextPatch::new().size_px(20.0)),
+        label(TextPatch::new().weight(700)),
+        label(TextPatch::new().line_height(30.0)),
+        label(TextPatch::new().line_height(22.0).weight(700)),
+        ThemePatch::new().font_family("Some Other Sans"),
+    ] {
+        let tab = patched([patch.clone()]).tab.tab(WidgetState::NONE);
+        assert!(!tab.stated.intersects(vertical), "{patch:?}");
+        assert_eq!((tab.padding.top, tab.padding.bottom), (0.0, 0.0));
+        assert_eq!(
+            (tab.padding.left, tab.padding.right),
+            (rest.padding.left, rest.padding.right)
+        );
+        assert!(
+            tab.stated
+                .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)
+        );
+    }
+    let colour = patched([label(TextPatch::new().color(RED))]);
+    assert_eq!(colour.tab.tab(WidgetState::NONE).padding, rest.padding);
+    let own = Edges::new(2.0, 3.0, 4.0, 5.0);
+    let stated = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().padding(own)));
+    for patches in [
+        [stated.clone(), label(TextPatch::new().line_height(22.0))],
+        [stated.clone(), label(TextPatch::new().size_px(20.0))],
+        [label(TextPatch::new().size_px(20.0)), stated.clone()],
+    ] {
+        let tab = patched(patches).tab.tab(WidgetState::NONE);
+        assert_eq!(tab.padding, own);
+        assert!(tab.stated.contains(vertical));
+    }
+}
+
+/// kde-more.md K240, K187: a text field's text box and a calendar's least row height come from
+/// the face's metrics, so a patch that changes that face takes them away; a patch that states
+/// them keeps its own.
+#[test]
+fn a_text_box_and_a_calendar_row_go_with_a_patched_face() {
+    let base = breeze();
+    assert!(base.input.text_box_height.is_some());
+    assert!(base.calendar.cell_min_height.is_some());
+    let bigger = ThemePatch::new().input(InputRule::new().text(TextPatch::new().size_px(20.0)));
+    let theme = patched([bigger.clone()]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(
+        theme.calendar.cell_min_height,
+        base.calendar.cell_min_height
+    );
+    let theme = patched([ThemePatch::new().font_family("Some Other Sans")]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(theme.calendar.cell_min_height, None);
+    let same = patched([ThemePatch::new().font_family(base.typography.body.family.clone())]);
+    assert_eq!(same.input.text_box_height, base.input.text_box_height);
+    assert_eq!(same.calendar.cell_min_height, base.calendar.cell_min_height);
+    let stated = ThemePatch::new()
+        .font_family("Some Other Sans")
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(21.0))
+                .calendar(CalendarPatch::new().cell_min_height(28.0)),
+        );
+    let theme = patched([stated, bigger]);
+    assert_eq!(theme.calendar.cell_min_height, Some(28.0));
+    assert_eq!(theme.input.text_box_height, None);
 }

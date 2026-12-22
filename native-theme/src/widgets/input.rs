@@ -37,7 +37,11 @@ pub struct InputWidget {
     /// `ceil((H - text_box_height) / 2)`, and the text's baseline half the
     /// box's height plus the text's
     /// [`centre_baseline`](TextStyle::centre_baseline) below that top; only
-    /// then is the baseline scaled and rounded to a device pixel. The two are
+    /// then is the baseline scaled and rounded to a device pixel, once, in
+    /// the window: at a scale `D`, for a field whose top lies `y` logical
+    /// pixels down the window, its device row is
+    /// `floor(D * (y + top + text_box_height / 2 + centre_baseline) + 1/2)`,
+    /// the field's own place rounded with the rest. The two are
     /// read together: where the text states no `centre_baseline`, the box
     /// says nothing, and the toolkit centres the text its own way. The box
     /// takes no part in the field's height, which comes from the text's
@@ -49,7 +53,10 @@ pub struct InputWidget {
     /// A number field and an editable combo box lay their text as this field
     /// does; a plain combo box's label is centred by its own
     /// `centre_baseline` alone. `None` where no source states such a box: the
-    /// text is centred as `centre_baseline` says.
+    /// text is centred as `centre_baseline` says. It belongs to the text's
+    /// face, as `centre_baseline` does: a patch that changes the text's
+    /// family, size, weight, slant or width at rest takes it away
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub text_box_height: Option<f32>,
     /// Whether the wheel over a number field steps it, without the focus
     /// too. It then gives the field the focus and stays taken at the range's

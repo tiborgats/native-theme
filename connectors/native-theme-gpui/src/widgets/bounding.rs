@@ -90,7 +90,12 @@ pub(super) fn natural_width(
     }
     let face = face(family, weight, style)?;
     let glyphs = shaped(&face, text)?;
-    let width = face.width.qt_natural_width(size_px, scale, glyphs)?;
+    // White space as `char::is_whitespace` counts it, until the core's
+    // `fonts::qt_is_space`, Qt's own count, lands (core round 9).
+    let ends_in_white_space = text.chars().next_back().is_some_and(char::is_whitespace);
+    let width = face
+        .width
+        .qt_natural_width(size_px, scale, glyphs, ends_in_white_space)?;
     // a text's width in pixels lies far inside f32's exact integers
     #[allow(clippy::cast_precision_loss)]
     Some(width as f32)

@@ -76,7 +76,9 @@ pub struct CalendarWidget {
     /// The month's and the year's text above the days.
     pub title: TextStyle,
     /// A row's least height, the weekday names' row too, in logical pixels;
-    /// `None` where no source states it.
+    /// `None` where no source states it. Where the preset derives it from
+    /// the body's face, a patch that changes that face takes it away
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub cell_min_height: Option<f32>,
     /// What a cell is wider than the widest weekday name, in logical pixels;
     /// `None` where no source states it.
@@ -112,6 +114,13 @@ pub struct CalendarWidget {
     /// The width of the year entry's text, in advances of the body font's
     /// "x"; `None` where no source states it.
     pub year_field_chars: Option<f32>,
+    /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
+    /// from the body's face, which a patch that changes the body's face
+    /// takes away ([`ResolvedTheme::apply_patch`]).
+    ///
+    /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) cell_height_from_font: bool,
 }
 
 impl CalendarWidget {
@@ -136,6 +145,7 @@ impl CalendarWidget {
             year_popup: PartStyle::default(),
             year_bevel: None,
             year_field_chars: None,
+            cell_height_from_font: false,
         }
     }
 

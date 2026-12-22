@@ -461,6 +461,12 @@
           "bottom": 6.0,
           "left": 6.0
         },
+        "margin": {
+          "top": 1.0,
+          "right": 1.0,
+          "bottom": 1.0,
+          "left": 1.0
+        },
         "min_size": [
           82.0,
           "none"
@@ -3034,10 +3040,10 @@
         "stroke": "none",
         "shadows": "none",
         "padding": {
-          "top": 6.0,
-          "right": 8.0,
+          "top": 5.0,
+          "right": 7.0,
           "bottom": 6.0,
-          "left": 8.0
+          "left": 7.0
         },
         "min_size": [
           80.0,
@@ -3686,6 +3692,8 @@
     "sort_arrow_gap": 4.0,
     "header_align": "center",
     "grid_color_disabled": "#1b1d20",
+    "grid_line_after_last_column": true,
+    "rows_end_at_last_column": true,
     "container": {
       "exclusive": [
         [
@@ -6308,12 +6316,6 @@
       "left": 8.0
     },
     "header_footer_from_outer_edge": true,
-    "footer_button_margin": {
-      "top": 1.0,
-      "right": 1.0,
-      "bottom": 1.0,
-      "left": 1.0
-    },
     "area_line": {
       "width": 1.0,
       "color": "#474c51"

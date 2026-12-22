@@ -974,8 +974,8 @@ fn a_menu_item_is_qt_s_height_and_its_odd_pixel_is_below() -> TestResult {
 
 /// kde-more.md K182, K252: a tab is Qt's max(font height + 8, 30) high
 /// (measured, design run 5: 32 at 13.5 pt, where the text line + 8 is 33)
-/// and its label stands on the text line (K173), its padding what the
-/// height leaves.
+/// and its label stands on the text line (K173), its room round it (the
+/// selected tab's line and the padding) what the height leaves.
 #[test]
 fn a_tab_follows_the_font_height() -> TestResult {
     let rest = WidgetState::NONE;
@@ -983,10 +983,11 @@ fn a_tab_follows_the_font_height() -> TestResult {
     let mut heights = Vec::new();
     for theme in run_5_themes() {
         let tab = theme.tab.tab(rest);
+        let room = tab_room(&theme, rest)?;
         let line = theme.tab.label(rest).line_height;
         let least = tab.min_size[1].ok_or("a tab states no least height")?;
         lines.push(line);
-        heights.push((line + tab.padding.top + tab.padding.bottom).max(least));
+        heights.push((line + room.top + room.bottom).max(least));
     }
     assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
     assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
@@ -997,8 +998,8 @@ fn a_tab_follows_the_font_height() -> TestResult {
 /// 128): at 7, 8, 9, 10, 11, 12, 13.5 and 14 pt a tab is H = max(30, F + 8) high, its label's box
 /// the text line L centred in it, and the focus line's row ceil((H + L) / 2) + 2 from the tab's
 /// top: the box's lower edge rounded down the page and the indicator's offset. The selected tab's
-/// box is the resting one's (S §2: its line takes no room), so its label lies where an unselected
-/// one's does, in Qt's text rectangle, the tab inset 8 and 4.
+/// box is the resting one's (S §2: every tab keeps its line's room), so its label lies where an
+/// unselected one's does, in Qt's text rectangle, the tab inset 8 and 4.
 #[test]
 fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     let readings = [
@@ -1015,24 +1016,25 @@ fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     for (points, text_line, high, row) in readings {
         let theme = ui_at_points(points);
         let rest = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         let line = theme.tab.label(WidgetState::NONE).line_height;
         assert_eq!(line, text_line, "{points} pt: the label's line");
         assert_eq!(
-            rest.padding.top + line + rest.padding.bottom,
+            room.top + line + room.bottom,
             high,
             "{points} pt: the tab's height"
         );
         assert_eq!(
-            rest.padding.top + line / 2.0,
+            room.top + line / 2.0,
             high / 2.0,
             "{points} pt: the label's centre"
         );
         assert!(rest.min_size[1].is_some_and(|least| least <= high));
         let selected = theme.tab.tab(chosen);
         assert_eq!(selected.padding, rest.padding, "{points} pt");
-        assert_eq!((rest.padding.left, rest.padding.right), (8.0, 8.0));
+        assert_eq!((room.left, room.right), (8.0, 8.0));
         let focus = selected.focus.ok_or("a focused tab states no line")?;
-        let lower = (rest.padding.top + line).ceil();
+        let lower = (room.top + line).ceil();
         assert_eq!(
             lower + focus.offset,
             row,
@@ -1042,7 +1044,6 @@ fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     Ok(())
 }
 
-/// The light kde-breeze theme under the preset's UI face at `points` pt.
 /// kde-more.md K259 (measured 2026-12-22, `kde-measure/tab-label-rows/`, 540 readings of 540):
 /// a tab's label is centred on the font's fractional ascent and descent, not on its text line,
 /// so its baseline's device row is floor(D x (y + (H + A - Ds) / 2) + 1/2), y the tab's top in the
@@ -1140,11 +1141,12 @@ fn a_tab_s_label_baseline_falls_on_qt_s_row() -> TestResult {
     for (points, by_scale) in readings {
         let theme = ui_at_points(points);
         let tab = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         let label = theme.tab.label(WidgetState::NONE);
         let least = tab.min_size[1].ok_or("a tab states no least height")?;
         let line = label.line_height;
-        let high = (tab.padding.top + line + tab.padding.bottom).max(least);
-        let centre = tab.padding.top + line / 2.0;
+        let high = (room.top + line + room.bottom).max(least);
+        let centre = room.top + line / 2.0;
         assert_eq!(centre, high / 2.0, "{points} pt: the box centred");
         let below = label.centre_baseline.ok_or("no baseline offset")?;
         for (scale, rows) in [1.0_f32, 1.25, 1.5, 2.0].into_iter().zip(by_scale) {
@@ -1160,6 +1162,7 @@ fn a_tab_s_label_baseline_falls_on_qt_s_row() -> TestResult {
     Ok(())
 }
 
+/// The light kde-breeze theme under the preset's UI face at `points` pt.
 fn ui_at_points(points: f32) -> ResolvedTheme {
     light_with(SystemOverrides {
         ui_font: Some(OsFont::new(
@@ -1171,6 +1174,81 @@ fn ui_at_points(points: f32) -> ResolvedTheme {
         )),
         ..SystemOverrides::default()
     })
+}
+
+/// The room round a tab's label in `state`, as a connector lays it (`TabWidget`): the tab's
+/// padding in `state` and, side by side, the width of the selected tab's line.
+fn tab_room(theme: &ResolvedTheme, state: WidgetState) -> Result<Edges, String> {
+    let padding = theme.tab.tab(state).padding;
+    let line = match &theme.tab.tab(WidgetState::SELECTED).stroke {
+        Stroke::None => Edges::ZERO,
+        Stroke::Uniform { width, .. } => Edges::all(*width),
+        Stroke::Complex(sides) => Edges::new(
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ),
+    };
+    let room = Edges::new(
+        padding.top + line.top,
+        padding.right + line.right,
+        padding.bottom + line.bottom,
+        padding.left + line.left,
+    );
+    if room.top < line.top || room.left < line.left || room.right < line.right {
+        return Err(format!("{state:?}: a padding below zero: {padding:?}"));
+    }
+    Ok(room)
+}
+
+/// kde-more.md K252 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/`), K249: at 7 to
+/// 14 pt a tab's label stands 8 from the tab's left and right edges and (H - L) / 2 below its top,
+/// H = max(30, F + 8) the tab's height and L the text line, at rest, hovered and selected alike;
+/// the selected tab's line lies at its left, its right and its top and takes its width off the
+/// padding there (S §2: the padding counts from the line's inner edge), none at its bottom.
+#[test]
+fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
+    let readings = [
+        (7.0, 30.0),
+        (8.0, 30.0),
+        (9.0, 30.0),
+        (10.0, 30.0),
+        (11.0, 30.0),
+        (12.0, 30.0),
+        (13.5, 32.0),
+        (14.0, 34.0),
+    ];
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::SELECTED,
+        WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE,
+    ];
+    for (points, high) in readings {
+        let theme = ui_at_points(points);
+        for state in states {
+            let tab = theme.tab.tab(state);
+            let line = theme.tab.label(state).line_height;
+            let room = tab_room(&theme, state)?;
+            assert_eq!(
+                (room.left, room.right),
+                (8.0, 8.0),
+                "{points} pt, {state:?}: the label from the sides"
+            );
+            assert_eq!(
+                (room.top, room.bottom),
+                ((high - line) / 2.0, (high - line) / 2.0),
+                "{points} pt, {state:?}: the label from the top and the bottom"
+            );
+            assert_eq!(
+                (tab.padding.left, tab.padding.top, tab.padding.right),
+                (7.0, (high - line) / 2.0 - 1.0, 7.0),
+                "{points} pt, {state:?}: the padding inside the line"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// kde-more.md K254 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/` section 3: 144 of
@@ -1215,6 +1293,19 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
             combo_box.edit_height,
             Some(high),
             "{points} pt: the editable frame"
+        );
+        // The field's margin is not an editable box's: its frame is the whole widget, as high
+        // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
+        let room = combo_box.text_end_room.ok_or("no room after the text")?;
+        let edit = theme.input.field(WidgetState::NONE);
+        let edit_line = uniform_width(&edit.stroke).ok_or("the text field's line")?;
+        let plain_width =
+            field.margin.left + stroke + field.padding.left + room + field.margin.right;
+        let edit_width = edit_line + edit.padding.left + room;
+        assert_eq!(
+            (plain_width, edit_width),
+            (38.0, 38.0),
+            "{points} pt: the boxes beside a text 0 wide"
         );
     }
     Ok(())
@@ -1736,6 +1827,133 @@ fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K240 (`kde-measure/field-baseline/`, `wx_x1.txt`, `wx_x1.25.txt`, `wx_x2.txt`;
+/// `check_window.py`, `out_check_window.txt`): a `QLineEdit` at its natural height with its top
+/// 20, 21, 22 and 23 logical pixels down the window, at each font and scale of K240's run, has
+/// its baseline on the device row the field's text states when the baseline is rounded once, in
+/// the window: floor(D x (y + T + F / 2 + centre_baseline) + 1/2). Rounding D x y apart from the
+/// rest misses 6 of the 40 readings at scale 1.25.
+#[test]
+fn a_field_s_baseline_is_rounded_in_the_window() -> TestResult {
+    type Font = (&'static str, f32, [[f32; 4]; 3]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            [
+                [38.0, 39.0, 40.0, 41.0],
+                [47.0, 48.0, 50.0, 51.0],
+                [75.0, 77.0, 79.0, 81.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            [
+                [39.0, 40.0, 41.0, 42.0],
+                [48.0, 50.0, 51.0, 52.0],
+                [78.0, 80.0, 82.0, 84.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            [
+                [40.0, 41.0, 42.0, 43.0],
+                [50.0, 51.0, 52.0, 54.0],
+                [80.0, 82.0, 84.0, 86.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            [
+                [41.0, 42.0, 43.0, 44.0],
+                [51.0, 52.0, 54.0, 55.0],
+                [82.0, 84.0, 86.0, 88.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            [
+                [42.0, 43.0, 44.0, 45.0],
+                [52.0, 54.0, 55.0, 56.0],
+                [84.0, 86.0, 88.0, 90.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            [
+                [43.0, 44.0, 45.0, 46.0],
+                [54.0, 55.0, 56.0, 58.0],
+                [86.0, 88.0, 90.0, 92.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            [
+                [44.0, 45.0, 46.0, 47.0],
+                [55.0, 56.0, 58.0, 59.0],
+                [88.0, 90.0, 92.0, 94.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            [
+                [46.0, 47.0, 48.0, 49.0],
+                [58.0, 59.0, 60.0, 62.0],
+                [92.0, 94.0, 96.0, 98.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            [
+                [47.0, 48.0, 49.0, 50.0],
+                [59.0, 60.0, 62.0, 63.0],
+                [95.0, 97.0, 99.0, 101.0],
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            [
+                [39.0, 40.0, 41.0, 42.0],
+                [49.0, 50.0, 51.0, 53.0],
+                [78.0, 80.0, 82.0, 84.0],
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    let tops = [20.0_f32, 21.0, 22.0, 23.0];
+    let mut apart_misses = 0;
+    for (family, px, by_scale) in MEASURED {
+        let theme = with_ui_font(family, px);
+        let at = format!("{family} {px}");
+        let (field, text) = (theme.input.field(rest), theme.input.text(rest));
+        let content = text.line_height + field.padding.top + field.padding.bottom + 2.0;
+        let [_, least] = field.min_size;
+        let height = content.max(least.ok_or("no least height")?);
+        let text_box = theme.input.text_box_height.ok_or("no text box")?;
+        let offset = text.centre_baseline.ok_or("no baseline offset")?;
+        let below = ((height - text_box) / 2.0).ceil() + text_box / 2.0 + offset;
+        for (scale, rows) in [1.0_f32, 1.25, 2.0].into_iter().zip(by_scale) {
+            for (top, row) in tops.into_iter().zip(rows) {
+                let drawn = (scale * (top + below) + 0.5).floor();
+                assert_eq!(drawn, row, "{at}, scale {scale}, top {top}");
+                let apart = (scale * top + 0.5).floor() + (scale * below + 0.5).floor();
+                apart_misses += usize::from(apart != row);
+            }
+        }
+    }
+    assert_eq!(apart_misses, 6);
+    Ok(())
+}
+
 /// kde-more.md K240 (`kde-measure/field-baseline/out_check_placeholder.txt`, 410 of 410 readings by
 /// this rule): the placeholder stands in the text's box, at its own `centre_baseline` from the
 /// box's centre. Each font: its size in px, then the height and the baseline's row at scales 1,
@@ -2068,8 +2286,9 @@ fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
 
 /// kde-more.md K257 (measured): a text-only tab is max(80, W + 16) wide, W its
 /// label's natural width (`fonts::qt_natural_width`), the same at scales 1,
-/// 1.25 and 2; the tab states it by its least width and its padding 8 a side,
-/// no line at rest. The measured labels, Noto Sans Regular: "First" at 7, 10
+/// 1.25 and 2; the tab states it by its least width and its room of 8 a side,
+/// the selected tab's line 1 and the padding 7, no line at rest. The measured
+/// labels, Noto Sans Regular: "First" at 7, 10
 /// and 14 pt, "Second" at 7, 10 and 14 pt (82 wide: W 66), "tOsmK oqL19l;
 /// 7FEiKő" at 7, 10 and 14 pt.
 #[test]
@@ -2087,11 +2306,13 @@ fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() -> TestResul
     ];
     for theme in both_schemes() {
         let tab = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         assert_eq!(tab.stroke, Stroke::None);
-        assert_eq!((tab.padding.left, tab.padding.right), (8.0, 8.0));
+        assert_eq!((tab.padding.left, tab.padding.right), (7.0, 7.0));
+        assert_eq!((room.left, room.right), (8.0, 8.0));
         let least = tab.min_size[0].ok_or("a tab states no least width")?;
         for (label, width) in measured {
-            let content = label + tab.padding.left + tab.padding.right;
+            let content = label + room.left + room.right;
             assert_eq!(content.max(least), width, "W {label}");
         }
     }
@@ -5830,6 +6051,18 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K256 (measured, both directions): a table's grid has its vertical line on each
+/// column's far edge, the last one's too, and the rows' fills, the highlight and the grid end at
+/// the last column where the columns are narrower than the view, in both schemes.
+#[test]
+fn a_table_s_rows_and_grid_end_at_the_last_column() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.grid_shown, Some(true));
+        assert_eq!(theme.list.grid_line_after_last_column, Some(true));
+        assert_eq!(theme.list.rows_end_at_last_column, Some(true));
+    }
+}
+
 /// One black CSS layer of `offset_y`, `blur` and `alpha`.
 fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
     ShadowLayer {
@@ -6259,24 +6492,94 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
         assert_eq!(line, 1.0);
         let header = dialog.header_padding.ok_or("no header padding")?;
         let footer = dialog.footer_padding.ok_or("no footer padding")?;
+        let from_outer = dialog
+            .header_footer_from_outer_edge
+            .ok_or("no edge stated")?;
+        // From the panel's outer edge: where the paddings count from the line's inner edge, the
+        // line comes on top of them.
+        let outside = if from_outer { 0.0 } else { line };
         let button = 34.0;
-        assert_eq!(header.top + button + header.bottom, 51.0);
-        assert_eq!(footer.top + button + footer.bottom, 50.0);
+        assert_eq!(outside + header.top + button + header.bottom, 51.0);
+        assert_eq!(footer.top + button + footer.bottom + outside, 50.0);
         assert_eq!(
-            (header.top, header.right, footer.right, footer.bottom),
-            (8.0, 8.0, 8.0, 8.0)
+            (
+                outside + header.top,
+                outside + header.right,
+                footer.right + outside,
+                footer.bottom + outside
+            ),
+            (8.0, 8.0, 8.0, 8.0),
+            "the button from the outer edges"
         );
-        assert!(
-            line < header.top.min(footer.bottom),
-            "the line inside the paddings"
-        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K180, K262 (measured 2026-12-22 at 7 to 14 pt, scales 1 and 2): a push button's
+/// box is its frame and a margin of 1 on every side: without an icon 30, 32, 34, 34, 36, 38, 38,
+/// 42, 42 high at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the text line made even + 16, and
+/// with one (K261) max(the even line, 16) + 16, 2 higher at 7 pt alone; at least 84 wide, the
+/// frame at least 82. Flat or framed, the same box: the flat body states the framed one's margin,
+/// padding and least size, and its frame is counted at the framed line's width, as a flat look
+/// never changes a box's size (`a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size`),
+/// though at rest it draws no line.
+#[test]
+fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
+    let readings = [
+        (7.0, 30.0, 32.0),
+        (8.0, 32.0, 32.0),
+        (9.0, 34.0, 34.0),
+        (10.0, 34.0, 34.0),
+        (10.5, 36.0, 36.0),
+        (11.0, 38.0, 38.0),
+        (12.0, 38.0, 38.0),
+        (13.5, 42.0, 42.0),
+        (14.0, 42.0, 42.0),
+    ];
+    for (points, text_only, with_icon) in readings {
+        let theme = ui_at_points(points);
+        let button = &theme.button;
+        for query in [
+            ButtonQuery::new(WidgetState::NONE),
+            ButtonQuery::flat().state(WidgetState::NONE),
+        ] {
+            let body = button.body(query);
+            assert_eq!(body.margin, Edges::all(1.0), "{points} pt: the margin");
+            let framed = button.body(ButtonQuery::new(WidgetState::NONE));
+            assert_eq!(
+                (body.padding, body.min_size),
+                (framed.padding, framed.min_size),
+                "{points} pt: flat or framed"
+            );
+            let stroke =
+                uniform_width(&framed.stroke).ok_or("the button's stroke is not uniform")?;
+            let text = label_box(button, button.label(query).line_height, 1.0);
+            let frame =
+                |content: f32| content + body.padding.top + body.padding.bottom + 2.0 * stroke;
+            let boxed = |content: f32| body.margin.top + frame(content) + body.margin.bottom;
+            assert_eq!(boxed(text), text_only, "{points} pt: the box, text only");
+            assert_eq!(
+                frame(text),
+                text_only - 2.0,
+                "{points} pt: the frame, text only"
+            );
+            let icon = button.icon(query).size;
+            assert_eq!(
+                boxed(text.max(icon)),
+                with_icon,
+                "{points} pt: the box with an icon"
+            );
+            let least = body.min_size[0].ok_or("no least width")?;
+            assert_eq!(least, 82.0, "{points} pt: the frame's least width");
+            assert_eq!(body.margin.left + least + body.margin.right, 84.0);
+        }
     }
     Ok(())
 }
 
 /// kde-more.md K261 (measured 2026-12-22 at scales 1, 1.25 and 2): a dialog's footer is its
 /// buttons' box and its padding of 8, the box the push button's with an icon (K180, K67), its
-/// frame 1 inside on every side: the boxes 32, 32, 34, 34, 36, 38, 38, 42, 42 and the footers 48,
+/// frame 1 inside on every side (the button's margin): the boxes 32, 32, 34, 34, 36, 38, 38, 42, 42 and the footers 48,
 /// 48, 50, 50, 52, 54, 54, 58, 58 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt; the frames 9 from
 /// the outer bottom and right edges and 8 apart.
 #[test]
@@ -6297,12 +6600,10 @@ fn a_dialog_s_footer_is_its_buttons_boxes_and_its_padding() -> TestResult {
         let theme = ui_at_points(points);
         let dialog = &theme.dialog;
         let padding = dialog.footer_padding.ok_or("no footer padding")?;
-        let margin = dialog
-            .footer_button_margin
-            .ok_or("no footer button margin")?;
         assert_eq!(dialog.button_icons, Some(true));
         let button = &theme.button;
         let body = button.body(rest);
+        let margin = body.margin;
         let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
         let content =
             label_box(button, button.label(rest).line_height, 1.0).max(button.icon(rest).size);
