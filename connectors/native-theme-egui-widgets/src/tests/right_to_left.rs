@@ -250,7 +250,7 @@ const EVEN: [&str; 1] = ["group box"];
 /// The widgets that are not mirrored yet; one that is leaves the list. The table's columns stand
 /// in the order egui_extras lays them, from the left (`StripLayout`), which `table::Table` does
 /// not reach.
-const NOT_YET: [&str; 4] = ["check box", "radio button", "menu item", "table"];
+const NOT_YET: [&str; 1] = ["table"];
 
 #[test]
 fn every_widget_is_mirrored_from_right_to_left() {

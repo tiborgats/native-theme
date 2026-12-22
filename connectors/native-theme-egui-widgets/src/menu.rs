@@ -1202,7 +1202,14 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             if own {
                 ui.set_opacity(undimmed);
             }
-            let contents = egui::WidgetAtom::new(contents)
+            let mut contents = egui::WidgetAtom::new(contents);
+            if rtl && !trailing {
+                // nothing grows between the text and a shortcut to push the row's contents to
+                // its far end: they stand at the right as a row's with a shortcut do
+                let down = ui.layout().vertical_align();
+                contents = contents.align2(egui::Align2([egui::Align::Max, down]));
+            }
+            let contents = contents
                 .id(id)
                 .sense(egui::Sense::click())
                 .frame(frame)

@@ -111,13 +111,26 @@ fn the_indicator_is_ringed_and_not_its_label() -> TestResult {
             let mut scene = Scene::new(&theme, row(rtl, add));
             let (out, widget) = scene.at(0.0, tab_events());
             assert!(widget.has_focus(), "{name}");
-            // ours in its container's padding (K183), for which egui's has no room; this theme's
-            // direction is turned after it resolved, its paddings not mirrored with it
-            let ours = name.starts_with("our") && !rtl;
+            // ours in its container's padding (K183), for which egui's has no room, and from
+            // right to left mirrored, its indicator at the right (K246); this theme's direction
+            // is turned after it resolved, its paddings not mirrored with it
+            let ours = name.starts_with("our");
             let inside = if ours { 2.0 } else { 0.0 };
             let left = widget.rect.left() + inside;
             let centre = egui::pos2(left + 8.0, widget.rect.center().y);
-            let indicator = egui::Rect::from_center_size(centre, egui::Vec2::splat(16.0));
+            let mut indicator = egui::Rect::from_center_size(centre, egui::Vec2::splat(16.0));
+            if ours && rtl {
+                // where it is painted: mirrored by whole pixels in a widget as wide as its
+                // label's advance, less than half a pixel from its place
+                let parts = Parts::of(&widget).ok_or("no parts")?;
+                let place = parts.get("indicator").ok_or("no indicator")?;
+                assert!(place.center().x > widget.rect.center().x, "{name}");
+                let found = rings(&out, ring);
+                let off = found.first().map(|(at, _)| at.left() - place.left());
+                let off = off.ok_or(format!("{name}: no ring"))?;
+                assert!(off.abs() <= 0.5, "{name}: {off}");
+                indicator = place.translate(egui::vec2(off, 0.0));
+            }
             assert_eq!(
                 rings(&out, ring),
                 [(indicator, egui::CornerRadius::same(corners))],

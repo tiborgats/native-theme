@@ -2,7 +2,9 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::egui::widget_style::{CheckboxStyle, StyleArgs};
-use native_theme_egui::native_theme::{IconStated, MarkShape, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    Direction, IconStated, MarkShape, ResolvedTheme, WidgetState,
+};
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
@@ -33,6 +35,8 @@ use crate::{focus_line, keys, look, marks, reads, scope, text};
 /// Where `checkbox.container` states a padding or a least size, the box and the label stand in
 /// it, as high as the label's stated line and the padding at least, the box a whole number of
 /// points below the top; else they are laid out by egui's `Checkbox`, which has no such room.
+/// From right to left (`ThemeContext::direction`) the whole is mirrored, the box at the right of
+/// its label, the mark unturned (kde-more.md K246).
 ///
 /// Where `checkbox.container` states its focus as a line under the label
 /// (`FocusKind::Underline`), the line is painted here, cut to the widget's rectangle, and comes
@@ -221,6 +225,7 @@ fn add_box(
         ctx: ui.ctx(),
     });
     let checkbox = &painted.r.checkbox;
+    let first = text::next_shape(ui);
     let rest = checkbox.indicator(WidgetState::NONE);
     let stated = (checkbox.checked_fill_alpha, checkbox.hover_line_over);
     let own_box = indicator::stated(&rest, stated) || indicator::fractional_radius(&rest).is_some();
@@ -380,6 +385,18 @@ fn add_box(
         if let Some(line) = focus_line::shape(ui, id, painted.r, part, painted.state, at) {
             ui.painter().add(line);
         }
+    }
+    // laid from the left as egui lays it, then mirrored as a whole: the box at the right
+    if painted.r.context.direction == Direction::Rtl {
+        crate::parts::mirror_shapes(ui, first, response.rect);
+        parts.mirror(response.rect);
+        // the connector's ring goes round the box where it is now painted, on the pixels
+        use egui::emath::GuiRounding as _;
+        let ppp = ui.ctx().pixels_per_point();
+        let by = crate::parts::across(box_rect, response.rect, ppp);
+        let ring = box_rect.translate(egui::vec2(by, 0.0)).round_to_pixels(ppp);
+        let corners = style.checkbox_frame.corner_radius;
+        native_theme_egui::register_focus_shape(ui.ctx(), response.id, ring, corners);
     }
     parts.store(ui.ctx(), response.id);
     response
