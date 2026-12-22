@@ -1125,7 +1125,8 @@ fn item_box(
     } else {
         label.x - row.x - content.left
     }
-    .clamp(0.0, row.width);
+    .max(0.0)
+    .min(row.width);
     Rectangle {
         x: if rtl { row.x } else { row.x + lead },
         width: row.width - lead,

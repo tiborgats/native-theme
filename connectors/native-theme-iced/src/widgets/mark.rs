@@ -17,7 +17,7 @@ use native_theme::{
     IconRenderingMode, IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState, icons,
 };
 
-use super::gray::{Tone, gray_handle, lightened_handle, own_pixels};
+use super::gray::{Tone, own_pixels, toned_handle};
 use crate::fade::{Fades, FlagRuns, looks, mix_colors};
 use crate::opacity::ink;
 use crate::{Mapped, Unmapped, to_color};
@@ -407,12 +407,7 @@ impl MarkPaint {
             None => {
                 let side = bounds.width.max(bounds.height) * crate::scale::current();
                 let side = side.ceil() as u32;
-                let toned = match self.tone() {
-                    Tone::Own => Some(icon.clone()),
-                    Tone::Gray => gray_handle(icon, side),
-                    Tone::Lightened => lightened_handle(icon, side),
-                };
-                let Some(icon) = toned else {
+                let Some(icon) = toned_handle(icon, side, self.tone()) else {
                     return;
                 };
                 let own = Svg::new(icon);

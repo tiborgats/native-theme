@@ -90,24 +90,13 @@ fn bytes_of(icon: &Handle) -> Option<Cow<'_, [u8]>> {
     }
 }
 
-/// `icon` in its greys, its alpha kept, for a square `side` physical pixels
-/// across: the same SVG behind a filter (`icons::gray_icon`), or, where that
-/// refuses the file, its pixels at that size, each turned to its grey.
+/// `icon` in `tone`, its alpha kept, for a square `side` physical pixels
+/// across: itself for [`Tone::Own`]; else the same SVG behind a filter
+/// (`icons::gray_icon`, `icons::lightened_icon`), or, where that refuses the
+/// file, its pixels at that size, each turned to its grey or lightened.
 /// `None` where the file cannot be read or is no SVG, which iced draws
 /// nothing of either.
-pub(super) fn gray_handle(icon: &Handle, side: u32) -> Option<Handle> {
-    toned_handle(icon, side, Tone::Gray)
-}
-
-/// `icon` lightened, its alpha kept, for a square `side` physical pixels
-/// across, as [`gray_handle`] makes its grey (`icons::lightened_icon`).
-pub(super) fn lightened_handle(icon: &Handle, side: u32) -> Option<Handle> {
-    toned_handle(icon, side, Tone::Lightened)
-}
-
-/// [`gray_handle`] or [`lightened_handle`] by `tone`; `icon` itself for
-/// [`Tone::Own`].
-fn toned_handle(icon: &Handle, side: u32, tone: Tone) -> Option<Handle> {
+pub(super) fn toned_handle(icon: &Handle, side: u32, tone: Tone) -> Option<Handle> {
     let index = match tone {
         Tone::Own => return Some(icon.clone()),
         Tone::Gray => 0,
