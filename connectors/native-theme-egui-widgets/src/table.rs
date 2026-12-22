@@ -1545,7 +1545,17 @@ impl Look {
                 .borrow_mut()
                 .push((widgets.hovered.fg_stroke, widgets.active.fg_stroke));
             margin = ui.visuals().table.cell_margin;
-            let room = ui.max_rect() + margin;
+            let inner = ui.max_rect();
+            let room = egui::Rect::from_min_max(
+                egui::pos2(
+                    inner.left() - f32::from(margin.left),
+                    inner.top() - f32::from(margin.top),
+                ),
+                egui::pos2(
+                    inner.right() + f32::from(margin.right),
+                    inner.bottom() + f32::from(margin.bottom),
+                ),
+            );
             let height = ui.available_height();
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
             outer = room.union(ui.min_rect());
