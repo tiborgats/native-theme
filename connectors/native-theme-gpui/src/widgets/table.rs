@@ -3,9 +3,17 @@
 //! fill component lays over the cell.
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Window,
+    AnyElement, App, Bounds, Edges, Element, ElementId, Entity, Global, GlobalElementId,
+    InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _, Pixels,
+    RenderOnce, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
+use gpui_base::FocusableExt as _;
+use gpui_component::table::{DataTable, TableDelegate as _, TableState};
+use gpui_component::{ActiveTheme as _, h_flex};
+
+use super::PartFrame;
+use super::table_mirror::{TableMirror, TableSource};
+use super::table_parts::{EmptyArea, TableParts};
 
 /// How many [`TableLayer`]s are painting round the element being painted:
 /// a [`Layered`] part paints in a layer of its own only inside one.
@@ -189,5 +197,180 @@ impl Element for Layered {
         } else {
             self.child.paint(window, cx);
         }
+    }
+}
+
+/// The table a [`TablePlace`] holds, as built where it is given nothing,
+/// else with component's border or without it and with its focus ring or
+/// without it.
+type PlacedTable = Box<dyn FnOnce(Option<(bool, bool)>) -> AnyElement>;
+
+/// A table's place in its room (kde-more.md K246). Left to right the whole
+/// room. Right to left a box as wide as the table's columns at the room's
+/// right, as a reversed `QHeaderView` lays its sections from the right
+/// (qtbase v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`); the room
+/// before it is the header's empty area: a strip as high as the header
+/// drawn as `list.header_rest`, with `list.header_separator` at its right
+/// end where it is wider than one device pixel, as Breeze draws a reversed
+/// header's empty area (breeze `breezestyle.cpp`,
+/// `Style::drawHeaderEmptyAreaControl`), over the table's ground. Without
+/// a 0.8.0 theme the strip is component's header: its fill and its line.
+///
+/// Where the columns are wider than the room the box is the room, and the
+/// table scrolls. The box's width is the columns' rounded up to a whole
+/// device pixel, with a cell-selecting table's strip of row headers
+/// ([`TableMirror::cell_selectable`]).
+pub struct TablePlace {
+    rtl: bool,
+    columns: Pixels,
+    /// The cell padding of a cell-selecting table's row headers, where it
+    /// shows them.
+    row_header: Option<Edges<Pixels>>,
+    header: Pixels,
+    area: Option<EmptyArea>,
+    table: PlacedTable,
+    bordered: Option<bool>,
+}
+
+impl TablePlace {
+    /// The place of `table`, the `DataTable` of `state`, whose parts are
+    /// `parts`.
+    pub fn new<S: TableSource>(
+        state: &Entity<TableState<TableMirror<S>>>,
+        parts: &TableParts,
+        table: DataTable<TableMirror<S>>,
+        cx: &App,
+    ) -> Self {
+        let mirror = state.read(cx).delegate();
+        let size = mirror.source().size(cx);
+        let groups = match mirror.group_headers(cx) {
+            Some(rows) => rows.len(),
+            None => 0,
+        };
+        let row = parts
+            .given_header_row_height()
+            .unwrap_or_else(|| size.table_row_height());
+        Self {
+            rtl: mirror.right_to_left(),
+            columns: mirror.columns_width(cx),
+            row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
+            header: row * (groups + 1) as f32,
+            area: parts.empty_area(),
+            table: Box::new(move |look| match look {
+                Some((bordered, ring)) => {
+                    table.bordered(bordered).focus_ring(ring).into_any_element()
+                }
+                None => table.into_any_element(),
+            }),
+            bordered: None,
+        }
+    }
+
+    /// component's border round the room (`DataTable::bordered`), for a
+    /// table no frame of the crate's holds; right to left the table inside
+    /// is then drawn without its border and its focus ring. Without this
+    /// call left to right the table keeps its own, and right to left the
+    /// room has none.
+    #[must_use]
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = Some(bordered);
+        self
+    }
+}
+
+impl RenderOnce for TablePlace {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            rtl,
+            columns,
+            row_header,
+            header,
+            area,
+            table,
+            bordered,
+        } = self;
+        if !rtl {
+            return table(bordered.map(|bordered| (bordered, true)));
+        }
+        let scale = window.scale_factor();
+        // component's strip of row headers (`TableState::render_row_header_cell`):
+        // `w_3`, but no narrower than its cell padding and its line on the
+        // right, `border_r_1`, which layout keeps whole.
+        let strip = match row_header {
+            Some(pad) => gpui::rems(0.75)
+                .to_pixels(window.rem_size())
+                .max(pad.left + pad.right + px(1.)),
+            None => px(0.),
+        };
+        let width = px((f32::from(columns + strip) * scale).ceil() / scale);
+        let framed = bordered == Some(true);
+        let theme = cx.theme();
+        let ground = area.as_ref().and_then(|area| area.ground);
+        let empty = match &area {
+            Some(area) => {
+                let rest = PartFrame::new(&area.rest, "list.header_rest").ok();
+                let separator = area.separator.map(|(fill, width)| {
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, _| {
+                            let scale = window.scale_factor();
+                            if f32::from(bounds.size.width) * scale <= 1.0 {
+                                return;
+                            }
+                            let width = width.max(px(1.0 / scale));
+                            let line = Bounds::from_corners(
+                                gpui::point(bounds.right() - width, bounds.top()),
+                                bounds.bottom_right(),
+                            );
+                            window.paint_quad(gpui::fill(line, fill));
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                });
+                div()
+                    .debug_selector(|| "native-table-place-rest".into())
+                    .relative()
+                    .size_full()
+                    .children(rest.map(|rest| rest.size_full()))
+                    .children(separator)
+                    .into_any_element()
+            }
+            // component's header row: its fill and its line below
+            // (`TableState::render_table_header`, `border_b_1`).
+            None => div()
+                .size_full()
+                .bg(theme.tokens.table_head)
+                .border_b_1()
+                .border_color(theme.border)
+                .into_any_element(),
+        };
+        h_flex()
+            .debug_selector(|| "native-table-place".into())
+            .size_full()
+            .bg(theme.tokens.table)
+            .when_some(ground, |room, ground| room.bg(ground))
+            .when(framed, |room| {
+                room.rounded(theme.radius)
+                    .border_1()
+                    .border_color(theme.border)
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(div().w_full().h(header).child(empty)),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "native-table-place-box".into())
+                    .h_full()
+                    .w(width)
+                    .max_w_full()
+                    .flex_shrink_0()
+                    .child(table(Some((false, !framed)))),
+            )
+            .into_any_element()
     }
 }

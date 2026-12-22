@@ -1258,12 +1258,12 @@ mod view_frame;
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
-pub use table::TableLayer;
+pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
 pub use view_frame::ViewFrame;
 
-into_element!(ListRow, HeadCell, TableCell, ViewFrame);
+into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);
 
 // Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
 mod menu;

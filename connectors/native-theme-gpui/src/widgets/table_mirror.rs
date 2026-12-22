@@ -338,6 +338,10 @@ pub struct TableMirror<S: TableSource> {
     /// The single sort last asked, by the application's column.
     sort: Option<(usize, ColumnSort)>,
     resizable: bool,
+    /// Whether the table selects cells, and shows their row headers then:
+    /// component's defaults, `false` and `true`.
+    cells: bool,
+    row_header: bool,
     press: Option<Press>,
     /// The column a double click fitted, which the drag after it leaves.
     fitted: Option<usize>,
@@ -353,6 +357,8 @@ impl<S: TableSource> TableMirror<S> {
             widths: Vec::new(),
             sort: None,
             resizable: true,
+            cells: false,
+            row_header: true,
             press: None,
             fitted: None,
             redirecting: false,
@@ -375,6 +381,29 @@ impl<S: TableSource> TableMirror<S> {
         let mut state = state.col_resizable(resizable);
         state.delegate_mut().resizable = resizable;
         state
+    }
+
+    /// `state` selecting cells or not (`TableState::cell_selectable`), which
+    /// then shows a strip of row headers that a [`super::TablePlace`] makes
+    /// room for.
+    pub fn cell_selectable(state: TableState<Self>, selectable: bool) -> TableState<Self> {
+        let mut state = state.cell_selectable(selectable);
+        state.delegate_mut().cells = selectable;
+        state
+    }
+
+    /// `state` showing a cell-selecting table's strip of row headers or not
+    /// (`TableState::row_header`).
+    pub fn row_header(state: TableState<Self>, shown: bool) -> TableState<Self> {
+        let mut state = state.row_header(shown);
+        state.delegate_mut().row_header = shown;
+        state
+    }
+
+    /// Whether the table shows a strip of row headers: it selects cells and
+    /// shows them (`TableState::render_table_header`, `has_row_header`).
+    pub(super) fn row_header_shown(&self) -> bool {
+        self.cells && self.row_header
     }
 
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).

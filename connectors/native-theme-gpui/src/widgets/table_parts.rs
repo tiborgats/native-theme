@@ -223,6 +223,18 @@ impl TableLook {
     }
 }
 
+/// What a table's header draws beyond its last section
+/// ([`TableParts::empty_area`]).
+pub(super) struct EmptyArea {
+    /// `list.header_rest`, with `list.header`'s fill or line where it states
+    /// none.
+    pub(super) rest: PartStyle,
+    /// `list.header_separator`'s fill and `separator.thickness`.
+    pub(super) separator: Option<(Hsla, Pixels)>,
+    /// A disabled view's ground.
+    pub(super) ground: Option<Hsla>,
+}
+
 /// Where a table's header lies, and where its last section ends, both known
 /// before either is painted.
 #[derive(Clone, Copy, Debug, Default)]
@@ -252,7 +264,7 @@ pub struct TableParts {
     /// The looks in an enabled view and in a disabled one.
     looks: Option<[Rc<TableLook>; 2]>,
     padding: Edges<Pixels>,
-    header_row_height: bool,
+    header_row_height: Option<Pixels>,
     unfocused: bool,
     disabled: bool,
     /// Whether the table stripes its rows, where the application says so.
@@ -296,7 +308,7 @@ impl TableParts {
         Self {
             looks: None,
             padding: size.table_cell_padding(),
-            header_row_height: false,
+            header_row_height: None,
             unfocused: false,
             disabled: false,
             striped: None,
@@ -349,8 +361,25 @@ impl TableParts {
     /// header's fill reaches out by none there.
     #[must_use]
     pub fn header_row_height(mut self, height: Option<Pixels>) -> Self {
-        self.header_row_height = height.is_some();
+        self.header_row_height = height;
         self
+    }
+
+    /// The header row's height given ([`TableParts::header_row_height`]).
+    pub(super) fn given_header_row_height(&self) -> Option<Pixels> {
+        self.header_row_height
+    }
+
+    /// What the header draws beyond its last section, for a
+    /// [`super::TablePlace`]: `list.header_rest`, `list.header_separator`
+    /// and a disabled view's ground; `None` without a 0.8.0 theme.
+    pub(super) fn empty_area(&self) -> Option<EmptyArea> {
+        let look = self.look()?;
+        Some(EmptyArea {
+            rest: look.rest.clone(),
+            separator: look.separator,
+            ground: look.disabled.and_then(|rows| rows.ground),
+        })
     }
 
     /// Whether the table's view has the focus: a selected row of a view
@@ -467,7 +496,7 @@ impl TableParts {
             on_sort: None,
             table_padding: self.padding,
             paddings: None,
-            header_row_height: self.header_row_height,
+            header_row_height: self.header_row_height.is_some(),
             last: false,
             selected: false,
         }
