@@ -29,7 +29,7 @@ use native_theme_egui::{
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, under_line, under_side_line};
+use crate::indicator::{Outline, inset, item_focus_shapes, under_line, under_side_line};
 use crate::{layers, marks, motion, reads, scope, text};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -1925,28 +1925,6 @@ fn laid_cells(
     })
 }
 
-/// `list.item_focus`'s fill and line, `part` asked for the current item, in the item's box
-/// `rect` inset by its margin and rounded by its corners; none where it states neither.
-fn item_focus_shapes(
-    painter: &egui::Painter,
-    part: &PartStyle,
-    rect: egui::Rect,
-) -> Vec<egui::Shape> {
-    let fill = reads::fill_of(part, "list.item_focus(FOCUSED).fill")
-        .ok()
-        .flatten();
-    let line = match (reads::stroke_width_of(part), reads::stroke_color_of(part)) {
-        (Some(width), Some(colour)) if width > 0.0 => egui::Stroke::new(width, colour),
-        _ => egui::Stroke::NONE,
-    };
-    if fill.is_none() && line.is_empty() {
-        return Vec::new();
-    }
-    let square = egui::CornerRadius::ZERO;
-    let corners = reads::radius_of(part).map_or(square, |radius| to_corner_radius(square, radius));
-    Outline::Box(inset(rect, part), corners).shapes(painter, fill, line, under_line(part))
-}
-
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
 /// widgets at its right where they stood at its left.
 fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
@@ -2743,6 +2721,7 @@ impl Look {
                 &self.measure,
                 &r.list.item_focus(q),
                 cell.intersect(rect),
+                "list.item_focus(FOCUSED).fill",
             ));
         }
         shapes
@@ -3266,31 +3245,6 @@ impl DisabledRow<'_, '_, '_> {
             add(ui);
         })
     }
-}
-
-/// `rect` inset by `part`'s margin where stated, a side that is not a length not inset.
-fn inset(rect: egui::Rect, part: &PartStyle) -> egui::Rect {
-    let m = part.margin;
-    let side = |bit: PartStated, v: f32| {
-        part.stated
-            .contains(bit)
-            .then_some(v)
-            .and_then(scope::length)
-    };
-    let mut lit = rect;
-    if let Some(v) = side(PartStated::MARGIN_LEFT, m.left) {
-        lit.min.x += v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_TOP, m.top) {
-        lit.min.y += v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_RIGHT, m.right) {
-        lit.max.x -= v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
-        lit.max.y -= v;
-    }
-    lit
 }
 
 /// A row's AccessKit node, on the first cell's: a row, selected or not, disabled where the

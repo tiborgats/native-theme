@@ -9737,8 +9737,8 @@ fn reads_separator(r: &native_theme::ResolvedTheme) -> bool {
 /// padding, the Theme Map's vertical bar inside it where it takes room; the header's fill,
 /// egui_extras' in each cell, is rounded by the frame's inner radius at the corners its cells
 /// touch, the top right one not where the bar lies between them; a row's fill is one square
-/// rectangle across the table, the Data table's last row's too, under the pointer and selected,
-/// which has no fill at rest. The three presets together state each of these, a bar of each
+/// rectangle across the table, the Data table's last row's too when selected, which has no fill
+/// at rest; under the pointer the hovered cell's alone is filled (kde-more.md K275 (1)). The three presets together state each of these, a bar of each
 /// kind and rounded corners.
 #[test]
 fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<(), String> {
@@ -9843,6 +9843,12 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             if lines_x.len() + 1 != columns {
                 return Err(format!("{at}: {} column lines", lines_x.len()));
             }
+            // the last column, as its title spans it
+            let last_title = records
+                .iter()
+                .filter(|r| r.info.kind == header_kind)
+                .map(|r| r.whole)
+                .next_back();
 
             let rects = |harness: &Harness<'_, App>| -> Vec<egui::epaint::RectShape> {
                 flat_shapes(harness)
@@ -10094,13 +10100,27 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .ok_or("the Data table has no cell")?;
             harness.hover_at(over);
             harness.run_steps(3);
-            wrong.extend(row_fill(
-                &harness,
-                "the hovered row",
-                row(last),
-                visuals.table_hovered_row_fill(),
-                ([square, square], false),
-            ));
+            // the hover is the hovered cell's alone, the last one's here, as a table's in
+            // Breeze (kde-more.md K275 (1)), square
+            let colour = visuals.table_hovered_row_fill();
+            let cell = last_title.ok_or("the Data table has no title")?;
+            let span = row(last);
+            let lit: Vec<egui::Rect> = rects(&harness)
+                .iter()
+                .filter(|r| {
+                    r.fill == colour
+                        && close(r.rect.top(), span.min)
+                        && close(r.rect.bottom(), span.max)
+                        && r.corner_radius == square
+                })
+                .map(|r| r.rect)
+                .collect();
+            let the_cell = |r: &egui::Rect| close(r.left(), cell.left()) && close(r.right(), right);
+            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_cell)) {
+                wrong.push(format!(
+                    "{at}: the hovered cell {cell:?} to {right} in {colour:?}: {lit:?}"
+                ));
+            }
             // selected with the pointer gone, which would add `HOVER` to its state
             harness.remove_cursor();
             harness.state_mut().demo_state.table_selected = Some(last);

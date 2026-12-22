@@ -10,6 +10,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape};
 
 use crate::highlight::Highlight;
+use crate::indicator::item_focus_shapes;
 use crate::{reads, scope, text};
 
 /// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
@@ -132,10 +133,18 @@ pub struct SidebarResponse {
 ///   (`ThemeContext::direction`) the row is mirrored.
 /// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
 ///   resting item's text style; it takes no pointer and is never chosen.
-/// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the selected item and
-///   answer the item they reach as chosen, Enter and Space the selected one; with no item
-///   selected, Up and Down reach the first. A focus ring surrounds the side bar unless
-///   `sidebar.container` states none.
+/// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
+///   answer the item they reach as chosen, Enter and Space the current one; with none current,
+///   Up and Down reach the first. The current item is the selected one, else, where the
+///   application took the selection away, the one current before, or the one last clicked or
+///   chosen. A focus ring surrounds the side bar unless `sidebar.container` states none.
+/// - *The current item* not selected, while the side bar holds the focus in an active window, is
+///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
+///   too where a key gave the focus: its fill and line round the item's rectangle, from the
+///   text's leading margin and padding on in an item with an icon, inset by its margin and
+///   rounded by its corners (kde-more.md K278: under kde-breeze dark a 1 px #23262a line; in
+///   light none shows). A page list does not take the selection away itself (Ctrl+Space and
+///   Ctrl+click deselect in KDE's, K278); this side bar leaves that to the application.
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
 /// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
@@ -182,14 +191,25 @@ impl<'a> Sidebar<'a> {
                 Entry::Section(_) => None,
             })
             .collect();
-        let moved = walk(ui, id, &selected);
+        // the current item, the one the keys act on: the selected item, as a page list's
+        // current item is (kde-more.md K278), else the one current before, which an application
+        // that takes the selection away leaves current
+        let current_id = id.with("current");
+        let kept = ui
+            .data(|d| d.get_temp::<Option<usize>>(current_id))
+            .flatten();
+        let current = (selected.iter().position(|s| *s))
+            .or(kept)
+            .filter(|&at| at < selected.len());
+        let moved = walk(ui, id, &selected, current);
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
         let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
                 // its rows one under another, also in a row, in a vertical child
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
-                    let laid = ui.vertical(|ui| self.painted(ui, id, (atlas, r), &metrics, moved));
+                    let at = (moved, current);
+                    let laid = ui.vertical(|ui| self.painted(ui, id, (atlas, r), &metrics, at));
                     (laid.inner, metrics.widest.get())
                 })
             }
@@ -207,6 +227,8 @@ impl<'a> Sidebar<'a> {
         if clicked.is_some() {
             response.request_focus();
         }
+        let current = clicked.or(moved).or(current);
+        ui.data_mut(|d| d.insert_temp(current_id, current));
         if response.has_focus() {
             let arrows = egui::EventFilter {
                 vertical_arrows: true,
@@ -231,14 +253,16 @@ impl<'a> Sidebar<'a> {
         }
     }
 
-    /// The rows in the theme `r`, laid by `metrics`: their rectangle, and the item clicked.
+    /// The rows in the theme `r`, laid by `metrics`, the item a key `moved` to scrolled into
+    /// view, the `current` one ringed where it is not selected: their rectangle, and the item
+    /// clicked.
     fn painted(
         self,
         ui: &mut egui::Ui,
         id: egui::Id,
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         metrics: &Metrics,
-        moved: Option<usize>,
+        (moved, current): (Option<usize>, Option<usize>),
     ) -> (egui::Rect, Option<usize>) {
         let focused = ui.ctx().input(|i| i.focused) && ui.ctx().memory(|m| m.has_focus(id));
         let view = View {
@@ -258,7 +282,8 @@ impl<'a> Sidebar<'a> {
             let rect = match entry {
                 Entry::Section(words) => metrics.section(ui, (atlas, r), &words),
                 Entry::Item(item) => {
-                    let response = metrics.item(ui, (atlas, r), id.with(index), item, view);
+                    let ring = current == Some(index);
+                    let response = metrics.item(ui, (atlas, r), id.with(index), item, (view, ring));
                     if response.clicked() {
                         clicked = Some(index);
                     }
@@ -331,14 +356,15 @@ fn drawn(r: &ResolvedTheme) -> bool {
         || r.sidebar.container(WidgetState::NONE).stated != none
 }
 
-/// The item the keys of this pass choose in the side bar `id`, `selected` telling which are:
-/// `None` where it has no focus or no such key was pressed. The keys are used.
-fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool]) -> Option<usize> {
+/// The item the keys of this pass choose in the side bar `id`, `selected` telling which are,
+/// moving from the `current` one: `None` where it has no focus or no such key was pressed. The
+/// keys are used.
+fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) -> Option<usize> {
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
         return None;
     }
     let last = selected.len().saturating_sub(1);
-    let mut at = selected.iter().position(|s| *s);
+    let mut at = current;
     // the index of the first item, no theme value: Up and Down go to it while none is selected
     let first = 0;
     let (up, down) = match at {
@@ -611,14 +637,14 @@ impl Metrics {
         rect
     }
 
-    /// The item `item`, the row `id` in the side bar's `view`.
+    /// The item `item`, the row `id` in the side bar's `view`, the current one where `current`.
     fn item(
         &self,
         ui: &mut egui::Ui,
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         id: egui::Id,
         item: SidebarItem<'_>,
-        view: View,
+        (view, current): (View, bool),
     ) -> egui::Response {
         let q = row_state(ui, id, item.selected, view);
         let s = &r.sidebar;
@@ -650,6 +676,27 @@ impl Metrics {
                 &mut Vec::new(),
             )
             .paint(ui, fill);
+            // the current item of a side bar with the focus in an active window, not selected:
+            // `sidebar.item_focus` asked with its flags and `FOCUSED`, `FOCUS_VISIBLE` too where
+            // a key gave the focus, round its box, the item's rectangle from the text's leading
+            // margin and padding on, the icon outside it (kde-more.md K278)
+            if current && view.focused && ui.is_enabled() && !item.selected {
+                let mut flags = WidgetState::FOCUSED;
+                if view.by_key {
+                    flags = flags.union(WidgetState::FOCUS_VISIBLE);
+                }
+                let after = from - lead;
+                let mut boxed = rect;
+                if self.rtl {
+                    boxed.max.x -= after;
+                } else {
+                    boxed.min.x += after;
+                }
+                let part = s.item_focus(q.union(flags));
+                let home = "sidebar.item_focus(FOCUSED).fill";
+                let ring = item_focus_shapes(ui.painter(), &part, boxed, home);
+                ui.painter().extend(ring);
+            }
             if let Some((icon, side)) = item.icon.zip(side) {
                 let x = if self.rtl {
                     fill.right() - inset - 0.5 * side
