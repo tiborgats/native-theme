@@ -933,6 +933,64 @@ fn a_toolbar_button_keeps_its_margin_round_its_box(cx: &mut TestAppContext) {
     assert_eq!(*clicks.borrow(), 1, "a press on the margin acts");
 }
 
+/// K258: a kde-breeze text-only tool button is W + 2s + 12 wide: Qt's
+/// natural width W of its text (K257), two of the space's advance s (2, 3,
+/// 3, 3, 4, 4, 4, 5, 5 at 7, 8, 9, 10, 10.5, 11, 12, 13.5, 14 pt) and 6 a
+/// side (`toolbar.button_label_spaces` 2, the margin 1, the line 1, the
+/// padding 4): at 10 pt "First", "Second" and "Third" 45, 63 and 50; at 7
+/// to 14 pt and scales 1, 1.25 and 2, within half a device pixel, where
+/// gpui puts a box; skipped where the system's face is not static Noto Sans
+/// Regular.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_text_tool_button_is_k258s_width_from_7_to_14_pt(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::bounding::tests::{K257, noto_sans};
+    if let Err(reason) = noto_sans() {
+        println!("skipped: {reason}");
+        return;
+    }
+    const LABELS: [&str; 3] = ["First", "Second", "Third"];
+    let mut off = Vec::new();
+    for (points, widths, space) in K257 {
+        let r = breeze_spaced(points, 0);
+        assert_eq!(r.toolbar.button_label_spaces, Some(2.0));
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                div()
+                    .flex()
+                    .items_start()
+                    .children(LABELS.map(|name| Button::new(name).toolbar().label(name)))
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.0_f32, 1.25, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            for (name, w) in LABELS.into_iter().zip(widths) {
+                let found = f32::from(bounds(cx, name).size.width);
+                let want = w + 2.0 * space + 12.0;
+                if (found - want).abs() * scale > 0.51 {
+                    off.push(format!(
+                        "{name:?} at {points} pt, {scale}: {found}, Qt {want}"
+                    ));
+                }
+            }
+        }
+        if points == 10.0 {
+            let at_ten = widths.map(|w| w + 2.0 * space + 12.0);
+            assert_eq!(at_ten, [45.0, 63.0, 50.0], "K258's figures at 10 pt");
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// Keys and marks, item 8 (QAbstractButton's Space): under kde-breeze a
 /// button focused by Tab and held down by Space draws its pressed body,
 /// `button.body(FOCUS_VISIBLE | PRESSED)`, and acts once, at the release;

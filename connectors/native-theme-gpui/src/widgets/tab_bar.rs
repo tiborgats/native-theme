@@ -593,7 +593,11 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// from the tab's edges, the outline inside it, so a tab is no larger for an outline (inside
 /// the outline, gpui-component's 0.75 rem at the theme's font size at a side left
 /// unstated), in `tab.label`'s family, size, weight and style, `item_gap` from its neighbours (none
-/// where unstated, as gpui-component's). The tabs scroll sideways where they
+/// where unstated, as gpui-component's). Where the theme's fonts are Qt's
+/// (`typography.font_whole_pixels`), a label is as wide as Qt's natural
+/// width of its text in the system's face of its font (feature `system-fonts`, Linux
+/// and FreeBSD; kde-more.md K257), so a text-only kde-breeze tab is
+/// max(80, W + 16) wide; else as gpui lays the text out. The tabs scroll sideways where they
 /// do not fit, a clicked tab into view
 /// ([`track_scroll`](Self::track_scroll)), or wrap onto a further row with
 /// [`wrap`](Self::wrap); a [`suffix`](Self::suffix) follows them. A vertical
@@ -979,6 +983,31 @@ impl RenderOnce for TabBar {
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let scale = window.scale_factor();
+        // Where the theme's fonts are Qt's, a label is as wide as Qt's
+        // natural width of its text (kde-more.md K257), where the system's
+        // face of its font measures it so; else as gpui lays it out.
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        let natural = {
+            let text = r.tab.label(state);
+            let family = std::sync::Arc::<str>::from(font.family.as_ref());
+            let size = f32::from(font.size);
+            (r.typography.font_whole_pixels == Some(true)).then_some(move |label: &str| {
+                super::bounding::natural_width(
+                    (&family, text.weight, text.style),
+                    size,
+                    label,
+                    scale,
+                )
+            })
+        };
+        #[cfg(not(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        )))]
+        let natural: Option<fn(&str) -> Option<f32>> = None;
         let total = self.tabs.len();
         let selected = self.selected;
         let observer = self.observer.clone();
@@ -996,6 +1025,7 @@ impl RenderOnce for TabBar {
             let recorded = selected_bounds.clone();
             let line = lines.get(ix).copied().flatten();
             let label_box = super::underline::TextBox::default();
+            let natural_width = natural.as_ref().and_then(|natural| natural(&tab.label));
             // The tab's border, as `edged` sets it and a selected tab that
             // curves out clears its bottom.
             let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
@@ -1125,6 +1155,9 @@ impl RenderOnce for TabBar {
                     .mr(margins[1])
                     .mb(laid_bottom)
                     .ml(margins[3])
+                    .when_some(natural_width, |label, width| {
+                        label.flex_none().w(px(width)).whitespace_nowrap()
+                    })
                     .when_some(tab.selector.clone(), |label, selector| {
                         label.debug_selector(move || format!("{selector}-label"))
                     })

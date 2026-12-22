@@ -1,9 +1,10 @@
 //! The width KDE's Qt gives a text, `QFontMetrics::boundingRect(text).width()`,
 //! computed from the system's face of the text's family
-//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K251). The text is
-//! shaped here by harfrust, the shaper both engines' cosmic-text shapes
-//! with; the rule is the core's, `native_theme::fonts::TextWidthFace`, one
-//! kept per face.
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K251), its natural
+//! width and the space's advance (K257, K258). The text is shaped here by
+//! harfrust, the shaper both engines' cosmic-text shapes with, in the
+//! language KDE's Qt shapes in (K260); the rule is the core's,
+//! `native_theme::fonts::TextWidthFace`, one kept per face.
 //! gpui gives no face's bytes, so the face is the one
 //! `native_theme::fonts::system_face` chooses for the family, weight and
 //! slant gpui is asked for.
@@ -60,14 +61,83 @@ pub(super) fn bounding_width(
         return None;
     }
     let face = face(family, weight, style)?;
+    let glyphs = shaped(&face, text)?;
+    let width = face.width.qt_bounding_width(size_px, scale, glyphs)?;
+    // a text's width in pixels lies far inside f32's exact integers
+    #[allow(clippy::cast_precision_loss)]
+    Some(width as f32)
+}
+
+/// The natural width of `text` in the system's face of `family`, `weight`
+/// and `style` at `size_px` logical pixels, as KDE's Qt gives it,
+/// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`, in whole pixels
+/// (kde-more.md K257), where it is drawn at `scale` device pixels to the
+/// logical one: the text shaped as [`bounding_width`] shapes it and measured
+/// by the core's `qt_natural_width`. The text is the one drawn: a `&` in it
+/// is a character, as the label shows it, not a mnemonic's mark.
+///
+/// `None` in [`bounding_width`]'s cases of the text and the face, and where
+/// the core's `qt_natural_width` refuses the face, the size, the scale or a
+/// glyph.
+pub(super) fn natural_width(
+    (family, weight, style): (&Arc<str>, u16, FontStyle),
+    size_px: f32,
+    text: &str,
+    scale: f32,
+) -> Option<f32> {
+    if !one_run(text) {
+        return None;
+    }
+    let face = face(family, weight, style)?;
+    let glyphs = shaped(&face, text)?;
+    let width = face.width.qt_natural_width(size_px, scale, glyphs)?;
+    // a text's width in pixels lies far inside f32's exact integers
+    #[allow(clippy::cast_precision_loss)]
+    Some(width as f32)
+}
+
+/// The space's advance in the system's face of `family`, `weight` and
+/// `style` at `size_px` logical pixels, as KDE's Qt gives it,
+/// `QFontMetrics::horizontalAdvance(u' ')`, in whole pixels (kde-more.md
+/// K258): the core's `qt_space_advance` of the glyph the shaper gives a
+/// space. `None` where the system has no such face ([`bounding_width`]), the
+/// shaper gives a space no one glyph, and where the core refuses the face,
+/// the size or the glyph.
+pub(super) fn space_advance(
+    (family, weight, style): (&Arc<str>, u16, FontStyle),
+    size_px: f32,
+) -> Option<f32> {
+    let face = face(family, weight, style)?;
+    let [space] = shaped(&face, " ")?[..] else {
+        return None;
+    };
+    let advance = face.width.qt_space_advance(size_px, space.glyph_id)?;
+    // a space's advance in pixels lies far inside f32's exact integers
+    #[allow(clippy::cast_precision_loss)]
+    Some(advance as f32)
+}
+
+/// The glyphs harfrust shapes `text` into in `face`, as one run, at the
+/// start and the end of its text, in the language KDE's Qt hands its shaper
+/// (kde-more.md K260, the core's `qt_shaping_language`), which turns on the
+/// face's `locl` forms for it. `None` for a glyph id beyond 16 bits, and
+/// where that language is no tag harfrust takes.
+fn shaped(face: &Kept, text: &str) -> Option<Vec<ShapedGlyph>> {
+    let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
+    shaped_in(face, text, language)
+}
+
+/// [`shaped`] in `language`.
+fn shaped_in(face: &Kept, text: &str, language: harfrust::Language) -> Option<Vec<ShapedGlyph>> {
     let font = FontRef::from_index(&face.data, face.index).ok()?;
     let shaper = face.shaping.shaper(&font).build();
     let mut buffer = UnicodeBuffer::new();
     buffer.set_flags(BufferFlags::BEGINNING_OF_TEXT | BufferFlags::END_OF_TEXT);
+    buffer.set_language(language);
     buffer.push_str(text);
     buffer.guess_segment_properties();
     let shaped = shaper.shape(buffer, &[]);
-    let glyphs = shaped
+    shaped
         .glyph_infos()
         .iter()
         .zip(shaped.glyph_positions())
@@ -78,11 +148,7 @@ pub(super) fn bounding_width(
                 x_offset: position.x_offset,
             })
         })
-        .collect::<Option<Vec<_>>>()?;
-    let width = face.width.qt_bounding_width(size_px, scale, glyphs)?;
-    // a text's width in pixels lies far inside f32's exact integers
-    #[allow(clippy::cast_precision_loss)]
-    Some(width as f32)
+        .collect()
 }
 
 /// The system's face of `family`, `weight` and `style`, asked of the system
@@ -160,7 +226,7 @@ fn one_run(text: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// Text K251 did not measure is refused before any face is read: more
@@ -246,4 +312,110 @@ mod tests {
     fn static_face(font: &FontRef) -> bool {
         font.table_data(harfrust::Tag::new(b"fvar")).is_none()
     }
+
+    /// kde-breeze's body face from the system where it is static Noto Sans
+    /// Regular, as K251, K257 and K258 measured; else why not.
+    pub(in crate::widgets) fn noto_sans() -> Result<Arc<str>, String> {
+        let family: Arc<str> = Arc::from("Noto Sans");
+        let named = system_face(&family, 400, FontStyle::Normal)
+            .filter(|face| face.weight == 400 && face.style == FontStyle::Normal)
+            .and_then(|face| {
+                let font = FontRef::from_index(&face.data, face.index).ok()?;
+                Some((face.family.clone(), static_face(&font)))
+            });
+        match named {
+            Some((found, true))
+                if found.as_ref() == "Noto Sans"
+                    && face(&family, 400, FontStyle::Normal).is_some() =>
+            {
+                Ok(family)
+            }
+            other => Err(format!("the system's Noto Sans Regular is {other:?}")),
+        }
+    }
+
+    /// K260: the language a text is shaped in turns on the face's `locl`
+    /// forms. In Noto Sans, б (U+0431) takes its Serbian and Macedonian form
+    /// under sr and mk, and the general one under en, bg and ru, as Qt's
+    /// glyphs under those locales; a text is shaped in the core's language.
+    /// Skipped where the face is not static Noto Sans Regular.
+    #[test]
+    fn the_shaping_language_chooses_k260s_form() {
+        let family = match noto_sans() {
+            Ok(family) => family,
+            Err(reason) => {
+                println!("skipped: {reason}");
+                return;
+            }
+        };
+        let kept = face(&family, 400, FontStyle::Normal);
+        assert!(kept.is_some(), "the face is read");
+        let Some(kept) = kept else { return };
+        let glyph = |language: &str| {
+            let language = language.parse().ok()?;
+            match shaped_in(&kept, "\u{431}", language)?[..] {
+                [one] => Some(one.glyph_id),
+                _ => None,
+            }
+        };
+        let (general, local) = (glyph("en"), glyph("sr"));
+        assert!(general.is_some() && local.is_some(), "shaped");
+        assert_ne!(local, general, "sr's form");
+        assert_eq!(glyph("mk"), local, "mk's form");
+        assert_eq!(glyph("bg"), general, "bg's");
+        assert_eq!(glyph("ru"), general, "ru's");
+        let ours = native_theme::fonts::qt_shaping_language().parse().ok();
+        assert!(ours.is_some(), "the core's language is a tag");
+        assert_eq!(
+            shaped(&kept, "\u{431}"),
+            ours.and_then(|ours| shaped_in(&kept, "\u{431}", ours)),
+            "the text is shaped in Qt's language"
+        );
+    }
+
+    /// K257 and K258: "First", "Second" and "Third" in Noto Sans Regular are
+    /// as wide as Qt measured them at 7 to 14 pt and scales 1, 1.25 and 2,
+    /// and the space as far (the core's `tests/fixtures/qt-natural-width.txt`).
+    /// Skipped where the face is not static Noto Sans Regular.
+    #[test]
+    fn natural_widths_and_the_space_are_qts() {
+        let family = match noto_sans() {
+            Ok(family) => family,
+            Err(reason) => {
+                println!("skipped: {reason}");
+                return;
+            }
+        };
+        let asked = (&family, 400, FontStyle::Normal);
+        for (points, widths, space) in K257 {
+            let size = points * 96.0 / 72.0;
+            assert_eq!(space_advance(asked, size), Some(space), "{points} pt");
+            for scale in [1.0, 1.25, 2.0] {
+                for (text, qt) in ["First", "Second", "Third"].into_iter().zip(widths) {
+                    assert_eq!(
+                        natural_width(asked, size, text, scale),
+                        Some(qt),
+                        "{text:?} at {points} pt, scale {scale}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// K257's natural widths of "First", "Second" and "Third" in Noto Sans
+    /// Regular, the same at scales 1, 1.25 and 2, and K258's space, in px,
+    /// at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt (the core's
+    /// `tests/fixtures/qt-natural-width.txt`).
+    pub(in crate::widgets) const K257: [(f32, [f32; 3], f32); 9] = [
+        // points, the widths, the space
+        (7.0, [20.0, 31.0, 22.0], 2.0),
+        (8.0, [23.0, 38.0, 27.0], 3.0),
+        (9.0, [26.0, 42.0, 30.0], 3.0),
+        (10.0, [27.0, 45.0, 32.0], 3.0),
+        (10.5, [29.0, 48.0, 35.0], 4.0),
+        (11.0, [32.0, 52.0, 37.0], 4.0),
+        (12.0, [33.0, 55.0, 39.0], 4.0),
+        (13.5, [37.0, 62.0, 44.0], 5.0),
+        (14.0, [39.0, 66.0, 47.0], 5.0),
+    ];
 }

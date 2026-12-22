@@ -327,6 +327,56 @@ fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
     )
 }
 
+/// The room a toolbar's button keeps beside its label `text` shown alone,
+/// `count` advances of the space of its font `font` (`style`'s), and the
+/// label's own width where it is read as Qt reads it (kde-more.md K258): the
+/// label Qt's natural width of the text (K257) and the space the core's
+/// `qt_space_advance`, where the theme's fonts are Qt's (`qt`,
+/// `typography.font_whole_pixels`) and the system's face of the font is
+/// read so (feature `system-fonts`, Linux and FreeBSD); else the label as
+/// gpui lays it out and the space gpui's advance of it rounded to a whole
+/// pixel, halves up.
+fn spaced_label(
+    qt: bool,
+    style: &native_theme::TextStyle,
+    font: &super::LabelFont,
+    count: f32,
+    text: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, Option<f32>) {
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    let (width, space) = {
+        let family = std::sync::Arc::<str>::from(font.family.as_ref());
+        let face = (&family, style.weight, style.style);
+        let size = f32::from(font.size);
+        let scale = window.scale_factor();
+        if qt {
+            (
+                super::bounding::natural_width(face, size, text, scale),
+                super::bounding::space_advance(face, size),
+            )
+        } else {
+            (None, None)
+        }
+    };
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    let (width, space): (Option<f32>, Option<f32>) = {
+        let _ = (qt, style, text);
+        (None, None)
+    };
+    let space = space
+        .or_else(|| font.width(" ", window, cx).map(f32::round))
+        .unwrap_or_default();
+    (count * space, width)
+}
+
 /// `part`'s margin, top, right, bottom, left, 0 on a side the theme leaves
 /// unstated.
 ///
@@ -375,7 +425,8 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// acting, as does the focus leaving (`QAbstractButton`). A toggled button is drawn in the
 /// CHECKED state and still answers the pointer, hovered and pressed over its
 /// checked look, and tells a screen reader its toggled state. A toolbar's
-/// button reads `toolbar.button*` and, where the theme says a toolbar's
+/// button reads `toolbar.button*`, one showing its label alone keeping
+/// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
 /// button takes no focus (`toolbar.button_takes_focus`), is no Tab stop and
 /// takes no focus at a press. While it has the focus it draws the theme's
 /// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
@@ -809,6 +860,13 @@ impl Button {
         let Ok([margin_top, margin_right, margin_bottom, margin_left]) = margin else {
             return Err(self.fallback(menu));
         };
+        // `toolbar.button_label_spaces`, a count of 0 or more.
+        let spaces = match r.toolbar.button_label_spaces.filter(|_| toolbar) {
+            Some(count) if !(count.is_finite() && count >= 0.0) => {
+                return Err(self.fallback(menu));
+            }
+            count => count,
+        };
         let inert = self.disabled || self.loading;
         // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
         let held = !inert && (open || focused && held_now);
@@ -853,6 +911,25 @@ impl Button {
             .icon_size
             .or(look.icon_size)
             .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+        // A toolbar's button showing its label alone keeps
+        // `toolbar.button_label_spaces` advances of the space beside it
+        // (kde-more.md K258).
+        let spaced = match (&self.label, &self.icon, spaces, &self.lettering) {
+            (Some(text), None, Some(count), None) if !self.loading => Some((
+                count,
+                text.clone(),
+                label_at(r, query, toolbar),
+                r.typography.font_whole_pixels == Some(true),
+            )),
+            _ => None,
+        };
+        let spaced = spaced.map(|(count, text, style, qt)| {
+            spaced_label(qt, &style, &look.font, count, &text, window, cx)
+        });
+        // Read again: the measure took `cx` mutably.
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return Err(self.fallback(menu));
+        };
         let labelled = self.label.is_some();
         let base = self.base(&focus, no_focus);
         let Self {
@@ -914,11 +991,19 @@ impl Button {
             )
             .child(icon)
         });
+        // A toolbar's button showing its label alone keeps
+        // `toolbar.button_label_spaces` advances of the space beside it
+        // (kde-more.md K258).
         let label = label.map(|label| {
             colours(
                 look.label,
                 font.text()
                     .when(room.is_some(), |text| text.text_center())
+                    .when_some(spaced, |text, (room, width)| {
+                        text.text_center()
+                            .px(px(room / 2.0))
+                            .when_some(width, |text, width| text.w(px(width + room)))
+                    })
                     .id((id.clone(), "label"))
                     .debug_selector({
                         let id = id.clone();
@@ -971,6 +1056,14 @@ impl Button {
             Some(v) => gpui::DefiniteLength::from(px(v)),
             None if labelled => BUTTON_PADDING_X.into(),
             None => px(0.).into(),
+        };
+        // The frame's width round a spaced label of a known width, where
+        // both sides are stated.
+        let spaced_width = match (spaced, left, right) {
+            (Some((room, Some(width))), Some(left), Some(right)) => {
+                Some(width + room + left + right)
+            }
+            _ => None,
         };
         let frame = frame
             .flex_grow(1.)
@@ -1027,6 +1120,13 @@ impl Button {
             // button with text only.
             .when_some(rest.min_size[0].filter(|_| labelled), |base, w| {
                 base.min_w(px(w + margin_left + margin_right))
+            })
+            // A label measured as Qt measures it gives the whole width, which
+            // gpui would otherwise lay as the sum of its parts each put on
+            // the device pixels.
+            .when_some(spaced_width, |base, w| {
+                let least = rest.min_size[0].unwrap_or_default();
+                base.min_w(px(w.max(least) + margin_left + margin_right))
             })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {

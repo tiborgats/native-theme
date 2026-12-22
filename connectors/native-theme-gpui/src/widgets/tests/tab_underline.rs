@@ -454,6 +454,62 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// K257: a kde-breeze tab's label is as wide as Qt's natural width of its
+/// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
+/// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt and
+/// scales 1, 1.25 and 2, within half a device pixel, where gpui puts a box;
+/// skipped where the system's face is not static Noto Sans Regular.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::bounding::tests::{K257, noto_sans};
+    if let Err(reason) = noto_sans() {
+        println!("skipped: {reason}");
+        return;
+    }
+    const LABELS: [&str; 3] = ["First", "Second", "Third"];
+    let mut off = Vec::new();
+    for (points, widths, _) in K257 {
+        let r = breeze_spaced(points, 0);
+        assert_eq!(r.typography.font_whole_pixels, Some(true));
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                TabBar::new("t")
+                    .w_full()
+                    .children(LABELS.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(0)
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.0_f32, 1.25, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            settle(cx);
+            let labels = ["First-label", "Second-label", "Third-label"];
+            for ((name, label), w) in LABELS.into_iter().zip(labels).zip(widths) {
+                let label = f32::from(bounds(cx, label).size.width);
+                let tab = f32::from(bounds(cx, name).size.width);
+                // gpui puts each box on whole device pixels.
+                let near = |a: f32, b: f32| (a - b).abs() * scale <= 0.51;
+                if !near(label, w) || !near(tab, (w + 16.0).max(80.0)) {
+                    off.push(format!(
+                        "{name:?} at {points} pt, {scale}: the label {label}, the tab {tab}; Qt {w}, {}",
+                        (w + 16.0).max(80.0)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// The tab's indicator the tab bar cannot draw is named at its home: an
 /// underline's stroke stated per side, and a fill; kde-breeze's underline
 /// is drawn, so nothing is named.
