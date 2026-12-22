@@ -272,11 +272,7 @@ pub(crate) fn centred_cells() -> egui::Layout {
 /// [`centred_cells`] in a table of `look`: from right to left each cell's contents from its right
 /// edge (kde-more.md K246).
 pub(crate) fn cells_of(look: &native_theme_egui_widgets::table::Look) -> egui::Layout {
-    if look.right_to_left() {
-        egui::Layout::right_to_left(egui::Align::Center)
-    } else {
-        centred_cells()
-    }
+    look.cell_layout(centred_cells())
 }
 
 /// The grids' cells, each recorded with the grid's seam.

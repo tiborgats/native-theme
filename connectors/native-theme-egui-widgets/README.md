@@ -214,7 +214,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   header's or a body row's cells in that order, each with its index in the
   application's order: from right to left (`context.direction`) the first column
   stands at the right, a cell's contents at its right (`TableBuilder::cell_layout`
-  mirrored), a title's arrow at its section's left and the line before a title
+  mirrored; an application that sets its own cell layout gives it through
+  `Look::cell_layout(layout)`, which mirrors it, as egui_extras keeps the
+  layout given last), a title's arrow at its section's left and the line before a title
   at its right, and columns that leave room in the view stand at its right edge,
   the header's rest at their left (kde-more.md K246).
 - `Look::body(&mut body)`, once before the first row, gives `Rows`;
@@ -279,8 +281,10 @@ egui_extras' own `TableBuilder::striped`.
   model carries no fin geometry).
 - `table::Table` mirrors itself from right to left only where the application
   gives its columns through `Look::columns` and lays each row's cells by
-  `Look::each_col` (`DisabledRow::each_col`): egui_extras 0.38's `StripLayout`
-  lays the cells from the left in the order they are added. Its resize handles
+  `Look::each_col` (`DisabledRow::each_col`), and gives a cell layout of its own
+  through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
+  from the left in the order they are added, and its builder cannot be asked the
+  cell layout it was given. Its resize handles
   stay at each column's right edge, and a table whose columns leave room in its
   view stands at the right a pass after that room changes.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:

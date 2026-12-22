@@ -2080,6 +2080,50 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
     Ok(())
 }
 
+/// A cell layout the application gives through `Look::cell_layout` is mirrored from right to
+/// left too: a cell's text laid from the left stands at its cell's right (kde-more.md K246).
+#[test]
+fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut cell = egui::Rect::NOTHING;
+        let mut out = None;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let own = egui::Layout::left_to_right(egui::Align::Center);
+                    let builder = builder.cell_layout(look.cell_layout(own));
+                    look.columns(builder, [Column::exact(100.0)])
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, 1, |row, _| {
+                                        cell = row
+                                            .col(|ui| {
+                                                ui.label("cell");
+                                            })
+                                            .1
+                                            .rect;
+                                    });
+                                });
+                            });
+                        });
+                });
+            }));
+        }
+        let out = out.ok_or("no pass")?;
+        let text = painted_text(&out, "cell")?;
+        let at = text.galley.rect.translate(text.pos.to_vec2());
+        let near_right = cell.right() - at.right() < at.left() - cell.left();
+        let rtl = direction == Direction::Rtl;
+        assert_eq!(near_right, rtl, "{direction:?}: {at:?} in {cell:?}");
+    }
+    Ok(())
+}
+
 /// kde-more.md K248: the title of a section that holds a selected cell is in the face of
 /// `list.header_label(SELECTED)` (kde-breeze: 700 over the header's 400), the others in the
 /// header's own; a title's width is its text's in the selected face whether a row is selected

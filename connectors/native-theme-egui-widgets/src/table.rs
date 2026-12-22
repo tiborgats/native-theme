@@ -926,6 +926,20 @@ impl Look {
         self.rtl
     }
 
+    /// `layout` for `TableBuilder::cell_layout` in the order the theme reads: as given from left
+    /// to right; from right to left mirrored, a cell's contents from its right edge where they
+    /// stood at its left (kde-more.md K246). The builder [`Table::show`] hands over lays its
+    /// cells so already; egui_extras keeps the layout given last, so an application that gives
+    /// its own gives it through this.
+    #[must_use]
+    pub fn cell_layout(&self, layout: egui::Layout) -> egui::Layout {
+        if self.rtl {
+            mirrored_layout(layout)
+        } else {
+            layout
+        }
+    }
+
     /// `builder` with `columns`, given in the application's order, in the order the theme reads
     /// them: as given from left to right; from right to left the last first, so that the first
     /// stands at the right (kde-more.md K246). Lay each row's cells by [`Look::each_col`], so that
