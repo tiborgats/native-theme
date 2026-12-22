@@ -1,12 +1,13 @@
 # Qt's QFontMetrics::boundingRect(text).width() for Noto Sans (K251), the replay of native-theme's
 # fonts::qt_bounding_width (tests/text_width.rs).
 # Measured 2026-12-22: Qt 6.12.1 (PySide6), offscreen Breeze 6.8.4, scale 1, hinting preference default, Noto Sans Regular and Bold as fontconfig gives them (static, glyf,
-# 1000 units per em, no fvar), pixel sizes 12, 13 and 18 (9, 10 and 13.5 pt at 96 dpi). Made by
-# scratch-keep/todo_v0.8.3_correct-values/kde-measure/text-bounding-width/measure.py with NT_FIXTURE set
-# (run.sh 1 measure.py light); the rule is that folder's RESULT.md.
+# 1000 units per em, no fvar), pixel sizes 12, 13 and 18 (9, 10 and 13.5 pt at 96 dpi): K251's measurement
+# (docs/todo_v0.8.3_correct-values-facts/kde-more.md, K251), its measure.py with NT_FIXTURE set.
 # Columns, tab-separated: weight; Qt's width in px at 12, 13 and 18 px; the shaped glyphs in visual order,
 # space-separated, each glyph id,x_advance,x_offset in font units (Qt's glyph ids; the advance is the hmtx
 # advance plus the GPOS pair adjustment, which reproduced Qt's pen positions for every string); the text.
+# face	regular	fontRevision 0x000203d7	checkSumAdjustment 0x54dec665
+# face	bold	fontRevision 0x000203d7	checkSumAdjustment 0x300640cb
 regular	7	8	11	43,741,0	H
 regular	26	29	39	40,556,0 70,480,0 75,618,0 82,605,0	Echo
 regular	57	62	85	58,930,0 76,258,0 71,615,0 72,564,0 3,260,0 76,258,0 87,361,0 72,564,0 80,935,0	Wide item

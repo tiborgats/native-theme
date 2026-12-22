@@ -1302,6 +1302,23 @@ done
 # tests that need them run too; elsewhere they skip themselves.
 run_tests "test (native-theme, Linux features)" \
     cargo_tests -p native-theme --features "$NT_FEATURES"
+# K251's Noto Sans replay (native-theme/tests/text_width.rs) runs in the
+# system's face only where it is the release the fixture records, and
+# otherwise passes with a line "K251 replay skipped: <why>" in its captured
+# output. A release is checked with the replay run: this step runs the test
+# binary with its output shown and fails on that line.
+k251_replay_ran() {
+    local output
+    if ! output=$(cargo test "$@" --test text_width -- --nocapture 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "K251 replay skipped:"; then
+        return 1
+    fi
+}
+run_check "K251 replay ran (native-theme, Linux features)" \
+    k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host

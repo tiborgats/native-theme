@@ -228,10 +228,17 @@ jobs:
           - { name: "Linux (system-fonts)", os: ubuntu-latest, flags: "--features system-fonts" }
           - { name: "Windows (system-fonts)", os: windows-latest, flags: "--features system-fonts" }
           - { name: "macOS (system-fonts)", os: macos-latest, flags: "--features system-fonts" }
+          # K251's replays (native-theme/tests/text_width.rs): Fira Mono's in the
+          # repository's face; Noto Sans's in the system's, where it is the release
+          # the fixture records, which skips itself otherwise.
+          - { name: "Linux (system-fonts, text-width)", os: ubuntu-latest, flags: "--features system-fonts,text-width", apt: fonts-noto-core }
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install the fonts the tests read
+        if: matrix.apt
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
       - run: cargo test -p native-theme ${{ matrix.flags }}
       # Both connectors enable `system-icons` by default, and its icon code
       # imports the platform crates, so it must build alone on each platform.
