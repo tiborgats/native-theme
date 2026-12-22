@@ -869,8 +869,20 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
     fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
         let mut rows = self.source.group_headers(cx)?;
         if self.rtl {
+            let count = self.source.columns_count(cx);
             for row in &mut rows {
                 row.reverse();
+                // Groups over the first columns alone stand at the right:
+                // component lays a row's groups from its first laid column,
+                // so the columns they leave are given a group with no label
+                // before them.
+                let covered = row
+                    .iter()
+                    .fold(0_usize, |sum, group| sum.saturating_add(group.span));
+                let left = count.saturating_sub(covered);
+                if left > 0 {
+                    row.insert(0, ColumnGroup::new("", left));
+                }
             }
         }
         Some(rows)

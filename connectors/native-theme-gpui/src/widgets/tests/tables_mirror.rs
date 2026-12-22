@@ -106,9 +106,13 @@ impl TableSource for Three {
 
     fn group_headers(&self, _: &App) -> Option<Vec<Vec<gpui_component::table::ColumnGroup>>> {
         use gpui_component::table::ColumnGroup;
-        self.room
-            .grouped
-            .then(|| vec![vec![ColumnGroup::new("A", 2), ColumnGroup::new("B", 1)]])
+        self.room.grouped.then(|| {
+            let mut row = vec![ColumnGroup::new("A", 2)];
+            if !self.room.partly {
+                row.push(ColumnGroup::new("B", 1));
+            }
+            vec![row]
+        })
     }
 
     fn render_group_th(
@@ -119,10 +123,10 @@ impl TableSource for Three {
         _: &mut Window,
         _: &mut TableCx<'_, Self>,
     ) -> impl IntoElement {
-        let selector = if label.as_ref() == "A" {
-            "mirror-group-a"
-        } else {
-            "mirror-group-b"
+        let selector = match label.as_ref() {
+            "A" => "mirror-group-a",
+            "B" => "mirror-group-b",
+            _ => "mirror-group-none",
         };
         div()
             .debug_selector(move || selector.into())
@@ -195,6 +199,8 @@ struct Room {
     /// Whether the columns are grouped, the first two under "A" and the
     /// third under "B".
     grouped: bool,
+    /// Whether the grouped columns are the first two alone, under "A".
+    partly: bool,
     /// Whether the window starts right to left.
     rtl: bool,
 }
@@ -211,6 +217,7 @@ impl Room {
             sortable: false,
             fixed: false,
             grouped: false,
+            partly: false,
             rtl: true,
         }
     }
@@ -1018,6 +1025,33 @@ fn the_columns_in_view_are_told_among_those_that_scroll(base: &mut TestAppContex
         );
     }
     base.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// Right to left a group over the first columns alone stands over them,
+/// at the right; the column it leaves, at the left, is under a group with
+/// no label.
+#[gpui::test]
+fn right_to_left_a_group_of_the_first_columns_stands_over_them(cx: &mut TestAppContext) {
+    let room = Room {
+        grouped: true,
+        partly: true,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(cx, room, Held::default());
+    redraw(cx);
+    let [zero, one, two] = [head(cx, 0), head(cx, 1), head(cx, 2)];
+    let a = bounds(cx, "mirror-group-a");
+    assert_eq!(
+        (a.left(), a.right()),
+        (one.left(), zero.right()),
+        "group A over columns 0 and 1"
+    );
+    let none = bounds(cx, "mirror-group-none");
+    assert_eq!(
+        (none.left(), none.right()),
+        (two.left(), two.right()),
+        "the group with no label over column 2"
+    );
 }
 
 /// K256 left to right, the mirror image of the ruling's test 1: in a room
