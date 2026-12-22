@@ -1335,27 +1335,40 @@ run_check "K251 replay ran (native-theme, Linux features)" \
 # measured desktop, and otherwise passes with a line "K251 gpui check
 # skipped: <why>". A release is checked with it asserting: this step runs it
 # with its output shown and fails on that line, and where it did not run.
-# The module exists on Linux and FreeBSD alone.
-K251_GPUI_TEST="widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them"
-k251_gpui_check_ran() {
-    local output
-    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact "$K251_GPUI_TEST" 2>&1); then
+# K257's and K258's widths (`natural_widths_and_the_space_are_qts`, a tab's
+# `a_tabs_label_is_qts_natural_width_from_7_to_14_pt`) and K260's shaping
+# language (`the_shaping_language_chooses_k260s_form`) are checked the same
+# way, each on its own line. The modules exist on Linux and FreeBSD alone.
+gpui_font_check_ran() {
+    local test="$1" marker="$2" output
+    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact "$test" 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
-    if printf "%s\n" "$output" | grep "K251 gpui check skipped:"; then
+    if printf "%s\n" "$output" | grep "$marker"; then
         return 1
     fi
     if ! printf "%s\n" "$output" | grep -q "test result: ok. 1 passed"; then
         printf "%s\n" "$output"
-        printf "the test %s did not run\n" "$K251_GPUI_TEST"
+        printf "the test %s did not run\n" "$test"
         return 1
     fi
 }
 if [ "$(uname -s)" = "Linux" ]; then
-    run_check "K251 gpui check ran (native-theme-gpui)" k251_gpui_check_ran
+    run_check "K251 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them" \
+        "K251 gpui check skipped:"
+    run_check "K257 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::natural_widths_and_the_space_are_qts" \
+        "K257 gpui check skipped:"
+    run_check "K257 gpui tab check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::tests::tab_underline::a_tabs_label_is_qts_natural_width_from_7_to_14_pt" \
+        "K257 gpui tab check skipped:"
+    run_check "K260 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::the_shaping_language_chooses_k260s_form" \
+        "K260 gpui check skipped:"
 else
-    print_info "skipped K251 gpui check (native-theme-gpui): its module is Linux and FreeBSD only"
+    print_info "skipped the K251, K257 and K260 gpui checks (native-theme-gpui): their modules are Linux and FreeBSD only"
 fi
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time

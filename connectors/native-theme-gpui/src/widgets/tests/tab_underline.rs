@@ -458,7 +458,9 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
 /// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt and
 /// scales 1, 1.25 and 2, within half a device pixel, where gpui puts a box;
-/// skipped where the system's face is not static Noto Sans Regular.
+/// skipped where the system's face is not static Noto Sans Regular, its
+/// reason printed after "K257 gpui tab check skipped:", on which
+/// `scripts/check_release.sh` fails.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -468,7 +470,7 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt(base: &mut TestAppContext) 
     use super::rounding::baselines::breeze_spaced;
     use crate::widgets::bounding::tests::{K257, noto_sans};
     if let Err(reason) = noto_sans() {
-        println!("skipped: {reason}");
+        println!("K257 gpui tab check skipped: {reason}");
         return;
     }
     const LABELS: [&str; 3] = ["First", "Second", "Third"];

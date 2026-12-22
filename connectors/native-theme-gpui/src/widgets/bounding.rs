@@ -338,13 +338,15 @@ pub(super) mod tests {
     /// forms. In Noto Sans, б (U+0431) takes its Serbian and Macedonian form
     /// under sr and mk, and the general one under en, bg and ru, as Qt's
     /// glyphs under those locales; a text is shaped in the core's language.
-    /// Skipped where the face is not static Noto Sans Regular.
+    /// Skipped where the face is not static Noto Sans Regular, its reason
+    /// printed after "K260 gpui check skipped:", on which
+    /// `scripts/check_release.sh` fails.
     #[test]
     fn the_shaping_language_chooses_k260s_form() {
         let family = match noto_sans() {
             Ok(family) => family,
             Err(reason) => {
-                println!("skipped: {reason}");
+                println!("K260 gpui check skipped: {reason}");
                 return;
             }
         };
@@ -376,13 +378,15 @@ pub(super) mod tests {
     /// K257 and K258: "First", "Second" and "Third" in Noto Sans Regular are
     /// as wide as Qt measured them at 7 to 14 pt and scales 1, 1.25 and 2,
     /// and the space as far (the core's `tests/fixtures/qt-natural-width.txt`).
-    /// Skipped where the face is not static Noto Sans Regular.
+    /// Skipped where the face is not static Noto Sans Regular, its reason
+    /// printed after "K257 gpui check skipped:", on which
+    /// `scripts/check_release.sh` fails.
     #[test]
     fn natural_widths_and_the_space_are_qts() {
         let family = match noto_sans() {
             Ok(family) => family,
             Err(reason) => {
-                println!("skipped: {reason}");
+                println!("K257 gpui check skipped: {reason}");
                 return;
             }
         };
