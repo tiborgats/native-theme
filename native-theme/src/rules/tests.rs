@@ -2269,23 +2269,46 @@ fn base_offsets_have_one_face(field: &crate::widgets::InputWidget) -> bool {
         || field.text.faces().rules.is_empty()
 }
 
-/// No preset states a placeholder's offsets in its base where its text's face changes by a rule:
-/// nothing else guards the base inside a preset, as a patch takes the offsets away only where it
-/// changes the face.
+/// No preset states a placeholder's offsets in its base where its text's face changes by a rule,
+/// in any context of the axes the presets read but the text and display scales (each scheme,
+/// contrast, motion, direction and window activity): nothing else guards the base inside a
+/// preset, as a patch takes the offsets away only where it changes the face.
 #[test]
 fn a_preset_s_placeholder_base_offsets_have_one_text_face() {
     use crate::preset::{Preset, Theme};
-    use crate::query::ThemeContext;
+    use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext};
 
+    let mut contexts = Vec::new();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        for contrast in [Contrast::Normal, Contrast::Increased, Contrast::High] {
+            for motion in [
+                MotionPreference::Full,
+                MotionPreference::Reduced,
+                MotionPreference::None,
+            ] {
+                for direction in [Direction::Ltr, Direction::Rtl] {
+                    for active in [true, false] {
+                        contexts.push(
+                            ThemeContext::light()
+                                .with_scheme(scheme)
+                                .with_contrast(contrast)
+                                .with_motion(motion)
+                                .with_direction(direction)
+                                .with_window_active(active),
+                        );
+                    }
+                }
+            }
+        }
+    }
     let mut stated = 0;
     for preset in Preset::ALL {
-        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let theme = Theme::preset(*preset).resolve(&ctx);
+        for ctx in &contexts {
+            let theme = Theme::preset(*preset).resolve(ctx);
             for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
                 assert!(
                     base_offsets_have_one_face(field),
-                    "{preset:?} {:?} {name}",
-                    ctx.scheme
+                    "{preset:?} {ctx:?} {name}"
                 );
                 stated += usize::from(field.placeholder.base.centre_baseline.is_some());
             }
