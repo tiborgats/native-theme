@@ -664,17 +664,16 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         false
     }
 
-    /// The width the drop-down takes by its rows under `r` ([`rows_width`]),
-    /// `editable` or not: measured while no search filters the rows, the
-    /// last one so measured while one does.
+    /// The width the drop-down of `state` takes by its rows in `room`
+    /// ([`RowsRoom`]): measured while no search filters the rows, the last
+    /// one so measured while one does.
     fn sized(
-        &self,
-        r: &ResolvedTheme,
-        editable: bool,
-        window: &Window,
-        cx: &App,
+        state: &Entity<Self>,
+        room: RowsRoom,
+        window: &mut Window,
+        cx: &mut App,
     ) -> Option<Pixels> {
-        let rows = self.list.read(cx).delegate();
+        let rows = state.read(cx).list.read(cx).delegate();
         if rows.query.is_empty() {
             let delegate = &rows.delegate;
             let titles: Vec<SharedString> = (0..delegate.sections_count(cx))
@@ -684,9 +683,14 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 })
                 .filter_map(|ix| delegate.item(ix).map(SearchableListItem::title))
                 .collect();
-            self.sized.set(rows_width(r, &titles, editable, window, cx));
+            let widest = titles
+                .iter()
+                .filter_map(|title| room.font.width(title, window, cx))
+                .reduce(f32::max);
+            let width = widest.map(|widest| px(room.around + widest));
+            state.read(cx).sized.set(width);
         }
-        self.sized.get()
+        state.read(cx).sized.get()
     }
 
     /// Every row in order, and whether it is enabled.
@@ -1589,51 +1593,49 @@ fn inside(part: &PartStyle, home: &'static str) -> [f32; 4] {
     super::button::bands_inside(part, home).map(Option::unwrap_or_default)
 }
 
-/// The width of a drop-down sized to rows of `titles`, where `r` states
-/// `combo_box.text_end_room` (kde-more.md K250): its field's line and
-/// padding on the leading side, the widest title and that room. The field
-/// is `combo_box.field` and the text `combo_box.label`'s, an `editable`
-/// one's `input.field` and `input.text`. `None` where the theme states no
-/// room or the font, or there is no row.
-fn rows_width(
-    r: &ResolvedTheme,
-    titles: &[SharedString],
-    editable: bool,
-    window: &Window,
-    cx: &App,
-) -> Option<Pixels> {
-    let room = r
-        .combo_box
-        .text_end_room
-        .filter(|room| room.is_finite() && *room >= 0.0)?;
-    let (field, home, text, text_home) = if editable {
-        (
-            r.input.field(WidgetState::NONE),
-            "input.field",
-            r.input.text(WidgetState::NONE),
-            "input.text",
-        )
-    } else {
-        (
-            r.combo_box.field(WidgetState::NONE),
-            "combo_box.field",
-            r.combo_box.label(WidgetState::NONE),
-            "combo_box.label",
-        )
-    };
-    let font = LabelFont::of(&text, r.typography.line_height_multiplier, text_home).ok()?;
-    let widest = titles
-        .iter()
-        .filter_map(|title| font.width(title, window))
-        .reduce(f32::max)?;
-    // The leading side: the left, the right right to left.
-    let side = if gpui_base::LayoutDirection::global(cx).is_rtl() {
-        1
-    } else {
-        3
-    };
-    let padding = crate::padding_of(&field)[side].unwrap_or_default();
-    Some(px(padding + inside(&field, home)[side] + widest + room))
+/// What a drop-down sized to its rows takes besides its widest title, and
+/// the font it is measured in, where the theme states
+/// `combo_box.text_end_room` (kde-more.md K250).
+struct RowsRoom {
+    font: LabelFont,
+    /// Its field's line and padding on the leading side and that room.
+    around: f32,
+}
+
+impl RowsRoom {
+    /// The room of a drop-down under `r`, `rtl` or not: the field is
+    /// `combo_box.field` and the text `combo_box.label`'s, an `editable`
+    /// one's `input.field` and `input.text`. `None` where the theme states
+    /// no room or the font.
+    fn of(r: &ResolvedTheme, editable: bool, rtl: bool) -> Option<Self> {
+        let room = r
+            .combo_box
+            .text_end_room
+            .filter(|room| room.is_finite() && *room >= 0.0)?;
+        let (field, home, text, text_home) = if editable {
+            (
+                r.input.field(WidgetState::NONE),
+                "input.field",
+                r.input.text(WidgetState::NONE),
+                "input.text",
+            )
+        } else {
+            (
+                r.combo_box.field(WidgetState::NONE),
+                "combo_box.field",
+                r.combo_box.label(WidgetState::NONE),
+                "combo_box.label",
+            )
+        };
+        let font = LabelFont::of(&text, r.typography.line_height_multiplier, text_home).ok()?;
+        // The leading side: the left, the right right to left.
+        let side = if rtl { 1 } else { 3 };
+        let padding = crate::padding_of(&field)[side].unwrap_or_default();
+        Some(Self {
+            font,
+            around: padding + inside(&field, home)[side] + room,
+        })
+    }
 }
 
 impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
@@ -1756,7 +1758,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         );
         let panel =
             share.map(|share| panel(&state, &id, theme, search_placeholder, (bounds, share), cx));
-        let width = theme.and_then(|r| state.read(cx).sized(r, false, window, cx));
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
+        let width = room.and_then(|room| DropDownState::sized(&state, room, window, cx));
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))
@@ -2001,7 +2005,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             })
             .child(field);
         let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
-        let width = theme.and_then(|r| state.read(cx).sized(r, true, window, cx));
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
+        let width = room.and_then(|room| DropDownState::sized(&state, room, window, cx));
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))

@@ -1550,34 +1550,25 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
     );
 }
 
-/// The advance of the widest of `titles` in `text`'s font.
-fn widest(cx: &mut VisualTestContext, text: &native_theme::TextStyle, titles: &[&str]) -> f32 {
+/// The rows' titles in `text`'s font, one under the other, the column as
+/// wide as the widest, under `selector`.
+fn widest(text: &native_theme::TextStyle, selector: &'static str) -> gpui::Div {
     let face = crate::uncoloured_font(text, "the rows' font");
     assert!(face.is_ok(), "{:?}", face.as_ref().err());
     let Ok(face) = face else {
-        return 0.;
+        return div();
     };
-    cx.update(|window, _| {
-        let mut font = gpui::font(crate::font_family(face.family));
-        font.weight = gpui::FontWeight(f32::from(face.weight));
-        font.style = face.style;
-        titles
-            .iter()
-            .map(|title| {
-                let run = gpui::TextRun {
-                    font: font.clone(),
-                    ..window.text_style().to_run(title.len())
-                };
-                let shaped = window.text_system().shape_line(
-                    SharedString::from(title.to_string()),
-                    px(face.size),
-                    &[run],
-                    None,
-                );
-                f32::from(shaped.width)
-            })
-            .fold(0., f32::max)
-    })
+    let mut column = div()
+        .debug_selector(move || selector.into())
+        .flex()
+        .flex_col()
+        .flex_none()
+        .font_family(crate::font_family(face.family))
+        .text_size(px(face.size))
+        .font_weight(gpui::FontWeight(f32::from(face.weight)))
+        .children(NAMES);
+    column.text_style().font_style = Some(face.style);
+    column
 }
 
 /// K250: a drop-down the application gives no width is as wide as its
@@ -1595,6 +1586,10 @@ fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
             off: false,
         })
         .collect();
+    let fonts = (
+        r.combo_box.label(WidgetState::NONE),
+        r.input.text(WidgetState::NONE),
+    );
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, ThemeContext::light())),
@@ -1618,27 +1613,29 @@ fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
                 .w(px(400.))
                 .child(DropDown::new(&plain).id("plain"))
                 .child(EditableDropDown::new(&edited, &input).id("edited"))
+                .child(widest(&fonts.0, "plain-titles"))
+                .child(widest(&fonts.1, "edited-titles"))
                 .into_any_element()
         }),
     );
     settle(cx);
-    for (id, field, field_home, text) in [
+    for (id, field, field_home, titles) in [
         (
             "plain",
             r.combo_box.field(WidgetState::NONE),
             "combo_box.field",
-            r.combo_box.label(WidgetState::NONE),
+            "plain-titles",
         ),
         (
             "edited",
             r.input.field(WidgetState::NONE),
             "input.field",
-            r.input.text(WidgetState::NONE),
+            "edited-titles",
         ),
     ] {
         let lead = crate::padding_of(&field)[3].unwrap_or_default();
         let band = crate::widgets::button::bands_inside(&field, field_home)[3].unwrap_or_default();
-        let text = widest(cx, &text, &NAMES);
+        let text = f32::from(bounds(cx, titles).size.width);
         assert!(text > 0., "{id}: the rows' text is measured");
         let want = lead + band + text + 30.;
         let drawn = f32::from(bounds(cx, id).size.width);

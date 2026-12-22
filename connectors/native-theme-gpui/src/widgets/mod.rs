@@ -975,25 +975,20 @@ impl LabelFont {
         text
     }
 
-    /// The advance of `text` in this font, its widest line's where it has
-    /// several; `None` for no text.
-    fn width(&self, text: &str, window: &Window) -> Option<f32> {
-        let mut font = gpui::font(self.family.clone());
-        font.weight = self.weight;
-        font.style = self.style;
+    /// How wide gpui lays `text` out in this font, unwrapped, its widest
+    /// line's where it has several; `None` for no text. Only while a frame
+    /// is laid out, as a label's own layout is.
+    fn width(&self, text: &str, window: &mut Window, cx: &mut App) -> Option<f32> {
+        let room = gpui::Size {
+            width: gpui::AvailableSpace::MaxContent,
+            height: gpui::AvailableSpace::MaxContent,
+        };
         text.split('\n')
             .map(|line| {
-                let run = gpui::TextRun {
-                    font: font.clone(),
-                    ..window.text_style().to_run(line.len())
-                };
-                let shaped = window.text_system().shape_line(
-                    SharedString::from(line.to_owned()),
-                    self.size,
-                    &[run],
-                    None,
-                );
-                f32::from(shaped.width)
+                let mut line =
+                    gpui::ParentElement::child(self.text(), SharedString::from(line.to_owned()))
+                        .into_any_element();
+                f32::from(line.layout_as_root(room, window, cx).width)
             })
             .reduce(f32::max)
     }
