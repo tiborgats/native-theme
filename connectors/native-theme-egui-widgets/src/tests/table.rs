@@ -2157,6 +2157,8 @@ struct Setup {
     /// The `ScrollArea::content_margin` [`scrolled_in`] gives its area, where given; the style's
     /// where not.
     margin: Option<i8>,
+    /// Whether the body row is selected.
+    selected: bool,
 }
 
 /// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
@@ -2222,7 +2224,7 @@ fn laid_with_cells(
                 }
                 let rows = look.body(&mut body);
                 body.row(look.row_height(), |row| {
-                    let _ = rows.row(row, false, |row| {
+                    let _ = rows.row(row, setup.selected, |row| {
                         look.each_col(row, 2, |row, i| {
                             let (used, _) = row.col(|ui| {
                                 ui.label("cell");
@@ -3066,6 +3068,134 @@ fn a_title_is_drawn_where_this_pass_lays_it() -> TestResult {
             "{direction:?}: {seen:?}, at rest {at_rest}"
         );
     }
+    Ok(())
+}
+
+/// A body row's fills are drawn where this pass lays its cells, not where the last pass laid
+/// them: the selected row's highlight keeps its place beside the row's cells in every pass while
+/// a column is dragged wider and while the horizontal `ScrollArea` the table stands in scrolls,
+/// both ways, and while the body scrolls down (review H must-fix 2: a row's rectangle from its
+/// cells' responses lagged a pass).
+#[test]
+fn a_row_is_filled_where_this_pass_lays_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let lit: Vec<egui::Color32> = [S::SELECTED, S::SELECTED.union(S::UNFOCUSED_VIEW)]
+        .into_iter()
+        .filter_map(|state| {
+            reads::fill_of(&r.list.highlight(q(state, false)), "test")
+                .ok()
+                .flatten()
+        })
+        .collect();
+    let highlight = |out: &egui::FullOutput| -> Result<egui::Rect, String> {
+        let fills: Vec<egui::Rect> = rects(out)
+            .into_iter()
+            .filter(|s| lit.contains(&s.fill))
+            .map(|s| s.rect)
+            .collect();
+        match fills.as_slice() {
+            [fill] => Ok(*fill),
+            _ => Err(format!("one highlight: {fills:?}")),
+        }
+    };
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let rtl = direction == Direction::Rtl;
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let setup = Setup {
+            across: rtl,
+            selected: true,
+            ..Setup::default()
+        };
+        let lay =
+            |offset: Option<f32>, input| scrolled_in(&ctx, held, setup, (offset, 200.0), input);
+        // the highlight's leading edge from the first cell's contents, its trailing edge from
+        // the second's
+        let beside = |laid: &InView| -> Result<(f32, f32), String> {
+            let fill = highlight(&laid.out)?;
+            let [first, second] = laid.cells;
+            Ok(if rtl {
+                (fill.right() - first.right(), fill.left() - second.right())
+            } else {
+                (fill.left() - first.left(), fill.right() - second.left())
+            })
+        };
+        let mut laid = lay(None, idle());
+        for _ in 0..5 {
+            laid = lay(None, idle());
+        }
+        let at_rest = beside(&laid)?;
+        let mut seen = Vec::new();
+        let [first, second] = laid.titles;
+        let (line, by) = if rtl {
+            (first_handle(laid.titles), -5.0)
+        } else {
+            let x = 0.5 * (first.right() + second.left());
+            (egui::pos2(x, first.center().y), 5.0)
+        };
+        let _ = lay(None, moved(line));
+        seen.push(beside(&lay(None, pointer(line, true)))?);
+        for step in [1.0, 2.0, 3.0] {
+            seen.push(beside(&lay(
+                None,
+                moved(line + egui::vec2(by * step, 0.0)),
+            ))?);
+        }
+        seen.push(beside(&lay(
+            None,
+            pointer(line + egui::vec2(3.0 * by, 0.0), false),
+        ))?);
+        let [one, _] = lay(None, idle()).titles;
+        assert_eq!(one.width(), first.width() + 15.0, "{direction:?}: widened");
+        for step in 0..5 {
+            seen.push(beside(&lay(Some(9.0 * step as f32), idle()))?);
+        }
+        let near =
+            |(a, b): &(f32, f32)| (a - at_rest.0).abs() < 1e-3 && (b - at_rest.1).abs() < 1e-3;
+        assert!(
+            seen.iter().all(near),
+            "{direction:?}: {seen:?}, at rest {at_rest:?}"
+        );
+    }
+    // down: a body of twenty rows, the seventh selected, scrolled a step further in each pass
+    let ctx = installed(&theme);
+    let mut gaps = Vec::new();
+    for step in [0, 0, 1, 2, 3, 4, 5] {
+        let mut cell = egui::Rect::NOTHING;
+        let out = pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at = egui::Rect::from_min_size(room.min, egui::vec2(300.0, 150.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .vertical_scroll_offset(7.0 * step as f32)
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.rows(look.row_height(), 20, |row| {
+                                let index = row.index();
+                                let _ = rows.row(row, index == 6, |row| {
+                                    let (used, _) = row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                    if index == 6 {
+                                        cell = used;
+                                    }
+                                });
+                            });
+                        });
+                });
+            });
+        });
+        gaps.push(highlight(&out)?.top() - cell.top());
+    }
+    let settled = gaps.get(1).copied().ok_or("a second pass")?;
+    assert!(
+        gaps.iter().skip(1).all(|gap| (gap - settled).abs() < 1e-3),
+        "down: {gaps:?}"
+    );
     Ok(())
 }
 

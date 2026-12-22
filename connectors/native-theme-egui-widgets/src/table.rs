@@ -1252,6 +1252,27 @@ fn widgets_on(widgets: &egui::WidgetRects, layer: egui::LayerId) -> &[egui::Widg
         .unwrap_or_default()
 }
 
+/// The rectangle of a row's cells as this pass laid them: the widgets added on `layer` from the
+/// `before`th on that share the parent of `first`, the row's first cell, each cell's `Ui` dropped
+/// and its rectangle this pass's, where a cell's response holds the last pass's (`Ui::response`);
+/// none where `first` is not among them.
+fn laid_cells(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    before: usize,
+    first: egui::Id,
+) -> Option<egui::Rect> {
+    ctx.viewport(|v| {
+        let added = widgets_on(&v.this_pass.widgets, layer).get(before..)?;
+        let parent = added.iter().find(|widget| widget.id == first)?.parent_id;
+        added
+            .iter()
+            .filter(|widget| widget.parent_id == parent)
+            .map(|widget| widget.rect)
+            .reduce(egui::Rect::union)
+    })
+}
+
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
 /// widgets at its right where they stood at its left.
 fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
@@ -1280,7 +1301,8 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
 }
 
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
-/// rectangle, the query of its parts, and whether it is striped, selected and hovered.
+/// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
+/// striped, selected and hovered.
 struct Pending {
     slot: egui::layers::ShapeIdx,
     rect: egui::Rect,
@@ -2084,6 +2106,9 @@ impl Rows<'_> {
         let slot = self.painter.add(egui::Shape::Noop);
         // the odd rows: the second, the fourth and so on
         let striped = self.look.striped && row.index() & 1 == 1;
+        let ctx = self.painter.ctx();
+        let layer = self.painter.layer_id();
+        let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
         row.set_selected(selected);
         add(&mut row);
         if row.col_index() == 0 {
@@ -2094,6 +2119,7 @@ impl Rows<'_> {
             let _ = row.col(|_| {});
         }
         let response = row.response();
+        let laid = laid_cells(ctx, layer, before, response.id).unwrap_or(response.rect);
         if selected {
             self.look.selected.set(true);
         }
@@ -2131,7 +2157,7 @@ impl Rows<'_> {
         }
         self.look.pending.borrow_mut().push(Pending {
             slot,
-            rect: response.rect,
+            rect: laid,
             query: query(state, striped),
             striped,
             selected,
