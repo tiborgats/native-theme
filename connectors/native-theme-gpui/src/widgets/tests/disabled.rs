@@ -818,6 +818,78 @@ fn disabled_views_are_inert(cx: &mut TestAppContext) {
     }
 }
 
+/// A press on a disabled sidebar, expander or framed view leaves the keyboard
+/// focus where it is, in a field typed into before, and a popup open
+/// elsewhere still sees the press outside it, which closes a menu.
+#[gpui::test]
+fn a_press_on_a_disabled_view_keeps_the_focus_and_reaches_a_popup(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let field = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let held = field.clone();
+    // The view's own handle, which a press would focus.
+    let view = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let outside: Rc<Cell<usize>> = Rc::default();
+    let seen = outside.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("field")
+                        .debug_selector(|| "field".into())
+                        .track_focus(&held)
+                        .size(px(40.)),
+                )
+                .child(
+                    Sidebar::new("side")
+                        .disabled(true)
+                        .h(px(60.))
+                        .item(SidebarItem::new("a")),
+                )
+                .child(
+                    Expander::new("e")
+                        .disabled(true)
+                        .item(ExpanderItem::new("t")),
+                )
+                .child(
+                    ViewFrame::new("v").disabled(true).size(px(60.)).child(
+                        div()
+                            .id("inside")
+                            .debug_selector(|| "inside".into())
+                            .size_full()
+                            .track_focus(&view),
+                    ),
+                )
+                .child(gpui::deferred(
+                    div()
+                        .id("popup")
+                        .absolute()
+                        .top(px(300.))
+                        .size(px(20.))
+                        .on_mouse_down_out(move |_, _, _| seen.set(seen.get() + 1)),
+                ))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    for part in ["native-sidebar-item-0", "e-header-0", "inside"] {
+        cx.update(|window, cx| window.focus(&field, cx));
+        redraw(cx);
+        let before = outside.get();
+        let at = centre(bounds(cx, part));
+        cx.simulate_click(at, gpui::Modifiers::default());
+        redraw(cx);
+        let kept = cx.update(|window, _| field.is_focused(window));
+        assert!(kept, "{part}: the field keeps the focus");
+        assert_eq!(outside.get(), before + 1, "{part}: the popup saw the press");
+    }
+}
+
 /// A view disabled while it has the focus hands it to the next Tab stop, or
 /// with Shift held to the one before, past other disabled views whose
 /// handles stay Tab stops; with no stop left it has none.

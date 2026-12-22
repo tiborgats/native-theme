@@ -588,6 +588,11 @@ impl RenderOnce for Sidebar {
             .when(!disabled, |panel| {
                 panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
             })
+            // A press on a disabled sidebar moves no focus: gpui focuses a
+            // tracked element at any press whose default is not prevented.
+            .when(disabled, |panel| {
+                panel.capture_any_mouse_down(|_, window, _| window.prevent_default())
+            })
             .flex()
             .flex_none()
             .h_full()

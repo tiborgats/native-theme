@@ -131,12 +131,22 @@ fn rounded<E: Styled>(element: E, radii: [f32; 4]) -> E {
         .rounded_bl(bottom_left)
 }
 
-/// `content`, whose children get no press of any button.
+/// `content`, its children given, whose children get no press of any button:
+/// a box over them, painted last and hiding nothing from the pointer, takes
+/// every press in the bubble phase before them. The capture phase runs on,
+/// so a popup open elsewhere still sees the press outside it and closes.
 fn unpressed(content: Div) -> Div {
-    content.capture_any_mouse_down(|_, window, cx| {
-        window.prevent_default();
-        cx.stop_propagation();
-    })
+    content.relative().child(
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .on_any_mouse_down(|_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            }),
+    )
 }
 
 /// Whether the theme states a line of its own for the focused frame.
@@ -274,8 +284,8 @@ impl RenderOnce for ViewFrame {
             return div()
                 .flex()
                 .flex_col()
-                .when(disabled, unpressed)
                 .children(self.children)
+                .when(disabled, unpressed)
                 .refine_style(&self.style)
                 .into_any_element();
         };
@@ -316,11 +326,11 @@ impl RenderOnce for ViewFrame {
                     .pr(right)
                     .pb(bottom)
                     .pl(left)
-                    .when(disabled, unpressed)
                     .when_some(room.cut, |content, radii| {
                         rounded(content.overflow_hidden(), radii)
                     })
-                    .children(self.children),
+                    .children(self.children)
+                    .when(disabled, unpressed),
             )
             .refine_style(&self.style);
         match ring {

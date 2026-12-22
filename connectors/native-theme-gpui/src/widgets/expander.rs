@@ -614,6 +614,12 @@ impl RenderOnce for Expander {
                 let on_toggle = on_toggle.clone();
                 let trigger = AccordionTrigger::new((id.clone(), ix))
                     .track_focus(&focus.tab_stop(!disabled))
+                    // A press on a disabled title row moves no focus: gpui
+                    // focuses a tracked element at any press whose default
+                    // is not prevented.
+                    .when(disabled, |trigger| {
+                        trigger.capture_any_mouse_down(|_, window, _| window.prevent_default())
+                    })
                     .open(open)
                     .disabled(disabled)
                     .w_full()
