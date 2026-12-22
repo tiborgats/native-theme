@@ -33,6 +33,20 @@ pub(crate) fn under_line(part: &PartStyle) -> f32 {
         Stroke::Uniform { align, .. } => align,
         _ => StrokeAlign::Outside,
     };
+    share_under(align)
+}
+
+/// [`under_line`] for a line `part` states on some of its sides alone, which its own `align`
+/// places; a line of every side as [`under_line`] reads it.
+pub(crate) fn under_side_line(part: &PartStyle) -> f32 {
+    match &part.stroke {
+        Stroke::Complex(sides) => share_under(sides.align),
+        _ => under_line(part),
+    }
+}
+
+/// The share of a line's width from its outer edge at which a fill ends under a line of `align`.
+fn share_under(align: StrokeAlign) -> f32 {
     match align {
         StrokeAlign::Inside => 0.0,
         StrokeAlign::Center => 0.5,

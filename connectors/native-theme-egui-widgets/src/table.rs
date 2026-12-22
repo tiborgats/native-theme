@@ -23,7 +23,7 @@ use native_theme_egui::{
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, under_line};
+use crate::indicator::{Outline, under_line, under_side_line};
 use crate::{layers, marks, motion, reads, scope, text};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -742,6 +742,9 @@ struct Themed {
     icon_width: f32,
     /// A line's pen where the chevron states none: the scope's own.
     pen: f32,
+    /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
+    /// lays below the titles' cells.
+    header_line: f32,
 }
 
 impl Themed {
@@ -772,6 +775,7 @@ impl Themed {
                 .and_then(scope::length),
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
+            header_line: v.table.header_stroke.width,
         }
     }
 
@@ -1128,7 +1132,20 @@ impl Look {
         let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
         let key = (response.id, Some(themed.id));
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
+        // the section's box holds the line under the header, which egui_extras draws after the
+        // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
+        // kde-breeze's lies over the section's own fill)
+        let line = themed.header_line;
+        let boxed =
+            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), outer.bottom() + line));
         if fill != egui::Color32::TRANSPARENT {
+            let filled = egui::Rect::from_min_max(
+                boxed.min,
+                egui::pos2(
+                    boxed.right(),
+                    boxed.bottom() - under_side_line(&part) * line,
+                ),
+            );
             // the table's own corners where the section meets them (egui_extras rounds the
             // header's fill so, `StripLayout::add`): the last title ends where the header the
             // table's last pass drew ended
@@ -1145,7 +1162,7 @@ impl Look {
                 sw: 0,
                 se: 0,
             };
-            shapes.push(egui::Shape::rect_filled(outer, corners, fill));
+            shapes.push(egui::Shape::rect_filled(filled, corners, fill));
         }
         let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
         // from right to left the theme states the sides for the mirror image, which is laid
@@ -1216,12 +1233,13 @@ impl Look {
                 }
             }
         }
-        // cut to the cell, as a cell's own painter would be (`StripLayout::cell`), and to the
-        // room inside the frame across and above: the section over the header's fill, the label
+        // cut to the cell and the line under it, as a cell's own painter would cut it to the cell
+        // (`StripLayout::cell`), and to the room inside the frame across and above: the section
+        // over the header's fill, the label
         // and the arrow over it
         let inside =
             egui::Rect::from_x_y_ranges(self.inside.x_range(), self.inside.top()..=f32::INFINITY);
-        let clip = outer
+        let clip = boxed
             .intersect(themed.painter.clip_rect())
             .intersect(inside);
         let painter = themed.painter.with_clip_rect(clip);

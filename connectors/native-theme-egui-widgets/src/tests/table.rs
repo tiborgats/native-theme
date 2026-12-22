@@ -396,7 +396,7 @@ fn a_titles_section_fades_both_ways() -> TestResult {
         let sections: Vec<Option<egui::Color32>> = titles
             .iter()
             .map(|title| {
-                let on = |s: &egui::epaint::RectShape| s.rect == *title && s.fill.a() > 0;
+                let on = |s: &egui::epaint::RectShape| is_section(s.rect, *title) && s.fill.a() > 0;
                 rects(&out).into_iter().rfind(on).map(|s| s.fill)
             })
             .collect();
@@ -427,6 +427,12 @@ fn a_titles_section_fades_both_ways() -> TestResult {
     assert_eq!(done.first(), at_start.first());
     assert_eq!(done.get(1), Some(&hovered));
     Ok(())
+}
+
+/// Whether `rect` is the section of the title whose cell is `title`: the cell, and below it as
+/// far as the line under the header, which lies over the section's fill (kde-more.md K218).
+fn is_section(rect: egui::Rect, title: egui::Rect) -> bool {
+    rect.min == title.min && rect.max.x == title.max.x && rect.max.y >= title.max.y
 }
 
 /// The filled rectangles a pass painted exactly on `rect` (or inside it by a margin), in order.
@@ -936,7 +942,12 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
         .ok()
         .flatten()
         .ok_or("a hovered section's fill")?;
-    assert!(fills_on(&out, name).contains(&want), "hovered section");
+    assert!(
+        rects(&out)
+            .iter()
+            .any(|s| s.fill == want && is_section(s.rect, name)),
+        "hovered section"
+    );
     let line = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")
         .ok()
         .flatten()
@@ -1434,7 +1445,7 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
                 .position(|s| matches!(s, egui::Shape::Rect(r) if f(r)))
         };
         let under = at(&|r| r.fill == header && r.rect.contains(name.center()))?;
-        let over = at(&|r| r.fill == fill && r.rect == name)?;
+        let over = at(&|r| r.fill == fill && is_section(r.rect, name))?;
         Some((under, over))
     };
     let hovered = section(S::HOVER).ok_or("a hovered section's fill")?;
@@ -1463,6 +1474,54 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
     let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
     let (under, over) = order(&out, selected).ok_or("selected: both fills")?;
     assert!(over > under, "selected: the section over the header");
+    Ok(())
+}
+
+/// The line under the header lies over a highlighted title's own fill, as kde-breeze states its
+/// line inside the section's box (kde-more.md K218): under a hovered title the line's pixels
+/// are on `list.header(HOVER)`'s fill, at rest on the header's, and the fill ends with the line.
+#[test]
+fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = theme.resolve(&context);
+        let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+            .ok()
+            .flatten()
+            .ok_or("a hovered section's fill")?;
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let mut look = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                let table = ui.visuals().table;
+                look = Some((table.header_fill, table.header_stroke.width));
+            });
+        });
+        let (header, line) = look.ok_or("the list scope")?;
+        assert!(line > 0.0, "{scheme:?}: a line under the header");
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let name = d.titles.first().ok_or("a title")?.rect;
+        let on_line = egui::pos2(name.center().x, name.bottom() + 0.5 * line);
+        let below = egui::pos2(name.center().x, name.bottom() + line + 0.5);
+        let (out, _) = drawn_at(&ctx, idle(), true, None);
+        assert_eq!(top_at(&out, on_line), Some(header), "{scheme:?}: at rest");
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(name.center())],
+            focused: true,
+            ..Default::default()
+        };
+        let (out, _) = drawn_at(&ctx, hover, true, None);
+        assert_eq!(top_at(&out, on_line), Some(hovered), "{scheme:?}: hovered");
+        assert_ne!(
+            top_at(&out, below),
+            Some(hovered),
+            "{scheme:?}: below the line"
+        );
+    }
     Ok(())
 }
 
@@ -1511,7 +1570,7 @@ fn the_last_title_alone_is_rounded_at_the_top_right() -> TestResult {
         let out = out.ok_or("a pass")?;
         rects(&out)
             .into_iter()
-            .find(|s| s.fill == hovered && s.rect == title)
+            .find(|s| s.fill == hovered && is_section(s.rect, title))
             .map(|s| s.corner_radius.ne)
             .ok_or_else(|| format!("no hovered section on title {which}"))
     };
