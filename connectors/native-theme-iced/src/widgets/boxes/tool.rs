@@ -83,10 +83,15 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        // The child at its own height.
+        // The child at its own height; measured whatever height its row
+        // has reached so far, as a row lays what fills its height last.
+        let tallest = match PASS.try_with(Cell::get) {
+            Ok(Pass::Measuring(_)) => f32::INFINITY,
+            _ => limits.max().height,
+        };
         let own = layout::Limits::with_compression(
             Size::ZERO,
-            limits.max(),
+            Size::new(limits.max().width, tallest),
             Size::new(limits.compression().width, true),
         );
         let child = self.0.as_widget_mut().layout(tree, renderer, &own);
@@ -180,11 +185,14 @@ where
 }
 
 /// Its content, laid out once to find the height of its highest
-/// [`ToolItem`], then, where it holds one, once more with every
-/// [`ToolItem`] that high, nested rows and all; where the content's height
-/// fills its room, that second time at exactly the height the first took,
-/// as a row in a room that shrinks to its content lays what fills its
-/// height one after another, each as high as what came before it. It is as
+/// [`ToolItem`], each measured at its own height whatever its row has
+/// reached, then, where it holds one, once more with every [`ToolItem`]
+/// that high, nested rows and all; where the content's height fills its
+/// room, that second time at exactly the higher of the height the first
+/// took and the highest [`ToolItem`]'s, as a row in a room that shrinks to
+/// its content lays what fills its height after the rest, as high as the
+/// rest, so that a row round a vertical rule, which fills its height, is
+/// laid the first time no higher than its siblings before it. It is as
 /// high as its content takes, never filling its own room: a container round
 /// it takes the height of what it holds. Its tree, events and drawing are
 /// the content's.
@@ -241,7 +249,9 @@ where
             None => return first,
         };
         let limits = if fills {
-            let height = first.size().height;
+            let height = highest.map_or(first.size().height, |room| {
+                room.max(first.size().height).min(limits.max().height)
+            });
             layout::Limits::with_compression(
                 Size::new(limits.min().width, height),
                 Size::new(limits.max().width, height),

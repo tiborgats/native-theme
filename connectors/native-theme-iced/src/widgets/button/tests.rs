@@ -1591,11 +1591,14 @@ fn a_press_beside_a_tool_items_button_presses_nothing() -> TestResult {
 
 /// A part of a tool bar's content in [`nested_bar`]: a 22 px icon button,
 /// a text-only button, each in a [`crate::widgets::tool_item`], a row of
-/// parts, or a space that fills the width left.
+/// parts, one whose height is `Shrink`, a vertical rule 1 wide, whose
+/// height is `Fill`, or a space that fills the width left.
 enum Part {
     Icon,
     Text(&'static str),
     Group(Vec<Part>),
+    Shrunk(Vec<Part>),
+    Rule,
     Spacer,
 }
 
@@ -1618,39 +1621,54 @@ fn bar_parts(r: &ResolvedTheme, parts: &[Part]) -> Mapped<Vec<El<'static>>> {
                     crate::widgets::tool_item(button.on_press_maybe(Some(())))
                 }
                 Part::Group(parts) => iced_widget::Row::with_children(bar_parts(r, parts)?).into(),
+                Part::Shrunk(parts) => iced_widget::Row::with_children(bar_parts(r, parts)?)
+                    .height(Length::Shrink)
+                    .into(),
+                Part::Rule => iced_widget::rule::vertical(1.0).into(),
                 Part::Spacer => iced_widget::space().width(Length::Fill).into(),
             })
         })
         .collect()
 }
 
-/// The boxes of the buttons of `parts` laid out at `row`, in their order,
-/// each with whether it is the icon button.
-fn part_boxes(row: Layout<'_>, parts: &[Part], boxes: &mut Vec<(bool, Rectangle)>) -> Option<()> {
+/// What a box [`part_boxes`] finds is of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Found {
+    Icon,
+    Text,
+    Rule,
+}
+
+/// The boxes of the buttons and rules of `parts` laid out at `row`, in
+/// their order, each with what it is of.
+fn part_boxes(row: Layout<'_>, parts: &[Part], boxes: &mut PartBoxes) -> Option<()> {
     for (part, node) in parts.iter().zip(row.children()) {
         match part {
-            Part::Icon | Part::Text(_) => {
-                let button = node.children().next()?.bounds();
-                boxes.push((matches!(part, Part::Icon), button));
-            }
-            Part::Group(parts) => part_boxes(node, parts, boxes)?,
+            Part::Icon => boxes.push((Found::Icon, node.children().next()?.bounds())),
+            Part::Text(_) => boxes.push((Found::Text, node.children().next()?.bounds())),
+            Part::Rule => boxes.push((Found::Rule, node.bounds())),
+            Part::Group(parts) | Part::Shrunk(parts) => part_boxes(node, parts, boxes)?,
             Part::Spacer => {}
         }
     }
     Some(())
 }
 
-/// Each button's box, with whether it is the icon button.
-type PartBoxes = Vec<(bool, Rectangle)>;
+/// Each button's and rule's box, with what it is of.
+type PartBoxes = Vec<(Found, Rectangle)>;
 
-/// A kde-breeze tool bar at 10 pt round a row of `parts`, three of them,
-/// its height `height`: the bar's height and its buttons' boxes.
+/// A kde-breeze tool bar at 10 pt round a row of `parts`, its height
+/// `height` where it is set: the bar's height and its buttons' boxes.
 fn nested_bar(
     parts: &[Part],
-    height: Length,
+    height: Option<Length>,
 ) -> Result<(f32, PartBoxes), Box<dyn std::error::Error>> {
     let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
-    let row = iced_widget::Row::with_children(bar_parts(&r, parts)?).height(height);
+    let row = iced_widget::Row::with_children(bar_parts(&r, parts)?);
+    let row = match height {
+        Some(height) => row.height(height),
+        None => row,
+    };
     let window = Window::new(tool_bar(&r, row)?, Size::new(400.0, 120.0))?;
     let bar = Layout::new(&window.node);
     let row = with_children(bar, parts.len()).ok_or("no row")?;
@@ -1663,12 +1681,20 @@ fn nested_bar(
 /// takes the bar's one row, the highest item's, as Qt's tool bar gives its
 /// items one rect, whatever row holds it and whatever comes before it: a
 /// left group, a space and a right group; the text buttons in a group after
-/// the icon button; the icon button in a group after a text button's; in a
-/// row of the default height and in one whose height is `Fill`. At 10 pt
-/// the bar is 46 high, the icon button 34 high at 6 down, each text button
-/// 30 high at 8 down.
+/// the icon button; the icon button in a group after a text button's; a
+/// group round a vertical rule, which fills its height, before a space and
+/// a group, and before a space alone; each in a row of the default height
+/// and in one whose height is `Fill`, and, but for the group round a rule
+/// before a space alone, `Shrink`; the same two groups round a rule with
+/// a height of `Shrink`, in rows of all three heights. At 10 pt the bar is
+/// 46 high, the icon button 34 high at 6 down, each text button 30 high at
+/// 8 down, each rule the row's 34 at 6 down.
 #[test]
 fn tool_items_in_nested_rows_take_the_bars_one_row() -> TestResult {
+    const EVERY: &[Option<Length>] = &[None, Some(Length::Shrink), Some(Length::Fill)];
+    // A row whose height is `Shrink` lays what fills its height at the
+    // height of what it holds besides: here nothing (the tool_bar doc).
+    const NOT_SHRINK: &[Option<Length>] = &[None, Some(Length::Fill)];
     let cases = [
         vec![
             Part::Group(vec![Part::Text("Save"), Part::Icon]),
@@ -1685,19 +1711,48 @@ fn tool_items_in_nested_rows_take_the_bars_one_row() -> TestResult {
             Part::Group(vec![Part::Text("Open file"), Part::Icon]),
             Part::Text("i"),
         ],
+        vec![
+            Part::Group(vec![Part::Icon, Part::Rule, Part::Text("Save")]),
+            Part::Spacer,
+            Part::Group(vec![Part::Text("Open file")]),
+        ],
+        vec![
+            Part::Group(vec![Part::Text("Save"), Part::Rule, Part::Icon]),
+            Part::Spacer,
+        ],
+        vec![
+            Part::Shrunk(vec![Part::Icon, Part::Rule, Part::Text("Save")]),
+            Part::Spacer,
+            Part::Group(vec![Part::Text("Open file")]),
+        ],
+        vec![
+            Part::Shrunk(vec![Part::Text("Save"), Part::Rule, Part::Icon]),
+            Part::Spacer,
+        ],
     ];
+    let mut wrong = Vec::new();
     for (at, parts) in cases.iter().enumerate() {
-        for height in [Length::Shrink, Length::Fill] {
+        let heights = if at == 4 { NOT_SHRINK } else { EVERY };
+        for &height in heights {
             let (bar, boxes) = nested_bar(parts, height)?;
             let what = format!("case {at}, {height:?}");
-            assert_eq!(bar, 46.0, "{what}: the bar");
-            assert_eq!(boxes.iter().filter(|(icon, _)| *icon).count(), 1, "{what}");
-            for (icon, button) in &boxes {
-                let want = if *icon { (6.0, 34.0) } else { (8.0, 30.0) };
-                assert_eq!((button.y, button.height), want, "{what}: {button:?}");
+            if bar != 46.0 {
+                wrong.push(format!("{what}: the bar {bar}"));
+            }
+            let icons = boxes.iter().filter(|(found, _)| *found == Found::Icon);
+            assert_eq!(icons.count(), 1, "{what}");
+            for (found, bounds) in &boxes {
+                let want = match found {
+                    Found::Icon | Found::Rule => (6.0, 34.0),
+                    Found::Text => (8.0, 30.0),
+                };
+                if (bounds.y, bounds.height) != want {
+                    wrong.push(format!("{what}: {found:?} {bounds:?}"));
+                }
             }
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 
@@ -1718,6 +1773,75 @@ fn a_tool_item_outside_a_tool_bar_keeps_its_items_height() -> TestResult {
     for (_, button) in &boxes {
         assert_eq!((button.y, button.height), (0.0, 30.0), "{button:?}");
     }
+    Ok(())
+}
+
+/// A [`crate::widgets::tool_item`] laid out after a tool bar, outside it,
+/// is its item at its own height: the bar leaves its row's height behind.
+/// kde-breeze at 10 pt: the bar round an icon button 46 high, the text
+/// button's row after it 30.
+#[test]
+fn a_tool_item_after_a_tool_bar_keeps_its_items_height() -> TestResult {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let bar = tool_bar(
+        &r,
+        iced_widget::Row::with_children(bar_parts(&r, &[Part::Icon])?),
+    )?;
+    let parts = [Part::Text("Save")];
+    let row = iced_widget::Row::with_children(bar_parts(&r, &parts)?);
+    let page = iced_widget::column![bar, row, iced_widget::space().height(Length::Fill)];
+    let window = Window::new(page.into(), Size::new(400.0, 200.0))?;
+    let mut nodes = Layout::new(&window.node).children();
+    let bar = nodes.next().ok_or("no bar")?;
+    let row = nodes.next().ok_or("no row")?;
+    assert_eq!(bar.bounds().height, 46.0, "the bar");
+    assert_eq!(row.bounds().height, 30.0, "the row after it");
+    let mut boxes = Vec::new();
+    part_boxes(row, &parts, &mut boxes).ok_or("a part without its button")?;
+    for (_, button) in &boxes {
+        assert_eq!((button.y, button.height), (46.0, 30.0), "{button:?}");
+    }
+    Ok(())
+}
+
+/// A tool bar in a tool bar's row lays its own tool items in its own row,
+/// and the tool items of the outer bar after it still take the outer row:
+/// kde-breeze at 10 pt, an icon button, a bar of the text buttons "Save"
+/// and "W", then the text button "i". The inner bar is 42 high, 6 down,
+/// its buttons 30 high at 6 inside it; the outer row is the inner bar's
+/// height, its icon button 34 high at 6 down, "i" in the 34 of the tool
+/// items, 30 high at 8 down; the outer bar 6 + 42 + 5 + 1 = 54.
+#[test]
+fn a_tool_bar_in_a_tool_bar_keeps_each_bars_row() -> TestResult {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let inner = tool_bar(
+        &r,
+        iced_widget::Row::with_children(bar_parts(&r, &[Part::Text("Save"), Part::Text("W")])?),
+    )?;
+    let mut items = bar_parts(&r, &[Part::Icon])?;
+    items.push(inner);
+    items.extend(bar_parts(&r, &[Part::Text("i")])?);
+    let window = Window::new(
+        tool_bar(&r, iced_widget::Row::with_children(items))?,
+        Size::new(400.0, 120.0),
+    )?;
+    let bar = Layout::new(&window.node);
+    let row = with_children(bar, 3).ok_or("no row")?;
+    let mut nodes = row.children();
+    let button = |item: Option<Layout<'_>>| -> Option<(f32, f32)> {
+        let b = item?.children().next()?.bounds();
+        Some((b.y, b.height))
+    };
+    assert_eq!(button(nodes.next()), Some((6.0, 34.0)), "the icon button");
+    let inner = nodes.next().ok_or("no inner bar")?;
+    assert_eq!(button(nodes.next()), Some((8.0, 30.0)), "\"i\"");
+    let bounds = inner.bounds();
+    assert_eq!((bounds.y, bounds.height), (6.0, 42.0), "the inner bar");
+    let inner_row = with_children(inner, 2).ok_or("no inner row")?;
+    for item in inner_row.children() {
+        assert_eq!(button(Some(item)), Some((12.0, 30.0)), "the inner bar's");
+    }
+    assert_eq!(bar.bounds().height, 54.0, "the outer bar");
     Ok(())
 }
 

@@ -411,7 +411,8 @@ let controls: Column<'_, Message> = column![
   current and the list gains the focus (Tab, Shift+Tab, the application,
   the window's activation) the first, unselected, and none after a press
   on no row, under the rows or on the scroll bar, nor where the count of
-  rows changes (K267, K271, K273); while the list holds the focus it
+  rows changes, by a row added or removed too (K267, K271, K273; see
+  Limits); while the list holds the focus it
   is framed by `list.item_focus` in the row's state and `FOCUSED`
   (`FOCUS_VISIBLE` after a key), over its highlight, in the row inset by
   the part's margin, beginning the row's leading padding before the label
@@ -664,7 +665,12 @@ let controls: Column<'_, Message> = column![
   button in it (K266); its own height `Shrink`, so the rows round it need
   none; outside a `tool_bar`, the item as it is. The room above and below
   the item presses nothing. An item of the bar not wrapped in one does
-  not count to the row's height.
+  not count to the row's height. A vertical rule between tool items
+  (`rule::vertical`) stands as high as the bar's row in any row of it,
+  but in a row whose height the application sets to `Length::Shrink`:
+  iced lays a rule there, or a row holding one, as high as the row's
+  other items, none where it holds nothing else, so give a row holding
+  the rule that height too.
 - `close_button(r, on_press)` — a flat button showing the icon set's
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it
@@ -1263,6 +1269,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
+- **A view's current row after its rows change:** a `widgets::List` or
+  `widgets::Table` is given its rows anew at each `view`, with nothing
+  that tells a row added or removed from rows replaced, so where their
+  count changes no row is current until a key, as in KDE's views after
+  their rows are replaced (kde-more.md K273); KDE's keep the current row
+  where a row is added.
 - **Scrollbars, lists, menus, icons:** iced's own `Scrollable`
   (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
   of the groove, tell the pointer on the groove from the pointer on the

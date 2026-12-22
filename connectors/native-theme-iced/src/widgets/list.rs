@@ -235,9 +235,11 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// Shift+Tab, the application, the window's activation), the first row is
 /// made current, unselected (K267, K271); a press on no row, under the
 /// rows or on the scroll bar, gives the focus with none current (K271,
-/// K273). Where the count of rows changes, as where the application
-/// replaces them, none is current and none is made current while the list
-/// keeps the focus (K273). While the list holds
+/// K273). Where the count of rows changes, whether the application
+/// replaces them or adds or removes a row, none is current and none is
+/// made current while the list keeps the focus (K273, for replaced rows;
+/// KDE's list keeps its current row where a row is added, which this list
+/// cannot tell from a replacement). While the list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
 /// the focus, and the fill and line it states are drawn over the row's

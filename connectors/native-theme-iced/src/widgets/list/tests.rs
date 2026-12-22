@@ -1203,10 +1203,11 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
 }
 
 /// K271 (3): Ctrl+click on the chosen row sends the cleared choice and
-/// leaves it current, ringed once the application clears it; Ctrl+click on
-/// another row chooses it, and a plain click on the chosen row sends
-/// nothing. Without `on_deselect` Ctrl+click on the chosen row sends
-/// nothing.
+/// leaves it current, ringed once the application clears it, also where
+/// the application builds its view again between the press of Ctrl and the
+/// click; with Ctrl released a click on another row chooses it, and a
+/// plain click on the chosen row sends nothing. Without `on_deselect`
+/// Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1226,16 +1227,24 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
         let _ = send(window, release.clone(), at(row.center()));
         Ok(published)
     };
-    let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
-    assert_eq!(click(&mut window, 2)?, 0, "a plain click on the chosen row");
-    let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
-    assert_eq!(click(&mut window, 2)?, 1, "Ctrl+click on the chosen row");
-    assert!(chosen.borrow().is_empty(), "nothing chosen");
-    window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
-    assert!(ringed_row(&mut window, 2)?, "current, ringed");
-    assert_eq!(click(&mut window, 1)?, 1, "Ctrl+click on another row");
-    assert_eq!(*chosen.borrow(), vec![1], "chosen");
+    for rebuilt in [false, true] {
+        chosen.borrow_mut().clear();
+        let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
+        assert_eq!(click(&mut window, 2)?, 0, "a plain click on the chosen row");
+        let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
+        if rebuilt {
+            window.rebuild(deselecting(&r, 3, Some(2), &chosen, true)?);
+        }
+        let what = format!("Ctrl+click on the chosen row, rebuilt {rebuilt}");
+        assert_eq!(click(&mut window, 2)?, 1, "{what}");
+        assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
+        window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        assert!(ringed_row(&mut window, 2)?, "{what}: current, ringed");
+        let _ = send(&mut window, control(false), mouse::Cursor::Unavailable);
+        assert_eq!(click(&mut window, 1)?, 1, "a click on another row");
+        assert_eq!(*chosen.borrow(), vec![1], "chosen");
+    }
     let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, false)?, SIZE)?;
     let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
     assert_eq!(click(&mut window, 2)?, 0, "without on_deselect");

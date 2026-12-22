@@ -133,7 +133,12 @@ where
 /// button 34 high at 6 down at 10 pt under kde-breeze, the bar 46; text
 /// buttons alone 42; at 9 pt 29 at 8 down). An item not wrapped in a
 /// [`tool_item`] does not count to the row's height and stands where its
-/// row puts it.
+/// row puts it. A vertical rule between the items (`rule::vertical`, whose
+/// height is `Fill`) may stand in any of the rows, at the bar's row height,
+/// so long as no row round it has its height set to `Length::Shrink`: a
+/// row so set lays what fills its height, the rule or a row holding it, at
+/// the height of its other items, none where it holds nothing else, so a
+/// row holding the rule needs that height set too.
 ///
 /// # Errors
 ///

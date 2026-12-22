@@ -102,7 +102,8 @@ pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
 }
 
 /// `draw` with `value` in `cell`, the value before put back after it, also
-/// where `draw` unwinds.
+/// where `draw` unwinds; where the thread's `cell` is already gone (the
+/// thread ending), `draw` alone, as it cannot be set.
 pub(crate) fn with<T: Copy + 'static, R>(
     cell: &'static LocalKey<Cell<T>>,
     value: T,
@@ -113,11 +114,12 @@ pub(crate) fn with<T: Copy + 'static, R>(
 
     impl<T: Copy + 'static> Drop for Restore<T> {
         fn drop(&mut self) {
-            self.0.with(|cell| cell.set(self.1));
+            let _ = self.0.try_with(|cell| cell.set(self.1));
         }
     }
 
-    let _restore = Restore(cell, cell.with(|cell| cell.replace(value)));
+    let _restore =
+        (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before));
     draw()
 }
 

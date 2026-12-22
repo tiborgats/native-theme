@@ -728,7 +728,8 @@ where
 /// kept as a [`super::List`] keeps it (the first, unselected, where the
 /// table gains the focus with none current; none after a press under the
 /// rows or on the scroll bar that gave it the focus, or where the count of
-/// rows changes, K267, K271, K273), and in the column last pressed or
+/// rows changes, by a row added or removed too, K267, K271, K273), and in
+/// the column last pressed or
 /// moved to by a key, the first where none was; from no current cell every
 /// moving key makes the first cell current and chooses its row, Tab with
 /// Control choosing nothing. While the table holds the focus it is asked `list.item_focus` as a
@@ -906,7 +907,7 @@ struct Shared {
     /// The current cell's row and column while the table holds the focus at
     /// the last draw, with whether a key gave it.
     current: Cell<Option<(usize, usize, bool)>>,
-    /// The keyboard's modifiers as the last change of them left them.
+    /// The keyboard's modifiers, as the panel's [`State`] keeps them.
     modifiers: Cell<keyboard::Modifiers>,
 }
 
@@ -1121,8 +1122,9 @@ struct Panel<'a, Message, Renderer> {
 /// The panel's own state: its focus, whether the pointer was over it at the
 /// last event, the header pressed, the cells' horizontal scroll, the
 /// header hovered and the one pressed at the last redraw, the frame's
-/// fades and each header's, the current row, and the current cell's
-/// column.
+/// fades and each header's, the current row, the current cell's column,
+/// and the keyboard's modifiers as the last change of them left them, kept
+/// here, as the [`Shared`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
@@ -1133,6 +1135,7 @@ struct State {
     headers: Vec<Fades>,
     current: Current,
     column: usize,
+    modifiers: keyboard::Modifiers,
 }
 
 impl State {
@@ -1401,6 +1404,7 @@ where
             headers: Vec::new(),
             current: Current::default(),
             column: 0,
+            modifiers: keyboard::Modifiers::default(),
         })
     }
 
@@ -1631,6 +1635,9 @@ where
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.modifiers = *modifiers;
+            }
             _ => {}
         }
         if !self.shared.enabled {
@@ -1651,9 +1658,7 @@ where
             .focused
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            self.shared.modifiers.set(*modifiers);
-        }
+        self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
         let on_header = self
             .strip(layout)

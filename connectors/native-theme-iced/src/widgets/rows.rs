@@ -135,9 +135,11 @@ pub(crate) fn focus_frame(
 /// whatever gave the focus (a key, Shift+Tab too, the application, the
 /// window's activation), but a press that falls on no row (under the rows,
 /// on the scroll bar, K273 (2)), which leaves none current until a key or
-/// the window's activation. Where the count of rows changes, as where the
-/// application replaces them, none is current, and none is made current
-/// while the view keeps the focus, until a key (K273 (5)).
+/// the window's activation. Where the count of rows changes, whether the
+/// application replaces them or adds or removes a row, none is current,
+/// and none is made current while the view keeps the focus, until a key
+/// (K273 (5), for replaced rows: a count is all the view is told, so a row
+/// added, where Qt keeps the current index, is taken as a replacement).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Current {
     /// The row last current.
@@ -645,7 +647,7 @@ where
 /// frame's inside in the window, where the rows' corners round, the rows'
 /// scroll translation, and the current row while the view holds the focus,
 /// with whether a key gave it; the row the last press fell on; the
-/// keyboard's modifiers as the last change of them left them.
+/// keyboard's modifiers, as the panel's [`State`] keeps them.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
@@ -674,12 +676,15 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, its frame's fades, and a list's current row.
+/// last event, its frame's fades, a list's current row, and the keyboard's
+/// modifiers as the last change of them left them, kept here, as the
+/// [`View`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
     fades: Fades,
     current: Current,
+    modifiers: keyboard::Modifiers,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -832,6 +837,7 @@ where
             over: false,
             fades: Fades::default(),
             current: Current::default(),
+            modifiers: keyboard::Modifiers::default(),
         })
     }
 
@@ -926,6 +932,9 @@ where
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.modifiers = *modifiers;
+            }
             _ => {}
         }
         if !self.enabled {
@@ -945,9 +954,7 @@ where
             .set(state.focus.field && state.focus.window);
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            self.view.modifiers.set(*modifiers);
-        }
+        self.view.modifiers.set(state.modifiers);
         if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next()) {
             self.area.as_widget_mut().update(
                 child, event, area, cursor, renderer, clipboard, shell, viewport,

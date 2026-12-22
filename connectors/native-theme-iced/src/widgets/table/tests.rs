@@ -2154,35 +2154,42 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
     Ok(())
 }
 
-/// K271 (3): Ctrl+click on a cell of the chosen row sends the cleared
-/// choice and makes the cell current; Ctrl+click on another row's cell
-/// chooses its row; without `on_deselect` Ctrl+click on the chosen row
-/// sends nothing.
+/// K271 (3), K274: Ctrl+click on a cell of the chosen row sends the
+/// cleared choice and makes the cell current, also where the application
+/// builds its view again between the press of Ctrl and the click;
+/// Ctrl+click on another row's cell chooses its row; without
+/// `on_deselect` Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
     let r = kde();
     let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
-    for deselect in [true, false] {
-        let spec = Spec {
+    for (deselect, again) in [(true, false), (true, true), (false, false), (false, true)] {
+        let spec = || Spec {
             selected: Some(1),
             deselect,
             ..three_columns()
         };
-        let (mut window, log) = table_of(&r, spec)?;
+        let (mut window, log) = table_of(&r, spec())?;
         let (_, _, rows) = nodes(&window);
         let cell = |row: usize| -> Result<Point, Box<dyn std::error::Error>> {
             let cell = rows.get(row).and_then(|cells| cells.get(2));
             Ok(cell.ok_or("no cell")?.center())
         };
         let _ = send(&mut window, control.clone(), mouse::Cursor::Unavailable);
+        let log = if again {
+            rebuilt(&mut window, &r, spec())?
+        } else {
+            log
+        };
+        let what = format!("on_deselect {deselect}, rebuilt {again}");
         let (taken, published) = send_told(&mut window, press(), at(cell(1)?));
         let _ = send(&mut window, release(), at(cell(1)?));
-        assert!(taken, "{deselect}");
-        assert_eq!(published, usize::from(deselect), "{deselect}");
-        assert!(log.borrow().is_empty(), "{deselect}");
-        assert_eq!(column_of(&window), Some(2), "{deselect}");
+        assert!(taken, "{what}");
+        assert_eq!(published, usize::from(deselect), "{what}");
+        assert!(log.borrow().is_empty(), "{what}");
+        assert_eq!(column_of(&window), Some(2), "{what}");
         let _ = send(&mut window, press(), at(cell(2)?));
-        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{deselect}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{what}");
     }
     Ok(())
 }
