@@ -300,6 +300,33 @@ fn it_is_as_large_as_breeze_s() -> TestResult {
     Ok(())
 }
 
+/// K253: a `QLineEdit` and a `QSpinBox` are max(font height, 14) + 14
+/// high: 28 at 7 pt, whose font height is 13, and 29 at 8 pt, 15; the
+/// field and a text field in the theme's text as tall.
+#[test]
+fn it_is_as_high_as_breeze_s_at_7_and_8_pt() -> TestResult {
+    let mut wrong = Vec::new();
+    for (points, height) in [(7.0, 28.0), (8.0, 29.0)] {
+        let r = at_points(points);
+        let app = App::new(&r, 5, 0..=100, |field| field)?;
+        let padding = crate::input_padding(&r)?;
+        let field: El<'_> = TextField::new(&r, "", "41")?
+            .in_theme_text(&r, padding)
+            .on_input(|_| ())
+            .into();
+        let field = Window::new(field, SIZE)?.node.bounds().height;
+        let ours = app.bounds().height;
+        if (ours, field) != (height, height) {
+            wrong.push((points, ours, field, height));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "(pt, number field, text field, K253): {wrong:?}"
+    );
+    Ok(())
+}
+
 /// The field is a text field's, pixel for pixel, at every size and scale:
 /// its line, its ground and its text's row, left of the arrows.
 #[test]
