@@ -588,10 +588,19 @@ fn the_step_modifier_with_an_arrow_key_wins_over_the_text_fields(cx: &mut TestAp
         ("ctrl-up", "ctrl-down")
     };
     cx.update(|cx| {
-        cx.bind_keys([
-            gpui::KeyBinding::new(up, TextStart, Some("Input")),
-            gpui::KeyBinding::new(down, TextStart, Some("Input")),
-        ]);
+        let input = gpui::KeyBindingContextPredicate::parse("Input")
+            .ok()
+            .map(Rc::new);
+        assert!(input.is_some(), "the context parses");
+        let bindings: Vec<gpui::KeyBinding> = [up, down]
+            .into_iter()
+            .filter_map(|key| {
+                gpui::KeyBinding::load(key, Box::new(TextStart), input.clone(), false, None, cx)
+                    .ok()
+            })
+            .collect();
+        assert_eq!(bindings.len(), 2, "both keys parse");
+        cx.bind_keys(bindings);
         cx.on_action(move |_: &TextStart, _| heard.set(heard.get() + 1));
     });
     let (cx, f) = draw(cx, fifty_from_ten, false);
