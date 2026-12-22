@@ -1077,6 +1077,68 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
     Ok(())
 }
 
+/// The showcase's toolbar buttons (`demo::toolbar_button`, `demo::disabled_toolbar_button`) in
+/// `in_tool_margin` keep the height `in_tool_margin` leaves them: in a `Role::Toolbar` row that
+/// makes a button 48 tall under kde-breeze, more than a label and its padding need, each is as
+/// tall as the widgets crate's tool button beside it, and with its margin, a side above and
+/// below as far as it stands below the row's top, as tall as the row, where `demo::tool_button`'s
+/// height of none made it its label and padding alone.
+#[test]
+fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
+    use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+    use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let atlas = harness.state().atlas.clone();
+    let r = atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let row = 48.0;
+    let mut got = Vec::new();
+    // the second pass, whose layout the first settled
+    for _ in 0..2 {
+        got.clear();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
+                let bar = ui.native_scope(Role::Toolbar, variant, |ui| {
+                    ui.spacing_mut().interact_size.y = row;
+                    ui.horizontal(|ui| {
+                        let own = in_tool_margin(ui, |ui| {
+                            if variant == RoleVariant::Normal {
+                                crate::demo::toolbar_button(ui, Some(r));
+                            } else {
+                                crate::demo::disabled_toolbar_button(ui, Some(r));
+                            }
+                            ui.add(egui::Button::new("Bold").frame_when_inactive(false))
+                        });
+                        let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool));
+                        (own.rect, tool.rect)
+                    })
+                });
+                got.push((variant, bar.inner.response.rect, bar.inner.inner));
+            }
+        });
+        out.textures_delta.clear();
+    }
+    assert_eq!(got.len(), 2, "both rows drawn");
+    for (variant, bar, (own, tool)) in got {
+        assert_eq!(own.height(), tool.height(), "{variant:?}: {own:?} {tool:?}");
+        let margin = own.top() - bar.top();
+        assert!(
+            margin > 0.0,
+            "{variant:?}: kde-breeze states a tool button margin"
+        );
+        assert_eq!(
+            own.height() + 2.0 * margin,
+            row,
+            "{variant:?}: {own:?} {bar:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
 /// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
 /// page's item is filled as another page's, every item is a check box item, and the page shown

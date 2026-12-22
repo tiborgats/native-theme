@@ -1598,6 +1598,8 @@ fn icon_buttons(
                     RoleVariant::Disabled,
                     "icon button, disabled",
                     |ui| {
+                        // the cell sets the bar's row again, which the row's buttons are not
+                        ui.spacing_mut().interact_size.y = 0.0;
                         in_tool_margin(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             filled = demo::disabled_toolbar_button(ui, r);

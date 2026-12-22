@@ -2093,6 +2093,8 @@ pub(crate) fn metric(
 /// while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
 /// leaves the scope's own hovered and pressed button's where none does (0.8.0 spec §10, rule 0).
+/// A toolbar's buttons, inside `native_theme_egui_widgets::button::in_tool_margin`, are padded
+/// alike but keep the height it leaves them ([`toolbar_button`]).
 pub(crate) fn tool_button(ui: &mut egui::Ui) {
     ghost(ui);
     ui.spacing_mut().interact_size.y = 0.0;
@@ -2127,14 +2129,16 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
     response
 }
 
-/// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
-/// ([`tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
+/// Make the rest of `ui`, a «toolbar» scope inside
+/// `native_theme_egui_widgets::button::in_tool_margin`, a toolbar button's: Ghost ([`ghost`]),
+/// as tall as `in_tool_margin` left the row (its `interact_size.y`), padded as a tool button
+/// ([`tool_button`]), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
-/// entry, and Ghost, transparent, where it states none. Returns whether it is filled at rest, so
+/// entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
 pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
-    tool_button(ui);
+    ghost(ui);
     let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
@@ -2142,9 +2146,11 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
     rest.is_some()
 }
 
-/// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled`, a disabled toolbar
-/// button's: a tool button ([`tool_button`]) that keeps the fill the connector's Disabled
-/// toolbar cell gives the scope's resting entry, which egui draws a disabled button in,
+/// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled` inside
+/// `native_theme_egui_widgets::button::in_tool_margin`, a disabled toolbar button's: Ghost
+/// ([`ghost`]), as tall as `in_tool_margin` left the row, padded as a tool button
+/// ([`tool_button`]), that keeps the fill the connector's Disabled toolbar cell gives the
+/// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
 /// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
@@ -2156,7 +2162,7 @@ pub(crate) fn disabled_toolbar_button(
     r: Option<&native_theme::ResolvedTheme>,
 ) -> bool {
     let cell = ui.visuals().widgets.inactive.weak_bg_fill;
-    tool_button(ui);
+    ghost(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
         .is_some();
