@@ -2259,3 +2259,45 @@ fn dead_rules_cover_the_appended_rules() {
     ]);
     assert_eq!(rules.dead_rules(), vec![count + 1]);
 }
+
+/// Whether `field`'s placeholder states its offsets in its base only where no rule of its text
+/// states a part of the face: the base's offsets apply in every query, and the placeholder is
+/// drawn in its text's face.
+fn base_offsets_have_one_face(field: &crate::widgets::InputWidget) -> bool {
+    let base = &field.placeholder.base;
+    (base.centre_baseline.is_none() && base.line_gap.is_none())
+        || field.text.faces().rules.is_empty()
+}
+
+/// No preset states a placeholder's offsets in its base where its text's face changes by a rule:
+/// nothing else guards the base inside a preset, as a patch takes the offsets away only where it
+/// changes the face.
+#[test]
+fn a_preset_s_placeholder_base_offsets_have_one_text_face() {
+    use crate::preset::{Preset, Theme};
+    use crate::query::ThemeContext;
+
+    let mut stated = 0;
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(*preset).resolve(&ctx);
+            for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
+                assert!(
+                    base_offsets_have_one_face(field),
+                    "{preset:?} {:?} {name}",
+                    ctx.scheme
+                );
+                stated += usize::from(field.placeholder.base.centre_baseline.is_some());
+            }
+        }
+    }
+    assert!(stated > 0);
+    let mut field = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light())
+        .input;
+    field.text.append([(
+        RuleSelector::on(WidgetState::FOCUSED),
+        [TextProp::Weight(700)],
+    )]);
+    assert!(!base_offsets_have_one_face(&field));
+}

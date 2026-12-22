@@ -10,10 +10,10 @@
 
 use std::sync::Arc;
 
-use super::{Finite, ThemePatch, least_query};
-use crate::query::WidgetState;
-use crate::rules::{Patched, TextProp};
-use crate::style::{FontStyle, FontWidth, PartStated, TextStated, TextStyle};
+use super::{Finite, ThemePatch};
+use crate::query::{InputVariant, WidgetState};
+use crate::rules::{TextFaces, TextProp};
+use crate::style::{FontStyle, FontWidth, PartStated, TextStyle};
 use crate::widgets::{InputWidget, ResolvedTheme};
 
 /// What makes a text's face: its family, size, weight, slant and width.
@@ -36,39 +36,6 @@ impl Face {
             width: text.width,
         }
     }
-
-    /// The face `own` is drawn in where it is drawn in `under`'s but for the
-    /// parts of the face it states itself.
-    fn over(own: &TextStyle, under: &TextStyle) -> Self {
-        let from = |part: TextStated| {
-            if own.stated.contains(part) {
-                own
-            } else {
-                under
-            }
-        };
-        Self {
-            family: from(TextStated::FAMILY).family.clone(),
-            size_px: from(TextStated::SIZE_PX).size_px,
-            weight: from(TextStated::WEIGHT).weight,
-            style: from(TextStated::STYLE).style,
-            width: from(TextStated::WIDTH).width,
-        }
-    }
-
-    /// The parts of the face in which `other` differs from this one.
-    fn changed(&self, other: &Self) -> TextStated {
-        [
-            (self.family != other.family, TextStated::FAMILY),
-            (self.size_px != other.size_px, TextStated::SIZE_PX),
-            (self.weight != other.weight, TextStated::WEIGHT),
-            (self.style != other.style, TextStated::STYLE),
-            (self.width != other.width, TextStated::WIDTH),
-        ]
-        .into_iter()
-        .filter(|(differs, _)| *differs)
-        .fold(TextStated::default(), |parts, (_, part)| parts | part)
-    }
 }
 
 /// A text's face and its line, as a theme states them at rest.
@@ -87,59 +54,42 @@ impl Source {
     }
 }
 
-/// A text field's text and the face its placeholder is drawn in, each at
-/// rest, and the face its placeholder is drawn in where each of the
-/// placeholder's rules applies.
+/// A text field's text at rest, what decides its text's face in every query,
+/// and the number of its placeholder's rules.
 struct Field {
     text: Source,
-    placeholder: Face,
-    placeholder_rules: Vec<Face>,
+    faces: TextFaces<Option<InputVariant>>,
+    placeholder_rules: usize,
 }
 
 impl Field {
     fn of(field: &InputWidget) -> Self {
-        let text = field.text(WidgetState::NONE);
         Self {
-            placeholder: Face::over(&field.placeholder(WidgetState::NONE), &text),
-            text: Source::of(&text),
-            placeholder_rules: field
-                .placeholder
-                .selectors()
-                .map(|selector| {
-                    let query = least_query(selector);
-                    Face::over(&field.placeholder(query), &field.text(query))
-                })
-                .collect(),
+            text: Source::of(&field.text(WidgetState::NONE)),
+            faces: field.text.faces(),
+            placeholder_rules: field.placeholder.rule_count(),
         }
     }
 
     /// The text box of `field`, which reads as `after` now, taken away where
-    /// the text's face changed and the patch does not state it
-    /// (`text_box_stated`); the placeholder's `centre_baseline` and
-    /// `line_gap` taken away where the face it is drawn in changed: its
-    /// base's where it changed at rest, and those an earlier rule restates
-    /// where it changed where the rule applies, but for a rule that states
-    /// each part of the face that changed there. A rule the patch appended
+    /// the text's face at rest changed and the patch does not state it
+    /// (`text_box_stated`). Where anything that decides the text's face
+    /// changed, at rest or in any rule, every `centre_baseline` and
+    /// `line_gap` the placeholder had is taken away, its base's and those
+    /// of the rules there before the patch: the placeholder is drawn in the
+    /// text's face but for the parts it states. A rule the patch appended
     /// keeps its own.
     fn follow(&self, after: &Self, field: &mut InputWidget, text_box_stated: bool) {
         if after.text.face != self.text.face && !text_box_stated {
             field.text_box_height = None;
         }
-        let changed: Vec<TextStated> = self
-            .placeholder_rules
-            .iter()
-            .zip(&after.placeholder_rules)
-            .map(|(before, after)| before.changed(after))
-            .collect();
-        field.placeholder.retain_indexed(|index, _, own, prop| {
-            !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
-                || changed
-                    .get(index)
-                    .is_none_or(|changed| stated_by(own).contains(*changed))
-        });
-        if self.placeholder.changed(&after.placeholder).is_empty() {
+        if after.faces == self.faces {
             return;
         }
+        field.placeholder.retain_indexed(|index, _, _, prop| {
+            index >= self.placeholder_rules
+                || !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
+        });
         field.placeholder.edit(
             |base| {
                 base.centre_baseline = None;
@@ -150,18 +100,8 @@ impl Field {
     }
 }
 
-/// The properties `props` state.
-fn stated_by(props: &[TextProp]) -> TextStated {
-    let mut style = TextStyle::default();
-    for prop in props {
-        style.apply(prop);
-    }
-    style.stated
-}
-
 /// The texts a preset derives lengths from, read before a patch: the combo
-/// box's label, the tab's label, each text field's text and placeholder, and
-/// the body.
+/// box's label, the tab's label, each text field's text, and the body.
 pub(super) struct FontSources {
     combo_box: Source,
     tab: Source,
@@ -171,8 +111,8 @@ pub(super) struct FontSources {
 }
 
 impl FontSources {
-    /// The sources in `theme`, each at rest, a text field's placeholder also
-    /// where each of its rules applies.
+    /// The sources in `theme`, each at rest, a text field's text also in
+    /// every query.
     pub(super) fn of(theme: &ResolvedTheme) -> Self {
         Self {
             combo_box: Source::of(&theme.combo_box.label(WidgetState::NONE)),
