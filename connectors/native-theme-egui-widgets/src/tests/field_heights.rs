@@ -183,6 +183,53 @@ fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
+/// A combo box given a width (`ComboBox::width`) in a `Ui` A wide under kde-breeze, whose frame
+/// stands m / 2 inside its box on each side (`combo_box.field(NONE).margin`, K250; m = 2): a width
+/// W that fits with the margin, W ≤ A - m, is the frame's, the box W + m; one that fits only
+/// without it, A - m < W ≤ A, narrows the frame to A - m, the box the `Ui`'s width; one wider
+/// than the `Ui` narrows the frame to W - m, the box W.
+#[test]
+fn a_combo_box_width_gives_up_the_margin_that_does_not_fit() -> TestResult {
+    let theme = breeze(10.0);
+    let margin = light(&theme).combo_box.field(WidgetState::NONE).margin;
+    let m = margin.left + margin.right;
+    assert_eq!(m, 2.0, "K250's margin");
+    let room = 200.0;
+    let mut wrong = Vec::new();
+    for (width, frame_want, box_want) in [
+        (150.0, 150.0, 152.0),
+        (room - m, room - m, room),
+        (room - 1.0, room - m, room),
+        (room, room - m, room),
+        (250.0, 248.0, 250.0),
+    ] {
+        let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+        let (_, taken) = settled(&theme, 1.0, |ui| {
+            let size = egui::vec2(room, 100.0);
+            ui.allocate_ui(size, |ui| {
+                ui.scope(|ui| {
+                    let combo = ComboBox::from_id_salt("fruit")
+                        .selected_text("Apple")
+                        .width(width)
+                        .show_ui(ui, |ui| ui.label("Banana"));
+                    frame.set(combo.response.rect);
+                })
+                .response
+            })
+            .inner
+        });
+        let got = (frame.get().width(), taken.rect.width());
+        if got != (frame_want, box_want) {
+            wrong.push(format!(
+                "width {width}: the frame and the box {got:?}, want {:?}",
+                (frame_want, box_want)
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The editable combo box is K254's editable `QComboBox`, whose frame is the whole widget, at 7
 /// to 14 pt: `combo_box.edit_height`, a pixel taller than the text field at 10.5, 11 and 13.5 pt
 /// and the plain combo box's frame and its row on each side at every size.

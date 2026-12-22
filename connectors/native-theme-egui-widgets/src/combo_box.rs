@@ -123,9 +123,10 @@ impl ComboBox {
     /// for the widest of its rows where it knows them ([`Self::show_index`],
     /// [`Self::show_editable`]), but no wider than the `Ui`, and at least egui's
     /// `Spacing::combo_width`. Where the theme states a margin round the frame
-    /// (`combo_box.field(NONE).margin`), the frame is laid that far inside the room it takes; a
-    /// width that would not fit in the `Ui` with it gives that margin up, up to all of it, so the
-    /// drop-down takes no more than the width, as one that fills the `Ui` does.
+    /// (`combo_box.field(NONE).margin`), the width is the frame's, laid that far inside the room
+    /// it takes; where the frame and the margin would not fit in the `Ui`, the frame narrows by the
+    /// part of the margin that does not fit, up to all of it, so the drop-down takes no more than
+    /// the `Ui`'s width, or than the width where that is wider than the `Ui`.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -234,8 +235,9 @@ impl ComboBox {
         let room = (atlas.resolved(ui.ctx()))
             .and_then(|r| field_margin(r).ok())
             .unwrap_or(egui::Margin::ZERO);
-        // a width that does not fit in the `Ui` with that room gives the room up from the frame,
-        // so the drop-down takes no more than it
+        // a width that does not fit in the `Ui` with that room gives the part of the room that
+        // does not fit up from the frame, so the drop-down takes no more than the `Ui`, or than
+        // the width where that is wider
         let width = width.map(|width| {
             let fits = ui.available_width() - room.sum().x;
             width.min(fits.max(width - room.sum().x))
