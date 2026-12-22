@@ -3070,7 +3070,9 @@ const MENU_BAR_ITEM_RADIUS: f32 = 4.5;
 
 /// A tab's least width.
 // `tab.min_width`: kde.md U64: 80 (breezemetrics.h:131, breezestyle.cpp:3848 at breeze v6.8.2;
-// measured)
+// measured); kde-more.md K257: a text-only tab is max(`TabBar_TabMinWidth` 80, its label's natural
+// width + `PM_TabBarTabHSpace` 2 x 8) wide (qtabbar.cpp `QTabBar::tabSizeHint` at qtbase v6.12.1;
+// breezestyle.cpp `tabBarTabSizeFromContents` at breeze v6.8.4; measured, 8100 of 8100)
 const TAB_MIN_WIDTH: f32 = 80.0;
 
 /// A tab's least height.

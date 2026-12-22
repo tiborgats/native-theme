@@ -1918,6 +1918,37 @@ fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
     }
 }
 
+/// kde-more.md K257 (measured): a text-only tab is max(80, W + 16) wide, W its
+/// label's natural width (`fonts::qt_natural_width`), the same at scales 1,
+/// 1.25 and 2; the tab states it by its least width and its padding 8 a side,
+/// no line at rest. The measured labels, Noto Sans Regular: "First" at 7, 10
+/// and 14 pt, "Second" at 7, 10 and 14 pt (82 wide: W 66), "tOsmK oqL19l;
+/// 7FEiKő" at 7, 10 and 14 pt.
+#[test]
+fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() {
+    let measured = [
+        (20.0, 80.0),
+        (27.0, 80.0),
+        (39.0, 80.0),
+        (31.0, 80.0),
+        (45.0, 80.0),
+        (66.0, 82.0),
+        (92.0, 108.0),
+        (133.0, 149.0),
+        (195.0, 211.0),
+    ];
+    for theme in both_schemes() {
+        let tab = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(tab.stroke, Stroke::None);
+        assert_eq!((tab.padding.left, tab.padding.right), (8.0, 8.0));
+        let least = tab.min_size[0].expect("a least width");
+        for (label, width) in measured {
+            let content = label + tab.padding.left + tab.padding.right;
+            assert_eq!(content.max(least), width, "W {label}");
+        }
+    }
+}
+
 /// kde-more.md K173, K174: every text part of every widget that states a
 /// size states a line height, a whole number of logical pixels, in both
 /// schemes and at text scale 2.
