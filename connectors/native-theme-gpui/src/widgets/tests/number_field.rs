@@ -494,6 +494,47 @@ fn a_held_arrow_repeats_by_the_themes_timings(cx: &mut TestAppContext) {
     assert_eq!(f.text(cx), "53");
 }
 
+/// K243: the pointer moved from the held arrow onto the other steps that
+/// way at once and repeats from there; moved off both, the repeat stops
+/// and does not go on when it comes back.
+#[gpui::test]
+fn a_held_arrow_follows_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(delay) = r.timings.spin_repeat_delay_ms else {
+        panic!("kde-breeze states the delay (K243)");
+    };
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    let (up, down) = (
+        centre(bounds(cx, "native-step-up")),
+        centre(bounds(cx, "native-step-down")),
+    );
+    let left = Some(gpui::MouseButton::Left);
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    cx.simulate_mouse_move(up, None, Modifiers::default());
+    cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 51.0);
+    cx.simulate_mouse_move(down, left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 50.0, "a step down at once");
+    wait(cx, u64::from(delay));
+    assert_eq!(f.value(cx), 49.0, "the repeat goes on down");
+    let away = point(px(5.), px(150.));
+    cx.simulate_mouse_move(away, left, Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, u64::from(delay).saturating_mul(3));
+    assert_eq!(f.value(cx), 49.0, "off the arrow the repeat stops");
+    cx.simulate_mouse_move(down, left, Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, u64::from(delay).saturating_mul(3));
+    assert_eq!(f.value(cx), 49.0, "back on it, it does not go on");
+    cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
+}
+
 /// A value, a range end or a step that is not finite and a separator that
 /// is a digit, a sign or `e` are refused and reported; no "NaN" is shown.
 #[gpui::test]
