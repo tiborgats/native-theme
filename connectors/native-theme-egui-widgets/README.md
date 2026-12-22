@@ -216,7 +216,13 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   right to left a resizable column's handle stands at its left edge and resizes
   it with its right edge fixed, within its range, in egui_extras' cursor and
   line, a double-click sizing it by its contents (K246), the table keeping its
-  width. And `Look::each_col(&mut row, count, |row, index| ..)` lays a
+  width; a column without `clip` is dragged no narrower than its cells used
+  less egui_extras' 8 px a frame, and at rest is at least as wide as they, as
+  egui_extras sizes one from left to right. A table wider than its view keeps
+  its right edge at the view's and overflows it at the left, as it overflows
+  at the right from left to right; a column that takes the room the others
+  leave (`Column::remainder`) gives up what another takes, as egui_extras'.
+  And `Look::each_col(&mut row, count, |row, index| ..)` lays a
   header's or a body row's cells in that order, each with its index in the
   application's order: from right to left (`context.direction`) the first column
   stands at the right, a cell's contents at its right (`TableBuilder::cell_layout`
@@ -292,8 +298,10 @@ egui_extras' own `TableBuilder::striped`.
   from the left in the order they are added, and its builder cannot be asked the
   cell layout it was given. There a column is resizable where its
   `table::Column::resizable(true)` says so: the table cannot ask the builder
-  for `TableBuilder::resizable`. A table whose columns leave room in its view
-  stands at the right again a pass after that room changes.
+  for `TableBuilder::resizable`. A table whose columns leave room in its view,
+  or lack it, stands at the right again a pass after the view's width or an
+  automatic column's width changes; what a column's cells use is measured where
+  they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
 - `CheckBox` and a `menu` row's box draw corners of any stated radius

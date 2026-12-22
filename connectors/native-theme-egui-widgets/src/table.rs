@@ -308,16 +308,24 @@ fn show_themed<R>(
         let rtl = r.context.direction == Direction::Rtl;
         // from right to left the table resizes its columns itself, a drag of a handle before
         // the table is laid
-        let mut sizes = rtl.then(|| resize::Sizes::load(&ctx, id));
-        let grown = sizes.as_mut().map(|sizes| sizes.follow(&ctx, id));
-        // from right to left the columns end at the view's right edge: they are laid that much
-        // further right as the last pass left room beyond them, less what a handle's drag
-        // widened them by since, so that the column's right edge stays
         let room = ui.available_rect_before_wrap();
-        let rest = ctx
-            .data(|d| d.get_temp::<f32>(id.with("rest")))
-            .map(|rest| grown.map_or(rest, |grown| rest - grown))
-            .filter(|rest| rtl && *rest > 0.0 && *rest < room.width());
+        let mut sizes = rtl.then(|| resize::Sizes::load(&ctx, id));
+        let grown = sizes
+            .as_mut()
+            .map(|sizes| sizes.follow(&ctx, id, room.width()));
+        // from right to left the columns end at the view's right edge: they are laid that much
+        // further right as the last pass left room beyond them, or further left as it lacked
+        // room (none known, none lacked), less what the columns grew by since, so that the right
+        // edge stays; where they lack room the table overflows the view at the left, as a
+        // table overflows it at the right from left to right
+        let rest = grown
+            .map(
+                |grown| match ctx.data(|d| d.get_temp::<f32>(id.with("rest"))) {
+                    Some(rest) => rest - grown,
+                    None => -grown,
+                },
+            )
+            .filter(|rest| rest.is_finite() && *rest < room.width());
         let mut inside = room;
         if let Some(rest) = rest {
             inside.min.x += rest;
@@ -348,7 +356,7 @@ fn show_themed<R>(
             bar: Cell::new(0.0),
             column,
             rtl,
-            shifted: rest.is_some(),
+            shifted: inside.left() > room.left(),
             current: Cell::new(None),
             sizes: RefCell::new(sizes),
             laid: RefCell::new(None),
@@ -378,7 +386,7 @@ fn show_themed<R>(
                 let rows = egui::Rangef::new(inside.top(), bottom);
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
-                let mut waits = sizes.read(&laid);
+                let mut waits = sizes.read(&laid, look.width);
                 waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column.width), rows);
                 if waits {
                     ctx.request_repaint();
@@ -420,8 +428,9 @@ fn show_themed<R>(
         }
         if let Some(header) = look.header.get() {
             header_rest(ui, r, header, look.bar.get(), inner);
-            // the room the columns leave in the view, which the next pass lays them right of;
-            // none known while the header's cells have answered in no pass yet
+            // the room the columns leave in the view, which the next pass lays them right of,
+            // less where they overflow it; none known while the header's cells have answered in
+            // no pass yet
             // the header's width the cells answered with is the last pass's: from right to left
             // the columns' own of this pass, and their right edge no further than the view's
             let wide = span.unwrap_or(header.width());
@@ -429,7 +438,7 @@ fn show_themed<R>(
                 ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
             if free.is_finite() {
                 ctx.data_mut(|d| {
-                    if rtl && free > 0.5 {
+                    if rtl {
                         d.insert_temp(id.with("rest"), free);
                     } else {
                         d.remove::<f32>(id.with("rest"));

@@ -50,6 +50,13 @@ pub(super) struct Sizes {
     used: Vec<f32>,
     /// The same of this pass, while its cells are laid.
     using: Vec<f32>,
+    /// The inner widths egui_extras laid the columns at in the last pass that did not measure
+    /// them, in the application's order.
+    laid: Vec<f32>,
+    /// What egui_extras set aside beside the columns' inner widths in the last pass it shared out
+    /// the room the others leave itself: the cell margins, the lines between the columns and
+    /// the vertical scroll bar's allowance.
+    besides: Option<f32>,
     drag: Option<Drag>,
 }
 
@@ -102,6 +109,13 @@ fn resizes(given: &Column, column: usize, count: usize) -> bool {
     given.resizable == Some(true) && !(last && given.initial == Initial::Remainder)
 }
 
+/// Whether the application's column `column` of `count`, `given`, takes the room the others
+/// leave in every pass: given so, and with no handle (egui_extras keeps a resizable one's width
+/// once laid, `TableState::load`).
+fn fills(given: &Column, column: usize, count: usize) -> bool {
+    given.initial == Initial::Remainder && !resizes(given, column, count)
+}
+
 impl Sizes {
     fn key(id: egui::Id) -> egui::Id {
         id.with("native_theme_sizes")
@@ -121,8 +135,10 @@ impl Sizes {
     /// handle resizes as wide as at the drag's start and as much wider as the pointer went left
     /// of where it was pressed, without `clip` at least as wide as its cells used in the last pass
     /// less [`MAX_SHRINKAGE_PER_FRAME`]; every other one without `clip` at least as wide as its
-    /// cells used; each within its range. How much wider the columns are than in the last pass.
-    pub(super) fn follow(&mut self, ctx: &egui::Context, id: egui::Id) -> f32 {
+    /// cells used; each within its range. The columns that take the room the others leave share
+    /// `room`, the view's width ([`Sizes::fill`]). How much wider the columns are than in the
+    /// last pass.
+    pub(super) fn follow(&mut self, ctx: &egui::Context, id: egui::Id, room: f32) -> f32 {
         let held = ctx
             .dragged_id()
             .and_then(|dragged| (0..self.given.len()).find(|&j| handle_id(id, j) == dragged));
@@ -163,6 +179,69 @@ impl Sizes {
             *own = Own::Laid(wider);
             grown += wider - width;
         }
+        grown + self.fill(room)
+    }
+
+    /// Sizes the columns that take the room the others leave ([`fills`]) in `room`, the view's
+    /// width, as egui_extras shares that room out in the table's (egui_extras-0.38.0
+    /// `src/table.rs`, `TableState::load`, and `src/sizing.rs`, `Sizing::to_lengths`): an equal
+    /// share each of what the other columns, their margins, the lines between them and the
+    /// scroll bar leave, never below 0; a column whose least width (its range's, and without
+    /// `clip` what its cells used) is more than that share rounded down takes its least, and the
+    /// rest share what is left; each within its range. From right to left the table is laid in a
+    /// room as much wider as it overflows the view at the left, which egui_extras would share out
+    /// too, so it gets these widths as they are. How much wider they are than in the last pass.
+    fn fill(&mut self, room: f32) -> f32 {
+        let count = self.given.len();
+        let Some(besides) = self.besides.filter(|_| self.laid.len() == count) else {
+            return 0.0;
+        };
+        let mut left = room - besides;
+        let mut sharing = Vec::new();
+        for (j, (given, own)) in self.given.iter().zip(&self.own).enumerate() {
+            let laid = self.laid.get(j).copied();
+            if fills(given, j, count) {
+                let used = self.used.get(j).copied().filter(|_| !given.clip);
+                let least = given.within(f32::NEG_INFINITY);
+                let least = used.map_or(least, |used| least.max(used));
+                sharing.push((j, least, used));
+                continue;
+            }
+            left -= match (*own, laid) {
+                (Own::Laid(width), _) if resizes(given, j, count) => width,
+                (_, Some(laid)) => laid,
+                (_, None) => return 0.0,
+            };
+        }
+        if sharing.is_empty() {
+            return 0.0;
+        }
+        let first = (left / sharing.len() as f32).max(0.0).floor();
+        let mut sharers = sharing.len();
+        for (_, least, _) in &sharing {
+            if first < *least {
+                left -= least;
+                sharers = sharers.saturating_sub(1);
+            }
+        }
+        let share = if sharers == 0 {
+            0.0
+        } else {
+            (left / sharers as f32).max(0.0)
+        };
+        let mut grown = 0.0;
+        for (j, _, used) in sharing {
+            let (Some(given), Some(laid), Some(own)) = (
+                self.given.get(j),
+                self.laid.get(j).copied(),
+                self.own.get_mut(j),
+            ) else {
+                continue;
+            };
+            let width = given.within(used.map_or(share, |used| share.max(used)));
+            *own = Own::Laid(width);
+            grown += width - laid;
+        }
         grown
     }
 
@@ -174,11 +253,13 @@ impl Sizes {
     }
 
     /// The columns egui_extras takes for `columns`, the application's, in its order: each as
-    /// given and not resizable to egui_extras; a resizable one, once laid, at the width kept.
+    /// given and not resizable to egui_extras; a resizable one and one that takes the room the
+    /// others leave, once laid, at the width kept.
     pub(super) fn hand(&mut self, columns: Vec<Column>) -> Vec<egui_extras::Column> {
         if columns.len() != self.own.len() {
             self.own = vec![Own::Unknown; columns.len()];
             self.used.clear();
+            self.laid.clear();
             self.drag = None;
         }
         self.given = columns;
@@ -191,7 +272,7 @@ impl Sizes {
                 *own = Own::Fit;
             }
             let column = match *own {
-                _ if !resizes => *given,
+                _ if !resizes && !fills(given, j, count) => *given,
                 Own::Unknown => *given,
                 Own::Laid(width) => Column {
                     initial: Initial::Width(width),
@@ -214,19 +295,41 @@ impl Sizes {
         handed
     }
 
-    /// Takes the widths egui_extras laid the resizable columns at in `laid`, but in a pass that
-    /// measured them, and how wide their cells were; a column sized by its contents in this pass
-    /// is laid so in the next. Whether a column waits for the next pass.
-    pub(super) fn read(&mut self, laid: &Laid) -> bool {
+    /// Takes the widths egui_extras laid the columns at in `laid`, in a table `Ui` `width` wide,
+    /// but in a pass that measured them, and how wide their cells were; a column sized by its
+    /// contents in this pass is laid so in the next. Where egui_extras shared out the room the
+    /// others leave itself, what it set aside beside the columns: the table's width less theirs.
+    /// Whether a column waits for the next pass.
+    pub(super) fn read(&mut self, laid: &Laid, width: f32) -> bool {
         let count = self.given.len();
         if laid.widths.len() != count {
             return false;
         }
         self.used = std::mem::take(&mut self.using);
+        if !laid.sizing {
+            self.laid = (0..count)
+                .filter_map(|j| mirrored(count, j).and_then(|k| laid.widths.get(k)).copied())
+                .collect();
+            let filling = (0..count).filter(|&j| {
+                self.given
+                    .get(j)
+                    .is_some_and(|given| fills(given, j, count))
+            });
+            let mut shared = false;
+            let mut kept = false;
+            for j in filling {
+                shared = true;
+                kept |= self.own.get(j) != Some(&Own::Unknown);
+            }
+            if shared && !kept {
+                self.besides = Some(width - laid.widths.iter().sum::<f32>());
+            }
+        }
         let mut waits = false;
         for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
             let width = mirrored(count, j).and_then(|k| laid.widths.get(k)).copied();
-            let (true, Some(width)) = (resizes(given, j, count), width) else {
+            let sized = resizes(given, j, count) || fills(given, j, count);
+            let (true, Some(width)) = (sized, width) else {
                 continue;
             };
             *own = match *own {

@@ -2127,6 +2127,8 @@ fn laid(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> ([egui::Rect; 2], Ve
 struct Mirrored {
     ctx: egui::Context,
     columns: [tables::Column; 2],
+    /// The view's width, at the window's right edge; the window's where `None`.
+    view: Option<f32>,
 }
 
 impl Mirrored {
@@ -2140,19 +2142,41 @@ impl Mirrored {
         direction: native_theme_egui::native_theme::Direction,
         columns: [tables::Column; 2],
     ) -> Self {
+        Self::in_view(direction, columns, None)
+    }
+
+    /// Read in `direction`, in a view `view` wide where given.
+    fn in_view(
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+    ) -> Self {
         let theme = NtTheme::preset(Preset::KdeBreeze);
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
-        let table = Self { ctx, columns };
+        let table = Self { ctx, columns, view };
         for _ in 0..3 {
             let _ = table.titles(idle());
         }
         table
     }
 
+    /// The table in `ui`, in its view.
+    fn lay(&self, ui: &mut egui::Ui) -> ([egui::Rect; 2], Vec<f32>) {
+        let Some(width) = self.view else {
+            return laid(ui, self.columns);
+        };
+        let room = ui.available_rect_before_wrap();
+        let view = egui::Rect::from_x_y_ranges(room.right() - width..=room.right(), room.y_range());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
+            laid(ui, self.columns)
+        })
+        .inner
+    }
+
     /// The titles one pass with `input` lays, and its output.
     fn pass(&self, input: egui::RawInput) -> ([egui::Rect; 2], egui::FullOutput) {
         let mut titles = [egui::Rect::NOTHING; 2];
-        let out = pass(&self.ctx, input, |ui| titles = titled(ui, self.columns));
+        let out = pass(&self.ctx, input, |ui| titles = self.lay(ui).0);
         (titles, out)
     }
 
@@ -2163,7 +2187,7 @@ impl Mirrored {
     /// The titles one pass with `input` lays, and the columns' inner widths.
     fn laid(&self, input: egui::RawInput) -> ([egui::Rect; 2], Vec<f32>) {
         let mut out = ([egui::Rect::NOTHING; 2], Vec::new());
-        let _ = pass(&self.ctx, input, |ui| out = laid(ui, self.columns));
+        let _ = pass(&self.ctx, input, |ui| out = self.lay(ui));
         out
     }
 
@@ -2289,6 +2313,73 @@ fn from_right_to_left_a_column_narrowed_past_its_contents_keeps_its_right_edge()
         width(&held).is_some_and(|held| rest.1.first().is_some_and(|rest| held < *rest)),
         "{held:?} {rest:?}"
     );
+}
+
+/// The first column's handle of a right-to-left table, between it and the second.
+fn first_handle([first, second]: [egui::Rect; 2]) -> egui::Pos2 {
+    egui::pos2(0.5 * (first.left() + second.right()), first.center().y)
+}
+
+/// From right to left a table wider than its view keeps its right edge where a column of it is
+/// widened or narrowed, held and let go (kde-more.md K246): it overflows the view at the left, as
+/// it overflows at the right from left to right (review D should-fix 2).
+#[test]
+fn from_right_to_left_a_table_filling_its_view_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::in_view(Direction::Rtl, [column, column], Some(100.0));
+    let titles = table.titles(idle());
+    let edge = titles[0].right();
+    assert!(titles[1].left() < edge - 100.0, "it overflows: {titles:?}");
+    for by in [-10.0, 20.0] {
+        let (titles, rest) = table.laid(idle());
+        let held = table.drag_laid(first_handle(titles), by);
+        for ([one, _], widths) in &held {
+            assert_eq!(one.right(), edge, "{by}: the right edge, held");
+            let wider = rest.first().map(|width| width - by);
+            assert_eq!(widths.first().copied(), wider, "{by}: held");
+        }
+        let [one, _] = table.titles(idle());
+        assert_eq!(one.right(), edge, "{by}: the right edge, let go");
+    }
+}
+
+/// From right to left a column that takes the room the others leave gives up as much as
+/// another is widened by, as egui_extras' own does from left to right, and the table keeps its
+/// right edge at the view's (kde-more.md K246, review D should-fix 2).
+#[test]
+fn from_right_to_left_the_remainder_gives_up_what_a_column_takes() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let widened = |direction: Direction| {
+        let table = Mirrored::in_view(direction, columns, Some(300.0));
+        let titles = table.titles(idle());
+        let line = if direction == Direction::Rtl {
+            first_handle(titles)
+        } else {
+            let [first, second] = titles;
+            egui::pos2(0.5 * (first.right() + second.left()), first.center().y)
+        };
+        let by = if direction == Direction::Rtl {
+            -10.0
+        } else {
+            10.0
+        };
+        let before = table.laid(idle());
+        let held = table.drag_laid(line, by);
+        (before, held)
+    };
+    let (before, held) = widened(Direction::Rtl);
+    let (ltr_before, ltr_held) = widened(Direction::Ltr);
+    assert_eq!(before.1, ltr_before.1, "at rest");
+    for (titles, widths) in &held {
+        assert_eq!(titles[0].right(), before.0[0].right(), "the right edge");
+        assert_eq!(titles[1].left(), before.0[1].left(), "the left edge");
+        assert_eq!(Some(widths), ltr_held.last().map(|(_, w)| w), "held");
+    }
 }
 
 /// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the
