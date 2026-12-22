@@ -353,6 +353,16 @@ Not read from a comment: what round M of the egui connector left of K265's and K
 |---|---|---|---|---|---|---|---|---|
 | egui-widgets, `date_picker`, the names' ground and line | Below scale 1 the names' ground and the line under them end where the rule for the stroker puts them, which no measurement backs | M | KDE's ends were measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be one device pixel off KDE's there | egui | S | NEW | K265, K269 (scales measured); the test `the_names_ground_and_line_end_where_kdes_do` at 0.75 | - |
 
+## The egui list and table with disabled rows (2026-12-23)
+
+Not read from a comment: the two KDE behaviours the disabled-rows ruling (D1, D2) does not copy, in the ruling's words,
+for the showcase's Basic list and `table::Table`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
+| egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
@@ -364,8 +374,8 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 15 | 12 | 0 | 0 | 0 |
 | D | 11 | 0 | 0 | 0 | 0 |
-| F | 27 | 5 | 0 | 1 | 0 |
-| all | 221 | 123 | 54 | 40 | 12 |
+| F | 29 | 7 | 0 | 1 | 0 |
+| all | 223 | 125 | 54 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
