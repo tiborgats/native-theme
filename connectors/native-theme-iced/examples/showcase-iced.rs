@@ -6797,12 +6797,13 @@ fn toolbar(state: &State) -> Element<'_, Message> {
                 Some(","),
                 Message::Open(Overlay::Preferences),
             ),
+            // The bar's least height, in the items' row: beside it, the row
+            // that fills the bar's height would take its height alone.
+            space().height(layout.floor),
         ]
         .spacing(layout.gap)
         .height(Fill);
-        container(row![items, space().height(layout.floor)].height(Fill))
-            .width(Fill)
-            .height(height)
+        container(items).width(Fill).height(height)
     };
     let part = r.toolbar.bar(WidgetState::NONE);
     let beside = unstated_sides(&part, layout.padding);
