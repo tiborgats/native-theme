@@ -209,6 +209,8 @@ pub(crate) mod gnome;
 /// - The icon-set choice of a settings UI, [`icons::IconSetChoice`].
 /// - An icon in its greys, [`icons::gray`] and [`icons::gray_icon`], for a
 ///   style that states [`IconRenderingMode::Grayscale`].
+/// - An icon lightened, [`icons::lightened`] and [`icons::lightened_icon`],
+///   for a style that states [`IconRenderingMode::Lightened`].
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(crate) mod kde;

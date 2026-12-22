@@ -389,6 +389,7 @@ pub fn ruled_style(
         ("list", "sort_arrow") => Styled::Icon(theme.list.sort_arrow(q.list()?)),
         ("list", "item_icon") => Styled::Icon(theme.list.item_icon(q.list()?)),
         ("list", "header_rest") => Styled::Part(theme.list.header_rest(q.list()?)),
+        ("list", "item_focus") => Styled::Part(theme.list.item_focus(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
