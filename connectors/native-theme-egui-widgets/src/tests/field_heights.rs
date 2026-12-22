@@ -115,6 +115,53 @@ fn a_text_areas_lines_are_its_own_line_apart() -> TestResult {
     Ok(())
 }
 
+/// After a patch that changes the face (`ThemePatch::font_family`), the lengths kde-breeze
+/// derives from the face's own metrics are unstated (core round 7): the tab's padding above and
+/// below its label, `input.text_box_height` and `calendar.cell_min_height`. The crate lays a
+/// tab and a spin box by its fallbacks then: the tab at least `tab.tab(NONE).min_size[1]` high,
+/// its label inside it, and the spin box at least `input.field(NONE).min_size[1]` high, its text
+/// inside its field.
+#[test]
+fn a_face_patch_leaves_the_faces_lengths_to_the_fallbacks() -> TestResult {
+    use native_theme_egui::native_theme::{PartStated, ThemePatch};
+    let patch = ThemePatch::new().font_family("Some Other Sans");
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+    let r = light(&theme);
+    let tab = r.tab.tab(WidgetState::NONE);
+    let sides = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+    assert!(!tab.stated.intersects(sides), "{:?}", tab.stated);
+    assert_eq!(r.input.text_box_height, None);
+    assert_eq!(r.calendar.cell_min_height, None);
+    let least = tab.min_size[1].ok_or("no tab height")?;
+    let field = r.input.field(WidgetState::NONE).min_size[1].ok_or("no field height")?;
+    for ppp in SCALES {
+        let (out, shown) = settled(&theme, ppp, |ui| {
+            ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                ui.add(egui::Button::new("First"))
+            })
+            .inner
+        });
+        let text = painted_text(&out, "First")?;
+        let label = text.galley.rect.translate(text.pos.to_vec2());
+        assert!(shown.rect.height() >= least, "{ppp}: {shown:?}");
+        assert!(
+            shown.rect.contains_rect(label),
+            "{ppp}: {label:?} in {shown:?}"
+        );
+        let (out, spin) = settled(&theme, ppp, |ui| {
+            ui.add(SpinBox::new(&mut 42.0, 0.0..=99.0))
+        });
+        let text = painted_text(&out, "42")?;
+        let words = text.galley.rect.translate(text.pos.to_vec2());
+        assert!(spin.rect.height() >= field, "{ppp}: {spin:?}");
+        assert!(
+            spin.rect.contains_rect(words),
+            "{ppp}: {words:?} in {spin:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The spin box is K253's `QSpinBox` height at 7 to 14 pt.
 #[test]
 fn a_spin_box_is_qts_height_at_every_size() -> TestResult {

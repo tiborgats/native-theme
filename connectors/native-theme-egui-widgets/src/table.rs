@@ -21,8 +21,8 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
-    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
+    TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
@@ -546,10 +546,10 @@ fn show_themed<R>(
                 let rows = egui::Rangef::new(inside.top(), bottom);
                 // the grid ends at the last column's far edge, where Breeze draws its line as on
                 // every column's (each column's right edge, from right to left its left edge),
-                // across the rows only; egui_extras draws only those between two columns
-                // (kde-more.md K256). A kde-breeze fact: the other presets' tables keep
-                // egui_extras' own, no line there, until their facts state where their grid
-                // ends (0.8.4)
+                // across the rows only, where the theme says so
+                // (`list.grid_line_after_last_column`; kde-more.md K256: kde-breeze's);
+                // egui_extras draws only those between two columns, which a theme that states
+                // none keeps
                 let far = if rtl {
                     laid.left - 0.5 * column.width
                 } else {
@@ -558,7 +558,7 @@ fn show_themed<R>(
                 // from left to right egui_extras draws a last resizable column's resize line at
                 // the far edge in its place, as it draws one between two columns in place of the
                 // column line; from right to left the table's own handle stands on it
-                let far_line = r.preset == Preset::KdeBreeze
+                let far_line = r.list.grid_line_after_last_column == Some(true)
                     && !laid.widths.is_empty()
                     && bottom > laid.top
                     && (rtl || !sizes.last_resizes(laid.widths.len()));

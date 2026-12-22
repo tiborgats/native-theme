@@ -225,9 +225,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   (K246), the table keeping its width, which goes on where the reading
   direction turns (and with the `serde` feature is saved as egui_extras saves
   its own); the line at rest is the column line alone. A row's fill, its
-  highlight and the grid end at the last column's far edge, which in
-  kde-breeze has its line as Breeze's grid does (K256; the other presets draw
-  none there until their facts state it); a column without `clip` is dragged
+  highlight and the grid end at the last column's far edge, which has its line
+  where the theme states `list.grid_line_after_last_column` true, as Breeze's
+  grid does (K256; the other presets state none and draw none there); a column without `clip` is dragged
   no narrower than its cells used less egui_extras' 8 px a frame, and at rest
   is at least as wide as they, as egui_extras sizes one from left to right. A
   table wider than its view keeps its right edge at the view's and overflows

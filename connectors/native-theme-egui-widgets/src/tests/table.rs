@@ -3660,8 +3660,16 @@ fn rows_in_view(
     direction: native_theme_egui::native_theme::Direction,
     view: f32,
 ) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
-    let theme = NtTheme::preset(preset);
-    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    rows_of(&NtTheme::preset(preset), direction, view)
+}
+
+/// [`rows_in_view`] under `theme`.
+fn rows_of(
+    theme: &NtTheme,
+    direction: native_theme_egui::native_theme::Direction,
+    view: f32,
+) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut rows = Vec::new();
     let column = tables::Column::initial(80.0);
@@ -3776,6 +3784,57 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
         let mut want = vec![edge(first), edge(last)];
         want.sort_by(f32::total_cmp);
         assert_eq!(upright, want, "{direction:?}: the grid's upright lines");
+    }
+}
+
+/// The line at the last column's far edge follows `list.grid_line_after_last_column`, not the
+/// preset (K256): adwaita told to draw it draws it, kde-breeze told not to draws the line
+/// between the two columns alone, from left to right and from right to left.
+#[test]
+fn the_far_line_follows_the_theme() {
+    use native_theme_egui::native_theme::Direction;
+    for (preset, drawn) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
+        let patch = format!("[widgets.list]\ngrid_line_after_last_column = {drawn}\n");
+        let theme = patched_theme(preset, &patch);
+        assert_eq!(light(&theme).list.grid_line_after_last_column, Some(drawn));
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let (titles, rows, shapes) = rows_of(&theme, direction, 400.0);
+            let body = rows
+                .iter()
+                .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+            let mut upright: Vec<f32> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. }
+                        if points[0].x == points[1].x
+                            && points[1].y > body.top() + 1.0
+                            && points[0].y < body.bottom() - 1.0 =>
+                    {
+                        Some(points[0].x)
+                    }
+                    _ => None,
+                })
+                .collect();
+            upright.sort_by(f32::total_cmp);
+            upright.dedup();
+            // each column's line: its left edge from right to left, its right edge left to right
+            let edge = |title: egui::Rect| {
+                if direction == Direction::Rtl {
+                    title.left() - 0.5
+                } else {
+                    title.right() + 0.5
+                }
+            };
+            let [first, last] = titles;
+            let mut want = vec![edge(first)];
+            if drawn {
+                want.push(edge(last));
+            }
+            want.sort_by(f32::total_cmp);
+            let near = upright.len() == want.len()
+                && upright.iter().zip(&want).all(|(x, w)| (x - w).abs() < 1.5);
+            assert!(near, "{preset:?} {direction:?}: {upright:?}, want {want:?}");
+        }
     }
 }
 
