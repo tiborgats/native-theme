@@ -85,10 +85,18 @@ impl<'a> Table<'a> {
     /// Whether the table stands in a `ScrollArea` that scrolls across (`ScrollArea::horizontal`
     /// or `both`), which egui gives a widget no way to ask. From right to left a table wider
     /// than its view then overflows it at the right, inside the scroll area's content, where
-    /// scrolling reaches every column, and the scroll area is kept as far from the table's right
-    /// edge as it was, from the pass the table first overflows on at that edge, as Qt's view
-    /// scrolls from its right edge (kde-more.md K246); without it such a table overflows the view
-    /// at the left, which a scroll area cannot reach. Unset, `false`.
+    /// scrolling reaches every column: in the table's first pass the area is scrolled to the
+    /// table's right edge, as Qt's view starts at its right edge (kde-more.md K246), and after
+    /// it kept as far from that edge as it was, in every pass, where a column is resized or the
+    /// view changes; without it such a table overflows the view at the left, which a scroll area
+    /// cannot reach. Taken only where the table stands in a `ScrollArea`. Unset, `false`.
+    ///
+    /// The table scrolls the area by `Ui::scroll_with_delta`, at once, and egui keeps one such
+    /// scroll a pass, which the first scroll area that scrolls across and ends after the table in
+    /// that pass takes: one laid after the table inside the area round it, where there is such
+    /// a one, and where the area round the table does not scroll across, the next one round it
+    /// or after it that does. Another scroll asked by a delta in the same pass is made at once
+    /// too.
     pub fn in_horizontal_scroll_area(mut self, across: bool) -> Self {
         self.across = across;
         self
@@ -396,6 +404,12 @@ fn show_themed<R>(
         let strip = ui.painter().add(egui::Shape::Noop);
         let header = header_height(ui, r);
         let rtl = r.context.direction == Direction::Rtl;
+        // [`Table::in_horizontal_scroll_area`], where the table stands in a scroll area at all
+        let across = given.across
+            && ui
+                .stack()
+                .iter()
+                .any(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
         // from right to left the table resizes its columns itself, a drag of a handle before
         // the table is laid
         let room = ui.available_rect_before_wrap();
@@ -408,18 +422,35 @@ fn show_themed<R>(
         // room (none known, none lacked), more what the view widened by and less what the
         // columns grew by since, so that the right edge stays; where they lack room the table
         // overflows the view at the left, as a table overflows it at the right from left to
-        // right, but in a scroll area that scrolls across at the right, where scrolling reaches
-        // it ([`Table::in_horizontal_scroll_area`])
+        // right. In a scroll area that scrolls across it overflows at the right, where scrolling
+        // reaches it, laid from the room's left: in a pass its overflow changes in, as much
+        // further left as it grew by, and as long as the area has not made the scroll the table
+        // asked for it, so that its right edge holds in every pass; in its first pass from the
+        // room's left, the area scrolled to its right edge after
+        // ([`Table::in_horizontal_scroll_area`])
         let rest_id = keep.with("rest");
         let kept_rest = ctx
             .data(|d| d.get_temp::<(f32, f32)>(rest_id))
             .filter(|_| !turned);
+        let across_id = keep.with("across");
+        let seen = ui.clip_rect().left() - room.left();
+        let scrolled = ctx
+            .data(|d| d.get_temp::<Scrolled>(across_id))
+            .filter(|_| across && !turned);
+        let unmade = scrolled.and_then(|scrolled| scrolled.unmade(seen));
         let rest = grown
-            .map(|grown| match kept_rest {
-                Some((rest, view)) => rest + room.width() - view - grown,
-                None => -grown,
+            .and_then(|grown| match kept_rest {
+                Some((rest, view)) if across => {
+                    let mut rest = rest.max(0.0) + room.width() - view - grown;
+                    if let Some(unmade) = unmade {
+                        rest -= unmade;
+                    }
+                    Some(rest)
+                }
+                Some((rest, view)) => Some(rest + room.width() - view - grown),
+                None if across => None,
+                None => Some(-grown),
             })
-            .map(|rest| if given.across { rest.max(0.0) } else { rest })
             .filter(|rest| rest.is_finite() && *rest < room.width());
         let mut inside = room;
         if let Some(rest) = rest {
@@ -572,6 +603,7 @@ fn show_themed<R>(
         // the header's cells have answered in a pass yet
         // the header's width the cells answered with is the last pass's: from right to left the
         // columns' own of this pass, and their right edge no further than the view's
+        let mut first_over = false;
         if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
             let free =
                 ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
@@ -585,21 +617,25 @@ fn show_themed<R>(
                 });
             }
             // in a scroll area that scrolls across the table overflows at the right: the area
-            // is scrolled by as much as the overflow grew, so that it stays as far from the
-            // table's right edge as it was, by the whole overflow where none was kept
-            if rtl && given.across && free.is_finite() {
-                let over_id = keep.with("over");
+            // is scrolled by as much as the overflow grew, as much as the columns were laid
+            // further left for it, so that it stays as far from the table's right edge as it
+            // was; in the first pass, where no overflow was kept, to the table's right edge
+            if rtl && across && free.is_finite() {
                 let over = (-free).max(0.0);
-                let grew = match ctx.data(|d| d.get_temp::<f32>(over_id)).filter(|_| !turned) {
-                    Some(was) => over - was,
-                    None => over,
+                let next = match scrolled {
+                    Some(was) => {
+                        let asked = over - was.over;
+                        if asked != 0.0 {
+                            scroll_across(ui, asked);
+                        }
+                        was.then(over, unmade, asked, seen)
+                    }
+                    None => {
+                        first_over = true;
+                        Scrolled::first(over, seen)
+                    }
                 };
-                if grew != 0.0 {
-                    let at_once = egui::style::ScrollAnimation::none();
-                    ui.scroll_with_delta_animation(egui::vec2(-grew, 0.0), at_once);
-                    ctx.request_repaint();
-                }
-                ctx.data_mut(|d| d.insert_temp(over_id, over));
+                ctx.data_mut(|d| d.insert_temp(across_id, next));
             }
         }
         // the lines between titles over the column lines egui_extras draws after the body
@@ -614,10 +650,22 @@ fn show_themed<R>(
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
-        (out, look.selected.get(), look.header.get(), table)
+        (
+            out,
+            look.selected.get(),
+            look.header.get(),
+            table,
+            first_over,
+        )
     });
-    let (out, selected, header, table) = shown.inner;
+    let (out, selected, header, table, first_over) = shown.inner;
     let rect = shown.response.rect;
+    // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
+    // the area is scrolled by as much as the frame's right edge stands past the view's, its clip
+    let past = rect.right() - ui.clip_rect().right();
+    if first_over && past > 0.0 {
+        scroll_across(ui, past);
+    }
     let end = under_line(&part);
     let drawn = layers::Drawn::framed(rect, &painted).filled_to(end);
     slot.fill(ui, &part, drawn);
@@ -636,6 +684,74 @@ fn show_themed<R>(
         ctx.request_repaint();
     }
     out
+}
+
+/// The passes after the one a scroll is asked in that an `animated` scroll area, egui's own
+/// kind, still lays its content in at the offset before: it takes the scroll as it ends the
+/// pass asked in, and steps its offset to it as it begins the next, after it placed its content
+/// at the offset it had (egui-0.38.0 `src/containers/scroll_area.rs`, `ScrollArea::begin`,
+/// `content_max_rect` before the step towards `offset_target`, and `Prepared::end`). An area
+/// that is not `animated` lays it in the next pass.
+const UNMADE_PASSES: u8 = 1;
+
+/// What a table in a scroll area that scrolls across keeps from one pass for the next
+/// ([`Table::in_horizontal_scroll_area`]).
+#[derive(Clone, Copy, Debug)]
+struct Scrolled {
+    /// How far the table overflowed the view at the right.
+    over: f32,
+    /// How far the area had yet to scroll of what the table asked when the pass was laid, to
+    /// the left where less than 0, and in how many passes after the pass egui may still lay the
+    /// area's content at the offset before it ([`UNMADE_PASSES`]); none where nothing is asked.
+    unmade: Option<(f32, u8)>,
+    /// How far the view's left edge stood right of the room's left edge: the area's offset, up
+    /// to what stays from one pass to the next.
+    seen: f32,
+}
+
+impl Scrolled {
+    /// The first pass's: the overflow `over`, the view's left edge `seen` right of the room's,
+    /// no scroll asked.
+    fn first(over: f32, seen: f32) -> Self {
+        Self {
+            over,
+            unmade: None,
+            seen,
+        }
+    }
+
+    /// What the area has yet to scroll of what the table asked, in a pass laid with the view's
+    /// left edge `seen` right of the room's: as much as it has not scrolled since the last pass,
+    /// within what was asked; none once egui lays the area's content at the scroll asked, or
+    /// would, where the area cannot scroll that far.
+    fn unmade(self, seen: f32) -> Option<f32> {
+        let (unmade, _) = self.unmade.filter(|&(_, passes)| passes > 0)?;
+        let made = seen - self.seen;
+        Some((unmade - made).clamp(unmade.min(0.0), unmade.max(0.0)))
+    }
+
+    /// The next pass's, after a pass laid with the view's left edge `seen` right of the room's,
+    /// in which the table overflowed by `over`, the area had yet to scroll `unmade`
+    /// ([`Scrolled::unmade`]) and the table asked it to scroll `asked` further.
+    fn then(self, over: f32, unmade: Option<f32>, asked: f32, seen: f32) -> Self {
+        let unmade = if asked != 0.0 {
+            Some((unmade.map_or(asked, |unmade| unmade + asked), UNMADE_PASSES))
+        } else {
+            unmade
+                .zip(self.unmade)
+                .map(|(unmade, (_, passes))| (unmade, passes.saturating_sub(1)))
+        };
+        Self { over, unmade, seen }
+    }
+}
+
+/// Scrolls the scroll area round `ui` that scrolls across by `by` further to the right, at once,
+/// as the area ends this pass (`Ui::scroll_with_delta_animation`), and asks for the next pass,
+/// which is laid at the new offset.
+fn scroll_across(ui: &egui::Ui, by: f32) {
+    let at_once = egui::style::ScrollAnimation::none();
+    ui.scroll_with_delta_animation(egui::vec2(-by, 0.0), at_once);
+    ui.ctx().request_repaint();
 }
 
 /// The row of the titles `header` beyond its last one, to the view's right edge in the table's
