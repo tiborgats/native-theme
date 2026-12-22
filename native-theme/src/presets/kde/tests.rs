@@ -2042,7 +2042,7 @@ fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
 /// and 14 pt, "Second" at 7, 10 and 14 pt (82 wide: W 66), "tOsmK oqL19l;
 /// 7FEiKő" at 7, 10 and 14 pt.
 #[test]
-fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() {
+fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() -> TestResult {
     let measured = [
         (20.0, 80.0),
         (27.0, 80.0),
@@ -2058,22 +2058,23 @@ fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() {
         let tab = theme.tab.tab(WidgetState::NONE);
         assert_eq!(tab.stroke, Stroke::None);
         assert_eq!((tab.padding.left, tab.padding.right), (8.0, 8.0));
-        let least = tab.min_size[0].expect("a least width");
+        let least = tab.min_size[0].ok_or("a tab states no least width")?;
         for (label, width) in measured {
             let content = label + tab.padding.left + tab.padding.right;
             assert_eq!(content.max(least), width, "W {label}");
         }
     }
+    Ok(())
 }
 
-/// kde-more.md K258 (measured): a text-only auto-raised tool button is W + 2s
-/// + 12 wide, W its label's natural width and s the space's advance rounded
+/// kde-more.md K258 (measured): a text-only auto-raised tool button is
+/// W + 2s + 12 wide, W its label's natural width and s the space's advance rounded
 /// (`fonts::qt_space_advance`), the same at scales 1, 1.25 and 2; the toolbar
 /// button states it by two spaces of room and 6 a side round its content (the
 /// margin 1, the resting line 1, the padding 4). The measured labels as the
 /// tab's above, with s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt.
 #[test]
-fn a_text_only_toolbar_button_is_its_label_two_spaces_and_6_a_side() {
+fn a_text_only_toolbar_button_is_its_label_two_spaces_and_6_a_side() -> TestResult {
     let measured = [
         (20.0, 2.0, 36.0),
         (27.0, 3.0, 45.0),
@@ -2086,11 +2087,11 @@ fn a_text_only_toolbar_button_is_its_label_two_spaces_and_6_a_side() {
         (195.0, 5.0, 217.0),
     ];
     for theme in both_schemes() {
-        let spaces = theme.toolbar.button_label_spaces.expect("a room");
+        let spaces = theme.toolbar.button_label_spaces.ok_or("no room")?;
         assert_eq!(spaces, 2.0);
         let button = theme.toolbar.button(WidgetState::NONE);
         let Stroke::Uniform { width: line, .. } = button.stroke else {
-            panic!("a uniform resting line: {:?}", button.stroke);
+            return Err(format!("no uniform resting line: {:?}", button.stroke).into());
         };
         let side = |left: bool| {
             let pick = |edges: Edges| if left { edges.left } else { edges.right };
@@ -2102,6 +2103,7 @@ fn a_text_only_toolbar_button_is_its_label_two_spaces_and_6_a_side() {
             assert_eq!(content + side(true) + side(false), width, "W {label}");
         }
     }
+    Ok(())
 }
 
 /// kde-more.md K173, K174: every text part of every widget that states a
@@ -6216,16 +6218,16 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
 /// box of 34, K149), 8 above and 9 below it, the footer 50 high round its 34 high buttons, both
 /// from the outer edges; the content's padding counts from the line.
 #[test]
-fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() {
+fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResult {
     for theme in both_schemes() {
         let dialog = &theme.dialog;
         assert_eq!(dialog.header_footer_from_outer_edge, Some(true));
         let Stroke::Uniform { width: line, .. } = dialog.panel.stroke else {
-            panic!("a uniform panel line: {:?}", dialog.panel.stroke);
+            return Err(format!("no uniform panel line: {:?}", dialog.panel.stroke).into());
         };
         assert_eq!(line, 1.0);
-        let header = dialog.header_padding.expect("a header padding");
-        let footer = dialog.footer_padding.expect("a footer padding");
+        let header = dialog.header_padding.ok_or("no header padding")?;
+        let footer = dialog.footer_padding.ok_or("no footer padding")?;
         let button = 34.0;
         assert_eq!(header.top + button + header.bottom, 51.0);
         assert_eq!(footer.top + button + footer.bottom, 50.0);
@@ -6238,6 +6240,7 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() {
             "the line inside the paddings"
         );
     }
+    Ok(())
 }
 
 /// The open list of a combo box is the menu's panel without padding, its rows 30 with the text 3
