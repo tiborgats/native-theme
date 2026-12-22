@@ -1926,7 +1926,8 @@ type DrawnPart = (
 /// (`chrome::toggle_checked`), the Basic
 /// list's and the table's frames (`list_frame`), their rows and
 /// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
-/// selected or not, and the list's hovered or not; the table's rows are never hovered), and the
+/// selected or not, and the list's hovered or not; the table's rows are never hovered), the
+/// Basic list's current item (`pages::basic::list_row`, hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line; and
 /// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's.
 const DRAWN_FILLS: &[DrawnPart] = {
@@ -2033,6 +2034,17 @@ const DRAWN_FILLS: &[DrawnPart] = {
         ("list.row(HOVER|SELECTED|UNFOCUSED_VIEW).fill", false, |r| {
             r.list.row(q(Plain, H | SEL | U))
         }),
+        ("list.item_focus(FOCUSED|FOCUS_VISIBLE).fill", false, |r| {
+            r.list.item_focus(q(Plain, S::FOCUSED | S::FOCUS_VISIBLE))
+        }),
+        (
+            "list.item_focus(HOVER|FOCUSED|FOCUS_VISIBLE).fill",
+            false,
+            |r| {
+                r.list
+                    .item_focus(q(Plain, H | S::FOCUSED | S::FOCUS_VISIBLE))
+            },
+        ),
         ("list.highlight(SELECTED).fill", true, |r| {
             r.list.highlight(q(Plain, SEL))
         }),

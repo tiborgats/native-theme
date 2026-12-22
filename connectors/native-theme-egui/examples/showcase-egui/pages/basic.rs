@@ -2055,6 +2055,8 @@ pub(crate) struct RowLook {
     pub(crate) margin: [Option<f32>; 4],
     pub(crate) corners: Option<f32>,
     pub(crate) own: Vec<&'static str>,
+    /// The flags the row's highlight is asked with.
+    pub(crate) state: NtState,
 }
 
 /// What a row's *Not themeable* line names, where egui's own row gives it a property.
@@ -2094,6 +2096,7 @@ impl RowLook {
                 margin: [None; 4],
                 corners: None,
                 own: vec!["fill", "stroke", "text colour"],
+                state: NtState::NONE,
             };
         };
         let l = &r.list;
@@ -2144,6 +2147,7 @@ impl RowLook {
                 } else {
                     vec!["text colour"]
                 },
+                state,
             };
         }
         let fill = demo::drawn_state_fill(&part);
@@ -2167,6 +2171,7 @@ impl RowLook {
             margin,
             corners,
             own: taken,
+            state,
         }
     }
 
@@ -2440,7 +2445,11 @@ fn in_view(
 /// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
 /// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
 /// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]). `focused`: whether the list held the keyboard focus in the last pass. Its
+/// ([`in_view`]); over it, where the row is the list's current item, the row a key gave the
+/// focus to, `list.item_focus` asked with the highlight's flags and `FOCUSED` and
+/// `FOCUS_VISIBLE` ([`paint_item_focus`]; kde-more.md K267: under kde-breeze dark a 1 px #23262a
+/// line on an unselected row alone). `focused`: whether the list held the keyboard focus in the
+/// last pass. Its
 /// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
 /// property.
 fn list_row(
@@ -2505,8 +2514,58 @@ fn list_row(
             );
         }
     }
+    // The current item of the focused list over the highlight: the row that holds the focus a key
+    // gave it (a Tab into the list, an arrow), never one a click gave it, as a click chooses the
+    // row it focuses (kde-more.md K267).
+    if let Some(r) = r
+        && response.has_focus()
+        && native_theme_egui::focus_by_key(ui.ctx(), response.id)
+    {
+        let flags = NtState::FOCUSED.union(NtState::FOCUS_VISIBLE);
+        let part = r
+            .list
+            .item_focus(list_query(ListVariant::Plain, look.state.union(flags)));
+        paint_item_focus(ui, &part, rect);
+    }
     let label = paint_cell_text(ui, text, font, look.text, (rect, inset, line), None);
     (response, label, look.own_note())
+}
+
+/// `list.item_focus`'s fill and line, `part` asked for the current item, in the row `row` less
+/// its margin on each side the theme states it, rounded by its corners; nothing where it states
+/// neither.
+fn paint_item_focus(ui: &egui::Ui, part: &native_theme::PartStyle, row: egui::Rect) {
+    let fill = demo::drawn_fill(part);
+    let pen = demo::stated_pen(part).filter(|pen| pen.width > 0.0);
+    if fill.is_none() && pen.is_none() {
+        return;
+    }
+    let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
+    let m = &part.margin;
+    let mut ring = row;
+    if let Some(top) = side(PartStated::MARGIN_TOP, m.top) {
+        ring.min.y += top;
+    }
+    if let Some(right) = side(PartStated::MARGIN_RIGHT, m.right) {
+        ring.max.x -= right;
+    }
+    if let Some(bottom) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
+        ring.max.y -= bottom;
+    }
+    if let Some(left) = side(PartStated::MARGIN_LEFT, m.left) {
+        ring.min.x += left;
+    }
+    ring.max = ring.max.max(ring.min);
+    let corners = native_theme_egui::radius_of(part).map_or(egui::CornerRadius::ZERO, |radius| {
+        to_corner_radius(egui::CornerRadius::ZERO, radius)
+    });
+    if let Some(fill) = fill {
+        ui.painter().rect_filled(ring, corners, fill);
+    }
+    if let Some(pen) = pen {
+        ui.painter()
+            .rect_stroke(ring, corners, pen, egui::StrokeKind::Inside);
+    }
 }
 
 /// `text` painted in `font` and `colour`, one `line` tall, `inset` in from `rect`'s left and

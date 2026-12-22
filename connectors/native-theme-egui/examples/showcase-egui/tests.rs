@@ -2829,6 +2829,115 @@ fn open_page(page: Page, theme: egui::Theme) -> Harness<'static, App> {
 /// place. A preset of another platform but iOS, so [`open_page_under`] installs it.
 const UNSTATED_PRESET: &str = "ios-13";
 
+/// K267: under kde-breeze dark the Basic list's current item, the row the focus went to by a key
+/// (Up from the selected second row), unselected, is ringed in `list.item_focus`'s 1 px #23262a
+/// line in the row less the part's margin (2 at the sides, 1 above and below), over the
+/// highlight; not once a click focused and chose the row, and not on the selected row a key
+/// focused.
+#[test]
+fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Dark)
+        .cloned()
+        .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+    let current = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
+    let part = r.list.item_focus(crate::pages::basic::list_query(
+        native_theme::ListVariant::Plain,
+        current,
+    ));
+    let pen = crate::demo::stated_pen(&part).ok_or("no item_focus line")?;
+    assert_eq!(
+        pen,
+        egui::Stroke::new(1.0, egui::Color32::from_rgb(0x23, 0x26, 0x2a)),
+        "K267"
+    );
+    harness.state_mut().demo_state.basic_list = 1;
+    harness.run_steps(SETTLE);
+    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2| {
+        harness.hover_at(at);
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.run_steps(SETTLE);
+    };
+    // the rows ringed, by their places' names
+    let ringed = |harness: &Harness<'static, App>| -> Vec<String> {
+        let places = harness.state().registry.places();
+        (1..=3)
+            .filter_map(|n| {
+                let id = format!("basic.list.row_{n}");
+                let row = *places.get(&id)?;
+                let ring = egui::Rect::from_min_max(
+                    row.min + egui::vec2(2.0, 1.0),
+                    row.max - egui::vec2(2.0, 1.0),
+                );
+                harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .any(|s| {
+                        matches!(&s.shape, egui::Shape::Rect(r)
+                            if r.stroke == pen && (r.rect.min - ring.min).length() < 0.01
+                                && (r.rect.max - ring.max).length() < 0.01)
+                    })
+                    .then_some(id)
+            })
+            .collect()
+    };
+    let second = harness.state().registry.places()["basic.list.row_2"].center();
+    click(&mut harness, second);
+    assert_eq!(
+        harness.state().demo_state.basic_list,
+        1,
+        "the second row chosen"
+    );
+    assert!(
+        ringed(&harness).is_empty(),
+        "a click: {:?}",
+        ringed(&harness)
+    );
+    harness.key_press(egui::Key::ArrowUp);
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        ringed(&harness),
+        ["basic.list.row_1"],
+        "Up to the first row"
+    );
+    let first = harness.state().registry.places()["basic.list.row_1"].center();
+    click(&mut harness, first);
+    assert_eq!(
+        harness.state().demo_state.basic_list,
+        0,
+        "the first row chosen"
+    );
+    assert!(
+        ringed(&harness).is_empty(),
+        "a click: {:?}",
+        ringed(&harness)
+    );
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(SETTLE);
+    harness.key_press(egui::Key::ArrowUp);
+    harness.run_steps(SETTLE);
+    assert!(
+        ringed(&harness).is_empty(),
+        "the selected first row by a key: {:?}",
+        ringed(&harness)
+    );
+    Ok(())
+}
+
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
 /// platform: `--theme` takes this platform's presets alone (`cli::theme_key`). The mode is
 /// `theme`'s first, as the side panel's mode row sets it: an install sets the mode's theme

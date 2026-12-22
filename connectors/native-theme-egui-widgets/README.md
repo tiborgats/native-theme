@@ -267,7 +267,11 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   `list.alternate_rows`) on the body's second, fourth and following rows, as
   Qt's views alternate, then `list.row` and `list.highlight` of the row's
   state (hovered, pressed, selected, and `UNFOCUSED_VIEW` in a view without
-  the focus).
+  the focus); over them, on the current item of the focused view, the row one
+  of whose cells a key gave the focus to (a Tab into the view lands on the
+  first row; a click focuses a row, not by a key), `list.item_focus`'s line and
+  fill in the row less its margin (kde-breeze dark: a 1 px #23262a line on an
+  unselected row, K267).
 - `Rows::disabled_row(row, |row| ..)` is a row that cannot be chosen among rows
   that can: drawn in the theme's disabled look, its cells (`DisabledRow::col`)
   disabled, its response reporting no click. An application that moves the

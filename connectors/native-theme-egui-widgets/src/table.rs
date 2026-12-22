@@ -1350,6 +1350,50 @@ fn laid_cells(
     })
 }
 
+/// The cell of a row that holds egui's focus in an active window: one of the widgets added on
+/// `layer` from the `before`th on that share the parent of `first`, the row's first cell, as
+/// [`laid_cells`] finds them.
+fn focused_cell(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    before: usize,
+    first: egui::Id,
+) -> Option<egui::Id> {
+    let focused = ctx
+        .memory(egui::Memory::focused)
+        .filter(|_| ctx.input(|i| i.focused))?;
+    ctx.viewport(|v| {
+        let added = widgets_on(&v.this_pass.widgets, layer).get(before..)?;
+        let parent = added.iter().find(|widget| widget.id == first)?.parent_id;
+        added
+            .iter()
+            .any(|widget| widget.parent_id == parent && widget.id == focused)
+            .then_some(focused)
+    })
+}
+
+/// `list.item_focus`'s fill and line, `part` asked for the current item, in the item's box
+/// `rect` inset by its margin and rounded by its corners; none where it states neither.
+fn item_focus_shapes(
+    painter: &egui::Painter,
+    part: &PartStyle,
+    rect: egui::Rect,
+) -> Vec<egui::Shape> {
+    let fill = reads::fill_of(part, "list.item_focus(FOCUSED).fill")
+        .ok()
+        .flatten();
+    let line = match (reads::stroke_width_of(part), reads::stroke_color_of(part)) {
+        (Some(width), Some(colour)) if width > 0.0 => egui::Stroke::new(width, colour),
+        _ => egui::Stroke::NONE,
+    };
+    if fill.is_none() && line.is_empty() {
+        return Vec::new();
+    }
+    let square = egui::CornerRadius::ZERO;
+    let corners = reads::radius_of(part).map_or(square, |radius| to_corner_radius(square, radius));
+    Outline::Box(inset(rect, part), corners).shapes(painter, fill, line, under_line(part))
+}
+
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
 /// widgets at its right where they stood at its left.
 fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
@@ -1410,6 +1454,8 @@ struct Pending {
     ),
     rect: egui::Rect,
     query: ListQuery,
+    /// The query of `list.item_focus` where the row is the current item of a focused view.
+    current: Option<ListQuery>,
     striped: bool,
     selected: bool,
     hovered: bool,
@@ -2100,7 +2146,8 @@ impl Look {
 
     /// The fills of the body row `row` across `rect`: `list.row`'s fill of its state where
     /// stated, else the stripe; then `list.highlight` of its state with its margin, corners
-    /// and line, else egui's own hovered or selected row fill.
+    /// and line, else egui's own hovered or selected row fill; over them, on the current item of
+    /// a focused view, `list.item_focus`'s.
     fn row_shapes(&self, r: &ResolvedTheme, row: &Pending, rect: egui::Rect) -> Vec<egui::Shape> {
         let square = egui::CornerRadius::ZERO;
         let mut shapes = Vec::new();
@@ -2139,6 +2186,13 @@ impl Look {
         };
         let lit = Outline::Box(lit, corners);
         shapes.extend(lit.shapes(&self.measure, fill, line, under_line(&highlight)));
+        if let Some(q) = row.current {
+            shapes.extend(item_focus_shapes(
+                &self.measure,
+                &r.list.item_focus(q),
+                rect,
+            ));
+        }
         shapes
     }
 }
@@ -2212,8 +2266,13 @@ impl Rows<'_> {
     /// `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in a view without the focus and
     /// `DISABLED` in a disabled one,
     /// with its margin, corners and line; where the theme states no highlight fill, egui's own
-    /// hovered or selected row fill; the fills cut to the table's rectangle, as egui_extras cuts
-    /// its own. A press on the row focuses it. A row given no cell gets one empty cell, as egui_extras answers for a row only
+    /// hovered or selected row fill; over them, where the row is the current item of the focused
+    /// view, one of its cells focused by a key (a Tab into the view lands on the first row's;
+    /// a click focuses a row, not by a key), `list.item_focus` asked with the highlight's flags
+    /// and `FOCUSED` and `FOCUS_VISIBLE`, its fill and line in the row less its margin, rounded
+    /// by its corners (kde-more.md K267: under kde-breeze dark a 1 px #23262a line 2 inside the
+    /// row's sides and 1 inside its top and bottom, on an unselected row alone); the fills cut to
+    /// the table's rectangle, as egui_extras cuts its own. A press on the row focuses it. A row given no cell gets one empty cell, as egui_extras answers for a row only
     /// through its cells; in a table without columns it is no row, and answers with an empty
     /// place at the body's start. Reported to AccessKit as a row with its
     /// selection, on the first cell's node, the only one egui_extras lets it reach.
@@ -2327,6 +2386,17 @@ impl Rows<'_> {
                 state = state.union(WidgetState::UNFOCUSED_VIEW);
             }
         }
+        // the current item of the focused view, the row one of whose cells holds the focus a key
+        // gave it (a Tab into the view, an arrow), never one a click gave it, as a click chooses
+        // the row it focuses (kde-more.md K267)
+        let current = (!disabled
+            && self.look.focused
+            && focused_cell(ctx, layer, before, response.id)
+                .is_some_and(|cell| native_theme_egui::focus_by_key(ctx, cell)))
+        .then(|| {
+            let flags = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
+            query(state.union(flags), striped)
+        });
         let below = self
             .row_lines
             .then(|| ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx()));
@@ -2335,6 +2405,7 @@ impl Rows<'_> {
             around: (above, below),
             rect: laid,
             query: query(state, striped),
+            current,
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
