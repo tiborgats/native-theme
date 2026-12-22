@@ -89,15 +89,23 @@ pub struct SpinBox<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
-    /// A decimal or group separator that is a digit, a sign, an exponent's `e` or `E`, or white
-    /// space, which typed text could not be read with: the field keeps the separator it had.
+    /// A decimal or group separator that is a digit, a sign or an exponent's `e` or `E`, or a
+    /// decimal separator that is white space, which typed text could not be read with: the field
+    /// keeps the separator it had.
     Separator(char),
 }
 
-/// Whether `c` can stand between a number's parts: no digit, sign, exponent's `e` or `E`, or
-/// white space, each of which a number's text holds or drops.
+/// Whether `c` can stand between a number's parts: no digit, sign or exponent's `e` or `E`,
+/// each of which a number's text holds. White space may group digits (such as U+00A0 or
+/// U+202F), as `Numbers` reads a gap of it between them.
 fn separates(c: char) -> bool {
-    !(c.is_ascii_digit() || c.is_whitespace() || matches!(c, '+' | '-' | 'e' | 'E'))
+    !(c.is_ascii_digit() || matches!(c, '+' | '-' | 'e' | 'E'))
+}
+
+/// Whether `c` can be the decimal separator: one that [`separates`], and no white space, which
+/// the field drops at either end of its text, so that a decimal separator typed last would go.
+fn separates_decimals(c: char) -> bool {
+    separates(c) && !c.is_whitespace()
 }
 
 /// The key a [`SpinBox`]'s [`Fault`] is kept under, by its response's id.
@@ -143,7 +151,7 @@ impl<'a> SpinBox<'a> {
     /// number. A digit, a sign, `e`, `E` or white space is refused: the separator stays as it
     /// was, and [`Self::fault`] reports it.
     pub fn decimal_separator(mut self, separator: char) -> Self {
-        if separates(separator) {
+        if separates_decimals(separator) {
             self.separator = separator;
         } else {
             self.refused = Some(Fault::Separator(separator));
@@ -155,8 +163,9 @@ impl<'a> SpinBox<'a> {
     /// the range reaches 1000 from zero, as Qt's spin boxes read it: the application's locale's,
     /// which the theme does not carry (KDE's Qt reads it from the widget's `QLocale`). It is never
     /// shown, and the same character as [`Self::decimal_separator`] is no group separator.
-    /// Unset, `,`, the C locale's, as `.` is its decimal one. A digit, a sign, `e`, `E` or white
-    /// space is refused: the separator stays as it was, and [`Self::fault`] reports it.
+    /// Unset, `,`, the C locale's, as `.` is its decimal one. White space is taken, such as the
+    /// no-break space U+00A0 or the narrow one U+202F; a digit, a sign, `e` or `E` is refused: the
+    /// separator stays as it was, and [`Self::fault`] reports it.
     pub fn group_separator(mut self, group: char) -> Self {
         if separates(group) {
             self.group = group;

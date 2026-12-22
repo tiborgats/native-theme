@@ -1217,12 +1217,25 @@ fn the_separators_are_the_ones_given() {
     assert_eq!(same.value, 1.5);
 }
 
-/// A separator that is a digit, a sign, `e`, `E` or white space is refused: the field keeps the
-/// one it had and `SpinBox::fault` reports it; a field given good ones reports nothing.
+/// White space is a group separator the field takes: the no-break space groups typed digits as
+/// any other group separator does, and reports nothing.
+#[test]
+fn a_no_break_space_is_a_group_separator() {
+    let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', '\u{a0}')));
+    assert_eq!(SpinBox::fault(&field.ctx, field.id), None);
+    field.type_over("1\u{a0}000,5");
+    assert_eq!(field.value, 1000.5);
+    field.type_over("2\u{a0}500");
+    assert_eq!(field.value, 2500.0);
+}
+
+/// A separator that is a digit, a sign, `e` or `E`, or a decimal separator that is white space,
+/// is refused: the field keeps the one it had and `SpinBox::fault` reports it; a field given good
+/// ones reports nothing.
 #[test]
 fn a_separator_a_number_holds_is_refused_and_reported() {
     use crate::spin_box::Fault;
-    for bad in ['5', '+', '-', 'e', 'E', ' ', '\u{a0}'] {
+    for bad in ['5', '+', '-', 'e', 'E', ' ', '\u{a0}', '\u{202f}'] {
         let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((bad, '.')));
         assert_eq!(field.text(), "0.25", "{bad:?}: the decimal separator kept");
         assert_eq!(
@@ -1230,15 +1243,17 @@ fn a_separator_a_number_holds_is_refused_and_reported() {
             Some(Fault::Separator(bad)),
             "{bad:?}"
         );
+        field.separators = Some((',', '.'));
+        field.frame(idle());
+        assert_eq!(SpinBox::fault(&field.ctx, field.id), None, "{bad:?}: taken");
+    }
+    for bad in ['5', '+', '-', 'e', 'E'] {
         let grouped = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', bad)));
         assert_eq!(
             SpinBox::fault(&grouped.ctx, grouped.id),
             Some(Fault::Separator(bad)),
             "{bad:?} as the group separator"
         );
-        field.separators = Some((',', '.'));
-        field.frame(idle());
-        assert_eq!(SpinBox::fault(&field.ctx, field.id), None, "{bad:?}: taken");
     }
     let mut kept = Typing::with(-5000.0..=5000.0, 2, 0.25, Some(('.', '-')));
     kept.type_over("1,000.5");
