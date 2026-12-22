@@ -106,3 +106,75 @@ fn a_tab_in_its_scope_is_breezes_height_at_every_size() -> Res<()> {
     assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
+
+/// A text-only tab, egui's `Button` in a `Role::Tab` scope at least `tab.tab(NONE).min_size[0]`
+/// wide as an application lays one, selected or not, under kde-breeze at 7, 10 and 14 pt (the
+/// sizes K257 measured) and 1 and 2 pixels per point, is max(80, W + 16) wide, W its label's
+/// width as egui lays it: Breeze's least tab width and its padding of 8 a side, no line at rest
+/// (kde-more.md K257). A short label is 80 wide, a long one its text and the padding.
+#[test]
+fn a_text_tab_is_its_label_and_breezes_padding_wide() -> Res<()> {
+    let mut wrong = Vec::new();
+    let (mut least, mut padded) = (0, 0);
+    for points in [7.0, 10.0, 14.0] {
+        let theme = breeze(points);
+        let r = theme.resolve(&ThemeContext::light());
+        let part = r.tab.tab(WidgetState::NONE);
+        let min_width = part.min_size[0].ok_or("no least width")?;
+        let side = part.padding.left;
+        assert_eq!(
+            (min_width, side, part.padding.right),
+            (80.0, 8.0, 8.0),
+            "{points} pt: K257's least width and padding"
+        );
+        let atlas = theme_atlas(&theme)?;
+        for ppp in [1.0, 2.0] {
+            for words in ["One", "A tab whose label runs long"] {
+                for selected in [true, false] {
+                    let ctx = egui::Context::default();
+                    atlas.install(&ctx);
+                    ctx.set_theme(egui::Theme::Light);
+                    ctx.set_pixels_per_point(ppp);
+                    let mut tab = None;
+                    let mut out = None;
+                    for _ in 0..3 {
+                        out = Some(pass(&ctx, egui::RawInput::default(), |ui| {
+                            ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                                ui.horizontal(|ui| {
+                                    let button = egui::Button::new(words)
+                                        .selected(selected)
+                                        .min_size(egui::vec2(min_width, 0.0));
+                                    tab = Some(ui.add(button));
+                                });
+                            });
+                        }));
+                    }
+                    let at = format!("{points} pt at {ppp}, {words:?}, selected {selected}");
+                    let (tab, out) = (tab.ok_or("the pass ran")?, out.ok_or("the pass ran")?);
+                    let text = out
+                        .shapes
+                        .iter()
+                        .find_map(|clipped| match &clipped.shape {
+                            egui::Shape::Text(text) if text.galley.text() == words => Some(text),
+                            _ => None,
+                        })
+                        .ok_or_else(|| format!("{at}: no label painted"))?;
+                    let label = text.galley.size().x;
+                    let want = min_width.max(label + 2.0 * side);
+                    if want == min_width {
+                        least += 1;
+                    } else {
+                        padded += 1;
+                    }
+                    let width = tab.rect.width();
+                    if (width - want).abs() > 0.001 {
+                        wrong.push(format!("{at}: {width} wide, want {want} (W {label})"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(least > 0 && padded > 0, "least {least}, padded {padded}");
+    Ok(())
+}
