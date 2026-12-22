@@ -1262,36 +1262,39 @@ impl Panel<'_> {
             })
         };
 
-        let header = header.then(|| {
-            let close = closes.then(|| {
-                let (id, act) = ("native-dialog-close", self.reject.clone());
-                div()
+        let header =
+            header.then(|| {
+                let close = closes.then(|| {
+                    let (id, act) = ("native-dialog-close", self.reject.clone());
+                    div()
+                        .flex_none()
+                        .tab_group()
+                        .tab_index(2)
+                        .key_context(keys::CLOSE)
+                        .child(close_button(id, close_label, true, act, window, cx))
+                });
+                padded(div(), first)
+                    .relative()
                     .flex_none()
-                    .tab_group()
-                    .tab_index(2)
-                    .key_context(keys::CLOSE)
-                    .child(close_button(id, close_label, true, act, window, cx))
+                    .flex()
+                    .flex_row_dir(cx)
+                    .items_center()
+                    .child(
+                        look.title
+                            .text()
+                            .debug_selector(|| "native-dialog-title".into())
+                            .when_some(look.title_colour, |text, colour| text.text_color(colour))
+                            .flex_grow(1.0)
+                            .flex_shrink(1.0)
+                            .min_w_0()
+                            .truncate()
+                            .children(title.map(|title| {
+                                super::paragraph::paragraph(title, look.title.line_gap)
+                            })),
+                    )
+                    .children(close)
+                    .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
             });
-            padded(div(), first)
-                .relative()
-                .flex_none()
-                .flex()
-                .flex_row_dir(cx)
-                .items_center()
-                .child(
-                    look.title
-                        .text()
-                        .debug_selector(|| "native-dialog-title".into())
-                        .when_some(look.title_colour, |text, colour| text.text_color(colour))
-                        .flex_grow(1.0)
-                        .flex_shrink(1.0)
-                        .min_w_0()
-                        .truncate()
-                        .children(title),
-                )
-                .children(close)
-                .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
-        });
         let content = look
             .body
             .text()

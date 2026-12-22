@@ -5,7 +5,7 @@ mod host;
 
 use gpui::{
     AnyView, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    ParentElement as _, Pixels, Render, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled as _, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::StyledExt as _;
@@ -84,8 +84,9 @@ impl Tooltip {
 /// `Render for Tooltip`).
 const PADDING: [f32; 4] = [0.125, 0.5, 0.125, 0.5];
 
-/// The panel and the text's refinement of a theme `r`.
-fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement)> {
+/// The panel, the text's refinement and the gap between its lines of a
+/// theme `r`.
+fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement, Option<Pixels>)> {
     let panel = &r.tooltip.panel;
     let frame = PartFrame::new(panel, "tooltip.panel")?;
     // The rem `apply` installs.
@@ -96,7 +97,7 @@ fn look(r: &ResolvedTheme) -> Mapped<(PartFrame, StyleRefinement)> {
         &crate::font(&r.tooltip.text, "tooltip.text")?,
         crate::line_height(r),
     );
-    Ok((frame, text))
+    Ok((frame, text, super::paragraph::line_gap(&r.tooltip.text)))
 }
 
 impl Render for Tooltip {
@@ -130,14 +131,14 @@ impl Render for Tooltip {
             tip.role(Role::Tooltip).aria_label(text.clone())
         });
         match theme {
-            Some(((frame, refinement), content)) => {
+            Some(((frame, refinement, gap), content)) => {
                 let frame = match share {
                     Some(share) => frame.shown_by(share),
                     None => frame,
                 };
                 let label = div()
                     .debug_selector(|| "native-tooltip-text".into())
-                    .child(text)
+                    .child(super::paragraph::paragraph(text, gap))
                     .refine_style(&content);
                 let panel = div()
                     .m_3()

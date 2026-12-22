@@ -1386,6 +1386,74 @@ mod by_name {
     }
 }
 
+/// The lines of a tooltip, a dialog's title and a toast's title and text
+/// are their style's `line_gap` apart, as a label's are: each line more is
+/// the line and the gap higher.
+#[gpui::test]
+fn overlay_texts_lines_are_a_gap_apart(cx: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::Tooltip;
+    let mut steps = Vec::new();
+    for units in [0, 250, -100] {
+        let r = breeze_spaced(9.0, units);
+        let styles = [
+            &r.tooltip.text,
+            &r.dialog.title,
+            &r.popover.text,
+            &r.popover.text,
+        ];
+        let gap = styles.map(|style| style.line_gap.unwrap_or(f32::NAN));
+        assert!(
+            gap.iter()
+                .all(|gap| *gap * units as f32 >= 0.0 && (units == 0) == (*gap == 0.0)),
+            "{units}: {gap:?}"
+        );
+        let mut tip = |text: &'static str| {
+            let build: Build =
+                Box::new(move |_, cx| cx.new(|_| Tooltip::new(text)).into_any_element());
+            let cx = window_with_preset_resolved(cx, &r, build);
+            bounds(cx, "native-tooltip-text").size.height
+        };
+        let tips = [tip("a"), tip("a\nb")];
+        let mut title = |text: &'static str| {
+            let (mut window, _) = themed(cx, &r);
+            open(&mut window, move |dialog| {
+                dialog.title(text).child(body(40.))
+            });
+            bounds(&mut window, "native-dialog-title").size.height
+        };
+        let titles = [title("a"), title("a\nb")];
+        let (mut window, _) = themed(cx, &r);
+        for text in ["a", "a\nb"] {
+            let shown =
+                window.update(|window, cx| show_toast(Toast::new(text).body(text), window, cx));
+            assert_eq!(shown, Shown::Ours);
+        }
+        settle(&mut window);
+        let toasts = ["native-toast-1", "native-toast-2"].map(|t| bounds(&mut window, t));
+        let texts = ["native-toast-1-body", "native-toast-2-body"].map(|t| bounds(&mut window, t));
+        steps.push((
+            gap,
+            [
+                tips,
+                titles,
+                toasts.map(|b| b.size.height),
+                texts.map(|b| b.size.height),
+            ]
+            .map(|[one, two]| f32::from(two - one)),
+        ));
+    }
+    let [(_, flush), spaced @ ..] = &steps[..] else {
+        return;
+    };
+    for (gap, step) in spaced {
+        let parts = ["tooltip", "dialog title", "toast title", "toast text"];
+        for (part, ((step, flush), gap)) in parts.into_iter().zip(step.iter().zip(flush).zip(gap)) {
+            assert_eq!(step - flush, *gap, "{part}: {step} against {flush}");
+        }
+    }
+}
+
 /// The sheet lies along the whole edge in `card.container`, as far in as
 /// component's, and Escape closes it.
 #[gpui::test]

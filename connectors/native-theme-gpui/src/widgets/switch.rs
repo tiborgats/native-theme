@@ -911,8 +911,10 @@ impl Switch {
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
         let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
-        let frames = ThemeSource::of(cx)
-            .and_then(|ThemeSource::Next(r)| Frames::of(r, &look, state, fades, &pointer).ok());
+        let slides = (thumb_left != look.thumb_left(checked)).then_some((disabled, ground));
+        let frames = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+            Frames::of(r, &look, state, fades, &pointer, slides).ok()
+        });
         let Some(frames) = frames else {
             return Err(Box::new(self));
         };
@@ -968,6 +970,10 @@ impl Switch {
 pub(super) struct Frames {
     track: PartFrame,
     thumb: PartFrame,
+    /// While the thumb slides: the checked track's fill, laid from the
+    /// track's leading end to the thumb's far edge, and the track's line
+    /// over it.
+    slide: Option<(PartFrame, PartFrame)>,
 }
 
 impl Frames {
@@ -976,13 +982,17 @@ impl Frames {
     /// state, hovered with the pointer over `pointer`'s hitbox. The thumb is
     /// round, the track rounded as `look` says. No colour is mixed on its
     /// way: `switch.thumb`'s transition moves the thumb and nothing else
-    /// (kde-more.md K190).
+    /// (kde-more.md K190). While it `slides` (with the switch's disabled
+    /// flag and its ground), the track is filled as an unchecked one and
+    /// the checked one's fill lies over it up to the thumb, the line the
+    /// state's over both.
     fn of(
         r: &native_theme::ResolvedTheme,
         look: &SwitchLook,
         state: native_theme::WidgetState,
         fades: bool,
         pointer: &FramePointer,
+        slides: Option<(bool, Hsla)>,
     ) -> Mapped<Self> {
         use native_theme::{Corners, PartStated, PartStyle, WidgetState};
         let parts = |part: &dyn Fn(WidgetState) -> PartStyle, radius: f32| {
@@ -1006,21 +1016,46 @@ impl Frames {
                 None => frame,
             })
         };
+        let thumb = frame(
+            "thumb-frame",
+            &thumb,
+            "switch.thumb",
+            [look.thumb_color; 3],
+            look.thumb_border,
+        )?;
+        let Some((disabled, ground)) = slides else {
+            return Ok(Self {
+                track: frame(
+                    "track-frame",
+                    &track,
+                    "switch.track",
+                    [look.track, hovered, hovered],
+                    look.track_border,
+                )?,
+                thumb,
+                slide: None,
+            });
+        };
+        let fills = |checked: bool| -> Mapped<[Hsla; 3]> {
+            let look = SwitchLook::of(r, checked, disabled)?.faded_over(ground);
+            let hovered = look.hover_track.unwrap_or(look.track);
+            Ok([look.track, hovered, hovered])
+        };
+        let clear = gpui::transparent_black();
+        let fill = |id, fills| frame(id, &track, "switch.track", fills, None);
         Ok(Self {
-            track: frame(
-                "track-frame",
-                &track,
-                "switch.track",
-                [look.track, hovered, hovered],
-                look.track_border,
-            )?,
-            thumb: frame(
-                "thumb-frame",
-                &thumb,
-                "switch.thumb",
-                [look.thumb_color; 3],
-                look.thumb_border,
-            )?,
+            track: fill("track-frame", fills(false)?)?.lined(|_| clear),
+            thumb,
+            slide: Some((
+                fill("track-checked-fill", fills(true)?)?.lined(|_| clear),
+                frame(
+                    "track-line",
+                    &track,
+                    "switch.track",
+                    [clear; 3],
+                    look.track_border,
+                )?,
+            )),
         })
     }
 }
@@ -1054,6 +1089,23 @@ impl Switch {
             // which qqc2-desktop-style lays over its track's outline
             // (SwitchIndicator.qml:38-79).
             .child(frames.track.absolute().top_0().left_0().size_full())
+            .children(
+                frames
+                    .slide
+                    .map(|(fill, line)| {
+                        let fill = fill.absolute().top_0().h_full().inset_s(px(0.), cx);
+                        [
+                            fill.w(thumb_left + look.thumb).into_any_element(),
+                            line.absolute()
+                                .top_0()
+                                .left_0()
+                                .size_full()
+                                .into_any_element(),
+                        ]
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .child(
                 SwitchThumb::new(self.checked)
                     .disabled(self.disabled)

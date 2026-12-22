@@ -814,6 +814,71 @@ fn the_mark_dot_and_handle_at_half_their_time(cx: &mut TestAppContext) {
     );
 }
 
+/// K190: while the switch's thumb slides, the track is the unchecked fill
+/// and the checked fill lies over it from the track's leading end to the
+/// thumb's far edge, both ways; at rest the track is the state's alone.
+#[gpui::test]
+fn the_checked_fill_follows_the_thumb(cx: &mut TestAppContext) {
+    let r = breeze();
+    let looks = (
+        crate::widgets::SwitchLook::of(&r, true, false),
+        crate::widgets::SwitchLook::of(&r, false, false),
+    );
+    assert!(looks.0.is_ok() && looks.1.is_ok(), "{looks:?}");
+    let (Ok(on), Ok(off)) = looks else {
+        return;
+    };
+    assert!(!same(on.track, off.track), "the two fills differ");
+    // The left and right edges of the quads filled `colour`.
+    let fills = |cx: &mut VisualTestContext, colour: Hsla| -> Vec<(f32, f32)> {
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid().is_some_and(|c| same(c, colour)))
+                .map(|q| {
+                    let left = q.bounds.origin.x.0;
+                    (left / s, (left + q.bounds.size.width.0) / s)
+                })
+                .collect()
+        })
+    };
+    let flag = Rc::new(Cell::new(false));
+    let sw = toggle_window(cx, flag.clone(), switch);
+    let track = bounds(sw, "native-switch-track");
+    let away = track.origin + point(px(300.), px(300.));
+    let rest = fills(sw, off.track);
+    assert_eq!((rest.len(), fills(sw, on.track).len()), (1, 0), "{rest:?}");
+    let whole = rest[0];
+    for to in [true, false] {
+        sw.simulate_click(centre(track), Modifiers::default());
+        assert_eq!(flag.get(), to);
+        sw.simulate_mouse_move(away, None, Modifiers::default());
+        redraw(sw);
+        after(sw, 45);
+        let thumb = bounds(sw, "native-switch-thumb");
+        let end = f32::from(thumb.origin.x + thumb.size.width);
+        let under = fills(sw, off.track);
+        let over = fills(sw, on.track);
+        assert_eq!(under, vec![whole], "the unchecked fill under it ({to})");
+        assert_eq!(over.len(), 1, "{over:?} ({to})");
+        assert_eq!(over[0].0, whole.0, "from the leading end ({to})");
+        let short = f32::from(track.origin.x + track.size.width) - whole.1;
+        assert!(
+            (over[0].1 - (end - short)).abs() < 0.01,
+            "to the thumb's far edge at {end}: {over:?} ({to})"
+        );
+        after(sw, 200);
+        let (on_fills, off_fills) = (fills(sw, on.track), fills(sw, off.track));
+        let (stays, gone) = if to {
+            (on_fills, off_fills)
+        } else {
+            (off_fills, on_fills)
+        };
+        assert_eq!((stays, gone), (vec![whole], vec![]), "at rest ({to})");
+    }
+}
+
 /// Qt's buttons act on Space, on its release, and leave Enter to the
 /// dialog: Space toggles the check box, the radio and the switch on its
 /// release, not on its press; Enter toggles none, and its press and its

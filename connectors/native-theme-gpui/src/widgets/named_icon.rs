@@ -12,7 +12,6 @@ use gpui::{
 use native_theme::ButtonQuery;
 use native_theme::icons::{IconProvider, IconRole, IconSet};
 
-use super::button::icon_at;
 use super::{BUTTON_ICON_SIZE, ButtonLook, ThemeSource};
 use crate::ActiveNativeTheme as _;
 use crate::icons::{OwnColours, greyed, into_image_source, themed_icon_data, themed_role_data};
@@ -130,8 +129,13 @@ pub(super) fn on_a_button(query: ButtonQuery, toolbar: bool, cx: &App) -> OwnCol
     let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
         return OwnColours::default();
     };
+    let icon = if toolbar {
+        r.toolbar.button_icon(query.state)
+    } else {
+        r.button.icon(query)
+    };
     OwnColours {
-        gray: OwnColours::of(&icon_at(r, query, toolbar)).gray,
+        gray: OwnColours::of(&icon).gray,
         opacity: None,
     }
 }

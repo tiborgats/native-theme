@@ -84,7 +84,7 @@ fn a_box_at_fractional_places_has_its_edges_on_device_pixels(cx: &mut TestAppCon
 /// from the scene on GPUI Fast, and on GPUI, whose scene shows no glyph, from
 /// the pixels its headless renderer draws, where the machine has a GPU
 /// adapter (`NT_NO_GPU=1` says that it has none).
-mod baselines {
+pub(super) mod baselines {
     use gpui::{FontId, FontMetrics, GlyphId, LineLayout};
     use native_theme::{
         FaceLineMetrics, FontSize, OsFont, ResolvedTheme, SystemOverrides, TextStyle, WidgetState,
@@ -185,7 +185,7 @@ mod baselines {
     }
 
     /// [`breeze_at`] with `gap` of the face's units between two lines.
-    fn breeze_spaced(points: f32, gap: i32) -> ResolvedTheme {
+    pub(in crate::widgets::tests) fn breeze_spaced(points: f32, gap: i32) -> ResolvedTheme {
         let mut system = SystemOverrides::default();
         system.ui_font = Some(
             OsFont::new(
