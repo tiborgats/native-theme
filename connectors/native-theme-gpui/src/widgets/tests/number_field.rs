@@ -570,6 +570,44 @@ fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
 }
 
+gpui::actions!(native_number_field_test, [TextStart]);
+
+/// The step modifier with Up and Down steps ten though the text field
+/// binds the keys itself, as gpui-base binds Command with Up and Down in
+/// `Input` on macOS to the text's start and end (`input/base/state.rs`):
+/// here the same binding of the platform's step modifier, which a key
+/// listener round the field would never hear.
+#[gpui::test]
+fn the_step_modifier_with_an_arrow_key_wins_over_the_text_fields(cx: &mut TestAppContext) {
+    let moved = Rc::new(Cell::new(0_usize));
+    let heard = moved.clone();
+    // Bound before the field is drawn, as gpui-base's are at its start.
+    let (up, down) = if cfg!(target_os = "macos") {
+        ("cmd-up", "cmd-down")
+    } else {
+        ("ctrl-up", "ctrl-down")
+    };
+    cx.update(|cx| {
+        cx.bind_keys([
+            gpui::KeyBinding::new(up, TextStart, Some("Input")),
+            gpui::KeyBinding::new(down, TextStart, Some("Input")),
+        ]);
+        cx.on_action(move |_: &TextStart, _| heard.set(heard.get() + 1));
+    });
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    f.caret(cx, 1);
+    redraw(cx);
+    cx.simulate_keystrokes(up);
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.value(cx), 60.0, "ten steps up");
+    cx.simulate_keystrokes(&format!("{down} {down}"));
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.value(cx), 40.0, "ten steps down, twice");
+    assert_eq!(moved.get(), 0, "the text field's binding did not run");
+}
+
 /// K243: a press on an arrow at its end of the range gives the field the
 /// focus and steps nothing.
 #[gpui::test]

@@ -670,6 +670,12 @@ impl NumberFieldState {
         });
     }
 
+    /// [`LONG`] steps up, or down where not `up`: the step modifier with Up
+    /// or Down, bound in the field's text field (`keys::SpinLongUp`).
+    pub(crate) fn long_step(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_by(up, LONG, window, cx);
+    }
+
     /// The steps of one step while `modifiers` are held: [`LONG`] with the
     /// platform's step modifier, else one.
     pub(crate) fn steps_with(modifiers: &Modifiers, cx: &App) -> u32 {

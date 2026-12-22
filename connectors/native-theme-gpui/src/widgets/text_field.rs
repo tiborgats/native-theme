@@ -868,14 +868,20 @@ fn number_field(
                 .relative()
                 .size_full()
                 .when(!off, |field| {
-                    let keys = spin.clone();
-                    field.key_context(super::keys::SPIN).on_key_down(
-                        move |event: &gpui::KeyDownEvent, window, cx| {
+                    let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
+                    field
+                        .key_context(super::keys::SPIN)
+                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
                                 cx.stop_propagation();
                             }
-                        },
-                    )
+                        })
+                        .on_action(move |_: &super::keys::SpinLongUp, window, cx| {
+                            ups.update(cx, |spin, cx| spin.long_step(true, window, cx));
+                        })
+                        .on_action(move |_: &super::keys::SpinLongDown, window, cx| {
+                            downs.update(cx, |spin, cx| spin.long_step(false, window, cx));
+                        })
                 })
                 .child(held_arrow(spin.clone(), places).absolute().size_full())
                 .child(number)

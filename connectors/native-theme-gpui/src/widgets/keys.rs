@@ -87,20 +87,48 @@ const CLAIMED: [(&str, &[&str]); 13] = [
     ),
 ];
 
+gpui::actions!(
+    native_theme_gpui,
+    [
+        /// A number field's ten steps up: the step modifier with Up.
+        SpinLongUp,
+        /// A number field's ten steps down: the step modifier with Down.
+        SpinLongDown
+    ]
+);
+
+/// The number field's text field: gpui-base binds Command with Up and
+/// Down there on macOS to the text's start and end (`input/base/state.rs`),
+/// which a `NoAction` in [`SPIN`] round it cannot take out, so the keys are
+/// bound to the number field's own steps in the text field itself.
+const SPIN_INPUT: &str = "NativeSpin > Input";
+
 struct Claimed;
 
 impl Global for Claimed {}
 
 fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
-    CLAIMED
+    let claimed = CLAIMED
         .iter()
         .flat_map(|(context, keys)| keys.iter().map(move |key| (context, key)))
         .map(|(context, key)| {
             let context = KeyBindingContextPredicate::Identifier((*context).into());
             let action = Box::new(NoAction);
             KeyBinding::load(key, action, Some(Rc::new(context)), false, None, cx)
-        })
-        .collect()
+        });
+    let spin = KeyBindingContextPredicate::parse(SPIN_INPUT)
+        .ok()
+        .map(Rc::new);
+    let steps = [
+        (
+            "secondary-up",
+            Box::new(SpinLongUp) as Box<dyn gpui::Action>,
+        ),
+        ("secondary-down", Box::new(SpinLongDown)),
+    ]
+    .into_iter()
+    .map(|(key, action)| KeyBinding::load(key, action, spin.clone(), false, None, cx));
+    claimed.chain(steps).collect()
 }
 
 /// Binds the keys of every context, once for the application. A control
@@ -160,6 +188,6 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys));
+        assert!(matches!(bound, Ok(n) if n == keys + 2));
     }
 }
