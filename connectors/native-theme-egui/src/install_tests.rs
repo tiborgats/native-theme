@@ -6833,6 +6833,56 @@ fn a_long_touch_keeps_the_application_s_limit() -> TestResult {
     Ok(())
 }
 
+/// A limit the application writes during a pass is the one put back, written in the root's
+/// pass alone or before an immediate viewport's pass nested in it, whose `input_hook` finds it
+/// in the option while the root's set-aside one is still held.
+#[test]
+fn a_limit_written_during_a_pass_is_put_back() -> TestResult {
+    let own = egui::InputOptions::default().max_click_duration;
+    let written = LONG_HOLD + 0.3;
+    assert_ne!(written, own, "or the test proves nothing");
+    for nested in [false, true] {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
+            let mut input = egui::RawInput {
+                viewport_id: viewport.ids.this,
+                ..egui::RawInput::default()
+            };
+            input.viewports.insert(
+                viewport.ids.this,
+                egui::ViewportInfo {
+                    parent: Some(viewport.ids.parent),
+                    ..egui::ViewportInfo::default()
+                },
+            );
+            let mut show = viewport.viewport_ui_cb;
+            let _ = pass(ctx, input, |ui| show(ui));
+        });
+        preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+        let mut lifted = None;
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            lifted = Some(ui.ctx().options(|o| o.input_options.max_click_duration));
+            ui.ctx()
+                .options_mut(|o| o.input_options.max_click_duration = written);
+            if nested {
+                ui.ctx().show_viewport_immediate(
+                    egui::ViewportId::from_hash_of("child"),
+                    egui::ViewportBuilder::default(),
+                    |_, _| {},
+                );
+            }
+        });
+        assert_eq!(lifted, Some(f64::INFINITY), "nested: {nested}");
+        let after = ctx.options(|o| o.input_options.max_click_duration);
+        assert_eq!(after, written, "nested: {nested}");
+        let _ = pass(&ctx, at_time(1.0), |_| {});
+        let next = ctx.options(|o| o.input_options.max_click_duration);
+        assert_eq!(next, written, "the next pass, nested: {nested}");
+    }
+    Ok(())
+}
+
 /// Once the atlas is cleared, egui's limit holds for the mouse again.
 #[test]
 fn a_cleared_atlas_gives_the_click_limit_back() -> TestResult {

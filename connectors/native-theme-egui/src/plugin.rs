@@ -799,9 +799,10 @@ impl NativeThemePlugin {
     /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
     /// long touch (`InputState::is_long_touch`) opens a context menu after it.
     ///
-    /// The application's limit is the one set aside by the pass in progress, in which an
-    /// immediate viewport's pass runs, else the option where it is finite; where it is neither
-    /// the option is left as it is. `output_hook` puts it back.
+    /// The application's limit is the option where it is finite, so a limit the application
+    /// wrote during a pass in progress (in which an immediate viewport's pass runs) or after a
+    /// pass that never reached `output_hook` is the one kept; else the one the pass in progress
+    /// set aside; where it is neither the option is left as it is. `output_hook` puts it back.
     ///
     /// [`Builder::keep_click_limit`]: crate::Builder::keep_click_limit
     fn set_click_limit(
@@ -817,7 +818,7 @@ impl NativeThemePlugin {
             || ctx.input_for(input.viewport_id, |i| i.any_touches());
         let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && !touch;
         let set = ctx.options(|o| o.input_options.max_click_duration);
-        let Some(own) = self.click_limit.or(set.is_finite().then_some(set)) else {
+        let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
             return;
         };
         self.click_limit = Some(own);
