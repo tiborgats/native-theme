@@ -749,7 +749,7 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
             };
             renderer.fill_quad(quad(bounds, border), ink(fill));
             open_sides(renderer, bounds, width, drawn, fill);
-            shadows(renderer, bounds, &inner, under);
+            shadows(renderer, bounds, radii, &inner, Over::default());
             return;
         }
         body(renderer, bounds, radii, [0.0; 4], line);
