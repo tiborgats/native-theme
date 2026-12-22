@@ -9,7 +9,10 @@ use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook};
-use super::rows::{FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW};
+use super::rows::{
+    FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
+    focus_frame, focus_homes,
+};
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
@@ -50,6 +53,21 @@ pub(crate) fn row_states() -> Vec<(WidgetState, String)> {
         for (pointer, at) in POINTER.iter().zip(["rest", "hovered", "pressed"]) {
             for (view, held) in VIEW.iter().zip(["", ", unfocused view"]) {
                 states.push((selected | *pointer | *view, format!("{chosen}, {at}{held}")));
+            }
+        }
+    }
+    states
+}
+
+/// The states the current row's frame is read in, in the order of
+/// [`RowsLook::focus`]: a row's own in a view that holds the focus, each
+/// with the focus a pointer gave and one a key gave.
+pub(crate) fn focus_states() -> Vec<WidgetState> {
+    let mut states = Vec::with_capacity(FOCUS_STATES);
+    for selected in [WidgetState::NONE, WidgetState::SELECTED] {
+        for pointer in POINTER {
+            for focus in FOCUS {
+                states.push(selected | pointer | focus);
             }
         }
     }
@@ -145,6 +163,15 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let focus = if enabled {
+        focus_states()
+            .into_iter()
+            .zip(focus_homes!("list.item_focus", ""))
+            .map(|(flags, home)| focus_frame(&l.item_focus(flags), home))
+            .collect::<Mapped<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
     let row = l.row(WidgetState::NONE);
     let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
     Ok(RowsLook {
@@ -152,6 +179,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         inset,
         inner_radius,
         rows,
+        focus,
         content: crate::padding_with(&row, 0.0, Padding::ZERO),
         min_height: row.min_size[1],
         icon_x: l.icon_inset,
@@ -198,16 +226,24 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// it, and the row's content is the higher of the label and the icon plus
 /// `list.icon_room` where stated, drawn in `list.item_icon`'s colour where
 /// stated (else the label's), at its opacity; all mirrored from right to
-/// left. A
-/// current row apart from the selection, which a KDE list rings, does not
-/// arise: the selected row is the current one.
+/// left.
+///
+/// The current row, the one the keys act on, is the chosen one; where none
+/// is chosen and a key gives the list the focus, the first, unselected, as
+/// a KDE list makes it (K267), until a row is chosen. While the list holds
+/// the focus its current row is asked `list.item_focus` with its
+/// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
+/// the focus, and the fill and line it states are drawn over the row's
+/// highlight, label and icon, in the item's box inset by the part's margin
+/// and rounded by its corners where stated: the row, which with an icon
+/// begins the row's leading padding before the label, the icon outside it.
 ///
 /// A press on a row chooses it and gives the list the focus (a press on the
 /// scroll bar gives none). While the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
-/// last, or the row one view's height up or down, on every press, repeats
-/// too, and scroll it into view; with no row chosen each of them chooses
-/// the first.
+/// last, or the row one view's height up or down from the current row, on
+/// every press, repeats too, and scroll it into view; with no row current
+/// each of them chooses the first.
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.

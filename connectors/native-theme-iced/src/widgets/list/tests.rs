@@ -742,3 +742,209 @@ fn a_half_scrolled_row_is_cut_by_the_view() -> TestResult {
     ));
     Ok(())
 }
+
+/// The focus rectangle's line in kde-breeze dark, and the view's Base it
+/// stands on (K267: #23262a on #141618).
+const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);
+const DARK_BASE: Color = Color::from_rgb8(0x14, 0x16, 0x18);
+
+/// kde-breeze dark, from left to right or right to left.
+fn kde_dark(direction: Direction) -> ResolvedTheme {
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::dark().with_direction(direction))
+}
+
+/// A Tab press reaching the window, then the focus moved on as iced's
+/// runtime moves it for Tab: the list's focus is one a key gave.
+fn tab_in(window: &mut Window<'_>) {
+    let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
+    let _ = send(window, tab, mouse::Cursor::Unavailable);
+    window.operate_chained(iced_core::widget::operation::focusable::focus_next());
+}
+
+/// Whether the shot holds the focus rectangle's line at `(x, y)`.
+fn lined_at(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> bool {
+    near(px(window, shot, x, y), FOCUS_LINE, 1.0)
+}
+
+/// K267: Tab into a list with no row chosen makes its first row current,
+/// unselected, and kde-breeze dark rings it in #23262a, 2 inside the row's
+/// sides and 1 inside its top and bottom, the Base inside the line; the
+/// second row is not ringed.
+#[test]
+fn tab_into_a_list_rings_its_first_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    tab_in(&mut window);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    let (row, next) = (first.bounds(), second.bounds());
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let (middle, right) = (row.center_y(), row.x + row.width);
+    assert!(lined_at(&window, &shot, row.x + 2.0, middle), "left");
+    assert!(lined_at(&window, &shot, right - 3.0, middle), "right");
+    assert!(lined_at(&window, &shot, row.center_x(), row.y + 1.0), "top");
+    assert!(
+        lined_at(&window, &shot, row.center_x(), row.y + row.height - 2.0),
+        "bottom"
+    );
+    for (x, y, what) in [
+        (row.x + 1.0, middle, "outside the left"),
+        (row.x + 3.0, middle, "inside the left"),
+        (right - 4.0, middle, "inside the right"),
+        (row.center_x(), row.y + 2.0, "inside the top"),
+        (next.x + 2.0, next.center_y(), "the second row"),
+    ] {
+        assert!(near(px(&window, &shot, x, y), DARK_BASE, 1.0), "{what}");
+    }
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
+    Ok(())
+}
+
+/// No rectangle on a selected current row, in a list whose focus a pointer
+/// gave (no row is current then), or in a list without the focus or in a
+/// window without the OS's (K267).
+#[test]
+fn no_ring_when_selected_unfocused_or_focused_by_the_pointer() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let left = |window: &Window<'_>| -> Result<(f32, f32), Box<dyn std::error::Error>> {
+        let row = nodes(window).1.first().ok_or("no row")?.bounds();
+        Ok((row.x + 2.0, row.center_y()))
+    };
+    let (mut window, _) = rows_of(&r, 3, Some(0), Length::Shrink)?;
+    tab_in(&mut window);
+    let (x, y) = left(&window)?;
+    let shot = shot_at(&mut window, away);
+    let selected = px(&window, &shot, x + 3.0, y);
+    assert!(!lined_at(&window, &shot, x, y), "selected");
+    assert_eq!(px(&window, &shot, x, y), selected, "the selected fill");
+    let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
+    let (x, y) = left(&window)?;
+    let shot = shot_at(&mut window, away);
+    assert!(near(px(&window, &shot, x, y), DARK_BASE, 1.0), "unfocused");
+    window.focus(ID);
+    let shot = shot_at(&mut window, away);
+    assert!(
+        near(px(&window, &shot, x, y), DARK_BASE, 1.0),
+        "a focus no key gave"
+    );
+    let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
+    tab_in(&mut window);
+    let _ = send(
+        &mut window,
+        Event::Window(iced_core::window::Event::Unfocused),
+        away,
+    );
+    let shot = shot_at(&mut window, away);
+    assert!(
+        near(px(&window, &shot, x, y), DARK_BASE, 1.0),
+        "the window without the OS's focus"
+    );
+    Ok(())
+}
+
+/// K267: after Tab made the first row current, Down chooses the second.
+#[test]
+fn down_after_tab_chooses_the_second_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    tab_in(&mut window);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![1]);
+    Ok(())
+}
+
+/// K267: hovered as well, the rectangle stands over the hover box, inside
+/// the hover's line, which stays.
+#[test]
+fn the_ring_stands_over_the_hover_box() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let mut shots = Vec::new();
+    for current in [false, true] {
+        let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
+        if current {
+            tab_in(&mut window);
+        } else {
+            window.focus(ID);
+        }
+        let row = nodes(&window).1.first().ok_or("no row")?.bounds();
+        let over = at(row.center());
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: row.center(),
+            }),
+            over,
+        );
+        let shot = shot_at(&mut window, over);
+        let y = row.center_y();
+        let line = px(&window, &shot, row.x + 1.0, y);
+        let fill = px(&window, &shot, row.x + 3.0, y);
+        assert_ne!(line, fill, "the hover's line");
+        assert_eq!(lined_at(&window, &shot, row.x + 2.0, y), current);
+        shots.push((line, fill));
+    }
+    assert_eq!(shots.first(), shots.get(1), "the hover box kept");
+    Ok(())
+}
+
+/// K267: with a 16 px leading icon the rectangle's leading line stands 24
+/// inside the row, the icon outside it, its other sides as without one;
+/// from right to left mirrored.
+#[test]
+fn with_an_icon_the_ring_begins_after_it() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = kde_dark(direction);
+        let rows = (0..2)
+            .map(|_| ListRow::new(label("Icon")).icon(Icon::in_text_color(square())))
+            .collect();
+        let (mut window, _) = list_of(&r, rows, None, Length::Shrink)?;
+        tab_in(&mut window);
+        let row = nodes(&window).1.first().ok_or("no row")?.bounds();
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let y = row.center_y();
+        let right = row.x + row.width;
+        let (lead, lead_out, trail) = if direction == Direction::Rtl {
+            (right - 25.0, right - 24.0, row.x + 2.0)
+        } else {
+            (row.x + 24.0, row.x + 23.0, right - 3.0)
+        };
+        assert!(lined_at(&window, &shot, lead, y), "{direction:?}: lead");
+        assert!(
+            !lined_at(&window, &shot, lead_out, y),
+            "{direction:?}: before the lead"
+        );
+        assert!(lined_at(&window, &shot, trail, y), "{direction:?}: trail");
+    }
+    Ok(())
+}
+
+/// Every frame the list reads is `list.item_focus` asked with the row's
+/// flags and `FOCUSED`, `FOCUS_VISIBLE` too for a focus a key gave; a
+/// disabled list, which never holds the focus, reads none.
+#[test]
+fn the_frames_are_asked_with_the_rows_flags() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let look = list_look(&r, true)?;
+    let l = &r.list;
+    for (selected, chosen) in [(false, WidgetState::NONE), (true, WidgetState::SELECTED)] {
+        for (pointer, at) in POINTER.iter().enumerate() {
+            for (key, focus) in [false, true].into_iter().zip(FOCUS) {
+                let i = super::super::rows::focus_index(selected, pointer, key).ok_or("index")?;
+                let want = focus_frame(&l.item_focus(chosen | *at | focus), "")?;
+                assert_eq!(
+                    look.focus.get(i),
+                    Some(&want),
+                    "{chosen:?} {at:?} {focus:?}"
+                );
+            }
+        }
+    }
+    assert!(list_look(&r, false)?.focus.is_empty());
+    Ok(())
+}

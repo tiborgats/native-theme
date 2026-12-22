@@ -19,11 +19,12 @@ use native_theme::{
 };
 
 use super::drop_down::{Reveal, moved};
-use super::list::{frame_room, row_states as cell_row_states, row_under};
+use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
-    FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
+    FOCUS_STATES, FrameLook, Keys, RowPaint, STATES, current_row, focus_frame, focus_homes,
+    focus_index, index_of, key_target, paint_ring, span_of, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -162,6 +163,15 @@ fn cell_index(alternate: bool, selected: bool, pointer: usize, view: usize) -> O
         .checked_add(index_of(selected, pointer, view)?)
 }
 
+/// The index in [`TableLook::focus`] of the frame of a current cell of an
+/// alternate row or not, selected or not, in the pointer's state `pointer`,
+/// in a table a key gave the focus to where `key`.
+fn cell_focus_index(alternate: bool, selected: bool, pointer: usize, key: bool) -> Option<usize> {
+    usize::from(alternate)
+        .checked_mul(FOCUS_STATES)?
+        .checked_add(focus_index(selected, pointer, key)?)
+}
+
 /// The index in [`TableLook::headers`] of a header over a selected cell or
 /// not, in the pointer's state `pointer`.
 fn header_index(selected: bool, pointer: usize) -> Option<usize> {
@@ -201,6 +211,11 @@ pub(crate) struct TableLook {
     /// Each cell state of [`cell_states`]: `list.row` where it states a
     /// fill or a line, `list.highlight` and `list.item_label`.
     pub(crate) cells: Vec<RowPaint>,
+    /// The current cell's frame while the table holds the focus, of a
+    /// plain row and then of an alternate one, by [`cell_focus_index`]:
+    /// `list.item_focus` where it states a fill or a line; empty in a table
+    /// that never holds the focus.
+    pub(crate) focus: Vec<Option<RowLook>>,
     /// `list.row(NONE)`'s padding, none on a side it leaves unstated.
     pub(crate) content: Padding,
     /// `list.row(NONE).min_size[1]`, where stated: a row's least height,
@@ -330,6 +345,26 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let focus = if enabled {
+        let homes = [
+            focus_homes!("list.item_focus", "; table"),
+            focus_homes!("list.item_focus", "; table, alternate"),
+        ];
+        [false, true]
+            .into_iter()
+            .zip(homes)
+            .flat_map(|(alternate, homes)| {
+                focus_states()
+                    .into_iter()
+                    .zip(homes)
+                    .map(move |(flags, home)| {
+                        focus_frame(&l.item_focus(table_query(flags, alternate)), home)
+                    })
+            })
+            .collect::<Mapped<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
     let headers = header_states()
         .into_iter()
         .zip(header_homes)
@@ -388,6 +423,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         inset,
         inner_radius,
         cells,
+        focus,
         content: crate::padding_with(&row, 0.0, Padding::ZERO),
         min_height: row.min_size[1],
         grid_shown: l.grid_shown.unwrap_or(true),
@@ -672,6 +708,17 @@ where
 /// A press on a cell chooses its row and gives the table the focus; a press
 /// of any mouse button on the headers gives it the focus alone. While it
 /// holds the focus the keys move the selection as a [`super::List`]'s.
+///
+/// The current cell, the one the keys act on, stands in the current row,
+/// a [`super::List`]'s (the first, unselected, where a key gives the table
+/// the focus with no row chosen, K267), and in the column last pressed or
+/// moved to by Home or End (the first, the last), the first where none
+/// was. While the table holds the focus it is asked `list.item_focus` as a
+/// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
+/// where a key gave the focus, and the fill and line it states are drawn
+/// over the cell's highlight and content in the cell's box without its grid
+/// lines, inset by the part's margin and rounded by its corners where
+/// stated.
 pub struct Table<'a, Message, Renderer> {
     columns: Vec<Column<'a, Message, Renderer>>,
     rows: Vec<Vec<Element<'a, Message, Theme, Renderer>>>,
@@ -821,6 +868,12 @@ struct Shared {
     frame: Rc<Cell<Rectangle>>,
     /// The cells' scroll translation at the last draw.
     scrolled: Cell<Vector>,
+    /// The column of the cell the last press fell on, which the panel takes
+    /// as the current column.
+    pressed_column: Cell<Option<usize>>,
+    /// The current cell's row and column while the table holds the focus at
+    /// the last draw, with whether a key gave it.
+    current: Cell<Option<(usize, usize, bool)>>,
 }
 
 /// A copy of the list `cell` holds.
@@ -1029,7 +1082,8 @@ struct Panel<'a, Message, Renderer> {
 /// The panel's own state: its focus, whether the pointer was over it at the
 /// last event, the header pressed, the cells' horizontal scroll, the
 /// header hovered and the one pressed at the last redraw, the frame's
-/// fades and each header's.
+/// fades and each header's, the row a key's focus made current while none
+/// is chosen, and the current cell's column.
 struct State {
     focus: Focus,
     over: bool,
@@ -1038,6 +1092,8 @@ struct State {
     shown: Option<(Option<usize>, Option<usize>)>,
     frame: Fades,
     headers: Vec<Fades>,
+    current: Option<usize>,
+    column: usize,
 }
 
 impl State {
@@ -1129,6 +1185,15 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     fn has_selection(&self) -> bool {
         self.selected.is_some_and(|row| row < self.count)
     }
+
+    /// The current cell of the table in `state`: its row [`current_row`],
+    /// its column the one last pressed or moved to by Home or End, the
+    /// first where none was; none in a table of no columns.
+    fn current(&self, state: &State) -> Option<(usize, usize)> {
+        let last = self.headers.len().checked_sub(1)?;
+        let row = current_row(self.selected, state.current, &state.focus, self.count)?;
+        Some((row, state.column.min(last)))
+    }
 }
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Panel<'_, Message, Renderer>
@@ -1148,6 +1213,8 @@ where
             shown: None,
             frame: Fades::default(),
             headers: Vec::new(),
+            current: None,
+            column: 0,
         })
     }
 
@@ -1477,6 +1544,14 @@ where
             }
             _ => {}
         }
+        if let Some(column) = self.shared.pressed_column.take() {
+            state.column = column;
+        }
+        state.current = if self.has_selection() {
+            None
+        } else {
+            self.current(state).map(|(row, _)| row)
+        };
         if let Some(named) = view_key(event)
             && state.focus.field
             && state.focus.window
@@ -1487,7 +1562,17 @@ where
                 .map(|rows| rows.children().map(|row| row.bounds()).collect())
                 .unwrap_or_default();
             let grid = self.grid.unwrap_or_default();
-            if let Some(next) = key_target(named, Keys::Table, self.selected, &rows, page, grid) {
+            let from = self.current(state).map(|(row, _)| row);
+            if let Some(next) = key_target(named, Keys::Table, from, &rows, page, grid) {
+                // QTableView::moveCursor: Home and End, with Control or
+                // not, move to the first and the last column.
+                match named.0 {
+                    iced_core::keyboard::key::Named::Home => state.column = 0,
+                    iced_core::keyboard::key::Named::End => {
+                        state.column = self.headers.len().saturating_sub(1);
+                    }
+                    _ => {}
+                }
                 if Some(next) != self.selected {
                     shell.publish((self.on_select)(next));
                 }
@@ -1563,6 +1648,11 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.shared.focused.set(focused);
+        self.shared.current.set(
+            self.current(state)
+                .filter(|_| focused)
+                .map(|(row, column)| (row, column, state.focus.by_key)),
+        );
         paint_part(
             renderer,
             bounds,
@@ -2025,6 +2115,7 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if let Some((r, c)) = hit {
                         state.pressed = Some((r, c));
+                        self.shared.pressed_column.set(Some(c));
                         if Some(r) != self.selected {
                             shell.publish((self.on_select)(r));
                         }
@@ -2072,6 +2163,7 @@ where
         let frame = moved(self.shared.frame.get(), self.shared.scrolled.get());
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
+        let current = self.shared.current.get();
         let mut children = tree.children.iter();
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
@@ -2123,6 +2215,13 @@ where
                         cursor,
                         &clip,
                     );
+                }
+                if let Some((_, _, key)) = current.filter(|(row, at, _)| (*row, *at) == (r, c))
+                    && let Some(Some(focus)) =
+                        cell_focus_index(alternate, self.selected == Some(r), pointer, key)
+                            .and_then(|i| look.focus.get(i))
+                {
+                    paint_row(renderer, inside, clip, frame, look.inner_radius, focus);
                 }
                 if let Some(line) = self.grid {
                     let side = if look.rtl {

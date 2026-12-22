@@ -1663,3 +1663,122 @@ fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult 
     }
     Ok(())
 }
+
+/// The focus rectangle's line in kde-breeze dark, and the view's Base it
+/// stands on (K267: #23262a on #141618).
+const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);
+const DARK_BASE: Color = Color::from_rgb8(0x14, 0x16, 0x18);
+
+/// A table of two columns over three rows of `r`, the row at `selected`
+/// chosen.
+fn two_by_three(r: &ResolvedTheme, selected: Option<usize>) -> Mapped<El<'static>> {
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    Ok(Table::new(r, columns, rows, selected, |_| ())?
+        .id(widget::Id::new(ID))
+        .into())
+}
+
+/// A Tab press reaching the window, then the focus moved on as iced's
+/// runtime moves it for Tab: the table's focus is one a key gave.
+fn tab_in(window: &mut Window<'_>) {
+    let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
+    let _ = send(window, tab, mouse::Cursor::Unavailable);
+    window.operate_chained(focusable::focus_next());
+}
+
+/// Whether the shot holds `color` at the left of `cell`'s rectangle, 2
+/// inside the cell, down its middle.
+fn ringed(window: &Window<'_>, shot: &[u8], cell: Rectangle, color: Color) -> bool {
+    near(px(window, shot, cell.x + 2.0, cell.center_y()), color, 1.0)
+}
+
+/// K267: Tab into a table with no row chosen makes its first cell current,
+/// unselected, and kde-breeze dark rings it in #23262a, 2 inside the
+/// cell's box without its grid lines at the sides, 1 inside it at the top
+/// and the bottom; the cell beside it is not ringed. A selected current
+/// cell, a table whose focus no key gave and one without the focus show
+/// none.
+#[test]
+fn tab_into_a_table_rings_its_first_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    tab_in(&mut window);
+    let (_, _, rows) = nodes(&window);
+    let first = rows.first().ok_or("no row")?;
+    let (Some(&cell), Some(&beside)) = (first.first(), first.get(1)) else {
+        return Err("no cells".into());
+    };
+    let grid = r.separator.thickness;
+    let shot = shot_at(&mut window, away);
+    let line = |x: f32, y: f32| near(px(&window, &shot, x, y), FOCUS_LINE, 1.0);
+    let (middle, right) = (cell.center_y(), cell.x + cell.width - grid);
+    assert!(line(cell.x + 2.0, middle), "left");
+    assert!(line(right - 3.0, middle), "right");
+    assert!(line(cell.center_x(), cell.y + 1.0), "top");
+    assert!(
+        line(cell.center_x(), cell.y + cell.height - grid - 2.0),
+        "bottom"
+    );
+    assert!(near(
+        px(&window, &shot, cell.x + 3.0, middle),
+        DARK_BASE,
+        1.0
+    ));
+    assert!(ringed(&window, &shot, beside, DARK_BASE), "the cell beside");
+    let mut window = Window::new(two_by_three(&r, Some(0))?, SIZE)?;
+    tab_in(&mut window);
+    let shot = shot_at(&mut window, away);
+    assert!(!ringed(&window, &shot, cell, FOCUS_LINE), "selected");
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    window.focus(ID);
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, cell, DARK_BASE),
+        "a focus no key gave"
+    );
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, cell, DARK_BASE), "unfocused");
+    Ok(())
+}
+
+/// The current cell's column is the one last pressed, or moved to by Home
+/// or End: with a theme that rings a selected current cell too, a press on
+/// the second column's cell rings it, End keeps it there, Home moves the
+/// ring to the first column.
+#[test]
+fn the_current_cell_follows_presses_home_and_end() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let stroke = native_theme::Stroke::uniform_aligned(1.0, red, native_theme::StrokeAlign::Center);
+    let rule = ListRule::new()
+        .states(WidgetState::FOCUSED)
+        .item_focus(native_theme::PartPatch::new().stroke(stroke));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::dark());
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    let away = mouse::Cursor::Unavailable;
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    let (_, _, rows) = nodes(&window);
+    let row = rows.get(1).ok_or("no row")?;
+    let (Some(&first), Some(&second)) = (row.first(), row.get(1)) else {
+        return Err("no cells".into());
+    };
+    let _ = send(&mut window, press(), at(second.center()));
+    let _ = send(&mut window, release(), at(second.center()));
+    window.rebuild(two_by_three(&r, Some(1))?);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, second, red), "the pressed cell");
+    assert!(!ringed(&window, &shot, first, red), "not the first");
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let _ = send(&mut window, key(key::Named::End), away);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, second, red), "End: the last");
+    let _ = send(&mut window, key(key::Named::Home), away);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, first, red), "Home: the first");
+    assert!(!ringed(&window, &shot, second, red), "Home: not the last");
+    Ok(())
+}

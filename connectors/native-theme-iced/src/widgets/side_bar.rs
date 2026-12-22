@@ -128,6 +128,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             inset,
             inner_radius,
             rows,
+            focus: Vec::new(),
             content: Padding {
                 top: margin.top + padding.top,
                 right: margin.right + padding.right,

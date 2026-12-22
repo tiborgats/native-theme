@@ -54,6 +54,97 @@ macro_rules! row_homes {
 }
 pub(crate) use row_homes;
 
+/// The homes of the current item's frame `$part` in the states it is read
+/// in, in their order (selected or not, then the pointer's state, then the
+/// focus a pointer gave and one a key gave: [`focus_index`]), each
+/// `$part(<flags>$query)`.
+macro_rules! focus_homes {
+    ($part:literal, $query:literal) => {
+        [
+            concat!($part, "(FOCUSED", $query, ")"),
+            concat!($part, "(FOCUSED|FOCUS_VISIBLE", $query, ")"),
+            concat!($part, "(HOVER|FOCUSED", $query, ")"),
+            concat!($part, "(HOVER|FOCUSED|FOCUS_VISIBLE", $query, ")"),
+            concat!($part, "(PRESSED|FOCUSED", $query, ")"),
+            concat!($part, "(PRESSED|FOCUSED|FOCUS_VISIBLE", $query, ")"),
+            concat!($part, "(SELECTED|FOCUSED", $query, ")"),
+            concat!($part, "(SELECTED|FOCUSED|FOCUS_VISIBLE", $query, ")"),
+            concat!($part, "(SELECTED|HOVER|FOCUSED", $query, ")"),
+            concat!($part, "(SELECTED|HOVER|FOCUSED|FOCUS_VISIBLE", $query, ")"),
+            concat!($part, "(SELECTED|PRESSED|FOCUSED", $query, ")"),
+            concat!(
+                $part,
+                "(SELECTED|PRESSED|FOCUSED|FOCUS_VISIBLE",
+                $query,
+                ")"
+            ),
+        ]
+    };
+}
+pub(crate) use focus_homes;
+
+/// The focus the current item's frame is read in: one a pointer gave, and
+/// one a key gave.
+pub(crate) const FOCUS: [WidgetState; 2] = [
+    WidgetState::FOCUSED,
+    WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
+];
+
+/// How many states the current item's frame is read in: unselected and
+/// selected, each in every pointer's state and focus.
+pub(crate) const FOCUS_STATES: usize = 2 * POINTER.len() * FOCUS.len();
+
+/// The index in [`RowsLook::focus`] of the frame of a current item
+/// selected or not, in the pointer's state `pointer` (an index into its
+/// table), in a view a key gave the focus to where `key`.
+pub(crate) fn focus_index(selected: bool, pointer: usize, key: bool) -> Option<usize> {
+    usize::from(selected)
+        .checked_mul(POINTER.len())?
+        .checked_add(pointer)?
+        .checked_mul(FOCUS.len())?
+        .checked_add(usize::from(key))
+}
+
+/// The frame of the current item `part` at `home`, where it states a fill
+/// or a line; none where it states neither.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn focus_frame(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+) -> crate::Mapped<Option<RowLook>> {
+    if part
+        .stated
+        .intersects(native_theme::PartStated::FILL | native_theme::PartStated::STROKE)
+    {
+        RowLook::of(part, home, None).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// The row current in a view of `count` rows, the one at `selected`
+/// chosen: the chosen row; else `latched`, the row a key's focus made
+/// current; else, while `focus` holds a focus a key gave, the first, as
+/// `QAbstractItemView::focusInEvent` makes the first row current, unselected,
+/// where a key gives a view with none the focus (K267: Tab into a list with
+/// no current row, its first row current and nothing selected). None in a
+/// view of no rows.
+pub(crate) fn current_row(
+    selected: Option<usize>,
+    latched: Option<usize>,
+    focus: &Focus,
+    count: usize,
+) -> Option<usize> {
+    let valid = |row: &usize| *row < count;
+    selected
+        .filter(valid)
+        .or(latched.filter(valid))
+        .or_else(|| (focus.field && focus.by_key).then_some(0).filter(valid))
+}
+
 /// The pointer's states a row is read in: at rest, hovered, pressed.
 pub(crate) const POINTER: [WidgetState; 3] =
     [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
@@ -256,6 +347,10 @@ pub(crate) struct RowsLook {
     pub(crate) inner_radius: f32,
     /// Each row state, by [`index_of`].
     pub(crate) rows: Vec<RowPaint>,
+    /// The current row's frame while the view holds the focus, by
+    /// [`focus_index`], where the theme states a fill or a line; empty in a
+    /// view that never holds the focus.
+    pub(crate) focus: Vec<Option<RowLook>>,
     /// The room between a row's edge and its content.
     pub(crate) content: Padding,
     /// A row's least height, where stated.
@@ -372,14 +467,16 @@ where
 /// What the view's panel and its rows share: whether the view holds the
 /// focus, which its rows' view state and its bars follow, whether the last
 /// press fell on a row or on a bar, and, as the panel was last drawn, the
-/// frame's inside in the window, where the rows' corners round, and the
-/// rows' scroll translation.
+/// frame's inside in the window, where the rows' corners round, the rows'
+/// scroll translation, and the current row while the view holds the focus,
+/// with whether a key gave it.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
     hit: Rc<Cell<bool>>,
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
+    current: Cell<Option<(usize, bool)>>,
 }
 
 /// The view as drawn: the frame, its focus and keys, round the scroll area
@@ -398,11 +495,13 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, and its frame's fades.
+/// last event, its frame's fades, and the row a key's focus made current
+/// while none is chosen.
 struct State {
     focus: Focus,
     over: bool,
     fades: Fades,
+    current: Option<usize>,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -529,6 +628,18 @@ pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
     (top, top + row.height)
 }
 
+impl<Message, Renderer> Panel<'_, Message, Renderer> {
+    /// The current row of the view in `state`: a list's [`current_row`]; a
+    /// side bar's chosen row.
+    fn current(&self, state: &State) -> Option<usize> {
+        if self.look.keys == Keys::List {
+            current_row(self.selected, state.current, &state.focus, self.count)
+        } else {
+            self.selected.filter(|row| *row < self.count)
+        }
+    }
+}
+
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Panel<'_, Message, Renderer>
 where
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer,
@@ -542,6 +653,7 @@ where
             focus: Focus::default(),
             over: false,
             fades: Fades::default(),
+            current: None,
         })
     }
 
@@ -675,6 +787,11 @@ where
             }
             _ => {}
         }
+        state.current = if self.selected.is_some_and(|row| row < self.count) {
+            None
+        } else {
+            self.current(state)
+        };
         if let Some(named) = view_key(event)
             && state.focus.field
             && state.focus.window
@@ -693,7 +810,8 @@ where
                         .collect()
                 })
                 .unwrap_or_default();
-            if let Some(next) = key_target(named, self.look.keys, self.selected, &rows, page, 0.0) {
+            let from = self.current(state);
+            if let Some(next) = key_target(named, self.look.keys, from, &rows, page, 0.0) {
                 if Some(next) != self.selected {
                     shell.publish((self.on_select)(next));
                 }
@@ -749,6 +867,11 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.view.focused.set(focused);
+        self.view.current.set(
+            self.current(state)
+                .filter(|_| focused)
+                .map(|row| (row, state.focus.by_key)),
+        );
         paint_part(
             renderer,
             bounds,
@@ -821,19 +944,67 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
             .position(|row| cursor.is_over(row.bounds()))
     }
 
-    /// The paint of row `i` in `state`, with the pointer over row `hovered`.
-    fn row_paint(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowPaint> {
-        let pointer = if state.pressed == Some(i) && hovered == Some(i) {
+    /// The pointer's state on row `i` in `state`, an index into
+    /// [`POINTER`], with the pointer over row `hovered`.
+    fn pointer_on(state: &RowsState, i: usize, hovered: Option<usize>) -> usize {
+        if state.pressed == Some(i) && hovered == Some(i) {
             2
         } else if hovered == Some(i) && state.pressed.is_none() {
             1
         } else {
             0
-        };
+        }
+    }
+
+    /// The paint of row `i` in `state`, with the pointer over row `hovered`.
+    fn row_paint(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowPaint> {
+        let pointer = Self::pointer_on(state, i, hovered);
         let view = usize::from(!self.view.focused.get());
         self.look
             .rows
             .get(index_of(self.selected == Some(i), pointer, view)?)
+    }
+
+    /// The frame of row `i` in `state`, with the pointer over row
+    /// `hovered`, where it is the current row of a view that holds the
+    /// focus and the theme states one.
+    fn focus_frame(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowLook> {
+        let (current, key) = self.view.current.get()?;
+        if current != i {
+            return None;
+        }
+        let pointer = Self::pointer_on(state, i, hovered);
+        self.look
+            .focus
+            .get(focus_index(self.selected == Some(i), pointer, key)?)?
+            .as_ref()
+    }
+}
+
+/// The item's box of a row laid out at `row`, its label at `label`, in a
+/// view whose rows' content stands `content` inside them, mirrored where
+/// `rtl`: the row, which with an icon begins the row's leading padding
+/// before the label.
+fn item_box(
+    row: Rectangle,
+    label: Rectangle,
+    content: Padding,
+    icon: bool,
+    rtl: bool,
+) -> Rectangle {
+    if !icon {
+        return row;
+    }
+    let lead = if rtl {
+        row.x + row.width - (label.x + label.width) - content.left
+    } else {
+        label.x - row.x - content.left
+    }
+    .clamp(0.0, row.width);
+    Rectangle {
+        x: if rtl { row.x } else { row.x + lead },
+        width: row.width - lead,
+        ..row
     }
 }
 
@@ -1140,7 +1311,8 @@ where
             );
             let color = paint.look.text().map_or(style.text_color, ink);
             let mut parts = node.children();
-            if let Some(label) = parts.next() {
+            let label = parts.next();
+            if let Some(label) = label {
                 row.label.as_widget().draw(
                     child,
                     renderer,
@@ -1156,6 +1328,18 @@ where
                 paint
                     .icon
                     .draw_icon(renderer, &icon.handle, text, at.bounds(), clip);
+            }
+            if let Some(focus) = self.focus_frame(state, i, hovered) {
+                let item = label.map_or(bounds, |label| {
+                    item_box(
+                        bounds,
+                        label.bounds(),
+                        look.content,
+                        row.icon.is_some(),
+                        look.rtl,
+                    )
+                });
+                paint_row(renderer, item, clip, frame, look.inner_radius, focus);
             }
         }
         let header_style = renderer::Style {
