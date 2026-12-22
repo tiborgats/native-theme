@@ -1032,6 +1032,89 @@ fn the_group_separator_is_read_in_a_range_of_thousands() -> TestResult {
     Ok(())
 }
 
+/// A separator that is a digit, a sign, `e` or `E`, and a decimal one that
+/// is white space, is refused and reported: the field keeps the one it had
+/// (the point and `,` unset, `,` given before), as egui's spin box does;
+/// the no-break space U+00A0 and the narrow one U+202F group digits.
+#[test]
+fn a_separator_typed_text_could_not_be_read_with_is_refused() -> TestResult {
+    let r = kde();
+    let ours = || NumberField::<f64, (), iced::Renderer>::new(&r, 0.5, 0.0..=1.0, |_| ());
+    let mut wrong = Vec::new();
+    for c in ['0', '7', '+', '-', 'e', 'E'] {
+        let field = ours()?.decimal_separator(c);
+        if (field.fault(), field.separator) != (Some(NumberFieldFault::Separator(c)), '.') {
+            wrong.push(format!("decimal {c:?}: {:?}", field.fault()));
+        }
+        let field = ours()?.group_separator(c);
+        if (field.fault(), field.group) != (Some(NumberFieldFault::Separator(c)), ',') {
+            wrong.push(format!("group {c:?}: {:?}", field.fault()));
+        }
+    }
+    for c in [' ', '\u{a0}', '\u{202f}', '\t'] {
+        let field = ours()?.decimal_separator(',').decimal_separator(c);
+        if (field.fault(), field.separator) != (Some(NumberFieldFault::Separator(c)), ',') {
+            wrong.push(format!("decimal {c:?}: {:?}", field.fault()));
+        }
+    }
+    for c in ['\u{a0}', '\u{202f}', '.', '\''] {
+        let field = ours()?.group_separator(c);
+        if (field.fault(), field.group) != (None, c) {
+            wrong.push(format!("group {c:?}: {:?}", field.fault()));
+        }
+    }
+    let field = ours()?.decimal_separator(',');
+    if (field.fault(), field.separator) != (None, ',') {
+        wrong.push(format!("decimal ',': {:?}", field.fault()));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// With `,` for decimals and the no-break space U+00A0 between groups, as
+/// Hungarian and French write a number, "1 000,5" is read as 1000.5, and
+/// a refused separator leaves the field reading with the ones it had.
+#[test]
+fn a_no_break_space_groups_the_digits() -> TestResult {
+    let r = kde();
+    let field: Change<f64> = |field| {
+        field
+            .step(0.1)
+            .decimals(1)
+            .decimal_separator(',')
+            .group_separator('\u{a0}')
+    };
+    // The space typed after the first digit: typed at the text's end, white
+    // space is dropped.
+    let grouped = |app: &mut App<f64>, digits: &str| -> TestResult {
+        app.cleared()?;
+        app.typed(digits)?;
+        let _ = app.key(Named::Home)?;
+        let _ = app.key(Named::ArrowRight)?;
+        app.typed("\u{a0}")
+    };
+    let mut app = App::new(&r, 2.0, 0.0..=5000.0, field)?;
+    assert_eq!(app.shown().0, "2,0");
+    grouped(&mut app, "1000,5")?;
+    assert_eq!(app.shown().0, "1\u{a0}000,5");
+    assert_eq!(app.value, 1000.5);
+    let field: Change<f64> = |field| {
+        field
+            .step(0.1)
+            .decimals(1)
+            .decimal_separator(',')
+            .group_separator('\u{a0}')
+            .decimal_separator('e')
+            .group_separator('-')
+    };
+    let mut app = App::new(&r, 2.0, 0.0..=5000.0, field)?;
+    assert_eq!(app.shown().0, "2,0");
+    grouped(&mut app, "2500,5")?;
+    assert_eq!(app.shown().0, "2\u{a0}500,5");
+    assert_eq!(app.value, 2500.5);
+    Ok(())
+}
+
 /// A focus from another widget, Tab's, selects the number; a press in the
 /// text does not.
 #[test]

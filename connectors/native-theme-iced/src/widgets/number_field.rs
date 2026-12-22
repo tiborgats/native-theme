@@ -110,11 +110,39 @@ where
     decimals: Option<usize>,
     separator: char,
     group: char,
+    refused: Option<NumberFieldFault>,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
     width: Length,
     font: Option<Renderer::Font>,
     look: Look,
+}
+
+/// What a [`NumberField`] was given that it cannot take, which
+/// [`NumberField::fault`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NumberFieldFault {
+    /// A decimal or group separator that is a digit, a sign or an
+    /// exponent's `e` or `E`, or a decimal separator that is white space,
+    /// which typed text could not be read with: the field keeps the
+    /// separator it had.
+    Separator(char),
+}
+
+/// Whether `c` can stand between a number's parts: no digit, sign or
+/// exponent's `e` or `E`, each of which a number's text holds. White space
+/// may group digits (such as U+00A0 or U+202F), as the field reads a gap of
+/// it between them.
+fn separates(c: char) -> bool {
+    !(c.is_ascii_digit() || matches!(c, '+' | '-' | 'e' | 'E'))
+}
+
+/// Whether `c` can be the decimal separator: one that [`separates`], and no
+/// white space, which the field drops at either end of its text, so that a
+/// decimal separator typed last would go.
+fn separates_decimals(c: char) -> bool {
+    separates(c) && !c.is_whitespace()
 }
 
 /// What a [`NumberField`] reads from the theme beside its [`TextField`]'s.
@@ -181,6 +209,7 @@ where
             decimals: None,
             separator: '.',
             group: ',',
+            refused: None,
             on_change: Box::new(on_change),
             enabled: true,
             width: Length::Shrink,
@@ -224,11 +253,16 @@ where
     /// The character between a number's whole part and its decimals, shown
     /// and read: the application's locale's, such as `,` for Hungarian,
     /// which the theme does not carry (KDE's Qt writes a number in the
-    /// widget's `QLocale`). It is no digit and no `-`. Unset, `.`, as Rust
-    /// writes and reads a number.
+    /// widget's `QLocale`). Unset, `.`, as Rust writes and reads a number.
+    /// A digit, a sign, `e`, `E` or white space is refused: the separator
+    /// stays as it was, and [`Self::fault`] reports it.
     #[must_use]
     pub fn decimal_separator(mut self, separator: char) -> Self {
-        self.separator = separator;
+        if separates_decimals(separator) {
+            self.separator = separator;
+        } else {
+            self.refused = Some(NumberFieldFault::Separator(separator));
+        }
         self
     }
 
@@ -237,11 +271,25 @@ where
     /// boxes read it: the application's locale's, which the theme does not
     /// carry (KDE's Qt reads it from the widget's `QLocale`). It is never shown, and
     /// the same character as [`Self::decimal_separator`] is no group
-    /// separator. Unset, `,`, the C locale's, as `.` is its decimal one.
+    /// separator. Unset, `,`, the C locale's, as `.` is its decimal one. It
+    /// may be white space, such as the no-break space U+00A0 or the narrow
+    /// one U+202F; a digit, a sign, `e` or `E` is refused: the separator
+    /// stays as it was, and [`Self::fault`] reports it.
     #[must_use]
     pub fn group_separator(mut self, group: char) -> Self {
-        self.group = group;
+        if separates(group) {
+            self.group = group;
+        } else {
+            self.refused = Some(NumberFieldFault::Separator(group));
+        }
         self
+    }
+
+    /// What the field refused of what it was given, the last such setting
+    /// where it refused more than one; `None` where it took everything.
+    #[must_use]
+    pub fn fault(&self) -> Option<NumberFieldFault> {
+        self.refused
     }
 
     /// Whether the field takes input; a disabled one is drawn so.

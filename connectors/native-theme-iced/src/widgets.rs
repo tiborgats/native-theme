@@ -87,7 +87,7 @@ pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
-pub use number_field::{FieldNumber, NumberField};
+pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]

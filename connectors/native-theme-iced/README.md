@@ -280,7 +280,11 @@ let controls: Column<'_, Message> = column![
   the last number at Enter or the loss of the focus. `decimal_separator`
   sets the separator shown and read, `.` where unset; `group_separator` the
   one read between groups of digits where the range reaches 1000 from zero,
-  `,` where unset.
+  `,` where unset, white space such as U+00A0 or U+202F too. A separator
+  that is a digit, a sign, `e` or `E`, and a decimal separator that is white
+  space, is refused: the field keeps the one it had, and
+  `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
+  egui connector's spin box does.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
   `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
   `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
