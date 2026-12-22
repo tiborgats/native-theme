@@ -5,8 +5,67 @@
 //! text is shaped here, by epaint's own shaper; the rule is the core's,
 //! `native_theme::fonts::qt_bounding_width`.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
+use egui::FontData;
 use egui::FontDefinitions;
-use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
+use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+
+/// A face's bytes as epaint shares them (`FontData::font`).
+type Shared = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+/// [`Shared`] bytes for a [`TextWidthFace`].
+struct Bytes(Shared);
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        (*self.0).as_ref()
+    }
+}
+
+/// A face kept for measuring, `None` where the core cannot measure in it.
+type Kept = Option<Arc<TextWidthFace<Bytes>>>;
+
+/// A face measured in: its bytes, its index and what was read of it.
+struct Face {
+    bytes: Shared,
+    index: u32,
+    kept: Kept,
+}
+
+impl Face {
+    /// Whether anything but this holds the face's bytes: epaint, while the face is among its
+    /// fonts.
+    fn in_use(&self) -> bool {
+        let own = if self.kept.is_some() { 2 } else { 1 };
+        Arc::strong_count(&self.bytes) > own
+    }
+}
+
+/// The faces measured in so far, each read once, so that the core prepares each once
+/// (`TextWidthFace`): found by their bytes (the same allocation, which a kept face holds, so it
+/// names no other face meanwhile) and index, and dropped once epaint holds their bytes no more,
+/// its fonts changed.
+static FACES: Mutex<Vec<Face>> = Mutex::new(Vec::new());
+
+/// The face `data` holds, kept for measuring ([`FACES`]).
+fn kept(data: &FontData) -> Kept {
+    let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+    faces.retain(Face::in_use);
+    if let Some(face) = faces
+        .iter()
+        .find(|face| Arc::ptr_eq(&face.bytes, &data.font) && face.index == data.index)
+    {
+        return face.kept.clone();
+    }
+    let kept = TextWidthFace::new(Bytes(data.font.clone()), data.index).map(Arc::new);
+    faces.push(Face {
+        bytes: data.font.clone(),
+        index: data.index,
+        kept: kept.clone(),
+    });
+    kept
+}
 
 /// The width of `text` in `font` as Qt's `QFontMetrics::boundingRect` gives it, in whole
 /// pixels (K251), where it is drawn at `scale` device pixels to a point (`pixels_per_point`):
@@ -16,7 +75,8 @@ use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
 /// control box widened to whole pixels, each after the first starting at its pen rounded up to
 /// a whole pixel, the pens kept in 1/64 px from the font-unit advances and kerning, the
 /// outlines loaded as FreeType loads them at `scale` (the core's documentation says how). Not
-/// its ink and not its advance: up to a few pixels off either.
+/// its ink and not its advance: up to a few pixels off either. Each face is read for the rule
+/// once and kept (`native_theme::fonts::TextWidthFace`) while epaint holds it.
 ///
 /// The text is shaped as epaint shapes a text laid from a `FontId` alone
 /// (`TextFormat::simple`): one run, at the start and the end of its text. A face with
@@ -64,7 +124,7 @@ pub fn bounding_width(
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let width = qt_bounding_width(data.bytes(), data.index, font.size, scale, glyphs)?;
+    let width = kept(data)?.qt_bounding_width(font.size, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
 }
@@ -130,6 +190,41 @@ mod runs {
             assert!(one_run(text), "{text:?}");
         }
         assert!(bounding_width(&defs, &font, "Wolf 12", 1.0).is_some());
+    }
+
+    /// Two texts measured in one face read it once: the second call is given the face the
+    /// first kept. A face whose bytes epaint no longer holds is dropped.
+    #[test]
+    fn a_face_is_read_once_and_dropped_with_its_fonts() -> Result<(), &'static str> {
+        let held = |data: &FontData| {
+            let faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+            faces
+                .iter()
+                .any(|face| Arc::ptr_eq(&face.bytes, &data.font))
+        };
+        let data = {
+            let defs = FontDefinitions::default();
+            let font = egui::FontId::proportional(13.0);
+            let name = defs
+                .families
+                .get(&font.family)
+                .and_then(|chain| chain.first())
+                .ok_or("no face")?;
+            let data = defs.font_data.get(name).ok_or("no face's data")?;
+            let first = kept(data).ok_or("the face is not measured in")?;
+            assert!(bounding_width(&defs, &font, "Wolf", 1.0).is_some());
+            assert!(bounding_width(&defs, &font, "Echo", 1.25).is_some());
+            let again = kept(data).ok_or("the face is not measured in")?;
+            assert!(Arc::ptr_eq(&first, &again), "read twice");
+            FontData::from_blob(data.font.clone(), data.index)
+        };
+        assert!(held(&data));
+        let bytes = Arc::downgrade(&data.font);
+        let other = FontData::from_owned(data.bytes().to_vec());
+        drop(data);
+        let _ = kept(&other);
+        assert!(bytes.upgrade().is_none(), "a face epaint dropped is kept");
+        Ok(())
     }
 }
 
