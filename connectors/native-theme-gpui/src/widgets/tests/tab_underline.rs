@@ -347,6 +347,131 @@ fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
     assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
 }
 
+/// kde-more.md K252 at every measured size and at scales 1, 1.25 and 2: the
+/// tab is H = max(30, F + 8) high, F the font height, a device pixel off at
+/// 1.25 where gpui snaps it; the line's row Y is the tab's top plus the
+/// measured row (7 pt 24, 8 pt 25, 9 pt 26, 10 pt 26, 11 pt 28, 12 pt 28,
+/// 13.5 pt 31, 14 pt 32, which is ceil((H + L) / 2) + 2, L the text line),
+/// its columns x0 = floor(tx + (tw - W) / 2) to x1 = ceil(tx + (tw + W) /
+/// 2), tx the tab's x + 8, tw its width - 16, W the label's width; drawn on
+/// the device pixels whose centre lies inside [x0 - 0.5, x1 + 0.5] x
+/// [Y - 0.5, Y + 0.5] times the scale (K164's scale 2 rows 51 and 52,
+/// columns 227 to 282). Where the label's line the core states is not L,
+/// the row is the one the model's box gives, and the sizes are named.
+#[gpui::test]
+fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    let (mut off, mut gaps) = (Vec::new(), Vec::new());
+    for (points, row) in [
+        (7.0_f32, 24.0_f32),
+        (8.0, 25.0),
+        (9.0, 26.0),
+        (10.0, 26.0),
+        (11.0, 28.0),
+        (12.0, 28.0),
+        (13.5, 31.0),
+        (14.0, 32.0),
+    ] {
+        let r = breeze_spaced(points, 0);
+        let font = r.input.text(WidgetState::NONE).line_height;
+        let high = font.max(22.0) + 8.0;
+        let (text_line, laid) = (
+            r.typography.body.line_height,
+            r.tab.label(WidgetState::NONE).line_height,
+        );
+        let gap = ((high + text_line) / 2.0).ceil() - ((high + laid) / 2.0).ceil();
+        if gap != 0.0 {
+            gaps.push((points, gap, text_line, laid));
+        }
+        let Some((_, Stroke::Uniform { color, .. })) = crate::widgets::part_focus(
+            &r,
+            &r.tab
+                .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE),
+            crate::widgets::RingHomes::TAB,
+        )
+        .map(|(f, _)| (f.kind, f.stroke.clone())) else {
+            panic!("kde-breeze states the tab's underline (K164)");
+        };
+        let color = crate::hsla(color);
+        let selected: Rc<RefCell<usize>> = Rc::default();
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let selected = selected.clone();
+                let at = *selected.borrow();
+                TabBar::new("t")
+                    .w_full()
+                    .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                    .selected_index(at)
+                    .on_click(move |ix, _, _| *selected.borrow_mut() = *ix)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        settle(cx);
+        for scale in [1.0_f32, 1.25, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            settle(cx);
+            let (tab, label) = (bounds(cx, "tab1"), bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR));
+            let (x, y, w, h) = (
+                f32::from(tab.left()),
+                f32::from(tab.top()),
+                f32::from(tab.size.width),
+                f32::from(tab.size.height),
+            );
+            if (h - high).abs() * scale > 0.51 {
+                off.push(format!(
+                    "{points} pt at {scale}: the tab {h} high, not {high}"
+                ));
+            }
+            let width = f32::from(label.size.width);
+            let (tx, tw) = (x + 8.0, w - 16.0);
+            let (x0, x1) = (
+                (tx + (tw - width) / 2.0).floor(),
+                (tx + (tw + width) / 2.0).ceil(),
+            );
+            let line = y + row - gap;
+            let device = |logical: f32| ScaledPixels((logical * scale + 0.5).floor());
+            let want = Bounds::from_corners(
+                point(device(x0 - 0.5), device(line - 0.5)),
+                point(device(x1 + 0.5), device(line + 0.5)),
+            );
+            let label_top = ScaledPixels(f32::from(label.top()) * scale);
+            let drawn: Vec<_> = cx.update(|window, _| {
+                let tab = tab.scale(window.scale_factor());
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        q.background.as_solid() == Some(color)
+                            && q.bounds.intersects(&tab)
+                            && q.bounds.bottom() > label_top
+                    })
+                    .map(|q| q.bounds)
+                    .collect()
+            });
+            if drawn != [want] {
+                off.push(format!("{points} pt at {scale}: {drawn:?}, not {want:?}"));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+    // The model's box is the label's advance by its line height, and the
+    // core lays the label at the font height (K182), where Breeze's line
+    // follows a box of the text line: one row higher where the two differ
+    // by an odd sum. To go where the core states the label's text box.
+    assert_eq!(
+        gaps,
+        [(11.0, 1.0, 21.0, 20.0), (13.5, 1.0, 25.0, 24.0)],
+        "points, rows, text line, label's line"
+    );
+}
+
 /// The tab's indicator the tab bar cannot draw is named at its home: an
 /// underline's stroke stated per side, and a fill; kde-breeze's underline
 /// is drawn, so nothing is named.

@@ -963,6 +963,21 @@ impl RenderOnce for TabBar {
                 Some(padding) => less(padding, line),
                 None => own,
             };
+            // The label's margins, top, right, bottom, left; the label's
+            // room is the tab inside its lines and these.
+            let margins = [
+                clear(look.padding_top, px(0.), top),
+                clear(pad_right, side_padding, right),
+                // The label stays where the bottom edge held it.
+                clear(look.padding_bottom, less(edge, under), under),
+                clear(pad_left, side_padding, left),
+            ];
+            let room = [
+                top + margins[0],
+                right + margins[1],
+                under + margins[2],
+                left + margins[3],
+            ];
             BaseTab::new(ix)
                 .relative()
                 .selected(is_selected)
@@ -1033,18 +1048,13 @@ impl RenderOnce for TabBar {
                     // The room the label's line is centred in: the tab's
                     // least height inside its lines and the label's margins.
                     font.centred_text(
-                        f32::from(look.min_height)
-                            - f32::from(top)
-                            - f32::from(under)
-                            - f32::from(clear(look.padding_top, px(0.), top))
-                            - f32::from(clear(look.padding_bottom, less(edge, under), under)),
+                        f32::from(look.min_height) - f32::from(room[0]) - f32::from(room[2]),
                         scale,
                     )
-                    .mt(clear(look.padding_top, px(0.), top))
-                    .mr(clear(pad_right, side_padding, right))
-                    // The label stays where the bottom edge held it.
-                    .mb(clear(look.padding_bottom, less(edge, under), under))
-                    .ml(clear(pad_left, side_padding, left))
+                    .mt(margins[0])
+                    .mr(margins[1])
+                    .mb(margins[2])
+                    .ml(margins[3])
                     .when_some(tab.selector.clone(), |label, selector| {
                         label.debug_selector(move || format!("{selector}-label"))
                     })
@@ -1057,7 +1067,7 @@ impl RenderOnce for TabBar {
                     }),
                 )
                 .when_some(line, |tab, line| {
-                    tab.child(line.painter(label_box, [top, right, under, left]))
+                    tab.child(line.centred_painter(label_box, [top, right, under, left], room))
                 })
                 .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
                     tab.relative().child(indicator(line, &look, bottom))

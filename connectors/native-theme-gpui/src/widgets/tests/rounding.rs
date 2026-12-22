@@ -722,7 +722,8 @@ pub(super) mod baselines {
 
     /// Every single-line field is as high as Breeze's: the text's line and
     /// the padding and lines, 28 the least (kde-more.md K174, measured with
-    /// Noto Sans; 28 at 7 pt by K240's run). The combo box's frame is 2 less
+    /// Noto Sans; K253's corrected rule, max(font height, 14) + 14: 28 at
+    /// 7 pt, the font height 13, and 29 at 8 pt, 15). The combo box's frame is 2 less
     /// than its widget, at least 30 (kde.md U80): the line and 12. At a
     /// fractional scale gpui puts the height on a whole device pixel.
     #[gpui::test]
@@ -782,6 +783,7 @@ pub(super) mod baselines {
         let mut off = Vec::new();
         for (points, (high, fields)) in [
             (7.0, height(28.0)),
+            (8.0, height(29.0)),
             (9.0, height(31.0)),
             (10.0, height(32.0)),
             (10.5, height(33.0)),

@@ -156,11 +156,54 @@ impl Underline {
     /// widget's box. `border` is the widget's border, top, right, bottom,
     /// left, which an absolute child is laid inside of.
     pub(super) fn painter(self, text: TextBox, border: [Pixels; 4]) -> impl IntoElement {
+        self.painter_of(text, border, None)
+    }
+
+    /// [`painter`](Self::painter) for a text box centred in its room, as a
+    /// tab's label's (native-theme `FocusKind::Underline`; Breeze's,
+    /// kde-more.md K252): the line is laid under a box of the text's size
+    /// centred in the widget's box inset by `room`, top, right, bottom,
+    /// left, not under the place the text was drawn at, which its baseline
+    /// moves.
+    pub(super) fn centred_painter(
+        self,
+        text: TextBox,
+        border: [Pixels; 4],
+        room: [Pixels; 4],
+    ) -> impl IntoElement {
+        self.painter_of(text, border, Some(room))
+    }
+
+    fn painter_of(
+        self,
+        text: TextBox,
+        border: [Pixels; 4],
+        room: Option<[Pixels; 4]>,
+    ) -> impl IntoElement {
         canvas(
             |_, _, _| (),
             move |widget, (), window: &mut Window, _| {
                 let Some(boxed) = text.get() else {
                     return;
+                };
+                let boxed = match room {
+                    Some([top, right, bottom, left]) => {
+                        let centred = |start: Pixels, end: Pixels, room_start, room_end, size| {
+                            let room = f32::from(end - room_end) - f32::from(start + room_start);
+                            f32::from(start + room_start) + (room - f32::from(size)) / 2.0
+                        };
+                        let x =
+                            centred(widget.left(), widget.right(), left, right, boxed.size.width);
+                        let y = centred(
+                            widget.top(),
+                            widget.bottom(),
+                            top,
+                            bottom,
+                            boxed.size.height,
+                        );
+                        Bounds::new(point(px(x), px(y)), boxed.size)
+                    }
+                    None => boxed,
                 };
                 if let Some(rect) = self.rect(boxed, widget, window.scale_factor()) {
                     window.paint_quad(gpui::fill(rect, self.color));
