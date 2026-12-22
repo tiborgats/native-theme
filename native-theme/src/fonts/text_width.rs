@@ -1,12 +1,18 @@
 //! The width KDE's Qt gives a text, `QFontMetrics::boundingRect(text).width()`, computed from a
 //! shaped text and the face it is drawn in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md`
-//! K251; measured on Qt 6.12.1 against 21 600 strings, the rule's description in
-//! `scratch-keep/todo_v0.8.3_correct-values/kde-measure/text-bounding-width/RESULT.md`).
+//! K251; measured on Qt 6.12.1 against 21 600 strings in Noto Sans and 25 002 in Fira Mono).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
 
-use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
+mod autofit;
+mod glyf;
+mod gsub;
+
+use ttf_parser::{Face, GlyphId, Tag};
+
+use autofit::Coverage;
+use glyf::{Load, Outlines};
 
 /// One 26.6 pixel.
 const PIXEL: i64 = 64;
@@ -18,6 +24,9 @@ const FIXED_ONE: i64 = 65_536;
 const FIXED_HALF: i64 = 32_768;
 /// What FreeType's linear advance (16.16) is cut by to 26.6.
 const LINEAR_TO_26_6: i64 = 1_024;
+/// The steps Qt rounds a pixel size to before it rounds it to a whole pixel: hundredths
+/// (K251, measured: 12.4951 px is 13, 12.4949 px 12).
+const PIXEL_SIZE_STEPS: f64 = 100.0;
 
 /// One glyph of a shaped text as the shaper gives it, in the face's font units.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -45,81 +54,109 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// in whole pixels (K251).
 ///
 /// `glyphs` is the text as the shaper laid it out in the face at `index` in `face`, in visual
-/// order, in font units; `size_px` the font's pixel size, rounded here to a whole pixel as Qt
-/// rounds it (a size in points is `pt * dpi / 72`, 10 pt at 96 dpi 13 px).
+/// order, in font units; `size_px` the font's pixel size, rounded here as Qt rounds it, to
+/// hundredths and then to a whole pixel (a size in points is `pt * dpi / 72`, 10 pt at 96 dpi
+/// 13 px); `scale` the device-pixel ratio the text is drawn at, which decides how FreeType
+/// loads the outlines (below).
 ///
 /// The rule: the pens are kept in 1/64 px, each glyph's advance its own advance scaled as
 /// FreeType scales it (its linear advance, cut to 1/64 px) plus the shaper's adjustment scaled
 /// and rounded as HarfBuzz does under Qt. Each glyph with an advance counts as a box in whole
 /// pixels, its outline's control box (over all its points, on and off the curve) scaled and
 /// widened outwards to whole pixels; a glyph without an outline, a space, as a box of no width
-/// at its pen. The text's left end is the least of each glyph's pen plus its box's left edge, its
-/// right end the greatest of each glyph's pen rounded up to a whole pixel plus its box's right
-/// edge, and not less than `0`; the width is the right end less the left end, rounded to a whole
+/// at its pen; a glyph without an advance, a mark, not at all. The text's left end is the least
+/// of each glyph's pen plus its offset plus its box's left edge, its right end the greatest of
+/// each glyph's pen plus its offset, rounded up to a whole pixel, plus its box's right edge,
+/// and not less than `0`; the width is the right end less the left end, rounded to a whole
 /// pixel, halves up. So it is neither the text's ink nor its advance, and comes out up to a few
 /// pixels off either.
 ///
-/// The rule is the one of light hinting and of none: Qt hints at no device-pixel ratio other
-/// than 1, and at 1 the measured desktop's default gave the same widths. Under full hinting Qt
+/// How the outline is scaled follows the hinting Qt asks of FreeType. At a `scale` of exactly
+/// `1` Qt takes the desktop's hinting, which on KDE is light, and FreeType hints light through
+/// its auto-hinter: it loads the outline in font units, puts a composite's components together
+/// there, and scales each point. At any other ratio Qt asks for no hinting whatever the desktop
+/// says, and FreeType scales each component's points as it reads them and adds the component's
+/// offset scaled on its own, so a composite's box can come out a pixel apart from the first
+/// way's (both measured: Fira Mono's composites at 11, 13 and 18 px and scales 1, 1.25 and 2).
+/// Light hinting moves no point sideways for the glyphs the auto-hinter files under a script
+/// it hints as Latin (Latin, Greek, Cyrillic, among others); where it files a glyph under
+/// another (symbols such as arrows and box drawing, which no script's characters reach and it
+/// hints as CJK, and the Indic scripts it hints so), it may, and the box is then not this
+/// rule's. So at a `scale` of `1` a text is refused that holds a glyph with an advance the
+/// auto-hinter does not file under a Latin script for certain, filing the face's glyphs as
+/// FreeType 2.15.0 does with HarfBuzz in it: by the characters of each script that the face's
+/// Unicode charmap maps, then by the substitutions of each script's `GSUB` lookups, then the
+/// rest as CJK (measured: FreeType's own filing of every glyph of Fira Mono and Noto Sans). A
+/// glyph whose filing would take more than this reads (one only a substitution in a context
+/// reaches, a `GSUB` that does not read or that varies its features, a charmap subtable this
+/// cannot read where FreeType might take it) counts as not Latin. Under full hinting Qt also
 /// rounds each advance and adjustment to a whole pixel, which this rule does not (K251, tried
 /// on one font only).
 ///
-/// `variations` are the face's variation coordinates the text was shaped at, each axis's tag
-/// and value in the axis's own units (`wght` `400.0`); a face without variation axes ignores
-/// them, and an axis the face lacks is ignored. A varied face is read at those coordinates, its
-/// advances and outlines as `gvar` and `HVAR` move them: Qt measures the outline FreeType
-/// loaded, which for a varied face is the varied one, and this follows that from Qt's source;
-/// it was not measured on a varied face. The varied outline's points, which fall between whole
-/// font units, are counted rounded to the nearest unit, halves away from zero, and the varied
-/// advance as ttf-parser rounds it; FreeType's own rounding of both was not checked against.
+/// Two adjustments the shaper made to one glyph's advance come here as one sum, rounded once,
+/// where HarfBuzz rounds each: at most 1/64 px apart, and met in none of the measured texts.
 ///
-/// `None` where the rule cannot be followed: a face that does not parse, has no `glyf` table
-/// (an outline the measurement did not cover) or more variation axes than ttf-parser applies;
-/// a size that is not a positive number of pixels FreeType can hold (an `FT_UShort`); a glyph
-/// `0` (`.notdef`, a character the face lacks) or an id beyond the face's glyphs; a glyph
-/// without an advance in `hmtx` or whose outline does not read; a sum beyond `i64` or a width
-/// beyond `u32`.
+/// `None` where the rule cannot be followed: a face that does not parse, has no `glyf` and
+/// `loca` tables (an outline the measurement did not cover), or has variation axes (`fvar`:
+/// FreeType's varied outlines and advances are rounded in steps this does not follow, and
+/// whether it reads a face as varied at all depends on how Qt opens it); a size that does not
+/// round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale` that is
+/// not a positive number; a glyph `0` (`.notdef`, a character the face lacks) or an id beyond
+/// the face's glyphs; a glyph with an advance whose advance is not in `hmtx`, whose outline
+/// FreeType would read differently or refuse (a `loca` entry missing, running backwards or past
+/// `glyf`'s end; glyph data that does not read; a component past the face's glyphs or inside
+/// itself; more points or contours than FreeType holds; a scaled component whose offset is
+/// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
+/// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
+/// own; at a `scale` of `1`, a glyph with an advance not hinted as Latin (above); a sum beyond
+/// `i64` or a width beyond `u32`.
 #[must_use]
 pub fn qt_bounding_width(
     face: &[u8],
     index: u32,
-    variations: &[([u8; 4], f32)],
     size_px: f32,
+    scale: f32,
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
 ) -> Option<u32> {
-    let px = size_px.round();
-    if !(px.is_finite() && px >= 1.0 && px <= f32::from(u16::MAX)) {
+    let px = pixel_size(size_px)?;
+    let load = load(scale)?;
+    let face = Face::parse(face, index).ok()?;
+    if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
         return None;
     }
-    // a whole number of pixels in u16's range, so the conversion is exact
-    let px = i64::from(px as u16);
-    let mut face = Face::parse(face, index).ok()?;
-    let outlines = face.tables().glyf?;
-    if face.is_variable() {
-        for (tag, value) in variations {
-            face.set_variation(Tag::from_bytes(tag), *value)?;
-        }
-    }
+    let outlines = Outlines::new(&face)?;
     let scale = Scale::new(px, i64::from(face.units_per_em()))?;
     let count = face.number_of_glyphs();
+    let mut coverage = (load == Load::FontUnits).then(|| Coverage::new(&face));
 
     let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
     for glyph in glyphs {
         if glyph.glyph_id == 0 || glyph.glyph_id >= count {
             return None;
         }
-        let id = GlyphId(glyph.glyph_id);
-        let advance = if glyph.x_advance == 0 {
+        if glyph.x_advance == 0 {
             // a mark, which takes no room
-            0
-        } else {
-            let own = i64::from(face.glyph_hor_advance(id)?);
-            let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
-            scale.advance(own)?.checked_add(scale.shaped(kerning)?)?
-        };
+            continue;
+        }
+        let id = GlyphId(glyph.glyph_id);
+        let own = face.glyph_hor_advance(id)?;
+        let outline = outlines.glyph(glyph.glyph_id, load, scale.x_scale)?;
+        if outline.metrics != glyph.glyph_id
+            && face.glyph_hor_advance(GlyphId(outline.metrics))? != own
+        {
+            return None;
+        }
+        let own = i64::from(own);
+        let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
+        let advance = scale.advance(own)?.checked_add(scale.shaped(kerning)?)?;
         if advance != 0 {
-            let (x_min, x_max) = control_box(&face, outlines, id)?;
-            let (low, high) = scale.whole_pixel_box(x_min, x_max)?;
+            if coverage
+                .as_mut()
+                .is_some_and(|coverage| !coverage.latin(glyph.glyph_id))
+            {
+                return None;
+            }
+            let (low, high) = whole_pixels(outline.extent)?;
             let at = pen.checked_add(scale.shaped(i64::from(glyph.x_offset))?)?;
             let start = at.checked_add(low.checked_mul(PIXEL)?)?;
             let end = ceil_pixel(at)?.checked_add(high.checked_mul(PIXEL)?)?;
@@ -138,71 +175,37 @@ pub fn qt_bounding_width(
     u32::try_from(width).ok()
 }
 
-/// The least and the greatest x of all the points of glyph `id`'s outline, on and off the curve,
-/// in whole font units; `(0, 0)` for a glyph without an outline; `None` for one whose outline
-/// does not read.
-fn control_box(
-    face: &Face<'_>,
-    outlines: ttf_parser::glyf::Table<'_>,
-    id: GlyphId,
-) -> Option<(i64, i64)> {
-    let mut extent = Extent::default();
-    if face.outline_glyph(id, &mut extent).is_some() {
-        let (low, high) = extent.range?;
-        return Some((font_units(low)?, font_units(high)?));
-    }
-    // ttf-parser reads no outline both for a glyph without one, which has no data in `glyf`,
-    // and for one whose data does not read
-    let empty = extent.range.is_none() && outlines.bbox(id).is_none();
-    empty.then_some((0, 0))
-}
-
-/// `value` of an outline's point rounded to whole font units, halves away from zero.
-fn font_units(value: f32) -> Option<i64> {
-    let whole = value.round();
-    if !whole.is_finite() {
+/// The whole pixel size Qt gives FreeType for `size_px`: rounded to hundredths, then to a whole
+/// pixel, halves up; `None` outside `1..=65535`.
+fn pixel_size(size_px: f32) -> Option<i64> {
+    let hundredths = (f64::from(size_px) * PIXEL_SIZE_STEPS).round();
+    let px = (hundredths / PIXEL_SIZE_STEPS).round();
+    if !(px.is_finite() && px >= 1.0 && px <= f64::from(u16::MAX)) {
         return None;
     }
-    // a whole number; a value beyond i64 saturates, which no outline's point reaches
-    Some(whole as i64)
+    // a whole number of pixels in u16's range, so the conversion is exact
+    Some(i64::from(px as u16))
 }
 
-/// The x extent of the points an outline passes through and is pulled by.
-#[derive(Debug, Default)]
-struct Extent {
-    range: Option<(f32, f32)>,
+/// How FreeType loads the outlines under Qt at the device-pixel ratio `scale`.
+fn load(scale: f32) -> Option<Load> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    #[allow(clippy::float_cmp, reason = "Qt hints at a ratio of exactly 1 only")]
+    let one = scale == 1.0;
+    Some(if one { Load::FontUnits } else { Load::Scaled })
 }
 
-impl Extent {
-    fn point(&mut self, x: f32) {
-        self.range = Some(match self.range {
-            None => (x, x),
-            Some((low, high)) => (low.min(x), high.max(x)),
-        });
-    }
-}
-
-impl OutlineBuilder for Extent {
-    fn move_to(&mut self, x: f32, _y: f32) {
-        self.point(x);
-    }
-
-    fn line_to(&mut self, x: f32, _y: f32) {
-        self.point(x);
-    }
-
-    fn quad_to(&mut self, x1: f32, _y1: f32, x: f32, _y: f32) {
-        self.point(x1);
-        self.point(x);
-    }
-
-    fn curve_to(&mut self, x1: f32, _y1: f32, x2: f32, _y2: f32, x: f32, _y: f32) {
-        self.point(x1);
-        self.point(x2);
-        self.point(x);
-    }
-
-    fn close(&mut self) {}
+/// A glyph's extent in 1/64 px widened outwards to whole pixels; `(0, 0)` for one without an
+/// outline.
+fn whole_pixels(extent: Option<(i64, i64)>) -> Option<(i64, i64)> {
+    let Some((low, high)) = extent else {
+        return Some((0, 0));
+    };
+    let low = low.checked_div_euclid(PIXEL)?;
+    let high = ceil_pixel(high)?.checked_div_euclid(PIXEL)?;
+    Some((low, high))
 }
 
 /// The scales of one face at one pixel size, as FreeType and HarfBuzz under Qt take them.
@@ -238,13 +241,6 @@ impl Scale {
             .checked_mul(self.shaper)?
             .checked_add(FIXED_HALF)?
             .checked_div_euclid(FIXED_ONE)
-    }
-
-    /// The control box from `x_min` to `x_max` font units, widened to whole pixels.
-    fn whole_pixel_box(self, x_min: i64, x_max: i64) -> Option<(i64, i64)> {
-        let low = mul_fix(x_min, self.x_scale)?.checked_div_euclid(PIXEL)?;
-        let high = ceil_pixel(mul_fix(x_max, self.x_scale)?)?.checked_div_euclid(PIXEL)?;
-        Some((low, high))
     }
 }
 
@@ -293,14 +289,43 @@ mod tests {
     use super::*;
 
     /// The fixture face Fira Mono Medium (SIL Open Font License 1.1,
-    /// `tests/fixtures/fonts/FiraMono-LICENSE`): static, `glyf`, 1000 units per em, 1485 glyphs.
+    /// `tests/fixtures/fonts/FiraMono-LICENSE`): static, `glyf` with `loca` in the short form,
+    /// 1000 units per em, 1485 glyphs.
     fn fira_mono() -> Vec<u8> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
         std::fs::read(path).expect("the fixture face")
     }
 
-    /// Fira Mono's "H" (glyph 43) and space (glyph 3), at their `hmtx` advances.
+    /// The offset and length of table `tag` in a face's table directory.
+    fn table(face: &[u8], tag: &[u8; 4]) -> (usize, usize) {
+        let count = usize::from(u16::from_be_bytes([face[4], face[5]]));
+        (0..count)
+            .map(|i| &face[12 + 16 * i..28 + 16 * i])
+            .find(|record| &record[..4] == tag)
+            .map(|record| {
+                let number = |at: usize| {
+                    usize::try_from(u32::from_be_bytes(record[at..at + 4].try_into().unwrap()))
+                        .unwrap()
+                };
+                (number(8), number(12))
+            })
+            .expect("the table")
+    }
+
+    /// Fira Mono's `loca` entry `index` (short form: the offset halved).
+    fn loca(face: &[u8], index: usize) -> u16 {
+        let (at, _) = table(face, b"loca");
+        u16::from_be_bytes([face[at + 2 * index], face[at + 2 * index + 1]])
+    }
+
+    fn set_loca(face: &mut [u8], index: usize, value: u16) {
+        let (at, _) = table(face, b"loca");
+        face[at + 2 * index..at + 2 * index + 2].copy_from_slice(&value.to_be_bytes());
+    }
+
+    /// Fira Mono's "H" (glyph 43, its control box 71..529 units) and space (glyph 3), at their
+    /// `hmtx` advances, and its combining acute (glyph 1406), whose advance is 0.
     const H: ShapedGlyph = ShapedGlyph {
         glyph_id: 43,
         x_advance: 600,
@@ -310,6 +335,11 @@ mod tests {
         glyph_id: 3,
         x_advance: 600,
         x_offset: 0,
+    };
+    const ACUTE: ShapedGlyph = ShapedGlyph {
+        glyph_id: 1406,
+        x_advance: 0,
+        x_offset: -300,
     };
 
     /// The rounding steps, each half away from zero as FreeType's, and the scales of a face of
@@ -327,21 +357,36 @@ mod tests {
         assert_eq!(Scale::new(13, 0).map(|s| s.x_scale), None);
     }
 
-    /// An advance is cut, a kerning rounded; a box is widened outwards to whole pixels.
+    /// An advance is cut, a kerning rounded; an extent is widened outwards to whole pixels.
     #[test]
     fn advances_are_cut_and_boxes_widened() {
         let scale = Scale::new(13, 1000).expect("a scale");
         // 572 units at 13 px: 7.436 px, cut to 1/64
         assert_eq!(scale.advance(572), Some(475));
         assert_eq!(scale.shaped(-20), Some(-17));
-        assert_eq!(scale.whole_pixel_box(-10, 500), Some((-1, 7)));
+        // MulFix(-10, x_scale) = -8, MulFix(500, x_scale) = 416: -1 and 7 whole pixels
+        assert_eq!(whole_pixels(Some((-8, 416))), Some((-1, 7)));
+        assert_eq!(whole_pixels(None), Some((0, 0)));
     }
 
-    /// RESULT.md's worked example, "Echo" in Noto Sans Regular at 10 pt (13 px): pens 0,
-    /// 7.2188, 13.4531 and 21.4844 px, whole-pixel boxes E 1..7, c 0..6, h 1..7, o 0..8, so the
-    /// right end 22 + 8 and the left end 0 + 1, a width of 29 where its advance is 29.34. The
-    /// glyphs and advances are Qt's (`tests/fixtures/qt-bounding-width.txt`); the face is the
-    /// system's, and where it is not static Noto Sans Regular the example is skipped.
+    /// Qt rounds the pixel size to hundredths first (measured): 12.4951 px is 12.50 and so 13,
+    /// 12.4949 px 12.49 and so 12.
+    #[test]
+    fn a_pixel_size_is_rounded_to_hundredths_first() {
+        assert_eq!(pixel_size(12.4951), Some(13));
+        assert_eq!(pixel_size(12.4949), Some(12));
+        assert_eq!(pixel_size(12.5), Some(13));
+        assert_eq!(pixel_size(13.0), Some(13));
+        assert_eq!(pixel_size(0.4), None);
+        assert_eq!(pixel_size(65_535.4), Some(65_535));
+        assert_eq!(pixel_size(65_536.0), None);
+    }
+
+    /// RESULT.md's worked example in K251, "Echo" in Noto Sans Regular at 10 pt (13 px): pens
+    /// 0, 7.2188, 13.4531 and 21.4844 px, whole-pixel boxes E 1..7, c 0..6, h 1..7, o 0..8, so
+    /// the right end 22 + 8 and the left end 0 + 1, a width of 29 where its advance is 29.34.
+    /// The glyphs and advances are Qt's (`tests/fixtures/qt-bounding-width.txt`); the face is
+    /// the system's, and where it is not static Noto Sans Regular the example is skipped.
     #[cfg(feature = "system-fonts")]
     #[test]
     fn echo_is_the_worked_example() {
@@ -368,7 +413,7 @@ mod tests {
             );
             return;
         }
-        let outlines = face.tables().glyf.expect("glyf");
+        let outlines = Outlines::new(&face).expect("glyf");
         let glyphs = [(40_u16, 556_i64), (70, 480), (75, 618), (82, 605)];
         let scale = Scale::new(13, 1000).expect("a scale");
         let mut pen = 0;
@@ -376,8 +421,9 @@ mod tests {
         let mut boxes = Vec::new();
         for (id, advance) in glyphs {
             pens.push(pen);
-            let (low, high) = control_box(&face, outlines, GlyphId(id)).expect("a box");
-            boxes.push(scale.whole_pixel_box(low, high).expect("a whole-pixel box"));
+            let glyph = outlines.glyph(id, Load::FontUnits, scale.x_scale);
+            let extent = glyph.expect("an outline").extent;
+            boxes.push(whole_pixels(extent).expect("a whole-pixel box"));
             pen += scale.advance(advance).expect("an advance");
         }
         // 7.21875, 13.453125 and 21.484375 px
@@ -389,7 +435,7 @@ mod tests {
             x_offset: 0,
         });
         assert_eq!(
-            qt_bounding_width(&system.data, system.index, &[], 13.0, shaped),
+            qt_bounding_width(&system.data, system.index, 13.0, 1.0, shaped),
             Some(29)
         );
     }
@@ -403,41 +449,169 @@ mod tests {
     }
 
     /// Text without a glyph is no wider than nothing, and so is a space alone: its empty box
-    /// stands at its pen, 0.
+    /// stands at its pen, 0. "H" at 13 px is its box, 0..7 px (MulFix(71) = 59, MulFix(529) =
+    /// 440 in 1/64 px).
     #[test]
     fn no_outline_is_no_width() {
         let face = fira_mono();
-        assert_eq!(qt_bounding_width(&face, 0, &[], 13.0, []), Some(0));
-        assert_eq!(qt_bounding_width(&face, 0, &[], 13.0, [SPACE]), Some(0));
-        assert!(qt_bounding_width(&face, 0, &[], 13.0, [H]).is_some_and(|w| w > 0));
+        for scale in [1.0, 2.0] {
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, []), Some(0));
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, [SPACE]), Some(0));
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, [H]), Some(7));
+        }
     }
 
-    /// A face without variation axes ignores the coordinates it is given.
+    /// A glyph's offset moves its box, and its start is rounded up to a whole pixel from
+    /// there: "H" 100 units right is at 83/64 px (floor((100 * 54525 + 32768) / 65536)), its
+    /// right end 2 + 7 px and its left end 83/64, so (576 - 83 + 32) >> 6 = 8; 100 units left,
+    /// -83/64, the right end -1 + 7 px, (384 + 83 + 32) >> 6 = 7.
     #[test]
-    fn a_static_face_ignores_variations() {
+    fn an_offset_moves_the_glyph_s_box() {
         let face = fira_mono();
-        let plain = qt_bounding_width(&face, 0, &[], 13.0, [H, SPACE, H]);
-        let varied = qt_bounding_width(&face, 0, &[(*b"wght", 700.0)], 13.0, [H, SPACE, H]);
-        assert!(plain.is_some());
-        assert_eq!(plain, varied);
+        let right = ShapedGlyph { x_offset: 100, ..H };
+        let left = ShapedGlyph {
+            x_offset: -100,
+            ..H
+        };
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [right]), Some(8));
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [left]), Some(7));
+    }
+
+    /// A glyph without an advance, a mark, counts nowhere, however far it is placed: "H" with a
+    /// combining acute 300 units left is as wide as "H", and the acute alone is no width.
+    #[test]
+    fn a_mark_takes_no_room() {
+        let face = fira_mono();
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H, ACUTE]), Some(7));
+        assert_eq!(
+            qt_bounding_width(&face, 0, 13.0, 2.0, [ACUTE, H, ACUTE]),
+            Some(7)
+        );
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [ACUTE]), Some(0));
+    }
+
+    /// A composite's box as Qt gave it (measured): "ŀ" (`ldot`, glyph 200, `l` with
+    /// `dotaccent` 264 units right) at 11 px is 0..7 px at scale 1, where FreeType puts it
+    /// together in font units (the dot's right end 637 units, 448/64 px), and 0..8 px at scale
+    /// 2, where it scales the dot's points and the offset each (MulFix(373) + MulFix(264) = 263
+    /// + 186 = 449/64 px); "Ὠ" (glyph 696) at 18 px is -2..11 and -1..11.
+    #[test]
+    fn a_composite_is_put_together_as_freetype_does_at_each_scale() {
+        let data = fira_mono();
+        let face = Face::parse(&data, 0).expect("the face");
+        let outlines = Outlines::new(&face).expect("glyf");
+        let pixels = |id, px, load| {
+            let scale = Scale::new(px, 1000).expect("a scale");
+            let glyph = outlines.glyph(id, load, scale.x_scale).expect("an outline");
+            whole_pixels(glyph.extent).expect("a box")
+        };
+        assert_eq!(pixels(200, 11, Load::FontUnits), (0, 7));
+        assert_eq!(pixels(200, 11, Load::Scaled), (0, 8));
+        assert_eq!(pixels(696, 18, Load::FontUnits), (-2, 11));
+        assert_eq!(pixels(696, 18, Load::Scaled), (-1, 11));
+        let ldot = ShapedGlyph {
+            glyph_id: 200,
+            x_advance: 600,
+            x_offset: 0,
+        };
+        assert_eq!(qt_bounding_width(&data, 0, 11.0, 1.0, [ldot]), Some(7));
+        assert_eq!(qt_bounding_width(&data, 0, 11.0, 1.25, [ldot]), Some(8));
+    }
+
+    /// A glyph's place in `loca`: equal entries are a glyph without an outline; entries that
+    /// run backwards, past `glyf`'s end or are missing, and data too short for a header, are
+    /// `None`, not an empty glyph; a header of no contours is an empty glyph, as FreeType reads
+    /// it. A space and "H" at 13 px: "H" at its pen, 499/64 px, its box 0..7, so the right end
+    /// 8 + 7 px and (960 + 32) >> 6 = 15; "H" empty, the right end its pen rounded up, 8.
+    #[test]
+    fn an_unreadable_outline_is_none() {
+        let face = fira_mono();
+        let (start, end) = (loca(&face, 43), loca(&face, 44));
+        assert!(start < end);
+        let with = |change: &dyn Fn(&mut Vec<u8>)| {
+            let mut face = face.clone();
+            change(&mut face);
+            qt_bounding_width(&face, 0, 13.0, 1.0, [SPACE, H])
+        };
+        assert_eq!(with(&|_| {}), Some(15));
+        assert_eq!(with(&|face| set_loca(face, 44, start)), Some(8));
+        assert_eq!(with(&|face| set_loca(face, 44, start - 1)), None);
+        assert_eq!(with(&|face| set_loca(face, 44, start + 2)), None);
+        let (_, glyf_length) = table(&face, b"glyf");
+        let past = u16::try_from(glyf_length / 2 + 1).unwrap();
+        assert_eq!(with(&|face| set_loca(face, 44, past)), None);
+        assert_eq!(
+            with(&|face| {
+                let directory = 12 + 16 * 13;
+                assert_eq!(&face[directory..directory + 4], b"loca");
+                // 44 entries: glyph 43's second entry is missing
+                face[directory + 12..directory + 16].copy_from_slice(&88_u32.to_be_bytes());
+            }),
+            None
+        );
+        assert_eq!(
+            with(&|face| {
+                let (glyf, _) = table(face, b"glyf");
+                let at = glyf + 2 * usize::from(start);
+                face[at..at + 2].copy_from_slice(&0_i16.to_be_bytes());
+            }),
+            Some(8)
+        );
+    }
+
+    /// A composite whose component names a glyph past the face's is `None`.
+    #[test]
+    fn a_component_past_the_face_is_none() {
+        let mut face = fira_mono();
+        let (glyf, _) = table(&face, b"glyf");
+        // ldot's first component record, after the 10-byte header: flags, then the glyph
+        let at = glyf + 2 * usize::from(loca(&face, 200)) + 12;
+        assert_eq!(u16::from_be_bytes([face[at], face[at + 1]]), 196);
+        face[at..at + 2].copy_from_slice(&1485_u16.to_be_bytes());
+        let ldot = ShapedGlyph {
+            glyph_id: 200,
+            x_advance: 600,
+            x_offset: 0,
+        };
+        assert_eq!(qt_bounding_width(&face, 0, 11.0, 1.0, [ldot]), None);
+    }
+
+    /// A face with variation axes is `None`: its table directory naming an `fvar` is enough.
+    #[test]
+    fn a_variable_face_is_none() {
+        let mut face = fira_mono();
+        assert!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]).is_some());
+        let directory = 12 + 16 * 7;
+        assert_eq!(&face[directory..directory + 4], b"fpgm");
+        // `fvar` sorts where `fpgm` stood, between `cvt ` and `gasp`
+        face[directory..directory + 4].copy_from_slice(b"fvar");
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
     }
 
     /// What the rule cannot follow is `None`: bytes that are no face, `.notdef`, a glyph id
-    /// beyond the face's, and a size of no whole pixel or beyond FreeType's.
+    /// beyond the face's, a size of no whole pixel or beyond FreeType's, and a ratio that is no
+    /// positive number.
     #[test]
     fn what_cannot_be_measured_is_none() {
         let face = fira_mono();
-        assert_eq!(qt_bounding_width(b"not a face", 0, &[], 13.0, [H]), None);
+        assert_eq!(qt_bounding_width(b"not a face", 0, 13.0, 1.0, [H]), None);
         let notdef = ShapedGlyph { glyph_id: 0, ..H };
-        assert_eq!(qt_bounding_width(&face, 0, &[], 13.0, [H, notdef]), None);
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H, notdef]), None);
         let beyond = ShapedGlyph {
             glyph_id: 1485,
             ..H
         };
-        assert_eq!(qt_bounding_width(&face, 0, &[], 13.0, [beyond]), None);
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [beyond]), None);
         for size in [0.4, -13.0, f32::NAN, f32::INFINITY, 65_536.0] {
-            assert_eq!(qt_bounding_width(&face, 0, &[], size, [H]), None, "{size}");
+            assert_eq!(qt_bounding_width(&face, 0, size, 1.0, [H]), None, "{size}");
         }
-        assert!(qt_bounding_width(&face, 0, &[], 12.6, [H]).is_some());
+        for scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(
+                qt_bounding_width(&face, 0, 13.0, scale, [H]),
+                None,
+                "{scale}"
+            );
+        }
+        assert!(qt_bounding_width(&face, 0, 12.6, 1.0, [H]).is_some());
     }
 }
