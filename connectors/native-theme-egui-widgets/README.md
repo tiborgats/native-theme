@@ -236,7 +236,12 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   say so with `Table::in_horizontal_scroll_area(true)`: the table then
   overflows at the right, where scrolling reaches every column, and the area
   is kept as far from the table's right edge as it was, starting at it, as
-  Qt's view scrolls from its right edge (K246). A column that takes the room
+  Qt's view scrolls from its right edge (K246), the edge held in every pass
+  while a column is resized or the view changes; its titles are cut there by
+  their cells and the area, not by the frame. The option is taken only inside
+  a `ScrollArea`, and egui keeps one scroll a pass, which another area that
+  scrolls across and ends first takes (the method's documentation says
+  which). A column that takes the room
   the others leave (`Column::remainder`) gives up what another takes, as
   egui_extras'. `Look::width` is the view's room in both directions.
   And `Look::each_col(&mut row, count, |row, index| ..)` lays a
@@ -314,9 +319,13 @@ egui_extras' own `TableBuilder::striped`.
   through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
   from the left in the order they are added, and its builder cannot be asked the
   cell layout it was given. The builder cannot be asked whether it is resizable,
-  its salt, or reset either: `Table::resizable`, `Table::id_salt` and
-  `Look::reset` take their place, and a table's resizable columns are resizable
-  from right to left where either says so. The widths a table keeps are keyed
+  whether its body scrolls, its salt, or reset either: `Table::resizable`,
+  `Table::vscroll`, `Table::id_salt` and `Look::reset` take their place, and a
+  table's resizable columns are resizable from right to left where either says
+  so. Where the application gives `TableBuilder::vscroll` alone, the table tells
+  from the first pass egui_extras shares the room left over in whether it sets
+  the scroll bar's room aside, and keeps that until `Table::vscroll` says
+  otherwise. The widths a table keeps are keyed
   as egui_extras keys its own, by the `Ui`'s scope and the salt, so two tables
   in one `Ui` need salts of their own. A table whose columns leave room in its view,
   or lack it, stands at the right again a pass after the view's width or an

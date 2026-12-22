@@ -343,7 +343,7 @@ Not read from a comment: what mirroring the egui widgets by K246 left.
 |---|---|---|---|---|---|---|---|---|
 | egui-widgets, the text fields | Hebrew or Arabic text stands at the left of its field | U | Qt puts a field's text by the text's own direction (K246); egui's `TextEdit` has one alignment for the field and nothing that tells its text's direction. The left is right for Latin text, the placeholder and an empty field's caret | egui | - | NEW | K246; egui 0.38.0 `widgets/text_edit/builder.rs` (read) | - |
 | egui README, Limits, Scroll bars | A vertical scroll bar stays at the right from right to left | U | Breeze's is at the left (K246); egui's `ScrollArea` has no option for the side | egui | - | NEW | K246; the README's entry | - |
-| egui-widgets, `table::Table` in a horizontal `ScrollArea` | From right to left a table wider than the view of a scroll area that scrolls across reaches all its columns only where the application says it stands in one | U | Qt's view scrolls from its right edge (K246). egui gives a widget no way to ask whether an area around it scrolls across: `UiStackInfo` of a scroll area carries no direction, and the area's directions are private. With `Table::in_horizontal_scroll_area(true)` the table overflows at the right, inside the area's content, and the area starts at the table's right edge and keeps as far from it as the table grows; without it the table overflows at the left, where no offset reaches | egui | - | NEW | K246; egui 0.38.0 `ui_stack.rs`, `containers/scroll_area.rs` (read); the test `from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole` | - |
+| egui-widgets, `table::Table` in a horizontal `ScrollArea` | From right to left a table wider than the view of a scroll area that scrolls across reaches all its columns only where the application says it stands in one | U | Qt's view scrolls from its right edge (K246). egui gives a widget no way to ask whether an area around it scrolls across: `UiStackInfo` of a scroll area carries no direction, and the area's directions are private. With `Table::in_horizontal_scroll_area(true)` the table overflows at the right, inside the area's content, and the area starts at the table's right edge and keeps as far from it as the table grows; without it the table overflows at the left, where no offset reaches. The table scrolls the area by a scroll delta, of which egui keeps one a pass: another area that scrolls across and ends first takes it (one laid after the table inside the same area; where the area round the table scrolls only down, the next one that scrolls across) | egui | - | NEW | K246; egui 0.38.0 `ui_stack.rs`, `containers/scroll_area.rs`, `Ui::scroll_with_delta_animation` (read); the tests `from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole`, `from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass`, `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none` | - |
 
 ## Counts
 
@@ -354,10 +354,10 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | E | 134 | 84 | 37 | 35 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 13 | 10 | 0 | 0 | 0 |
+| U | 15 | 12 | 0 | 0 | 0 |
 | D | 11 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 218 | 120 | 53 | 40 | 12 |
+| all | 220 | 122 | 53 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

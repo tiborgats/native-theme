@@ -2110,6 +2110,8 @@ struct Setup {
     label: bool,
     /// `TableBuilder::vscroll`.
     vscroll: Option<bool>,
+    /// [`Table::vscroll`].
+    told: Option<bool>,
     /// [`Table::in_horizontal_scroll_area`].
     across: bool,
 }
@@ -2121,7 +2123,20 @@ fn laid_as(
     setup: Setup,
     reset: bool,
 ) -> ([egui::Rect; 2], Vec<f32>) {
+    let (titles, widths, _) = laid_with_cells(ui, columns, setup, reset);
+    (titles, widths)
+}
+
+/// [`laid_as`], and the rectangles the body row's cells' contents were laid in this pass, in the
+/// application's order: a title's and a cell's response hold the last pass's.
+fn laid_with_cells(
+    ui: &mut egui::Ui,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    reset: bool,
+) -> ([egui::Rect; 2], Vec<f32>, [egui::Rect; 2]) {
     let mut titles = [egui::Rect::NOTHING; 2];
+    let mut cells = [egui::Rect::NOTHING; 2];
     let mut widths = Vec::new();
     if setup.label {
         ui.label("before");
@@ -2132,6 +2147,9 @@ fn laid_as(
     }
     if setup.across {
         table = table.in_horizontal_scroll_area(true);
+    }
+    if let Some(vscroll) = setup.told {
+        table = table.vscroll(vscroll);
     }
     if let Some(salt) = setup.salt {
         table = table.id_salt(salt);
@@ -2162,16 +2180,19 @@ fn laid_as(
                 let rows = look.body(&mut body);
                 body.row(look.row_height(), |row| {
                     let _ = rows.row(row, false, |row| {
-                        look.each_col(row, 2, |row, _| {
-                            row.col(|ui| {
+                        look.each_col(row, 2, |row, i| {
+                            let (used, _) = row.col(|ui| {
                                 ui.label("cell");
                             });
+                            if let Some(cell) = cells.get_mut(i) {
+                                *cell = used;
+                            }
                         });
                     });
                 });
             });
     });
-    (titles, widths)
+    (titles, widths, cells)
 }
 
 /// A table of `columns` in kde-breeze, laid pass by pass.
@@ -2484,20 +2505,53 @@ fn scrolled_with(
     offset: Option<f32>,
     input: egui::RawInput,
 ) -> ([egui::Rect; 2], egui::Rect) {
-    let mut out = ([egui::Rect::NOTHING; 2], egui::Rect::NOTHING);
-    let _ = pass(ctx, input, |ui| {
+    let in_view = scrolled_in(ctx, columns, setup, (offset, 200.0), input);
+    (in_view.titles, in_view.view)
+}
+
+/// What one pass of [`scrolled_in`] laid.
+struct InView {
+    /// The titles, in the application's order, as their responses hold them: the last pass's.
+    titles: [egui::Rect; 2],
+    /// The body row's cells' contents, in the application's order, as this pass laid them.
+    cells: [egui::Rect; 2],
+    /// The scroll area's view.
+    view: egui::Rect,
+    out: egui::FullOutput,
+}
+
+/// [`scrolled_with`] in a view `width` wide, scrolled to `offset` where given.
+fn scrolled_in(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    (offset, width): (Option<f32>, f32),
+    input: egui::RawInput,
+) -> InView {
+    let mut laid = ([egui::Rect::NOTHING; 2], [egui::Rect::NOTHING; 2]);
+    let mut view = egui::Rect::NOTHING;
+    let out = pass(ctx, input, |ui| {
         let room = ui.available_rect_before_wrap();
-        let at = egui::Rect::from_x_y_ranges(room.right() - 200.0..=room.right(), room.y_range());
+        let at = egui::Rect::from_x_y_ranges(room.right() - width..=room.right(), room.y_range());
         ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
             let mut area = egui::ScrollArea::horizontal().id_salt("across");
             if let Some(offset) = offset {
                 area = area.horizontal_scroll_offset(offset);
             }
-            let shown = area.show(ui, |ui| laid_as(ui, columns, setup, false).0);
-            out = (shown.inner, shown.inner_rect);
+            let shown = area.show(ui, |ui| {
+                let (titles, _, cells) = laid_with_cells(ui, columns, setup, false);
+                (titles, cells)
+            });
+            laid = shown.inner;
+            view = shown.inner_rect;
         });
     });
-    out
+    InView {
+        titles: laid.0,
+        cells: laid.1,
+        view,
+        out,
+    }
 }
 
 /// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
@@ -2577,6 +2631,168 @@ fn from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole() {
             titles[1].left() < view.left(),
             "{offset}: {titles:?} {view:?}"
         );
+    }
+}
+
+/// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
+/// is laid from the room's left in the first pass that knows its columns' widths, the area
+/// scrolled to its right edge after it (K246: a view from right to left starts at its right
+/// edge), and keeps its first column there in every pass after, as the pass lays its cells,
+/// while a column of it is widened, held and let go, and while the view narrows and widens
+/// again (the ruling on round F's first pass; review F should-fix 2).
+#[test]
+fn from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let started = || installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    let narrow = [tables::Column::initial(50.0); 2];
+    let fits = started();
+    let mut edge = f32::NAN;
+    for _ in 0..6 {
+        edge = scrolled_in(&fits, narrow, across, (None, 200.0), idle()).cells[0].right();
+    }
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let ctx = started();
+    let lay = |width: f32, input| scrolled_in(&ctx, held, across, (None, width), input);
+    let at = |width: f32, input| lay(width, input).cells[0].right();
+    // the first pass, before egui_extras knows the widths, and the first to know them
+    let _ = lay(200.0, idle());
+    let known = at(200.0, idle());
+    assert!(known > edge, "laid from the room's left: {known}, {edge}");
+    let mut rights = Vec::new();
+    for _ in 0..3 {
+        rights.push(at(200.0, idle()));
+    }
+    let titles = lay(200.0, idle()).titles;
+    let line = first_handle(titles);
+    rights.push(at(200.0, moved(line)));
+    rights.push(at(200.0, pointer(line, true)));
+    for step in [1.0, 2.0, 3.0] {
+        rights.push(at(200.0, moved(line + egui::vec2(-5.0 * step, 0.0))));
+    }
+    rights.push(at(200.0, idle()));
+    rights.push(at(200.0, pointer(line + egui::vec2(-15.0, 0.0), false)));
+    for width in [190.0, 190.0, 170.0, 200.0, 200.0] {
+        rights.push(at(width, idle()));
+    }
+    let [one, _] = lay(200.0, idle()).titles;
+    assert_eq!(one.width(), titles[0].width() + 15.0, "widened");
+    assert!(
+        rights.iter().all(|right| *right == edge),
+        "{rights:?}, {edge}"
+    );
+}
+
+/// The texts drawn in `out`, each with its visual rectangle and the clip it is drawn in.
+fn texts_drawn(out: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Rect)> {
+    let mut texts = Vec::new();
+    for clipped in &out.shapes {
+        for shape in flat_shape(clipped.shape.clone()) {
+            if let egui::Shape::Text(text) = shape {
+                let rect = text.visual_bounding_rect();
+                texts.push((text.galley.text().to_owned(), rect, clipped.clip_rect));
+            }
+        }
+    }
+    texts
+}
+
+/// A title that scrolling brings into the view of the horizontal `ScrollArea` the table overflows
+/// is drawn whole, in a clip that holds it: from right to left the first column's, which the
+/// area is scrolled to, left to right the last column's, scrolled to the area's end (review F
+/// must-fix 1).
+#[test]
+fn a_title_scrolled_into_view_is_drawn() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let wide = [tables::Column::initial(150.0); 2];
+    for direction in [Direction::Rtl, Direction::Ltr] {
+        let rtl = direction == Direction::Rtl;
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let setup = Setup {
+            across: rtl,
+            ..Setup::default()
+        };
+        // left to right scrolled once as far as the area lets it, in the third pass
+        let mut laid = scrolled_in(&ctx, wide, setup, (None, 200.0), idle());
+        for n in 0..5 {
+            let offset = (!rtl && n == 1).then_some(10_000.0);
+            laid = scrolled_in(&ctx, wide, setup, (offset, 200.0), idle());
+        }
+        let InView {
+            titles, view, out, ..
+        } = laid;
+        let (text, title) = if rtl {
+            ("Name", titles[0])
+        } else {
+            ("Size", titles[1])
+        };
+        assert!(
+            view.contains_rect(title.shrink2(egui::vec2(0.0, 1.0))),
+            "{direction:?}: {title:?} in {view:?}"
+        );
+        let drawn = texts_drawn(&out);
+        let (_, rect, clip) = drawn
+            .iter()
+            .find(|(drawn, ..)| drawn == text)
+            .ok_or(format!("{direction:?}: {text} is not drawn"))?;
+        assert!(
+            clip.contains_rect(*rect),
+            "{direction:?}: {text} at {rect:?} cut to {clip:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A table told it stands in a horizontal scroll area where it stands in none is laid as one not
+/// told so, overflowing its view at the left, and scrolls no scroll area laid after it (review F
+/// should-fix 3).
+#[test]
+fn a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let wide = [tables::Column::initial(150.0); 2];
+    let run = |across: bool| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let setup = Setup {
+            across,
+            ..Setup::default()
+        };
+        let mut seen = Vec::new();
+        for _ in 0..5 {
+            let mut titles = [egui::Rect::NOTHING; 2];
+            let mut offset = f32::NAN;
+            let _ = pass(&ctx, idle(), |ui| {
+                let room = ui.available_rect_before_wrap();
+                let at = egui::Rect::from_x_y_ranges(
+                    room.right() - 200.0..=room.right(),
+                    room.y_range(),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    titles = laid_as(ui, wide, setup, false).0;
+                    let after = egui::ScrollArea::horizontal()
+                        .id_salt("after")
+                        .show(ui, |ui| {
+                            let _ = ui.allocate_exact_size(
+                                egui::vec2(1_000.0, 10.0),
+                                egui::Sense::hover(),
+                            );
+                        });
+                    offset = after.state.unclamped_offset().x;
+                });
+            });
+            seen.push((titles, offset));
+        }
+        seen
+    };
+    let told = run(true);
+    assert_eq!(told, run(false), "laid as without it");
+    for (titles, offset) in told {
+        assert_eq!(offset, 0.0, "the area after it: {titles:?}");
     }
 }
 
@@ -2848,6 +3064,38 @@ fn from_right_to_left_the_rest_is_shared_whether_the_table_scrolls() {
         shared.push(rtl.last().and_then(|w| w.get(1).copied()));
     }
     assert_ne!(shared.first(), shared.last(), "no allowance: {shared:?}");
+}
+
+/// From right to left a column that takes the room the others leave follows a table told it
+/// scrolls no more (`Table::vscroll`) after its first passes, as egui_extras shares that room
+/// from left to right: the scroll bar's allowance is given to it (review F minor 3).
+#[test]
+fn from_right_to_left_the_rest_follows_the_scrolling_turned_off() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let widths = |direction: Direction| {
+        let table = Mirrored::set_up(&theme, direction, columns, Some(300.0), Setup::default());
+        let before = table.laid(idle()).1;
+        table.setup.set(Setup {
+            told: Some(false),
+            ..Setup::default()
+        });
+        let after = (0..4).map(|_| table.laid(idle()).1).collect::<Vec<_>>();
+        (before, after)
+    };
+    let (before, after) = widths(Direction::Rtl);
+    let (ltr_before, ltr_after) = widths(Direction::Ltr);
+    assert_eq!(before, ltr_before, "scrolling");
+    assert_eq!(after, ltr_after, "scrolling no more");
+    let wider = |widths: &[f32]| widths.get(1).copied();
+    assert!(
+        after.last().is_some_and(|w| wider(w) > wider(&before)),
+        "{before:?} {after:?}"
+    );
 }
 
 /// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
@@ -3568,8 +3816,9 @@ fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
                     _ => None,
                 })
                 .collect();
+            let at_between = |x: &f32| (x - between).abs() < 1.5;
             assert!(
-                upright.iter().all(|x| (x - between).abs() < 1.5),
+                upright.iter().any(at_between) && upright.iter().all(at_between),
                 "{preset:?} {direction:?}: {upright:?}, between {between}, far {far}"
             );
         }

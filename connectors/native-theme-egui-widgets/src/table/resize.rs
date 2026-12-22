@@ -86,17 +86,30 @@ pub(super) struct Sizes {
     /// The inner widths egui_extras laid the columns at in the last pass that did not measure
     /// them, in the application's order.
     laid: Vec<f32>,
-    /// What egui_extras sets aside beside the columns' inner widths, as the last pass that did
-    /// not measure them laid them: the cell margins, the lines between the columns and the
-    /// vertical scroll bar's allowance, less what the edge cells' margins stick out of the
-    /// table's room (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::into_table`,
-    /// `available_width` and `column_spacing`).
-    besides: Option<f32>,
+    /// What egui_extras sets aside beside the columns' inner widths but the scroll bar's
+    /// allowance, as the last pass that did not measure them laid them: the cell margins and the
+    /// lines between the columns, less what the edge cells' margins stick out of the table's
+    /// room (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::into_table`, `available_width`
+    /// and `column_spacing`); with the allowance, [`Sizes::besides`].
+    spacing: Option<f32>,
+    /// The vertical scroll bar's allowance, as the last pass that did not measure the columns
+    /// laid them (`ScrollStyle::allocated_width`).
+    allocated: f32,
     /// Whether egui_extras sets the vertical scroll bar's allowance aside
     /// (`TableBuilder::vscroll`, which the table cannot read): yes where the bar took room, or
     /// where a pass in which egui_extras shared out the room the others leave itself left it;
-    /// no where such a pass left none; unknown, egui_extras' own `true`, else.
+    /// no where such a pass left none; unknown, egui_extras' own `true`, else. As the application
+    /// says from the pass it says it in on ([`Sizes::told`]).
     scrolls: Option<bool>,
+    /// Whether egui_extras sets the vertical scroll bar's allowance aside, as the application
+    /// gave `TableBuilder::vscroll` to the table ([`super::Table::vscroll`]) in this pass.
+    told: Option<bool>,
+    /// Whether these were read back from egui's persisted data and egui_extras has laid no
+    /// pass since: in that pass it lays the widths it saved as they are, as it shares out the
+    /// room the others leave only with the widths its cells used, which it does not save
+    /// (egui_extras-0.38.0 `src/table.rs`, `TableState::load`), so whether it sets the scroll
+    /// bar's allowance aside is not read from that pass but kept as saved ([`Saved`]).
+    restored: bool,
     /// The view's width this pass, which the columns that take the room the others leave share
     /// ([`Sizes::follow`]).
     room: f32,
@@ -108,14 +121,18 @@ pub(super) struct Sizes {
     drag: Option<Drag>,
 }
 
-/// What a table's [`Sizes`] saves with the `serde` feature: the direction it was laid in and
-/// each column's width as egui_extras saves its own, but a column that takes the room the others
-/// leave ([`fills`]) not laid yet, so that it is shared out of the view it is laid in again.
+/// What a table's [`Sizes`] saves with the `serde` feature: the direction it was laid in, each
+/// column's width as egui_extras saves its own, but a column that takes the room the others
+/// leave ([`fills`]) not laid yet, so that it is shared out of the view it is laid in again, and
+/// whether egui_extras sets the scroll bar's allowance aside ([`Sizes::scrolls`]), which the
+/// pass after a restart cannot tell.
 #[cfg(feature = "serde")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Saved {
     own: Vec<Own>,
     rtl: Option<bool>,
+    #[serde(default)]
+    scrolls: Option<bool>,
 }
 
 #[cfg(feature = "serde")]
@@ -134,6 +151,7 @@ impl From<Sizes> for Saved {
         Self {
             own,
             rtl: sizes.rtl,
+            scrolls: sizes.scrolls,
         }
     }
 }
@@ -144,6 +162,8 @@ impl From<Saved> for Sizes {
         Self {
             own: saved.own,
             rtl: saved.rtl,
+            scrolls: saved.scrolls,
+            restored: true,
             ..Self::default()
         }
     }
@@ -348,7 +368,7 @@ impl Sizes {
     /// they are than in the last pass.
     fn fill(&mut self, room: f32) -> f32 {
         let count = self.given.len();
-        let Some(besides) = self.besides.filter(|_| self.laid.len() == count) else {
+        let Some(besides) = self.besides().filter(|_| self.laid.len() == count) else {
             return 0.0;
         };
         let mut left = room - besides;
@@ -429,7 +449,7 @@ impl Sizes {
             }
             self.used.clear();
             self.laid.clear();
-            self.besides = None;
+            self.spacing = None;
             self.pending = 0.0;
             self.drag = None;
         }
@@ -453,6 +473,28 @@ impl Sizes {
     /// Sets whether a column that does not say is resizable ([`super::Table::resizable`]).
     pub(super) fn resizable(&mut self, resizable: bool) {
         self.resizable = resizable;
+    }
+
+    /// Sets whether egui_extras sets the vertical scroll bar's allowance aside, where the
+    /// application says ([`super::Table::vscroll`]): from this pass on, before the columns are
+    /// laid.
+    pub(super) fn vscroll(&mut self, told: Option<bool>) {
+        self.told = told;
+        if told.is_some() {
+            self.scrolls = told;
+        }
+    }
+
+    /// What egui_extras sets aside beside the columns' inner widths ([`Sizes::spacing`]), with
+    /// the scroll bar's allowance where it sets that aside ([`Sizes::scrolls`]); none while no
+    /// pass that did not measure the columns was read.
+    fn besides(&self) -> Option<f32> {
+        let bar = if self.scrolls == Some(false) {
+            0.0
+        } else {
+            self.allocated
+        };
+        self.spacing.map(|spacing| spacing + bar)
     }
 
     /// The columns egui_extras takes for `columns`, the application's, in its order, a column
@@ -542,10 +584,11 @@ impl Sizes {
     /// Takes the widths egui_extras laid the columns at in `laid`, in a table `Ui` `width` wide
     /// whose columns are `gap` apart, but in a pass that measured them, and how wide their cells
     /// were; a column sized by its contents in this pass is laid so in the next. What egui_extras
-    /// set aside beside the columns ([`Sizes::besides`]): their margins and the lines between
+    /// set aside beside the columns ([`Sizes::spacing`]): their margins and the lines between
     /// them (from right to left each column is fixed to egui_extras, its line `gap` wide), less
-    /// what the edge cells' margins stick out, and the scroll bar's allowance where it sets that
-    /// aside ([`Sizes::scrolls`]). From left to right only the resizable columns' widths, which
+    /// what the edge cells' margins stick out, and whether it sets the scroll bar's allowance
+    /// aside ([`Sizes::scrolls`]), but not from the pass egui_extras lays its saved widths in as
+    /// they are ([`Sizes::restored`]). From left to right only the resizable columns' widths, which
     /// go on where the direction turns. Whether a column waits for the next pass.
     pub(super) fn read(&mut self, laid: &Laid, (width, gap): (f32, f32)) -> bool {
         let count = self.given.len();
@@ -554,13 +597,15 @@ impl Sizes {
         }
         let rtl = self.rtl == Some(true);
         self.used = std::mem::take(&mut self.using);
+        // the pass egui_extras laid its saved widths in, as they are
+        let held = !laid.sizing && std::mem::take(&mut self.restored);
         if !laid.sizing {
             self.laid = (0..count)
                 .filter_map(|j| self.place(j).and_then(|k| laid.widths.get(k)).copied())
                 .collect();
             let lines = count.saturating_sub(1) as f32 * gap;
             let spacing = laid.margin * count as f32 + lines - laid.out;
-            if laid.bar > 0.5 {
+            if self.told.is_none() && laid.bar > 0.5 {
                 self.scrolls = Some(true);
             }
             // where egui_extras shared out the room the others leave itself, what it set aside
@@ -568,7 +613,8 @@ impl Sizes {
             let fill = |j: usize| self.given.get(j).is_some_and(|g| fills(g, j, count));
             let shared = (0..count).any(fill);
             let kept = (0..count).any(|j| fill(j) && self.own.get(j) != Some(&Own::Unknown));
-            if rtl && shared && !kept && laid.allocated > 0.5 {
+            let told = self.told.is_some();
+            if rtl && shared && !kept && !told && !held && laid.allocated > 0.5 {
                 let aside = width - laid.widths.iter().sum::<f32>() - spacing;
                 if (aside - laid.allocated).abs() < 0.5 {
                     self.scrolls = Some(true);
@@ -576,12 +622,8 @@ impl Sizes {
                     self.scrolls = Some(false);
                 }
             }
-            let bar = if self.scrolls == Some(false) {
-                0.0
-            } else {
-                laid.allocated
-            };
-            self.besides = Some(spacing + bar);
+            self.allocated = laid.allocated;
+            self.spacing = Some(spacing);
         }
         let mut waits = false;
         for j in 0..count {
@@ -685,25 +727,27 @@ pub(super) fn handles(
 }
 
 /// What the table `id` of `from` keeps of its columns, saved and read back into `to`, as egui
-/// saves its persisted data when an application ends and reads it when it starts again.
+/// saves its persisted data when an application ends and reads it when it starts again; an
+/// error where `from` keeps nothing under `id`, which would leave `to` a fresh start.
 #[cfg(all(test, feature = "serde"))]
 pub(crate) fn carried(
     from: &egui::Context,
     to: &egui::Context,
     id: egui::Id,
 ) -> Result<(), serde_json::Error> {
-    let kept = from.data_mut(|d| d.get_persisted::<Sizes>(Sizes::key(id)));
-    let read: Option<Sizes> = serde_json::from_str(&serde_json::to_string(&kept)?)?;
-    if let Some(read) = read {
-        to.data_mut(|d| d.insert_persisted(Sizes::key(id), read));
-    }
+    use serde::de::Error as _;
+    let kept = from
+        .data_mut(|d| d.get_persisted::<Sizes>(Sizes::key(id)))
+        .ok_or_else(|| serde_json::Error::custom("the table keeps nothing under the id"))?;
+    let read: Sizes = serde_json::from_str(&serde_json::to_string(&kept)?)?;
+    to.data_mut(|d| d.insert_persisted(Sizes::key(id), read));
     Ok(())
 }
 
 #[cfg(test)]
 #[cfg(feature = "serde")]
 mod tests {
-    use super::{Column, Own, Sizes};
+    use super::{Column, Laid, Own, Sizes};
     use native_theme_egui::egui;
 
     /// With the `serde` feature the widths a table keeps are egui's persisted data, as egui_extras
@@ -758,6 +802,48 @@ mod tests {
         let read: Sizes = serde_json::from_str(&serde_json::to_string(&sizes)?)?;
         let own = [Own::Laid(70.0), Own::Laid(90.0), Own::Unknown, Own::Unknown];
         assert_eq!(read.own, own);
+        Ok(())
+    }
+
+    /// Read back after a restart, the table keeps whether egui_extras sets the scroll bar's
+    /// allowance aside as it saved it, and does not tell it from the pass egui_extras lays its
+    /// saved widths in as they are, which leave by chance just the allowance aside here; the
+    /// column that takes the rest is shared out without it (review F minor 3).
+    #[test]
+    fn a_restarted_table_keeps_whether_the_allowance_is_set_aside() -> Result<(), serde_json::Error>
+    {
+        let given = [Column::initial(60.0).resizable(true), Column::remainder()];
+        let saved = Sizes {
+            own: vec![Own::Laid(60.0), Own::Laid(200.0)],
+            rtl: Some(true),
+            scrolls: Some(false),
+            given: given.to_vec(),
+            ..Sizes::default()
+        };
+        let mut sizes: Sizes = serde_json::from_str(&serde_json::to_string(&saved)?)?;
+        assert_eq!(sizes.scrolls, Some(false), "saved");
+        let _ = sizes.turn(true);
+        // a room 300 wide; the cells' margins 2 x 8 and one line 1 wide; an allowance of 10
+        let laid = |rest: f32| Laid {
+            widths: vec![rest, 60.0],
+            left: 0.0,
+            top: 0.0,
+            clip: egui::Rect::EVERYTHING,
+            margin: 8.0,
+            out: 0.0,
+            bar: 0.0,
+            allocated: 10.0,
+            sizing: false,
+        };
+        let _ = sizes.hand(given.to_vec());
+        let _ = sizes.read(&laid(300.0 - 60.0 - 17.0 - 10.0), (300.0, 1.0));
+        assert_eq!(
+            sizes.scrolls,
+            Some(false),
+            "egui_extras' saved widths, as they are"
+        );
+        let _ = sizes.fill(300.0);
+        assert_eq!(sizes.own.get(1), Some(&Own::Laid(300.0 - 60.0 - 17.0)));
         Ok(())
     }
 }
