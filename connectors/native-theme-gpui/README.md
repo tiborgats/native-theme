@@ -212,7 +212,7 @@ a theme of another name stored it.
   the caret blink and the reduced-motion request; stores it; installs the
   re-apply observer once; and repaints every window. A theme carries the
   context it was resolved for: to follow a change of the context (text scale,
-  contrast, motion), resolve again and `apply`.
+  display scale, contrast, motion), resolve again and `apply`.
 - `to_theme(&resolved)` builds the gpui-component `Theme` alone, without
   installing it.
 - The body's weight and slant, which gpui-component's `Root` sets neither of,
@@ -580,6 +580,14 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
+- **Display scale:** `Theme::from_system()` cannot know the window's scale,
+  so an application that builds its context sets it from the window it
+  draws in, `ctx.with_display_scale(window.scale_factor())`, and resolves
+  and `apply`s again when that scale changes (`cx.observe_window_bounds`,
+  which GPUI calls on a change of scale too). It changes the theme only
+  where the font's hint style is medium or full and the scale is exactly 1;
+  a theme resolved before any window opens, as in *Quick start*, is
+  resolved without it.
 - **Keyboard focus:** where the theme shows its focus ring for keyboard focus
   only (`focus_ring.trigger`), `apply` registers a `Root` plugin that turns
   gpui-component's focus band on only for a focus that followed a key press,

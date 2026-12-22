@@ -405,6 +405,9 @@ pub(crate) struct Showcase {
     /// preference (`demo::PreferenceOverrides`), so the theme is resolved
     /// again for the context they make.
     _preferences: Subscription,
+    /// Re-installs the theme when the window's display scale changes, so
+    /// it is resolved again at that scale (`ThemeContext::display_scale`).
+    _display_scale: Subscription,
     pub(crate) is_dark: bool,
     pub(crate) color_mode: AppColorMode,
     /// The installed theme's body text style (`typography.body`), which the
@@ -1899,6 +1902,17 @@ impl Showcase {
                 cx.notify();
             },
         );
+        let _display_scale = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
+            let scale = ThemeContext::default()
+                .with_display_scale(window.scale_factor())
+                .display_scale;
+            let resolved_at = crate::support::requested_context(cx).map(|ctx| ctx.display_scale);
+            if resolved_at.is_some_and(|at| at != scale) {
+                let name = this.current_theme_name.clone();
+                this.apply_theme_by_name(&name, window, cx);
+                cx.notify();
+            }
+        });
 
         // Its rows and the row chosen are the installed theme's, which
         // `show_icon_choice` sets once the theme is installed.
@@ -2171,6 +2185,7 @@ impl Showcase {
             palette: None,
             palette_select,
             _preferences,
+            _display_scale,
             is_dark,
             color_mode,
             original_font: native_theme::TextStyle::default(),
@@ -2450,7 +2465,9 @@ impl Showcase {
     /// keeps the desktop's own level where that is one of its kind (a
     /// contrast `Increased`, a motion `None`); the connector reads the
     /// context back as these preferences (`NativeTheme::accessibility`).
-    fn context(&mut self, prefs: &AccessibilityPreferences) -> ThemeContext {
+    /// At `window`'s display scale, which the theme is resolved again for
+    /// when it changes (`_display_scale`).
+    fn context(&mut self, prefs: &AccessibilityPreferences, window: &Window) -> ThemeContext {
         let mut ctx = self
             .system()
             .map(|system| system.context().clone())
@@ -2474,7 +2491,7 @@ impl Showcase {
         ctx.reduced_transparency = prefs.reduce_transparency;
         ctx.direction = Direction::Ltr;
         ctx.window_active = true;
-        ctx
+        ctx.with_display_scale(window.scale_factor())
     }
 
     /// The 0.8.0 theme of `name` -- `default`, the desktop's own as the
@@ -2575,7 +2592,7 @@ impl Showcase {
         // the desktop's own theme is.
         let os = self.os_preferences();
         let prefs = Self::install_preferences(cx, os);
-        let ctx = self.context(&prefs);
+        let ctx = self.context(&prefs, window);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
         let inactive = theme.resolve(&inactive_ctx);

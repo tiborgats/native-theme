@@ -609,6 +609,21 @@ fn the_scroll_area_scrolls_inside_its_frame(cx: &mut TestAppContext) {
     );
 }
 
+/// The theme is resolved at the window's display scale
+/// (`ThemeContext::display_scale`), and again when that scale changes.
+#[gpui::test]
+fn the_theme_follows_the_windows_display_scale(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    for scale in [1.0_f32, 1.5, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        cx.run_until_parked();
+        draw(&mut cx);
+        let at = theme(&mut cx, &showcase).and_then(|r| r.context.display_scale);
+        assert_eq!(at, Some(scale), "resolved at {at:?} in a window at {scale}");
+    }
+}
+
 /// The Layout page's scroll area draws the connector's handle at rest
 /// under kde-breeze, in `scrollbar.thumb(UNFOCUSED_VIEW).fill`, inside its
 /// frame, at the top of the bar's strip.
