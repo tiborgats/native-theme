@@ -640,7 +640,9 @@ fn input_role(
 /// place of the body's: Qt lays a `QLineEdit`'s and a `QSpinBox`'s text at the font height, not
 /// the text line (kde-more.md K174, K253), so its height follows the field's line. Written as the
 /// base writes the body's (§6.15), the line less epaint's row of the cell's Body font, floored at
-/// `0.0`; the body's stays where no row is measured.
+/// `0.0`; a stated line that is not finite writes `0.0`, as the base style does for the body's,
+/// and is noted (`Note::ValueSanitised`). The body's spacing stays where the theme states no
+/// field line or no row is measured.
 fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
         return;
