@@ -133,7 +133,7 @@ pub(crate) struct OwnSegments {
     /// `segmented_control.segment_gap`: the space between neighbours,
     /// negative where they overlap.
     pub(crate) gap: f32,
-    /// By [`POSITIONS`], each by [`state_of_index`].
+    /// By [`POSITIONS`], each in the order of [`table_states`].
     pub(crate) states: [Vec<SegmentLook>; 4],
 }
 

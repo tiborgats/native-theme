@@ -35,7 +35,8 @@ pub(crate) fn row_states() -> Vec<(WidgetState, String)> {
     states
 }
 
-/// The homes of `sidebar.container` in the states of [`FRAME`].
+/// The homes of `sidebar.container` in the states of
+/// [`FRAME`](super::rows::FRAME).
 const FRAME_HOMES: [&str; 4] = [
     "sidebar.container(NONE)",
     "sidebar.container(HOVER)",

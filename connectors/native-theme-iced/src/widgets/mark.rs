@@ -2,7 +2,7 @@
 //! written as a small SVG from the theme's points (`marks`) and drawn by
 //! `svg::Renderer::draw_svg`, sharp at every scale on both renderers;
 //! [`mark`], [`expander_arrow`], and the number input's arrows
-//! ([`number_arrows`], feature `iced_aw`).
+//! (`number_arrows`, feature `iced_aw`).
 
 use std::fmt::Write as _;
 

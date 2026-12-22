@@ -242,7 +242,7 @@ pub(crate) struct ToggleLook {
     /// The radio button's dot's side.
     pub(crate) dot: f32,
     /// The check box's marks, on and mixed, where the theme states a shape
-    /// [`super::mark`] draws.
+    /// [`super::mark()`] draws.
     pub(crate) marks: [Option<Written>; 2],
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
@@ -583,7 +583,7 @@ fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// hovered (also while checked or mixed), pressed, focused and disabled;
 /// the box is `checkbox.indicator`'s least size, `checkbox.label_gap` from
 /// the label. The mark is `marks.check`, and `marks.mixed` while mixed, in
-/// `checkbox.checkmark`'s size, stroke and colour ([`super::mark`]); where
+/// `checkbox.checkmark`'s size, stroke and colour ([`super::mark()`]); where
 /// the theme states no shape, or one the mark cannot be drawn from, the
 /// mark is iced's own check glyph, and a mixed box has none: iced has no
 /// mark for it. The focus ring goes round the box where
