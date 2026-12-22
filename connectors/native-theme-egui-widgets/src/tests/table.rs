@@ -4212,11 +4212,13 @@ fn rows_in(
     Vec<egui::Shape>,
     egui::Rect,
 ) {
-    rows_shrunk(theme, direction, view, false)
+    let (titles, rows, shapes, seen) = rows_shrunk(theme, direction, view, false);
+    let shapes = shapes.into_iter().map(|(shape, _)| shape).collect();
+    (titles, rows, shapes, seen)
 }
 
 /// [`rows_in`], the table shrunk to its columns where `shrink` says so (`TableBuilder::auto_shrink`,
-/// egui_extras' default), else as wide as the view.
+/// egui_extras' default), else as wide as the view; each shape with the clip it is drawn in.
 fn rows_shrunk(
     theme: &NtTheme,
     direction: native_theme_egui::native_theme::Direction,
@@ -4225,7 +4227,7 @@ fn rows_shrunk(
 ) -> (
     [egui::Rect; 2],
     Vec<egui::Rect>,
-    Vec<egui::Shape>,
+    Vec<(egui::Shape, egui::Rect)>,
     egui::Rect,
 ) {
     let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
@@ -4277,7 +4279,19 @@ fn rows_shrunk(
             });
         }));
     }
-    let shapes = out.map(|out| flat(&out.shapes)).unwrap_or_default();
+    let shapes = out
+        .map(|out| {
+            out.shapes
+                .into_iter()
+                .flat_map(|clipped| {
+                    let clip = clipped.clip_rect;
+                    flat_shape(clipped.shape)
+                        .into_iter()
+                        .map(move |shape| (shape, clip))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     (titles, rows, shapes, seen)
 }
 
@@ -4521,7 +4535,8 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         let room = egui::Rangef::new(view.left() + line + left, view.right() - line - right);
         let mut fills = Vec::new();
         let mut lines = Vec::new();
-        for shape in &shapes {
+        // each with the clip it is drawn in
+        for (shape, clip) in &shapes {
             match shape {
                 // a row's fill is a row high; the view's own runs down the frame
                 egui::Shape::Rect(r)
@@ -4529,15 +4544,16 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
                         && r.rect.intersects(band)
                         && r.rect.height() < body.height() - 1.0 =>
                 {
-                    fills.push(r.rect.x_range());
+                    fills.push((r.rect.x_range(), clip.x_range()));
                 }
                 egui::Shape::LineSegment { points, .. }
                     if points[0].y == points[1].y && band.contains(points[0]) =>
                 {
-                    lines.push(egui::Rangef::new(
+                    let x = egui::Rangef::new(
                         points[0].x.min(points[1].x),
                         points[0].x.max(points[1].x),
-                    ));
+                    );
+                    lines.push((x, clip.x_range()));
                 }
                 _ => {}
             }
@@ -4545,7 +4561,7 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         let case = format!("{direction:?}, shrunk {shrink}");
         assert!(fills.len() >= 2, "{case}: the stripe and the highlight");
         assert!(!lines.is_empty(), "{case}: a line between two rows");
-        let across = fills.first().copied().ok_or("a fill")?;
+        let (across, _) = fills.first().copied().ok_or("a fill")?;
         if ends {
             assert!(
                 across.max < span.right() + 100.0,
@@ -4556,16 +4572,25 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
                 across.min <= span.left() - 100.0 || across.max >= span.right() + 100.0,
                 "{case}: {across:?} ends near the columns {span:?}"
             );
+            // no vertical bar beside three rows
+            assert!(
+                (across.max - room.max).abs() < 0.5,
+                "{case}: {across:?} {room:?}"
+            );
         }
         assert!(
             (across.min - room.min).abs() < 0.5,
             "{case}: {across:?} {room:?}"
         );
         assert!(across.max <= room.max + 0.5, "{case}: {across:?} {room:?}");
-        for x in fills.iter().chain(&lines) {
+        for (x, clip) in fills.iter().chain(&lines) {
             assert!(
                 (x.min - across.min).abs() < 0.5 && (x.max - across.max).abs() < 0.5,
                 "{case}: {x:?}, the rows {across:?}"
+            );
+            assert!(
+                clip.min <= across.min + 0.5 && clip.max >= across.max - 0.5,
+                "{case}: {x:?} cut to {clip:?}, the rows {across:?}"
             );
         }
     }
