@@ -948,6 +948,78 @@ fn escape_in_a_dialogs_text_field_closes_the_dialog_at_once(base: &mut TestAppCo
     }
 }
 
+/// K270: in a dialog the first Escape in a focused number field closes the
+/// dialog, after a change by typing, by Up or by the wheel, and the field
+/// keeps the number and the text the change left.
+#[gpui::test]
+fn escape_in_a_dialogs_number_field_closes_it_and_keeps_the_number(base: &mut TestAppContext) {
+    use super::number_field::{Change, NOTCH};
+    use gpui::{EntityInputHandler as _, Focusable as _};
+
+    for change in Change::ALL {
+        let mut app = base.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let state = cx
+            .update(|window, cx| cx.new(|cx| NumberFieldState::new(5.0, 0.0..=100.0, window, cx)));
+        let field = state.clone();
+        open(cx, move |dialog| {
+            dialog
+                .title("Title")
+                .child(
+                    div()
+                        .debug_selector(|| "number-field".into())
+                        .h(px(32.))
+                        .child(TextField::number_field(&field)),
+                )
+                .buttons(DialogButton::new("OK"), cancel())
+        });
+        settle(cx);
+        let input = cx.update(|_, cx| state.read(cx).input().clone());
+        cx.update(|window, cx| state.read(cx).focus_handle(cx).focus(window, cx));
+        settle(cx);
+        match change {
+            Change::Typed => {
+                cx.update(|_, cx| {
+                    let length = input.read(cx).value().len();
+                    input.update(cx, |input, cx| input.set_selected_range(0..length, cx));
+                });
+                for c in ["4", "2"] {
+                    cx.update(|window, cx| {
+                        input.update(cx, |input, cx| {
+                            input.replace_text_in_range(None, c, window, cx);
+                        });
+                    });
+                    cx.run_until_parked();
+                }
+            }
+            Change::Up => cx.simulate_keystrokes("up"),
+            Change::Wheel => {
+                let at = centre(bounds(cx, "number-field"));
+                cx.simulate_event(gpui::ScrollEvent {
+                    position: at,
+                    delta: NOTCH,
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::Pointer,
+                });
+            }
+        }
+        settle(cx);
+        let (text, value, _) = change.left();
+        let held = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| (input.read(cx).value().to_string(), state.read(cx).value()))
+        };
+        assert_eq!(held(cx), (text.clone(), value), "{change:?}: the change");
+        press(cx, "escape");
+        assert!(
+            !shown(cx, "native-dialog-0"),
+            "{change:?}: the first Escape leaves the dialog open"
+        );
+        assert_eq!(held(cx), (text, value), "{change:?}: after Escape");
+    }
+}
+
 /// A colour field in a dialog: Enter on its custom row asks for a colour and
 /// does not accept the dialog, whether the application opens something of
 /// its own elsewhere or another dialog over it, which the same press does

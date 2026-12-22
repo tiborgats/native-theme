@@ -348,6 +348,72 @@ fn escape_goes_on_and_the_field_keeps_its_text(cx: &mut TestAppContext) {
     assert!(f.focused(cx), "the field keeps the focus");
 }
 
+/// How a test changes a number field's value before Escape (K270).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Change {
+    /// 42 typed over the whole text.
+    Typed,
+    /// One Up key press.
+    Up,
+    /// One notch of the wheel up.
+    Wheel,
+}
+
+impl Change {
+    pub(super) const ALL: [Self; 3] = [Self::Typed, Self::Up, Self::Wheel];
+
+    /// The text, the number and the selection the change leaves in a field
+    /// holding 5 of 0 to 100 at a step of 1: typed, "42" with the caret
+    /// after it; stepped, "6", all of it selected.
+    pub(super) fn left(self) -> (String, f64, Range<usize>) {
+        match self {
+            Self::Typed => ("42".into(), 42.0, 2..2),
+            Self::Up | Self::Wheel => ("6".into(), 6.0, 0..1),
+        }
+    }
+}
+
+/// One notch of the wheel up, three lines (K243).
+pub(super) const NOTCH: gpui::ScrollDelta = gpui::ScrollDelta::Lines(gpui::point(0., 3.));
+
+/// K270: after a change by typing, by Up or by the wheel, Escape is the
+/// window's, once and again: the field keeps its number, its text, its
+/// selection or caret and the focus, and tells no change.
+#[gpui::test]
+fn escape_after_a_change_leaves_the_field_as_the_change_left_it(base: &mut TestAppContext) {
+    for change in Change::ALL {
+        let mut app = base.clone();
+        let (cx, f) = draw(&mut app, five_of_hundred, false);
+        match change {
+            Change::Typed => f.retyped(cx, "42"),
+            Change::Up => {
+                f.caret(cx, 1);
+                cx.simulate_keystrokes("up");
+                redraw(cx);
+            }
+            Change::Wheel => f.wheel(cx, NOTCH),
+        }
+        let left = change.left();
+        let state = |cx: &mut VisualTestContext| (f.text(cx), f.value(cx), f.selected(cx));
+        assert_eq!(state(cx), left, "{change:?}: the change");
+        let told = f.told.borrow().clone();
+        assert_eq!(told.last(), Some(&left.1), "{change:?}: the change told");
+        for presses in 1..=2 {
+            cx.simulate_keystrokes("escape");
+            redraw(cx);
+            let what = format!("{change:?}, after {presses} presses");
+            assert_eq!(
+                f.escapes.get(),
+                presses,
+                "{what}: the window has the Escape"
+            );
+            assert_eq!(state(cx), left, "{what}");
+            assert!(f.focused(cx), "{what}: the field keeps the focus");
+            assert_eq!(*f.told.borrow(), told, "{what}: Escape tells nothing");
+        }
+    }
+}
+
 /// kde-breeze states `input.wheel_steps` true: a notch steps, a part of
 /// one steps by none, selecting the number and putting it back for
 /// unfinished text, and the parts add up to a notch.

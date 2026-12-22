@@ -110,7 +110,10 @@ pub enum NumberFieldFault {
 /// Tab's, selects the number; a press in the text does not. An arrow is
 /// drawn disabled where the number stands at its end of the range, judged
 /// by the number the field holds, not by its text. Escape is the window's:
-/// the field keeps its text and the focus.
+/// the field keeps its number, its text, its selection and the focus, and
+/// in a dialog the first press closes it, as Qt's spin box ignores Escape
+/// (kde-more.md K270). A typed number is taken as it is typed, so the
+/// dialog's close keeps it.
 ///
 /// A number, range or step that is not finite, a separator that is a
 /// digit, a sign, `e` or `E`, and a decimal one that is white space, is

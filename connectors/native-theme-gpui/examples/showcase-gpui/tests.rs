@@ -19257,6 +19257,53 @@ fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
         );
     }
 }
+/// K270: the Basic page's number field leaves Escape to the window, as
+/// KDE's spin box does: after a typed number, one Escape and a second keep
+/// its text and its focus. It is the connector's number field under
+/// kde-breeze, and gpui-component's `NumberInput`, whose input hands Escape
+/// on too (gpui-base `input/base/state.rs`, `InputState::escape`), in a
+/// build without `widgets`.
+#[gpui::test]
+fn escape_leaves_the_basic_number_field_as_it_is(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let input = read(&mut cx, &showcase, |this, cx| {
+        this.basic_number_shown(cx).clone()
+    });
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            let length = input.value().len();
+            input.set_selected_range(0..length, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_input("17");
+    cx.run_until_parked();
+    draw(&mut cx);
+    let held = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let input = input.read(cx);
+            (
+                input.value().to_string(),
+                input.focus_handle(cx).is_focused(window),
+            )
+        })
+    };
+    assert_eq!(held(&mut cx), ("17".to_string(), true), "typed");
+    for presses in 1..=2 {
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(
+            held(&mut cx),
+            ("17".to_string(), true),
+            "after {presses} presses"
+        );
+    }
+}
+
 /// The number field a 0.8.0 theme draws -- `widgets::TextField::number`
 /// round gpui-base's NumberInput -- reports what it paints (M9-001): under
 /// kde-breeze light its fill is `input.field(NONE).fill`, the view colour
