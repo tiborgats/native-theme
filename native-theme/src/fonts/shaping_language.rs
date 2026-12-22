@@ -460,77 +460,83 @@ mod tests {
         }
     }
 
-    /// The sweep (`tests/fixtures/qt-shaping-language.txt`, from Qt's tables by the reviewer's
-    /// emulation of qlocale.cpp): every code Qt knows, alone, with each territory and each
-    /// script Qt knows, and Chinese's and Romanian's codes with each script and territory
-    /// together, give the fixture's tag; its other names too; and every other code of two or
-    /// three letters is the C locale, alone and with a territory.
+    /// The sweep (`tests/fixtures/qt-shaping-language.txt`, locale names and their tags only,
+    /// generated from CLDR v48.2 and the ISO 639-3 table through an emulation of the rules Qt
+    /// 6.12.1 applies, `kde-measure/shaping-language/cldr/gen_fixture.py`): every name it lists
+    /// gives its tag; every code it lists (a name of two or three lowercase letters), with each
+    /// territory and each script of [`TERRITORIES`] and [`SCRIPTS`], and Chinese's and
+    /// Romanian's codes with each script and territory together, gives the code's tag where the
+    /// name has no line of its own; and every other code of two or three letters is the C
+    /// locale, alone and with a territory.
     #[test]
     fn every_locale_gives_the_fixture_s_tag() {
         let fixture = include_str!("../../tests/fixtures/qt-shaping-language.txt");
-        let mut territories = Vec::new();
-        let mut scripts = Vec::new();
-        let mut fine = Vec::new();
-        let mut codes = Vec::new();
-        let mut named = std::collections::HashMap::new();
-        let mut names = Vec::new();
+        let mut listed = std::collections::HashMap::new();
         for line in fixture.lines().filter(|line| !line.starts_with('#')) {
-            let (head, rest) = line.split_once(' ').unwrap_or((line, ""));
-            let words: Vec<&str> = rest.split(' ').collect();
-            match head {
-                "territories" => territories = words,
-                "scripts" => scripts = words,
-                "fine" => fine = words,
-                "code" => codes.push((words[0], words[1])),
-                "name" => {
-                    named.insert(words[0], words[1]);
-                }
-                "names" => names.push((words[0], words[1])),
-                _ => panic!("an unknown line {line:?}"),
+            let pair = line.split_once(' ');
+            assert!(pair.is_some(), "{line:?}");
+            if let Some((name, tag)) = pair {
+                assert!(listed.insert(name, tag).is_none(), "{name:?} twice");
             }
         }
-        assert_eq!(territories.len(), TERRITORIES.len());
-        assert_eq!(scripts.len(), SCRIPTS.len());
+        let is_code = |name: &str| {
+            (2..=3).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_lowercase())
+        };
+        let fine = |code: &str| {
+            language_index(code)
+                .and_then(|index| LANGUAGES.get(index))
+                .map(language_code)
+                .is_some_and(|language| FINELY.iter().any(|finely| finely.language == language))
+        };
         let mut checked = 0_usize;
-        for (code, tag) in &codes {
-            let mut locales = vec![(*code).to_owned()];
-            locales.extend(
-                territories
-                    .iter()
-                    .map(|territory| format!("{code}_{territory}")),
-            );
-            locales.extend(scripts.iter().map(|script| format!("{code}_{script}")));
-            if fine.contains(code) {
-                for script in &scripts {
+        let mut fine_codes = Vec::new();
+        for (code, tag) in listed.iter().filter(|(name, _)| is_code(name)) {
+            let mut locales: Vec<String> = TERRITORIES
+                .iter()
+                .chain(SCRIPTS)
+                .map(|subtag| format!("{code}_{subtag}"))
+                .collect();
+            if fine(code) {
+                fine_codes.push(*code);
+                for script in SCRIPTS {
                     locales.extend(
-                        territories
+                        TERRITORIES
                             .iter()
                             .map(|territory| format!("{code}_{script}_{territory}")),
                     );
                 }
             }
             for locale in locales {
-                let expected = named.get(locale.as_str()).copied().unwrap_or(tag);
-                assert_eq!(of(&locale), expected, "{locale:?}");
+                let expected = listed.get(locale.as_str()).unwrap_or(tag);
+                assert_eq!(of(&locale), *expected, "{locale:?}");
                 checked += 1;
             }
         }
-        for (locale, tag) in &names {
+        for (locale, tag) in &listed {
             assert_eq!(of(locale), *tag, "{locale:?}");
+            checked += 1;
         }
-        let known: std::collections::HashSet<&str> = codes.iter().map(|(code, _)| *code).collect();
-        let letters = || b'a'..=b'z';
-        let two = letters().flat_map(|a| letters().map(move |b| [a, b].to_vec()));
-        let three = letters()
-            .flat_map(|a| letters().flat_map(move |b| letters().map(move |c| [a, b, c].to_vec())));
+        fine_codes.sort_unstable();
+        assert_eq!(fine_codes, ["chi", "mo", "ro", "ron", "rum", "zh", "zho"]);
+        let known: std::collections::HashSet<&str> = listed
+            .keys()
+            .copied()
+            .filter(|name| is_code(name))
+            .collect();
+        let letters = || 'a'..='z';
+        let two = letters().flat_map(|a| letters().map(move |b| [a, b].iter().collect()));
+        let three = letters().flat_map(|a| {
+            letters().flat_map(move |b| letters().map(move |c| [a, b, c].iter().collect()))
+        });
         for code in two.chain(three) {
-            let code = String::from_utf8(code).unwrap();
+            let code: String = code;
             if !known.contains(code.as_str()) {
                 assert_eq!(of(&code), C_LOCALE, "{code:?}");
                 assert_eq!(of(&format!("{code}_TW")), C_LOCALE, "{code:?}");
             }
         }
-        assert!(checked > 400_000, "{checked}");
+        // 555 codes with 405 subtags each, 7 with 37,466 pairs, and the 4,896 names listed
+        assert_eq!(checked, 491_933);
     }
 
     /// The process's language is read once.
