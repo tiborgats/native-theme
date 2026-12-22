@@ -271,9 +271,11 @@ let controls: Column<'_, Message> = column![
   the wheel, a part of a notch too, selects the number. Typing is checked as
   Qt's spin box checks it: white space typed at either end is dropped, and
   the decimal separator typed on the separator steps over it; text no
-  further typing makes a number of the range (a letter, an exponent, a space
-  inside, a sign the range has no room for, a number beyond its end, a digit
-  past the decimals) is refused; a number of the range is sent as it is
+  further typing makes a number of the range (a letter, an exponent in a
+  whole number or one with no digit yet, a space inside, a sign the range
+  has no room for, a number beyond its end, more characters after the
+  decimal separator than the decimals) is refused, a float reading an
+  exponent (`1e2`, pasted, is 100); a number of the range is sent as it is
   typed; other text stays in the field, changes nothing, and gives way to
   the last number at Enter or the loss of the focus. `decimal_separator`
   sets the separator shown and read, `.` where unset; `group_separator` the

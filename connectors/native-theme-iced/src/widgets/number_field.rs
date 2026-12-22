@@ -79,11 +79,12 @@ const WIDEST: usize = 18;
 /// Typing is checked as Qt's spin box checks it. White space typed at
 /// either end is dropped, and the decimal separator typed on the separator
 /// steps over it. Text that no further typing makes a number of the range
-/// (a letter, an exponent, a space inside, a `-` where the range has no
-/// number below zero, in a float none at or below zero, a `+` where it has
-/// none at or above zero, a number beyond the range's end on its side of
-/// zero, a digit past the decimals) is refused, and the field keeps its
-/// text; the group separator ([`Self::group_separator`]) is read where the
+/// (a letter, an exponent in a whole number or one with no digit yet, a
+/// space inside, a `-` where the range has no number below zero, in a float
+/// none at or below zero, a `+` where it has none at or above zero, a number
+/// beyond the range's end on its side of zero, more characters after the
+/// decimal separator than the decimals) is refused, and the field keeps its
+/// text; a float reads an exponent (`1e2`, pasted, is 100); the group separator ([`Self::group_separator`]) is read where the
 /// range reaches 1000 from zero. A number of the range is the value as soon
 /// as it is typed. Text that further typing can still make one stays in the
 /// field and changes nothing; Enter and the loss of the focus put the last

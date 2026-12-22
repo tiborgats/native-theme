@@ -295,8 +295,8 @@ impl<T: FieldNumber> Numbers<T> {
         let gap = |c: char| c.is_whitespace() || group(c);
         match text.split_once(d) {
             Some((_, after)) => {
-                let digits = after.chars().filter(char::is_ascii_digit).count();
-                if self.decimals.is_some_and(|most| digits > most) || after.chars().any(gap) {
+                let count = after.chars().count();
+                if self.decimals.is_some_and(|most| count > most) || after.chars().any(gap) {
                     return Reading::Refused;
                 }
             }
@@ -328,12 +328,18 @@ impl<T: FieldNumber> Numbers<T> {
         self.ranged(number)
     }
 
-    /// `text` read as a decimal number: an optional `+` or `-`, digits,
-    /// and the separator with digits after it, a digit at least.
+    /// `text` read as a decimal number, as Qt's `QLocale::toDouble` reads
+    /// one: an optional `+` or `-`, digits, and the separator with digits
+    /// after it, a digit at least; then an exponent where one is written,
+    /// `e` or `E`, an optional sign and a digit at least.
     fn decimal(&self, text: &str) -> Option<T> {
         let (negative, rest) = match text.strip_prefix(['+', '-']) {
             Some(rest) => (text.starts_with('-'), rest),
             None => (false, text),
+        };
+        let (rest, exponent) = match rest.split_once(['e', 'E']) {
+            Some((rest, exponent)) => (rest, Some(exponent)),
+            None => (rest, None),
         };
         let (whole, part) = match rest.split_once(self.separator) {
             Some((whole, part)) => (whole, Some(part)),
@@ -344,6 +350,10 @@ impl<T: FieldNumber> Numbers<T> {
         if !digits(whole) || !digits(fraction) || (whole.is_empty() && fraction.is_empty()) {
             return None;
         }
+        let power = exponent.map(|exponent| exponent.strip_prefix(['+', '-']).unwrap_or(exponent));
+        if power.is_some_and(|power| power.is_empty() || !digits(power)) {
+            return None;
+        }
         let mut written = String::with_capacity(text.len());
         if negative {
             written.push('-');
@@ -352,6 +362,10 @@ impl<T: FieldNumber> Numbers<T> {
         if part.is_some() {
             written.push('.');
             written.push_str(fraction);
+        }
+        if let Some(exponent) = exponent {
+            written.push('e');
+            written.push_str(exponent);
         }
         written.parse::<T>().ok().filter(|n| n.is_finite())
     }
@@ -591,6 +605,34 @@ mod tests {
         let comma = Numbers::new((0.0_f64, 10.0), 1.0, Some(2), ',');
         assert_eq!(comma.tidied("1,,5", 2), ("1,5".to_owned(), 2));
         assert_eq!(whole.tidied("1..5", 2), ("1..5".to_owned(), 2));
+    }
+
+    /// A float reads an exponent, as Qt's `QLocale::toDouble` does: a
+    /// pasted `1e2` in a range holding 100 is 100, `1E+2` and `+1e2` too;
+    /// typed key by key it is refused at `1e`, which no rule keeps
+    /// unfinished, as are `1e+` and `e2`, and so is a number beyond the
+    /// range (`1e5`). Every character after the decimal separator counts
+    /// against the decimals: `1.5e2` (three) is refused with one or two, 150
+    /// with three; `1.e2` (two) is refused with one, 100 with two;
+    /// `2.5e-1` (four) is 0.25 with four. Whole numbers read none.
+    #[test]
+    fn a_float_reads_an_exponent() {
+        let numbers = Numbers::new((0.0_f64, 1000.0), 1.0, Some(1), '.');
+        for (text, number) in [("1e2", 100.0), ("1E+2", 100.0), ("+1e2", 100.0)] {
+            assert_eq!(numbers.read(text), Reading::Number(number), "{text:?}");
+        }
+        for text in ["1e", "1e+", "e2", "1e2.5", "1e2e1", "1.5e2", "1e5", "1.e2"] {
+            assert_eq!(numbers.read(text), Reading::Refused, "{text:?}");
+        }
+        let two = Numbers::new((0.0_f64, 1000.0), 1.0, Some(2), '.');
+        assert_eq!(two.read("1.5e2"), Reading::Refused);
+        assert_eq!(two.read("1.e2"), Reading::Number(100.0));
+        let three = Numbers::new((0.0_f64, 1000.0), 1.0, Some(3), '.');
+        assert_eq!(three.read("1.5e2"), Reading::Number(150.0));
+        let four = Numbers::new((0.0_f64, 1000.0), 1.0, Some(4), '.');
+        assert_eq!(four.read("2.5e-1"), Reading::Number(0.25));
+        let whole = Numbers::new((0, 1000), 1, None, '.');
+        assert_eq!(whole.read("1e2"), Reading::Refused);
     }
 
     /// The caret counts graphemes, as iced's text input does: "e" with a
