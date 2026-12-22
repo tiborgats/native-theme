@@ -1580,3 +1580,33 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(nodes.borrow().get(..2), Some(&[None, Some(false)][..]));
 }
+
+/// A push button lays the margin of its own variant's resting body round
+/// its frame: under kde-breeze with a rule that gives the primary button 3
+/// a side, its box at the least width is 4 wider than a standard button's,
+/// whose body keeps kde-breeze's 1 (the row stretches both to one height).
+#[gpui::test]
+fn a_buttons_margin_is_its_variants(cx: &mut TestAppContext) {
+    use native_theme::{ButtonRule, Edges, PartPatch, ThemePatch};
+    let cx = one_button_in(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| {
+            r.apply_patch(
+                &ThemePatch::new().button(
+                    ButtonRule::new()
+                        .variant(ButtonVariant::Primary)
+                        .body(PartPatch::new().margin(Edges::all(3.0))),
+                ),
+            );
+        },
+        || Button::new("b").variant(ButtonVariant::Primary).label("B"),
+    );
+    let (primary, standard) = (bounds(cx, "b"), bounds(cx, "other"));
+    assert_eq!(
+        primary.size.width - standard.size.width,
+        px(4.),
+        "the primary button's box against the standard one's: {primary:?}, {standard:?}"
+    );
+}

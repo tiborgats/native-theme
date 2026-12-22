@@ -1323,27 +1323,6 @@ pub(crate) fn combo_field_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
     )
 }
 
-/// The room round a push button's frame inside its box, top, right,
-/// bottom, left: `button.body(NONE).margin`, 0 on a side unstated, as Breeze
-/// draws a push button's frame 1 inside the box Qt lays (kde-more.md K180,
-/// K261, K262).
-///
-/// # Errors
-///
-/// [`Unmapped`], naming the side, where the theme states a side that is
-/// not a finite length of 0 or more.
-pub(crate) fn button_body_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
-    super::margin_of(
-        &r.button.body(WidgetState::NONE),
-        [
-            "button.body(NONE).margin.top",
-            "button.body(NONE).margin.right",
-            "button.body(NONE).margin.bottom",
-            "button.body(NONE).margin.left",
-        ],
-    )
-}
-
 /// [`combo_field_margin`], `None` on a side unstated: for
 /// [`super::geometry::select`] and [`super::geometry::combobox`], which set
 /// the stated sides alone.
@@ -1363,12 +1342,16 @@ fn combo_field_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
     )
 }
 
-/// [`button_body_margin`], `None` on a side unstated: for
-/// [`super::geometry::button`], which sets the stated sides alone.
+/// The room round a push button's frame inside its box, top, right,
+/// bottom, left: `button.body(NONE).margin`, `None` on a side unstated, as
+/// Breeze draws a push button's frame 1 inside the box Qt lays (kde-more.md
+/// K180, K261, K262); for [`super::geometry::button`], which sets the
+/// stated sides alone.
 ///
 /// # Errors
 ///
-/// As [`button_body_margin`].
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
 fn button_body_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
     super::stated_margin_of(
         &r.button.body(WidgetState::NONE),

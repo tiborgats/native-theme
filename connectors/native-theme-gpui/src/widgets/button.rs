@@ -306,26 +306,25 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
     }
 }
 
-/// A toolbar's button's room round its box, `toolbar.button(NONE).margin`,
-/// top, right, bottom, left, 0 on a side the theme leaves unstated: part of
-/// the button, as Qt counts a tool button's margin in its size
-/// (kde-more.md K149).
-///
-/// # Errors
-///
-/// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
-/// side that is not a finite length of 0 or more.
-fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
-    crate::mapping::margin_of(
-        &r.toolbar.button(WidgetState::NONE),
-        [
-            "toolbar.button(NONE).margin.top",
-            "toolbar.button(NONE).margin.right",
-            "toolbar.button(NONE).margin.bottom",
-            "toolbar.button(NONE).margin.left",
-        ],
-    )
-}
+/// Where a toolbar's button's room round its box is stated,
+/// `toolbar.button`'s margin, top, right, bottom, left: part of the button,
+/// as Qt counts a tool button's margin in its size (kde-more.md K149).
+const TOOL_MARGIN_HOMES: [&str; 4] = [
+    "toolbar.button(NONE).margin.top",
+    "toolbar.button(NONE).margin.right",
+    "toolbar.button(NONE).margin.bottom",
+    "toolbar.button(NONE).margin.left",
+];
+
+/// Where a push button's room round its frame is stated, `button.body`'s
+/// margin, top, right, bottom, left: Breeze draws the frame 1 inside the
+/// box Qt lays (kde-more.md K180, K261, K262).
+const BODY_MARGIN_HOMES: [&str; 4] = [
+    "button.body(NONE).margin.top",
+    "button.body(NONE).margin.right",
+    "button.body(NONE).margin.bottom",
+    "button.body(NONE).margin.left",
+];
 
 /// The room a toolbar's button keeps beside its label `text` shown alone,
 /// `count` advances of the space of its font `font` (`style`'s), and the
@@ -823,10 +822,12 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
+        // The resting part's margin, of the button's variant and its lasting
+        // states, as its padding and least size.
         let margin = match (toolbar, self.bare) {
-            (true, false) => tool_margin(r),
+            (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES),
             (true, true) => Ok([0.0; 4]),
-            (false, _) => crate::mapping::builders::button_body_margin(r),
+            (false, _) => crate::mapping::margin_of(&rest, BODY_MARGIN_HOMES),
         };
         let Ok([margin_top, margin_right, margin_bottom, margin_left]) = margin else {
             return Err(self.fallback(menu));
