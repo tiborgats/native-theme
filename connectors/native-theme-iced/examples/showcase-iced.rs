@@ -20958,6 +20958,23 @@ fn table_info(state: &State) -> String {
     )
 }
 
+/// Where the Layout table's header titles stand: where `list.header_align`
+/// has them, at the leading padding where unstated, as `widgets::Table`'s
+/// do, leading and trailing by the context's direction.
+fn layout_head_align(r: &native_theme::ResolvedTheme) -> iced::alignment::Horizontal {
+    use iced::alignment::Horizontal;
+    let (leading, trailing) = if r.context.direction == native_theme::Direction::Rtl {
+        (Horizontal::Right, Horizontal::Left)
+    } else {
+        (Horizontal::Left, Horizontal::Right)
+    };
+    match r.list.header_align {
+        Some(native_theme::TitleAlign::Center) => Horizontal::Center,
+        Some(native_theme::TitleAlign::End) => trailing,
+        _ => leading,
+    }
+}
+
 /// Grid, PaneGrid and Table: the three `iced_widget` modules that arrange
 /// other widgets rather than paint a control.
 fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
@@ -21236,12 +21253,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let (header_label, item_label) = (&header_label, &item_label);
     let head_ink = native_theme_iced::text_color_of(header_label);
     let head_fill = drawn_fill(&next.list.header(WidgetState::NONE));
-    // A title stands where `list.header_align` has it, at the leading
-    // padding where unstated, as the Basic table's does.
-    let head_align = match next.list.header_align {
-        Some(native_theme::TitleAlign::Center) => iced::alignment::Horizontal::Center,
-        _ => iced::alignment::Horizontal::Left,
-    };
+    let head_align = layout_head_align(next);
     let row_height = layout_row_height(next, cell_pad);
     let header_cell = |title: &'static str, width: f32| -> Element<'_, Message> {
         container(TextLine::new(next, header_label, title).color_maybe(head_ink))
@@ -32763,6 +32775,31 @@ mod tests {
                 info.lines().any(|line| line.trim().starts_with(&row)),
                 "{preset} (dark: {dark}): the Table info gives no \"{row}\":\n{info}"
             );
+        }
+    }
+
+    /// The Layout table's header titles stand as `widgets::Table`'s: at the
+    /// leading edge where `list.header_align` is unstated or `Start`, at the
+    /// trailing one for `End`, centred for `Center`, in both directions.
+    #[test]
+    fn the_layout_tables_titles_follow_the_header_alignment() {
+        use iced::alignment::Horizontal;
+        use native_theme::{Direction, TitleAlign};
+        for (direction, leading, trailing) in [
+            (Direction::Ltr, Horizontal::Left, Horizontal::Right),
+            (Direction::Rtl, Horizontal::Right, Horizontal::Left),
+        ] {
+            let mut r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                .resolve(&native_theme::ThemeContext::light().with_direction(direction));
+            for (align, want) in [
+                (None, leading),
+                (Some(TitleAlign::Start), leading),
+                (Some(TitleAlign::Center), Horizontal::Center),
+                (Some(TitleAlign::End), trailing),
+            ] {
+                r.list.header_align = align;
+                assert_eq!(layout_head_align(&r), want, "{direction:?}, {align:?}");
+            }
         }
     }
 
