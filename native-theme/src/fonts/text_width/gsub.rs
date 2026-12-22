@@ -14,8 +14,13 @@
 //! every glyph reached, contexts ignored). Data this cannot read, a coverage that is not in
 //! order, an extension of mixed or extended types and feature variations make the table
 //! unreadable here (`None`).
+//!
+//! The work is bounded by the table's size. A lookup or a subtable named more than once is
+//! read once, but what it holds is counted each time it is named, as the closures walk it each
+//! time, against a budget of HarfBuzz's own allowance for the work of reading a table of that
+//! size ([`budget`]); a table that asks for more does not read here (`None`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// HarfBuzz's limit on the scripts one feature collection visits (`HB_MAX_SCRIPTS`).
 const MAX_SCRIPTS: u32 = 500;
@@ -41,6 +46,12 @@ const SINGLE_DELTA_MASK: usize = 0xFFFF;
 const NO_REQUIRED_FEATURE: u16 = 0xFFFF;
 /// The lookup flag of a lookup followed by a mark filtering set.
 const USE_MARK_FILTERING_SET: u16 = 0x0010;
+/// HarfBuzz's allowance for the work of checking a table, per byte of it, at least, and at most
+/// (`HB_SANITIZE_MAX_OPS_FACTOR`, `HB_SANITIZE_MAX_OPS_MIN`, `HB_SANITIZE_MAX_OPS_MAX`,
+/// HarfBuzz 15.2.0 `hb-sanitize.hh`, `hb_sanitize_context_t::start_processing`).
+const OPS_PER_BYTE: u64 = 64;
+const OPS_MIN: u64 = 16_384;
+const OPS_MAX: u64 = 0x3FFF_FFFF;
 
 // Lookup types.
 const SINGLE: u16 = 1;
@@ -54,6 +65,14 @@ const REVERSE_CHAIN: u16 = 8;
 
 /// A ligature: its components after the first, and its glyph.
 type Ligature = (Vec<u16>, u16);
+
+/// What reaching a glyph leads to: a glyph a substitution gives for it, or a ligature it is a
+/// component of (by its index).
+#[derive(Clone, Copy, Debug)]
+enum Edge {
+    Glyph(u16),
+    Ligature(usize),
+}
 
 /// One substitution subtable, as the glyphs it takes and gives.
 #[derive(Debug)]
@@ -74,14 +93,36 @@ enum Subtable {
     Reverse(Vec<(u16, u16)>),
 }
 
-/// One lookup, with the bounds of the work HarfBuzz's closure does on it.
-#[derive(Debug, Default)]
-struct Lookup {
-    subtables: Vec<Subtable>,
-    /// A contextual lookup (types 5 and 6), which recurses into `nested`.
+/// One subtable as read, kept once however often it is named.
+#[derive(Debug)]
+struct Part {
+    /// Its substitutions; `None` for a contextual subtable and one HarfBuzz does not read.
+    subtable: Option<Subtable>,
+    /// A contextual subtable (types 5 and 6), which recurses into `nested`.
     contextual: bool,
     /// The lookups its rules name.
     nested: Vec<u16>,
+    /// The lookup records of its rules, each rule set counted as often as it is named.
+    records: u64,
+    /// The most budget one visit of it spends in HarfBuzz's closure.
+    walk: u64,
+    /// The most glyphs it outputs.
+    outputs: u64,
+    /// What reading it took of this reader's budget, taken again each time it is named.
+    cost: u64,
+}
+
+/// One lookup, with the bounds of the work HarfBuzz's closure does on it.
+#[derive(Debug, Default)]
+struct Lookup {
+    /// Its subtables of substitutions ([`Gsub::parts`]), each once: a subtable named twice in
+    /// one lookup outputs the same glyphs twice in one visit, and their order does not change
+    /// what one visit outputs.
+    parts: BTreeSet<usize>,
+    /// A contextual lookup, which recurses into `nested`.
+    contextual: bool,
+    /// The lookups its rules name.
+    nested: BTreeSet<u16>,
     /// The lookup records of its rules, each rule set counted as often as it is named: the
     /// most recursions one visit makes.
     records: u64,
@@ -89,6 +130,8 @@ struct Lookup {
     walk: u64,
     /// The most glyphs it outputs.
     outputs: u64,
+    /// What one naming of it takes of this reader's budget.
+    cost: u64,
 }
 
 /// A face's `GSUB` table.
@@ -97,8 +140,19 @@ pub(super) struct Gsub<'a> {
     data: &'a [u8],
     scripts: usize,
     features: usize,
-    lookups: Vec<Lookup>,
+    /// Each lookup of the lookup list, as an index into `read`; `None` for a null offset.
+    lookups: Vec<Option<usize>>,
+    /// The lookups read, each once.
+    read: Vec<Lookup>,
+    /// The subtables read, each once.
+    parts: Vec<Part>,
     glyphs: usize,
+    /// What is left of the budget.
+    budget: u64,
+    /// The lookups read, by their offset.
+    read_at: BTreeMap<usize, usize>,
+    /// The subtables read, by their lookup type and offset.
+    parts_at: BTreeMap<(u16, usize), usize>,
 }
 
 /// What one feature collection has visited, with HarfBuzz's counts.
@@ -115,7 +169,8 @@ struct Collection {
 }
 
 impl<'a> Gsub<'a> {
-    /// The table `data` of a face of `glyphs` glyphs; `None` where it does not read.
+    /// The table `data` of a face of `glyphs` glyphs; `None` where it does not read or asks for
+    /// more work than its [`budget`].
     pub(super) fn parse(data: &'a [u8], glyphs: u16) -> Option<Self> {
         let major = u16_at(data, 0)?;
         let minor = u16_at(data, 2)?;
@@ -130,18 +185,87 @@ impl<'a> Gsub<'a> {
             scripts: usize::from(u16_at(data, 4)?),
             features: usize::from(u16_at(data, 6)?),
             lookups: Vec::new(),
+            read: Vec::new(),
+            parts: Vec::new(),
             glyphs: usize::from(glyphs),
+            budget: budget(data.len()),
+            read_at: BTreeMap::new(),
+            parts_at: BTreeMap::new(),
         };
         let list = usize::from(u16_at(data, 8)?);
         let count = u16_at(data, list)?;
         for index in 0..count {
             let lookup = match gsub.link(list, record(list, 2, index)?)? {
-                Some(at) => gsub.lookup(at)?,
-                None => Lookup::default(),
+                Some(at) => Some(gsub.named_lookup(at)?),
+                None => None,
             };
             gsub.lookups.push(lookup);
         }
         Some(gsub)
+    }
+
+    /// Lookup `index` of the lookup list; `None` past it or for a null offset.
+    fn lookup_of(&self, index: u16) -> Option<&Lookup> {
+        let read = (*self.lookups.get(usize::from(index))?)?;
+        self.read.get(read)
+    }
+
+    /// Takes `cost` of the budget; `None` where less is left.
+    fn spend(&mut self, cost: u64) -> Option<()> {
+        self.budget = self.budget.checked_sub(cost)?;
+        Some(())
+    }
+
+    /// The lookup at `at` as the lookup list names it: read the first time, its cost taken again
+    /// each time after.
+    fn named_lookup(&mut self, at: usize) -> Option<usize> {
+        // the naming itself
+        self.spend(1)?;
+        if let Some(&read) = self.read_at.get(&at) {
+            let cost = self.read.get(read)?.cost;
+            self.spend(cost)?;
+            return Some(read);
+        }
+        let before = self.budget;
+        let mut lookup = self.lookup(at)?;
+        lookup.cost = before.checked_sub(self.budget)?;
+        let read = self.read.len();
+        self.read.push(lookup);
+        self.read_at.insert(at, read);
+        Some(read)
+    }
+
+    /// The subtable at `at` of lookup type `kind` as `lookup` names it: read the first time, its
+    /// cost taken again each time after; its bounds added to the lookup's each time.
+    fn named_subtable(&mut self, lookup: &mut Lookup, kind: u16, at: usize) -> Option<()> {
+        // the naming itself
+        self.spend(1)?;
+        let part = match self.parts_at.get(&(kind, at)) {
+            Some(&part) => {
+                let cost = self.parts.get(part)?.cost;
+                self.spend(cost)?;
+                part
+            }
+            None => {
+                let before = self.budget;
+                let mut part = self.subtable(kind, at)?;
+                part.cost = before.checked_sub(self.budget)?;
+                let index = self.parts.len();
+                self.parts.push(part);
+                self.parts_at.insert((kind, at), index);
+                index
+            }
+        };
+        let read = self.parts.get(part)?;
+        lookup.contextual |= read.contextual;
+        lookup.nested.extend(read.nested.iter().copied());
+        lookup.records = lookup.records.saturating_add(read.records);
+        lookup.walk = lookup.walk.saturating_add(read.walk);
+        lookup.outputs = lookup.outputs.saturating_add(read.outputs);
+        if read.subtable.is_some() {
+            lookup.parts.insert(part);
+        }
+        Some(())
     }
 
     /// The lookups of the features under the first of `scripts` found and each after it, in
@@ -169,19 +293,22 @@ impl<'a> Gsub<'a> {
                 self.collect_script(&mut collection, script)?;
             }
         }
-        let mut lookups = BTreeSet::new();
         let count = u16_at(self.data, self.features)?;
+        // each feature table once, however many records name it
+        let mut tables = BTreeSet::new();
         for &index in &collection.features {
             if index >= count {
                 continue;
             }
-            let Some(feature) = self.link(
+            if let Some(feature) = self.link(
                 self.features,
                 record(self.features, 6, index)?.checked_add(4)?,
-            )?
-            else {
-                continue;
-            };
+            )? {
+                tables.insert(feature);
+            }
+        }
+        let mut lookups = BTreeSet::new();
+        for feature in tables {
             let indices = u16_at(self.data, feature.checked_add(2)?)?;
             for i in 0..indices {
                 lookups.insert(u16_at(self.data, record(feature, 2, i)?.checked_add(2)?)?);
@@ -200,14 +327,14 @@ impl<'a> Gsub<'a> {
         for _ in 0..CLOSURE_ROUNDS {
             let mut grew = false;
             for &index in lookups {
-                let Some(lookup) = self.lookups.get(usize::from(index)) else {
+                let Some(lookup) = self.lookup_of(index) else {
                     continue;
                 };
                 if lookup.contextual {
                     continue;
                 }
                 let mut output = Vec::new();
-                for subtable in &lookup.subtables {
+                for subtable in self.substitutions(lookup) {
                     match subtable {
                         Subtable::Single {
                             refusable: true, ..
@@ -231,31 +358,92 @@ impl<'a> Gsub<'a> {
     }
 
     /// The glyphs the closure of `lookups` from `seed` reaches at most: every substitution of
-    /// every lookup they and their rules name, applied until nothing grows.
+    /// every lookup they and their rules name, applied until nothing grows. Found glyph by
+    /// glyph, each glyph reached taking the substitutions of its own once, so the work is that
+    /// of the substitutions and the glyphs once, however long a chain of them runs.
     pub(super) fn reached_at_most(&self, lookups: &BTreeSet<u16>, seed: &[bool]) -> Vec<bool> {
-        let reachable = self.reachable(lookups);
-        let mut glyphs = seed.to_vec();
-        loop {
-            let mut grew = false;
-            for &index in &reachable {
-                let Some(lookup) = self.lookups.get(usize::from(index)) else {
-                    continue;
-                };
-                let mut output = Vec::new();
-                for subtable in &lookup.subtables {
-                    outputs(subtable, &glyphs, &mut output);
+        // the distinct subtables of every lookup reachable
+        let mut parts = BTreeSet::new();
+        for index in self.reachable(lookups) {
+            if let Some(lookup) = self.lookup_of(index) {
+                parts.extend(lookup.parts.iter().copied());
+            }
+        }
+        // each glyph's substitutions: the glyph it gives, or a ligature it is a component of
+        let mut edges: Vec<(u16, Edge)> = Vec::new();
+        let mut ligatures: Vec<(usize, u16)> = Vec::new();
+        for part in parts {
+            let Some(subtable) = self.parts.get(part).and_then(|part| part.subtable.as_ref())
+            else {
+                continue;
+            };
+            match subtable {
+                Subtable::Single { pairs, .. } | Subtable::Reverse(pairs) => {
+                    edges.extend(
+                        pairs
+                            .iter()
+                            .map(|&(input, output)| (input, Edge::Glyph(output))),
+                    );
                 }
-                for glyph in output {
-                    if let Some(slot) = glyphs.get_mut(usize::from(glyph)) {
-                        grew |= !*slot;
-                        *slot = true;
+                Subtable::Many(sets) => {
+                    for (input, set) in sets {
+                        edges.extend(set.iter().map(|&output| (*input, Edge::Glyph(output))));
+                    }
+                }
+                Subtable::Ligatures(sets) => {
+                    for (first, set) in sets {
+                        for (rest, ligature) in set {
+                            let components: BTreeSet<u16> =
+                                rest.iter().copied().chain([*first]).collect();
+                            let index = ligatures.len();
+                            ligatures.push((components.len(), *ligature));
+                            edges.extend(
+                                components
+                                    .into_iter()
+                                    .map(|component| (component, Edge::Ligature(index))),
+                            );
+                        }
                     }
                 }
             }
-            if !grew {
-                return glyphs;
+        }
+        edges.sort_unstable_by_key(|&(input, _)| input);
+
+        /// Marks `glyph` reached, to be followed, unless it is already or past the face's.
+        fn reach(glyph: u16, glyphs: &mut [bool], pending: &mut Vec<u16>) {
+            if let Some(slot) = glyphs.get_mut(usize::from(glyph))
+                && !*slot
+            {
+                *slot = true;
+                pending.push(glyph);
             }
         }
+        let mut glyphs = vec![false; seed.len()];
+        let mut pending = Vec::new();
+        for (glyph, &seeded) in (0..=u16::MAX).zip(seed) {
+            if seeded {
+                reach(glyph, &mut glyphs, &mut pending);
+            }
+        }
+        while let Some(glyph) = pending.pop() {
+            let from = edges.partition_point(|&(input, _)| input < glyph);
+            let to = edges.partition_point(|&(input, _)| input <= glyph);
+            for &(_, edge) in edges.get(from..to).unwrap_or_default() {
+                match edge {
+                    Edge::Glyph(output) => reach(output, &mut glyphs, &mut pending),
+                    Edge::Ligature(index) => {
+                        let Some((missing, ligature)) = ligatures.get_mut(index) else {
+                            continue;
+                        };
+                        *missing = missing.saturating_sub(1);
+                        if *missing == 0 {
+                            reach(*ligature, &mut glyphs, &mut pending);
+                        }
+                    }
+                }
+            }
+        }
+        glyphs
     }
 
     /// Every glyph `lookups` and the lookups their rules name can output, whatever their
@@ -263,11 +451,11 @@ impl<'a> Gsub<'a> {
     pub(super) fn outputs_at_most(&self, lookups: &BTreeSet<u16>) -> Vec<bool> {
         let mut glyphs = vec![false; self.glyphs];
         for index in self.reachable(lookups) {
-            let Some(lookup) = self.lookups.get(usize::from(index)) else {
+            let Some(lookup) = self.lookup_of(index) else {
                 continue;
             };
             let mut output = Vec::new();
-            for subtable in &lookup.subtables {
+            for subtable in self.substitutions(lookup) {
                 all_outputs(subtable, &mut output);
             }
             for glyph in output {
@@ -279,12 +467,20 @@ impl<'a> Gsub<'a> {
         glyphs
     }
 
+    /// The substitutions of `lookup`'s subtables.
+    fn substitutions<'s>(&'s self, lookup: &'s Lookup) -> impl Iterator<Item = &'s Subtable> {
+        lookup
+            .parts
+            .iter()
+            .filter_map(|&part| self.parts.get(part)?.subtable.as_ref())
+    }
+
     /// `lookups` and every lookup their rules name, and theirs.
     fn reachable(&self, lookups: &BTreeSet<u16>) -> BTreeSet<u16> {
         let mut reachable = lookups.clone();
         let mut pending: Vec<u16> = lookups.iter().copied().collect();
         while let Some(index) = pending.pop() {
-            let Some(lookup) = self.lookups.get(usize::from(index)) else {
+            let Some(lookup) = self.lookup_of(index) else {
                 continue;
             };
             for &nested in &lookup.nested {
@@ -307,7 +503,7 @@ impl<'a> Gsub<'a> {
         let glyphs = u64::try_from(self.glyphs).unwrap_or(u64::MAX);
         let mut round: u64 = 0;
         for &index in lookups {
-            let Some(lookup) = self.lookups.get(usize::from(index)) else {
+            let Some(lookup) = self.lookup_of(index) else {
                 continue;
             };
             round = round.saturating_add(lookup.walk);
@@ -316,7 +512,7 @@ impl<'a> Gsub<'a> {
             }
             let (mut walk, mut output) = (0_u64, 0_u64);
             for &nested in &lookup.nested {
-                let Some(nested) = self.lookups.get(usize::from(nested)) else {
+                let Some(nested) = self.lookup_of(nested) else {
                     continue;
                 };
                 if nested.contextual {
@@ -420,7 +616,7 @@ impl<'a> Gsub<'a> {
     }
 
     /// The lookup at `at`.
-    fn lookup(&self, at: usize) -> Option<Lookup> {
+    fn lookup(&mut self, at: usize) -> Option<Lookup> {
         let kind = u16_at(self.data, at)?;
         let flag = u16_at(self.data, at.checked_add(2)?)?;
         let count = u16_at(self.data, at.checked_add(4)?)?;
@@ -451,15 +647,24 @@ impl<'a> Gsub<'a> {
             } else {
                 (kind, subtable)
             };
-            self.subtable(&mut lookup, kind, subtable)?;
+            self.named_subtable(&mut lookup, kind, subtable)?;
         }
         Some(lookup)
     }
 
-    /// Reads the subtable at `at` of lookup type `kind` into `lookup`.
-    fn subtable(&self, lookup: &mut Lookup, kind: u16, at: usize) -> Option<()> {
+    /// Reads the subtable at `at` of lookup type `kind`.
+    fn subtable(&mut self, kind: u16, at: usize) -> Option<Part> {
         let format = u16_at(self.data, at)?;
         let mut walk = Walk::default();
+        let mut part = Part {
+            subtable: None,
+            contextual: false,
+            nested: Vec::new(),
+            records: 0,
+            walk: 0,
+            outputs: 0,
+            cost: 0,
+        };
         let subtable = match (kind, format) {
             (SINGLE, 1) => {
                 let coverage = self.coverage(at, 2, &mut walk)?;
@@ -522,8 +727,8 @@ impl<'a> Gsub<'a> {
                 Some(Subtable::Ligatures(ligatures))
             }
             (CONTEXT | CHAIN_CONTEXT, 1..=3) => {
-                lookup.contextual = true;
-                self.context(lookup, kind == CHAIN_CONTEXT, format, at, &mut walk)?;
+                part.contextual = true;
+                self.context(&mut part, kind == CHAIN_CONTEXT, format, at, &mut walk)?;
                 None
             }
             (REVERSE_CHAIN, 1) => {
@@ -547,27 +752,23 @@ impl<'a> Gsub<'a> {
             _ => None,
         };
         let glyphs = u64::try_from(self.glyphs).ok()?;
-        lookup.walk = lookup
-            .walk
-            .saturating_add(2)
+        part.walk = 2_u64
             .saturating_add(glyphs)
             .saturating_add(walk.records.saturating_mul(3));
-        if let Some(subtable) = subtable {
+        if let Some(subtable) = &subtable {
             let mut output = Vec::new();
-            all_outputs(&subtable, &mut output);
-            lookup.outputs = lookup
-                .outputs
-                .saturating_add(u64::try_from(output.len()).ok()?);
-            lookup.subtables.push(subtable);
+            all_outputs(subtable, &mut output);
+            part.outputs = u64::try_from(output.len()).ok()?;
         }
-        Some(())
+        part.subtable = subtable;
+        Some(part)
     }
 
     /// Reads a contextual subtable (`chain` for type 6) of `format` at `at`: the lookups its
     /// rules name, and its records and walk.
     fn context(
-        &self,
-        lookup: &mut Lookup,
+        &mut self,
+        part: &mut Part,
         chain: bool,
         format: u16,
         at: usize,
@@ -593,7 +794,7 @@ impl<'a> Gsub<'a> {
                 };
                 for set in self.offsets(at, sets_at, walk)?.into_iter().flatten() {
                     for rule in self.offsets(set, 0, walk)?.into_iter().flatten() {
-                        self.rule(lookup, chain, rule, walk)?;
+                        self.rule(part, chain, rule, walk)?;
                     }
                 }
             }
@@ -608,11 +809,11 @@ impl<'a> Gsub<'a> {
                             self.coverage_at(coverage, walk)?;
                         }
                     }
-                    self.records(lookup, position, walk)?;
+                    self.records(part, position, walk)?;
                 } else {
                     let count = u16_at(self.data, position)?;
                     let records = u16_at(self.data, position.checked_add(2)?)?;
-                    walk.add(u64::from(count).saturating_add(u64::from(records)));
+                    self.walked(walk, u64::from(count).saturating_add(u64::from(records)))?;
                     let coverages_at = position.checked_add(4)?;
                     for i in 0..count {
                         let at_offset = coverages_at.checked_add(usize::from(i).checked_mul(2)?)?;
@@ -622,7 +823,7 @@ impl<'a> Gsub<'a> {
                     }
                     let records_at =
                         coverages_at.checked_add(usize::from(count).checked_mul(2)?)?;
-                    self.lookup_records(lookup, records_at, records, walk)?;
+                    self.lookup_records(part, records_at, records, walk)?;
                 }
             }
         }
@@ -630,7 +831,7 @@ impl<'a> Gsub<'a> {
     }
 
     /// Reads a rule of a contextual subtable's first or second format at `at`.
-    fn rule(&self, lookup: &mut Lookup, chain: bool, at: usize, walk: &mut Walk) -> Option<()> {
+    fn rule(&mut self, part: &mut Part, chain: bool, at: usize, walk: &mut Walk) -> Option<()> {
         if chain {
             let mut position = at;
             for sequence in 0..3 {
@@ -641,7 +842,7 @@ impl<'a> Gsub<'a> {
                 } else {
                     count
                 };
-                walk.add(u64::from(count).saturating_add(1));
+                self.walked(walk, u64::from(count).saturating_add(1))?;
                 position = position
                     .checked_add(2)?
                     .checked_add(usize::from(listed).checked_mul(2)?)?;
@@ -649,49 +850,54 @@ impl<'a> Gsub<'a> {
                     return None;
                 }
             }
-            self.records(lookup, position, walk)
+            self.records(part, position, walk)
         } else {
             let count = u16_at(self.data, at)?;
             let records = u16_at(self.data, at.checked_add(2)?)?;
-            walk.add(
+            self.walked(
+                walk,
                 u64::from(count)
                     .saturating_add(u64::from(records))
                     .saturating_add(1),
-            );
+            )?;
             let records_at = at
                 .checked_add(4)?
                 .checked_add(usize::from(count.saturating_sub(1)).checked_mul(2)?)?;
-            self.lookup_records(lookup, records_at, records, walk)
+            self.lookup_records(part, records_at, records, walk)
         }
     }
 
     /// Reads a count of lookup records at `at` and the records after it.
-    fn records(&self, lookup: &mut Lookup, at: usize, walk: &mut Walk) -> Option<()> {
+    fn records(&mut self, part: &mut Part, at: usize, walk: &mut Walk) -> Option<()> {
         let count = u16_at(self.data, at)?;
-        self.lookup_records(lookup, at.checked_add(2)?, count, walk)
+        self.lookup_records(part, at.checked_add(2)?, count, walk)
     }
 
     /// Reads `count` lookup records at `at`.
     fn lookup_records(
-        &self,
-        lookup: &mut Lookup,
+        &mut self,
+        part: &mut Part,
         at: usize,
         count: u16,
         walk: &mut Walk,
     ) -> Option<()> {
-        walk.add(u64::from(count));
-        lookup.records = lookup.records.saturating_add(u64::from(count));
+        self.walked(walk, u64::from(count))?;
+        part.records = part.records.saturating_add(u64::from(count));
         for i in 0..count {
             let record = at.checked_add(usize::from(i).checked_mul(4)?)?;
-            lookup
-                .nested
-                .push(u16_at(self.data, record.checked_add(2)?)?);
+            part.nested.push(u16_at(self.data, record.checked_add(2)?)?);
         }
         Some(())
     }
 
+    /// Counts `records` walked into `walk`, and takes them of the budget.
+    fn walked(&mut self, walk: &mut Walk, records: u64) -> Option<()> {
+        walk.add(records);
+        self.spend(records)
+    }
+
     /// The coverage whose offset from `base` lies at `base + at`; empty for a null offset.
-    fn coverage(&self, base: usize, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
+    fn coverage(&mut self, base: usize, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
         match self.link(base, base.checked_add(at)?)? {
             Some(coverage) => self.coverage_at(coverage, walk),
             None => Some(Vec::new()),
@@ -700,10 +906,10 @@ impl<'a> Gsub<'a> {
 
     /// The glyphs of the coverage at `at`, in order; `None` where they are not in order, or
     /// a range's coverage index is not the count before it.
-    fn coverage_at(&self, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
+    fn coverage_at(&mut self, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
         let format = u16_at(self.data, at)?;
         let count = u16_at(self.data, at.checked_add(2)?)?;
-        walk.add(u64::from(count).saturating_add(1));
+        self.walked(walk, u64::from(count).saturating_add(1))?;
         let mut glyphs: Vec<u16> = Vec::new();
         match format {
             1 => {
@@ -728,6 +934,12 @@ impl<'a> Gsub<'a> {
                     {
                         return None;
                     }
+                    // a range's glyphs are held one by one
+                    self.spend(
+                        u64::from(end)
+                            .saturating_sub(u64::from(start))
+                            .saturating_add(1),
+                    )?;
                     glyphs.extend(start..=end);
                 }
             }
@@ -738,14 +950,14 @@ impl<'a> Gsub<'a> {
     }
 
     /// Checks the class definition at `at` reads, and counts its records.
-    fn class_def(&self, at: usize, walk: &mut Walk) -> Option<()> {
+    fn class_def(&mut self, at: usize, walk: &mut Walk) -> Option<()> {
         let format = u16_at(self.data, at)?;
         let (count, size, start) = match format {
             1 => (u16_at(self.data, at.checked_add(4)?)?, 2, 6),
             2 => (u16_at(self.data, at.checked_add(2)?)?, 6, 4),
             _ => return Some(()),
         };
-        walk.add(u64::from(count).saturating_add(1).saturating_mul(2));
+        self.walked(walk, u64::from(count).saturating_add(1).saturating_mul(2))?;
         let end = at
             .checked_add(start)?
             .checked_add(usize::from(count).checked_mul(size)?)?;
@@ -753,29 +965,34 @@ impl<'a> Gsub<'a> {
     }
 
     /// The glyphs of a count-prefixed glyph array at `at`.
-    fn glyph_array(&self, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
+    fn glyph_array(&mut self, at: usize, walk: &mut Walk) -> Option<Vec<u16>> {
         let count = u16_at(self.data, at)?;
-        walk.add(1);
+        self.walked(walk, 1)?;
         self.glyphs_at(at.checked_add(2)?, count, walk)
     }
 
     /// `count` glyph ids at `at`.
-    fn glyphs_at(&self, at: usize, count: u16, walk: &mut Walk) -> Option<Vec<u16>> {
-        walk.add(u64::from(count));
+    fn glyphs_at(&mut self, at: usize, count: u16, walk: &mut Walk) -> Option<Vec<u16>> {
+        self.walked(walk, u64::from(count))?;
         (0..count)
             .map(|i| u16_at(self.data, at.checked_add(usize::from(i).checked_mul(2)?)?))
             .collect()
     }
 
     /// The count-prefixed offsets at `base + at`, each from `base`, `None` for a null one.
-    fn offsets(&self, base: usize, at: usize, walk: &mut Walk) -> Option<Vec<Option<usize>>> {
+    fn offsets(&mut self, base: usize, at: usize, walk: &mut Walk) -> Option<Vec<Option<usize>>> {
         self.offsets_at(base, base.checked_add(at)?, walk)
     }
 
     /// The count-prefixed offsets at `at`, each from `base`.
-    fn offsets_at(&self, base: usize, at: usize, walk: &mut Walk) -> Option<Vec<Option<usize>>> {
+    fn offsets_at(
+        &mut self,
+        base: usize,
+        at: usize,
+        walk: &mut Walk,
+    ) -> Option<Vec<Option<usize>>> {
         let count = u16_at(self.data, at)?;
-        walk.add(u64::from(count).saturating_add(1));
+        self.walked(walk, u64::from(count).saturating_add(1))?;
         (0..count)
             .map(|i| self.link(base, record(at, 2, i)?))
             .collect()
@@ -874,6 +1091,17 @@ fn longest_run(glyphs: &[u16]) -> u32 {
         last = Some(glyph);
     }
     longest
+}
+
+/// The work a table of `bytes` bytes may ask of this reader, in items held or walked: HarfBuzz's
+/// allowance for checking a table of that size, 64 a byte, at least 16,384 and at most
+/// 0x3FFF_FFFF ([`OPS_PER_BYTE`], [`OPS_MIN`], [`OPS_MAX`]). A table HarfBuzz reads is one
+/// whose every offset, shared or not, it has checked within that allowance, each time it is
+/// named.
+fn budget(bytes: usize) -> u64 {
+    u64::try_from(bytes)
+        .map_or(OPS_MAX, |bytes| bytes.saturating_mul(OPS_PER_BYTE))
+        .clamp(OPS_MIN, OPS_MAX)
 }
 
 /// Where a count-prefixed array of `count` 16-bit items at `at` ends.
@@ -1218,5 +1446,81 @@ mod tests {
         let plain = words(&[1, 1, 14, 16, 18, 0, 0, 0, 0, 0]);
         assert!(Gsub::parse(&plain, GLYPHS).is_some());
         assert!(Gsub::parse(&plain[..9], GLYPHS).is_none());
+    }
+
+    /// A table of no scripts or features whose lookup list names one lookup `lookups` times,
+    /// that lookup of `kind` naming one `subtable` `subtables` times.
+    fn shared(lookups: u16, kind: u16, subtables: u16, subtable: &[u8]) -> Vec<u8> {
+        let mut table = words(&[1, 0, 10, 12, 14, 0, 0, lookups]);
+        table.extend(words(&vec![2 + 2 * lookups; usize::from(lookups)]));
+        table.extend(words(&[kind, 0, subtables]));
+        table.extend(words(&vec![6 + 2 * subtables; usize::from(subtables)]));
+        table.extend_from_slice(subtable);
+        table
+    }
+
+    /// The review's table: a thousand lookup offsets to one lookup of a thousand subtable
+    /// offsets to one single substitution over 65,534 glyphs, a million subtables' work from
+    /// 4 KB, past what HarfBuzz allows a table of that size.
+    #[test]
+    fn a_table_naming_its_parts_past_its_size_does_not_read() {
+        // a single substitution of the first format, by 1, over a range of 1 to 65,534
+        let mut single = words(&[1, 6, 1]);
+        single.extend(words(&[2, 1, 1, 65_534, 0]));
+        let table = shared(1000, 1, 1000, &single);
+        let start = std::time::Instant::now();
+        assert!(Gsub::parse(&table, u16::MAX).is_none());
+        println!(
+            "1000 x 1000 single substitutions, {} bytes: {:?}",
+            table.len(),
+            start.elapsed()
+        );
+        // a chained context of the first format, its thousand rule sets one set of a thousand
+        // offsets to one rule of one lookup record: the header, the coverage of glyph 1 at
+        // 2006, the rule set at 2012 and its rule 2002 after it
+        let mut context = words(&[1, 2006, 1000]);
+        context.extend(words(&vec![2012; 1000]));
+        context.extend(words(&[1, 1, 1]));
+        context.extend(words(&[1000]));
+        context.extend(words(&vec![2002; 1000]));
+        context.extend(words(&[0, 1, 0, 1, 0, 0]));
+        let table = shared(1, 6, 1, &context);
+        let start = std::time::Instant::now();
+        assert!(Gsub::parse(&table, u16::MAX).is_none());
+        println!(
+            "1000 x 1000 context rules, {} bytes: {:?}",
+            table.len(),
+            start.elapsed()
+        );
+    }
+
+    /// A part named more than once is read once and counts as often as it is named, within
+    /// the budget.
+    #[test]
+    fn a_shared_part_reads_as_its_copies() {
+        let table = shared(3, 1, 3, &single(&[(1, 2)]));
+        let shared = Gsub::parse(&table, GLYPHS).unwrap();
+        assert_eq!((shared.read.len(), shared.parts.len()), (1, 1));
+        for index in 0..3 {
+            assert_eq!(
+                glyphs(&shared.reached_at_least(&lookups(&[index]), &set(&[1]))),
+                [1, 2]
+            );
+        }
+        assert_eq!(glyphs(&shared.outputs_at_most(&lookups(&[0, 1, 2]))), [2]);
+        let three = || lookup(1, &vec![single(&[(1, 2)]); 3]);
+        let copied = gsub(&[], &[], &[three(), three(), three()]);
+        let copies = Gsub::parse(&copied, GLYPHS).unwrap();
+        assert_eq!((copies.read.len(), copies.parts.len()), (3, 9));
+        for index in 0..3 {
+            assert_eq!(
+                copies.lookup_of(index).map(|lookup| lookup.walk),
+                shared.lookup_of(index).map(|lookup| lookup.walk)
+            );
+        }
+        assert_eq!(
+            budget(table.len()) - shared.budget,
+            budget(copied.len()) - copies.budget
+        );
     }
 }
