@@ -96,7 +96,11 @@ impl FieldText {
     /// centre. A placeholder of no size of its own is drawn in the text's
     /// face, so its `centre_baseline` counts only beside the text's own:
     /// where a patch changed the text's face, taking the text's away, the
-    /// placeholder's belongs to the face before it.
+    /// placeholder's belongs to the face before it. This guard also drops a
+    /// theme file's placeholder baseline stated without the text's own,
+    /// which would be valid (no preset states one: kde-breeze states both
+    /// or neither); it stays only until the core clears the placeholder's
+    /// stale value on such a patch.
     pub(crate) fn of(input: &InputWidget) -> Option<Self> {
         let text = input.text(WidgetState::NONE);
         let size = text_size(&text)?;

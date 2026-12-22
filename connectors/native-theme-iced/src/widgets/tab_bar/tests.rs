@@ -1342,8 +1342,9 @@ fn solid(color: native_theme::Color) -> native_theme::Paint {
 /// A patch that changes kde-breeze's tab label's face leaves the tab's
 /// padding above and below unstated (the core's `apply_patch`): the tab
 /// takes iced's button padding there, keeps its sides' 7 and the selected
-/// tab's line, and lays the label out inside that padding, the tab at least
-/// its least height, resting and selected.
+/// tab's line, and lays the label out inside that padding, the tab its
+/// label and that padding high, or its least height where that is more,
+/// resting and selected.
 #[test]
 fn a_patched_label_face_leaves_the_tab_iceds_padding_above_and_below() -> TestResult {
     use native_theme::{TabRule, TextPatch, ThemePatch};
@@ -1376,7 +1377,9 @@ fn a_patched_label_face_leaves_the_tab_iceds_padding_above_and_below() -> TestRe
         let label = tab.children().next().ok_or("no label")?.bounds();
         let tab = tab.bounds();
         let what = format!("tab {i}: {tab:?}, the label {label:?}");
-        assert!(tab.height >= 30.0, "{what}");
+        let content = label.height + padding.top + padding.bottom;
+        let want = rest.min_size[1].map_or(content, |least| least.max(content));
+        assert!((tab.height - want).abs() < 0.01, "{what}: want {want} high");
         assert!(label.y - tab.y >= d.top - 0.01, "{what}");
         assert!(
             tab.y + tab.height - label.y - label.height >= d.bottom - 0.01,

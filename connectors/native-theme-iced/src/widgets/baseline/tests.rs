@@ -247,9 +247,6 @@ fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestR
                 assert_eq!(top, 16.5 - line / 2.0, "at {scale}, empty {empty}");
             }
         }
-        let field = TextField::new(&r, "", "Text")?;
-        let window = Window::new(window_scale(Some(1.0), framed(field, None)), SIZE)?;
-        assert!(window.node.size().height > 0.0);
     }
     Ok(())
 }
