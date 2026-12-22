@@ -8038,7 +8038,7 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
 
 /// The Basic page's tab labels under kde-breeze stand on Qt's baseline row at each text scale:
 /// `tab.label(NONE).centre_baseline` below the tab's middle, floor(D × (y + H / 2 +
-/// `centre_baseline`) + ½) (kde-more.md K259), as `native_theme_egui_widgets::tab::label_on_row`
+/// `centre_baseline`) + ½), y the tab's top as its frame is painted (kde-more.md K259), as `native_theme_egui_widgets::tab::label_on_row`
 /// lays them, not on the row egui's centred text line gives.
 #[test]
 fn the_basic_tab_labels_stand_on_qts_baseline_row() -> Result<(), String> {
@@ -8071,7 +8071,9 @@ fn the_basic_tab_labels_stand_on_qts_baseline_row() -> Result<(), String> {
             let row = text.galley.rows.first().ok_or("no row")?;
             let glyph = row.glyphs.first().ok_or("no glyph")?;
             let baseline = (text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp;
-            let want = (ppp * (rect.center().y + below) + 0.5).floor();
+            // from the top the tab's frame is painted at, the nearest whole pixel
+            let top = (rect.top() * ppp).round() / ppp;
+            let want = (ppp * (top + 0.5 * rect.height() + below) + 0.5).floor();
             if (baseline - want).abs() > 0.01 {
                 wrong.push(format!("{tab} at {factor}: on row {baseline}, not {want}"));
             }

@@ -159,7 +159,7 @@ fn tab(
 /// a device row off in some of them, or lays it at the top or the bottom of the tab in such a
 /// row. egui lays an area on its own grid
 /// (37 at 1.25 at 36.8125), so where the tab does not stand at the measured top, its label is on
-/// the row the rule gives where it stands.
+/// the row the rule gives from the top its frame is painted at, the whole pixel nearest to that.
 #[test]
 fn a_tabs_label_stands_on_qts_row() -> TestResult {
     let mut wrong = Vec::new();
@@ -190,7 +190,8 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
                     measured += 1;
                     table
                 } else {
-                    (ppp * (laid + 0.5 * high + below) + 0.5).floor()
+                    let painted = (laid * ppp).round() / ppp;
+                    (ppp * (painted + 0.5 * high + below) + 0.5).floor()
                 };
                 let text = painted_text(&out, "First")?;
                 let row = row_of(&text, ppp);

@@ -68,8 +68,8 @@ fn natural(ui: &egui::Ui, label: egui::WidgetText) -> (Arc<egui::Galley>, Option
 /// application lays a row of tabs, with each line of text it paints in `tab.label`'s size moved
 /// by whole pixels so that its baseline lies on the pixel row `tab.label`'s `centre_baseline`
 /// below the tab's middle falls on, the nearest, a half the lower one:
-/// floor(D × (y + H / 2 + `centre_baseline`) + ½), D the pixels per point, y the tab's top and H
-/// its height (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K259: Qt centres a tab's label
+/// floor(D × (y + H / 2 + `centre_baseline`) + ½), D the pixels per point, y the tab's top as its
+/// frame is painted, on the nearest whole pixel, and H its height (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K259: Qt centres a tab's label
 /// on the font's ascent and descent, not on its text line, where egui centres the line). The
 /// label is the selected tab's where `selected`, a disabled one's in a disabled `Ui`.
 ///
@@ -98,7 +98,10 @@ pub fn label_on_row(
     let response = add(ui);
     if let Some(label) = label {
         let ppp = ui.ctx().pixels_per_point();
-        let middle = response.rect.center().y;
+        // from the top the frame is painted at, the whole pixel nearest to where egui keeps it
+        // (an area's place is on a grid of 1/32 point: 37 at 1.25 is 36.8125)
+        let top = (response.rect.top() * ppp).round() / ppp;
+        let middle = top + 0.5 * response.rect.height();
         text::each_shape(ui, first, |shape| {
             if let egui::Shape::Text(line) = shape
                 && let Some(to) = text::on_row(ppp, &line.galley, line.pos.y, middle, &label)
