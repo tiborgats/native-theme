@@ -594,6 +594,9 @@ pub struct Button<'a, Message, Renderer> {
     arrow: Option<(Element<'a, Message, Theme, Renderer>, bool)>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
+    /// The context's direction is right to left: the content is mirrored,
+    /// the icon after the label, an expander's arrow at the other end.
+    rtl: bool,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -711,6 +714,7 @@ where
             gap: r.button.icon_text_gap,
             arrow: None,
             expanded: false,
+            rtl: r.context.direction == native_theme::Direction::Rtl,
         })
     }
 
@@ -740,6 +744,7 @@ where
             gap: 0.0,
             arrow: None,
             expanded: false,
+            rtl: false,
         }
     }
 
@@ -811,6 +816,7 @@ where
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
         button.gap = gap;
+        button.rtl = r.context.direction == native_theme::Direction::Rtl;
         button.arrow = Some((
             arrow.into(),
             r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing),
@@ -1410,7 +1416,8 @@ where
 {
     /// The button's widget: its icon, where set, before the label,
     /// `button.icon_text_gap` from it and centred on it, the two at least
-    /// the least content size.
+    /// the least content size; from right to left the row mirrored, as
+    /// Breeze's (K246).
     fn from(button: Button<'a, Message, Renderer>) -> Self {
         let paint = Rc::new(Cell::new(ButtonPaint::default()));
         let at_rest = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
@@ -1437,23 +1444,37 @@ where
                         .align_y(iced_core::alignment::Vertical::Center)
                         .width(Length::Fill)
                         .height(Length::Fill);
-                    let row = if trailing {
-                        title = Some(0);
-                        row.push(label)
-                            .push(iced_widget::Space::new().width(Length::Fill))
-                            .push(arrow)
-                    } else {
-                        title = Some(1);
-                        row.push(arrow).push(label)
+                    let rest = || iced_widget::Space::new().width(Length::Fill);
+                    let row = match (trailing, button.rtl) {
+                        (true, false) => {
+                            title = Some(0);
+                            row.push(label).push(rest()).push(arrow)
+                        }
+                        (true, true) => {
+                            title = Some(2);
+                            row.push(arrow).push(rest()).push(label)
+                        }
+                        (false, false) => {
+                            title = Some(1);
+                            row.push(arrow).push(label)
+                        }
+                        (false, true) => {
+                            title = Some(1);
+                            row.push(rest()).push(label).push(arrow)
+                        }
                     };
                     row.into()
                 }
-                (Some(icon), Some(label), None) => iced_widget::Row::new()
-                    .push(icon)
-                    .push(label)
-                    .spacing(button.gap)
-                    .align_y(iced_core::alignment::Vertical::Center)
-                    .into(),
+                (Some(icon), Some(label), None) => {
+                    let row = iced_widget::Row::new()
+                        .spacing(button.gap)
+                        .align_y(iced_core::alignment::Vertical::Center);
+                    if button.rtl {
+                        row.push(label).push(icon).into()
+                    } else {
+                        row.push(icon).push(label).into()
+                    }
+                }
                 (Some(icon), None, None) => icon,
                 (None, Some(label), None) => label,
                 (None, None, None) => iced_widget::Space::new().into(),

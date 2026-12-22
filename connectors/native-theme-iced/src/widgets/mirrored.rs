@@ -8,8 +8,9 @@ use native_theme::{Direction, Preset, ResolvedTheme, ThemeContext, WidgetState};
 use super::drop_down::tests::{SIZE, field, framed, key_event, list, press, send_told, shot};
 use super::text_field::tests::{El, Swatch, TestResult, Window};
 use super::{
-    Checkbox, Checked, Column, ComboBox, DropDown, Icon, List, ListRow, ProgressBar, Radio,
-    Segmented, SideBar, Slider, Sort, TabBar, Table, TextField, TextLine, TickSide, group_box,
+    Button, ButtonKind, Checkbox, Checked, Column, ComboBox, DropDown, Icon, List, ListRow,
+    ProgressBar, Radio, Segmented, SideBar, Slider, Sort, TabBar, Table, TextField, TextLine,
+    TickSide, group_box,
 };
 
 type Built = Result<El<'static>, Box<dyn std::error::Error>>;
@@ -154,6 +155,21 @@ const MIRRORED: &[Case] = &[
     ("group box", |r| {
         let title = WORDS.first().copied();
         Ok(group_box(r, WidgetState::NONE, title, block())?)
+    }),
+    ("button with an icon", |r| {
+        // A label wider than the icon, so that their order shows.
+        let label = El::new(Swatch(30.0));
+        let button = Button::new(r, ButtonKind::Plain, label)?.icon(square());
+        Ok(button.on_press_maybe(Some(())).into())
+    }),
+    ("expander header", |r| {
+        let arrow = super::expander_arrow(r, false, false)?;
+        let header = Button::expander_header(r, crate::styles::expander(r)?, arrow, block(), 6.0)?;
+        let header: El<'static> = header.on_press_maybe(Some(())).into();
+        Ok(iced_widget::container(header)
+            .width(200.0)
+            .height(30.0)
+            .into())
     }),
 ];
 
