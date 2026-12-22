@@ -2144,19 +2144,26 @@ fn from_right_to_left_a_held_resize_line_stays() -> TestResult {
 }
 
 /// A cell layout the application gives through `Look::cell_layout` is mirrored from right to
-/// left too: a cell's text laid from the left stands at its cell's right (kde-more.md K246).
+/// left too: a cell's text laid from the left stands at its cell's right (kde-more.md K246), in
+/// a justified layout aligned to its start as well.
 #[test]
 fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
     use native_theme_egui::native_theme::Direction;
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    for direction in [Direction::Ltr, Direction::Rtl] {
+    let plain = egui::Layout::left_to_right(egui::Align::Center);
+    let justified = plain
+        .with_main_justify(true)
+        .with_main_align(egui::Align::Min);
+    for (direction, own) in [Direction::Ltr, Direction::Rtl]
+        .into_iter()
+        .flat_map(|direction| [(direction, plain), (direction, justified)])
+    {
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
         let mut cell = egui::Rect::NOTHING;
         let mut out = None;
         for _ in 0..3 {
             out = Some(pass(&ctx, idle(), |ui| {
                 Table::new(ui).show(|builder, look| {
-                    let own = egui::Layout::left_to_right(egui::Align::Center);
                     let builder = builder.cell_layout(look.cell_layout(own));
                     look.columns(builder, [Column::exact(100.0)])
                         .body(|mut body| {
@@ -2182,7 +2189,7 @@ fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
         let at = text.galley.rect.translate(text.pos.to_vec2());
         let near_right = cell.right() - at.right() < at.left() - cell.left();
         let rtl = direction == Direction::Rtl;
-        assert_eq!(near_right, rtl, "{direction:?}: {at:?} in {cell:?}");
+        assert_eq!(near_right, rtl, "{direction:?} {own:?}: {at:?} in {cell:?}");
     }
     Ok(())
 }

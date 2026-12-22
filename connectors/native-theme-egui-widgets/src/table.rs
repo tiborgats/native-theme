@@ -881,9 +881,17 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
         egui::Align::Center => egui::Align::Center,
     };
     let mut mirrored = layout;
+    // a horizontal layout aligns a justified widget's contents by `main_align`
+    // (`Layout::horizontal_align`)
     match layout.main_dir {
-        egui::Direction::LeftToRight => mirrored.main_dir = egui::Direction::RightToLeft,
-        egui::Direction::RightToLeft => mirrored.main_dir = egui::Direction::LeftToRight,
+        egui::Direction::LeftToRight => {
+            mirrored.main_dir = egui::Direction::RightToLeft;
+            mirrored.main_align = flip(layout.main_align);
+        }
+        egui::Direction::RightToLeft => {
+            mirrored.main_dir = egui::Direction::LeftToRight;
+            mirrored.main_align = flip(layout.main_align);
+        }
         egui::Direction::TopDown | egui::Direction::BottomUp => {
             mirrored.cross_align = flip(layout.cross_align);
         }
