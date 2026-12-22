@@ -1844,10 +1844,53 @@ fn shaped_in(
     Ok((paragraph, families))
 }
 
+/// Why K251's figures in Noto Sans cannot be checked on this machine, as
+/// the core's worked example skips: the face iced's font system draws
+/// "Echo" in under Noto Sans is not static Noto Sans Regular; `None` where
+/// it is.
+fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
+    use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
+    let (paragraph, _) = noto_sans("Echo")?;
+    let id = paragraph
+        .buffer()
+        .layout_runs()
+        .find_map(|run| run.glyphs.first().map(|glyph| glyph.font_id))
+        .ok_or("no glyph")?;
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let system = system.raw();
+    let (index, weight) = {
+        let info = system.db().face(id).ok_or("no face")?;
+        (info.index, info.weight)
+    };
+    let font = system.get_font(id, weight).ok_or("no font")?;
+    let face = FontRef::from_index(font.data(), index).map_err(|error| format!("{error}"))?;
+    let named = |id| {
+        face.localized_strings(id)
+            .english_or_first()
+            .map(|name| name.to_string())
+    };
+    let family = named(StringId::FAMILY_NAME);
+    let style = named(StringId::SUBFAMILY_NAME);
+    let axes = face.axes().len();
+    let fits = family.as_deref() == Some("Noto Sans") && style.as_deref() == Some("Regular");
+    Ok((!fits || axes > 0).then(|| {
+        format!("the face is {family:?} {style:?} with {axes} axes, not static Noto Sans Regular")
+    }))
+}
+
 /// K251's worked example: "Echo" in Noto Sans at 10 pt (13 px) is 29 wide
-/// as Qt measures it, shaped by cosmic-text on iced's font system.
+/// as Qt measures it, shaped by cosmic-text on iced's font system; skipped
+/// where the face is not static Noto Sans Regular.
 #[test]
 fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let (paragraph, families) = noto_sans("Echo")?;
     assert!(
         !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
@@ -1931,9 +1974,13 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
 /// "Wide item" 62, "A longer item, number 12" 156, "Wolf" 30, "jiffy" 24;
 /// a kde-breeze drop-down in Noto Sans with one of them for its one row is
 /// that and 36 wide, and one with no rows under the placeholder "Wide item"
-/// 62 and 36.
+/// 62 and 36; skipped where the face is not static Noto Sans Regular.
 #[test]
 fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
     let readings = [
         ("H", 8.0),
         ("Echo", 29.0),
