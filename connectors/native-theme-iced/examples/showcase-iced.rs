@@ -31256,6 +31256,16 @@ mod tests {
         }
     }
 
+    /// The room above and below a push button's frame inside its box:
+    /// `button.body(NONE).margin` on each side the theme states (kde-breeze
+    /// 1, K262), none on another.
+    fn button_margin_y(r: &native_theme::ResolvedTheme) -> f32 {
+        let body = r.button.body(WidgetState::NONE);
+        let side = |bit: PartStated, v: f32| if body.stated.contains(bit) { v } else { 0.0 };
+        side(PartStated::MARGIN_TOP, body.margin.top)
+            + side(PartStated::MARGIN_BOTTOM, body.margin.bottom)
+    }
+
     /// Button labels, inputs and body text are drawn at the theme's sizes.
     /// iced fixes its default text size when the renderer is created, so text
     /// given no size is drawn at iced's default under every theme. On the
@@ -33913,7 +33923,8 @@ mod tests {
     /// or at its own size where its label, padded
     /// ([`button_padding`]), is larger, as the Basic page's push
     /// buttons are and every Buttons-page button of the gpui showcase is
-    /// through `geometry::button`; and the Widget Info names that size.
+    /// through `geometry::button`, its box the body's margin outside that
+    /// ([`button_margin_y`]); and the Widget Info names that size.
     /// kde-breeze states a least size a short label such as "Primary" falls
     /// short of; material-3 with, on the 0.8.0 theme only, a least size of
     /// 120 by 48, wider and taller than every label here, holds both floors
@@ -33942,6 +33953,7 @@ mod tests {
                 ));
             }
             let pad = button_padding(next);
+            let margin = button_margin_y(next);
             let mut ui = interface(&state);
             for (id, label) in probes::BUTTONS {
                 let button = probe_bounds(&mut ui, id);
@@ -33955,7 +33967,7 @@ mod tests {
                     ));
                 }
                 let content = text + pad.y();
-                let expected = min_height.map_or(content, |min| min.max(content));
+                let expected = min_height.map_or(content, |min| min.max(content)) + margin;
                 if (button.height - expected).abs() > 0.01 {
                     return Err(format!(
                         "{preset}: {label:?} is {}px tall, expected {expected}px",
@@ -33985,7 +33997,7 @@ mod tests {
     /// 0.8.0 theme only, a 20 px button label on a 30 px line, a button body
     /// padded 7 on every side and at least 150 wide, a 13 px widget gap, a
     /// 19 px section gap and a 4 px separator draws each button at least
-    /// 150 wide and its label's line and padding tall, the buttons of a row
+    /// 150 wide and its label's line, padding and margin tall, the buttons of a row
     /// 13 apart, and the first group's title 13 + 4 + 19 px under the
     /// header's description.
     #[test]
@@ -34004,6 +34016,7 @@ mod tests {
             r.separator.thickness = 4.0;
         });
         let pad = button_padding(state.shown());
+        let margin = button_margin_y(state.shown());
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let mut ui = interface(&state);
@@ -34016,10 +34029,10 @@ mod tests {
             .map(|(id, _)| probe_bounds(&mut ui, id))
             .collect();
         for (rect, (_, name)) in rects.iter().zip(probes::BUTTONS) {
-            if rect.width < 150.0 - 0.01 || !near(rect.height, 30.0 + pad.y()) {
+            if rect.width < 150.0 - 0.01 || !near(rect.height, 30.0 + pad.y() + margin) {
                 faults.push(format!(
                     "{name}: {rect:?}, not at least 150 wide and {} tall",
-                    30.0 + pad.y()
+                    30.0 + pad.y() + margin
                 ));
             }
         }
@@ -35367,8 +35380,9 @@ mod tests {
     /// `combo_box.field(NONE).min_size`), or at their own size where their
     /// content, padded, is larger — as gpui-component's are through
     /// `native_theme_gpui::geometry` and the platform's own are. The button's
-    /// padding is `native_theme_iced::button_padding`'s; the text area holds three
-    /// lines ([`basic_field_faults`]).
+    /// padding is `native_theme_iced::button_padding`'s, its box the body's
+    /// margin outside its frame ([`button_margin_y`]); the text area holds
+    /// three lines ([`basic_field_faults`]).
     #[test]
     fn basic_controls_take_the_stated_minimum_sizes() -> Result<(), String> {
         for preset in ["kde-breeze", "adwaita", "material-3", "macos-tahoe"] {
@@ -35395,7 +35409,8 @@ mod tests {
                 button.width,
                 min_width
             );
-            let expected = min_height.map_or(label + pad.y(), |h| h.max(label + pad.y()));
+            let expected = min_height.map_or(label + pad.y(), |h| h.max(label + pad.y()))
+                + button_margin_y(&next);
             assert!(
                 (button.height - expected).abs() < 0.01,
                 "{preset}: the button is {}px tall, expected {expected}px",

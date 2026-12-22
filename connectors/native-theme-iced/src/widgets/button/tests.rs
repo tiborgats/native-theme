@@ -178,8 +178,9 @@ fn the_shadow_goes_while_pressed_checked_and_disabled() -> TestResult {
 }
 
 /// A press of Tab, then `focus_next`: the button holds a focus that
-/// followed a key and draws Breeze's ring, 1 px beyond its edge, and, with
-/// the ring taken away, the body's line for `FOCUS_VISIBLE` at its edge.
+/// followed a key and draws Breeze's ring, 1 px beyond its frame's edge,
+/// and, with the ring taken away, the body's line for `FOCUS_VISIBLE` at
+/// that edge, the frame 1 inside the button's box (K262).
 #[test]
 fn a_focus_by_key_draws_the_focused_line_and_the_ring() -> TestResult {
     let r = kde();
@@ -196,11 +197,14 @@ fn a_focus_by_key_draws_the_focused_line_and_the_ring() -> TestResult {
     };
     let button = labelled(&r, ButtonKind::Plain, true)?;
     let ring = button.look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    assert_eq!(button.margin, Padding::new(1.0));
     let mut window = Window::new(framed(button), SIZE)?;
     let _ = window.event(tab(), mouse::Cursor::Unavailable);
     window.operate_chained(focusable::focus_next());
     assert_eq!(window.focused(), Some(widget::Id::new(ID)));
-    let b = into_status(&mut window, Status::Active).ok_or("no button")?;
+    let b = into_status(&mut window, Status::Active)
+        .ok_or("no button")?
+        .shrink(1.0);
     let shot = window.shot(1.0);
     let outside = window.pixel(&shot, 1.0, b.x as u32 - 1, b.center_y() as u32);
     assert!(near(outside, over(Color::WHITE, ring.color)), "ring");
@@ -215,7 +219,9 @@ fn a_focus_by_key_draws_the_focused_line_and_the_ring() -> TestResult {
     let mut window = Window::new(framed(button), SIZE)?;
     let _ = window.event(tab(), mouse::Cursor::Unavailable);
     window.operate_chained(focusable::focus_next());
-    let b = into_status(&mut window, Status::Active).ok_or("no button")?;
+    let b = into_status(&mut window, Status::Active)
+        .ok_or("no button")?
+        .shrink(1.0);
     let shot = window.shot(1.0);
     let fill = over(Color::WHITE, painted(style.background));
     assert!(width >= 1.0);
@@ -401,9 +407,10 @@ fn an_icon_only_button_centres_its_icon() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze's least width, 82, is a push button's that shows text: one
+/// kde-breeze's least width, 82, is the frame of a push button that shows
+/// text, whose box is 84 wide with the body's margin 1 a side (K262): one
 /// that shows an icon alone is the icon in the padding wide, its least
-/// height the part's.
+/// height the part's, its box 1 outside its frame.
 #[test]
 fn an_icon_only_button_takes_no_least_width() -> TestResult {
     let [width, _] = kde().button.body(WidgetState::NONE).min_size;
@@ -418,14 +425,15 @@ fn an_icon_only_button_takes_no_least_width() -> TestResult {
             .resolve(&ThemeContext::light());
     let handle = svg::Handle::from_memory(SQUARE.as_bytes());
     let alone: Ours = Button::icon_only(&r, ButtonKind::Plain, Icon::in_text_color(handle))?;
+    assert_eq!(alone.margin, Padding::new(1.0));
     let room = alone.look.icon_size.ok_or("no icon size")? + alone.padding.x();
     let window = Window::new(framed(alone), SIZE)?;
     let drawn = bounds(&window).ok_or("no button")?;
     assert!(drawn.width < width);
-    assert_eq!(drawn.size(), Size::new(room, height));
+    assert_eq!(drawn.size(), Size::new(room + 2.0, height + 2.0));
     let letter: Ours = Button::new(&r, ButtonKind::Plain, iced_widget::text("A").size(13.0))?;
     let window = Window::new(framed(letter), SIZE)?;
-    assert_eq!(bounds(&window).ok_or("no button")?.width, width);
+    assert_eq!(bounds(&window).ok_or("no button")?.width, 84.0);
     Ok(())
 }
 
@@ -866,20 +874,21 @@ fn a_flat_button_and_every_state_keep_the_framed_resting_size() -> TestResult {
     Ok(())
 }
 
-/// Breeze's push button is as high as Qt makes it (kde-more.md K180): 34,
-/// 34, 38 and 42 at 9, 10, 11 and 13.5 pt with one line of text, 50, 52, 58
-/// and 66 with two, less the row above and below its frame, and the box of
-/// three lines 52, 54, 64 and 76. The box is an even number wide too, the
-/// text in its middle, beside an icon 16 high no higher than alone; the
-/// label of a tool button keeps its lines' height.
+/// Breeze's push button is as high as Qt makes it (kde-more.md K180, K262):
+/// 34, 34, 38 and 42 at 9, 10, 11 and 13.5 pt with one line of text, 50,
+/// 52, 58 and 66 with two, its frame 1 inside on every side (the body's
+/// margin), and the label's box of three lines 52, 54, 64 and 76. The
+/// label's box is an even number wide too, the text in its middle, beside
+/// an icon 16 high no higher than alone; the label of a tool button keeps
+/// its lines' height.
 #[test]
 fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
     const ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>"#;
     let qt = [
-        (9.0, [32.0, 48.0], 52.0),
-        (10.0, [32.0, 50.0], 54.0),
-        (11.0, [36.0, 56.0], 64.0),
-        (13.5, [40.0, 64.0], 76.0),
+        (9.0, [34.0, 50.0], 52.0),
+        (10.0, [34.0, 52.0], 54.0),
+        (11.0, [38.0, 58.0], 64.0),
+        (13.5, [42.0, 66.0], 76.0),
     ];
     for (points, heights, three) in qt {
         let mut system = SystemOverrides::default();
@@ -892,6 +901,11 @@ fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
         let style = r.button.label(WidgetState::NONE);
         let line = crate::stated_line(&style).ok_or("no line")?;
         let padding = crate::button_padding(&r)?;
+        let margin = margin_of(
+            &r.button.body(WidgetState::NONE),
+            ButtonKind::Plain.homes().margin,
+        )?;
+        assert_eq!(margin, Padding::new(1.0));
         let sizes = |kind: ButtonKind, lines: usize, with_icon: bool| -> Mapped<_> {
             let text = vec!["A label wider than the least"; lines].join("\n");
             let label = TextLines(TextLine::new(&r, &style, text));
@@ -907,8 +921,8 @@ fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
             Ok(bounds(&window).zip(texts.first().map(|(_, bounds)| *bounds)))
         };
         for (lines, height) in [1, 2, 3].into_iter().zip(heights.into_iter().chain([
-            // Three lines' button is the box and what is round it.
-            three + padding.top + padding.bottom,
+            // Three lines' button is the label's box and what is round it.
+            three + padding.top + padding.bottom + margin.top + margin.bottom,
         ])) {
             for with_icon in [false, true] {
                 let at = format!("{points} pt, {lines} lines, an icon: {with_icon}");
@@ -917,7 +931,7 @@ fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
                 assert_eq!(text.height, line * lines as f32, "{at}");
                 assert!((text.center_y() - own.center_y()).abs() < 0.01, "{at}");
                 if !with_icon {
-                    let width = own.width - padding.left - padding.right;
+                    let width = own.width - padding.x() - margin.x();
                     assert_eq!(width % 2.0, 0.0, "{at}");
                     let more = width - text.width;
                     assert!((0.0..2.0).contains(&more), "{at}: {more}");

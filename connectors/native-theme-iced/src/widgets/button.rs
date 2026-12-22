@@ -108,6 +108,8 @@ struct Homes {
     focus_color: &'static str,
     focus_width: &'static str,
     fades: &'static str,
+    /// The body's margin at rest: top, right, bottom, left.
+    margin: [&'static str; 4],
 }
 
 impl ButtonKind {
@@ -180,6 +182,50 @@ impl ButtonKind {
                 Self::Danger => "button.body(NONE; variant=Destructive).fades",
                 Self::Link => "button.body(NONE; variant=Link).fades",
                 Self::Toolbar => "toolbar.button(NONE).fades",
+            },
+            margin: match self {
+                Self::Plain | Self::Success | Self::Warning => [
+                    "button.body(NONE).margin.top",
+                    "button.body(NONE).margin.right",
+                    "button.body(NONE).margin.bottom",
+                    "button.body(NONE).margin.left",
+                ],
+                Self::Primary => [
+                    "button.body(NONE; variant=Primary).margin.top",
+                    "button.body(NONE; variant=Primary).margin.right",
+                    "button.body(NONE; variant=Primary).margin.bottom",
+                    "button.body(NONE; variant=Primary).margin.left",
+                ],
+                Self::Default => [
+                    "button.body(DEFAULT).margin.top",
+                    "button.body(DEFAULT).margin.right",
+                    "button.body(DEFAULT).margin.bottom",
+                    "button.body(DEFAULT).margin.left",
+                ],
+                Self::Flat => [
+                    "button.body(NONE; variant=Flat).margin.top",
+                    "button.body(NONE; variant=Flat).margin.right",
+                    "button.body(NONE; variant=Flat).margin.bottom",
+                    "button.body(NONE; variant=Flat).margin.left",
+                ],
+                Self::Danger => [
+                    "button.body(NONE; variant=Destructive).margin.top",
+                    "button.body(NONE; variant=Destructive).margin.right",
+                    "button.body(NONE; variant=Destructive).margin.bottom",
+                    "button.body(NONE; variant=Destructive).margin.left",
+                ],
+                Self::Link => [
+                    "button.body(NONE; variant=Link).margin.top",
+                    "button.body(NONE; variant=Link).margin.right",
+                    "button.body(NONE; variant=Link).margin.bottom",
+                    "button.body(NONE; variant=Link).margin.left",
+                ],
+                Self::Toolbar => [
+                    "toolbar.button(NONE).margin.top",
+                    "toolbar.button(NONE).margin.right",
+                    "toolbar.button(NONE).margin.bottom",
+                    "toolbar.button(NONE).margin.left",
+                ],
             },
         }
     }
@@ -321,12 +367,7 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
 pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<Padding> {
     margin_of(
         &r.toolbar.button(WidgetState::NONE),
-        [
-            "toolbar.button(NONE).margin.top",
-            "toolbar.button(NONE).margin.right",
-            "toolbar.button(NONE).margin.bottom",
-            "toolbar.button(NONE).margin.left",
-        ],
+        ButtonKind::Toolbar.homes().margin,
     )
 }
 
@@ -672,8 +713,9 @@ pub struct Button<'a, Message, Renderer> {
     checked_style: StyleFn<'a>,
     look: ButtonLook,
     padding: Padding,
-    /// The room round the box it draws, inside its own: a tool button's
-    /// [`tool_margin`], none on every other.
+    /// The room round the box it draws, inside its own: the body's margin
+    /// at rest (kde-breeze's push button 1, K262; a tool button's
+    /// [`tool_margin`]), none on a side the theme leaves unstated.
     margin: Padding,
     /// The part's least size, padding included, on each axis it states one.
     min: [Option<f32>; 2],
@@ -788,7 +830,7 @@ where
         };
         let margin = match kind {
             ButtonKind::Toolbar => tool_margin(r)?,
-            _ => Padding::ZERO,
+            _ => margin_of(&rest, kind.homes().margin)?,
         };
         // Breeze's tool button takes its text's own height, its push button,
         // a flat one too, the even box (`Style::pushButtonSizeFromContents`).

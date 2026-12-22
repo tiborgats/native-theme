@@ -791,10 +791,11 @@ fn tab_stays_on_the_only_control() -> TestResult {
 /// from its outer right edge, and the header is 8 + 34 + 9 = 51 high, the
 /// content's own 8 under it; with no close button, the title's line 25 high,
 /// the header is 42. The footer, from the same outer edge, is its buttons'
-/// height and 8 above and below them, its buttons 8 above the outer bottom
-/// and 8 in from the outer trailing edge (Kirigami's 34-high buttons make it
-/// 50; these are the theme's buttons, whose height no dialog field states);
-/// left to right and right to left.
+/// height and 8 above and below them, its buttons' boxes 8 above the outer
+/// bottom, 8 in from the outer trailing edge and 6 apart, each frame 1
+/// inside its box (K261: at 10 pt Kirigami's boxes are 34 high and the
+/// footer 50; these are the theme's buttons round iced's own text); left to
+/// right and right to left.
 #[test]
 fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
     for rtl in [false, true] {
@@ -826,6 +827,18 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
         assert_about(
             at.y + at.height - inner.y - inner.height,
             8.0 + ok.height + 8.0,
+        );
+        assert_eq!(r.dialog.button_gap, 6.0);
+        let (first, second) = if rtl { (cancel, ok) } else { (ok, cancel) };
+        assert_about(second.x - first.x - first.width, 6.0);
+        // Cancel's frame, which no focus rings, 1 inside its box.
+        let mid = cancel.center_y();
+        let beside = stage.px(cancel.x - 1.0, mid);
+        assert_eq!(stage.px(cancel.x, mid), beside, "the margin, rtl {rtl}");
+        assert_ne!(
+            stage.px(cancel.x + 1.0, mid),
+            beside,
+            "the frame, rtl {rtl}"
         );
 
         r.dialog.close_button = Some(false);

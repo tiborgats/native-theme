@@ -464,7 +464,11 @@ let controls: Column<'_, Message> = column![
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
   (`Icon::in_own_colors`). It needs a renderer that draws SVGs and images,
-  which the `widgets` feature makes iced's own do. A tool button pads its
+  which the `widgets` feature makes iced's own do. A button of
+  `button.body` draws its frame inside the body's margin at rest, its box
+  that much larger, as Breeze draws its frame 1 inside the box Qt sizes (K262: a
+  box at least 84 wide round a frame of 82), so a dialog's footer padding
+  and button gap reach the boxes (K261). A tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
