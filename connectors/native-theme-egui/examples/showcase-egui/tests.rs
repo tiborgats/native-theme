@@ -4990,9 +4990,77 @@ fn the_rows_fit_the_content() -> Result<(), String> {
     Ok(())
 }
 
+/// `demo::wrap_before` wraps a row only: from right to left too, an item that does not fit
+/// beside what its line holds starts the next line, the same from one pass to the next, while a
+/// column that wraps, which egui's labels wrapped into a second one, is left as egui lays it and
+/// its `Ui` stays finite.
+#[test]
+fn wrap_before_wraps_rows_only() {
+    let ctx = egui::Context::default();
+    let item = |ui: &mut egui::Ui, id: egui::Id, width: f32| {
+        crate::demo::wrap_before(ui, id);
+        let rect = ui
+            .scope(|ui| ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::hover()))
+            .inner
+            .0;
+        crate::demo::remember_width(ui, id, rect);
+        rect
+    };
+    for dir in [egui::Direction::LeftToRight, egui::Direction::RightToLeft] {
+        let mut seen = Vec::new();
+        let mut before = Vec::new();
+        let mut room = egui::Rect::NOTHING;
+        for _ in 0..4 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_max_width(220.0);
+                room = ui.max_rect();
+                let layout = egui::Layout::from_main_dir_and_cross_align(dir, egui::Align::Center)
+                    .with_main_wrap(true);
+                let row = ui.with_layout(layout, |ui| {
+                    [90.0, 50.0, 120.0, 40.0]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, width)| item(ui, egui::Id::unique(("wrap", i)), width))
+                        .collect::<Vec<_>>()
+                });
+                before = std::mem::replace(&mut seen, row.inner);
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(seen, before, "{dir:?}: from one pass to the next");
+        assert!(
+            seen.iter()
+                .all(|r| r.left() >= room.left() - 0.5 && r.right() <= room.right() + 0.5),
+            "{dir:?}: {seen:?} past {room:?}"
+        );
+        let tops = seen.iter().map(|r| r.top().round() as i32);
+        let lines: std::collections::BTreeSet<i32> = tops.collect();
+        assert!(lines.len() > 1, "{dir:?}: one line {seen:?}");
+    }
+    let mut size = egui::Vec2::ZERO;
+    let mut wide = egui::Rect::NOTHING;
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_max_size(egui::vec2(120.0, 80.0));
+            let layout = egui::Layout::top_down(egui::Align::Min).with_main_wrap(true);
+            let column = ui.with_layout(layout, |ui| {
+                for text in ["one", "two", "three", "four", "five", "six"] {
+                    let _ = ui.label(text);
+                }
+                wide = item(ui, egui::Id::unique("wide"), 200.0);
+            });
+            size = column.response.rect.size();
+        });
+        out.textures_delta.clear();
+    }
+    assert!(wide.left() > 0.5, "the premise: a second column, {wide:?}");
+    assert!(size.is_finite(), "{size:?}");
+}
+
 /// At the window size `main` opens, under every preset this platform offers, without the
 /// system's fonts, no push button of a wrapping row runs past the page's right edge: a row wraps
-/// before a button that does not fit beside what its line holds.
+/// before a button that does not fit beside what its line holds, at the same place from one pass
+/// to the next.
 #[test]
 fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
     for preset in native_theme::Preset::list_for_platform() {
@@ -5006,6 +5074,18 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 let window = crate::WINDOW_SIZE;
                 harness.set_size(egui::vec2(window.x * share, window.y));
                 harness.run_steps(6);
+                let buttons = |harness: &Harness<'_, App>| -> Vec<egui::Rect> {
+                    let records = harness.state().registry.records();
+                    let buttons = records.iter().filter(|r| r.info.kind.starts_with("button"));
+                    buttons.map(|r| r.whole).collect()
+                };
+                let settled = buttons(&harness);
+                harness.run_steps(1);
+                assert_eq!(
+                    buttons(&harness),
+                    settled,
+                    "{key}, {page:?}, {share}: from one pass to the next"
+                );
                 let records = harness.state().registry.records();
                 let content = records
                     .iter()

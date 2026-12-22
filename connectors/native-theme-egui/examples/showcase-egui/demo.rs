@@ -486,22 +486,32 @@ pub(crate) fn scoped(
     response
 }
 
-/// In a wrapping row (`Ui::horizontal_wrapped`), starts a new line before the item `id` where
+/// In a wrapping row (`Ui::horizontal_wrapped`, or right to left with `main_wrap`), starts a new
+/// line before the item `id` where
 /// the width it took in the last pass no longer fits beside what the line holds. An item added
 /// through a scope — every role scope, `Ui::scope` — is allocated after it is laid out and
 /// never wraps by itself (`egui/src/ui.rs:2203-2215`, `scope_dyn`: the child takes the room
 /// before the wrap, and the row only advances past it); a first pass, with no width yet, lays
-/// the line out as it comes. Nothing in a layout that does not wrap.
+/// the line out as it comes. Nothing in a layout that is no wrapping row: a column that wraps is
+/// left as egui lays it.
 pub(crate) fn wrap_before(ui: &mut egui::Ui, id: egui::Id) {
-    if !ui.layout().main_wrap {
+    let layout = *ui.layout();
+    if !layout.main_wrap || !layout.is_horizontal() {
         return;
     }
     let Some(width) = ui.ctx().data(|d| d.get_temp::<f32>(id)) else {
         return;
     };
-    let line_start = ui.max_rect().left();
-    let at = ui.cursor().left();
-    if at > line_start + 0.5 && at + width > ui.max_rect().right() + 1e-3 {
+    let room = ui.max_rect();
+    // from right to left a line grows from the room's right edge
+    let (begun, past) = if layout.main_dir == egui::Direction::RightToLeft {
+        let at = ui.cursor().right();
+        (at < room.right() - 0.5, at - width < room.left() - 1e-3)
+    } else {
+        let at = ui.cursor().left();
+        (at > room.left() + 0.5, at + width > room.right() + 1e-3)
+    };
+    if begun && past {
         // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`
         // opens it with no height below the room so far (`egui/src/layout.rs:769-778`), and a
         // scope takes the room between the line's top and the room's bottom

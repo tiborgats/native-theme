@@ -89,24 +89,35 @@ pub(crate) fn open_faded_with<R>(
     shown.inner
 }
 
-/// In a wrapping layout (`Ui::horizontal_wrapped`), starts a new line before the scope that
-/// comes next where the width it took in the last pass no longer fits beside what the line
-/// holds, as egui wraps a widget it allocates itself: a scope is laid out at the cursor and
-/// allocated after (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so it never wraps by itself. The
-/// key its width is kept under; `None` in a layout that does not wrap. A first pass, with no
-/// width yet, lays the line out as it comes.
+/// In a row that wraps (`Ui::horizontal_wrapped`, or a right-to-left layout with `main_wrap`),
+/// starts a new line before the scope that comes next where the width it took in the last pass
+/// no longer fits beside what the line holds, as egui wraps a widget it allocates itself: a scope
+/// is laid out at the cursor and allocated after (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so
+/// it never wraps by itself. The key its width is kept under; `None` in a layout that is no
+/// wrapping row, a column that wraps (top-down or bottom-up) among them, which is left as egui
+/// lays it. A first pass, with no width yet, lays the line out as it comes.
 fn wrap_before(ui: &mut egui::Ui) -> Option<egui::Id> {
-    if !ui.layout().main_wrap {
+    let layout = *ui.layout();
+    if !layout.main_wrap || !layout.is_horizontal() {
         return None;
     }
     let key = ui.next_auto_id().with("native_theme_egui_widgets::wrap");
     let width = ui.ctx().data(|d| d.get_temp::<f32>(key));
-    let at = ui.cursor().left();
     let room = ui.max_rect();
-    if let Some(width) = width
-        && at > room.left() + 0.5
-        && at + width > room.right() + 0.5 / ui.pixels_per_point()
-    {
+    let slack = 0.5 / ui.pixels_per_point();
+    // the room the line holds before the cursor, and whether the scope runs past the line's end
+    let (begun, past) = match width {
+        Some(width) if layout.main_dir == egui::Direction::RightToLeft => {
+            let at = ui.cursor().right();
+            (at < room.right() - 0.5, at - width < room.left() - slack)
+        }
+        Some(width) => {
+            let at = ui.cursor().left();
+            (at > room.left() + 0.5, at + width > room.right() + slack)
+        }
+        None => (false, false),
+    };
+    if begun && past {
         // the next line as high as this one, `item_spacing.y` under it (`Layout::end_row`),
         // inside the row's room: a scope takes the room between the line's top and the room's
         // bottom (`Layout::available_from_cursor_max_rect`), which would lift what it holds
