@@ -830,9 +830,8 @@ fn the_sort_arrow_falls_back_to_the_headers_text(cx: &mut TestAppContext) {
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
-            let Ok(parts) = TableParts::new(&r, gpui_component::Size::default()) else {
-                continue;
-            };
+            let parts = TableParts::new(&r, gpui_component::Size::default());
+            let parts = parts.unwrap_or_else(|e| panic!("{preset:?}: {}", e.home()));
             let arrow = r.list.sort_arrow(table_query(WidgetState::NONE));
             let own = arrow
                 .stated
@@ -850,6 +849,77 @@ fn the_sort_arrow_falls_back_to_the_headers_text(cx: &mut TestAppContext) {
         fell_back,
         "no preset tests the fall back to the header's text"
     );
+}
+
+/// Every preset's tables map, in light and dark at every contrast, in an
+/// active and an inactive window, enabled and disabled (`TableParts::new`
+/// takes both looks).
+#[gpui::test]
+fn every_presets_table_parts_map(_: &mut TestAppContext) {
+    use native_theme::Contrast;
+    let mut failed = Vec::new();
+    for &preset in Preset::ALL {
+        for base in [ThemeContext::light(), ThemeContext::dark()] {
+            for contrast in [Contrast::Normal, Contrast::Increased, Contrast::High] {
+                for active in [true, false] {
+                    let ctx = base
+                        .clone()
+                        .with_contrast(contrast)
+                        .with_window_active(active);
+                    let r = preset_resolved(preset, &ctx);
+                    if let Err(e) = TableParts::new(&r, gpui_component::Size::default()) {
+                        failed.push(format!("{preset:?} in {ctx:?}: {}", e.home()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// A header, or its rest, with a line along its top, its left or its right
+/// side cannot be drawn round inside a bordered table's corners
+/// (`PartFrame::within`), and a table cannot know whether it will be
+/// bordered: its parts are `Unmapped` at the part's home, every table's.
+/// A line along the bottom alone maps.
+#[gpui::test]
+fn a_header_with_a_line_on_its_top_or_a_side_is_unmapped(_: &mut TestAppContext) {
+    use native_theme::{
+        Color, ListRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    // Test data: a line of a colour no preset states.
+    let line = Color::rgb(0.2, 0.3, 0.9);
+    // Sides in the model's order: top, right, bottom, left.
+    let one_edge = |side: usize| {
+        let at = |i: usize| StrokeSide {
+            width: if i == side { 1.0 } else { 0.0 },
+            paint: if i == side {
+                Paint::Solid(line)
+            } else {
+                Paint::None
+            },
+        };
+        Stroke::sides(at(0), at(1), at(2), at(3), StrokeAlign::Inside)
+    };
+    for (rest, home) in [(false, "list.header"), (true, "list.header_rest")] {
+        for (side, name) in [(0, "top"), (1, "right"), (2, "bottom"), (3, "left")] {
+            let part = PartPatch::new().stroke(one_edge(side));
+            let rule = if rest {
+                ListRule::new().header_rest(part)
+            } else {
+                ListRule::new().header(part)
+            };
+            let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+            r.apply_patch(&ThemePatch::new().list(rule));
+            let got = TableParts::new(&r, gpui_component::Size::default()).map(|_| ());
+            let got = got.map_err(|e| e.home());
+            if side == 2 {
+                assert_eq!(got, Ok(()), "{home}, a line along its {name}");
+            } else {
+                assert_eq!(got, Err(home), "{home}, a line along its {name}");
+            }
+        }
+    }
 }
 
 /// G7 review, should 7: every section of a table whose row is selected is

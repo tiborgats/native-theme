@@ -835,11 +835,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
 - **Date field:** its calendar follows KDE's date picker, measured at scales
-  1 and 2: right to left its columns are mirrored, the highlight and the
-  number at the same place in a cell as left to right; at 1.25 and 1.5 it is
-  laid out alike, not measured against KDE. The names' line and ground end a
-  device pixel before the right end at every width, where at scale 1 KDE's
-  run the whole width at some widths, the rule for which is not known. The
+  1, 1.25, 1.5 and 2: right to left its columns are mirrored, the highlight
+  and the number at the same place in a cell as left to right. The names'
+  line and ground end a device pixel before the right end at every width,
+  where at scale 1 KDE's run the whole width at some widths, the rule for
+  which is not known. The
   language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.
@@ -1027,7 +1027,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
-  solid colour, and an all-gradient one is `Unmapped`.
+  solid colour, and an all-gradient one is `Unmapped`. A table's header
+  (`list.header`) or its rest (`list.header_rest`) with a line along its top,
+  left or right side is `Unmapped` for every table, `widgets::TableParts::new`
+  failing: a bordered `TablePlace` rounds the header's top corners, which such
+  a line would run square past, and the parts are made before the table
+  knows whether it is bordered. A line along its bottom alone maps.
 - **A radio's ring:** GPUI anti-aliases its 1 px line in its own way: at scale
   1 a pixel of an unchecked radio is up to 3 steps of 255 off Breeze's in the
   light scheme and 4 in the dark. A path of two discs, the other way GPUI has,
