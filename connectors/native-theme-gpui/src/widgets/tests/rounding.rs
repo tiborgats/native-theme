@@ -110,7 +110,7 @@ pub(super) mod baselines {
     /// A text system that lays a line as gpui's test one does, in a face of
     /// Noto Sans' line metrics, and gives every glyph one device pixel on its
     /// baseline row, at the glyph's origin.
-    struct NotoSansLines;
+    pub(in crate::widgets::tests) struct NotoSansLines;
 
     impl gpui::PlatformTextSystem for NotoSansLines {
         fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {

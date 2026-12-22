@@ -349,10 +349,10 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
 /// K242: the line under the names is a pen of 1 centred one above the
 /// names' row's bottom, on the device rows whose centre lies within it (one
 /// or two above scale 1, by where the row lies); it and the names' ground
-/// end one device pixel before the row's right end; the names and the
-/// numbers are centred, to half a device pixel, in their cell less one at
-/// the right and the bottom, the one in the whole device pixels gpui lays it
-/// in.
+/// end one device pixel before the row's right end, the ground at the
+/// line's lower edge, the rows below it the view's ground (K265); the names
+/// and the numbers are centred in their cell less one at the right and the
+/// bottom, across to half a device pixel and down to one.
 #[gpui::test]
 fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext) {
     let r = kde();
@@ -389,8 +389,17 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
         );
         let filled = on(ground);
         assert!(
-            filled.is_some_and(|b| b.right().0.round() == right),
-            "at {scale}: the names' ground ends at {filled:?}, not {right}"
+            filled.is_some_and(|b| b.right().0.round() == right && b.bottom().0 == last + 1.0),
+            "at {scale}: the names' ground ends at {filled:?}, not at {right} and the line's \
+             lower edge, {}",
+            last + 1.0
+        );
+        // K265: the device rows below the line are the view's.
+        let view = colour(r.colors.view.background);
+        let under = on(view);
+        assert!(
+            under.is_some_and(|b| b.bottom().0 >= f32::from(names.bottom()) * scale),
+            "at {scale}: the view's ground under the names' row {under:?}"
         );
         for name in ["native-day-2020-12-16", "native-calendar-name-0"] {
             let cell = bounds(cx, name);
@@ -402,25 +411,20 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
                     "native-calendar-name-text-0"
                 },
             );
-            // half a device pixel, and the rounding of f32 logical pixels
+            // half a device pixel, and the rounding of f32 logical pixels;
+            // down a device pixel, half by which the baseline's row lies from
+            // the middle and half by which the line's box lies on a whole row
+            // above it (the_calendars_texts_stand_on_kdes_baseline_rows)
             let half = 0.5 / scale + 1e-3;
-            // gpui lays the 1 less in whole device pixels, a half rounded
-            // toward zero (gpui 0.3.0 `taffy.rs`, its pre-layout metric
-            // snapping): 1 at 1.25 and at 1.5.
-            let device = scale;
-            let snapped = if device - device.trunc() == 0.5 {
-                device.trunc()
-            } else {
-                device.round()
-            };
-            let less = snapped / scale;
+            let one = 1.0 / scale + 1e-3;
+            let less = 1.0;
             let (want_x, want_y) = (
                 f32::from(cell.left()) + (f32::from(cell.size.width) - less) / 2.0,
                 f32::from(cell.top()) + (f32::from(cell.size.height) - less) / 2.0,
             );
             assert!(
                 (f32::from(text.center().x) - want_x).abs() <= half
-                    && (f32::from(text.center().y) - want_y).abs() <= half,
+                    && (f32::from(text.center().y) - want_y).abs() <= one,
                 "at {scale}, {name}: the text's middle {:?}, not ({want_x}, {want_y})",
                 text.center()
             );
@@ -428,9 +432,146 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
     }
 }
 
+/// K242 (3), K188 with the cell less one, 23 high: a name and a day stand
+/// on the device row KDE's date table puts their baseline on,
+/// floor(s × (top + (h − 1) / 2 + b) + 0.5), `b` the face's baseline below
+/// the line's middle (`TextStyle::centre_baseline`), at 9, 10 and 13.5 pt
+/// and at scales 1, 1.25, 1.5 and 2: the row gpui puts it on, its line
+/// box's middle and `b` below, an origin's row rounded a half toward zero
+/// (gpui 0.3.0 `window.rs`, `Window::paint_glyph`, one vertical variant),
+/// and on GPUI Fast every glyph's own row.
+#[gpui::test]
+fn the_calendars_texts_stand_on_kdes_baseline_rows(base: &mut TestAppContext) {
+    for points in [9.0_f32, 10.0, 13.5] {
+        let r = super::rounding::baselines::breeze_spaced(points, 0);
+        let text = r.list.item_label(ListQuery::new(WidgetState::NONE));
+        let below = text.centre_baseline.expect("the theme states the baseline");
+        #[cfg(feature = "gpui-fast")]
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(super::rounding::baselines::NotoSansLines),
+        );
+        #[cfg(not(feature = "gpui-fast"))]
+        let mut app = base.clone();
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            for (cell, words) in [
+                ("native-day-2020-12-16", "native-day-text-2020-12-16"),
+                ("native-calendar-name-0", "native-calendar-name-text-0"),
+            ] {
+                let what = format!("{points} pt at {scale}, {words}");
+                let cell = bounds(cx, cell);
+                let laid = bounds(cx, words);
+                let middle = f32::from(cell.top()) + (f32::from(cell.size.height) - 1.0) / 2.0;
+                let kde = (scale * (middle + below) + 0.5).floor();
+                let baseline =
+                    scale * (f32::from(laid.top()) + f32::from(laid.size.height) / 2.0 + below);
+                assert_eq!((baseline - 0.5).ceil(), kde, "{what}: gpui's row");
+                #[cfg(feature = "gpui-fast")]
+                {
+                    let (left, right) = (
+                        f32::from(laid.left()) * scale,
+                        f32::from(laid.right()) * scale,
+                    );
+                    let rows: Vec<f32> = cx
+                        .update(|window, _| scene_read::scene_glyphs(window))
+                        .into_iter()
+                        .filter(|(glyph, _)| left <= glyph.origin.x.0 && glyph.origin.x.0 < right)
+                        .filter(|(glyph, _)| {
+                            let y = glyph.origin.y.0 / scale;
+                            f32::from(cell.top()) <= y && y < f32::from(cell.bottom())
+                        })
+                        .map(|(glyph, _)| glyph.origin.y.0)
+                        .collect();
+                    assert!(!rows.is_empty(), "{what}: no glyph");
+                    assert!(
+                        rows.iter().all(|&row| row == kde),
+                        "{what}: the glyphs' rows {rows:?}, not {kde}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// K265, `calendar.highlight_margin`'s contract: the chosen day's highlight
+/// lies the margin's left and top from the cell's left and top edges, its
+/// width the cell's less the left and right margins and its height the
+/// cell's less the top and bottom ones, each rounded to whole logical
+/// pixels, a half up; its fill is that box on gpui's device pixels, each
+/// edge rounded a half toward zero (gpui `Window::snap_bounds`). At scales
+/// 1, 1.25, 1.5 and 2 in calendars of three widths, among them cells whose
+/// width less the margins ends below a half, at or above one, and whole.
+#[gpui::test]
+fn the_highlight_is_the_cell_less_its_margin_made_whole(base: &mut TestAppContext) {
+    // Below a half, at or above one, whole.
+    let mut seen = [false; 3];
+    for extra in [2.0_f32, 14.3, 15.1, 16.7, 18.2] {
+        let mut r = kde();
+        r.calendar.cell_extra_width = Some(extra);
+        let margin = r
+            .calendar
+            .highlight_margin
+            .expect("kde-breeze states the margin");
+        let fill = highlight(&r, WidgetState::SELECTED);
+        assert!(fill.is_some(), "kde-breeze fills the chosen day");
+        let mut app = base.clone();
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let cell = bounds(cx, "native-day-2020-12-16");
+            let across = f32::from(cell.size.width) - margin.left - margin.right;
+            let down = f32::from(cell.size.height) - margin.top - margin.bottom;
+            let part = across - across.floor();
+            let at = if part.abs() < 1e-3 || part > 1.0 - 1e-3 {
+                2
+            } else if part < 0.5 - 1e-3 {
+                0
+            } else {
+                1
+            };
+            if let Some(seen) = seen.get_mut(at) {
+                *seen = true;
+            }
+            let whole = |length: f32| (length + 0.5).floor();
+            let device = |logical: f32| {
+                let d = logical * scale;
+                (d.abs() - 0.5).ceil().copysign(d) / scale
+            };
+            let left = f32::from(cell.left()) + margin.left;
+            let top = f32::from(cell.top()) + margin.top;
+            let want = [
+                device(left),
+                device(top),
+                device(left + whole(across)),
+                device(top + whole(down)),
+            ];
+            let drawn = fills(cx)
+                .into_iter()
+                .filter(|(q, colour)| Some(*colour) == fill && cell.contains(&q.center()))
+                .map(|(q, _)| q)
+                .next_back();
+            let drawn = drawn.map(|q| [q.left(), q.top(), q.right(), q.bottom()].map(f32::from));
+            assert!(
+                drawn.is_some_and(|got| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3)),
+                "extra {extra}, at {scale}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
+            );
+        }
+    }
+    assert_eq!(
+        seen, [true; 3],
+        "cells below a half, at or above one, and whole"
+    );
+}
+
 /// The chosen day has the focused highlight whether the grid has the focus
 /// or not, the day under the pointer the hovered one, and both lie 1 inside
-/// their cells' top and 2 inside the other sides.
+/// their cells' top, 2 inside the left and the bottom and 3 inside the
+/// right, in a cell of a whole width at scale 1 (K265).
 #[gpui::test]
 fn chosen_and_hovered_are_the_focused_looks_without_focus(cx: &mut TestAppContext) {
     let r = kde();
@@ -438,7 +579,7 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus(cx: &mut TestAppContex
         .calendar
         .highlight_margin
         .expect("kde-breeze states the margin");
-    assert_eq!(margin, Edges::new(1., 2., 2., 2.));
+    assert_eq!(margin, Edges::new(1., 3., 2., 2.));
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
     let chosen = within(bounds(cx, "native-day-2020-12-16"), margin);
     let want = highlight(&r, WidgetState::SELECTED);

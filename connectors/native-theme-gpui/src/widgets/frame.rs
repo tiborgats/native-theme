@@ -1528,7 +1528,7 @@ impl RoundBox {
 /// logical pixels: each edge rounded to the nearest device pixel, a half
 /// toward zero (gpui `Window::snap_bounds`, `round_half_toward_zero`, the
 /// same in GPUI Fast).
-fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+pub(super) fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     let round = |logical: f32| {
         let device = logical * scale;
         (device.abs() - 0.5).ceil().copysign(device) / scale

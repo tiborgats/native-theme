@@ -834,9 +834,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
-- **Date field:** its calendar follows KDE's date picker, measured left to
-  right at scale 1; right to left it is mirrored and at other scales laid out
-  alike, neither measured against KDE. The language is the application's
+- **Date field:** its calendar follows KDE's date picker, measured at scales
+  1 and 2: right to left its columns are mirrored, the highlight and the
+  number at the same place in a cell as left to right; at 1.25 and 1.5 it is
+  laid out alike, not measured against KDE. The names' line and ground end a
+  device pixel before the right end at every width, where at scale 1 KDE's
+  run the whole width at some widths, the rule for which is not known. The
+  language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.
 - **Tooltips:** `widgets::hosted_tooltip`, and so `widgets::Button`'s, needs a

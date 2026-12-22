@@ -822,8 +822,8 @@ and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 372 and a 
 200 ms gone and the earlier focus back. Escape and a release outside close it. `overlay` is K63's colour under
 kde-breeze and the default theme's `overlay` of its scheme under a preset whose scrim is `None`. The calendar: the
 names' row the window's and bold over its line; Sundays and the free days' names in `calendar.holiday`, none where it
-is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 and 1 inside the
-cell; the cell from the calendar's fields; the month menu and the year field set the date; the bottom row sets today,
+is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 inside the cell's
+left and 1 inside its top, its size the cell's less 5 across and 3 down, made whole; the cell from the calendar's fields; the month menu and the year field set the date; the bottom row sets today,
 a typed date and a week; the arrows by name, and without them; text weight and colour on GPUI Fast, fills as quads on
 both engines.
 

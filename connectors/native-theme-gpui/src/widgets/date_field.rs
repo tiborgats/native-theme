@@ -24,7 +24,7 @@ use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
-use super::frame::{FramePointer, pointer_area};
+use super::frame::{FramePointer, pointer_area, snapped};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
@@ -47,12 +47,83 @@ const NAMES_LINE: f32 = 1.0;
 /// right and its bottom (kde-more.md K242).
 const CELL_LESS: f32 = 1.0;
 
+/// The highlight's box in `cell` by `calendar.highlight_margin`'s contract,
+/// `margin` top, right, bottom and left: `left` and `top` from the cell's
+/// left and top edges, its width the cell's less `left` and `right` and its
+/// height the cell's less `top` and `bottom`, each rounded to whole logical
+/// pixels, a half up, and none below 0. KDE's date table draws it so, at
+/// the same place in a cell right to left (kde-more.md K242, K265:
+/// `x + 2` to `x + 2 + round(w - 5)` across, 1 to 22 down).
+fn highlight_box(cell: Bounds<Pixels>, [top, right, bottom, left]: [f32; 4]) -> Bounds<Pixels> {
+    let whole = |length: f32| (length + 0.5).floor().max(0.0);
+    Bounds::new(
+        gpui::point(cell.left() + px(left), cell.top() + px(top)),
+        gpui::size(
+            px(whole(f32::from(cell.size.width) - left - right)),
+            px(whole(f32::from(cell.size.height) - top - bottom)),
+        ),
+    )
+}
+
+/// `text`, one line, in its cell less `less` at the right and the bottom
+/// (kde-more.md K242): centred across, and down with its baseline on the
+/// device row KDE's date table puts it on where the theme states the line's
+/// baseline, `baseline` below the line's middle (`TextStyle::centre_baseline`):
+/// floor(s × (top + (h − less) / 2 + baseline) + 0.5), K188's rule in the cell
+/// less one; else centred down too. gpui lays the line's box on a device row
+/// and puts a glyph on the device row its baseline rounds to, a half toward
+/// zero, the baseline `baseline` below the middle of the line's laid height
+/// (gpui 0.3.0 `taffy.rs`, its post-layout edge snapping; `line.rs`, the
+/// line's `baseline_offset`; `window.rs`, `Window::paint_glyph`), so the box
+/// goes on the device row that many rows above the baseline's.
+fn in_cell(text: gpui::AnyElement, less: f32, baseline: Option<f32>) -> impl IntoElement {
+    gpui::canvas(
+        move |cell, window, cx| {
+            let mut text = text;
+            let room = gpui::size(
+                gpui::AvailableSpace::MaxContent,
+                gpui::AvailableSpace::MaxContent,
+            );
+            let laid = text.layout_as_root(room, window, cx);
+            let width = f32::from(cell.size.width) - less;
+            let middle = f32::from(cell.top()) + (f32::from(cell.size.height) - less) / 2.0;
+            let half_line = f32::from(laid.height) / 2.0;
+            let top = match baseline {
+                Some(baseline) => {
+                    let scale = window.scale_factor();
+                    let row = (scale * (middle + baseline) + 0.5).floor();
+                    let down = scale * (half_line + baseline);
+                    let down = (down.abs() - 0.5).ceil().copysign(down);
+                    (row - down) / scale
+                }
+                None => middle - half_line,
+            };
+            let left = f32::from(cell.left()) + (width - f32::from(laid.width)) / 2.0;
+            text.prepaint_at(gpui::point(px(left), px(top)), window, cx);
+            text
+        },
+        |_, mut text, window, cx| text.paint(window, cx),
+    )
+    .absolute()
+    .size_full()
+}
+
 /// `b` with its right end one device pixel before its own, as the ground
 /// and the line of KDE's weekdays' names end (kde-more.md K242).
 fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     let left = f32::from(b.left());
     let right = ((f32::from(b.right()) * scale).round() - 1.0) / scale;
     Bounds::from_corners(b.origin, gpui::point(px(right.max(left)), b.bottom()))
+}
+
+/// The line's box in the names' `row`, as the line's element lays it: a
+/// pen of [`NAMES_LINE`] centred [`NAMES_LINE`] above the row's bottom.
+fn names_line(row: Bounds<Pixels>) -> Bounds<Pixels> {
+    let bottom = f32::from(row.bottom()) - NAMES_LINE / 2.0;
+    Bounds::from_corners(
+        gpui::point(row.left(), px(bottom - NAMES_LINE)),
+        gpui::point(row.right(), px(bottom)),
+    )
 }
 
 /// `b`'s rows on the device's whole rows whose centres lie within it, as
@@ -721,12 +792,15 @@ impl DateFieldState {
 
 /// A day's highlight.
 enum Highlight {
-    /// `list.highlight` of a day and of the chosen one, this far from the
-    /// cell's edges.
+    /// `list.highlight` of a day and of the chosen one, `margin` (top,
+    /// right, bottom, left) inside the cell; where `whole`, at the margin's
+    /// left and top, its size the cell's less the margin made whole
+    /// ([`highlight_box`]).
     Parts {
         day: Box<FrameParts>,
         chosen: Box<FrameParts>,
         margin: [f32; 4],
+        whole: bool,
     },
     /// gpui-component's calendar's (`time/calendar.rs`).
     Kit,
@@ -945,6 +1019,7 @@ impl CalendarLook {
                 day: Box::new(day),
                 chosen: Box::new(chosen),
                 margin,
+                whole: r.calendar.highlight_margin.is_some(),
             },
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
@@ -1469,13 +1544,26 @@ fn grid(
             .items_center()
             .justify_center()
     };
-    let less = px(look.less);
-    let ground = look.names_ground.map(|fill| {
+    // KDE fills the table with the view's ground and the names' row with the
+    // window's over it down to the line's lower edge, a device pixel short
+    // at the right (kde-more.md K242, K265: at scale 2 the device row under
+    // the line and the last device column the view's).
+    let (names_ground, days_ground) = (look.names_ground, look.days_ground);
+    let ground = (names_ground.is_some() || days_ground.is_some()).then(|| {
         gpui::canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                let at = short_by_a_device_pixel(bounds, window.scale_factor());
-                window.paint_quad(gpui::fill(at, fill));
+                let scale = window.scale_factor();
+                if let Some(fill) = days_ground {
+                    window.paint_quad(gpui::fill(bounds, fill));
+                }
+                if let Some(fill) = names_ground {
+                    let line = names_line(bounds);
+                    let below = on_device_rows(line, scale).bottom();
+                    let row =
+                        Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below));
+                    window.paint_quad(gpui::fill(short_by_a_device_pixel(row, scale), fill));
+                }
             },
         )
         .absolute()
@@ -1493,28 +1581,18 @@ fn grid(
             cell()
                 .debug_selector(move || format!("native-calendar-name-{column}"))
                 .child(least())
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right(less)
-                        .bottom(less)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            look.font
-                                .text()
-                                .debug_selector(move || {
-                                    format!("native-calendar-name-text-{column}")
-                                })
-                                .font_weight(bold)
-                                .whitespace_nowrap()
-                                .text_color(colour)
-                                .child(name),
-                        ),
-                )
+                .child(in_cell(
+                    look.font
+                        .text()
+                        .debug_selector(move || format!("native-calendar-name-text-{column}"))
+                        .font_weight(bold)
+                        .whitespace_nowrap()
+                        .text_color(colour)
+                        .child(name)
+                        .into_any_element(),
+                    look.less,
+                    look.font.centred.map(|(_, baseline)| baseline),
+                ))
         }))
         .child(
             div()
@@ -1632,6 +1710,7 @@ impl Day {
                 day,
                 chosen,
                 margin,
+                whole,
             } => {
                 let parts = if self.chosen { chosen } else { day };
                 let id = ElementId::from(("highlight", self.number()));
@@ -1640,20 +1719,41 @@ impl Day {
                 } else {
                     PartFrame::new(&parts.rest, "list.highlight")
                 };
+                let margin = *margin;
                 let [top, right, bottom, left] = margin.map(px);
+                let whole = *whole;
                 frame.ok().map(|frame| {
                     let frame = if self.live {
                         frame.sharing(&pointer)
                     } else {
                         frame
                     };
-                    frame
-                        .absolute()
-                        .top(top)
-                        .right(right)
-                        .bottom(bottom)
-                        .left(left)
-                        .into_any_element()
+                    if !whole {
+                        return frame
+                            .absolute()
+                            .top(top)
+                            .right(right)
+                            .bottom(bottom)
+                            .left(left)
+                            .into_any_element();
+                    }
+                    // The size made whole needs the cell's laid width; the
+                    // box goes on the device pixels before gpui's layout,
+                    // which would round its lengths apart from its place.
+                    gpui::canvas(
+                        move |cell, window, cx| {
+                            let at = snapped(highlight_box(cell, margin), window.scale_factor());
+                            let mut frame = frame.size_full().into_any_element();
+                            let room = at.size.map(gpui::AvailableSpace::Definite);
+                            frame.layout_as_root(room, window, cx);
+                            frame.prepaint_at(at.origin, window, cx);
+                            frame
+                        },
+                        |_, mut frame, window, cx| frame.paint(window, cx),
+                    )
+                    .absolute()
+                    .size_full()
+                    .into_any_element()
                 })
             }
             Highlight::Kit => Some(
@@ -1682,27 +1782,19 @@ impl Day {
                     })
             })
             .children(highlight)
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right(px(look.less))
-                    .bottom(px(look.less))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        look.font
-                            .text()
-                            .debug_selector(move || format!("native-day-text-{date}"))
-                            .when(self.today && self.of_month, |text| {
-                                text.font_weight(FontWeight::BOLD)
-                            })
-                            .text_color(self.colour(look))
-                            .child(format!("{}", date.day())),
-                    ),
-            )
+            .child(in_cell(
+                look.font
+                    .text()
+                    .debug_selector(move || format!("native-day-text-{date}"))
+                    .when(self.today && self.of_month, |text| {
+                        text.font_weight(FontWeight::BOLD)
+                    })
+                    .text_color(self.colour(look))
+                    .child(format!("{}", date.day()))
+                    .into_any_element(),
+                look.less,
+                look.font.centred.map(|(_, baseline)| baseline),
+            ))
     }
 }
 
